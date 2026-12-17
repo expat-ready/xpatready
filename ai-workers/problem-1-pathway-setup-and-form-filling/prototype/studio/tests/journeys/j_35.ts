@@ -3,7 +3,7 @@
 // an isolated copy of the running app (its own database and port, never :4400), by screens, with the API and the
 // database read underneath. Done when (R1.35): "Preview, column mapping, each bad row's reason; good rows imported once
 // (a re-import adds no duplicate), with source and consent set". Steps:
-//   W1 the Owner signs in on the sign-in card, finds Import in My account's menu, sees the empty state and saves the
+//   W1 the Owner signs in on the sign-in card, finds Import in the settings hub (ADOPT-13, #6813), sees the empty state and saves the
 //      People template (a CSV whose header is the People fields).
 //   W2 New import: People, "Old CRM", a 5-row CSV (one person already known by email, one bad email, one repeat of an
 //      earlier row, two new people) → the Columns step offers each column's field from its header.
@@ -26,8 +26,9 @@
 //      1 put back as before, 1 kept (worked on since the import)." with Ben's row listed and its reason; underneath Ana is
 //      gone and her imported consent withdrawn, the known person's phone is empty again with "Kim" kept, Ben is untouched;
 //      a second undo is refused (409) and the person who undid it has an "import-finished" notification.
-// Re-runnable on one copy (the emails carry the run's id). Sample firm and people only; US$0, no model call, live AI off,
-// no live mail. Screenshots: product/screens/J-35/screenshots/. Run from prototype/ (HEADED=1 opens a visible browser):
+// Re-runnable on one copy (the emails carry the run's id; QA-799: on a used copy W1 expects the earlier batches listed,
+// not the empty state, and W3 expects no second attestation, as the copy's own rows say before the walk). Sample firm
+// and people only; US$0, no model call, live AI off, no live mail. Screenshots: product/screens/J-35/screenshots/. Run from prototype/ (HEADED=1 opens a visible browser):
 //   zsh studio/tools/isolated.sh j35 4435 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j35 4435 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_35.ts j35 4435
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -81,6 +82,9 @@ const FILE = ["First name,Last name,Email,Phone,Marketing",
   `Ana,Again,${NEW_A.toUpperCase()},,yes`,      // 4 skip: a repeat of row 1
   `Ben,New,${NEW_B},,no`,                       // 5 create, no consent
 ].join("\r\n") + "\r\n";
+// QA-799: what this copy already holds, read before the walk, so a second run expects the list and no new attestation.
+const batches0 = Number(sql(`select count(*) from plat_import_batch where firm_id = '${A}'`) || "0");
+const attest0 = Number(sql(`select count(*) from plat_import_attestation where firm_id = '${A}'`) || "0");
 const people = () => Number(sql(`select count(*) from fo_person where firm_id = '${A}'`) || "0");
 const leads0 = sql(`select count(*) from fo_lead where firm_id = '${A}'`), out0 = sql("select count(*) from msg_outbox");
 ok("J-35 setup: the Sample firm with its front office, the Owner (user-R), the Case Officer (user-O) and one known person by email", !!A && !!R && !!O && fo.failed.length === 0);
@@ -118,14 +122,18 @@ try {
   const entry = hubItem(p, "/platform/import");
   const hasEntry = await seen(entry, 20_000);
   if (hasEntry) await entry.first().click(); else await p.goto(`${BASE}/platform/import`);
-  const empty = await seen(p.locator("[data-empty]"), 20_000);
+  // QA-799: a fresh copy shows the empty state; a used one lists its earlier batches (and no empty state).
+  const empty = batches0 === 0 ? await seen(p.locator("[data-empty]"), 20_000)
+    : await seen(p.locator("[data-import-row]"), 20_000) && (await p.locator("[data-empty]").count()) === 0;
   const dl = await Promise.all([p.waitForEvent("download", { timeout: 10_000 }), p.locator("[data-template-download]").first().click()]).then(([d]) => d, () => null);
   const tpl = dl ? readFileSync((await dl.path())!, "utf8") : "";
   await shot(p, "w1-empty-1440");
-  ok("J-35 W1: the Owner finds Import in My account's menu, sees the empty state and saves the People template (Given names, Family name, Email, Phone, Language, Email marketing consent)",
-    hasEntry && empty && dl?.suggestedFilename() === "people-import-template.csv" && tpl.split("\r\n")[0] === "Given names,Family name,Email,Phone,Language,Email marketing consent", { hasEntry, empty, file: dl?.suggestedFilename(), head: tpl.split("\r\n")[0] });
+  ok("J-35 W1: the Owner finds Import in the settings hub, sees the empty state (or, on a used copy, the earlier imports) and saves the People template (Given names, Family name, Email, Phone, Language, Email marketing consent, and the client columns #7107 added: Client, Old system number, File owner's email; QA-1267)",
+    hasEntry && empty && dl?.suggestedFilename() === "people-import-template.csv" && tpl.split("\r\n")[0] === "Given names,Family name,Email,Phone,Language,Email marketing consent,Client,Old system number,File owner's email", { hasEntry, empty, batches0, file: dl?.suggestedFilename(), head: tpl.split("\r\n")[0] });
 
   // ---------------------------------------------------------------------------------------------- W2 the file
+  // Review N2: the Columns step's own confirmation read (GET …/imports/attestation) is awaited before W3 judges the box.
+  const attestRead = p.waitForResponse((r) => r.url().endsWith("/api/platform/imports/attestation") && r.request().method() === "GET", { timeout: 30_000 }).then(() => true, () => false);
   const onColumns = await upload(p, "Old CRM");
   const offered = Object.fromEntries(await Promise.all(["First name", "Last name", "Email", "Phone", "Marketing"].map(async (h) => [h, await p.locator(`[data-import-as="${h}"]`).inputValue().catch(() => "")])));
   await shot(p, "w2-columns-1440");
@@ -137,10 +145,15 @@ try {
   await p.locator("[data-preview]").click();
   const declRefused = await seen(p.locator("#decl-err"), 5_000) && (await p.locator("[data-declare]").getAttribute("aria-invalid")) === "true";
   await p.locator("[data-declare]").check();
-  const attestShown = await seen(p.locator("[data-attest]"), 10_000);
-  if (attestShown) { await p.locator("[data-attest-tick]").click(); await p.locator("[data-attest]").waitFor({ state: "detached", timeout: 10_000 }).catch(() => undefined); }
-  ok("J-35 W3: a field one column uses is disabled in the others; the consent column is refused on the declaration until ticked; the Owner confirms the attestation once",
-    usedDisabled && declRefused && attestShown && sql(`select count(*) from plat_import_attestation where firm_id = '${A}'`) === "1", { usedDisabled, declRefused, attestShown });
+  // QA-799: the attestation is asked once per firm: on a used copy (one already made) it is not asked again. The box
+  // renders only while the firm's attestation answers current: null, so the used-copy read is the API's own answer
+  // (current set) and the box absent, never an absence read on a timer.
+  const attestShown = attest0 === 0 ? await seen(p.locator("[data-attest]"), 10_000)
+    : !(await attestRead) || !(await api(TR, "/platform/imports/attestation")).body?.current || (await p.locator("[data-attest]").count()) > 0;
+  // Review P1: the box's leaving after the tick is counted, never a silent catch.
+  const attestGone = !attestShown || await p.locator("[data-attest-tick]").click().then(() => p.locator("[data-attest]").waitFor({ state: "detached", timeout: 10_000 })).then(() => true, () => false);
+  ok("J-35 W3: a field one column uses is disabled in the others; the consent column is refused on the declaration until ticked; the Owner confirms the attestation once (not asked again on a used copy)",
+    usedDisabled && declRefused && attestShown === (attest0 === 0) && attestGone && sql(`select count(*) from plat_import_attestation where firm_id = '${A}'`) === "1", { usedDisabled, declRefused, attestShown, attestGone, attest0, attestRead: await attestRead });
   await p.locator("[data-preview]").click();
 
   // ---------------------------------------------------------------------------------------------- W4 the preview

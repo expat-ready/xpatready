@@ -1,5 +1,5 @@
 // PF-11s (concept screens/PF-11s/concept.md C1–C6; AG-16-20 §3.5, SA-2-33, SA-2-38; j_105 W4's screen half): My account
-// › Security & your data › Export and the hold page's "Download your data", walked by keyboard in a real browser against
+// › Your data › Export and the hold page's "Download your data", walked by keyboard in a real browser against
 // PF-11 part 1's real routes and job on an isolated copy (its own database and port, never :4400). EX1 the Owner requests,
 // sees Queued then Ready, downloads (a zip), and the row reads Downloaded; EX2 an Admin sees the history and is refused
 // the request in words, a Case Officer sees no entry; EX3 a leaving firm on payment hold: Plan and billing shows the
@@ -94,7 +94,7 @@ const sizes = async (name: string, p: Page, url: string, ready: string) => {
 };
 
 try {
-  ok("PF-11s C1 (pure): Security & your data is one menu line, shown with any of the export keys or agent/audit:read, hidden without; the Activity log has no line of its own (moved, AUD-4s C5)",
+  ok("PF-11s C1 (pure): Your data is one menu line, shown with any of the export keys or agent/audit:read, hidden without; the Activity log has no line of its own (moved, AUD-4s C5)",
     ACCOUNT_SECTIONS.filter((s) => s.path === "/platform/your-data").length === 1 && !ACCOUNT_SECTIONS.some((s) => s.path === "/platform/activity-log")
       && ["agent/firm-data-export:list", "agent/firm-data-export:request", "agent/audit:read"].every((k) => visibleSections(ACCOUNT_SECTIONS, [k]).some((s) => s.path === "/platform/your-data"))
       && !visibleSections(ACCOUNT_SECTIONS, ["agent/staff:manage"]).some((s) => s.path === "/platform/your-data"));
@@ -110,7 +110,7 @@ try {
   await press(p, hubItem(p, "/platform/your-data"));
   await p.locator("[data-your-data]").waitFor({ timeout: 30_000 });
   const hubLinks = await p.locator("[data-your-data-link]").evaluateAll((els) => els.map((e) => e.getAttribute("data-your-data-link")));
-  ok("PF-11s EX1 (C1): by keyboard, My account › Security & your data opens the index with Export, Activity log and (IR-8) Trust", (await p.locator("main h1").innerText()) === WORDS.hubTitle && JSON.stringify(hubLinks) === JSON.stringify(["/platform/your-data/export", "/platform/activity-log", "/platform/trust"]), hubLinks);
+  ok("PF-11s EX1 (C1): by keyboard, My account › Your data opens the index with Export, Activity log and (IR-8) Trust", (await p.locator("main h1").innerText()) === WORDS.hubTitle && JSON.stringify(hubLinks) === JSON.stringify(["/platform/your-data/export", "/platform/activity-log", "/platform/trust"]), hubLinks);
   await shot(p, "ex1-hub-1440");
   await press(p, p.locator('[data-your-data-link="/platform/your-data/export"]'));
   await settledExport(p);
@@ -159,7 +159,7 @@ try {
   ok("PF-11s C5 fail (break M2): a lost answer says it cannot tell (never \"Nothing was requested\"); once the made row shows, the next press is a new request (a new row), said as Queued",
     lostNote === WORDS.requestUnknown && await p.locator("[data-export-row]").count() === rowsLost + 2 && (await text(p, "[data-export-status-line]") === WORDS.queued || await text(p, "[data-export-status-line]") === WORDS.ready), { lostNote, status: await text(p, "[data-export-status-line]") });
   await p.locator('[data-export-row]:first-child[data-export-state="READY"]').waitFor({ timeout: 90_000 });
-  await sizes("Security & your data", p, "/platform/your-data", "[data-your-data]");
+  await sizes("Your data", p, "/platform/your-data", "[data-your-data]");
   await sizes("Export (Owner, a downloaded row)", p, "/platform/your-data/export", "[data-export-row]");
 
   // ---------------------------------------------------------------------------------------------- EX2: an Admin, a Case Officer
@@ -178,7 +178,7 @@ try {
   await o.goto(`${BASE}/platform/your-data`); await o.locator("[data-your-data-no-access]").waitFor({ timeout: 30_000 });
   ok("PF-11s EX2 fail (break m7): a Case Officer at the index sees the no-access words without the index's intro", await o.locator("[data-your-data-intro], [data-your-data-link]").count() === 0);
   await o.goto(`${BASE}/platform/your-data/export`); await settledExport(o);
-  ok("PF-11s EX2 fail (C2): a Case Officer has no Security & your data entry and, by address, sees only the no-access words",
+  ok("PF-11s EX2 fail (C2): a Case Officer has no Your data entry and, by address, sees only the no-access words",
     await sectionMenuHas(o, "/platform/your-data") === 0 && await text(o, "[data-export-no-access]") === WORDS.noAccessAsk && await o.locator("[data-export-row], [data-export-request]").count() === 0);
 
   // ---------------------------------------------------------------------------------------------- EX3: a leaving firm (j_105 W4's screen half)

@@ -1,0 +1,48 @@
+// qa retest bulk C: QA-1143 and QA-1142 on the client questionnaire (API + screen). Run after a copy has Visitor visa.
+import { chromium } from "playwright";
+import { mkdirSync } from "node:fs";
+const S = "/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio";
+const { openCase, needVisitorVisa, yearsAgo, call, CLIENT, PORT } = await import(`${S}/acceptance/lib/m3.ts`);
+const launchLib = (await import(`${S}/acceptance/lib/launch-options.cjs`)).default;
+const OUT = process.env.OUT!; mkdirSync(OUT, { recursive: true });
+let fails = 0; const ok = (l: string, c: boolean, info?: unknown) => { if (!c) fails++; console.log(`${c ? "PASS" : "FAIL"}  ${l}  ${JSON.stringify(info ?? "").slice(0, 300)}`); };
+const c = await openCase(needVisitorVisa(), [{ role: "principal", name: "Sample Client A", dob: yearsAgo(40) }]);
+const A = c.subjects["Sample Client A"];
+const view = async () => (await call("GET", `/runtime/cases/${c.id}/questionnaire`, undefined, CLIENT)).body;
+const put = (f: string, v: unknown) => call("PUT", `/runtime/cases/${c.id}/answers/${A}/${f}`, { value: v, expectedId: null }, CLIENT);
+const probs = async (sec: string) => ((await view())?.sections ?? []).filter((s: any) => s.subjectId === A && s.section.startsWith(sec)).flatMap((s: any) => (s.problems ?? []).map((p: any) => `${p.field}: ${p.message}`));
+// future start (the row's second expectation)
+await put("person.current_residence_status_from", "2099-01-01");
+const fut = await probs("residence_history");
+ok("QA-1142 (b): a residence status from 2099-01-01 (future start) is flagged", fut.some((m: string) => /future/i.test(m)), fut);
+const r1 = await put("person.current_residence_status_from", "2015-01-01"); 
+// redo with expectedId of current answer
+const qAll = async () => ((await view())?.sections ?? []).flatMap((s: any) => s.questions);
+const idOf = async (f: string) => (await qAll()).find((q: any) => q.subjectId === A && q.fact === f)?.answer?.id ?? null;
+if (r1.status >= 400) await call("PUT", `/runtime/cases/${c.id}/answers/${A}/person.current_residence_status_from`, { value: "2015-01-01", expectedId: await idOf("person.current_residence_status_from") }, CLIENT);
+await put("person.current_residence_status_to", "2001-01-01");
+const back = await probs("residence_history");
+ok("QA-1142 (a): residence status 2015-01-01 to 2001-01-01 is flagged", back.some((m: string) => /ends before it starts/.test(m)), back);
+const v = await view(); const parts = (v?.sections ?? []) as any[];
+const app = parts.find((s) => s.questions.some((q: any) => q.fact === "case.funds_available_cad"))?.subjectId;
+const order = [...parts.filter((s) => s.subjectId === app), ...parts.filter((s) => s.subjectId !== app)];
+const partOf = (sec: string) => order.findIndex((s) => s.subjectId === A && s.section.startsWith(sec)) + 1;
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
+for (const w of [400, 1024, 1440]) {
+  const ctx = await b.newContext({ viewport: { width: w, height: 1000 } });
+  await ctx.addInitScript(() => { try { localStorage.setItem("xr-actor", "user-P"); } catch {} });
+  const p = await ctx.newPage();
+  await p.goto(`http://localhost:${PORT}/cases/${c.id}/questionnaire?part=${partOf("residence_history")}`); await p.waitForTimeout(3000);
+  const txt = await p.locator("main").innerText().catch(() => "");
+  ok(`QA-1142 screen ${w}px: "ends before it starts" shown on the residence part`, /ends before it starts/.test(txt), txt.match(/.{0,60}ends before it starts.{0,20}/)?.[0]);
+  await p.screenshot({ path: `${OUT}/qa1142-residence-${w}.png`, fullPage: true });
+  await p.goto(`http://localhost:${PORT}/cases/${c.id}/questionnaire?part=${partOf("education_history")}`); await p.waitForTimeout(3000);
+  const add = p.getByRole("button", { name: "Add an entry" }); if (await add.count()) { await add.first().click(); await p.waitForTimeout(1000); }
+  const opts = await p.evaluate(() => [...document.querySelectorAll("select option, [role=option]")].map((o) => (o as HTMLElement).innerText.trim()).filter(Boolean));
+  const sideways = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  ok(`QA-1143 screen ${w}px: province list shows Alberta and Yukon, no AB/YT codes`, opts.includes("Alberta") && opts.includes("Yukon") && !opts.some((o) => /^(AB|BC|MB|NB|YT|ON)$/.test(o)), { n: opts.length, sideways, sample: opts.filter((o) => /Alberta|Yukon|^[A-Z]{2}$/.test(o)).slice(0, 6) });
+  await p.screenshot({ path: `${OUT}/qa1143-education-${w}.png`, fullPage: true });
+  await ctx.close();
+}
+await b.close();
+console.log(fails ? `${fails} FAIL` : "all PASS"); process.exit(fails ? 1 : 0);

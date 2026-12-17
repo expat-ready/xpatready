@@ -11,6 +11,16 @@ export const WAITING_LABEL: Record<Exclude<LifecycleWord, "WITHDRAW">, string> =
 /** The state a returned change puts on its row (QA-59): the author withdraws it or sends it again. */
 export const RETURNED_LABEL: Record<Exclude<LifecycleWord, "WITHDRAW">, string> = { DELETE: "Deletion returned", RETIRE: "Retire returned", RESTORE: "Restore returned" };
 
+/** The note an open change puts on a library row (QA-220): an approved change has nothing left to wait for or withdraw,
+ *  so it says it takes effect with the next release; a waiting or returned one keeps its words. */
+export function changeNote(c: { action: string; status: string }): string {
+  if (c.status === "APPROVED") return c.action === "ADD" ? "New: approved, released with the next release" : `${ACTION_LABEL[c.action as LifecycleWord] ?? "Change"} approved: it takes effect with the next release`;
+  if (c.action === "ADD") return "New: waiting for a second person";
+  return c.status === "RETURNED" ? RETURNED_LABEL[c.action as "DELETE"] : WAITING_LABEL[c.action as "DELETE"];
+}
+/** QA-220: why an approved change's row offers no action now. */
+export const APPROVED_WHY = "Approved on To review: it takes effect with the next release, so there is nothing to withdraw.";
+
 const q = (s: string) => `"${s}"`;
 const list = (names: string[]) => (names.length <= 2 ? names.map(q).join(" and ") : `${names.slice(0, 2).map(q).join(", ")} and ${names.length - 2} more`);
 

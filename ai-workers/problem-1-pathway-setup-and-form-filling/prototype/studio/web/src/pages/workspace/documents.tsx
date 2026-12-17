@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { SuppliesPanel } from "@/pages/supplies-panel";
 import { SetsSection } from "@/pages/sets-panel";
 import { ProvidersSection } from "@/pages/providers-panel"; // C6.14
+import { personShowing } from "@/lib/document-lines"; // MINOR-BATCH-S4: QA-424
 
 const SAY = {
   retire: "A checklist line is removed, not retired. Retire the document type in the library.",
@@ -63,6 +64,17 @@ export function DocumentsTab({ id }: { id: string }) {
   const sumForFocus = useApi<CombinationSummary>(["combination-summary", id], `/combinations/${id}/summary`);
   const doneSince = useFocusItem(v.data && sumForFocus.data ? [] : undefined, (k) => k.startsWith("documents:") || k === "questions_documents:problems");
   const refresh = () => { for (const k of [["checklist", id], ["config", id], ["combination", id], ["combination-summary", id], ["fact-sources", id], ["preview"], ["draft"]]) void qc.invalidateQueries({ queryKey: k }); };
+  // QA-424: after "Add a document" (or Edit) saves, the list shows the person whose list holds the line, with no filter
+  // hiding it, once the checklist read again has it.
+  const saved = async (row?: { lineageKey?: string; removed?: boolean }) => {
+    refresh();
+    const lineage = row?.lineageKey; if (!lineage || row?.removed) return; // review N2: a Remove keeps the author's filters
+    setWhen("all"); setFind(""); // break m2: cleared even when no person's list on this combination holds the line
+    const roles = (await v.refetch()).data?.roles ?? [];
+    if (!roles.some((r) => r.lines.some((l) => l.lineage === lineage))) return;
+    const now = (roles.find((r) => r.role === sp.get("role")) ?? roles[0])?.role, to = personShowing(roles, now, lineage);
+    if (to && to !== now) { const n = new URLSearchParams(sp); n.set("role", to); setSp(n, { replace: true }); }
+  };
   if (v.isPending) return <div className="h-40 animate-pulse rounded-xl border border-border bg-surface" aria-busy="true"><span className="sr-only" role="status">Loading each person's checklist</span></div>;
   if (v.error) return <Notice tone="danger" title="The checklists could not be loaded">{v.error.message} <button type="button" className="font-medium text-text-link underline" onClick={() => void v.refetch()}>Retry</button></Notice>;
   const roles = v.data.roles;
@@ -75,7 +87,7 @@ export function DocumentsTab({ id }: { id: string }) {
       <h2 className="font-semibold">No documents yet</h2>
       <p className="mt-1 text-sm text-text-muted">Draft them from IRCC's checklist, or add one.</p>
       <div className="mt-3 flex flex-wrap gap-2">{addButton}</div>{bulk.node}
-      {edit ? <RevCtx.Provider value={cfg.data?.revisions ?? {}}><RequirementDialog id={id} r={edit} fields={fields} onClose={() => setEdit(null)} onSaved={refresh} /></RevCtx.Provider> : null}
+      {edit ? <RevCtx.Provider value={cfg.data?.revisions ?? {}}><RequirementDialog id={id} r={edit} fields={fields} onClose={() => setEdit(null)} onSaved={(row) => void saved(row)} /></RevCtx.Provider> : null}
     </section>
   );
   const needs = new Map<string, string>();
@@ -140,7 +152,7 @@ export function DocumentsTab({ id }: { id: string }) {
         {error ? <Notice tone="warn" title="Not changed" action={<Button size="sm" variant="ghost" onClick={() => setError(null)}>Dismiss</Button>}><span data-documents-error>{error}</span></Notice> : null}
         {undoToast.link ? <p className="text-xs text-text-muted" data-undo-note>Last change on this tab{undoToast.link}</p> : null}
         {bulk.note}
-        <p className="text-sm text-text-muted">A document that supplies facts takes those questions out of the client questionnaire: Preview shows it, and "Try it missing" there shows them asked instead. At a case this comes with the document reader (M3); until then a case asks them.</p>
+        <p className="text-sm text-text-muted">A document that supplies facts takes those questions out of the client questionnaire: Preview shows it, and "Try it missing" there shows them asked instead. At a case this comes with the document reader; until then a case asks them.</p>
         <p className="text-xs text-text-muted" data-doc-order-note>Order: Move up or Move down in a line's ⋯ menu. A line given by several people (Each applicant) keeps one place: its order applies to everyone on this list.</p>
         {lines.length ? (
           <Table dense head={["Document", "Who", "When", "Supplies", "Status", <span key="a" className="sr-only">Actions</span>]} label={`${role.label}'s checklist`}>
@@ -166,7 +178,7 @@ export function DocumentsTab({ id }: { id: string }) {
         {!canAuthor ? <p className="text-xs text-text-muted" data-approver-copies>{APPROVER_WORDS}</p> : null}
         {open ? <DocumentDrawer combinationId={id} revision={cfg.data?.revisions?.[`requirement:${open.lineage}`]} line={open} roles={roles} roleLabel={role.label} canAuthor={canAuthor} onClose={() => setShown(null)} onEdit={() => { const r = reqOf(open.lineage); if (r) { setShown(null); setEdit(r); } }} onRemove={() => { setShown(null); void remove(open); }} onSupplies={() => { setShown(null); setSupplies(open.document.key); }} /> : null}
         {supplies ? <SuppliesPanel typeKey={supplies} combinationId={id} open onClose={() => setSupplies(null)} onSaved={refresh} /> : null}
-        {edit ? <RequirementDialog id={id} r={edit} fields={fields} onClose={() => setEdit(null)} onSaved={refresh} /> : null}
+        {edit ? <RequirementDialog id={id} r={edit} fields={fields} onClose={() => setEdit(null)} onSaved={(row) => void saved(row)} /> : null}
         {undoToast.node}{bulk.node}
       </section>
     </RevCtx.Provider>

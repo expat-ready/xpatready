@@ -1,9 +1,10 @@
 // PF-17 part 4 PR B (R1.93; concept r2 §4a, §4b): our console's frame. The app's one Frame titled "Console" (BK-384: "ExpatReady · Console"),
 // its own place line, a side menu by keys (none drawn when the person may open no page), the name and Sign out set apart
 // at the end. No firm "?", no trial banner, no workspace tabs (PF-31 stays off: these pages are not a firm's). Until
-// someone is signed in it shows the console's sign-in card: PF-4s's local stand-in, by work email (scaffolding until our
-// staff's real sign-in pages, a follow-up row: Lead 26 Q1). Sign out ends the session in this tab (the stand-in's token
-// has no server session to end).
+// someone is signed in it shows the console's sign-in card, as the server's GET /api/system/session/door says
+// (SA7-AUTH-STG1): on Cognito, email and password then the authenticator code (PasswordSignIn, plane "system"); where the
+// stand-in exists, PF-4s's local stand-in by work email, with its own words; where neither, "not set up". The stand-in and
+// its words never show where it is absent. Sign out ends the session in this tab.
 import * as React from "react";
 import { NavLink } from "react-router-dom";
 import { Frame, tabName, useWhere, type Crumb } from "@/components/frame";
@@ -11,10 +12,12 @@ import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { COPY, endedWords, FIRM_READ_KEY, MAINTENANCE_COPY as MC, MAINTENANCE_KEY, MaintenanceIndicator, momentWords, SUPPORT_LIST_KEY, type SystemMe } from "./contract";
-import { endSystemSession, systemApi, SystemApiError, systemSignIn, useSystemMe, useSystemSessionEnd, useSystemToken } from "./session";
+import { endSystemSession, systemApi, SystemApiError, systemSignedIn, systemSignIn, useSystemDoor, useSystemMe, useSystemSessionEnd, useSystemToken } from "./session";
+import { PasswordSignIn } from "@/modules/platform/password-sign-in";
 import { PRIVACY_SECTIONS } from "./privacy/contract";
 import { PLATFORM_SECTIONS } from "./placeholders/sections";
 import { SessionWatch } from "./session-watch";
+import { useDemoChrome } from "@/lib/demo-chrome";   // QA-1301
 
 /** Set by a sign-in on the card: the next page moves the focus to its heading once its first answer is in (review #9). */
 let arrived = false;
@@ -27,9 +30,27 @@ export const useSystemStaff = () => React.useContext(MeCtx)!;
 const SECTIONS = [{ path: "/system/firms", label: "Firms", key: FIRM_READ_KEY }, { path: "/system/support", label: "Support", key: SUPPORT_LIST_KEY }];
 
 function SignInCard({ because }: { because: string | null }) {
-  const [email, setEmail] = React.useState(""), [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
+  const door = useSystemDoor();
   const heading = React.useRef<HTMLHeadingElement>(null);
+  const demoChrome = useDemoChrome();   // QA-1301: the same rule as the firm's card (modules/platform/frame.tsx); the stand-in line also needs the stand-in door (SA7-AUTH-STG1)
   React.useEffect(() => { if (because) heading.current?.focus(); }, [because]);
+  return (
+    <section aria-labelledby="sys-sign-in" className="mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm" data-system-sign-in data-door={door.data ?? "unknown"}>
+      <h1 id="sys-sign-in" ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">{COPY.signInTitle}</h1>
+      <p className="mt-1 text-sm text-text-muted">{COPY.signInLead}{door.data === "cognito" ? ` ${COPY.cognitoLead}` : door.data === "stand-in" && demoChrome ? <span data-system-sign-in-stand-in> {COPY.standInLead}</span> : null}</p>
+      {because ? <Notice tone="info" className="mt-3"><span data-system-sign-in-ended>{because}</span></Notice> : null}
+      {door.isPending ? <p role="status" className="mt-4 text-sm text-text-muted" data-loading>Checking how to sign in…</p>
+        : door.isError ? <Notice tone="danger" className="mt-4" title="Not available" action={<Button variant="outline" size="sm" onClick={() => void door.refetch()}>Retry</Button>}><span data-system-sign-in-error>{COPY.doorUnknown}</span></Notice>
+          : door.data === "cognito" ? <div className="mt-4"><PasswordSignIn plane="system" headingLevel={2} onToken={(t, x) => systemSignedIn(t, x)} onSignedIn={() => { arrived = true; }} /></div>
+            : door.data === "stand-in" ? <StandInForm />
+              : <Notice tone="info" className="mt-4"><span data-system-sign-in-error>{COPY.standInOff}</span></Notice>}
+    </section>
+  );
+}
+
+/** PF-4s's local stand-in, by work email (only where the server says it exists). */
+function StandInForm() {
+  const [email, setEmail] = React.useState(""), [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) { setError(COPY.emailNeeded); return; }   // nothing is sent for a blank email (review #5)
@@ -39,16 +60,11 @@ function SignInCard({ because }: { because: string | null }) {
     finally { setBusy(false); }
   };
   return (
-    <section aria-labelledby="sys-sign-in" className="mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm" data-system-sign-in>
-      <h1 id="sys-sign-in" ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">{COPY.signInTitle}</h1>
-      <p className="mt-1 text-sm text-text-muted">{COPY.signInLead}</p>
-      {because ? <Notice tone="info" className="mt-3"><span data-system-sign-in-ended>{because}</span></Notice> : null}
-      <form className="mt-4 flex flex-col gap-3" onSubmit={send} noValidate>
+      <form className="mt-4 flex flex-col gap-3" onSubmit={send} noValidate data-stand-in-sign-in>
         <Field label="Work email" error={null}><Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required aria-invalid={error === COPY.emailNeeded || undefined} aria-describedby={error ? "sys-sign-in-error" : undefined} /></Field>
         {error ? <p id="sys-sign-in-error" role="alert" className="text-sm text-text-danger" data-system-sign-in-error>{error}</p> : null}
         <Button type="submit" busy={busy} className="self-start max-sm:min-h-11">Sign in</Button>
       </form>
-    </section>
   );
 }
 

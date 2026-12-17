@@ -106,13 +106,13 @@ for (const c of cases) {
 }
 
 // ------------------------------------------------------------------------------------------------ BR-5 m2: kept tabs
-// Review I3(a): a Content person whose kept tabs are Immigration programs and `/` (shown) opens `/`: the `/` tab hands over
+// Review I3(a): a Content person whose kept tabs are Content and `/` (shown) opens `/`: the `/` tab hands over
 // to the tab already at /content, leaving one open item, never a second /content tab (Navigate replace would leave two).
 const KEPT = "xr.workspace.v1:local";
 const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorage.getItem(k) ?? "null") as { tabs?: { path: string }[] } | null)?.tabs ?? []).map((t) => t.path), KEPT);
 {
   const { ctx, p } = await open({ actor: "user-A" });
-  await ctx.addInitScript((k) => { if (!sessionStorage.getItem("ir12-seeded")) { sessionStorage.setItem("ir12-seeded", "1"); sessionStorage.setItem(k, JSON.stringify({ tabs: [{ id: "irA", path: "/content", title: "Immigration programs" }, { id: "irB", path: "/", title: "Home" }], active: "irB" })); } }, KEPT);
+  await ctx.addInitScript((k) => { if (!sessionStorage.getItem("ir12-seeded")) { sessionStorage.setItem("ir12-seeded", "1"); sessionStorage.setItem(k, JSON.stringify({ tabs: [{ id: "irA", path: "/content", title: "Content" }, { id: "irB", path: "/", title: "Home" }], active: "irB" })); } }, KEPT);
   await settle(p, "/", (u) => u.pathname === "/content");
   await p.waitForTimeout(500);
   const kept = await keptTabs(p);
@@ -136,7 +136,7 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
 // Review I3(b), BR-7: one tab failing keeps another tab's typing.
 {
   const { ctx, p } = await open({ actor: "user-A" });
-  await ctx.addInitScript((k) => { if (!sessionStorage.getItem("ir12-seeded")) { sessionStorage.setItem("ir12-seeded", "1"); sessionStorage.setItem(k, JSON.stringify({ tabs: [{ id: "irA", path: "/content", title: "Immigration programs" }, { id: "irT", path: "/_throw", title: "Fails" }], active: "irA" })); } }, KEPT);
+  await ctx.addInitScript((k) => { if (!sessionStorage.getItem("ir12-seeded")) { sessionStorage.setItem("ir12-seeded", "1"); sessionStorage.setItem(k, JSON.stringify({ tabs: [{ id: "irA", path: "/content", title: "Content" }, { id: "irT", path: "/_throw", title: "Fails" }], active: "irA" })); } }, KEPT);
   await settle(p, "/content", (u) => u.pathname === "/content");
   const box = p.getByPlaceholder("Search names, forms, documents");
   await box.waitFor({ timeout: 15_000 }); await box.fill("kept words ir12");
@@ -160,9 +160,9 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
 {
   const { ctx, p } = await open();
   await settle(p, "/content", (u) => u.pathname === "/content");
-  const h1 = await p.getByRole("heading", { level: 1, name: "Immigration programs" }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
-  ok("IR-12 BR-1b pass: a fresh browser at /content is the Configuration author on Immigration programs (P-484 (3))", h1 && await p.locator("[data-front-door]").count() === 0);
-  ok("IR-12 BR-4: the menu's Immigration programs links to /content", await p.getByRole("link", { name: "Immigration programs" }).first().getAttribute("href") === "/content");
+  const h1 = await p.getByRole("heading", { level: 1, name: "Content" }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  ok("IR-12 BR-1b pass: a fresh browser at /content is the Configuration author on Content (P-484 (3))", h1 && await p.locator("[data-front-door]").count() === 0);
+  ok("IR-12 BR-4: the menu's Content links to /content", await p.locator("[data-menu-column]").getByRole("link", { name: "Content", exact: true }).getAttribute("href") === "/content");
   for (const a of ["/structure", "/review", "/library/fields", "/library/forms", "/release", "/releases", "/ai", "/activity", "/start"]) {
     await settle(p, a, (u) => u.pathname === a);
     ok(`IR-12 BR-4 pass: the old Content address ${a} still opens Content`, path(p) === a && await p.locator('[data-where="studio"]').count() === 1 && await p.locator("[data-not-found]").count() === 0, path(p));
@@ -227,7 +227,7 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   const axe = await new AxeBuilder({ page: p }).include("[data-error-page]").withTags(TAGS).analyze();
   ok("IR-12 BIC-20 pass: the error page has no axe-core violation", axe.violations.length === 0, axe.violations.map((v) => v.id));
   await settle(p, "/content", (u) => u.pathname === "/content");
-  ok("IR-12 BR-7 pass: moving to another address clears it", await p.locator("[data-error-page]").count() === 0 && await p.getByRole("heading", { level: 1, name: "Immigration programs" }).count() === 1);
+  ok("IR-12 BR-7 pass: moving to another address clears it", await p.locator("[data-error-page]").count() === 0 && await p.getByRole("heading", { level: 1, name: "Content" }).count() === 1);
   await ctx.close();
   // Off a local copy /api/demo is a 404 (DEMO-MENU): stood in here by answering 404 to the demo status.
   const prod = await open();

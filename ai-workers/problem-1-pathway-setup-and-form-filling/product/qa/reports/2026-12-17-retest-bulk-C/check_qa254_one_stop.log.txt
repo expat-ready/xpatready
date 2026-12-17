@@ -1,0 +1,5 @@
+PASS  QA-254: a reason that ends in a full stop gets no second one
+PASS  QA-254 control: a reason with no stop gets one
+PASS  QA-254 control: a question mark or a closing quote after the stop is kept as the end
+PASS  QA-254: the History dialog's State line goes through endSentence (no fixed closing stop)
+all passed

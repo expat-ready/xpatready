@@ -41,7 +41,7 @@ function Place() { useWhere([{ label: "Coverage" }], null); return null; }
 
 function FormSource({ f }: { f: Row["forms"][number] }) {
   if (f.cited) return <NewTabLink href={f.cited.url} reason="outside site: the form's official canada.ca page" data-cited>Official page{f.cited.page ? `, p. ${f.cited.page}` : ""} · read {f.cited.date}</NewTabLink>;
-  return <Pill tone="warn" title="The release does not carry this form's official page and date" className="text-[12px]"><span data-sample-form>Sample</span></Pill>;
+  return <Pill tone="warn" title="The release does not carry this form's official page and date" className="text-xs"><span data-sample-form>Sample</span></Pill>;
 }
 
 function CombinationCard({ r, id }: { r: Row; id: string }) {
@@ -53,7 +53,7 @@ function CombinationCard({ r, id }: { r: Row; id: string }) {
         <p className="flex items-center gap-2 text-xs text-text-muted"><span data-release>{r.release.label} · published {day(r.release.released_at)}</span>{r.sample ? <Pill tone="warn"><span data-sample-row>Sample</span></Pill> : null}</p>
       </div>
       {r.forms.length === 0 ? <p className="mt-2 text-sm text-text-muted">This release lists no forms.</p> : (
-        <div className="mt-3 overflow-x-auto rounded-md focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" tabIndex={0} role="region" aria-label={`Forms in ${path.join(" › ")}`} data-forms-scroll>
+        <div className="mt-3 overflow-x-auto rounded-lg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" tabIndex={0} role="region" aria-label={`Forms in ${path.join(" › ")}`} data-forms-scroll>
           <table className="w-full min-w-[40rem] table-fixed text-left text-sm">
             <caption className="sr-only">Forms in {path.join(" › ")}</caption>
             <colgroup><col className="w-36" /><col /><col className="w-52" /><col className="w-32" /><col className="w-24" /></colgroup>
@@ -90,7 +90,7 @@ export function CoveragePage() {
     <Frame area="outside" title="Coverage">
       <Place />
       <section aria-labelledby="coverage-h" className="mx-auto mt-6 min-w-0 max-w-5xl" data-coverage>
-        <h1 id="coverage-h" className="text-xl font-semibold">What {APP_NAME} covers today</h1>
+        <h1 id="coverage-h" className="text-2xl font-semibold">What {APP_NAME} covers today</h1>
         <p className="mt-1 text-sm text-text-muted">Built from the published configuration releases: each program, category and form below is read from its newest release, never typed by hand. A program that is not published yet is not listed.</p>
         {q.isPending ? <div role="status" aria-label="Loading the coverage" className="mt-6 flex flex-col gap-3" data-loading>{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>   /* EXPERIENCE §4 (Copilot on #6511) */
           : q.isError ? <Notice tone="danger" title="Coverage could not be loaded" className="mt-6">{(q.error as Error).message}</Notice>

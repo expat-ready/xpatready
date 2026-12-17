@@ -1,7 +1,7 @@
 // C6.14 checks (row B136, runtime lane; concept product/screens/B136/concept.md BR-2 to BR-6): engine/runtime/case-checklist.ts
 // gives a line asked once for the couple ("couple_once") or once for the application ("case") its providers: the document
-// type's default roles matched among everyone on the case, nobody under 18 or of unknown age, else the person the item is
-// for; per-person lines never get providers. Each rule has a passing and a failing case. A synthetic release with a
+// type's default roles matched among everyone on the case, nobody under 18 or of unknown age, else the principal applicant
+// (P-1025, QA-332; never a person under 18); per-person lines never get providers. Each rule has a passing and a failing case. A synthetic release with a
 // made-up combination key (no combination key is read by the rule, P-425). No database, no server, no model call (US$0).
 // Roles are Sample until the immigration expert confirms.
 //   tsx studio/tests/check_c614_providers.ts
@@ -48,21 +48,52 @@ ok("BR-3 pass: the type's order decides who is named first", ids(lines(r, "marri
 r = run({ funds: ["sponsor"] });
 ok("BR-3 pass (SA1B-D73(a)): a person not applying (the sponsor) is matched and named as such", ids(lines(r, "funds")[0].providers) === "D" && /not applying, still on the case/.test(lines(r, "funds")[0].providers[0].why));
 r = run({ funds: ["sponsor"] }, family.filter((p) => p.role !== "sponsor"));
-ok("BR-3 fail → BR-5: a role nobody on the case holds matches nobody; the person the item is for provides it", ids(lines(r, "funds")[0].providers) === "A" && lines(r, "funds")[0].providers_rule === "first_applicant" && /can provide it by the document type's roles/.test(lines(r, "funds")[0].providers_words ?? ""), lines(r, "funds")[0].providers_words);
+ok("BR-3 fail → BR-5: a role nobody on the case holds matches nobody; the principal applicant provides it", ids(lines(r, "funds")[0].providers) === "A" && lines(r, "funds")[0].providers_rule === "principal" && /can provide it by the document type's roles/.test(lines(r, "funds")[0].providers_words ?? ""), lines(r, "funds")[0].providers_words);
 // BR-4: nobody under 18, nobody of unknown age.
 r = run({ marriage: ["child", "spouse_or_partner"] });
 ok("BR-4 fail: a child of 10 listed first is skipped, with why; the spouse is named", ids(lines(r, "marriage")[0].providers) === "B" && /is 10 on 2026-11-09/.test(lines(r, "marriage")[0].providers_words ?? ""), lines(r, "marriage")[0].providers_words);
 r = run({ marriage: ["child"] }, family, known({ "A|person.date_of_birth": "1985-01-01", "B|person.date_of_birth": "1987-01-01", "C|person.date_of_birth": "2008-11-09" }));
 ok("BR-4 pass: a child who is 18 today is named", ids(lines(r, "marriage")[0].providers) === "C");
 r = run({ marriage: ["child"] }, family, known({ "A|person.date_of_birth": "1985-01-01", "B|person.date_of_birth": "1987-01-01", "C|person.date_of_birth": "2008-11-10" }));
-ok("BR-4 fail: a child who turns 18 tomorrow is not named (age on the day it is read, not the application date)", ids(lines(r, "marriage")[0].providers) === "B" && lines(r, "marriage")[0].providers_rule === "first_applicant");
+ok("BR-4 fail: a child who turns 18 tomorrow is not named (age on the day it is read, not the application date)", ids(lines(r, "marriage")[0].providers) === "A" && lines(r, "marriage")[0].providers_rule === "principal");
 r = run({ marriage: ["principal", "spouse_or_partner"] }, family, known({ "B|person.date_of_birth": "1987-01-01" }));
 ok("BR-4 fail (AG-7-15 r6): a principal with no date of birth cannot be checked, so is not named", ids(lines(r, "marriage")[0].providers) === "B" && /cannot be checked/.test(lines(r, "marriage")[0].providers_words ?? ""));
 ok("BR-4: mayProvide refuses unknown age and under 18, accepts 18", !mayProvide({ id: "x", role: "principal", label: "X", applies: true, age: null }, ON).ok && !mayProvide({ id: "x", role: "principal", label: "X", applies: true, age: 17 }, ON).ok && mayProvide({ id: "x", role: "child", label: "X", applies: true, age: 18 }, ON).ok);
 // BR-5: fallback.
 r = run({});
-ok("BR-5 pass: no roles on the type: the person the item is for provides it, and the words say the type names none", ids(lines(r, "marriage")[0].providers) === "B" && lines(r, "marriage")[0].providers_rule === "first_applicant" && /names no provider/.test(lines(r, "marriage")[0].providers_words ?? ""));
-ok("BR-5 fail: a shared item is never left without a provider", providersFor(["sponsor"], "A", candidatesOf(family.filter((p) => p.role !== "sponsor"), adults, ON), ON).providers.length === 1);
+ok("BR-5 pass (P-1025): no roles on the type: the principal applicant provides it, though the item is on the spouse's list, and the words say the type names none", ids(lines(r, "marriage")[0].providers) === "A" && lines(r, "marriage")[0].providers_rule === "principal" && /names no provider/.test(lines(r, "marriage")[0].providers_words ?? ""));
+ok("BR-5 fail: an adult principal is there, so a shared item with no role match is never left without a provider", providersFor(["sponsor"], candidatesOf(family.filter((p) => p.role !== "sponsor"), adults, ON), ON).providers.length === 1);
+// QA332-NO-MINOR-PROVIDER (P-1025, QA-332; F18 question 3): when nobody can provide by the type's roles, the principal
+// applicant provides, never the filing's first applicant or the item's holder; nobody under 18 is ever named. The C6.14
+// case: a principal of unknown age and a spouse of 17; the couple's item is on the spouse's list.
+{
+  const couple = [P("case", "case"), P("A", "principal"), P("B", "spouse_or_partner")];
+  const it = (k: Known, roles: string[] = ["principal", "spouse_or_partner"]) => lines(run({ marriage: roles }, couple, k), "marriage")[0];
+  let x = it(known({ "B|person.date_of_birth": "2009-06-01" }));
+  ok("QA-332 pass: nobody can provide (principal's age unknown, spouse 17): the principal applicant is named, never the 17-year-old whose list it is on",
+    x?.on === "B" && ids(x.providers) === "A" && x.providers_rule === "principal" && /the principal applicant provides it once their birth date shows 18 or older/.test(x.providers_words ?? "") && /is 17 on/.test(x.providers_words ?? ""), [x?.on, ids(x?.providers), x?.providers_words]);
+  x = it(known({ "A|person.date_of_birth": "2009-06-01", "B|person.date_of_birth": "2009-07-01" }));
+  ok("QA-332 fail: a principal who is 17 is not named either: nobody is, and the words say the case officer chooses",
+    x?.providers.length === 0 && x.providers_rule === "principal" && /nobody on the case can provide it yet/.test(x.providers_words ?? ""), [ids(x?.providers), x?.providers_words]);
+  x = it(known({ "B|person.date_of_birth": "2009-06-01" }), []);
+  ok("QA-332 pass: no roles on the type, spouse 17: the principal applicant is named", ids(x?.providers) === "A" && x?.providers_rule === "principal", ids(x?.providers));
+  // Review I-1: with nobody named, the Documents line says so (never "the principal applicant"), as the API's words do.
+  const { providedBy, providersRuleWords } = await import("../web/src/runtime/providers-words.ts");
+  x = it(known({ "A|person.date_of_birth": "2009-06-01", "B|person.date_of_birth": "2009-07-01" }));
+  ok("QA-332 fail (review I-1): a shared line with nobody named reads \"Provided by nobody yet\" and that the case officer chooses, as the API says; never the principal",
+    providedBy(x) === "nobody yet" && /case officer chooses/.test(providersRuleWords(x)) && !/principal/.test(providersRuleWords(x)) && /case officer chooses/.test(x?.providers_words ?? ""), [providedBy(x), providersRuleWords(x)]);
+  x = it(known({ "B|person.date_of_birth": "2009-06-01" }));
+  // QA-1212 (the Lead's wording, #7119): a principal of unknown age is named by the condition, not by name.
+  ok("QA-332 pass (review I-1, QA-1212): with the principal of unknown age named by the fallback, the line reads \"the principal applicant, once their birth date shows 18\" and \"The principal applicant, once their birth date shows 18, as no one else can provide it\"",
+    providedBy(x) === "the principal applicant, once their birth date shows 18" && /^The principal applicant, once their birth date shows 18, as no one else can provide it/.test(providersRuleWords(x)), [providedBy(x), providersRuleWords(x)]);
+  // The dialog's words and the API's agree: both name the principal applicant as the fallback, and nobody under 18.
+  const { readFileSync } = await import("node:fs");
+  const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const dialog = read("../web/src/runtime/checklist.tsx"), help = read("../api/src/document-providers.ts");
+  ok("QA-332: the Who provides dialog, the library help and the API's words all say the principal applicant provides it when no one else can, and nobody under 18 provides",
+    /Nobody under 18 provides a document; when no one else can, the principal applicant provides it\./.test(dialog) && /if no one on the case matches, the principal applicant provides it/.test(help)
+      && /the principal applicant provides it once their birth date shows 18/.test(it(known({}), ["sponsor"])?.providers_words ?? "") && !/person the item is for/.test(dialog + help));
+}
 // BR-1 (the representative never provides) at the case's side too.
 ok("BR-1: the representative is never a candidate on the case", NEVER_PROVIDES.has("representative") && !candidatesOf([...family, P("R", "representative")], adults, ON).some((c) => c.id === "R"));
 // Devin on #1392: a needed per-person line merged with a shared requirement that does not apply stays per person, in

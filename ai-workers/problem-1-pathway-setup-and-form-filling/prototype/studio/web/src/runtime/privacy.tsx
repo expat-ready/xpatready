@@ -8,6 +8,8 @@ import { api, ApiError, useAction, useApi } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill, Table, Textarea } from "@/components/ui/controls";
 import { Tip, TipProvider } from "@/components/status";
 import { useRecording } from "@/lib/demo-chrome";   // IR-1
+import { privateHeadline } from "./minor-batch-b";   // MINOR-BATCH-B: QA-357
+import { resendEndsLinkWords } from "./minor-batch-e";   // BULK-MINOR-E: QA-368
 import { LINK_WORDS, resendWords, type PeoplePrivacy, type PersonPrivacy, type ProgressOnly } from "../../../contracts/person-link";
 
 export const usePeoplePrivacy = (caseId: string | null) => useApi<PeoplePrivacy>(["runtime", "privacy", caseId], caseId ? `/runtime/cases/${caseId}/people/privacy` : null);
@@ -36,14 +38,15 @@ export function progressLine(p: ProgressOnly) {
 }
 
 /** The progress card the principal reads for a person kept private from them (BR-7): never values. */
-export function PrivateProgress({ label, progress, children }: { label: string; progress: ProgressOnly; children?: React.ReactNode }) {
+export function PrivateProgress({ label, progress, link, children }: { label: string; progress: ProgressOnly; /** QA-357: the person's link state, if any */ link?: string | null; children?: React.ReactNode }) {
   const pct = progress.asked ? Math.round((100 * progress.done) / progress.asked) : 0;
+  const head = privateHeadline(label, link);   // QA-357: "answering on their own link" only while a link works
   return (
     <div className="rounded-xl border border-border bg-surface-raised p-4" data-private-progress>
-      <p className="flex items-center gap-2 text-sm font-medium"><Lock className="size-4 text-text-muted" aria-hidden />{label} is answering on their own link</p>
-      <p className="mt-1 text-[13px] text-text-muted">{progressLine(progress)}</p>
+      <p className="flex items-center gap-2 text-sm font-medium"><Lock className="size-4 text-text-muted" aria-hidden />{head.words}</p>
+      <p className="mt-1 text-sm text-text-muted">{progressLine(progress)}</p>
       <div className="mt-2 h-2 rounded-full bg-text/10" role="progressbar" aria-label={`Parts ${label} has done`} aria-valuemin={0} aria-valuemax={progress.asked} aria-valuenow={progress.done}><div className="h-2 rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
-      <p className="mt-2 text-[13px] text-text-muted">Their answers are private to them and the firm.</p>
+      {head.answering ? <p className="mt-2 text-sm text-text-muted">Their answers are private to them and the firm.</p> : null}
       {children}
     </div>
   );
@@ -57,6 +60,7 @@ function SendDialog({ caseId, person, mode, close }: { caseId: string; person: P
   const [address, setAddress] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const key = React.useMemo(() => crypto.randomUUID(), []); // one link per dialog, however often Send is pressed
+  const recording = useRecording(); // F-10 (QA-1306): no prototype words in front of the camera
   const send = useAction(() => api(`/runtime/cases/${caseId}/people/${person.subject_id}/link`, { method: "POST", json: { address, idempotencyKey: key } }), { success: `Sent to ${person.label}. The link works for 14 days.`, invalidate: REFRESH, onDone: close });
   const submit = () => { if (!address.trim()) { setError("Enter their email address."); return; } send.mutate(undefined, { onError: (e) => setError(e instanceof ApiError ? e.field("address") ?? e.message : e.message) }); };
   return (
@@ -64,7 +68,7 @@ function SendDialog({ caseId, person, mode, close }: { caseId: string; person: P
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button busy={send.isPending} onClick={submit}><Send aria-hidden />{mode === "new" ? "Send to the new address" : `Send to ${person.label}`}</Button></>}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
         <ProblemSummary error={error} focus={() => field.current?.focus()} />
-        <Field label={`${person.label}'s email (required)`} hint="Sample addresses only in the prototype (name@example.com)." error={error}><Input ref={field} type="email" autoComplete="off" value={address} onChange={(e) => { setAddress(e.target.value); setError(null); }} /></Field>
+        <Field label={`${person.label}'s email (required)`} hint={recording ? undefined : "Sample addresses only in the prototype (name@example.com)."} error={error}><Input ref={field} type="email" autoComplete="off" value={address} onChange={(e) => { setAddress(e.target.value); setError(null); }} /></Field>
         <p className="text-sm text-text-muted">{LINK_WORDS.dialog(person.label)}</p>
         <button type="submit" hidden />
       </form>
@@ -109,41 +113,45 @@ function useResend(caseId: string, person: PersonPrivacy) {
 
 /** The principal's line under "About <person>" (layout §4, 390 px): Send to …, sent, progress only, taken back. */
 export function PrincipalPersonLine({ caseId, person }: { caseId: string; person: PersonPrivacy }) {
-  const [dialog, setDialog] = React.useState<"send" | "take" | null>(null);
+  const [dialog, setDialog] = React.useState<"send" | "take" | "resend" | null>(null);
   const resend = useResend(caseId, person);
+  const sending = React.useRef(false);   // break F2: a double click on "Send a new link" sends one link (busy shows only after the next render)
   const l = person.link, live = person.can.take_back;
+  // QA-368: a Resend that ends the link the adult uses says so first, and asks.
+  const ends = resendEndsLinkWords(person.label, l, person.resend?.kind, person.resend?.to_masked ?? l?.email_masked ?? "their address");
   if (person.is_client) return null; // review M1: the case's client, whatever their role after Make principal
-  if (!person.adult) return person.why_not && /date of birth/.test(person.why_not) ? <p className="mb-2 text-[13px] text-text-muted">{person.why_not}</p> : null;
+  if (!person.adult) return person.why_not && /date of birth/.test(person.why_not) ? <p className="mb-2 text-sm text-text-muted">{person.why_not}</p> : null;
   // Resend goes to the newest address (the kept one once accepted, or the one staff set after it, QA-359); another
   // address only before acceptance (BR-3).
   const actions = (
     <div className="mt-3 flex flex-wrap gap-2">
-      {l && person.resend?.kind !== "firm" ? <Button size="sm" variant="secondary" className="h-10" busy={resend.isPending} onClick={() => resend.mutate(undefined)}><RotateCcw aria-hidden />Resend</Button> : null}
+      {l && person.resend?.kind !== "firm" ? <Button size="sm" variant="secondary" className="h-10" busy={resend.isPending} onClick={() => (ends ? setDialog("resend") : resend.mutate(undefined))} data-resend><RotateCcw aria-hidden />Resend</Button> : null}
       {l && !person.kept_masked && person.can.send ? <Button size="sm" variant="ghost" className="h-10" onClick={() => setDialog("send")}>Send to another address…</Button> : null}
       {live ? <Button size="sm" variant="ghost" className="h-10" onClick={() => setDialog("take")}><Undo2 aria-hidden />Take back</Button> : null}
     </div>
   );
   let body: React.ReactNode;
   if (person.private.on && person.progress) body = (
-    <PrivateProgress label={person.label} progress={person.progress}>
-      {l?.principal_words ? <p className="mt-2 text-[13px] text-text-muted">{l.principal_words}{person.resend?.kind === "firm" ? "" : ` You can resend it to ${person.resend?.to_masked ?? l.email_masked}, or ask the firm.`}</p> : null}
-      {resendOf(person).where ? <p className="mt-2 text-[13px] text-text-muted" data-resend-where>{resendOf(person).where}</p> : null}
+    <PrivateProgress label={person.label} progress={person.progress} link={person.link?.state}>
+      {l?.principal_words ? <p className="mt-2 text-sm text-text-muted">{l.principal_words}{person.resend?.kind === "firm" ? "" : ` You can resend it to ${person.resend?.to_masked ?? l.email_masked}, or ask the firm.`}</p> : null}
+      {resendOf(person).where ? <p className="mt-2 text-sm text-text-muted" data-resend-where>{resendOf(person).where}</p> : null}
+      {ends ? <p className="mt-2 text-sm text-text-muted" data-resend-ends>{ends}</p> : null}
       {actions}
     </PrivateProgress>
   );
   else if (l && l.state === "sent") body = (
     <div className="rounded-xl border border-border bg-surface-raised p-4" data-link-sent>
       <p className="flex items-center gap-2 text-sm"><Mail className="size-4 text-text-muted" aria-hidden />Sent to {l.email_masked} on {day(l.sent_at)}.</p>
-      <p className="mt-1 text-[13px] text-text-muted">{person.label} has not opened it yet; you can still answer for them.</p>
-      {resendOf(person).where ? <p className="mt-1 text-[13px] text-text-muted" data-resend-where>{resendOf(person).where}</p> : null}
+      <p className="mt-1 text-sm text-text-muted">{person.label} has not opened it yet; you can still answer for them.</p>
+      {resendOf(person).where ? <p className="mt-1 text-sm text-text-muted" data-resend-where>{resendOf(person).where}</p> : null}
       {actions}
     </div>
   );
   else body = (
     <div className="flex flex-wrap items-center gap-2" data-send-to>
       <Button size="sm" variant="secondary" className="h-auto min-h-10 max-w-full whitespace-normal py-2 text-left [overflow-wrap:anywhere]" onClick={() => setDialog("send")}><Send aria-hidden />Send to {person.label}…</Button>
-      <TipProvider><Tip focusable tip={LINK_WORDS.dialogTip}><span className="inline-flex items-center gap-1 rounded text-[13px] text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><Info className="size-4" aria-hidden />{person.label} answers their own questions</span></Tip></TipProvider>
-      {l?.principal_words ? <p className="w-full text-[13px] text-text-muted" data-link-ended>{l.principal_words}</p> : null}
+      <TipProvider><Tip focusable tip={LINK_WORDS.dialogTip}><span className="inline-flex items-center gap-1 rounded text-sm text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><Info className="size-4" aria-hidden />{person.label} answers their own questions</span></Tip></TipProvider>
+      {l?.principal_words ? <p className="w-full text-sm text-text-muted" data-link-ended>{l.principal_words}</p> : null}
     </div>
   );
   return (
@@ -151,6 +159,10 @@ export function PrincipalPersonLine({ caseId, person }: { caseId: string; person
       {body}
       {dialog === "send" ? <SendDialog caseId={caseId} person={person} mode="send" close={() => setDialog(null)} /> : null}
       {dialog === "take" ? <TakeBackDialog caseId={caseId} person={person} staff={false} close={() => setDialog(null)} /> : null}
+      {dialog === "resend" && ends ? (
+        <Dialog open onOpenChange={(o) => { if (!o) setDialog(null); }} title={`Send ${person.label} a new link?`} description={ends}
+          footer={<><Button variant="ghost" onClick={() => setDialog(null)}>Keep the link</Button><Button busy={resend.isPending} onClick={() => { if (sending.current) return; sending.current = true; resend.mutate(undefined, { onSettled: () => { sending.current = false; setDialog(null); } }); }} data-confirm-resend><RotateCcw aria-hidden />Send a new link</Button></>} />
+      ) : null}
     </div>
   );
 }
@@ -164,14 +176,14 @@ export function OfficerPeoplePanel({ caseId }: { caseId: string }) {
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
         <h2 id="own-links" className="text-base font-semibold">Own links and privacy</h2>
         <ProposedStandIn today="links and codes go to a demo inbox by address (Demo workspace only)" later="the team's email sending (AG-10)" />
-        <p className="w-full text-[13px] text-text-muted">Staff always see and edit every answer. An adult who answers on their own link is kept private from {q.data?.principal ?? "the principal"}, who then sees their progress only.</p>
+        <p className="w-full text-sm text-text-muted">Staff always see and edit every answer. An adult who answers on their own link is kept private from {q.data?.principal ?? "the principal"}, who then sees their progress only.</p>
       </header>
       {q.isLoading ? <p className="px-4 py-3 text-sm text-text-muted">Loading who answers for each person…</p> : q.isError ? <div className="p-3"><Notice tone="danger" title="Who answers could not be loaded">{(q.error as Error).message}</Notice></div> : (
         <Table dense label="Who answers for each person" head={["Person", "Answers", "Progress", ""]}>
           {q.data!.people.map((p) => (
             <tr key={p.subject_id} data-person={p.subject_id}>
               <td className="px-3 py-2 align-top"><span className="font-medium [overflow-wrap:anywhere]">{p.label}</span><span className="block text-xs text-text-muted">{p.role.replace(/_/g, " ")}{p.is_client ? " · the client: their own family link" : ""}</span></td>
-              <td className="px-3 py-2 align-top text-[13px]">
+              <td className="px-3 py-2 align-top text-sm">
                 {p.private.on ? <Pill tone="info"><Lock className="size-3" aria-hidden />Private from {q.data!.principal}</Pill> : null}
                 {/* BIC-14: the reason is visible, not only in a tooltip (staff only: the client's API never carries it). */}
                 {p.private.on && p.private.why ? <span className="mt-0.5 block text-xs text-text-muted" data-private-why>Since {p.private.at ? day(p.private.at) : "—"} · {p.private.by ?? "—"}: {p.private.why}</span> : null}
@@ -179,7 +191,7 @@ export function OfficerPeoplePanel({ caseId }: { caseId: string }) {
                 {!p.adult && p.role !== "principal" ? <span className="block text-xs text-text-muted">{p.why_not}</span> : null}
                 {p.link?.why ? <span className="block text-xs text-text-muted">{p.link.why}</span> : null}
               </td>
-              <td className="px-3 py-2 align-top text-[13px] text-text-muted">{p.progress ? progressLine(p.progress) : "—"}</td>
+              <td className="px-3 py-2 align-top text-sm text-text-muted">{p.progress ? progressLine(p.progress) : "—"}</td>
               <td className="px-3 py-2 align-top">
                 <div className="flex flex-wrap justify-end gap-1.5">
                   {p.can.send && !p.link ? <Button size="sm" variant="secondary" onClick={() => setOpen({ kind: "send", person: p })}><Send aria-hidden />Send…</Button> : null}
@@ -212,7 +224,7 @@ export function ProposedStandIn({ today, later }: { today: string; later: string
   if (useRecording()) return null;   // IR-1: recording mode hides the chip, as StandIn
   return (
     <TipProvider><Tip focusable tip={<>Today: {today}<br />Later: {later}<br /><span className="text-text-muted">Proposed for the stand-ins register</span></>}>
-      <span className="inline-flex h-5 items-center whitespace-nowrap rounded-full border border-dashed border-border-strong px-2 text-[11px] font-medium text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Stand-in</span>
+      <span className="inline-flex h-5 items-center whitespace-nowrap rounded-full border border-dashed border-border-strong px-2 text-xs font-medium text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">Stand-in</span>
     </Tip></TipProvider>
   );
 }

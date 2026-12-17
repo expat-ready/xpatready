@@ -35,7 +35,7 @@ export const Step = z.object({ position: z.number(), dueAt: iso, state: z.string
 export const Run = z.object({ id: z.string(), recipeKey: z.string(), label: z.string(), state: z.string(), exitReason: z.string().nullable(), startedAt: iso, endedAt: iso.nullable(), steps: z.array(Step) });
 export type Run = z.infer<typeof Run>;
 export const RecordAutomation = z.object({
-  goingCold: z.object({ cold: z.boolean(), openDays: z.number(), since: iso, lastActivityAt: iso }).nullable(),
+  goingCold: z.object({ cold: z.boolean(), openDays: z.number(), openDaysMore: z.boolean().optional(), since: iso, lastActivityAt: iso }).nullable(),
   enrolledIn: z.array(Run),
 });
 export type RecordAutomation = z.infer<typeof RecordAutomation>;
@@ -111,6 +111,3 @@ export const Rules = z.array(Rule);
 /** The doors a rule may name (FO-10 RULE_DOORS); a lead added by hand belongs to its adder (AG-2-13b), so it is not offered. */
 export const DOORS = [{ value: "WEB_FORM", label: "Web form" }, { value: "BOOKING", label: "Booking" }] as const;
 export const doorWords = (d: string | null) => d === null ? "Any door" : DOORS.find((x) => x.value === d)?.label ?? d;
-/** QA-894: the going-cold mark carries the firm's setting `n` (the mark shows once n open days pass with no activity), not
- *  the count since the last activity, so it says "n or more": a lead idle for 40 days never reads "for 7 open days". */
-export const goingColdWords = (n: number) => `No activity for ${n} or more open ${n === 1 ? "day" : "days"}`;

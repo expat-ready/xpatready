@@ -99,7 +99,7 @@ try {
   const cm = await pageAs(CM);
   // ---------------------------------------------------------------------------------------------- W1 going cold, lead
   await open(cm, "leads", gita.id); const gCold = await cold(cm); await shot(cm, "W1-lead-going-cold");
-  ok('R1.36-W1 pass: a lead with no activity for 40 days shows "Going cold" with its open days and last activity', /^Going cold\s*No activity for \d+ (?:or more )?open days?/.test(gCold), gCold);
+  ok('R1.36-W1 pass: a lead with no activity for 40 days shows "Going cold" with its open days and last activity', /^Going cold\s*No activity for \d+ open days/.test(gCold), gCold);
   await open(cm, "leads", hugo.id); const hCold = await cold(cm);
   ok('R1.36-W1 fail: a lead that arrived today reads "Not going cold" and says from when it would show', /^Not going cold\. It shows Going cold from /.test(hCold), hCold);
 

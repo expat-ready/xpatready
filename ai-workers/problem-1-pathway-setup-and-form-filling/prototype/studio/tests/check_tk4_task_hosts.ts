@@ -161,7 +161,9 @@ try {
   const blankCat = await add(OWNER, { type: "firm" }, { category: "\u3164\u2800" }), blankCatRow = await ins({ category: "\u3164" });
   ok("TK7 fail (break p2a m3): a category of Hangul filler or blank braille only is refused by the service (422) and the table (23514)", blankCat.status === 422 && blankCatRow === "23514", { blankCat: blankCat.status, blankCatRow });
   ok("TK7 fail (m3, m2): a padded title or category, a no-break or zero-width title, a POSIX or localtime zone, completion or assignment fields alone, a blank maker and an archived open task are each refused (23514)",
-    Object.values(loose).every((x) => x === "23514"), loose);
+    // QA-841: on a PostgreSQL whose zone files have no "localtime", plat_task_due_check (checked first, by name) raises
+    // 22023 "time zone not recognized" before the name rule answers 23514; either way the row is refused.
+    Object.entries(loose).every(([k, x]) => x === "23514" || (k === "localtime" && x === "22023")), loose);
   const closed = randomUUID();
   const fine = [await ins({ title: "Call Ana", due_at: new Date(), due_zone: "Asia/Kolkata" }), await ins({ due_at: new Date(), due_zone: "UTC" }), await ins({ id: closed, status: "CANCELLED", cancel_reason: "Not needed" }), await ins({ assignee_staff_id: OFF, assigned_by: "staff:x" })];
   const archive = await code("update plat_task set archived_at = now(), version = version + 1 where id = $1", [closed]);

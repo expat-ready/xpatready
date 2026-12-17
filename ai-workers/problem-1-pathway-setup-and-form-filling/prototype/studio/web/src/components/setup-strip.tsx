@@ -64,7 +64,7 @@ export function SetupStrip({ id, setup, landRef }: { id: string; setup: SetupChe
                         // data-tab: the tab whose badge counts this item (none for release items), so a check can sum them.
                         const attrs = { "data-open-item": i.focus, "data-count": i.count, "data-tab": tabOfFocus(i.focus, s.tab) ?? "" };
                         // PL-19 (review I2): an item no page offers yet is said, never a link to a line that cannot take it.
-                        if (NO_CONTROL_YET.includes(i.kind)) return <React.Fragment key={`${i.focus}-${k}`}>{k ? " · " : null}<span className="text-text-muted" data-no-control {...attrs}>{i.text}: no page offers this yet</span></React.Fragment>;
+                        if (NO_CONTROL_YET.includes(i.kind)) return <React.Fragment key={`${i.focus}-${k}`}>{k ? " · " : null}<span className="text-text-muted" data-no-control {...attrs}>{i.text} (available in a later update)</span></React.Fragment>;
                         return <React.Fragment key={`${i.focus}-${k}`}>{k ? " · " : null}<Link className={cn("underline", LINK_FOCUS, later ? "text-text-muted" : "font-medium text-text-link")} to={itemHref(id, s.key, s.tab, i)} {...attrs}>{i.text}</Link></React.Fragment>;
                       })}{later ? <span className="block text-xs text-text-muted">After {setup.steps[n - 1].label}</span> : null}</>
                     : <span className="text-text-muted">{later ? `After ${setup.steps[n - 1].label}` : "Nothing to do"}</span>}

@@ -47,8 +47,19 @@ const NOT_CURRENT = "These terms changed again while you were reading. The versi
 /** The element focused before the terms page opened, if still on screen; else the page's heading (WCAG 2.4.3). */
 function focusBack(before: Element | null) {
   if (before instanceof HTMLElement && before !== document.body && before.isConnected && before.getClientRects().length > 0) { before.focus(); return; }
+  const take = (h: HTMLElement) => { if (!h.hasAttribute("tabindex")) h.tabIndex = -1; h.focus(); };
   const h = document.querySelector<HTMLElement>("main h1");
-  if (h) { if (!h.hasAttribute("tabindex")) h.tabIndex = -1; h.focus(); }
+  if (h) { take(h); return; }
+  // ADOPT-04: the page underneath may still be loading its code; its heading takes the focus when it draws, unless the
+  // person has moved the focus meanwhile (at most 10 s).
+  const seen = new MutationObserver(() => {
+    const next = document.querySelector<HTMLElement>("main h1");
+    if (!next) return;
+    seen.disconnect(); clearTimeout(stop);
+    if (document.activeElement === document.body || document.activeElement === null) take(next);
+  });
+  const stop = setTimeout(() => seen.disconnect(), 10_000);
+  seen.observe(document.body, { childList: true, subtree: true });
 }
 
 export function TermsPage({ token, terms, signOut, leaving }: { token: string | null; terms: MyTerms; signOut: () => void; leaving: boolean }) {

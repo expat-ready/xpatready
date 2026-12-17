@@ -1,4 +1,4 @@
-// qa after-merge on S2 Immigration programs (W1-04, PR #53, main f289ec7), 27 Oct: what the builder's own check does not
+// qa after-merge on S2 Content (W1-04, PR #53, main f289ec7), 27 Oct: what the builder's own check does not
 // cover, walked as a content publisher and as the read-only approver. 390 px and 200 % zoom, keyboard only, the Structure
 // and the page agreeing after add, rename, reorder, remove and retire, search edges, Status menu counts against what is
 // shown, Start setup never creating (also on a double click), roles underneath, timings. Each label names its capability.
@@ -164,7 +164,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await ns.locator("[data-next-step]").dblclick(); await p.waitForURL(/\/c\/[0-9a-f-]+\/(sources|forms)/); // S3 item 5: lands on the Forms tab
   step("C11.10 fix 3 (S3): a double click on Start setup starts one setup, not two", combos() === n0 + 1, `${nsLabel}: ${n0} → ${combos()}`);
   await p.goBack(); await p.waitForTimeout(800);
-  step("QA-50 C11.10: after a double click on Start setup, one Back returns to Immigration programs", !/\/c\//.test(p.url()), p.url());
+  step("QA-50 C11.10: after a double click on Start setup, one Back returns to Content", !/\/c\//.test(p.url()), p.url());
   await open();
   await card("Add pathway").click(); await p.waitForURL(/\/structure/);
   step("C11.10: + Add pathway opens the Structure (new names enter only there)", /\/structure/.test(p.url()), p.url());

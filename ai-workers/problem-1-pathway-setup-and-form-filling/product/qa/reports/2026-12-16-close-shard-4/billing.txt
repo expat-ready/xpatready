@@ -1,0 +1,119 @@
+URL http://localhost:4474/settings/billing?recording
+TITLE ExpatReady
+
+Sample data · The people, firms, cases and prices here are made up, and nothing is a real application. Official values show their source.
+
+Sample immigration firm
+
+Find a person, company or file
+/
+
+?
+Elena Marchetti
+Sign out
+
+Work
+
+Home
+Tasks
+Leads
+Prospects
+Bookings
+Reports
+Complaints
+
+Clients and cases
+
+Clients
+Cases
+Unmatched
+
+Firm
+
+Settings
+Web form
+
+My account
+
+Profile
+Licence
+Availability
+Video
+Calendar
+Email
+Notifications
+Help & support
+
+Demo · public pages
+
+Public booking page
+Pricing
+Settings
+›
+Plan and billing
+
+Firm details
+
+Firm profile
+Offices
+Branding
+Terms
+Advanced
+
+People
+
+Team
+Licences
+Security
+
+Messages
+
+Templates
+Automatic messages
+Connections
+
+Data
+
+Import
+Custom fields
+Your data
+
+Billing
+
+Plan and billing
+
+Help
+
+Trust
+Plan and billing
+
+Your firm's plan, trial and invoices. Prices are in CAD, plus applicable taxes.
+
+Team (Sample) plan
+Active
+Seats
+4 of 5 seats used
+Manage plan and billing
+Change plan
+Update card or pay
+
+Opens Stripe's secure billing page. You'll come back here.
+
+Business address
+Edit
+
+200-100 Example Street
+Toronto ON M5V 1A1
+Canada
+
+Sales tax numbers
+Add numbers
+
+Your GST/HST number (and QST number for a Quebec address) goes on every invoice we send you. Needed before your first invoice.
+
+Not recorded yet.
+GST/HST number
+Not recorded yet.
+Invoices
+
+No invoices yet.

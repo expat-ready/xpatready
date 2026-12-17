@@ -64,6 +64,9 @@ export class BillingAccount {
       hold: hold ? { reason: reason === ADDRESS_NEEDED ? ADDRESS_NEEDED : "payment needed", since: hold.occurredAt, deletionDate: new Date(hold.occurredAt.getTime() + DELETION_DAYS * 86_400_000) } : null,
       businessAddress: firm.businessAddress ?? null,
       taxNumbers: taxNumbersView(firm, await taxOf(this.db, s.firmId)),   // SA4-TAXNUM
+      // QA-1308 (breaker I-1): whether a billing provider is set up here, so the page reads the plan change state (the
+      // period and a booked move, BR-6) on open only where it can answer; on a copy without one it reads on a press only.
+      planChangeReady: !this.ports.notReady && this.ports.planChanges === true,   // a Stripe key, as the change-plan routes ask (NO_KEY)
     };
   }
 

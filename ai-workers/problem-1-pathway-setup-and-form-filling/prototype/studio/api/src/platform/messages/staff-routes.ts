@@ -12,7 +12,7 @@
 // merged into it, at any depth (a merge of a merge), in this firm: after FO-9b's automatic merge at arrival, the second
 // booking's stopped confirmation shows on the survivor's lead and person. An Undo clears merged_into_id, so each person
 // reads only its own again. A case party reads its own messages only.
-import { Controller, Get, Inject, Injectable, Query, Req } from "@nestjs/common";
+import { Controller, Get, Inject, Injectable, Optional, Query, Req } from "@nestjs/common";
 import { Db } from "../../core.ts";
 import { sees, visibilityOf } from "../../front-office/sales/common.ts";
 import { firmScope } from "../firm-scope.ts";
@@ -55,9 +55,13 @@ export function purposeOf(templateKey: string | null | undefined, idempotencyKey
   return head ?? null;
 }
 
+/** QA-603: the From name each message went out with, read back from its stored file (send/messages.ts). */
+export type SentFromPort = { storedFromNames(firmId: string, outboxIds: string[]): Promise<Map<string, string>> };
+/** Its binding (features/platform-messages.ts binds it to the message service, which reads the stored files). */
+export const SENT_FROM = Symbol.for("platform.SentFrom");
 @Injectable()
 export class StaffMessages {
-  constructor(@Inject(Db) private readonly db: Db) {}
+  constructor(@Inject(Db) private readonly db: Db, @Optional() @Inject(SENT_FROM) private readonly sent?: SentFromPort) {}
 
   /** The outbox subject (kind and id) behind what the caller named, if the caller may see it; else the 404. */
   private async subject(ctx: StaffContext, kind: SubjectKind, id: string): Promise<{ kind: "FO_PERSON" | "CASE_PARTY"; id: string }> {
@@ -103,10 +107,13 @@ export class StaffMessages {
       this.db.platformFirm.findUnique({ where: { id: firmScope(ctx.firmId).firmId }, select: { operatingName: true } }),
     ]);
     const page = rows.slice(0, PAGE), last = page.at(-1);
+    // QA-603: the From a message went out with is fixed when it is written (its stored file), so a renamed firm's older
+    // messages keep the name they were sent under; a file that cannot be read back falls back to the firm's name now.
+    const sentFrom = this.sent?.storedFromNames ? await this.sent.storedFromNames(ctx.firmId, page.map((r) => r.id)) : new Map<string, string>();
     return {
       messages: page.map((r) => ({
         id: r.id, purpose: purposeOf(r.templateVersion?.template.key, r.idempotencyKey), class: r.class, channel: r.channel,
-        address: maskAddress(r.channel, r.address), state: r.state, stateReason: r.stateReason, fromName: firm?.operatingName ?? null,
+        address: maskAddress(r.channel, r.address), state: r.state, stateReason: r.stateReason, fromName: sentFrom.get(r.id) ?? firm?.operatingName ?? null,
         createdAt: r.createdAt.toISOString(), sentAt: r.sentAt?.toISOString() ?? null,
         events: r.events.map((e) => ({ kind: e.kind, at: e.occurredAt.toISOString() })),
       })),

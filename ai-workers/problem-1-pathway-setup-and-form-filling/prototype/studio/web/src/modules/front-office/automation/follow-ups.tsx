@@ -11,7 +11,7 @@ import { Button, Dialog, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { can, type Me } from "../sales/contract";
 import { staffApi, StaffApiError } from "../sales/session";
-import { Added, FOLLOW_UPS, goingColdWords, KEYS, RecordAutomation, runWords, stepTone, stepWords, type FollowUpKey, type Run } from "./contract";
+import { Added, FOLLOW_UPS, KEYS, RecordAutomation, runWords, stepTone, stepWords, type FollowUpKey, type Run } from "./contract";
 
 // Review r1 N3: the automation read names no firm zone (a server change, not this row), so the times are this computer's
 // and the section says which zone they are in, never implying the firm's.
@@ -66,7 +66,7 @@ export function FollowUpsSection({ kind, id, open, me }: { kind: "lead" | "prosp
         : q.isError ? <p role="alert" className="mt-2 text-sm text-text-danger" data-follow-ups-ready>{q.error instanceof StaffApiError && q.error.status < 500 ? q.error.message : "Could not load the follow-ups."} <Button variant="link" size="sm" onClick={() => void q.refetch()}>Try again</Button></p>
           : <div data-follow-ups-ready>
             {q.data.goingCold ? <p className="mt-2 text-sm" data-going-cold>{q.data.goingCold.cold
-              ? <><Pill tone="warn">Going cold</Pill> {goingColdWords(q.data.goingCold.openDays)} (last activity {when(q.data.goingCold.lastActivityAt)}).</>
+              ? <><Pill tone="warn">Going cold</Pill> No activity for {q.data.goingCold.openDaysMore ? "more than " : ""}{q.data.goingCold.openDays} open days (last activity {when(q.data.goingCold.lastActivityAt)}).</>
               : <span className="text-text-muted">Not going cold. It shows Going cold from {when(q.data.goingCold.since)} if nothing happens before then.</span>}</p> : null}
             {q.data.enrolledIn.length ? <>
               <p className="mt-3 text-xs font-medium text-text-muted">Enrolled in</p>

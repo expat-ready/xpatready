@@ -24,10 +24,25 @@ import { fieldMapShapeOk, sameEdition, type FieldMapOutput } from "./field-draft
 import { MODEL, roundBudgetUsd, RUNS, type AiStep } from "./rounds.ts";
 
 export type InvField = { data_path?: string; caption?: string; section?: string };
-export type BoxRow = { dataPath: string; caption: string; section: string | null; change: "unchanged" | "reworded" | "new" | "removed"; was?: string; field?: string | null; outcome?: string };
+/** `caption` is the form's own printed words, else the path (stored on the new edition's form fields, and read as "no caption"
+ *  when it equals the path, QA-231); `name` is what a person reads (QA-203), never stored. */
+export type BoxRow = { dataPath: string; caption: string; name?: string; section: string | null; change: "unchanged" | "reworded" | "new" | "removed"; was?: string; field?: string | null; outcome?: string };
 type OldMap = { canonicalFieldKey: string | null; outcome: string };
 const norm = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+
+/** QA-203 (PRODUCT §4, no codes): a box with no printed caption is named in words, never by its form-field path: the
+ *  old edition's caption when it had one (said so), else the kind of form field and its page ("Unnamed choice on page 1", "Unnamed form field on page 3"). */
+// Fresh review N2: the kind is read from the start of the path's last part only (UpdateReason is not a date, Adoption
+// not a choice), and a tick field is never called a box (P-63).
+const KIND_WORDS: [RegExp, string][] = [[/^(radio|choice|option)/i, "choice"], [/^check ?box/i, "tick field"], [/^date/i, "date"], [/^sign(ature)?(\d|\[|_|$)/i, "signature field"]];
+export function boxName(path: string, caption?: string, older?: string): string {
+  const own = (caption ?? "").trim(); if (own) return own;
+  const was = (older ?? "").trim(); if (was) return `${was} (no printed name in this edition)`;
+  const last = path.split(".").pop() ?? "", page = /Page(\d+)/i.exec(path)?.[1];
+  const kind = KIND_WORDS.find(([re]) => re.test(last))?.[1] ?? "form field";
+  return `Unnamed ${kind}${page ? ` on page ${page}` : ""}`;
+}
 
 /** BR-12: the new edition compared with the library's, box by box by data path and caption (no AI). */
 export function compareBoxes(fresh: InvField[], oldFields: InvField[], oldMaps: Map<string, OldMap>): BoxRow[] {
@@ -35,10 +50,10 @@ export function compareBoxes(fresh: InvField[], oldFields: InvField[], oldMaps: 
   const rows: BoxRow[] = fresh.map((f) => {
     const o = before.get(f.data_path!), m = oldMaps.get(f.data_path!);
     const change = !o ? "new" : norm(o.caption) === norm(f.caption) ? "unchanged" : "reworded";
-    return { dataPath: f.data_path!, caption: (f.caption || f.data_path!).slice(0, 300), section: f.section ?? null, change, ...(change === "reworded" ? { was: (o!.caption ?? "").slice(0, 300) } : {}), field: m?.canonicalFieldKey ?? null, outcome: m?.outcome };
+    return { dataPath: f.data_path!, caption: (f.caption || f.data_path!).slice(0, 300), name: boxName(f.data_path!, f.caption, o?.caption).slice(0, 300), section: f.section ?? null, change, ...(change === "reworded" ? { was: (o!.caption ?? "").slice(0, 300) } : {}), field: m?.canonicalFieldKey ?? null, outcome: m?.outcome };
   });
   const now = new Set(fresh.map((f) => f.data_path!));
-  for (const o of oldFields) if (!now.has(o.data_path!)) { const m = oldMaps.get(o.data_path!); rows.push({ dataPath: o.data_path!, caption: (o.caption || o.data_path!).slice(0, 300), section: o.section ?? null, change: "removed", field: m?.canonicalFieldKey ?? null, outcome: m?.outcome }); }
+  for (const o of oldFields) if (!now.has(o.data_path!)) { const m = oldMaps.get(o.data_path!); rows.push({ dataPath: o.data_path!, caption: (o.caption || o.data_path!).slice(0, 300), name: boxName(o.data_path!, o.caption).slice(0, 300), section: o.section ?? null, change: "removed", field: m?.canonicalFieldKey ?? null, outcome: m?.outcome }); }
   return rows;
 }
 

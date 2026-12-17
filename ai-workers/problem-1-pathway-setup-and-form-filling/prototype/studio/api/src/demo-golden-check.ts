@@ -8,7 +8,10 @@
 //       is deleted: front-office rows are never deleted by a reset (IR-2c, Lead 44) and their links are Restrict;
 //   (2) checks the story: the pipeline has values in at least 4 working stages, the family case has at least 3 of its
 //       4 filings submitted (a recorded submission), and no open lead or prospect name matches the test-residue list
-//       (samples/demo-residue-names.json);
+//       (samples/demo-residue-names.json); QA-1081: read through the product's own routes as the case officer, no form
+//       copy Forms shows for the family case is "Out of date", and its readiness names only the one filing not submitted,
+//       with no "Must fix" but the representative's review and the validated-copy line (the Paper IMM 5257 waits for
+//       Validate in Adobe, a person's step, never simulated: P-46, P-171);
 //   (3) appends one line to var/golden-log.jsonl, which `GET /api/demo/golden` gives the Demo menu ("Last reset").
 // It refuses (403) unless PLATFORM_ENVIRONMENT is local and the workspace is the demo workspace: never a test or
 // production database. Every value it writes is Sample (AGENTS rule 4). No model call, US$0.
@@ -17,6 +20,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDemoWorkspace, STUDIO, VAR_ROOT } from "./core.ts";
 import { ownerContext, readDemoFrontOffice, type DemoFrontOfficeFile } from "./demo-front-office.ts";
+import { personKey as nameKey, storySample } from "./finished-story.ts";
 import { firmIdByKey } from "./firms.ts";
 import { sampleFirmKeys } from "./platform/seed-sample-firms.ts";
 import { firmScope, withFirm } from "./platform/firm-scope.ts";
@@ -43,7 +47,98 @@ export const readResidue = (file = RESIDUE_NAMES): RegExp[] =>
 export const residueHit = (name: string, pats: RegExp[]) => pats.some((p) => p.test(name));
 const nameOf = (p: { givenNames: string | null; familyName: string | null } | null) => [p?.givenNames, p?.familyName].filter(Boolean).join(" ");
 
-export type GoldenCheck = { valuedStages: string[]; submitted: number; filings: number; residueLeft: string[]; ok: boolean };
+export type GoldenCheck = { valuedStages: string[]; submitted: number; filings: number; residueLeft: string[]; twiceAsClient: string[]; thinCase: ThinCase; familyClient: FamilyClient; ok: boolean; outOfDate?: string[]; readiness?: FamilyReadiness };
+
+// ---- GOLDEN-PRIYA-WON (QA-1362): the family whose case the film opens is a won, signed client. The case page names the
+// case's client (client_record), Clients holds that client with its won prospect (prospect_id) and the case, and the
+// Prospects board shows that prospect on a WON stage ("Won – client") with its retainer Signed: one status on all three.
+export type FamilyClient = { caseNumber: string | null; client: string | null; prospect: string | null; stage: string | null; retainer: string | null; won: boolean };
+/** Won and signed: the client came from a prospect, now on a WON stage, whose retainers include a Signed one. */
+export function wonAndSigned(f: { prospect: string | null; stageKind: string | null; retainers: string[] }): boolean {
+  return !!f.prospect && f.stageKind === "WON" && f.retainers.includes("SIGNED");
+}
+
+// ---- QA-1307: one client record per person on the Clients page (FO-8: a won prospect is the person's client; a case
+// opened for that person reuses it, CS-K1). A person is the same person when two records share their front-office person,
+// or, as the Clients page shows them, their kind and name (spaces and letter case aside).
+export type ClientRow = { clientNumber: number; displayName: string; displayKind: string; foPersonId: string | null };
+const personKey = (c: ClientRow) => `${c.displayKind}:${nameKey(c.displayName)}`;
+/** QA-1307 (review I2): the finished story's thin case (DEMO.md row 16) in the Sample firm, by its reference: opened, and
+ *  held by a client named as its principal (so a missing case can never make "each person once" pass). */
+export type ThinCase = { reference: string; opened: boolean; client: string | null };
+/** Each person with two or more client records, as "Tomas Novak (CL-00001, CL-00003)"; empty when each person is listed once. */
+export function twiceAsClient(rows: ClientRow[]): string[] {
+  const parent = rows.map((_, i) => i);
+  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  const first = new Map<string, number>();
+  rows.forEach((c, i) => {
+    for (const k of [personKey(c), ...(c.foPersonId ? [`fo:${c.foPersonId.toLowerCase()}`] : [])]) {
+      const j = first.get(k);
+      if (j === undefined) first.set(k, i); else parent[root(i)] = root(j);
+    }
+  });
+  const groups = new Map<number, ClientRow[]>();
+  rows.forEach((c, i) => groups.set(root(i), [...(groups.get(root(i)) ?? []), c]));
+  return [...groups.values()].filter((g) => g.length > 1).map((g) => g.sort((a, b) => a.clientNumber - b.clientNumber))
+    .map((g) => `${g[0].displayName} (${g.map((c) => `CL-${String(c.clientNumber).padStart(5, "0")}`).join(", ")})`);
+}
+
+// ---- QA-1081: the family case as Forms and Ready to file show it (the routes' own answers; only the fields read here)
+type FormCopyView = { out_of_date: boolean; stale: boolean; locked: unknown };
+export type FormsRead = { forms: { form: string; person: string; applies: boolean; copies?: FormCopyView[] }[] };
+type Line = { code: string; item?: string; words: string; severity?: string };
+export type PrepareRead = { filings: { id: string; label: string }[]; readiness: { filing: string; blocks: Line[]; warns: Line[] }[];
+  figures?: { filing: string; submitted?: boolean }[]; case_figure?: { state_filing: string; score_filing: string } | null };
+export type FamilyReadiness = { open: string[]; named: string[]; mustFix: string[]; waitsFor: string[] };
+/** A Read of a route as a person (finished-story.ts routesAt's call: x-actor), or null when the route refuses. */
+export type ReadAs = <T>(actor: string, path: string) => Promise<T | null>;
+
+/** The copies Forms shows "Out of date" (web/src/runtime/forms.tsx): each applying form's newest copy, and its locked one
+ *  when stale. A form that no longer applies keeps its copies as "Kept, never filed"; earlier copies are history. */
+export function outOfDateCopies(v: FormsRead): string[] {
+  const out: string[] = [];
+  for (const f of v.forms.filter((x) => x.applies)) {
+    const [latest] = f.copies ?? [], locked = (f.copies ?? []).find((c) => c.locked);
+    if (latest?.out_of_date || locked?.stale) out.push(`${f.form} for ${f.person}`);
+  }
+  return out;
+}
+
+/** The case's readiness (/prepare): the filings not yet submitted, the filing(s) the case header names, and each "Must fix"
+ *  (a block, or a CRITICAL line) other than the two the demo story leaves on purpose: the representative's review, and the
+ *  validated-copy line of a barcode form (its block, and its "signed in pen" line, given only on the printed validated
+ *  copy: B132's order; any other signature line, such as how it is signed not being set, stays a Must fix: review N2). */
+export function familyReadiness(v: PrepareRead): FamilyReadiness {
+  const label = (id: string) => v.filings.find((f) => f.id === id)?.label ?? id;
+  const submitted = new Set((v.figures ?? []).filter((g) => g.submitted).map((g) => g.filing));
+  const open = v.filings.filter((f) => !submitted.has(f.id));
+  const named = v.case_figure ? [...new Set([v.case_figure.state_filing, v.case_figure.score_filing])].map(label) : [];
+  const mustFix: string[] = [], waitsFor = new Set<string>();
+  for (const f of open) {
+    const r = v.readiness.find((x) => x.filing === f.id);
+    if (!r) continue;
+    const unvalidated = new Set(r.blocks.filter((b) => b.code === "barcode_not_validated").map((b) => b.item));
+    for (const l of [...r.blocks.map((b) => ({ ...b, severity: "block" })), ...r.warns.filter((w) => w.severity === "critical")]) {
+      if (l.code === "representative_review") { waitsFor.add("the representative's review"); continue; }
+      if (l.code === "barcode_not_validated" || (l.code === "missing_signature" && l.item && unvalidated.has(l.item) && /signed in pen/i.test(l.words))) { waitsFor.add("the validated copy"); continue; }
+      mustFix.push(`${f.label}: ${l.words}`);
+    }
+  }
+  return { open: open.map((f) => f.label), named, mustFix, waitsFor: [...waitsFor] };
+}
+
+/** QA-1081's two reads of the family case, as its case officer (the case's first officer, else user-O). */
+export async function readFamily(read: ReadAs, caseId: string): Promise<{ outOfDate: string[]; readiness: FamilyReadiness }> {
+  const kase = await read<{ team?: { officers?: { id: string }[] } }>("user-O", `/runtime/cases/${caseId}`);
+  const officer = kase?.team?.officers?.[0]?.id ?? "user-O";
+  const forms = await read<FormsRead>(officer, `/runtime/cases/${caseId}/forms`), prep = await read<PrepareRead>(officer, `/runtime/cases/${caseId}/prepare`);
+  return { outOfDate: forms ? outOfDateCopies(forms) : ["Forms could not be read"],
+    readiness: prep ? familyReadiness(prep) : { open: [], named: [], mustFix: ["Ready to file could not be read"], waitsFor: [] } };
+}
+/** The family case reads finished: no copy out of date; exactly one filing open, the one the header names, and no Must fix
+ *  but the representative's review and the validated-copy line. */
+export const familyReads = (f: { outOfDate: string[]; readiness: FamilyReadiness }) =>
+  f.outOfDate.length === 0 && f.readiness.open.length === 1 && f.readiness.named.length === 1 && f.readiness.named[0] === f.readiness.open[0] && f.readiness.mustFix.length === 0;
 export type SweepResult = { leadsClosed: number; prospectsLost: number; why?: string };
 
 export type Svc = { leads: Leads; prospects: Prospects };
@@ -74,7 +169,7 @@ export async function sweepResidue(db: PrismaClient, firmId: string, svc: Svc, f
 
 /** (2) The story as an investor sees it. `familyCaseId`: the finished story's family case, else the Sample firms' case
  *  with the most submitted filings. "Submitted" is a filing with its recorded submission (C8.2's record). */
-export async function checkGolden(db: PrismaClient, workspaceId: string, familyCaseId: string | null, file: DemoFrontOfficeFile = readDemoFrontOffice(), pats = readResidue()): Promise<GoldenCheck> {
+export async function checkGolden(db: PrismaClient, workspaceId: string, familyCaseId: string | null, file: DemoFrontOfficeFile = readDemoFrontOffice(), pats = readResidue(), read?: ReadAs): Promise<GoldenCheck> {
   const firmId = await firmIdByKey(db, file.firmKey);
   let valuedStages: string[] = [], residueLeft: string[] = [];
   if (firmId) await withFirm(firmId, async () => {
@@ -86,18 +181,56 @@ export async function checkGolden(db: PrismaClient, workspaceId: string, familyC
     const names = [...open.flatMap((p) => [nameOf(p.subjectPerson), p.subjectCompany?.operatingName ?? "", nameOf(p.primaryContact)]), ...leads.map((l) => nameOf(l.person))].filter(Boolean);
     residueLeft = [...new Set(names.filter((n) => residueHit(n, pats)))];
   });
-  let best = { submitted: 0, filings: 0 };
+  let best = { submitted: 0, filings: 0 }, bestCase: string | null = familyCaseId;
+  const twice: string[] = [];
+  const thin = storySample().thin_case;
+  let thinCase: ThinCase = { reference: thin.reference, opened: false, client: null };
   for (const key of sampleFirmKeys()) {   // IJ-2: the Local seed's Sample firms
     const fid = await firmIdByKey(db, key);
     if (!fid) continue;
     await withFirm(fid, async () => {
+      // QA-1307: the firm's Clients page (clients.ts list: the workspace's clients of the firm's key), each person once.
+      const clients = await db.caseClient.findMany({ where: { workspaceId, firmKey: key }, select: { clientNumber: true, displayName: true, displayKind: true, foPersonId: true } });
+      twice.push(...twiceAsClient(clients).map((t) => (key === file.firmKey ? t : `${t} in ${key}`)));
+      if (key === file.firmKey) {
+        const kase = await db.case.findFirst({ where: { workspaceId, firmKey: key, reference: thin.reference }, select: { client: { select: { clientNumber: true, displayName: true } } } });
+        const c = kase?.client ?? null;
+        thinCase = { reference: thin.reference, opened: !!kase && !!c && nameKey(c.displayName) === nameKey(thin.principal), client: c ? `${c.displayName} (CL-${String(c.clientNumber).padStart(5, "0")})` : null };
+      }
       const rows = await db.filing.findMany({ where: { workspaceId, firmId: fid, active: true, ...(familyCaseId ? { caseId: familyCaseId } : {}) }, select: { caseId: true, record: { select: { id: true } } } });
       const by = new Map<string, { submitted: number; filings: number }>();
       for (const r of rows) { const c = by.get(r.caseId) ?? { submitted: 0, filings: 0 }; c.filings++; if (r.record) c.submitted++; by.set(r.caseId, c); }
-      for (const c of by.values()) if (c.submitted > best.submitted || (c.submitted === best.submitted && c.filings > best.filings)) best = c;
+      for (const [id, c] of by) if (c.submitted > best.submitted || (c.submitted === best.submitted && c.filings > best.filings)) { best = c; bestCase = id; }
     });
   }
-  return { valuedStages, ...best, residueLeft, ok: valuedStages.length >= MIN_VALUED_STAGES && best.submitted >= MIN_SUBMITTED && residueLeft.length === 0 };
+  const familyClient = await familyClientOf(db, workspaceId, file.firmKey, bestCase);
+  const base = valuedStages.length >= MIN_VALUED_STAGES && best.submitted >= MIN_SUBMITTED && residueLeft.length === 0 && twice.length === 0 && thinCase.opened && familyClient.won;
+  // QA-1081: without the routes (a unit read) the two reads are not made and say so; the server always makes them.
+  const fam = read && bestCase ? await readFamily(read, bestCase) : null;
+  return { valuedStages, ...best, residueLeft, twiceAsClient: twice, thinCase, familyClient, ...(fam ?? {}), ok: base && (!read || (!!fam && familyReads(fam))) };
+}
+
+/** GOLDEN-PRIYA-WON: the family case's client, as the case page, Clients and the Prospects board read it, in the firm. */
+export async function familyClientOf(db: PrismaClient, workspaceId: string, firmKey: string, caseId: string | null): Promise<FamilyClient> {
+  const none: FamilyClient = { caseNumber: null, client: null, prospect: null, stage: null, retainer: null, won: false };
+  const firmId = caseId ? await firmIdByKey(db, firmKey) : null;
+  if (!firmId || !caseId) return none;
+  return withFirm(firmId, async () => {
+    const kase = await db.case.findFirst({ where: { id: caseId, workspaceId, firmKey }, select: { caseNumber: true, client: { select: { clientNumber: true, displayName: true, prospectId: true } } } });
+    const c = kase?.client ?? null;
+    const p = c?.prospectId ? await db.foProspect.findFirst({ where: firmScope(firmId, { id: c.prospectId }), select: { number: true, stage: { select: { label: true, kind: true } } } }) : null;
+    const retainers = p ? (await db.foRetainer.findMany({ where: firmScope(firmId, { prospectId: c!.prospectId!, kind: "RETAINER" as const }), select: { status: true } })).map((r) => r.status as string) : [];
+    return { caseNumber: kase?.caseNumber ?? null, client: c ? `${c.displayName} (CL-${String(c.clientNumber).padStart(5, "0")})` : null, prospect: p?.number ?? null,
+      stage: p?.stage.label ?? null, retainer: retainers.includes("SIGNED") ? "SIGNED" : retainers[0] ?? null, won: wonAndSigned({ prospect: p?.number ?? null, stageKind: p?.stage.kind ?? null, retainers }) };
+  });
+}
+
+/** QA-1307: the firm's first person client named `name` (as the Clients page shows it: spaces and letter case aside), or null. */
+export async function personClientOf(db: Pick<PrismaClient, "caseClient">, workspaceId: string, firmId: string, firmKey: string, name: string): Promise<string | null> {
+  return withFirm(firmId, async () => {
+    const rows = await db.caseClient.findMany({ where: { workspaceId, firmKey, displayKind: "PERSON" }, orderBy: { clientNumber: "asc" }, select: { id: true, displayName: true } });
+    return rows.find((c) => nameKey(c.displayName) === nameKey(name))?.id ?? null;
+  });
 }
 
 export const lastLine = (path: string): Record<string, unknown> | null => {

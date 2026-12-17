@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { clientQuestion } from "../engine/runtime/client-words.ts";
 import { COPY, supportReasonOf } from "../web/src/modules/platform/audit/contract.ts";
 import { historyWords } from "../web/src/modules/front-office/assessment/contract.ts";
-import { goingColdWords } from "../web/src/modules/front-office/automation/contract.ts";
 import { showsPrepareLink, STATUS } from "../web/src/modules/front-office/retainers/contract.ts";
 import { acceptedDay, clientReads } from "../web/src/pages/client-words-copy.ts";
 import { recorder } from "./runtime/api.ts";
@@ -25,13 +24,11 @@ for (const self of [true, false]) {
     v.endsWith("?") && new RegExp(`\\b${who}\\b`, "i").test(v) && [c, s, t].every((q) => q.endsWith("?") && !staff.test(q)) && !/\bto they\b/.test(c), [v, c, s, t]);
 }
 
-// Class 2, a reason or count said in words, never only in raw data or a wrong count (QA-802, QA-889, QA-894).
+// Class 2, a reason or count said in words, never only in raw data or a wrong count (QA-802, QA-889; QA-894 went to main in MINOR-BATCH-R3).
 ok("WRF-2 (QA-802): a support session's reason reads in words, and the page no longer says sessions are not recorded",
   supportReasonOf({ supportReason: " Ticket 42: fee question " }) === "Ticket 42: fee question" && supportReasonOf({}) === null && supportReasonOf(null) === null
   && !/once support sessions are recorded/.test(COPY.sessions) && /data-audit-reason/.test(src("web/src/modules/platform/audit/activity-log-page.tsx")), COPY.sessions);
 ok("WRF-2 (QA-889): History counts one run as \"1 run\"", historyWords(1, false) === "History (1 run)" && historyWords(3, false) === "History (3 runs)" && historyWords(20, true) === "History (20+ runs)", historyWords(1, false));
-ok("WRF-2 (QA-894): the going-cold mark says the setting is a floor (\"7 or more open days\"), never the idle count",
-  goingColdWords(7) === "No activity for 7 or more open days" && /goingColdWords\(q\.data\.goingCold\.openDays\)/.test(src("web/src/modules/front-office/automation/follow-ups.tsx")), goingColdWords(7));
 
 // Class 3, one name for one thing and a way on (QA-852, QA-853, QA-854).
 const page = src("web/src/modules/front-office/retainers/retainer-page.tsx"), declined = src("web/src/modules/front-office/retainers/declined.tsx");

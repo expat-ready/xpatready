@@ -59,7 +59,7 @@ const PEOPLE = ["user-A", "user-B", "user-C"];
   for (const actor of PEOPLE) {
     await as(actor); await openReview();
     const text = await p.locator("main").innerText();
-    step(`fail case (review M3, ${actor}): the empty Needs you says how many have nothing to release yet and where their next step is`, new RegExp(`Nothing waits for you, but ${all0.notSetUp} combinations? (has|have) nothing to release yet`).test(text) && /next step is on Immigration programs/.test(text) && !/^Nothing waits for you$/m.test(text), text.match(/Nothing waits for you[^\n]*/)?.[0]);
+    step(`fail case (review M3, ${actor}): the empty Needs you says how many have nothing to release yet and where their next step is`, new RegExp(`Nothing waits for you, but ${all0.notSetUp} combinations? (has|have) nothing to release yet`).test(text) && /next step is on Content/.test(text) && !/^Nothing waits for you$/m.test(text), text.match(/Nothing waits for you[^\n]*/)?.[0]);
   }
   await p.screenshot({ path: path.join(SHOTS, "uxa2-00-not-set-up-1440.png"), fullPage: false });
   await as("user-A");
@@ -155,7 +155,7 @@ const PEOPLE = ["user-A", "user-B", "user-C"];
       await p.goto(`${BASE}/${pw === "CORPORATE" ? "?pw=CORPORATE" : ""}`); await p.locator("[data-needs-you]").first().waitFor({ timeout: 20000 }); await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: 15000 });
       const chip = p.locator("[data-needs-you]").first();
       await chip.waitFor({ timeout: 15000 }).catch(() => undefined);
-      const shown = ((await chip.innerText().catch(() => "")) ?? "").match(/(\d+)\s*$/)?.[1];
+      const shown = ((await chip.innerText().catch(() => "")) ?? "").match(/(\d+) combinations?\s*$/)?.[1]; // QA-179: the count names its unit
       step(`pass (Lead 5, ${actor}, ${pw === "CORPORATE" ? "Corporate" : "Retail"}): the Programs page's Needs you chip counts the combinations on To review's Needs you`, shown !== undefined && Number(shown) === want, { shown, want });
     }
   }

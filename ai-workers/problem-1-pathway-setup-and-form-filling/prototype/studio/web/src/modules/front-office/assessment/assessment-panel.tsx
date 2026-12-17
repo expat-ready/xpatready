@@ -124,7 +124,7 @@ function ResultCard({ run, who, mayRun, onAnswer, onOverride, onReview, onShare 
       {run.rules.length ? <Rules rules={run.rules} /> : null}
       {run.scores.map((g) => <ScoreGrid key={g.grid} g={g} />)}
       {/* BR-5 (AG-3-27, AG-3-32): part of the card, with no close control. */}
-      <div role="note" aria-label="Disclaimer" data-disclaimer className="rounded-md border border-border bg-surface px-3 py-2 text-xs">
+      <div role="note" aria-label="Disclaimer" data-disclaimer className="rounded-lg border border-border bg-surface px-3 py-2 text-xs">
         {/* Challenge M4: the wording is Sample until the immigration expert's (the row; AG-3-32's exact wording is open). */}
         <p className="font-medium">Not a guarantee <Pill>Sample wording</Pill></p>
         <p className="mt-0.5 text-text-muted">{run.disclaimer.text}</p>

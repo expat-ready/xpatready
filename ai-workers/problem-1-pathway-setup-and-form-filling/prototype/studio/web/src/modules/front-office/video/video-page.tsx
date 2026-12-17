@@ -83,7 +83,7 @@ function MyVideo() {
 export function VideoPage() {
   return (
     <PlatformFrame crumbs={[{ label: WORDS.title }]}>
-      <h1 className="mb-1 text-xl font-semibold">{WORDS.title}</h1>
+      <h1 className="mb-1 text-2xl font-semibold">{WORDS.title}</h1>
       <p className="mb-4 text-sm text-text-muted">{WORDS.intro}</p>
       <MyVideo />
     </PlatformFrame>

@@ -25,7 +25,7 @@
 //     (readiness-inputs.ts, C7.6 BR-7).
 //   * Staff mark a current answer "checked against the document" (P-142 D3): a new VERIFIED version naming the document.
 // Audit lines name the case by its short id, the document type and the facts, never a value or a reason (STANDARDS §5).
-import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post, Query, Res, UploadedFiles, UseGuards, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Optional, Param, Post, Query, Res, UploadedFiles, UseGuards, UseInterceptors } from "@nestjs/common";
 import type { Response } from "express";
 import type { Prisma } from "@prisma/client";
 import { AnyFilesInterceptor } from "@nestjs/platform-express";
@@ -47,8 +47,17 @@ import { aiLive } from "./sources.ts";
 import { privateWords, Runtime, type Reached } from "./runtime.ts";
 import { sameValue } from "./document-values.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
-import { CaseFiles, readCaseFile, withStoredCaseFile } from "./documents/store.ts";
+import { CaseFiles, readCaseFile, withScannedCaseFile } from "./documents/store.ts";
+import { ScanJob } from "./platform/files/scan/scan-job.ts";
 import type { FilesPort } from "../../ports/files.ts";
+
+/** QA-353: Fill from documents with nothing to read. Documents on file for the person that give no fact of this section a
+ *  reader takes are named, and the answers are typed; only with none on file is the officer asked to upload one. */
+export function nothingToReadWords(onFile: string[]): string {
+  if (!onFile.length) return "No document of this person can give a fact of this section yet: upload it on the person's checklist line.";
+  const names = onFile.length === 1 ? onFile[0] : `${onFile.slice(0, -1).join(", ")} and ${onFile.at(-1)}`;
+  return `Nothing to read here: ${names} ${onFile.length === 1 ? "is" : "are"} on file, but no reader takes a fact of this section from ${onFile.length === 1 ? "it" : "them"}. Type the answers.`;
+}
 export { sameValue };
 
 type H = string | undefined;
@@ -254,7 +263,9 @@ export const typedOf = (s: Snapshot, fact: string, value: unknown) => { const t 
 @Injectable()
 export class CaseDocuments {
   constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db, @Inject(Audit) private readonly audit: Audit,
-    @Inject(CaseFiles) private readonly files: FilesPort) {}
+    @Inject(CaseFiles) private readonly files: FilesPort,
+    // SCAN-MULTIPART: the scan job, asked at once for a file this route stores (documents/store.ts withScannedCaseFile).
+    @Optional() @Inject(ScanJob) private readonly scan: ScanJob | null = null) {}
 
   private person(c: Reached, subjectId: string) {
     const p = c.participants.find((x) => x.subjectId === subjectId.toLowerCase());
@@ -284,8 +295,9 @@ export class CaseDocuments {
     if (f.length !== 1 || f[0].fieldname !== "file") fail(`Send one file, in the field "file". Nothing was stored.`);
     const checked = await checkedCaseFile(f[0]);   // CS-D1t (R1.67): PF-F4's one check, before anything is written
     // CS-D1 part 1: the bytes go to FilesPort before the row's transaction; a failed write deletes them (documents/store.ts).
-    return withStoredCaseFile(this.files, t.c.firmId, t.who.subjectId, checked.extension, f[0].buffer!, checked.mediaType,
-      (stored) => this.db.$transaction((tx) => this.storeVersion(tx, t, f[0].buffer!, checked, actor, actor.id, stored)));
+    // SCAN-MULTIPART: with its scan record in the row's transaction, then scanned at once (never served before its scan).
+    return withScannedCaseFile(this.db, this.scan, this.files, t.c.firmId, t.who.subjectId, checked.extension, f[0].buffer!, checked.mediaType,
+      (tx, stored) => this.storeVersion(tx, t, f[0].buffer!, checked, actor, actor.id, stored));
   }
 
   /** CS-D1u: who may store a document with no checklist line, for whom and of which type, checked before any byte is
@@ -306,7 +318,7 @@ export class CaseDocuments {
    *  the rail's finish, with the stored file's bytes): one current per person and type, the earlier kept as history, and
    *  the audit line. `by` is the audit actor (a signed-in staff member's `staff:<id>`, J-72), else the simulated person.
    *  CS-D1 part 1: `stored` is the file's key, already in FilesPort: the rail's own when it came through an upload door
-   *  (with its plat_file row, so PF-F3's gate judges every read), else the one withStoredCaseFile put (with its id). */
+   *  (with its plat_file row, so PF-F3's gate judges every read), else the one withScannedCaseFile put (with its id and its plat_file row, SCAN-MULTIPART). */
   async storeVersion(tx: Prisma.TransactionClient, t: Awaited<ReturnType<CaseDocuments["caseUploadTarget"]>>, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, actor: Actor, by: string = actor.id, stored: { key: string; docId?: string }) {
     const { c, who, documentType } = t;
     const docId = stored.docId ?? randomUUID(), key = stored.key, sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -338,7 +350,12 @@ export class CaseDocuments {
     // absent parent's passport copy is about someone else, resolver rule R11, so it is never offered for this person).
     const byPerson = read.filter((x) => !x.by && x.d.subjectId === who.subjectId && isIdentityName(this.typeName(c, x.d.documentType)) && !ABOUT_ANOTHER.test(identityWords(`${this.typeName(c, x.d.documentType)} ${x.d.documentType}`)))
       .map((x) => ({ document: x.d.id, document_name: this.typeName(c, x.d.documentType), why: "Read by a person: an identity document is never sent to AI, and this one has no coded lines the rules can read." }));
-    return { s, facts, who, docs: inScope.map((x) => ({ ...x.d, reader: x.by!.reader, about: x.about })), byPerson };
+    // QA-353: the documents on file for this person that give no fact of this section a reader takes (each named once), so
+    // "upload it" is never said about a document already uploaded. Only documents read for this person (break F3: a
+    // document read for another person is never named for this person). A reader-less copy filed on this person's line
+    // (an absent parent's passport copy) reads as this person's, as resolver rule R11's readFor gives the holder.
+    const onFile = [...new Set(read.filter((x) => !inScope.includes(x) && x.about === who.subjectId).map((x) => this.typeName(c, x.d.documentType)))];
+    return { s, facts, who, docs: inScope.map((x) => ({ ...x.d, reader: x.by!.reader, about: x.about })), byPerson, onFile };
   }
 
   /** POST …/sections/:s/fill-from-documents/plan: the cost card before any AI read (P-110). */
@@ -487,7 +504,7 @@ export class CaseDocuments {
   async fill(actor: Actor, caseId: string, section: string, body: unknown) {
     const c = await this.r.reach(actor, caseId, "officer");
     const b = parse(SubjectBody, body);
-    const { docs, byPerson, who } = await this.scope(c, section, b.subjectId);
+    const { docs, byPerson, who, onFile } = await this.scope(c, section, b.subjectId);
     // Documents read by rules first (US$0), so a letter refused below never undoes or hides a passport's read. Without a
     // mode, an unread AI document is not read: it waits for its cost card; with nothing else to show, the request answers
     // 409 cost_first (a letter alone). QA-352 review M1 on 43a29fc4b: several AI documents can be read for one person
@@ -524,7 +541,7 @@ export class CaseDocuments {
     const out = await this.shown(c, who.subjectId, docs.filter((d) => !waiting.some((w) => w.d.id === d.id)).map((d) => d.id));
     return { section, subject: who.subjectId, ...out, not_read: byPerson, cost_usd: 0,
       waiting_for_cost: waiting.map((w) => ({ document: w.d.id, document_name: this.docName(c, w.d, who.subjectId), code: w.code, why: w.why })),
-      message: docs.length ? `${out.proposals.length} value${out.proposals.length === 1 ? "" : "s"} proposed from ${docs.length} document${docs.length === 1 ? "" : "s"}: nothing is an answer until you Confirm & use each document.` : "No document of this person can give a fact of this section yet: upload it on the person's checklist line." };
+      message: docs.length ? `${out.proposals.length} value${out.proposals.length === 1 ? "" : "s"} proposed from ${docs.length} document${docs.length === 1 ? "" : "s"}: nothing is an answer until you Confirm & use each document.` : nothingToReadWords(onFile) };
   }
 
   /** GET /runtime/cases/:id/proposals?subject=: the person's (or every person's) read values and reviews. */

@@ -101,7 +101,7 @@ const prepared = async (given: string) => {
   const q = sql(`select coalesce((select q.id::text from money_trust_request q join fo_retainer_version v on v.id = q.retainer_version_id where v.retainer_id = '${d.body?.id ?? randomUUID()}'), '')`);
   return { ...p, q };
 };
-const ada = await prepared("Ada"), ben = await prepared("Ben"), cy = await prepared("Cy"), dee = await prepared("Dee");
+const ada = await prepared("Ada"), ben = await prepared("Ben"), cy = await prepared("Cy"), dee = await prepared("Dee"), eve = await prepared("Eve"), fay = await prepared("Fay");
 const state = (q: string) => sql(`select coalesce(number, 'none') || ':' || (sent_at is not null)::text || ':' || (cancelled_at is not null)::text || ':' || amount_minor || ':' || coalesce(estimated_tax_minor::text, '-') from money_trust_request where id = '${q}'`);
 ok("FO-7s3r p2 setup: trust Yes, tax registered (Ontario, Sample), trust details empty; a Case Officer holds agent/invoice:show and not agent/payment:record; Ada, Ben, Cy and Dee each have one PREPARED deposit request, CAD 1,000.00 + 130.00, no number",
   coKeys === "agent/invoice:show" && ans.status === 200 && fo.failed.length === 0 && !!TPL && [ada, ben, cy, dee].every((x) => !!x.q && state(x.q) === "none:false:false:100000:13000"), [coKeys, ans.status, TPL, state(ada.q), state(ben.q), state(cy.q)]);
@@ -149,6 +149,36 @@ try {
     /Deposit request \(not sent\)/.test(adaRow) && /Prepared, waiting for you/.test(adaRow) && /CAD 1,000\.00/.test(adaRow) && /CAD 130\.00/.test(adaRow) && /CAD 1,130\.00/.test(adaRow)
     && JSON.stringify(await acts(po, ada.q).allInnerTexts()) === JSON.stringify(["Send", "Edit amount…", "Don't send…"]), adaRow);
   axeAll.push(...(await serious(po)).map((x) => `party-1440: ${x}`));
+  // QA-846 (MINOR-BATCH-S7): at 400 px Send, Edit amount and Don't send are all inside the table's visible box (none past
+  // its edge, reachable only by scrolling the table sideways), and there is one set of them.
+  {
+    const narrow = await tab(tR, 400); await partyPage(narrow, ada.pid);
+    const seen = await narrow.locator(`[data-prepared-actions="${ada.q}"] button`).evaluateAll((bs) => bs.map((b) => {
+      const box = b.closest('[role="region"]')!.getBoundingClientRect(), r = b.getBoundingClientRect();
+      return { t: (b as HTMLElement).innerText, inside: r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1 && r.right <= window.innerWidth };
+    }));
+    ok("FO-7s3r QA-846 pass: at 400 px Ada's three actions show inside the table's visible box, one set only",
+      JSON.stringify(seen.map((x) => x.t)) === JSON.stringify(["Send", "Edit amount…", "Don't send…"]) && seen.every((x) => x.inside) && await narrow.locator(`[data-prepared-actions="${ada.q}"]`).count() === 1, seen);
+    // Breaker m3 (round 1): between 768 and 900 px (where round 1 put the actions in their own column) they stay in view.
+    const mid: unknown[] = [];
+    for (const w of [768, 820, 900]) {
+      await narrow.setViewportSize({ width: w, height: 900 }); await narrow.waitForTimeout(400);
+      const at = await narrow.locator(`[data-prepared-actions="${ada.q}"] button`).evaluateAll((bs) => bs.map((b) => { const box = b.closest('[role="region"]')!.getBoundingClientRect(), r = b.getBoundingClientRect(); return r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1 && r.right <= window.innerWidth; }));
+      if (at.length !== 3 || !at.every(Boolean)) mid.push({ w, at });
+    }
+    await narrow.setViewportSize({ width: 400, height: 900 }); await narrow.waitForTimeout(400);
+    ok("FO-7s3r QA-846 breaker m3: at 768, 820 and 900 px Ada's three actions are inside the table's visible box", mid.length === 0, mid);
+    // Review I1 (round 1): a width change across 768 px (a phone turned, a window zoomed) keeps an open Edit amount dialog
+    // and its typed value; nothing is remounted.
+    await narrow.locator(`[data-prepared-actions="${ada.q}"] [data-action="EDIT_AMOUNT"]`).click();
+    await narrow.locator("[data-edit-amount]").waitFor({ timeout: 15_000 }); await narrow.locator("[data-edit-amount]").fill("1500.00");
+    await narrow.setViewportSize({ width: 1024, height: 900 }); await narrow.waitForTimeout(600);
+    const kept1024 = (await dialog(narrow).count()) === 1 && (await narrow.locator("[data-edit-amount]").inputValue().catch(() => "")) === "1500.00";
+    await narrow.setViewportSize({ width: 400, height: 900 }); await narrow.waitForTimeout(600);
+    const kept400 = (await dialog(narrow).count()) === 1 && (await narrow.locator("[data-edit-amount]").inputValue().catch(() => "")) === "1500.00";
+    ok("FO-7s3r QA-846 review I1: 400 → 1024 → 400 px with Edit amount open and 1500.00 typed: the dialog stays open with 1500.00 (nothing saved)", kept1024 && kept400, { kept1024, kept400 });
+    await narrow.context().close();
+  }
   const pr = await tab(tRO);
   await partyPage(pr, ada.pid);
   const roRow = await rowText(pr, ada.q);
@@ -257,6 +287,24 @@ try {
     pageKept.ok && /Sent/.test(await po.locator("[data-request-status]").innerText()), pageKept);
   ok("FO-7s3r p2 S fail (fresh review, Important 1): with the amount changed by a colleague after the page was read (CAD 1,230.00 shown), the Sent answer names the total sent, CAD 1,356.00, never the old one",
     /CAD 1,356\.00/.test(pageKept.line) && !/CAD 1,230\.00/.test(pageKept.line) && state(cy.q).endsWith(":120000:15600"), [pageKept.line, state(cy.q)]);
+  // QA-845: a stale tab. Eve's request is cancelled elsewhere (Don't send in another tab, here its route); Send on this
+  // page's old row gets 409 CANCELLED, and its words stay on the page once the row has refreshed to Cancelled.
+  await partyPage(po, eve.pid);
+  const elsewhere = await api(tR, "POST", `/front-office/money/trust/requests/${eve.q}/cancel`, { reason: "Not needed after all (Sample)" });
+  await acts(po, eve.q).filter({ hasText: /^Send$/ }).click();
+  const staleKept = await kept(po, eve.q, /is cancelled: it is not sent\. Nothing was changed\./);
+  ok("QA-845 fail (stale tab): Send on a request cancelled in another tab says the API's words, which stay once the row reads Cancelled, focus on them; nothing sent, no number",
+    elsewhere.status === 200 && staleKept.ok && await po.locator('[data-prepared-said="warn"]').count() === 1 && state(eve.q).startsWith("none:false:true"), [elsewhere.status, staleKept, state(eve.q)]);
+  // QA-845 break B1: Fay's request is sent from another tab; Don't send on this page's old row must not cancel it (it
+  // has a number and the client was emailed), and the page says why.
+  await partyPage(po, fay.pid);
+  const sentElsewhere = await api(tR, "POST", `/front-office/money/trust/requests/${fay.q}/send`, {});
+  await acts(po, fay.q).filter({ hasText: /^Don.t send/ }).click();
+  await po.locator("[data-dont-send-reason]").waitFor();
+  await po.locator("[data-dont-send-reason]").fill("Not needed after all (Sample)"); await po.locator("[data-dont-send-submit]").click();
+  const sentKeptWords = await kept(po, fay.q, /is already sent, so Don't send no longer applies and it was not cancelled\./);
+  ok("QA-845 fail (break B1): Don't send in a stale tab on a request sent meanwhile cancels nothing (it stays sent, with its number) and says so, as a warning, focus on it",
+    sentElsewhere.status === 200 && sentKeptWords.ok && /^DR-\d+:true:false/.test(state(fay.q)) && await po.locator('[data-prepared-said="warn"]').count() === 1, [sentElsewhere.status, sentKeptWords, state(fay.q)]);
   ok("FO-7s3r p2 K (axe and widths): axe-core finds no serious or critical issue on the page, the refusal, both dialogs and the request page (1024 and 1440), and nothing scrolls sideways",
     axeAll.length === 0 && !wide, { axeAll, wide });
   ok("FO-7s3r p2 K: no script error on any page", errs.length === 0, errs.slice(0, 3));

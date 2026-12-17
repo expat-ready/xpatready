@@ -2,6 +2,7 @@
 
 Every Claude account switch follows this page. It is kept current by the account-switch lane until the switch is done. The Lead or desk fills §6 (the lane manifest) at T-2h. The step list that `tools/switch.sh` enforces (AS-1 … AS-11) and the ledger of past switches are in `rules/account-switch.md`. This page adds the timing, the inventory and the founder's clicks. It does not repeat them. The 8 Dec manifest that stood here is in git history (`git log -p -- product/RESUME-ON-NEW-ACCOUNT.md`).
 
+**Next switch: Wed 16 Dec MORNING or at 97% weekly, whichever comes first (founder, typed 22:42 IST via desk 1: "We'll switch it tomorrow morning or at 97%", by the complete standing process, nothing lost; it replaces the early-tonight plan). Earlier at 22:3x (Lead 4; the founder: "we'll do the account switch and we'll have 100% again", follow the standing runbook "so that nothing get lost", "speed it up"). Weekly 80% at 22:37 IST, ~2.7 points/h; 94% would land 02:00-03:00 IST while he sleeps (the 11 Dec stall). The desk names the exact minute. AS-1 done by Lead 4: STATE Lead 4 block, §6 "Tonight" manifest, every lane told to leave a "Hand-over:" comment; ledger row written by hand (close-prep refuses under 94%).** The lines below are earlier switches, word for word.
 **Next switch (Lead 11, 12 Dec 17:5x IST; the founder's ruling via Desk 25): only if the weekly meter reaches 95% before Thu 17 Dec 04:30 IST (its reset); meter 57% at 17:5x IST 12 Dec.** Pace 8 lanes (founder "Pace to 8 lanes"); over 85% pace to 5 and tell him. At ~90% the T-2h steps (fill §6 manifest, hand-over lines from every cloud lane); at 94% `switch.sh close-prep`; at 95% stop starting rows, desk brings the T-0 founder clicks. Founder: "if it hits 95 before 10 a.m. tomorrow, we can stop the work at 95%, and we will be doing the account switch". 6 Dec lessons at minute 0: "Check repository status" for expat-ready/xpatready, the canary push proving `gh api user`, Opus 5.5 medium in the composer, cloud-setup.sh.
 Earlier Next-switch line (11 Dec, word for word): **Next switch: TODAY Fri 11 Dec, T-0 ~09:40–10:10 IST at ~95%** (re-timed 06:1x IST: the meter read 81% at 06:08 IST, rising ~3–4%/h; it was planned for Sat under P-995). Resets Tue 15 Dec 10:30 IST. Compressed timing for today: **06:15** the T-24h round (every cloud lane gets the hand-over ask in its prompt box, lines due by **09:00**); **08:00** the desk exports the review doc, and the tracker if the founder agrees; **~09:00 (~92%)** T-2h steps 2, 3 and 5 (fill §6, record the hash, push the hand-over lines of quiet lanes); **at 94% (~09:25)** `switch.sh close-prep` (it refuses under 94%); **~09:40** T-0. Goal unchanged: everything running again within 10 minutes of the founder signing in.
 
@@ -110,35 +111,149 @@ New Claude account. You are the Founder desk and you start the new Lead.
 
 ## 6. Lane manifest (filled at T-2h by the old Lead; empty until then)
 
-Filled by Lead 18, 13 Dec 08:2x IST, for the early switch the founder asked for at the first logical cut (weekly 87%, P-909 precedent). Source: the open PRs on GitHub (API, 08:1x IST). The claude.ai sign-in in the pane was lost in the Mac restart, so no cloud lane's prompt box could be read and **no lane has posted a `Hand-over:` line** (only #6398 has one). The next step below is each PR's last Lead answer or lane comment. The 11 Dec manifest is in git history.
+### Tonight: 15 Dec 2026, filled by Lead 4 at 22:4x IST (for the switch on Wed 16 Dec morning or at 97%, founder 22:42 IST; weekly 80% at 22:37 IST). The Lead refreshes the heads and next steps at every records push until the switch.
 
-**First, before any restart:** https://github.com/expat-ready/xpatready/pull/6722 (BRIEF-WRITTEN-TIME, Lead read a81db7670c) must merge; until then `fast` is red on every PR. Then re-run `fast` on every lane PR below that shows that red.
+**Refresh 07:0x IST 16 Dec (Lead 4, weekly 94%, close-prep):** the desk's switch hand-over is the fuller list and the one to check first: `~/Library/Application Support/Claude/side-session-notes/local_492ca26e-2083-4d57-819d-a5092510871b/desk1-switch-handover-2026-12-16.md` (loss list with safeguards, each lane and PR with its next step, order of work, the founder's open decisions, and a 12-line ACCEPTANCE CHECK the new desk and the new Lead must both pass). Lead 4's state: STATE.md "Lead 4 state, 06:2x IST 16 Dec". Two facts since: the repository variable J57_STRIPE_ACCOUNT IS set (read by the desk in the founder's browser: the enabled test firm, sandbox "New business"), so j_57's red on #7032 has another cause (BACKLOG J57-RED-CAUSE); worktree sweet-rosalind-0c65aa is the PL-6 capture copy, kept until PL-6 is scored (copy qapl6d building at 06:53).
 
-| Title | Branch | PR | Next step | Restart |
-|---|---|---|---|---|
-| Pipeline fix: night brief time (desk) | desk/brief-written-time | #6722 | In the queue after green `fast`; Lead read posted at a81db7670c. | no |
-| runtime QA1076-DOOR | claude/runtime-qa1076-door | #6632 | Fresh reviewer Approve at 36f231f66a (0 Important). Lead read of the head 2bd6d99d03, then queue. | if red |
-| runtime STAGING-DEMO-FIRM | claude/runtime-staging-demo-firm | #6642 | Its `fast` red is #6722's; re-run after it merges. Round 3 was allowed; then Lead read and queue. Then Desk runs staging-wall-user for Works 110. | if red |
-| screens PL-22-K5 case home | claude/screens-k5-case-home | #6660 | Dropped from the queue twice by the night-list red (not K5's). Requeue after #6722. | if red |
-| runtime IJ-3 no x-actor outside Local | claude/runtime-ij3-no-actor-header | #6564 | `fast` red on the suite-selector limit, fixed by #6678 (founder merge). Re-run `fast` after #6678; no push. | no |
-| pipeline SELECT-FOLDER-EXACT | claude/lead-select-folder-exact | #6678 (#6640 is its draft twin, push nothing) | Claude Approvals blocks it (guard script): **founder merge**. | no |
-| lab ENF-SHALLOW-CLONE / DISK-ALARM / QUEUE-ONLY-MERGE | claude/blissful-hypatia-3fqy16 (+ -disk-alarm, -queue-only-merge) | #6690, #6691, #6693 | Red only from #6722's cause (answered 08:2x IST); re-run `fast` after it merges. | if red |
-| records CP1-PORTAL-TODO | claude/runtime-cp1-portal-todo | #6716 | Lead answered yes to both questions: add rows CP1-PORTAL-Q, -SIGN, -PAY; push; re-run `fast`. | yes |
-| runtime R1.35 AG18-CASE | claude/runtime-ag18-case | #6661 (draft) | Round 3 on 1bf51c8d: reviewer and breaker Approve; gate line staged in qa/reviews/claude-runtime-ag18-case.pr-comments.md for the Lead's migration read (P-911). | yes |
-| runtime CS-98r-2 LMIA release | claude/runtime-lmia-release | #6665 (draft) | Ready for the Lead: migration read first (database constraint); the Approve line and label are staged in qa/reviews/. | yes |
-| screens PL-22-K4 program structure | claude/wonderful-brahmagupta-fvfws9 | #6683 (draft) | Draft; check the lane's last push, then Ready (founder click for a user-authored draft). | yes |
-| runtime FORMS-LAUNCH-RACE | claude/runtime-launch-race | #6695 (draft) | Draft; check the lane's last push, then Ready. | yes |
-| runtime R1.1 DD-3 production image | claude/runtime-prodimage | #6527 (draft) | Keep 29cae0676c (deploy.yml with the image change); **founder merges both**. Quiet 22 h. | yes |
-| pipeline STAGING-DISPATCH-ALLOW | claude/runtime-dispatch-allow | #6677 (draft) | Waits on the founder's settings.json change (security settings); fails safe until then. | no |
-| evidence SEC-3 report | claude/dreamy-thompson-x5vo9f | #6529 (draft) | Waits on #6677 (the guard does not allow the load-sec3 dispatch yet). | no |
-| qa after-merge 12 Dec 21:08 | claude/qa-after-merge-20261212-2108 | #6699 (draft) | Lead answered (CP1-PASSWORD on R1.62, PL-16c clause); lane applies and finishes. | yes (qa first) |
-| qa after-merge #6643 / #6662 | claude/stoic-mccarthy-0kh8il | #6721 (draft) | AG11-DEACT PASS, AG1-LICENCE PASS (4 Minor); records: Ready and the records queue. | no |
-| qa after-merge 12 Dec 08:08 | claude/qa-after-merge-20261212-0808 | #6591 (draft) | Done (PL-16c PASS); Ready and the records queue. | no |
-| qa after-merge 10 Dec | claude/qa-after-merge-20261210-1608 | #6368 | Done, no finding; records queue. | no |
-| records LAB-CLEAN stage A | claude/brave-pascal-25of4b | #6398 (draft) | Hand-over line on the PR: after merge, PR 2 (15 paths) only after the Lead's P-877 decision row. | no |
-| deps npm minor/patch (68) | dependabot | #6578 | Claude Approvals passes; quiet 19 h: re-run `fast` after #6722 and let Mergify queue it. | no |
-| ci actions group (7) | dependabot | #6671 | Claude Approvals blocks it (gate files): **founder merge**. | no |
-| Older drafts, quiet since 7–10 Dec | various | #5568, #5635, #5681, #5685, #5694, #6103, #6117, #6328 | No lane; the new Lead closes or restarts each after reading it. | no |
+**Refresh 00:4x IST 16 Dec (Lead 4, weekly 86%):** merged since: #7283, #7229, #7284. Lanes added since the table: DEPLOY GRANT #7288 (SA7 lane, session_0142rSKHWHvBFYCcZ9Wa9P6v, head 176e613d54, Lead read posted) · GOLDEN-FAMILY-OPEN session_0142rSKLik718Jm34TDuXSDT (done: golden passes on main, no PR). New heads: #7083 c54a2b7b80 (Lead read posted) · #7279 two fix commits · #7281 75e80a06da (round 3) · #7282 test-list commit pending · #7278 round 3 a8251af. Each lane's next step is its newest "Hand-over:" comment on its PR; the founder's morning steps and the rulings are in STATE's Lead 4 block of 00:4x.
+
+Sources: the claude.ai/code sidebar read at 22:4x IST (Show more expanded) and the 59 open PRs on GitHub (API, 22:4x IST). At 22:4x IST every lane below was told in its prompt box to push and to leave a PR comment starting "Hand-over:" (done, next step, head SHA). **On the new account:** read each PR's last "Hand-over:" comment, then start a fresh lane with that row's brief from STATE's Lead 4 block, one per row. First the founder steps of §2 (GitHub App re-link proven by a canary push, 6 Dec lesson); the composer set to Opus 5.5 / Medium before any cloud start (22 Nov lesson); then start all ready rows together (13 Dec lesson).
+
+| Title | Old session | PR | Head at 22:4x | Next step | Restart |
+|---|---|---|---|---|---|
+| CS-98c recruitment record and report | session_0142rSKJLKR3hD5fXSNsZSRr | https://github.com/expat-ready/xpatready/pull/7083, https://github.com/expat-ready/xpatready/pull/7192 | eee155f99d, 6de360213c | round 3 (firm-wall census, migration re-date) → fresh exact-head reviews → Lead read | yes |
+| Next screens F-10 QA bugs | session_0142rSKGszNJ4e8Eq6jF8iGX | https://github.com/expat-ready/xpatready/pull/7267 | c9e84fabc2 | round 4 (one test line, comment 7742490314) → exact-head review → Lead read → founder line | yes |
+| QA-1302 firm frame person context | session_0142rSKGEY73mci6zygUtsQd | https://github.com/expat-ready/xpatready/pull/7272 | 430ab048cc | new head after Lead 3's read at a250f44e87 → new Lead read → founder line | yes |
+| RESET-CASE-CLIENT runtime fix | session_0142rSKH1MsCyppcmUadwenZ | https://github.com/expat-ready/xpatready/pull/7229 | 2b65792e39 | in the merge queue (#7280) | no (yes if dequeued) |
+| Runtime SE-2 front office resume | session_0142rSKLzSAe5kCZLxVCjRg2 | https://github.com/expat-ready/xpatready/pull/6896 | 506bf93c2d | fresh exact-head review → Lead re-reads the migration → founder line; then SE-6a | yes |
+| Film Configurator QA-1303/1313 fixes | session_0142rSKJN1rjHeki32MSx2Wv | https://github.com/expat-ready/xpatready/pull/7276 | aa9a49487d | building | yes |
+| Golden clients duplicate record QA-1307 | session_0142rSKJgBmDWGE5wLmaFpAZ | https://github.com/expat-ready/xpatready/pull/7277 | 3b29787739 | round 4 allowed 22:4x | yes |
+| QA-1308/1312/1315 fixes (film firm pages) | session_0142rSKHZmmqQoQzWENpxBoT | https://github.com/expat-ready/xpatready/pull/7278 | da5b32f461 | building | yes |
+| Film Console QA-1301/QA-1309 | session_0142rSKJic7DBBqMwbnffEjt | https://github.com/expat-ready/xpatready/pull/7279 | 66a3998254 | building | yes |
+| BACKLOG row PL-22b screens (now PL-22c) | session_0142rSKJbto1fgRGarDq5X8V | https://github.com/expat-ready/xpatready/pull/7245 | 63d2b59d0c | fresh review → desk Ready → Lead read (70 files) | yes |
+| Sample domain staging setup (STAGING-SAMPLE-DOMAIN) | session_0142rSKJ3qUeXbQf5LrCyEgZ | none yet | - | one PR: the "who" migration, then the guarded step (ruling 22:4x) | yes |
+| Staff Cognito sign-in endpoint (SA7-AUTH-STG1) | session_0142rSKHWHvBFYCcZ9Wa9P6v | none yet | - | building; on staging Wed 16 Dec 18:00 IST | yes |
+| Nightly run 49569948994 failures (NIGHTLY-FIX-1215) | session_0142rSKKqvRbRab2P4ozRPNk | none yet | - | building | yes |
+| Post-merge QA testing (qa) | session_0142rSKKApT7aEWCwSXNG7C4 | https://github.com/expat-ready/xpatready/pull/7238 (+ tonight's retest PR) | 6b016e99bd | the 22:5x retest batch | yes |
+| Disputes and refunds connection | session_0142rSKLbTZBmfg6Dgw8ss4a | https://github.com/expat-ready/xpatready/pull/7032 | df16a65e8b | founder re-runs the failed jobs + J57_STRIPE_ACCOUNT; migration re-date owed | yes |
+| Forms QA batch F2 | session_0142rSKH5Z8fxtR75Hofqbnr | https://github.com/expat-ready/xpatready/pull/6897 | 1b18311838 | reviewer-gate re-run (founder) | yes if still red |
+| RDS-OWNER-LOGIN-ROLE runtime | session_0142rSKGFtTjrLgmrQuoifFA | https://github.com/expat-ready/xpatready/pull/7039 | 1b2b0f61a0 | founder merge (deploy file) | no |
+| RDS rotation insights setup | session_0142rSKGRDYBM8Bv58HRKnc5 | https://github.com/expat-ready/xpatready/pull/7057 | 7dc6566b7c | draft | yes |
+| qa: PL-6 demo capture on the Mac (local) | local_b7eb52ee | - | - | waiting for input since 07:15 IST (a permission prompt is the founder's) | founder's call |
+
+Earlier manifest, 14 Dec (Lead 10), kept word for word below.
+
+
+Filled by Lead 10, 14 Dec 09:3x IST, for the switch the founder approved at weekly 94% (P-1002). Sources: the app view of claude.ai/code saved 09:21 IST (`state/app-view-latest.json`, 76 cloud lanes) joined with the 103 open PRs on GitHub (API, 09:3x IST). The 13 Dec manifest is in git history. Old `cse_` ids belong to the old account; on the new account each "restart yes" row gets a new lane with the SAME title and SAME branch, brief: "continue from branch <b> and PR <n>; read the PR's last Hand-over line first; run product/tools/cloud-setup.sh; Opus 5.5 medium". A lane counts as back only after its first push.
+
+**First, before any restart:** https://github.com/expat-ready/xpatready/pull/6998 (current_lead/current_desk; founder list first), then the founder's 09:00 list (desk 6 → new desk). Main's red pr-suites (run 49187362898) is the check_pf19p_platform_mail.ts deadlock flake, not a merge: no revert; https://github.com/expat-ready/xpatready/pull/6999 then MAIN-SMOKE-RED-ANCESTRY.
+
+**Paused by desk 6 (restart yes):** S4, R1, F3, QA140 and QA274, marked PAUSED below. **XFA research (restart yes):** the survey and the census; B170j steps 1–6 stay held until their build/buy/extend recommendation reaches the founder (P-1029, on https://github.com/expat-ready/xpatready/pull/6986).
+
+**Queued lane briefs (B17), started on the new account by the Lead with the desk, one at a time:**
+* PL-22b (screens): after https://github.com/expat-ready/xpatready/pull/6883 merges; row in BACKLOG.
+* P1013-APPROVALS-TOOLS-CUT, P1013-MIGRATIONS-OUT-OF-ALONE, P1013-DEAD-RULES, RUNS-WAITING-JOBS (pipeline): after https://github.com/expat-ready/xpatready/pull/7009 merges, one at a time; rows on https://github.com/expat-ready/xpatready/pull/7021.
+* ROUTE-ERROR-RESIDUALS (screens, https://github.com/expat-ready/xpatready/pull/7031) and RDS-OWNER-LOGIN-ROLE (runtime/deploy, Answers Lead ruling (b) owner login role): running lanes, restart yes below.
+* FIRM-DAY-PAYMENTS-LEDGER: approved incl. r2-a, starts after https://github.com/expat-ready/xpatready/pull/7012 merges.
+* Follow-up rows TOKENS-OUT-OF-PATH, AWS-WAF-STRIPE-ALLOW, STRIPE-PROOF-RECORD-FROM-RUN and RDS-ROTATION-CHECK-GAPS are on https://github.com/expat-ready/xpatready/pull/6986 (06e7671775). Still owed: the SE-2 round-4 Nit and breaker Minor added to row SE2-TEAM-REFUSAL-WORDS (new account's Lead).
+
+| Title | Old session | Branch | PR | Last state (app view 09:21 IST) | Restart |
+|---|---|---|---|---|---|
+| XFA engine research and tool survey | cse_0193mKovxQ3eX6bruo9eLKWm | claude/evidence-xfa-survey | - | survey PR queued on GitHub; part 3 waits on census lane | yes (XFA research; build/buy/extend goes to the founder) |
+| QA696 class per template | cse_0193mKoxULPja8hWc5rEPibt | claude/runtime-class-per-template | https://github.com/expat-ready/xpatready/pull/7011 | PR #7011 full suites running; re-checking at 04:39 UTC | yes |
+| PL-22-K5 decision codes and tooltips | cse_0193mKouWcEXVhn6J3PXBvnq | claude/determined-noether-s4s0pa | https://github.com/expat-ready/xpatready/pull/6833 | PR #6833 in merge queue; est. merge 05:18 UTC | no (in queue; yes if dequeued) |
+| RDS-OWNER-LOGIN-ROLE runtime | cse_0193mKou4iEzhSU1QCX1ZfhZ | (lane branch; PR not open yet) | - | BYPASSRLS re-run fixed; PR body edit awaits next push | yes |
+| Broken signing link error page | cse_0193mKoxJGuNQE99Pc95qoqZ | claude/screens-qa1112-dead-link | https://github.com/expat-ready/xpatready/pull/6880 | PR #6880 skeleton passed in merge queue; waiting on ci | no (in queue; yes if dequeued) |
+| Minor batch QA fixes | cse_0193mKov93xtKhsNxSKG8BJ6 | claude/screens-minor-batch-s1 | https://github.com/expat-ready/xpatready/pull/6885 | PR #6885 in merge queue, waiting on ci; merge ~04:33 UTC | no (in queue; yes if dequeued) |
+| SEC-2c CSP wildcard | cse_0193mKovcVjDVSkz6WVvjCyF | claude/runtime-frame-src | https://github.com/expat-ready/xpatready/pull/6832 | PR #6832 in merge queue behind #6805; ci running | no (in queue; yes if dequeued) |
+| Family questionnaire screening QA-1127 | cse_0193mKotAJKcLYyTHQPqs5Sh | claude/runtime-portal-q | https://github.com/expat-ready/xpatready/pull/6805 | QA-1127 waiting on #6805 merge; next check 05:15 UTC | no (in queue; yes if dequeued) |
+| Client agreement signing flow | cse_0193mKoudTV5KcDcLrphziyU | claude/runtime-portal-q | https://github.com/expat-ready/xpatready/pull/6805 | waiting on #6805 merge; watching, then finish #6838 sign | no (in queue; yes if dequeued) |
+| AWS-WAF staging setup and testing | cse_0193mKouT3RTgzdPqGnncbuH | claude/runtime-aws-waf | https://github.com/expat-ready/xpatready/pull/7026 | PR #7026 approvals pass; waiting on ci, pr-rules, pr-suites | yes |
+| Stripe proof test mode evidence | cse_0193mKovcBcRFa48xev7W7C2 | claude/quirky-cori-2524o8 | https://github.com/expat-ready/xpatready/pull/7025 | PR #7025 reviewer gate red; watching, check-in ~04:20 UTC | yes |
+| Runtime · CP1-PORTAL-Q | cse_0193mKouzTHwmTjoUiCTAQD5 | claude/runtime-portal-q | https://github.com/expat-ready/xpatready/pull/6805 | held #6805 fix until Mergify leaves batch #7028 | no (in queue; yes if dequeued) |
+| QA881 FIRM DAY MONEY runtime | cse_0193mKowZ48jZeWSSpZtaw8W | claude/runtime-firm-day-money | https://github.com/expat-ready/xpatready/pull/7012 | PR #7012 approval line blocked by hook; re-checking 07:37 UTC | yes |
+| M3-UI QA milestone scoring | cse_0193mKowf1JeeuY3XWxUid5c | claude/youthful-faraday-ramgvn | https://github.com/expat-ready/xpatready/pull/6866 | watching #6866, #6880, #6833; next check 03:56 UTC | yes |
+| Minor batch QA fixes | cse_0193mKowSr5R7FgHWJhdFcD1 | - | - | waiting for CI | check (no open PR found by the Lead; read the lane first) |
+| Minor batch screens QA fixes | cse_0193mKov3Z5bHuxjGD1jEjea | - | - | QA batch: 7 fixes in, 21/21 check green; check-in pending | check (no open PR found by the Lead; read the lane first) |
+| SE-2 runtime build | cse_0193mKotoXC9aM3HbBMgXfd2 | claude/runtime-se2-front-office | https://github.com/expat-ready/xpatready/pull/6896 | round 4 approved; decide 2 findings, then sign off | no (round 4 accepted; founder Ready + label) |
+| Runtime major bugs batch fix | cse_0193mKowqtu3yNSSYgqfYWxS | claude/runtime-minor-batch-r3 | https://github.com/expat-ready/xpatready/pull/7016 | PR-suites rerun on fb1ba80e0f; will report when done | yes |
+| QA274 conditional count forms (PAUSED QA274) | cse_0193mKoxQCbxh6SvgkV1ehdu | claude/wizardly-brown-arhjlg | https://github.com/expat-ready/xpatready/pull/7013 | PR #7013 still draft, no change; re-checking 04:22 UTC | yes (paused lane) |
+| Forms QA batch F2 | cse_0193mKotT5cwy3ri6uZL3T2h | claude/epic-allen-uee6v5 | https://github.com/expat-ready/xpatready/pull/6897 | Should I remove the `review: approved` label from PR 6897, post the reason on the PR, and push the conflict fix? | yes (founder removes the label, then the lane pushes the conflict fix) |
+| Runtime SA1B-KEYDATES | cse_0193mKowfow864WKKZaH91Bj | claude/runtime-sa1b-keydates | https://github.com/expat-ready/xpatready/pull/6741 | #6741 held in queue behind #6805 census conflict | no (in queue; yes if dequeued) |
+| QA332 NO MINOR PROVIDER runtime | cse_0193mKovP7Z2bMfShArmr5BF | claude/runtime-no-minor-provider | https://github.com/expat-ready/xpatready/pull/7015 | PR #7015 approved; waiting on ci, pr-suites, gates | yes |
+| Minor batch screens QA fixes | cse_0193mKox8fhzNzm5zspyXpkZ | - | - | QA-186/177/179 fixed with checks; PR merged, 21/21 passing | no |
+| Front office major bugs | cse_0193mKow5YuXWA58GPMXALvf | - | - | 3-shard suite running; will restore stray files after | check (no open PR found by the Lead; read the lane first) |
+| RDS rotation insights setup | cse_0193mKowySLNkQg2JU3N2NP3 | claude/runtime-rds-rotation | - | round-2 review committed fd2818ad; awaiting RDS-OWNER-LOGIN-ROLE | yes (after RDS-OWNER-LOGIN-ROLE) |
+| QA140 release number screens (PAUSED QA140) | cse_0193mKowDTuiSfghGguv633Q | claude/screens-release-number | https://github.com/expat-ready/xpatready/pull/7019 | branch pushed at 246abeaa; paused until desk types resume | yes (paused lane) |
+| Forms QA bugs MINOR-BATCH-F3 (PAUSED F3) | cse_0193mKouDpRuNwd3YqGXyM96 | claude/amazing-tesla-pzaerc | https://github.com/expat-ready/xpatready/pull/6938 | lane paused; #6938 held in merge queue behind #6921 | yes (paused lane) |
+| QA bug fixes MINOR-BATCH-R1 (PAUSED R1) | cse_0193mKox9FBJYsJbZt1W54Ty | claude/inspiring-cannon-ftirzj | https://github.com/expat-ready/xpatready/pull/6878 | paused by desk; PR #6878 queued, awaiting resume | yes (paused lane) |
+| Minor batch S4 QA fixes (PAUSED S4) | cse_0193mKowwMa1vgG8baU9oLvs | claude/peaceful-franklin-7cghov | https://github.com/expat-ready/xpatready/pull/6932 | paused; #6932 pushed, check run pending; awaiting resume | yes (paused lane) |
+| QA milestone golden journeys | cse_0193mKow7C8SduEPDjTygkkw | claude/runtime-sa1b-keydates | https://github.com/expat-ready/xpatready/pull/6741 | waiting on #6741 and #6661 to merge; re-checking at 04:12 UTC | no (in queue; yes if dequeued) |
+| Runtime QA1081/QA1080/QA1082 golden copy | cse_0193mKouqT3xtKNzHm9oduFW | claude/runtime-qa1081-family-ready | https://github.com/expat-ready/xpatready/pull/6765 | PR #6765 checks still queued; watching for failures | no (in queue; yes if dequeued) |
+| Runtime AG17-OFFER | cse_0193mKou5eJaQzRvq89UQP25 | claude/runtime-ag17-offer-build | https://github.com/expat-ready/xpatready/pull/6780 | reviewer-gate red on 74db7705; watching part 6 and pr-suites | yes |
+| Connect disputes and refunds | cse_0193mKotJMkyUDC6v7kbkyaj | claude/runtime-disputes | https://github.com/expat-ready/xpatready/pull/7032 | staged review files; PR opening queued, then label and CI | yes |
+| ADOPT-19 shared no-access state | cse_0193mKowuzDYv4qeorh54JJs | - | - | ADOPT-19 merged (#6812); session ended, no check-ins | no |
+| QA929 Views focus bug | cse_0193mKow3ytmvtxKhMufirrk | claude/charming-volta-hfq0ze | https://github.com/expat-ready/xpatready/pull/7030 | FOCUS-FRAME pushed; halted at account switch, checks left | yes (stage the reviewer Approve) |
+| SEC-3 load test on staging | cse_0193mKot2H7gzkEeBh7VsCvk | claude/dreamy-thompson-x5vo9f | https://github.com/expat-ready/xpatready/pull/6529 | I'll report the run id, the account's last four digits and the role it prints, and its exit code. | no (waits on #7014 merge + deploy) |
+| QA-1110 screen type sizes | cse_0193mKotrjfmg1X8U5nPnGvh | claude/youthful-cerf-79e23g | https://github.com/expat-ready/xpatready/pull/6883 | I'll act on any red check this PR causes. | no (unless red) |
+| QA-325/326/327 re-read and closure | cse_0193mKotho9Wpyg3kbekDSpc | - | - | pushed 3015992c8f; PR waits on runner; names check passes | no |
+| CP1-ACTIVITY backlog row | cse_0193mKown5huwZ7t9bUWZ6Lc | claude/fervent-hopper-byzdhh | https://github.com/expat-ready/xpatready/pull/6891 | merged main into #6891 at 5a2b9c81; CI rerunning | yes |
+| Stripe email retries setup checklist | cse_0193mKovWtctMumvcKh7u2KM | - | - | test-clock branch pushed; PR open pending runner queue | no |
+| Passkey sign-in QA recording | cse_0193mKotN8TwTApN9cpiQ3ii | claude/funny-volta-akm08l | https://github.com/expat-ready/xpatready/pull/6877 | PR #6877 gate steps refused by lane hook; Lead must post | yes |
+| IRCC-FACTS-168-324 evidence row | cse_0193mKouvhZucxbTkhqVd9ym | - | - | round-2 Approve staged on edbef48432; PR awaits opener App | no |
+| IJ-4 Studio API staff sign-in | cse_0193mKoxRnrBh5daS9NpmNdH | claude/ij4-studio-signin-7kyrod | https://github.com/expat-ready/xpatready/pull/6888 | Nit 11 fixed; Approve staged for #6888 at d183e7f7ae | no (in queue; yes if dequeued) |
+| Runtime CS-98b LMIA file setup | cse_0193mKoti5mkpjSaBGFcUkSq | claude/runtime-cs98b | https://github.com/expat-ready/xpatready/pull/6749 | PR #6749 reviewer-gate reports Not reviewed; non-blocking | yes |
+| Staff screens wording fixes | cse_0193mKotZt9ZS5kAJP4Bsrjq | - | - | Approve re-staged on 649c741; WORDING-SCREENS-2 row in PR body | no |
+| SE-4 runtime concept screen | cse_0193mKox9xLowtcvVSQHmVKp | - | - | round 5 lines staged, not posted; founder posts 09:00 | no |
+| Runtime/forms wording fixes | cse_0193mKotbGzviMirFrcujJLR | - | - | QA-1144(a) stays Open; nothing pushed, branch clean at ecf0642c | no |
+| QA612 expired check pathway setup | cse_0193mKovBqA66bSCbBr6BJPb | claude/runtime-expired-check | https://github.com/expat-ready/xpatready/pull/7008 | approved head c673409; will post review comments once PR opens | yes |
+| QA115-LMIA-SAMPLE pathway setup | cse_0193mKowkK3WCSzuLFHRHKoA | - | - | QA-115 LMIA sample filter fixed; row test 15/15 green | no |
+| Test flakes retry-only fixes | cse_0193mKowNqToxpP5mxmAFocB | - | - | reviewer approves fb7d37f3; 0 Important, 1 Nit left open | no |
+| Last stage key details | cse_0193mKow9WnNKxa4NXVmc4bq | - | - | C6.17 fixes pushed, review round 2 Approve staged, not posted | no |
+| Test flakes retry-only fixes | cse_0193mKovCaYtFHi6kjLc3HSU | - | - | PL-14 guard, QA-1117 args, j_35 waits fixed; round 2 approved | no |
+| Major forms bugs | cse_0193mKovVfxPqdi6qr3AZtHe | - | - | suites green, review round 2 approved; approval staged | no |
+| SA1B-VALIDITY backlog row | cse_0193mKov2zbCnyuBD144fFBU | claude/runtime-validity | - | Then I'll commit its qa/reviews pr-body file and push, and the opener will open the draft PR. | yes |
+| Close-by-evidence sweep A | cse_0193mKovuVAcPo3TpEs2nqZB | claude/jolly-johnson-ls7e0r | https://github.com/expat-ready/xpatready/pull/6898 | main merged into PR #6898 branch; approve line staged, not posted | yes |
+| Forms QA439 deciders-first | cse_0193mKowsNxQd4BFmt7QysxV | - | - | PR #6758 merged; session unsubscribed, nothing left | no |
+| Frame-src security header narrowing | cse_0193mKot38xjdS9ABxom3T1h | - | - | SEC-2c handed to runtime lane; check-ins cancelled | no |
+| Runtime CP9-3 employer roster read | cse_0193mKotC9T6KHghPDpvWJoj | - | - | Approve staged for c102414db3; review files left uncommitted | no |
+| See where used link in Program structure tree | cse_0193mKowA3Xt1W14SNFTLjZx | claude/screens-qa1126-where-used | https://github.com/expat-ready/xpatready/pull/6837 | PR #6837 draft checks green; awaiting tech lead approval | yes |
+| AG1-LEAVER-LOCK runtime fix | cse_0193mKouvYPxzGDvXsjBmLAd | claude/dreamy-cannon-0ypmm2 | https://github.com/expat-ready/xpatready/pull/6796 | PR #6796 checks green; waiting on #6764 and tech lead | yes |
+| Runtime L-PIPE11 staging reset | cse_0193mKotyp4uz24k28NoMNy6 | claude/friendly-rubin-f81zt4 | https://github.com/expat-ready/xpatready/pull/7014 | waiting on queued opener run for d2ea9685 to open PR | no (founder Approve + merge + deploy) |
+| XFA feature census | cse_0193mKouwrX9ERBid5Sw8M5n | claude/cool-ptolemy-0u00w3 | https://github.com/expat-ready/xpatready/pull/7034 | no detail | yes (XFA research) |
+| Route error residuals screens | cse_0193mKow2T8PdmkdtW9jcjzV | claude/screens-route-errors | https://github.com/expat-ready/xpatready/pull/7031 | review fix pushed as 6b326b70; waiting on breaker to remove scratch file | yes |
+| ADOPT-04 code split with chunk check | cse_0193mKowgqh4ZUnLYASu7dUG | claude/youthful-faraday-ramgvn | https://github.com/expat-ready/xpatready/pull/6866 | PR #6866 parts(2) race fixed; test waits for banner link | yes |
+| Test flakes retry-only fixes | cse_0193mKowC3prFqzfzFiAvbwm | claude/amazing-keller-5kb2uv | https://github.com/expat-ready/xpatready/pull/6989 | PR #6989 in Mergify queue behind 3 PRs; check-in 05:00Z | no (in queue; yes if dequeued) |
+| QA after-merge on origin/main | cse_0193mKowEZ9Hk4HrAB6Fh7eA | claude/qa-after-merge-20261214 | https://github.com/expat-ready/xpatready/pull/7036 | no detail | no (PASS; #7022 and #6855 close after #7036 merges) |
+| QA capability retest on main | cse_0193mKov8tnr4fQuF9b3px3f | claude/fervent-babbage-m0qfwa | https://github.com/expat-ready/xpatready/pull/6884 | #6884 merged main, tail check posted; mark-ready left to you | yes |
+| Runtime R1.1 DD-3 production image | cse_0193mKovbYvbpRrGYRpxhM1i | claude/runtime-prodimage | https://github.com/expat-ready/xpatready/pull/6527 | kept deploy.yml per Lead 5; #6527 awaits founder merge | yes |
+| Major bugs in screens | cse_0193mKotdoHyEq2ubyVohXqH | - | - | two screens PRs opened; narrow-width PR approved after 4 rounds | no |
+| QA1082 retainer prospect workflow | cse_0193mKov5AZ3WEEF2SScpspv | claude/determined-franklin-w2i4gh | https://github.com/expat-ready/xpatready/pull/6799 | merged main into #6799; PL-9 and PL-11 pass after test fixes | no (in queue; yes if dequeued) |
+| Forms QA batch F1 | cse_0193mKowPNiNEgkNgS7oTn8x | - | - | round-2 review committed and pushed; reviewer approved 6e27d975 | no |
+| M3 UI scoring and lane counts | cse_0193mKov77Px8F2VNus1CgFG | - | - | merged main into #6905; suites pass, tail-read asked | no |
+| SA5-CASE-FIELDS backlog row | cse_0193mKoxCjHKuNrRNJoBD1hP | claude/adoring-darwin-61hd4k | https://github.com/expat-ready/xpatready/pull/6879 | Approve line for 0f342c40 staged; Desk 5 posts on #6879 | yes |
+| Provincial streams staging reset | cse_0193mKotbJirMV3XVL2kE8aS | claude/runtime-reset-streams | https://github.com/expat-ready/xpatready/pull/6881 | PR #6881 drafted with Lead 7 ruling; ready for review | yes |
+| PR #6661 merge and checks | cse_0193mKouiBFGtv6cCE7e3xzM | claude/runtime-ag18-case | https://github.com/expat-ready/xpatready/pull/6661 | PR #6661 approved, all 41 checks green, in merge queue | no (in queue; yes if dequeued) |
+| Passkey decoy runtime QA-1060 | cse_0193mKoxAgG7oxaCQHPGTYfF | - | - | QA-1060 already fixed on main by PR #6213; no build needed | no |
+| (no lane) dependabot npm minor/patch | — | dependabot/npm_and_yarn/…/npm-minor-patch-2f2ee7f8b0 | https://github.com/expat-ready/xpatready/pull/6987 | quiet 2 h | no |
+| (no lane) records P-1022/P-1023 | — | claude/answers-rows-1214i | https://github.com/expat-ready/xpatready/pull/6988 | duplicate of #6986; founder closes | no |
+| (no lane) pipeline route-sweep ALLOW CP1-PORTAL-Q | — | lead/route-sweep-portal-q | https://github.com/expat-ready/xpatready/pull/6834 | Lead read fd3bbccf49; founder merge (pipeline file) | no |
+| (no lane) SA5-CASE-FIELDS | — | claude/adoring-darwin-61hd4k | https://github.com/expat-ready/xpatready/pull/6879 | Lead read b4f16842c9; label + queue | if red |
+
+**Hand-over lines for the quiet lanes (B2, Lead 10, 14 Dec 09:4x IST; desk 6 types only the "restart yes" ones into their lanes):**
+Source: Enforcer C11 at 09:24 IST (quiet with work left) plus each PR's head and last comment, read through the GitHub API at 09:3x IST. Desk 6 types each line into the lane's prompt box (Return, not Cmd+Return); the lane posts it as the PR's LAST comment. Rows with no lane are posted by the desk, or left as the "no lane" rows in RESUME §6.
+
+| PR | Lane (old session) | Hand-over line |
+|---|---|---|
+| https://github.com/expat-ready/xpatready/pull/6527 | Runtime R1.1 DD-3 production image (cse_0193mKovbYvbpRrGYRpxhM1i) | `Hand-over: done compiled production image + migrate image; ci, pr-rules, pr-suites, gates, deploy-synth, skeleton green on the head / next founder merges (deploy.yml is a pipeline file), then the lane is done / head d7e53c3caf280c932603001ddbe18685ba3d2bdd / restart no` |
+| https://github.com/expat-ready/xpatready/pull/6879 | SA5-CASE-FIELDS (cse_0193mKoxCjHKuNrRNJoBD1hP) | `Hand-over: done case messages fields (shared contract ports/messages.ts); Lead read b4f16842c9; Approve line for 0f342c40 staged / next desk posts the staged Approve on the current head, then label; re-run only a red part / head b4f16842c975ea4c3a455c7d55d0588c7d7bc53b / restart yes if red, else no` |
+| https://github.com/expat-ready/xpatready/pull/6855 | qa after-merge 13 Dec (lane ended; superseded) | `Hand-over: done after-merge 13 Dec in progress (main 47917b773); superseded by #7036 (after-merge 14 Dec PASS, 42 merges) / next close this draft when #7036 merges / head 7bca6add2014bca948a376263f8b23125bb66955 / restart no` |
+| https://github.com/expat-ready/xpatready/pull/6973 | DEMO-RESET-TIMELINE (queued) | `Hand-over: done the demo reset no longer adds a timeline line; suite usage line fixed (LR-110 parse) / next in the Mergify queue; nothing to push / head 636309f7496436a1c476b67b1fed6afefeee7591 / restart no (yes only if dequeued)` |
+| https://github.com/expat-ready/xpatready/pull/6834 | no lane (Lead pipeline branch) | `Hand-over: done 9 ALLOW entries for the CP1-PORTAL-Q doors in route-sweep.ts; Lead read fd3bbccf49 / next founder merge (pipeline file) / head fd3bbccf49bf4a4ac6729231318ab334809fb856 / restart no` |
+| https://github.com/expat-ready/xpatready/pull/6987 | no lane (dependabot) | `Hand-over: done npm minor/patch group (69 updates) / next Mergify queues it when green; nothing to push / head 1b3007fd6b42184f81b995844937e35a4328b4b0 / restart no` |
+| https://github.com/expat-ready/xpatready/pull/6988 | no lane (records, duplicate of #6986) | `Hand-over: done P-1022/P-1023 rows, now carried by #6986 / next founder closes this PR / head 68066c671236833fdf03d82eceb2b5c868b0c4c1 / restart no` |
+
+The "+1 quiet 1–3 days" in C11 was not named by the Enforcer, so it is not in this table. RESUME §6 lists every lane.
 
 ## 7. Dry run on paper, Fri 11 Dec 05:3x IST (against the live state)
 

@@ -12,17 +12,18 @@ import { Link, NavLink, Route, Routes, useNavigate, useParams, useSearchParams }
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { ArrowRight } from "lucide-react";
-import { getActor, setActor, useToast } from "@/lib/api";
-import { isFirmStaff, personOf } from "@/lib/simulated-people";
+import { useToast } from "@/lib/api";
+import { personOf } from "@/lib/simulated-people";
 import { cn } from "@/lib/utils";
 import { Button, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Frame, PersonPicker, useWhere } from "@/components/frame";
 import { staffApi, StaffApiError, useMe, useSessionEnd, useStaffToken } from "@/modules/platform/session";
-import { SessionRestored } from "./session-restored";   // QA-1075
+import { SessionRestored, useFirmFrame } from "./session-restored";   // QA-1075; QA-1302
+import { KindFilter, kindOf, kindWord, useListKind } from "./kind-filter";   // CORP-FILTERS (P-1040)
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0)
-import { SignInCard } from "@/modules/platform/frame";
+import { PlatformFrame, SignInCard } from "@/modules/platform/frame";
 import { SignedInElsewhere } from "@/modules/platform/signed-in-elsewhere";
 import { ROLE_WORDS, type Me } from "@/modules/front-office/sales/contract";
 import { CaseDecisionsView, ClientOfferView, CompanyContact, INVISIBLE, LONE, NewCaseOptionsView } from "../../../contracts/runtime";
@@ -49,12 +50,9 @@ const WON_VIA: Record<string, string> = { CONVERTED: "Convert to client", SIGNED
 const SEARCH_HELP = "A name, or a client code such as CL-00012";
 /** The search as the API takes it: no control or invisible characters (breaker m4), at most 200 characters (m3). */
 const searchOf = (v: string) => v.replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 200);
-/** Breaker M1: the case pages read the simulated person, so before a case of this client opens, the browser acts as the
- *  signed-in staff member's own case-side person (BK-4a's notice says the change). No such person: nothing changes. */
-const actAs = (actorId: string | null) => { if (actorId && isFirmStaff(actorId) && getActor() !== actorId) setActor(actorId); };
 
 const Line = z.object({ id: z.string(), number: z.string(), display_name: z.string(), display_kind: z.string() });
-const ClientList = z.object({ clients: z.array(Line.extend({ cases: z.number() })), page: z.number(), page_size: z.number(), total: z.number() });
+const ClientList = z.object({ clients: z.array(Line.extend({ cases: z.number() })), page: z.number(), page_size: z.number(), total: z.number(), corporate_offered: z.boolean().optional() });
 type ClientRow = z.infer<typeof ClientList>["clients"][number];
 const ClientView = Line.extend({ fo_person_id: z.string().nullable().optional(), contacts: z.array(CompanyContact).nullable().optional(), prospect_id: z.string().nullable().optional(), file_owner: z.object({ staff_id: z.string(), name: z.string() }).nullable(), viewer_actor_id: z.string().nullable(), cases: z.array(z.object({ id: z.string(), case_number: z.string() })) });
 
@@ -64,7 +62,7 @@ export function CaseAreaNav() {
   const token = useStaffToken();
   const me = useMe();
   if (token && me.data && !me.data.keys.includes(SHOW)) return null;
-  const item = ({ isActive }: { isActive: boolean }) => cn("inline-flex min-h-8 items-center rounded-md px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
+  const item = ({ isActive }: { isActive: boolean }) => cn("inline-flex min-h-8 items-center rounded-lg px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
   return (
     <nav aria-label="Case area" className="flex shrink-0 items-center gap-1" data-case-area-nav>
       <NavLink to="/cases" className={item} data-nav="cases">Cases</NavLink>
@@ -77,16 +75,23 @@ const MeCtx = React.createContext<Me | null>(null);
 
 /** /clients/*: the case area's frame around the staff pages. */
 export function ClientsApp() {
+  const firm = useFirmFrame();
+  const routes = (
+    <Routes>
+      <Route index element={<ClientListPage />} />
+      <Route path=":id" element={<ClientPage />} />
+      <Route path="*" element={<NotFoundBody back={{ to: "/clients", label: "Back to clients" }} />} />   {/* IR-12 BR-6 */}
+    </Routes>
+  );
+  // QA-1302: signed in, the firm's own frame (its name, the signed-in person, Sign out, the Work and Settings menu), as
+  // every firm page and the case area; it acts as the signed-in person and shows its own banner.
+  if (firm) return <PlatformFrame keepsPage><SessionRestored>{/* QA-1075 */}<StaffOnly>{routes}</StaffOnly></SessionRestored></PlatformFrame>;
   return (
-    <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker area="cases" /></>}>
+    <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker /></>}>
       <SessionRestored>{/* QA-1075 */}
       <StaffOnly>
         <PlatformBanner />
-        <Routes>
-          <Route index element={<ClientListPage />} />
-          <Route path=":id" element={<ClientPage />} />
-          <Route path="*" element={<NotFoundBody back={{ to: "/clients", label: "Back to clients" }} />} />   {/* IR-12 BR-6 */}
-        </Routes>
+        {routes}
       </StaffOnly>
       </SessionRestored>
     </Frame>
@@ -126,10 +131,13 @@ function ClientListPage() {
     const t = setTimeout(() => { const w = searchOf(typed); wrote.current = w; setSp((p) => { const n = new URLSearchParams(p); if (w) n.set("q", w); else n.delete("q"); return n; }, { replace: true }); }, 300);
     return () => clearTimeout(t);
   }, [typed, setSp]);
-  const path = (page: number) => `/runtime/clients?${q ? `query=${encodeURIComponent(q)}&` : ""}page=${page}`;
-  const first = useQuery({ queryKey: ["pf", "clients", token, q], retry: false, queryFn: async () => ClientList.parse(await staffApi(path(1))) });
+  // CORP-FILTERS (P-1040): All, Individuals (a Person) or Corporate (a Company), kept in the address (?kind=).
+  const asked = kindOf(sp);
+  const path = (page: number) => `/runtime/clients?${q ? `query=${encodeURIComponent(q)}&` : ""}${asked ? `kind=${asked}&` : ""}page=${page}`;
+  const first = useQuery({ queryKey: ["pf", "clients", token, q, asked], retry: false, queryFn: async () => ClientList.parse(await staffApi(path(1))) });
   // Later pages belong to the session and the search they were loaded for; a new search or person drops them.
-  const owner = `${token}|${q}`;
+  const owner = `${token}|${asked ?? ""}|${q}`;
+  const { kind, set: setKind, shown: kindShown } = useListKind(sp, setSp, first.data?.corporate_offered);
   const [kept, setKept] = React.useState<{ owner: string; rows: ClientRow[]; page: number; total: number } | null>(null);
   const more = kept?.owner === owner ? kept : null;
   const [loading, setLoading] = React.useState(false);
@@ -143,19 +151,28 @@ function ClientListPage() {
   async function showMore() {
     if (!hasMore || loading) return;
     setLoading(true); setMoreError(null);
-    try { const page = ClientList.parse(await staffApi(path(lastPage + 1))); setKept((m) => ({ owner, rows: [...(m?.owner === owner ? m.rows : []), ...page.clients], page: lastPage + 1, total: page.total })); }
+    try {
+      const page = ClientList.parse(await staffApi(path(lastPage + 1)));
+      // Breaker m3 (round 2): the plan stopped offering the filter since page 1, so this page is every kind's: the list starts again.
+      if (asked && page.corporate_offered === false) { setKept(null); await first.refetch(); return; }
+      setKept((m) => ({ owner, rows: [...(m?.owner === owner ? m.rows : []), ...page.clients], page: lastPage + 1, total: page.total }));
+    }
     catch (e) { setMoreError(e instanceof Error ? e.message : "Try again."); } finally { setLoading(false); }
   }
   const clear = () => { setTyped(""); setSp((p) => { const n = new URLSearchParams(p); n.delete("q"); return n; }, { replace: true }); };
   return (
     <div className="mx-auto max-w-5xl space-y-4" data-clients-list>
       <div><h1 className="text-2xl font-semibold">Clients</h1><p className="text-sm text-text-muted">Your firm's clients. A client is made when a prospect is won; open its case from the client's page.</p></div>
-      <form role="search" className="max-w-md" onSubmit={(e) => e.preventDefault()}>
-        <Field label="Search clients" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)} placeholder="CL-00012" data-client-search /></Field>
-      </form>
+      <div className="flex flex-wrap items-end gap-3">
+        <form role="search" className="w-full max-w-md" onSubmit={(e) => e.preventDefault()}>
+          <Field label="Search clients" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)} placeholder="CL-00012" data-client-search /></Field>
+        </form>
+        {kindShown ? <div className="mb-6"><KindFilter kind={kind} set={setKind} label="Client type" /></div> : null}
+      </div>
       {first.isLoading ? <Skeleton className="h-40 w-full" data-loading />
         : first.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Clients could not be loaded"} action={q ? <Button size="sm" variant="secondary" onClick={clear}>Clear search</Button> : <Button size="sm" variant="secondary" busy={first.isFetching} onClick={() => void first.refetch()}>Try again</Button>}>{first.error instanceof StaffApiError ? first.error.field("query") ?? first.error.message : "Try again in a moment."}</Notice>
-        : !rows.length ? (q ? <Notice title={`No client matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the client's name and client code.</Notice>
+        : !rows.length ? (q ? <Notice title={`No ${kindWord(kind)}client matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the client's name and client code.</Notice>
+          : kind ? <div data-kind-empty><Notice title={`No ${kindWord(kind)}clients yet`} action={<Button size="sm" variant="secondary" onClick={() => setKind(null)}>Show all clients</Button>}>{kind === "corporate" ? "A corporate client is a Company." : "An individual client is a Person."}</Notice></div>
           : <Notice title="No clients yet">A client appears when a prospect is won.</Notice>)
         : <Table head={["Client code", "Name", "Person or Company", "Cases"]} label="Clients">{rows.map((c) => (
           <tr key={c.id} data-client-row={c.number}>
@@ -165,7 +182,7 @@ function ClientListPage() {
             <td className="tabular-nums" data-client-cases={c.cases}>{c.cases ? c.cases : <span className="whitespace-nowrap text-text-muted">None yet</span>}</td>
           </tr>))}</Table>}
       {moreError ? <Notice tone="danger" title="More clients could not be loaded">{moreError}</Notice> : null}
-      {rows.length ? <div className="flex flex-wrap items-center gap-3 text-[13px] text-text-muted"><span role="status" data-client-count>{rows.length} of {total} client{total === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{hasMore ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void showMore()} data-show-more>Show more</Button> : null}</div> : null}
+      {rows.length ? <div className="flex flex-wrap items-center gap-3 text-sm text-text-muted"><span role="status" data-client-count>{rows.length} of {total} {kindWord(kind)}client{total === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{hasMore ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void showMore()} data-show-more>Show more</Button> : null}</div> : null}
     </div>
   );
 }
@@ -218,7 +235,7 @@ function ClientPage() {
       {c.contacts ? <CompanyContacts company={c.display_name} contacts={c.contacts} prospectId={c.prospect_id ?? null} /> : null}
       {offer.isLoading ? <Skeleton className="h-32 w-full max-w-2xl" />
         : offer.isError ? <Notice tone="danger" title="Whether a case is waiting to be opened could not be checked" action={<Button size="sm" variant="secondary" busy={offer.isFetching} onClick={() => void offer.refetch()}>Try again</Button>}>{offer.error instanceof Error ? offer.error.message : "Try again."}</Notice>
-        : o?.offer ? <OfferCard clientId={c.id} clientName={c.display_name} viewer={c.viewer_actor_id} offer={o.offer} canOpen={me.keys.includes(CREATE)} reread={() => { void offer.refetch(); void client.refetch(); }} refreshCases={() => void client.refetch()} />
+        : o?.offer ? <OfferCard clientId={c.id} clientName={c.display_name} offer={o.offer} canOpen={me.keys.includes(CREATE)} reread={() => { void offer.refetch(); void client.refetch(); }} refreshCases={() => void client.refetch()} />
         : o && (o.reason === "WITHDRAWN" || o.reason === "CHANGED") ? <Notice tone="warn" title="No case to open from this client now" className="max-w-2xl"><span data-offer-gone={o.reason}>{o.detail}</span></Notice>
         : null}
       {c.fo_person_id ? <div className="max-w-2xl"><IdentityCheckPanel personId={c.fo_person_id} name={c.display_name} me={me} readOnly /></div> : null}
@@ -230,9 +247,9 @@ function ClientPage() {
           {mayOpen && !panel ? <Button ref={newCaseRef} size="sm" variant="secondary" onClick={() => { if (link) setLink(null); setNewCase(true); }} data-new-case>New case</Button> : null}
         </div>
         {/* Review r1 N1: Cancel puts the focus back on New case, never on <body>. */}
-        {panel ? <NewCasePanel clientId={c.id} clientName={c.display_name} viewer={c.viewer_actor_id} link={link} close={closePanel} /> : null}
+        {panel ? <NewCasePanel clientId={c.id} clientName={c.display_name} link={link} close={closePanel} /> : null}
         {c.cases.length ? <ul className="space-y-1" aria-label={`${c.display_name}'s cases`}>{c.cases.map((k) => (
-          <li key={k.id}><Link className="inline-flex min-h-6 items-center font-semibold tabular-nums text-text-link hover:underline" to={`/cases/${k.id}`} onClick={() => actAs(c.viewer_actor_id)} data-client-case={k.case_number}>{k.case_number}</Link></li>))}</ul>
+          <li key={k.id}><Link className="inline-flex min-h-6 items-center font-semibold tabular-nums text-text-link hover:underline" to={`/cases/${k.id}`} data-client-case={k.case_number}>{k.case_number}</Link></li>))}</ul>
           : <p className="text-sm text-text-muted" data-no-cases>{o && !o.offer && o.reason === "NO_OFFER" ? "This client has no cases yet, and no case waiting to be opened from a won prospect." : "No cases yet."}</p>}
       </section>
       {/* CS-NT1n (R1.76, QA-472): a note on the person, written here; it shows on the Timeline just below. */}
@@ -284,7 +301,7 @@ function principalProblem(name: string): string | null {
  *  one to 120 and pre-fills it, `principalNameOf`), the offer pre-fills no principal,
  *  so the card asks for one (a field with "Why we ask") and Open sends it; the API is unchanged (it takes the body's
  *  principal only when the offer has none, FO-8-f1). */
-function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refreshCases }: { clientId: string; clientName: string; viewer: string | null; offer: Offer; canOpen: boolean; reread: () => void; refreshCases: () => void }) {
+function OfferCard({ clientId, clientName, offer, canOpen, reread, refreshCases }: { clientId: string; clientName: string; offer: Offer; canOpen: boolean; reread: () => void; refreshCases: () => void }) {
   const nav = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
@@ -344,7 +361,6 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
       const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/open-case`, { method: "POST", json: { clientActor: QUESTIONNAIRE_LOGIN, ...(askName ? { principal: { displayName: name } } : {}), ...(company ? { principalContactId: chosen, ...(choosePrograms ? { combinationId: program } : {}) } : {}) } });
       for (const queryKey of [["runtime"], ["pf", "clients"], ["pf", "client"], ["pf", "client-offer"]]) void qc.invalidateQueries({ queryKey });
       toast.push({ tone: "ok", text: company ? `Case ${made.case_number} opened for ${clientName}.` : `Case ${made.case_number} opened` });
-      actAs(viewer);
       nav(`/cases/${made.id}`);
       return;   // leaving the page: the button stays off, so nothing more is sent
     } catch (e) {
@@ -422,7 +438,7 @@ function OfferCard({ clientId, clientName, viewer, offer, canOpen, reread, refre
  *  client's own name (typed only when that name is outside a principal's limits) or, for a company, one of its contacts;
  *  the server opens it through the same opening as every case (plan limit, conflict check, case number). One
  *  create-request key per panel, so a double click opens one case. A refusal shows in the server's words. */
-function NewCasePanel({ clientId, clientName, viewer, link, close }: { clientId: string; clientName: string; viewer: string | null; link?: LinkPreset | null; close: () => void }) {
+function NewCasePanel({ clientId, clientName, link, close }: { clientId: string; clientName: string; link?: LinkPreset | null; close: () => void }) {
   const token = useStaffToken();
   const nav = useNavigate();
   const qc = useQueryClient();
@@ -466,7 +482,6 @@ function NewCasePanel({ clientId, clientName, viewer, link, close }: { clientId:
       for (const queryKey of [["runtime"], ["pf", "clients"], ["pf", "client"], ["pf", "client-offer"]]) void qc.invalidateQueries({ queryKey });
       if (link) void qc.invalidateQueries({ queryKey: ["pf", "case-links"] });
       toast.push({ tone: "ok", text: link ? `Case ${made.case_number} opened for ${clientName}, linked to ${fromNumber ?? "the earlier case"}.` : `Case ${made.case_number} opened for ${clientName}.` });
-      actAs(viewer);
       nav(`/cases/${made.id}`);
       return;
     } catch (e) {

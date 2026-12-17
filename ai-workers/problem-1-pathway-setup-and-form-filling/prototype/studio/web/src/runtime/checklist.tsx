@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, useActorId, useApi } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tip, TipProvider } from "@/components/status";   // PL22-K5-PLAIN (QA-1121): a tooltip on hover and focus for the icon-only line menu
 import { StandIn } from "@/components/stand-in";
 import { ACCEPT_FROM, MAX_OTHER_NAME, MISSING_STATES, NOT_APPLICABLE_FROM, REJECT_FROM, REQUEST_FROM, UPLOAD_FROM, WAIVE_FROM, type LineState, type StoredDocument } from "../../../contracts/documents";
 import { lineId, noRetryOnRefusal } from "./questionnaire";
@@ -22,6 +23,8 @@ import { OtherDocuments, type CaseKind, type OtherDocument } from "./other-docum
 import { resumableUpload, sessionEnded, type ResumableUploadHandle, type UploadState } from "@/lib/resumable-upload"; // CS-D1 part 3
 import { endSession, staffToken, useStaffToken } from "@/modules/platform/session";
 import { SignInCard } from "@/modules/platform/frame";
+import { providedBy, providersRuleWords } from "./providers-words";
+import { endSentence } from "@/lib/sentence"; // QA-254
 
 /** What the panel reads of a line as the API answers it (api/src/case-checklist.ts StoredLine, from the engine's PersonLine
  *  in engine/runtime/case-checklist.ts). Declared here, not imported: the engine file reads Node modules the web build has not. */
@@ -35,7 +38,7 @@ export type ChecklistLine = { id: string; label: string; lineage: string; reason
   on_file?: { from: string; file_name: string; uploaded_at: string; words: string };
   /** C6.14: a line asked once for the application or the couple is one item with providers, and why each was named. */
   shared?: "application" | "couple" | null; providers?: { subject: string; label: string; role: string; why: string }[];
-  providers_rule?: "type_roles" | "first_applicant" | "changed" | null; providers_words?: string | null;
+  providers_rule?: "type_roles" | "principal" | "changed" | null; providers_words?: string | null;
   providers_change?: { reason: string; by: string | null; at: string | null; defaults: boolean } | null;
   /** CS-D7 (map row 70): warnings from its current files' flags (expired, too old, notarisation needed: QA-758): never a block. */
   flag_warnings?: string[];
@@ -93,7 +96,7 @@ export function DocumentsPanel({ caseId, caseSubject, nameOf }: { caseId: string
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-3">
         <h2 id="documents-h" tabIndex={-1} className="flex items-center gap-2 text-base font-semibold outline-none">Documents
           <StandIn id="SI-14" today="Requests, uploads and file states are kept here for the demo; the checklist rules are ours." later="Document storage, requests, versions and file status come from the team's document management module." /></h2>
-        <p className="text-[13px] text-text-muted">What each person must provide, from the case's release. Each line says why it is there.</p>
+        <p className="text-sm text-text-muted">What each person must provide, from the case's release. Each line says why it is there.</p>
       </header>
       {q.isLoading ? <div className="p-4"><Skeleton className="h-16 w-full" /></div>
         : q.isError ? <div className="p-4"><Notice tone="danger" title="The documents could not be loaded">{(q.error as Error).message}</Notice></div>
@@ -175,7 +178,7 @@ function PersonDocuments({ caseId, caseSubject, p, people, nameOf, kinds }: { ca
       {p.translations?.length ? <ul className="mt-2 divide-y divide-border rounded-lg border border-border" aria-label={`Translations for ${p.label}`} data-translations>{p.translations.map((t) => (
         <li key={t.id} className="px-3 py-2.5 text-sm" data-translation-line={t.document_id} data-translation-state={t.state}>
           <p className="font-medium">{t.label} <Pill tone={t.state === "provided" ? "ok" : "warn"}>{t.state === "provided" ? "Provided" : "Needed"}</Pill></p>
-          <p className="text-[13px] [overflow-wrap:anywhere]">{t.words}</p>
+          <p className="text-sm [overflow-wrap:anywhere]">{t.words}</p>
           <FoldOut className="mt-0.5" summaryClassName="text-xs text-text-link" summary="Source"><p className="mt-1 text-xs text-text-muted [overflow-wrap:anywhere]">“{t.quote}” ({t.source})</p></FoldOut>
         </li>))}</ul> : null}
       {p.waiting.length ? (
@@ -184,10 +187,10 @@ function PersonDocuments({ caseId, caseSubject, p, people, nameOf, kinds }: { ca
           <ul className="mt-1 space-y-1">{p.waiting.map((l) => (
             <li key={l.id} className="rounded-lg border border-dashed border-border px-3 py-2 text-sm" data-waiting-line={l.lineage}>
               <span className="font-medium">{l.label}</span> <span className="text-xs text-text-muted">{l.who_words}</span>
-              <p className="text-[13px] text-text-muted [overflow-wrap:anywhere]">{l.missing.length ? whyWaiting(l.reason) : l.reason}</p>
+              <p className="text-sm text-text-muted [overflow-wrap:anywhere]">{l.missing.length ? whyWaiting(l.reason) : l.reason}</p>
               {/* M3-S4 re-review m8: a never waivable line that may be needed blocks Ready to file until it is answered. */}
-              {l.never_waivable ? <p className="text-[13px] font-medium" data-never-waivable>Never waived: Ready to file waits until this is answered and, if it is needed, received</p> : null}
-              {l.missing.length ? <p className="text-[13px]">{l.missing.every((x) => x.answered) ? "Check, in the Agent view" : "Answer first, in the Agent view"}: {l.missing.map((x, i) => { const to = lineId(x.on === "case" ? caseSubject : x.subject ?? p.subject, x.key); return <React.Fragment key={x.key}>{i ? ", " : ""}<a className="text-text-link underline" href={`#${to}`} data-answer-first={x.key}
+              {l.never_waivable ? <p className="text-sm font-medium" data-never-waivable>Never waived: Ready to file waits until this is answered and, if it is needed, received</p> : null}
+              {l.missing.length ? <p className="text-sm">{l.missing.every((x) => x.answered) ? "Check, in the Agent view" : "Answer first, in the Agent view"}: {l.missing.map((x, i) => { const to = lineId(x.on === "case" ? caseSubject : x.subject ?? p.subject, x.key); return <React.Fragment key={x.key}>{i ? ", " : ""}<a className="text-text-link underline" href={`#${to}`} data-answer-first={x.key}
                 // The Agent view opens the tab the question is on (the application's, or the person's) on the address
                 // change; the same link twice is announced again.
                 onClick={() => { if (window.location.hash === `#${to}`) window.dispatchEvent(new HashChangeEvent("hashchange")); }}>{unquoted(x.question)}{x.on === "case" ? " (for the application)" : ""}</a></React.Fragment>; })}</p> : null}
@@ -196,7 +199,7 @@ function PersonDocuments({ caseId, caseSubject, p, people, nameOf, kinds }: { ca
       <OtherDocuments caseId={caseId} subject={p.subject} label={p.label} docs={p.other_documents ?? []} kinds={kinds} nameOf={nameOf} />
       {p.not_needed.length ? (
         <FoldOut className="mt-2 text-sm" data-not-needed summaryClassName="text-xs font-medium text-text-muted" summary={<>Not needed now ({p.not_needed.length})</>}>
-          <ul className="mt-1 space-y-1">{p.not_needed.map((l) => <li key={l.id} className="text-[13px]"><span className="font-medium">{l.label}</span>: <span className="text-text-muted">{l.reason}</span></li>)}</ul>
+          <ul className="mt-1 space-y-1">{p.not_needed.map((l) => <li key={l.id} className="text-sm"><span className="font-medium">{l.label}</span>: <span className="text-text-muted">{l.reason}</span></li>)}</ul>
         </FoldOut>) : null}
     </section>
   );
@@ -280,15 +283,15 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
       <div className="min-w-0"><p className="font-medium [overflow-wrap:anywhere]" data-line-label>{l.label}</p>
         <p className="text-xs text-text-muted" data-who>{l.who_words}</p>
         {l.shared ? <div className="mt-1 text-xs" data-shared={l.shared}>
-          <p className="[overflow-wrap:anywhere]"><span className="font-medium">Shared</span> · Provided by <span data-providers>{(l.providers ?? []).map((x) => x.label).join(" and ")}</span></p>
-          <p className="text-text-muted [overflow-wrap:anywhere]" data-providers-rule={l.providers_rule ?? ""}>{l.providers_rule === "changed" ? `Chosen by the case officer${l.providers_change?.at ? ` on ${when(l.providers_change.at)}` : ""}${l.providers_change?.by ? ` (${nameOf(l.providers_change.by)})` : ""}: ${l.providers_change?.reason ?? ""}` : l.providers_rule === "type_roles" ? "Default from the document type" : "The person the item is for"}</p></div> : null}</div>
+          <p className="[overflow-wrap:anywhere]"><span className="font-medium">Shared</span> · Provided by <span data-providers>{providedBy(l)}</span></p>
+          <p className="text-text-muted [overflow-wrap:anywhere]" data-providers-rule={l.providers_rule ?? ""}>{l.providers_rule === "changed" ? `Chosen by the case officer${l.providers_change?.at ? ` on ${when(l.providers_change.at)}` : ""}${l.providers_change?.by ? ` (${nameOf(l.providers_change.by)})` : ""}: ${l.providers_change?.reason ?? ""}` : providersRuleWords(l)}</p></div> : null}</div>
       {/* Break m3: a kept line says so once, in its reason (the API's words); no second "Kept" label. */}
       <div className="min-w-0"><Pill tone={TONE[l.state] ?? "neutral"}><span data-state-words>{l.state_words}</span></Pill>
         {/* M3-S4 (P-172): the release says this line can never be waived; Ready to file waits until it is received. */}
         {l.never_waivable ? <p className="mt-0.5 text-xs font-medium" data-never-waivable>{l.state === "not_applicable" || l.state === "waived" ? "Never waived now: it still blocks Ready to file; request it again" : l.never_if?.length ? `Never waived if ${l.never_if.join(", ")} calls for it: Ready to file waits until it is received or that answer rules it out` : "Never waived: Ready to file waits until it is received"}</p> : null}
         {l.state_reason ? <p className="mt-0.5 text-xs text-text-muted [overflow-wrap:anywhere]">{l.state_reason}</p> : null}
         {l.due_on && MISSING_STATES.includes(l.state) ? <p className="mt-0.5 text-xs" data-due-on={l.due_on}>Due {dueWords(l.due_on)}</p> : null}</div>
-      <div className="min-w-0 text-[13px] [overflow-wrap:anywhere]"><p data-reason>{l.reason}</p>
+      <div className="min-w-0 text-sm [overflow-wrap:anywhere]"><p data-reason>{l.reason}</p>
         {/* WCAG 2.5.8 (batch #3518): a 24 px target, as the file name below it now is a button too. */}
         {l.quote ? <FoldOut className="mt-0.5" summaryClassName="inline-flex min-h-6 items-center text-xs text-text-link" summary="Source"><p className="mt-1 text-xs text-text-muted [overflow-wrap:anywhere]" data-quote>{l.quote}</p></FoldOut> : null}
         {l.set ? <div className="mt-1 text-xs" data-line-set={l.set.mode}><p>{l.set.words}</p>
@@ -309,11 +312,11 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
         <input ref={file} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-upload-input
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
         <MenuRoot modal={false}>
-          <DropdownMenu.Trigger asChild><Button ref={trigger} size="sm" variant="ghost" aria-label={`Actions for ${label}`} aria-busy={busy || uploading || undefined} data-line-menu>
+          <TipProvider><Tip tip={`Actions for ${label}`}><DropdownMenu.Trigger asChild><Button ref={trigger} size="sm" variant="ghost" aria-label={`Actions for ${label}`} aria-busy={busy || uploading || undefined} data-line-menu>
             {/* Review r2: a spinner while the line's request runs, without disabling the button (focus stays on it). */}
-            {busy || uploading ? <span className="size-3.5 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-t-transparent" aria-hidden data-line-busy /> : <MoreHorizontal />}</Button></DropdownMenu.Trigger>
+            {busy || uploading ? <span className="size-3.5 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-t-transparent" aria-hidden data-line-busy /> : <MoreHorizontal />}</Button></DropdownMenu.Trigger></Tip></TipProvider>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content align="end" sideOffset={4} onCloseAutoFocus={(e) => { if (signingIn.current) { signingIn.current = false; e.preventDefault(); } }} className="z-50 min-w-[220px] rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
+            <DropdownMenu.Content align="end" sideOffset={4} onCloseAutoFocus={(e) => { if (signingIn.current) { signingIn.current = false; e.preventDefault(); } }} className="z-[70] min-w-[220px] rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
               {/* AG9-REJECT (AG-9-7, AG-9-10): a file in review is accepted once its virus check passed (review I-1), or rejected with a reason the client reads. */}
               {ACCEPT_FROM.includes(l.state) && currents.length && currents.every((d) => !d.scan || d.scan === "CLEAN") ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => void accept()} data-action="accept">Accept the file</DropdownMenu.Item> : null}
               {REJECT_FROM.includes(l.state) && currents.length ? <DropdownMenu.Item className={item} onSelect={() => setNa("reject")} data-action="reject">Reject the file…</DropdownMenu.Item> : null}
@@ -351,7 +354,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
         returnFocus={() => document.querySelector<HTMLElement>(`[data-line="${l.id}"] [data-preview-open="${preview.id}"]`) ?? trigger.current} /> : null}
       {history ? <Dialog open onOpenChange={(o) => { if (!o) { setHistory(false); back(); } }} title={`History: ${label}`}>
         <div className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]" data-history>
-          <p>State: {l.state_words}{l.state_at ? `, since ${when(l.state_at)}${l.state_by ? ` by ${nameOf(l.state_by)}` : ""}` : ""}{l.state_reason ? `. Reason: ${l.state_reason}` : ""}.</p>
+          <p>{endSentence(`State: ${l.state_words}${l.state_at ? `, since ${when(l.state_at)}${l.state_by ? ` by ${nameOf(l.state_by)}` : ""}` : ""}${l.state_reason ? `. Reason: ${l.state_reason}` : ""}`)}</p>
           {l.documents.length ? <ul className="space-y-1">{[...l.documents].reverse().map((d) => <li key={d.id}>{d.file_name}{d.member ? ` (${d.member.name})` : ""} · {Math.max(1, Math.round(d.size_bytes / 1024))} KB · {when(d.uploaded_at)} by {nameOf(d.uploaded_by)}{d.current ? " · current" : ` · replaced ${d.superseded_at ? when(d.superseded_at) : ""}`}</li>)}</ul> : <p className="text-text-muted">No file yet.</p>}
           <p className="text-xs text-text-muted">Opening a file comes with Fill from documents. A full history of every state change is not built yet.</p>
         </div>
@@ -430,7 +433,8 @@ function NotApplicableDialog({ l, label, mode, close, done }: { l: ChecklistLine
  *  type's defaults, always with a reason. People under 18, or whose age cannot be checked yet, cannot be ticked (the server
  *  says the same and decides; its words show here). */
 function ProvidersDialog({ l, label, people, close, done }: { l: ChecklistLine; label: string; people: Person[]; close: () => void; done: () => Promise<unknown> }) {
-  // Break minor 1: only people who may provide are ticked at the start (the fallback can be a person under 18).
+  // Break minor 1: only people who may provide are ticked at the start (QA-332: the fallback is the principal, never a
+  // person under 18; one of unknown age is named but cannot be ticked until their age shows 18 or older).
   const may = (id: string) => people.find((p) => p.subject === id)?.may_provide?.ok !== false;
   const [chosen, setChosen] = React.useState<string[]>((l.providers ?? []).map((x) => x.subject).filter(may));
   const [reason, setReason] = React.useState("");
@@ -450,7 +454,7 @@ function ProvidersDialog({ l, label, people, close, done }: { l: ChecklistLine; 
   const blocked = (p: Person) => (p.may_provide && !p.may_provide.ok ? p.may_provide.why : null);
   const candidates = people;
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`Who provides: ${label}`} description="One item for the whole application: whoever is ticked may upload it. Nobody under 18 provides a document."
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`Who provides: ${label}`} description="One item for the whole application: whoever is ticked may upload it. Nobody under 18 provides a document; when no one else can, the principal applicant provides it."
       footer={<>{l.providers_change && !l.providers_change.defaults ? <Button variant="secondary" busy={busy} onClick={() => void send(null)} data-providers-defaults>Use the defaults</Button> : null}
         <Button variant="secondary" onClick={close}>Cancel</Button><Button busy={busy} disabled={!chosen.length} onClick={() => void send(chosen)} data-providers-save>Save providers</Button></>}>
       <form onSubmit={(e) => { e.preventDefault(); void send(chosen); }} className="space-y-3">

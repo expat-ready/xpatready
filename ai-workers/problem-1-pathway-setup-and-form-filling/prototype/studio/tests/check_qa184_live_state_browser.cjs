@@ -66,7 +66,7 @@ const KEYS = ["pages", "people", "forms", "questions_documents", "release"];
     const links = (await p.locator("[data-setup-strip] a").allTextContents()).join(" · ");
     step("pass: each problem count on the Overview is a step's own (Fix 3 problems · Fix 14 problems) and the tabs carry the same numbers", items.filter((i) => i.kind === "fix_problems").every((i) => links.includes(i.text)) && n(tab("Documents"), "to do") >= 3, links.slice(0, 200));
 
-    // ── Immigration programs: the card and the list
+    // ── Content: the card and the list
     await p.goto(`${BASE}/?f=all`); await p.locator("article[data-node]").first().waitFor({ timeout: 20000 });
     const card = p.locator(`article[data-state="LIVE"]`).first();
     const cardText = (await card.innerText()).replace(/\s+/g, " ");
