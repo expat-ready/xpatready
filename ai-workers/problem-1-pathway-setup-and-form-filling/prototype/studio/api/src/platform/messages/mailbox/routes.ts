@@ -24,7 +24,7 @@ export const LANDING_PATH = { FIRM: "/platform/connections", PERSONAL: "/account
 
 /** The landing address for an outcome: only the outcome, the role and a fixed reason word. */
 export function landing(appUrl: string, o: CallbackOutcome): string {
-  const q = new URLSearchParams({ mailbox: o.outcome, ...(o.kind ? { kind: o.kind.toLowerCase() } : {}), ...(o.reason ? { reason: o.reason } : {}) });
+  const q = new URLSearchParams({ mailbox: o.outcome, ...(o.kind ? { kind: o.kind.toLowerCase() } : {}), ...(o.reason ? { reason: o.reason } : {}), ...(o.missing?.length ? { missing: o.missing.join(",") } : {}) });
   return `${appUrl}${LANDING_PATH[o.kind ?? "PERSONAL"]}?${q}`;
 }
 /** PF-28: the provider's return. Its own words (OAuth 2.0 §4.1.2, §4.1.2.1) and the extras Google adds; any other field
