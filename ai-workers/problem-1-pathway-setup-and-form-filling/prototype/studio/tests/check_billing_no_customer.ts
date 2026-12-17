@@ -153,7 +153,7 @@ try {
   ok("audit: no NO_BILLING_ACCOUNT caller in billing says \"Sign in again\" or \"trial has not started\"", files.every((f) => !OLD_WORDS.test(readFileSync(f, "utf8"))), files.filter((f) => OLD_WORDS.test(readFileSync(f, "utf8"))));
   const page = readFileSync(join(STUDIO, "web", "src", "modules", "platform", "saas", "billing-page.tsx"), "utf8");
   ok("page: Update card and Manage plan and billing are hidden where the read says card payments are off, and the truth is shown",
-    /cardPayments !== false/.test(page) && /canCard = canStripe &&/.test(page) && /canPortal = canStripe &&/.test(page) && /data-card-payments-off/.test(page) && /\{portalButton \|\| cardButton \? <p[^>]*data-stripe-hint>\{WORDS\.hint\}/.test(page), null);
+    /cardPayments !== false/.test(page) && /canCard = canStripe &&/.test(page) && /canPortal = canStripe &&/.test(page) && /data-card-payments-off/.test(page) && /canEdit=\{isPortal\}/.test(page) && /\{portalButton \|\| cardButton \? <p[^>]*data-stripe-hint>\{WORDS\.hint\}/.test(page), null);
 } finally {
   await db.$disconnect();
   execFileSync(bin("dropdb"), [...PG, "--if-exists", DB]);

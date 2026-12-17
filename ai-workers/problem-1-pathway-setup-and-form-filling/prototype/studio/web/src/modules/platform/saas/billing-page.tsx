@@ -69,7 +69,10 @@ function Summary() {
   React.useEffect(() => { if ((done || noSub) && params.has("card")) setParams((p) => { p.delete("card"); return p; }, { replace: true }); }, [done, noSub, params, setParams]);
 
   const canStripe = q.data?.cardPayments !== false;   // BILLING-NO-CUSTOMER: no button to Stripe where card payments are not set up
-  const canCard = canStripe && me.keys.includes(KEY.card), canPortal = canStripe && me.keys.includes(KEY.portal);
+  // The person's keys stay the person's: the Owner edits the tax numbers whether or not card payments are set up (CI
+  // pr-suites part 11, check_sa4_taxnum_browser); only the buttons to Stripe wait on card payments.
+  const isCard = me.keys.includes(KEY.card), isPortal = me.keys.includes(KEY.portal);
+  const canCard = canStripe && isCard, canPortal = canStripe && isPortal;
   const [panel, setPanel] = React.useState<null | { then: "card" | "portal" | null }>(null);
   const [leaving, setLeaving] = React.useState<"card" | "portal" | null>(null);
   const [stripeError, setStripeError] = React.useState<string | null>(null);
@@ -194,7 +197,7 @@ function Summary() {
             <div className="flex flex-wrap gap-2">{portalButton}{changeOpen}{cardButton}</div>
             {changeOpen && off ? <p ref={offLine} tabIndex={-1} className="rounded-lg text-xs text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-ring" data-change-off>{off}</p> : null}
             {portalButton || cardButton ? <p className="text-xs text-text-muted" data-stripe-hint>{WORDS.hint}</p> : null}{/* review I-2: no Stripe button, no Stripe hint */}
-            {canCard && !canPortal ? <p className="text-xs text-text-muted" data-admin-only>{WORDS.adminOnly}</p> : null}
+            {isCard && !isPortal ? <p className="text-xs text-text-muted" data-admin-only>{WORDS.adminOnly}</p> : null}
           </div>
         ) : null}
         {stripeError ? <div ref={errorBox} tabIndex={-1} className="mt-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone="danger"><span data-stripe-error>{stripeError}</span></Notice></div> : null}
@@ -210,7 +213,7 @@ function Summary() {
           : <p className="mt-1 text-sm text-text-muted" data-address-missing>Not added yet. {WORDS.addressNeeded}</p>}
         {savedNote ? <Notice tone={savedNote.tone} className="mt-2"><span data-address-saved>{savedNote.text}</span></Notice> : null}
       </section>
-      <TaxNumbersSection t={b.taxNumbers} canEdit={canPortal} onSaved={reread} />{/* SA4-TAXNUM */}
+      <TaxNumbersSection t={b.taxNumbers} canEdit={isPortal} onSaved={reread} />{/* SA4-TAXNUM */}
       {canChange ? <PlanChangePanel open={changing} onOpenChange={setChanging} current={b.plan} period={st.data?.period ?? null} returnFocus={() => (changeNote ? noteBox.current : changeButton.current)}
         onDone={(words) => { setChanging(false); setChangeNote({ tone: "ok", text: words }); reread(); }} onCard={() => { setChanging(false); goCard(); }} /> : null}
       <Dialog open={!!withdrawing} onOpenChange={(o) => { if (!o && withdrawing !== "busy") setWithdrawing(null); }} title="Withdraw the booked change?" returnFocus={() => withdrawButton.current ?? changeButton.current}
