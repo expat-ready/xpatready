@@ -20,7 +20,7 @@ import { can } from "../sales/contract";
 import { useLock, useOwners } from "../sales/prospect-actions";
 import { useStaff } from "../sales/sales-frame";
 import { Loading } from "../sales/loading";
-import { ASSESS_KEY, base, day, History, Outcome, OUTCOME_TONE, OUTCOME_WORDS, points, ROLE_WORDS, Run, staffIdOf, totalWords, type Grid, type RuleLine } from "./contract";
+import { ASSESS_KEY, base, day, History, historyWords, Outcome, OUTCOME_TONE, OUTCOME_WORDS, points, ROLE_WORDS, Run, staffIdOf, totalWords, type Grid, type RuleLine } from "./contract";
 import { RunSheet, type Opening } from "./run-sheet";
 import { ENGAGE_LINE, SHARE_KEY, Standing } from "./share/contract";
 import { ShareDialog } from "./share/share-dialog";
@@ -200,7 +200,7 @@ function ScoreGrid({ g }: { g: Grid }) {
 
 function HistoryList({ runs, who, more, loadingMore }: { runs: Run[]; who: (a: string) => string; more?: () => void; loadingMore: boolean }) {
   return (
-    <FoldOut data-history className="text-sm" summaryClassName="text-xs font-medium" summary={<>History ({runs.length}{more ? "+" : ""} runs)</>}>
+    <FoldOut data-history className="text-sm" summaryClassName="text-xs font-medium" summary={historyWords(runs.length, !!more)}>
       <ol className="mt-2 flex flex-col gap-1.5">
         {runs.map((r) => (
           <li key={r.id} data-history-run={r.run_type} className="text-xs [overflow-wrap:anywhere]">
