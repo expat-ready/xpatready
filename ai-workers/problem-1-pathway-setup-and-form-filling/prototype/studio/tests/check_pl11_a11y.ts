@@ -11,6 +11,7 @@
 //   A4 3.3.8: the codes and passwords a client types can be pasted (no paste handler cancels it, no autocomplete="off").
 //   A5 "`/accessibility` is live with its date and exceptions"  public, no sign-in, its h1, its "As of" date, at least one
 //      known exception, and the public footer links to it.
+//   A7 1.4.10: at 320 px (the criterion's width) no page opened scrolls sideways (PL-11b, breaker m6).
 //   A6 "mutation: remove one label → the journey fails"  the same axe pass on the portal sign-in with its email field's
 //      label removed in the page finds a critical "label" violation (run inside the check, so the mutation is proven
 //      every run); the mutation in source (a label removed from copy) is run by hand and quoted in the PR.
@@ -161,6 +162,13 @@ async function page(p: Page, name: string, ready: (p: Page) => Promise<unknown>)
     ok(`PL-11 A3: ${name} at ${w} px: every tab stop is a visible element`, k.invisible.length === 0, k.invisible.join(" | ") || undefined);
     keysOut.push(`\n## ${name} (${w} px): ${k.stops.length} stops`, ...k.stops.map((s, i) => `${i + 1}. ${s}`));
   }
+  // A7 (PL-11b, breaker m6): reflow (WCAG 1.4.10) at 320 CSS px, the width the criterion names: the page does not scroll
+  // sideways. No axe pass or walk here (375 has them); only the page's width against the window's.
+  await p.setViewportSize({ width: 320, height: 640 });
+  await ready(p);
+  await p.waitForTimeout(300);
+  const reflow = await p.evaluate(() => ({ scroll: document.documentElement.scrollWidth, window: document.documentElement.clientWidth }));
+  ok(`PL-11 A7: ${name} at 320 px: the page does not scroll sideways (1.4.10)`, reflow.scroll <= reflow.window, reflow);
   await p.setViewportSize({ width: 1440, height: 900 });
 }
 

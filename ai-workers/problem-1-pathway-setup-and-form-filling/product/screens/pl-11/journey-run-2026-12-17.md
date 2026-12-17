@@ -278,3 +278,10 @@ PASS  PL-11: no page error in the browser — []
 PASS  PL-11: all 25 pages were opened and checked at both widths — []
 250/250 passed
 ```
+
+## After round 1 and the breaker (A7 added: no sideways scroll at 320 px)
+This branch with the reflow fix in `runtime/submission.tsx` and the journey's new A7: **275/275 passed, exit 0**, 0 notes, 25 A7 lines.
+A7 mutation (the fix undone, `ONLY="^Case \("`): exit 1, 34/35 passed:
+```
+FAIL  PL-11 A7: Case (/cases/:id) at 320 px: the page does not scroll sideways (1.4.10) — {"scroll":342,"window":320}
+```

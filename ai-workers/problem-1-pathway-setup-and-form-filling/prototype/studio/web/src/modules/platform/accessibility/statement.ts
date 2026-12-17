@@ -23,6 +23,7 @@ export const HOW_TESTED = [
 export type Exception = { id: string; where: string; what: string };
 export const EXCEPTIONS: Exception[] = [
   { id: "toast", where: "The firm's screens", what: "A short notice in the bottom corner (for example \"Saved\") can cover a control near the bottom of the screen until it goes, after about 5 seconds (about 10 for an error). Its Dismiss button closes it at once." },
-  { id: "dark-focus", where: "The firm's screens, dark theme", what: "On a few controls the keyboard focus ring is faint in the dark theme: the section links at the top of a case; on the case page, its Details fold-out, its Client portal switch and two other links; Back links; and one control each on the Automatic messages, Timings and Advanced settings pages. The light theme shows it clearly." },
+  { id: "dark-focus", where: "The firm's screens, dark theme", what: "On a few controls the keyboard focus ring is faint in the dark theme: the section links at the top of a case; on the case page, its Details fold-out, its Client portal switch and two other links; Back links; and one control each on the Automatic messages, Timings and Advanced settings pages. The ring is stronger in the light theme, though still pale." },
+  { id: "move-to", where: "The firm's pipeline and prospect pages", what: "While the \"Move to…\" menu of a prospect is open, the page behind it is hidden from screen readers, but its controls are not marked as out of reach, which automatic checks report as a serious issue. Escape closes the menu and returns focus to its button." },
   { id: "manual-review", where: "Every page", what: "Automatic checks find only part of the barriers WCAG describes. No review by a person who uses assistive technology every day has been done yet." },
 ];
