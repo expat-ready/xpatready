@@ -53,11 +53,12 @@ Done (tech lead, #7585 comments 7813455786, 7813646880): the Google client "Expa
 5. Cognito console › user pool `xr-staging-staff` › App clients › `xr-staging-staff-social` › Show client secret → Secrets Manager › `xr/staging/PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET` › Retrieve › Edit › paste as plain text (replacing the placeholder) › Save. Then ECS › cluster › service `xr-staging` › Update › **Force new deployment**.
 6. Optional, Microsoft: an Entra app registration for one firm's tenant (RUNBOOK-secrets row); not needed for Google.
 
-**To prove "Continue with Google" on staging** (after parts b and c are merged and the image is deployed by `deploy.yml`):
-7. In the app, as a firm admin (signed in within 5 minutes): Settings › Sign-in providers › turn **Google** on (and the firm's email domain) › Save.
-8. In a private browser window, open staging's `/sign-in` › click **Continue with Google** › sign in at Google with an **invited, accepted** staff member's Google account (a test user on `expatready-staging`'s consent screen if it is in Testing) › Allow.
-9. Back on `/sign-in/social`: add the "ExpatReady (Google sign-in)" entry shown to an authenticator app › type its 6-digit code › Continue: Home opens. Sign out and repeat: only the code step shows.
-10. Refusal check: repeat step 8 with a Google account that is **not** invited: the card shows the firm's "not invited" words, and no session opens.
+**To prove "Continue with Google" on staging** (after parts b #7588 and c #7591 are merged and `deploy.yml` has put that image on staging):
+7. Staging, signed in as the firm's Owner or Admin with email, password and code: **Settings › Security › "Sign-in with Google or Microsoft"** › tick **Staff may sign in with Google** › (optional) the firm's email domain › **Save** (if "Confirm it's you" opens, sign in again; it saves after).
+8. Signed in as an **invited, accepted** staff member (password and code): **Profile › "Sign in with Google" › Link Google** › at Google, choose that person's Google account (its email must be their staff email; if the consent screen is in Testing, that account must be a test user of `expatready-staging`) › Allow.
+9. Back on `/sign-in/social`: add the key shown as a new entry "ExpatReady (Google sign-in)" in an authenticator app › type its 6-digit code › **Finish set-up**: Home opens.
+10. Sign out. On `/sign-in` click **Continue with Google** › the same Google account: only the code step shows › type the code › **Verify**: Home opens. This is the proof.
+11. Refusal check: in a private window, **Continue with Google** with a Google account that is **not** an invited staff member's: the card shows "We couldn't find an invitation for this account…", and no session opens.
 
 Rollback: turn the firm's setting off (no stack change); if the stack must go back, `cdk deploy xr-staging … -c xr:googleSignIn:staging=off` removes the domain, provider, Social client, settings and grant. The two stack-made secrets are retained (DeletionPolicy Retain): delete or import them before re-enabling (README › Social sign-in › Rollback). Password and passkey sign-in never depend on any of it.
 
