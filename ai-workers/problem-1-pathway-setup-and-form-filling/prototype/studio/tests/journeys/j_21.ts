@@ -81,9 +81,17 @@ try {
   await shot(p, "w1-billing-no-address-1440");
 
   // ------------------------------------------------------------------------------------------ W2: the address first
-  await p.locator("[data-stripe='card']").click();
+  // BILLING-NO-CUSTOMER (main, 17 Dec): where card payments are not set up (this copy's fake BillingPort, a plan with
+  // no Stripe price), the page offers no Add a card and says so; the address is then opened by its own button. Where
+  // they are set up, Add a card still opens the address first. (#7617: this walk crashed here at c959d70.)
+  const cardsOff = (await p.locator("[data-card-payments-off]").count()) === 1;
+  if (cardsOff) {
+    ok("R1.21 W2 (card payments not set up here): no Add a card and no Stripe button; the page says card payments are not set up",
+      (await p.locator("[data-stripe]").count()) === 0 && /Card payments are not set up for this firm yet\./.test(await p.locator("[data-card-payments-off]").innerText()), await p.locator("[data-card-payments-off]").innerText());
+    await p.locator("[data-address-edit]").click();
+  } else await p.locator("[data-stripe='card']").click();
   await p.locator("[data-address-form]").waitFor({ timeout: 15_000 }).catch(() => undefined);
-  ok("R1.21 W2: Add a card with no address asks for the business address first; no Stripe page is opened", (await p.locator("[data-address-form]").count()) === 1 && stripe.length === 0, { stripe });
+  ok(`R1.21 W2: ${cardsOff ? "Add address" : "Add a card with no address"} opens the business address form first; no Stripe page is opened`, (await p.locator("[data-address-form]").count()) === 1 && stripe.length === 0, { stripe, cardsOff });
   await shot(p, "w2-address-first-1440");
   await p.locator("[data-address-save]").click(); await wait(600);
   const emptyWords = (await p.locator("[data-address-form]").innerText()).replace(/\s+/g, " ");
@@ -133,7 +141,9 @@ try {
   ok("R1.21 W4 fail: the invoices read is refused with no session (401)", anon.status === 401, anon.status);
 
   // ------------------------------------------------------------------------------------------ W5: R1.22's first step
-  ok("R1.21 W5: the walk ends at R1.22's first step: Plan and billing offers the Owner 'Manage plan and billing' (cancel)", (await p.locator("[data-stripe='portal']").count()) === 1 && await p.locator("[data-stripe='portal']").isEnabled());
+  if (cardsOff) ok("R1.21 W5 (card payments not set up here): the walk ends at R1.22's first step as far as this copy goes: no Stripe button, and the page says card payments are not set up (BILLING-NO-CUSTOMER)",
+    (await p.locator("[data-stripe]").count()) === 0 && (await p.locator("[data-card-payments-off]").count()) === 1);
+  else ok("R1.21 W5: the walk ends at R1.22's first step: Plan and billing offers the Owner 'Manage plan and billing' (cancel)", (await p.locator("[data-stripe='portal']").count()) === 1 && await p.locator("[data-stripe='portal']").isEnabled());
   for (const width of [400, 1024, 1440]) {
     await p.setViewportSize({ width, height: 900 }); await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 }); await wait(300);
     const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

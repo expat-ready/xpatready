@@ -35,6 +35,10 @@ Not in this PR, and why:
 **Checks and results** (each command and its exit code):
 * New pure suite `tests/check_copy_c2_billing_words.ts` (contract values called; the row 81 refusal thrown by the real `BillingAccount` over a stand-in database with no plan; the JSX and transaction strings read from their source lines): `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_copy_c2_billing_words.ts` → **18/18 passed, exit 0** on this head. **On main's code** (main's copies of the 7 source files checked out, same test): **2/18 passed, exit 1**; the 2 that pass on both are control lines: "an invoice with its tax still shows the amount" (row 60 changed no logic) and "the QST hint keeps (Sample format)" (row 55 kept, AGENTS rule 4).
 * Updated to the row 41 words: `tests/journeys/j_21.ts` W1 (now asserts "Prices are in Canadian dollars, plus tax." and no "applicable taxes") and `tests/check_ir2a_sample_ribbon_browser.ts` (the billing line's "plus tax."). Both fail on main (main's page says "plus applicable taxes") and should pass on this head; **not run here**: they need the PostgreSQL 18 database on 54329, zsh and a web build (an isolated copy), which this cloud lane does not have; CI's `pr-suites` runs them (changed files). Never :4400.
+* **CI at c959d70 (red, read from the job logs) and the fix:**
+  * `pr-suites` parts 17 and 13: `check_ir2a_sample_ribbon_browser.ts` and `check_ir2b_realistic_names_browser.ts` both "failed twice" at `setup, screen 3 Plan and billing: the page loaded`. Their screen list waits for the page by `ready: /applicable taxes/`, the old row 41 words, so the wait timed out. **Mine:** I searched for the old words as assertions, not as wait markers. Both now wait for `/plus tax\./`.
+  * `walk j_21`: W1's two lines passed with the new words; the walk then crashed at `j_21.ts:84`, `locator.click: Timeout 30000ms exceeded … waiting for locator('[data-stripe='card']')`. **Not from C-2** (no C-2 change touches the card button or its condition): BILLING-NO-CUSTOMER (on main since 17 Dec, after j_21's last change on 13 Dec) hides Add a card and says "Card payments are not set up for this firm yet." where the copy's fake BillingPort serves a firm with no billing customer, which is what a fresh sign-up firm on a local copy is. The walk ran here only because this PR edits `j_21.ts`, so main's runs never showed it. **Covered:** W2 and W5 now branch on what the page says. With card payments off, W2 checks there is no Stripe button and the page says so, then opens the address with Add address; W5 checks the same truth instead of the portal button. With card payments on, both run as before. The rest of W2-W4 (address checks, the stand-in invoice and its tax, 401) is unchanged.
+  * None of the three re-run here (no zsh, no PostgreSQL 18); the next CI run on this head is their proof. eslint on the three files: exit 0.
 * `eslint` on the 10 changed files: exit 0.
 * `module-cards.py pr` (BASE=origin/main): the `Card unchanged:` line passes; its one FAIL is `api/src/MODULE.cases.md: 41 lines, over 40`, a card this PR does not touch, at 41 lines on main too.
 * `npm run typecheck`: exit 1 only for modules missing outside the studio in this lane's install (`ajv`, `@anthropic-ai/sdk` under `../p2` and `../contracts`); no error in a changed file.
@@ -46,7 +50,7 @@ Not in this PR, and why:
 
 **Cost:** US$0; live AI off; no model call.
 
-**Risk:** low. Strings only; no amount, price, tax figure, status or condition changed. A suite that matched an old string exactly would fail: three do (`j_21.ts`, `check_ir2a_sample_ribbon_browser.ts`, `check_pf5s2_billing_browser.ts`), and all three are updated.
+**Risk:** low. Strings only; no amount, price, tax figure, status or condition changed. A suite that matched an old string exactly would fail: four do (`j_21.ts`, `check_ir2a_sample_ribbon_browser.ts`, `check_ir2b_realistic_names_browser.ts`, `check_pf5s2_billing_browser.ts`), and all four are updated. `j_21.ts` also gains a branch for a page with card payments off (BILLING-NO-CUSTOMER on main); its card-on path is unchanged.
 
 **How to revert:** revert this PR.
 
@@ -57,7 +61,7 @@ What could break: nothing that charges or counts money; only what a person reads
 
 **Questions** (each with your recommendation): none open. The tech lead answered all four on this PR (20:29 IST, 17 Dec): the words-only read is done on 319a9b1; rows 42, 43 and 53 go in one follow-up after #7610; the button is "Manage billing"; the grep is narrowed to on-screen text (above). Also asked and done: "(Sample format)" put back on the QST hint.
 
-**Done when:** the 18 lines of `check_copy_c2_billing_words.ts` pass on this head and 16 fail on main (2 are controls); `j_21.ts`, `check_ir2a_sample_ribbon_browser.ts` and `check_pf5s2_billing_browser.ts` pass in `pr-suites`; the narrowed grep lists only the 9 hits accounted for above.
+**Done when:** the 18 lines of `check_copy_c2_billing_words.ts` pass on this head and 16 fail on main (2 are controls); `check_ir2a_sample_ribbon_browser.ts`, `check_ir2b_realistic_names_browser.ts` and `check_pf5s2_billing_browser.ts` pass in `pr-suites` and `walk j_21` is green; the narrowed grep lists only the 9 hits accounted for above.
 
 Card unchanged: words only; no entry point, table, rule or route changed in either module (the new suite is a copy check, named in this body).
 

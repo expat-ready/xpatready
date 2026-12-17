@@ -107,7 +107,7 @@ const newPage = async (staffSession: boolean): Promise<Page> => {
 const firm = await newPage(true), client_ = await newPage(false);
 const SCREENS: { n: string; page: Page; path: string; ready: RegExp }[] = [
   { n: "3 Home", page: firm, path: "/home", ready: /./ },
-  { n: "3 Plan and billing", page: firm, path: "/settings/billing", ready: /applicable taxes/ },
+  { n: "3 Plan and billing", page: firm, path: "/settings/billing", ready: /plus tax\./ },   // copy batch C-2, row 41: the lead line's words
   { n: "4 Pipeline", page: firm, path: "/front-office/pipeline", ready: new RegExp(`Ribbon${run}`) },
   { n: "4 Leads", page: firm, path: "/front-office/leads", ready: /./ },
   { n: "5 Prospect", page: firm, path: `/front-office/prospects/${prId}`, ready: new RegExp(`Ribbon${run}`) },
