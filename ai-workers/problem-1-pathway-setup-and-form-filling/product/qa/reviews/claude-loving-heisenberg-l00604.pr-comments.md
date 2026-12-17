@@ -14,7 +14,13 @@ Reviewer: Approve c14d9b99f4af6113634544534062a12444376212
 
 Reviewer agent: Approve, 0 Important, 0 Nit, 0 Pre-existing new; the round 1 Important fixed at its root (the panel parses with the contract's exported `SupplySource`).
 
-## 3. Questions for the tech lead
+## 3. Exact-head verdict (the head the reviewer approved last; post this one)
+
+Reviewer: Approve 9554a51d8836c0df38db98d7bc4257e3627b6600
+
+Fresh reviewer agent, diff-only after its round 2 Approve on c14d9b99f4: the change since is records only (review.md, pr-comments.md); 0 Important, 0 Nit. Commits after 9554a51d88 change only this file (READY-RECORDS-TAIL).
+
+## 4. Questions for the tech lead (answered by Lead 7 on #7484, 17 Dec 07:5x IST)
 * Pre-existing 5: the providers editor decides a reason error by matching the message's words (`providers-panel.tsx`, `/reason|Say why/i`), not `ApiError.field("reason")`: a candidate row.
 * qa's own `tests/qa/check_qa365_finding_reason_words.ts` was recorded on 15 Dec as not compiling: it needs mending before qa can close QA-365 on retest.
 * QA-387, QA-521, QA-389: each its own row (reasons in the PR body).
