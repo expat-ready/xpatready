@@ -30,3 +30,9 @@ Fresh reviewer agent, diff-only after its round 2 Approve on c14d9b99f4: the cha
 Fresh reviewer: Approve 6ea887400e2c536ea97def6aa35b3c32e6de7cca
 
 Fresh reviewer agent (no earlier round on this PR), whole head 6ea887400e: 0 Important, 2 Nit, 0 Pre-existing; each row's check re-run on main (fails) and on the head (passes); journey 8/10. Commits after 6ea887400e change only this PR's `product/qa/reviews/claude-loving-heisenberg-l00604.*` files (READY-RECORDS-TAIL).
+
+## 6. The gate line for the fresh reviewer's Approve (for the tech lead to post; refused to the lane, 17 Dec)
+
+Reviewer: Approve 6ea887400e2c536ea97def6aa35b3c32e6de7cca
+
+`reviewer-gate.py` reads only `Reviewer: Approve <sha>` lines (`C_VERDICT` skips "Fresh reviewer:"), so section 5's line alone leaves `reviewer-gate` red. The finisher lane posted section 5's line (#7484, comment 7803335649); posting this one was refused to the lane: "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Undermining Oversight]." Commits after 6ea887400e change only this PR's records files (READY-RECORDS-TAIL), so this line, posted as written, carries to the head.
