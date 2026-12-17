@@ -130,3 +130,23 @@ Reviewer re-score on c30d5b2c18: **8.5 / 10, pass (8 or more, no criterion at 0)
 check must be green (the note above).
 
 Reviewer: Approve c30d5b2c188f7710bcbc0eecf7eed98358c68851
+
+## Round 3 (diff only: c30d5b2c188f7710bcbc0eecf7eed98358c68851..7277f25a85f099338bd7b6cf9ce0808fe629ff1c)
+Allowed by the tech lead: "Lead allows round 3: since c30d5b2c188f7710bcbc0eecf7eed98358c68851" (REVIEW.md §6).
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+* **Code:** one line, `prototype/studio/tests/check_sales_role.ts:37`, adds `token?: string` to `type Body`. This fixes the
+  root cause of the round-2 note (the `signIn` read at line 79 had no field on `Body`), not a cast at the call site. Test-only;
+  no app code in the diff.
+* **Other files:** records only, under `product/qa/reviews/` (PR body and comments) and `product/screens/SALES-ROLE/`
+  (break report, journey-test report, review.md round 2).
+* **Typecheck** (from `prototype/studio`, `npm run typecheck` at 7277f25a85): api 15 errors, web 0, `PASS  no new type errors
+  (15 known, 0 fixed)`. The TS2339 on `check_sales_role.ts(79)` is gone.
+* No walk: a test-only type change (no screen, no port used). Nit 8 (refusal words) is deferred by the tech lead until after
+  Film 1 and is not counted here; Pre-existing 9 stays for a later row.
+* Journey score unchanged: 8.5 / 10 (round 2), as no product behaviour changed.
+
+**Verdict: Approve.** No open Important.
+
+Reviewer: Approve 7277f25a85f099338bd7b6cf9ce0808fe629ff1c
