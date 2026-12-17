@@ -18,17 +18,20 @@ The founder gives product direction. The Lead runs the pipeline. CI and the Enfo
 ## Changes go live, or they don't count (founder 2 Dec 13:1x IST)
 Every agreed fix (gate, hook, check, skill, setting) gets one PR, a "live by" time in IST, and is merged ahead of the queue (P-214). The desk keeps a live list and checks it on every light check: on origin/main? Active (the hook fires, the script runs, the skill loads in a new session, the setting shows in its page)? A fix still open after its "live by" time is a red. Lab PRs left unmerged (like the enforcement-sprint PRs of 1 Dec) are not progress.
 
+## Morning go (P-1043, founder "Yes, fresh daily", 17 Dec)
+At the founder's "morning go" (09:00 IST if none by then): the old Lead and the old desk each write a hand-over block in the notes folder; start a fresh Lead (local, `use_worktree: false`, model per P-608, brief: the Lead's block), then, once the new Lead's CronList is with the old Lead, a fresh desk (brief: the desk's block); archive the old pair. No standby Leads.
+
 ## Night go (PIPE-247a, P-973 (a))
 The Lead keeps `night/NIGHT-LIST.md` (in product/) and its briefs (`night/briefs/`; read from the Lead's newest `lead/*` branch with `--ref origin/lead/<date>`, else main). At the founder's last typed turn of the day ("night go", "good night", or the list's own Go line):
 1. `python3 -I P/tools/night-list.py check --ref <ref>`: exit 1 → its NOT READY lines to the Lead and the founder; start nothing.
-2. `python3 -I P/tools/night-list.py plan --ref <ref>`: start every row in claude.ai, each brief's text (`git show` of the plan's last column, `<ref>:<path>`) as the session's first message (fix lanes; qa lanes that poll their PR; two standby Leads, "Lead N · standby"). A refusal is quoted to the Lead, never routed around (rule 3).
+2. `python3 -I P/tools/night-list.py plan --ref <ref>`: start every row in claude.ai, each brief's text (`git show` of the plan's last column, `<ref>:<path>`) as the session's first message (fix lanes; qa lanes that poll their PR; no standby Leads since P-1043; the plan already leaves out a row whose Started cell reads "void"). A refusal is quoted to the Lead, never routed around (rule 3).
 3. Each start as one line `<#><TAB><session id><TAB>HH:MM IST` in `side-session-notes/night-started-<night>.tsv`; then `night-list.py started --ref <ref> --started <that file>` must exit 0. A MISSED START line is your red: start it, or tell the founder why not. The Lead copies the file into the list's Started column in the morning records PR.
 
 ## Every 15 minutes (light; about 3k tokens; one-off CronCreate, chained)
 One sessions-API call (`GET /v1/code/sessions`, header `anthropic-version: 2023-06-01`) plus `git fetch`. Red if any of these, and act at once:
 - fewer than 5 lanes building while WIP has room → type the founder's standing "go" into the Lead;
 - a lane waiting more than 15 minutes on the Lead, founder or a permission → see rule 4;
-- Lead silent more than 20 minutes, over 300k with no standby, or a failed or frozen session → wake or start one in claude.ai;
+- Lead silent more than 20 minutes, over 300k, or a failed or frozen session → wake it, or start a fresh Lead as at the morning go;
 - merged rows waiting for qa more than 1 hour → ask for a qa lane;
 - Works-equivalent flat for 1 hour → stall: find the stage where rows are piling up.
 
