@@ -28,12 +28,15 @@
 // Input: the URL as the one argument; the secret's JSON {email, password, totpKey} on stdin (never a command line, never
 // a file). SMOKE_INSECURE=1 (a self-signed staging) is a FAIL: nothing was read. Every sign-in starts within 4 minutes
 // of the start (the deploy smoke test signs in as the same user; the walk's header). US$0, never calls a model.
-// Exit: 0 PASS, 1 FAIL, 2 usage. Test (a fake API on 127.0.0.1): tests/check_staging_gmail_filing_fake.ts.
+// Exit: 0 PASS, 1 FAIL, 2 usage (no arguments at all: a SKIP line, exit 0, for the regression runner). Test (a fake API on 127.0.0.1): tests/check_staging_gmail_filing_fake.ts.
 //   aws secretsmanager get-secret-value --secret-id xr/staging/SMOKE_STAFF_TOTP --query SecretString --output text \
 //     | tsx studio/tests/check_staging_gmail_filing.ts https://staging.lab.expatready.com
 import { createHmac } from "node:crypto";
 
 const args = process.argv.slice(2);
+// No arguments: the regression runner (run-suites.sh runs every tests/check_*.ts plainly, with no URL and no secret). This
+// check reads staging only, so there it proves nothing and says so; its regression suite is check_staging_gmail_filing_fake.ts.
+if (args.length === 0) { console.log("SKIP  gmail-filing: staging only (a URL and the secret on stdin); the regression suite is tests/check_staging_gmail_filing_fake.ts"); process.exit(0); }
 if (args.length !== 1 || args[0].startsWith("--")) { console.error("usage: check_staging_gmail_filing.ts <url>   (the secret's JSON on stdin)"); process.exit(2); }
 const base = new URL(args[0]);
 const loopback = ["localhost", "127.0.0.1"].includes(base.hostname);
@@ -97,7 +100,9 @@ async function freshCode() {
 
 // ------------------------------------------------------------------ what may be printed
 const domainOf = (a: unknown) => { const s = str(a), at = s.lastIndexOf("@"); return at > 0 ? `••••@${s.slice(at + 1).replace(/[^A-Za-z0-9.-]/g, "").slice(0, 80)}` : "••••"; };
-const clean = (s: unknown, n = 80) => { const t = str(s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e]/g, " ").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t || "(no subject)"; };
+/** Control, zero-width and direction characters (C0, DEL, C1, U+200B-U+200F, U+2028-U+202E) become spaces. */
+const hidden = (c: number) => c < 0x20 || (c >= 0x7f && c <= 0x9f) || (c >= 0x200b && c <= 0x200f) || (c >= 0x2028 && c <= 0x202e);
+const clean = (s: unknown, n = 80) => { const t = Array.from(str(s), (ch) => (hidden(ch.codePointAt(0)!) ? " " : ch)).join("").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t || "(no subject)"; };
 const at = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, "Z");
 /** A line holding a secret is withheld whole, never printed. */
 const safe = (w: string) => (SECRETS.some((x) => x && w.toLowerCase().includes(x.toLowerCase())) ? "(a line was withheld: it held a sign-in value)" : w);

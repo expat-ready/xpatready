@@ -14,7 +14,8 @@
 //       the check signs out after a PASS and after a FAIL;
 //   G8  nothing printed holds the email, the password, the key, the token, an email's text or a whole address (only
 //       "••••@domain"); the newest entries are printed on a FAIL (sender's domain, subject, time);
-//   G9  usage: a plain-http URL that is not this machine, or a bad secret: exit 2 / FAIL exit 1, nothing requested;
+//   G9  usage: no arguments (the regression runner) is a SKIP line and exit 0; a plain-http URL that is not this machine
+//       is exit 2; a bad secret or a refused password is a FAIL and exit 1; nothing is read;
 //   P1  the proposed workflow patch applies cleanly to .github/workflows/staging-walk.yml (or is applied already): the
 //       input gmail_filing (boolean, default false), read from the environment, runs only this check, refuses film with
 //       it, and leaves the triggers, the permissions and the one secret read as they are.
@@ -49,7 +50,7 @@ const gmail = (o: Partial<Mailbox> = {}): Mailbox => ({ id: "mb-1", kind: "FIRM"
 const LEAD_ID = randomBytes(8).toString("hex");
 
 type Seen = { method: string; path: string };
-async function run(sc: Scenario, argv: string[] = [], stdin = JSON.stringify(SECRET)): Promise<{ code: number; out: string; seen: Seen[] }> {
+async function run(sc: Scenario, argv?: string[], stdin = JSON.stringify(SECRET)): Promise<{ code: number; out: string; seen: Seen[] }> {
   const seen: Seen[] = [];
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const u = new URL(req.url ?? "/", "http://x"), p = u.pathname, m = req.method ?? "";
@@ -81,11 +82,15 @@ async function run(sc: Scenario, argv: string[] = [], stdin = JSON.stringify(SEC
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
   const port = (server.address() as { port: number }).port;
-  const env = { ...process.env, GMAIL_FILING_NOW: new Date(NOW).toISOString() }; delete env.SMOKE_INSECURE; delete env.GMAIL_FILING_LEAD;
+  // tsx hands its own --tsconfig to children as a relative TSX_TSCONFIG_PATH, wrong from the studio folder (pr-suites run
+  // 1 on this PR): the child gets the studio's api/tsconfig.json by its absolute path instead, as the workflow passes it.
+  const env: NodeJS.ProcessEnv = { ...process.env, GMAIL_FILING_NOW: new Date(NOW).toISOString() }; delete env.SMOKE_INSECURE; delete env.GMAIL_FILING_LEAD; delete env.TSX_TSCONFIG_PATH;
   try {
     return await new Promise((resolve) => {
-      const ch = spawn(TSX, [CHECK, ...(argv.length ? argv : [`http://127.0.0.1:${port}`])], { cwd: STUDIO, env, stdio: ["pipe", "pipe", "pipe"] });
+      const ch = spawn(TSX, ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), CHECK, ...(argv ?? [`http://127.0.0.1:${port}`])], { cwd: STUDIO, env, stdio: ["pipe", "pipe", "pipe"] });
       let out = ""; ch.stdout.on("data", (d) => (out += d)); ch.stderr.on("data", (d) => (out += d));
+      ch.on("error", () => resolve({ code: -1, out: "(tsx could not be started)", seen }));
+      ch.stdin.on("error", () => undefined);   // a child that exits before reading stdin (usage) closes the pipe
       ch.on("close", (code) => resolve({ code: code ?? -1, out, seen }));
       ch.stdin.end(stdin);
     });
@@ -130,7 +135,8 @@ ok("G7 read only: GETs, plus the sign-in, the code and the sign-out of its own s
 const leaked = all.flatMap((r) => leaks(r.out));
 ok("G8 nothing printed holds the email, the password, the key, the token, an email's text or a whole address", leaked.length === 0, `${leaked.length} value(s) leaked`);
 // G9
-const g9 = await run({}, ["http://staging.example.com"]), g9b = await run({}, undefined, "{}"), g9c = await run({}, undefined, JSON.stringify({ ...SECRET, password: "wrong" }));
+const g9 = await run({}, ["http://staging.example.com"]), g9n = await run({}, [], ""), g9b = await run({}, undefined, "{}"), g9c = await run({}, undefined, JSON.stringify({ ...SECRET, password: "wrong" }));
+ok("G9 no arguments (the regression runner): a SKIP line, exit 0, nothing requested", g9n.code === 0 && /^SKIP {2}gmail-filing: staging only/m.test(g9n.out) && g9n.seen.length === 0, brief(g9n));
 ok("G9 plain http off this machine: exit 2; a bad secret: FAIL exit 1, nothing read; a refused password: FAIL exit 1, nothing read", g9.code === 2 && g9.seen.length === 0 && g9b.code === 1 && g9b.seen.length === 0 && g9c.code === 1 && /the password door answered 401/.test(g9c.out) && g9c.seen.length === 1 && leaks(g9b.out + g9c.out).length === 0, `${brief(g9)} | ${brief(g9b)} | ${brief(g9c)}`);
 
 // ------------------------------------------------------------------ P1: the proposed workflow patch

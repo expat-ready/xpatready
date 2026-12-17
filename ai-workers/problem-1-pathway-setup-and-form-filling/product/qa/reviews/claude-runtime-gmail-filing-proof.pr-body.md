@@ -23,7 +23,8 @@ What could break: nothing on a run without the input. With it ticked, the job si
   5. Sign out its own session. Every other request is a GET.
 * Smoke user or Owner: the check signs in as the smoke staff user. Staging stores no Owner secret (only `SMOKE_STAFF_TOTP` and `CONTENT_STAFF`). If the smoke user may not list leads or read emails, the check FAILs and names the missing key (`agent/prospect:show` or `agent/communication:view`) rather than reach for another account.
 * Nothing printed holds the email, the password, the key, a code, a token, an email's text, or any address beyond `••••@domain`. Subjects are cut to 80 characters with control characters removed. A line holding a sign-in value is withheld whole. `SMOKE_INSECURE=1` is a FAIL: nothing is read.
-* `prototype/studio/tests/check_staging_gmail_filing_fake.ts` (new): the local proof (below).
+* With **no arguments**, the check prints `SKIP  gmail-filing: staging only (...); the regression suite is tests/check_staging_gmail_filing_fake.ts` and exits 0. `run-suites.sh` runs every `tests/check_*.ts` plainly, with no URL and no secret, and its `SKIP` list (which keeps `check_r15_staging_walk.ts` out) is a guard script this lane may not change. So the check says itself that it proves nothing there. Any wrong arguments still exit 2. The tech lead may prefer the name in `run-suites.sh`'s `SKIP` list instead (a gate file: the founder's merge).
+* `prototype/studio/tests/check_staging_gmail_filing_fake.ts` (new): the local proof (below). It starts the check with `--tsconfig <studio>/api/tsconfig.json` by its absolute path, and drops tsx's inherited relative `TSX_TSCONFIG_PATH`, which broke the child under the suite runner (pr-suites run 1 on this PR).
 * `product/qa/reviews/claude-runtime-gmail-filing-proof.workflow.patch` (proposed, not applied). It adds:
   * the input `gmail_filing` (boolean, default false, after `film`);
   * `GMAIL_FILING: ${{ inputs.gmail_filing }}` in the walk step's environment, never pasted into the script;
@@ -78,7 +79,7 @@ Before the PASS can come, staging needs a Gmail mailbox connected (inventory row
 This PR is open with the check, the fake-API proof passing, and the workflow patch. The founder (or the desk under the founder's standing approval) applies the patch, merges, and starts the run.
 
 ## Tests (local, against a fake API on 127.0.0.1; never staging)
-`tsx studio/tests/check_staging_gmail_filing_fake.ts` (with `TSX=<path to tsx>` when the studio's packages are not installed), run on this head: **15/15 PASS**, exit 0.
+`tsx studio/tests/check_staging_gmail_filing_fake.ts` (with `TSX=<path to tsx>` when the studio's packages are not installed), run on this head under Node 24.21.0 (CI's) and Node 22, from the repository root with `--tsconfig api/tsconfig.json` as the suite runner starts it: **16/16 PASS**, exit 0.
 * G1: a Gmail email filed before a 3-minute-old sync gives PASS and exit 0. The lead is found by its number (its id is random), and in the closed view too.
 * G2: no email gives FAIL and exit 1, with the last sync time printed.
 * G3: the only email is newer than the last sync: FAIL, with the newest entries printed.
@@ -87,10 +88,12 @@ This PR is open with the check, the fake-API proof passing, and the workflow pat
 * G6: a 403 on leads or emails gives FAIL naming the missing key.
 * G7: read only. Every request is a GET except its own sign-in, code and sign-out, and it signs out after every PASS and FAIL.
 * G8: no secret field, token, email text or whole address is printed.
-* G9: a plain-http URL off this machine gives exit 2. A bad secret gives FAIL, nothing requested. A refused password gives FAIL, nothing read.
+* G9: no arguments (the regression runner) gives a SKIP line and exit 0, nothing requested. A plain-http URL off this machine gives exit 2. A bad secret gives FAIL, nothing requested. A refused password gives FAIL, nothing read.
 * P1: the patch applies cleanly to main's workflow. The input is boolean, default false, read from the environment. Ticked, it runs only the check, after the quiet wait and the secret read, and refuses `film` with it. Triggers, permissions and the secret read are unchanged, and the film checks' counts hold.
 
 Mutation: check_staging_gmail_filing.ts without the "sent no later than the last sync" test → G3 fails (exit 1)
 Mutation: check_staging_gmail_filing.ts without the 15-minute live-sync test → G4 fails (exit 1)
+
+CI on the first head, fixed in the second commit: pr-suites (the check run with no arguments: exit 2; the child's relative tsconfig path), types (`env` typed as `NodeJS.ProcessEnv`) and gates (eslint `no-control-regex`: the subject cleaner now tests code points, not a regular expression). `tsc --strict` (nodenext) passes on both files locally.
 
 Live AI off; US$0. No password typed, no sign-in by hand, no mailbox read, no secret printed: the check has run only against the fake API, never staging.
