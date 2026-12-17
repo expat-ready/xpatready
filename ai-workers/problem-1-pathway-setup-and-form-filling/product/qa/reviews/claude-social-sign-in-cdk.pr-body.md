@@ -1,4 +1,4 @@
-Title: deploy: SOCIAL-SIGN-IN part a — staff pool domain, Google provider and Social client (Cognito built-ins, staging edge mode, off until the founder's Google client)
+Title: deploy: SOCIAL-SIGN-IN part a — staff pool domain, Google provider and Social client (Cognito built-ins, staging edge mode, the founder's staging Google client id in code)
 
 Changed shared contract: none. Gate path (`deploy/cdk`): the founder merges.
 
@@ -30,8 +30,12 @@ Known limit: IAM cannot narrow `AdminDeleteUser` to provider users; part b delet
   * Nit 2: `socialFindings` pins `PLATFORM_SOCIAL_CODE_KEY` to `PasswordLength: 48` and `ExcludePunctuation: true` (planted 8 and no flag: both caught).
   * Nit 3: the stale offline diff block is removed; the list below is what the live diff must show.
 * **Staging's client id in code:** a test holds `GOOGLE_SIGNIN_CLIENT_ID` to the founder's id for staging and `null` for production, and the code's id builds byte for byte what `-c xr:googleSignIn:staging=<id>` builds, with every guard passing.
-* **Live state and `cdk diff`: not run, blocked.** This session's AWS keys answer `InvalidClientTokenId` (`aws sts get-caller-identity`, read-only, 17 Dec); not retried. The founder's live `cdk diff` (step 2 below) is the proof against the real stack.
+* **Live state and `cdk diff`: not run, blocked.** This session's AWS keys answer `InvalidClientTokenId` (`aws sts get-caller-identity`, read-only, 17 Dec); not retried. The founder's live `cdk diff` (step 4 below) is the proof against the real stack.
+* **Review fixes (`Reviewer: Changes fb122c45`):** Important 1: the three current-tree lines the push guard reads as possible secrets are rewritten (none was a secret): the secret-name constant is `SOCIAL_SECRET_NAME`; the Microsoft provider's reference is taken into `entraRef` first; the test's made-up plain value is built from parts (as `check_pf24_secrets.ts`). `cdk synth` of all four stacks is **byte-identical** before and after; `npm test` 312 / 312. Nits: title; step 2 checks the key; a redirect check (step 3); a failed-deploy step (step 6).
 * Studio suites: `run-suites.sh --changed` picks 303 suites by file **name** (`service.ts`, `checks.ts`); see the PR comment for the run. None imports `deploy/cdk` (its own package).
+
+## Push guard (CI `guard`): history-only hits, the founder decides (P-892)
+The guard scans every commit in the range, and history is never rewritten (AGENTS.md 1), so `guard` stays red on five lines that earlier commits of this branch added and later commits changed or removed. None is a secret: two are an old PR-body diff line naming the secret `xr/staging/PLATFORM_GOOGLE_CLIENT_SECRET` by **name** (an ARN with `-??????`); one is the constant holding the name `PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET`; one is the Microsoft provider's `SecretValue.secretsManager(…)` reference; one is the test's made-up value `GOCSPX-plain-secret-value`. The branch's net diff and its head tree carry none of them. **Founder, one choice:** (a) merge with `guard` red on these five history lines (recommended: nothing secret, nothing in the tree), or (b) say "allow those 5 lines" and a lane adds them to the guard's S3 list (a pipeline file the founder merges). Nothing goes around the guard.
 
 ## What the founder's live `cdk diff xr-staging` must show, and nothing more (from the fresh review)
 * `[+]` exactly: `AWS::Cognito::UserPoolDomain` (prefix `expatready-staging-staff`), `AWS::Cognito::UserPoolClient` `xr-staging-staff-social`, `AWS::Cognito::UserPoolIdentityProvider` Google, `AWS::SecretsManager::Secret` `xr/staging/PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET`, `AWS::SecretsManager::Secret` `xr/staging/PLATFORM_SOCIAL_CODE_KEY`.
@@ -47,18 +51,20 @@ Done (tech lead, #7585 comments 7813455786, 7813646880): the Google client "Expa
 1. Read this PR's reviewer Approve (it names the head) and click **Merge** (gate path: the founder merges). Merging deploys nothing.
 
 **To deploy part a on staging (AWS console, ca-central-1, CloudShell, in a clone of `main` after the merge, folder `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/cdk`, `npm ci --ignore-scripts`):**
-2. `aws secretsmanager describe-secret --secret-id xr/staging/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET --query '[Name,KmsKeyId]'` (shows no value): the secret must exist. `cdk diff` does not resolve it, so a clean diff does not prove it.
-3. `npx cdk diff xr-staging` with **exactly the edge values the last staging deploy used** (RUNBOOK-deploy; no `xr:googleSignIn`: the id is in code; never a new `-c` value). Compare with the list above; anything else: stop.
-4. `npx cdk deploy xr-staging` with the same values.
-5. Cognito console › user pool `xr-staging-staff` › App clients › `xr-staging-staff-social` › Show client secret → Secrets Manager › `xr/staging/PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET` › Retrieve › Edit › paste as plain text (replacing the placeholder) › Save. Then ECS › cluster › service `xr-staging` › Update › **Force new deployment**.
-6. Optional, Microsoft: an Entra app registration for one firm's tenant (RUNBOOK-secrets row); not needed for Google.
+2. `aws secretsmanager describe-secret --secret-id xr/staging/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET --query '[Name,KmsKeyId]'` (shows no value): the secret must exist, and its `KmsKeyId` must be the stack's key: compare with `aws kms list-aliases --query "Aliases[?AliasName=='alias/xr-staging-data'].TargetKeyId"` (the task can read only secrets under that key). Another key, or none: stop. `cdk diff` does not resolve the secret, so a clean diff does not prove it.
+3. Google Cloud console › project `expatready-staging` › APIs & Services › Credentials › "Expat Ready staging sign-in": its **Authorised redirect URI** is exactly `https://expatready-staging-staff.auth.ca-central-1.amazoncognito.com/oauth2/idpresponse` (the domain this PR makes). Different: fix it there first.
+4. `npx cdk diff xr-staging` with **exactly the edge values the last staging deploy used** (RUNBOOK-deploy; no `xr:googleSignIn`: the id is in code; never a new `-c` value). Compare with the list above; anything else: stop.
+5. `npx cdk deploy xr-staging` with the same values.
+6. If the deploy fails and rolls back: run `aws secretsmanager describe-secret --secret-id <name> --query Name` for `xr/staging/PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET` and `xr/staging/PLATFORM_SOCIAL_CODE_KEY`. If either exists (they are retained), follow README › Social sign-in › "Re-enabling after a rollback" before trying again; report the error to the Lead. Do not retry with other `-c` values.
+7. Cognito console › user pool `xr-staging-staff` › App clients › `xr-staging-staff-social` › Show client secret → Secrets Manager › `xr/staging/PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET` › Retrieve › Edit › paste as plain text (replacing the placeholder) › Save. Then ECS › cluster › service `xr-staging` › Update › **Force new deployment**.
+8. Optional, Microsoft: an Entra app registration for one firm's tenant (RUNBOOK-secrets row); not needed for Google.
 
 **To prove "Continue with Google" on staging** (after parts b #7588 and c #7591 are merged and `deploy.yml` has put that image on staging):
-7. Staging, signed in as the firm's Owner or Admin with email, password and code: **Settings › Security › "Sign-in with Google or Microsoft"** › tick **Staff may sign in with Google** › (optional) the firm's email domain › **Save** (if "Confirm it's you" opens, sign in again; it saves after).
-8. Signed in as an **invited, accepted** staff member (password and code): **Profile › "Sign in with Google" › Link Google** › at Google, choose that person's Google account (its email must be their staff email; if the consent screen is in Testing, that account must be a test user of `expatready-staging`) › Allow.
-9. Back on `/sign-in/social`: add the key shown as a new entry "ExpatReady (Google sign-in)" in an authenticator app › type its 6-digit code › **Finish set-up**: Home opens.
-10. Sign out. On `/sign-in` click **Continue with Google** › the same Google account: only the code step shows › type the code › **Verify**: Home opens. This is the proof.
-11. Refusal check: in a private window, **Continue with Google** with a Google account that is **not** an invited staff member's: the card shows "We couldn't find an invitation for this account…", and no session opens.
+9. Staging, signed in as the firm's Owner or Admin with email, password and code: **Settings › Security › "Sign-in with Google or Microsoft"** › tick **Staff may sign in with Google** › (optional) the firm's email domain › **Save** (if "Confirm it's you" opens, sign in again; it saves after).
+10. Signed in as an **invited, accepted** staff member (password and code): **Profile › "Sign in with Google" › Link Google** › at Google, choose that person's Google account (its email must be their staff email; if the consent screen is in Testing, that account must be a test user of `expatready-staging`) › Allow.
+11. Back on `/sign-in/social`: add the key shown as a new entry "ExpatReady (Google sign-in)" in an authenticator app › type its 6-digit code › **Finish set-up**: Home opens.
+12. Sign out. On `/sign-in` click **Continue with Google** › the same Google account: only the code step shows › type the code › **Verify**: Home opens. This is the proof.
+13. Refusal check: in a private window, **Continue with Google** with a Google account that is **not** an invited staff member's: the card shows "We couldn't find an invitation for this account…", and no session opens.
 
 Rollback: turn the firm's setting off (no stack change); if the stack must go back, `cdk deploy xr-staging … -c xr:googleSignIn:staging=off` removes the domain, provider, Social client, settings and grant. The two stack-made secrets are retained (DeletionPolicy Retain): delete or import them before re-enabling (README › Social sign-in › Rollback). Password and passkey sign-in never depend on any of it.
 

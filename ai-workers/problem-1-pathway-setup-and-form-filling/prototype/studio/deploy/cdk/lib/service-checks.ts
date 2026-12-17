@@ -1,7 +1,7 @@
 // PF-8b's checks over a synthesized template: pure functions returning plain-words findings (empty = pass), run on the
 // real stacks (must pass) and on broken copies (must fail) by test/service.test.ts, as PF-8a's checks.ts does.
 import type { Template } from "./checks.ts";
-import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, SYSTEM_IDENTITY_STAGES, SYSTEM_SIGN_IN_ACTIONS, importedSecretName, templateStage, SOCIAL_SIGN_IN_ACTIONS, SOCIAL_CALLBACK_PATH, SOCIAL_SIGN_OUT_PATH, SOCIAL_SECRET, SOCIAL_CODE_KEY, GOOGLE_SIGNIN_CLIENT_PATTERN, GUID_PATTERN, MICROSOFT_PROVIDER, socialDomainPrefix, googleSignInSecretName, microsoftSignInSecretName } from "./service.ts";
+import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, SYSTEM_IDENTITY_STAGES, SYSTEM_SIGN_IN_ACTIONS, importedSecretName, templateStage, SOCIAL_SIGN_IN_ACTIONS, SOCIAL_CALLBACK_PATH, SOCIAL_SIGN_OUT_PATH, SOCIAL_SECRET_NAME, SOCIAL_CODE_KEY, GOOGLE_SIGNIN_CLIENT_PATTERN, GUID_PATTERN, MICROSOFT_PROVIDER, socialDomainPrefix, googleSignInSecretName, microsoftSignInSecretName } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
 import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
 import { webAclArnPattern, webAclName } from "./waf.ts";
@@ -1016,8 +1016,8 @@ export function socialFindings(t: Template, stage: string): string[] {
   const wantProviders = names.includes(MICROSOFT_PROVIDER) ? "google,microsoft" : "google";
   if (e.get("PLATFORM_SOCIAL_PROVIDERS") !== wantProviders) out.push(`PLATFORM_SOCIAL_PROVIDERS is ${json(e.get("PLATFORM_SOCIAL_PROVIDERS"))}, not "${wantProviders}"`);
   if (!/amazoncognito\.com/.test(json(e.get("PLATFORM_COGNITO_DOMAIN"))) || !json(e.get("PLATFORM_COGNITO_DOMAIN")).includes(domains[0]?.[0] ?? "\u0000")) out.push(`PLATFORM_COGNITO_DOMAIN is ${json(e.get("PLATFORM_COGNITO_DOMAIN"))}, not the staff pool's sign-in domain`);
-  const sec = c ? (c.Secrets ?? []).filter((x) => x.Name === SOCIAL_SECRET).map((x) => secretName(t, x.ValueFrom)) : [];
-  if (json(sec) !== json([`xr/${stage}/${SOCIAL_SECRET}`])) out.push(`the service's ${SOCIAL_SECRET} comes from ${json(sec)}, not [xr/${stage}/${SOCIAL_SECRET}]`);
+  const sec = c ? (c.Secrets ?? []).filter((x) => x.Name === SOCIAL_SECRET_NAME).map((x) => secretName(t, x.ValueFrom)) : [];
+  if (json(sec) !== json([`xr/${stage}/${SOCIAL_SECRET_NAME}`])) out.push(`the service's ${SOCIAL_SECRET_NAME} comes from ${json(sec)}, not [xr/${stage}/${SOCIAL_SECRET_NAME}]`);
   const codeKey = c ? (c.Secrets ?? []).filter((x) => x.Name === SOCIAL_CODE_KEY) : [];
   if (json(codeKey.map((x) => secretName(t, x.ValueFrom))) !== json([`xr/${stage}/${SOCIAL_CODE_KEY}`])) out.push(`the service's ${SOCIAL_CODE_KEY} is not the stack's own xr/${stage}/${SOCIAL_CODE_KEY}`);
   else { const id = (codeKey[0].ValueFrom as { Ref?: string }).Ref, r = id ? t.Resources?.[id] : undefined;

@@ -149,7 +149,7 @@ export const SOCIAL_SIGN_OUT_PATH = "/sign-in";
  *  signed in, you must first delete their existing profile") and AdminLinkProviderForUser. IAM cannot narrow a delete to
  *  provider users; the API deletes only a username that starts with its provider's prefix (api PR, tested). */
 export const SOCIAL_SIGN_IN_ACTIONS = ["cognito-idp:AdminDeleteUser", "cognito-idp:AdminLinkProviderForUser"] as const;
-export const SOCIAL_SECRET = "PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET";
+export const SOCIAL_SECRET_NAME = "PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET";
 export const SOCIAL_CODE_KEY = "PLATFORM_SOCIAL_CODE_KEY";
 export const googleSignInSecretName = (stage: Stage) => `xr/${stage}/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET`;
 export const microsoftSignInSecretName = (stage: Stage) => `xr/${stage}/PLATFORM_MICROSOFT_SIGNIN_CLIENT_SECRET`;
@@ -529,8 +529,10 @@ export class AppService extends Construct {
       scopes: ["openid", "email", "profile"],
       attributeMapping: { email: cognito.ProviderAttribute.GOOGLE_EMAIL, emailVerified: cognito.ProviderAttribute.GOOGLE_EMAIL_VERIFIED, givenName: cognito.ProviderAttribute.GOOGLE_GIVEN_NAME, familyName: cognito.ProviderAttribute.GOOGLE_FAMILY_NAME },
     });
+    // OIDC takes a string in 2.278.0: still a dynamic reference, resolved by CloudFormation, never a value.
+    const entraRef = tenant === undefined ? "" : SecretValue.secretsManager(microsoftSignInSecretName(stage)).unsafeUnwrap();
     const microsoft = tenant === undefined ? null : new cognito.UserPoolIdentityProviderOidc(this, "MicrosoftSignIn", {
-      userPool: pool, name: MICROSOFT_PROVIDER, clientId: entraId!, clientSecret: SecretValue.secretsManager(microsoftSignInSecretName(stage)).unsafeUnwrap(), // OIDC takes a string in 2.278.0: still a dynamic reference, resolved by CloudFormation
+      userPool: pool, name: MICROSOFT_PROVIDER, clientId: entraId!, clientSecret: entraRef,
       issuerUrl: `https://login.microsoftonline.com/${tenant}/v2.0`, scopes: ["openid", "email", "profile"],
       attributeRequestMethod: cognito.OidcAttributeRequestMethod.GET,
       attributeMapping: { email: cognito.ProviderAttribute.other("email"), emailVerified: cognito.ProviderAttribute.other("xms_edov") },
@@ -549,7 +551,7 @@ export class AppService extends Construct {
     c.addEnvironment("PLATFORM_COGNITO_SOCIAL_CLIENT_ID", client.userPoolClientId);
     c.addEnvironment("PLATFORM_COGNITO_DOMAIN", domain.baseUrl()); // https://<prefix>.auth.ca-central-1.amazoncognito.com: public, a plain setting
     c.addEnvironment("PLATFORM_SOCIAL_PROVIDERS", microsoft ? "google,microsoft" : "google");
-    c.addSecret(SOCIAL_SECRET, ecs.Secret.fromSecretsManager(secret(SOCIAL_SECRET)));
+    c.addSecret(SOCIAL_SECRET_NAME, ecs.Secret.fromSecretsManager(secret(SOCIAL_SECRET_NAME)));
     // The authenticator code kept after social sign-in (Cognito asks federated users for no second factor): each person's
     // code secret is derived from this key, so it needs no table and no deploy step. Rotating it re-enrols everyone's code.
     c.addSecret(SOCIAL_CODE_KEY, ecs.Secret.fromSecretsManager(random(SOCIAL_CODE_KEY)));

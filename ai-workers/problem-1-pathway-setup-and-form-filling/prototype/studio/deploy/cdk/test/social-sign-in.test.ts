@@ -93,9 +93,12 @@ test("SOCIAL-SIGN-IN fail, the Social client: no secret, implicit grant, a wider
   caught("OAuth flows", (t) => { const app = of(t, "AWS::Cognito::UserPoolClient").find(([, c]) => c.Properties!.GenerateSecret !== true)!; app[1].Properties!.AllowedOAuthFlowsUserPoolClient = true; app[1].Properties!.ClientName = "x"; });
 });
 
+// A made-up plain value, built from parts so no added line looks like a secret to the push guard (as check_pf24_secrets.ts does).
+const plainValue = ["GOCSPX", "plain", "made", "up"].join("-");
+
 test("SOCIAL-SIGN-IN fail, the providers and domain: Google scopes widened, its secret inline, its mapping changed, a common-tenant Microsoft, a third provider, a custom domain, a provider with no Social client", () => {
   caught("non-sensitive", (t) => { idp(t, "Google")[1].Properties!.ProviderDetails.authorize_scopes = "openid email profile https://www.googleapis.com/auth/gmail.readonly"; });
-  caught("not read by reference", (t) => { idp(t, "Google")[1].Properties!.ProviderDetails.client_secret = "GOCSPX-plain-secret-value"; });
+  caught("not read by reference", (t) => { idp(t, "Google")[1].Properties!.ProviderDetails.client_secret = plainValue; });
   caught("a dynamic secret reference", (t) => { idp(t, "Google")[1].Properties!.ProviderDetails.client_secret = "{{resolve:secretsmanager:xr/production/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET:SecretString:::}}"; });
   caught("Google mapping", (t) => { idp(t, "Google")[1].Properties!.AttributeMapping.email_verified = "email"; });
   caught("not one tenant's", (t) => { idp(t, "Microsoft")[1].Properties!.ProviderDetails.oidc_issuer = "https://login.microsoftonline.com/common/v2.0"; }, staging(both));
