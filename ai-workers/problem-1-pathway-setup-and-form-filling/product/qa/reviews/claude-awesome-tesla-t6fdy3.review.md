@@ -202,3 +202,27 @@ Bug class: the test proves nothing (exit code ignored). Fixes the root cause? No
 **Verdict: Changes.** One open Important with a clear one-line fix: finding 4.
 
 Fresh reviewer: Changes 3199aa8716e00362fa1089c0b5ac543f8a316459
+
+# Fresh reviewer round 2 (diff only, ee17eff6b2)
+
+Head reviewed: ee17eff6b2cec96d432d48f90b7ca19917f9360c · diff `git diff 3199aa8716..ee17eff6b2` (4 files: the check, the PR body, pr-comments.md, and this review file, where my round-1 section was committed word for word with nothing else removed).
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+## What I ran
+* On the head, from prototype/, `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_minor_batch_k.ts`: 8/8, **exit 0**.
+* The Mutation line, in a throwaway worktree of ee17eff6b2 (scratchpad, removed afterwards) with main 9787a65dd2's `main.tsx` and `booking-public/frame.tsx` put back: 5/8, **exit 1**. The failing lines were QA-1347 WIRED, QA-1347 fail side and QA-1291 WIRED.
+
+## Earlier findings
+* **Finding 4 (Important, test proves nothing: exit code ignored): fixed.** `check_minor_batch_k.ts:44` is now `process.exit(summary() ? 1 : 0);`, the same pattern as the rest of the family. `run-suites.sh` judges a suite by its exit code, so a red line now fails the suite. This fixes the root cause.
+* The body is now honest about the fix:
+  * The Mutation line (`pr-body.md:42`) says 5/8, exit 1 from the sixth commit on, and says that before it the check never exited non-zero.
+  * The new "Fresh reviewer" section matches my runs above.
+  * One leftover: the Checks entry "5/8 with main's screen files" names no exit code. That is accurate and needs no change.
+
+## Journey test (reviewer role): 7.5/10, limited
+No change from my round 1. The diff changes no screen.
+
+**Verdict: Approve.** No open Important.
+
+Fresh reviewer: Approve ee17eff6b2cec96d432d48f90b7ca19917f9360c

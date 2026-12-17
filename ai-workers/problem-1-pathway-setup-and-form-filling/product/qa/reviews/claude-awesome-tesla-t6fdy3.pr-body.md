@@ -62,6 +62,11 @@ Mutation: `tests/check_minor_batch_k.ts` with main 9787a65dd2's two screen files
 * Finding 4, Important (test proves nothing: the exit code was ignored): right. `check_minor_batch_k.ts` ended with a bare `summary();`, which never exits, so run-suites would pass it even with every line FAIL, and my "5/8, exit 1" was untrue (it exited 0). Fixed: `process.exit(summary() ? 1 : 0);`, as `check_minor_batch_b.ts` does. Re-run: head 8/8 exit 0; with main's `main.tsx` and `booking-public/frame.tsx` put back, 5/8 exit 1.
 * The BR-2 test change, the link guard and the other body claims: held by the fresh reviewer.
 
+## Fresh reviewer round 2 (diff since 3199aa8716): Approve ee17eff6b2cec96d432d48f90b7ca19917f9360c
+* Finding 4 fixed at the root; exit codes checked by the reviewer (head 8/8 exit 0; Mutation 5/8 exit 1). Nothing new.
+* The commit after it holds records only (this body, the review file and `pr-comments.md` under `product/qa/reviews/`); no code or test changed after the Approve.
+* **Held as a draft (film-first, founder 17 Dec 06:2x IST):** not readied, labelled or queued until the tech lead says the Film 1 path has merged.
+
 ## Questions
 * Question for the tech lead (QA-1347 part (b), review round 1): may the open branding read (or another open read) tell "no firm has this key" apart from "this firm is not public now" (on hold, provisioning, closed), so a made-up firm's portal shows Page not found while a firm on hold keeps its Sign in and a closed one its "Portal closed"? It tells anyone whether a firm key exists; firm keys are already in the portal's and booking's public addresses. Recommendation: yes, with its own problem code for the unknown key only; a later lane-K item, with checks that a firm on hold still shows Sign in.
 * Question for the tech lead: this lane found only 2 open navigation-and-links Minor rows in files no open PR changes (the brief asks 10 to 15). Seven more (QA-744, 1348, 1345, 1344, 509, 393, 1314) are dropped for #6103, #7443, #7355, #7484 and #7485. Recommendation: ship these 2 now; a second lane-K PR takes the seven once those PRs merge (#6103 has been open since early December; is it still alive?).
