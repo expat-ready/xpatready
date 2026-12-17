@@ -19,7 +19,7 @@ export type HomeRole = "owner" | "sales" | "cases";
 export function homeRoleOf(roles: readonly string[]): HomeRole | null {
   if (roles.includes("OWNER")) return "owner";
   if (roles.includes("CASE_OFFICER") || roles.includes("CASE_MANAGER")) return "cases";
-  if (roles.includes("ADMIN")) return "sales";
+  if (roles.includes("ADMIN") || roles.includes("SALES_INTAKE")) return "sales";   // SALES_INTAKE: #7540's Sales / Intake starter role
   return null;
 }
 

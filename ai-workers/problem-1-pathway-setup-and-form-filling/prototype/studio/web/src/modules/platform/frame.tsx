@@ -78,11 +78,16 @@ export function SignInCard({ failed, focus, embedded, again, goal }: { failed?: 
   );
 }
 
-/** SIGNIN-LANDING (R1.80, P-1073): may a person with these keys open this staff address? A page of the menu that needs a
- *  key (Team, Branding, Plan and billing, …; the entry the address sits under) needs that key, as the menu shows it
- *  (visibleSections); every other address is the page's own to answer. */
+/** SIGNIN-LANDING (R1.80, P-1073): may a person with these keys open this staff address? A case's or a client's own page
+ *  needs its show key; a page of the menu that needs a key (Team, Branding, Plan and billing, …; the entry the address
+ *  sits under) needs that key, as the menu shows it (visibleSections); every other address is the page's own to answer. */
+/** A case's or a client's own page (not the lists): opening the record needs its show key (#7540's Sales / Intake sees the
+ *  lists only, SA-6-56); every role seeded today holds both. */
+const RECORD_KEYS: readonly [RegExp, string][] = [[/^\/cases\/clients\/[^/]+/i, "agent/client:show"], [/^\/clients\/[^/]+/i, "agent/client:show"], [/^\/cases\/(?!clients(\/|$))[^/]+/i, "agent/case:show"]];
 export function mayOpen(pathname: string, keys: readonly string[]): boolean {
   const p = normPath(pathname);
+  const record = RECORD_KEYS.find(([re]) => re.test(p));
+  if (record) return keys.includes(record[1]);
   const hit = ACCOUNT_SECTIONS.filter((s) => p === s.path || p.startsWith(`${s.path}/`)).sort((a, b) => b.path.length - a.path.length)[0];
   return !hit || visibleSections([hit], keys).length === 1;
 }

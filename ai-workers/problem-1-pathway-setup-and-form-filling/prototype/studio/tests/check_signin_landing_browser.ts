@@ -17,6 +17,8 @@
 //   D  two tabs of one browser: Sales signs in with the password door on Leads, a second tab opens Pipeline signed in
 //      (the refresh cookie); Sign out in the first → the second shows `/` too (no page kept); the Owner signs in there →
 //      /home. Fail side: the second tab keeps Pipeline with the card in place and the Owner stays on Pipeline.
+//   F  a case deep link the role may not open (Lead 9's (c), Sales → a case): this copy takes agent/case:show from Admin
+//      (as #7540's Sales / Intake will stand); Sales signed out at a case signs in → /home with the plain note.
 //   E  the same person again keeps the page: Sales's stand-in session ends by itself on Leads (TOKEN_EXPIRED), Sales
 //      signs in on the card in place → Leads stays (a session that ended by itself is not a change of person).
 // US$0, no model call, never :4400. Starts and stops its own copy:
@@ -27,6 +29,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { client } from "./runtime/api.ts";
 
 const NAME = process.argv[2] ?? "signinlanding", PORT = Number(process.argv[3] ?? 4442);
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -223,6 +226,25 @@ try {
     const card = await p.locator("[data-sign-in-card]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
     if (card) { await standIn(p, "sales"); await settled(p); }
     ok("E Sales's session ends by itself on Leads; Sales signs in again on the card → Leads stays", card && path(p) === "/front-office/leads", { card, path: path(p) });
+    await ctx.close();
+  }
+
+  // F: a case deep link the role may not open. No role seeded today lacks agent/case:show (#7540's Sales / Intake will:
+  // the lists, never a case), so this copy takes that one key from Sales's two roles, Admin and Billing (test scaffolding, this copy's own database), the
+  // way the Sales / Intake role will stand. "Run as staging": Sales, signed out at a case's address, signs in on its card
+  // (password and code) → /home with the plain note, never the case page or an error page. Fail side on main: the case.
+  {
+    const { sql } = client(PORT, `xr_studio_${NAME}`);
+    sql("delete from platform_role_permission where role in ('ADMIN', 'BILLING_FINANCE') and permission_key = 'agent/case:show'");
+    const ctx = await fresh(); await ctx.route("**/api/demo/status", (r) => r.fulfill({ status: 404, body: "" }));
+    const p = await ctx.newPage(), at = `/cases/${caseId}`;
+    await p.goto(`${BASE}${at}`);
+    await passwordSignIn(p, "sales"); await settled(p); await p.waitForTimeout(1_000);
+    const body = await p.locator("body").innerText();
+    const r = { path: path(p), note: (await p.locator("[data-landing-note]").innerText().catch(() => "")).trim(), error: /Something went wrong|Page not found|could not be found/i.test(body) };
+    ok(`F (staging) Sales without agent/case:show signs in at ${at} (a case their role may not open) → /home with a plain note, no case page, no error page`,
+      r.path === "/home" && r.note === "The page you asked for is not one of your role's pages, so you signed in to your Home." && !r.error, r);
+    await shot(p, "f-sales-refused-case-deep-link");
     await ctx.close();
   }
 } catch (e) {
