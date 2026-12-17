@@ -12,12 +12,12 @@ Shared rules G1-G15 and the demo firm: `README.md`. Frame: UI-SHELL-POLISH (unch
 ## 2. Organisation
 Sections in this order (no tabs: Home is one scan, EXPERIENCE §2.2):
 1. **Page header:** "Good morning" is not used (it ages badly in films); title "Home", purpose line "What needs you today, and how the firm is doing." Actions: Add a lead · **Open a case**.
-2. **At a glance** (one row of 4 stat cards, each a link to the filtered list it counts): Leads not yet taken · Consultations this week · Cases at risk · Invoices overdue. Each card: label, 20 px number, one muted line of change ("+6 since Monday"). Role-aware: a case officer sees My cases · Due this week · Documents to check · Waiting on clients.
+2. **At a glance** (one row of 4 stat cards, each a link to the filtered list it counts): Leads not yet taken · Consultations this week · Cases at risk · Invoices overdue. Each card: label, number at the shell's stat size (24 px, on its checked list), one muted line of change ("5 arrived since Monday"). Role-aware: a case officer sees My cases · Due this week · Documents to check · Waiting on clients.
 3. **Two columns (2/3 + 1/3):**
-   * Left, **Needs you** (card): the person's own work, grouped by kind with a count each: Tasks due (Overdue first, then Today), Reviews waiting (filings to review), Documents to check, Retainers to send. Max 8 rows, then "See all 14 in Tasks". Each row: what, on whom (client name), due in words, one action button ("Review", "Open").
+   * Left, **Needs you** (card): the person's own work, grouped by kind with a count each: Tasks due (Overdue first, then Today), Reviews waiting (filings to review), Documents to check, Retainers to send. Max 8 rows, then "See all 9 in Tasks" (the number is Tasks' "Mine" count, G9). Each row: what, on whom (client name), due in words, one action button ("Review", "Open").
    * Left, **Today** (card): today's consultations and meetings from Bookings (time, person, type, Join or Open).
-   * Right, **Get your firm ready** (card): **collapsed to one line once 5 of 7 are done** ("Your firm is ready · 7 of 7" with a link "Show"); while not done, shows the undone items only, 3 at most, then "Show 2 more". Never collapsible while under 5 of 7 (it holds the next action, G13).
-   * Right, **Recent activity** (card): last 6 events across the firm ("Retainer signed · Priya Raman · 2 h ago"), link "See all" (Activity log).
+   * Right, **Get your firm ready** (card): **collapsed to one line only at 7 of 7** ("Your firm is ready · 7 of 7" with a link "Show"); while any item is undone it stays open and shows the undone items only, 3 at most, then "Show 2 more" (it holds the next action, G13; challenge 17).
+   * Right, **Recent activity** (card): last 6 events across the firm ("Retainer signed · Zara Ahmed · 15 Dec"), link "See all" (Activity log).
 * Collapsible: only "Get your firm ready" (rule above). Nothing else collapses.
 
 ## 3. View
@@ -41,15 +41,15 @@ Cards (not a list page). Stat cards are links (whole card clickable, focus ring)
 | Recent activity | Recent activity · See all |
 | Retired | "Nothing needs you right now. Deadline reminders on your cases show here when in-app reminders are on in your notification settings." (a locator sentence, G5) |
 
-## 6. Demo content (Maple & Harbour, a Wednesday in mid-December, Owner signed in)
-At a glance: **4** leads not yet taken (+6 since Monday) · **11** consultations this week · **3** cases at risk · **5** invoices overdue ($6,450). Needs you: 2 overdue (a spouse sponsorship's police certificate chase; an LMIA job-offer letter from an employer), 3 due today (review IMM 5532 for a spousal case; send a retainer; call back a lead), 2 reviews waiting, 1 document to check. Today: 3 consultations (09:30 video, 11:00 office Toronto, 15:00 phone). Firm ready: 7 of 7 (collapsed). Recent activity: retainer signed, submission recorded, payment received, lead arrived by web form, document uploaded by a client, case opened.
+## 6. Demo content (Maple & Harbour, Thu 17 Dec, Owner signed in; README §2 cast)
+At a glance: **4** leads not yet taken (5 arrived since Monday) · **11** consultations this week · **3** cases at risk · **5** invoices overdue ($6,450, oldest 9 days). Needs you: 2 overdue (Rohan Patel's police certificate chase; Northline Software's job-offer letter), 3 due today (review IMM 5532 for Wei Ling Tan; remind the Okafor family about their retainer; call back Grace Adeyemi), 2 reviews waiting (Kiran Raman's visitor visa; Ana Costa's Express Entry), 1 document to check. Today: 3 (09:30 Amira Haddad paid consultation, video; 11:00 Chen family document review, Toronto office; 15:00 Lucas Moreau free call, phone). Firm ready: 7 of 7 (collapsed). Recent activity, newest first: new lead by web form (Mateo Silva, 08:42), submission recorded (Raman family, 08:10), payment received (Chen family, yesterday), retainer signed (Zara Ahmed, 15 Dec), document uploaded by a client (Wei Ling Tan, 15 Dec), case opened (Zara Ahmed, 15 Dec).
 
 **Path that creates it (the desk; README §2 days 1-10):**
 1. Days 1: walk "Get your firm ready" to 7 of 7 from Home (each item opens its own page; finish it; Home ticks it).
-2. Days 2-10: front office submits 21 enquiries on the public web form and adds 17 by Add a lead (Sales steps S1-S3).
-3. Front office takes 34 leads, books consultations from each lead (Bookings steps B1-B4) so that 11 fall in the showing's week.
+2. Days 2-12: front office submits 21 enquiries on the public web form and adds 17 by Add a lead (Sales steps S1-S3).
+3. Front office takes 34 leads (all but the 4 left for the showing day) and books consultations (Bookings steps B1-B4) so that 11 fall in the showing's week.
 4. Case officers create tasks from records (Tasks steps T1-T4), two with due dates in the past by the showing day (set on day 3 with a due date of day 8).
-5. Invoices from Client pages with due dates so 5 fall overdue (Clients and cases steps C9-C10).
+5. Billing issues invoices from Money (`money.md` M1-M3) with 7-day terms from 1 Dec, records payments, and leaves 5 unpaid so they fall overdue (oldest 9 days on the showing day).
 6. On the day: sign in as the Owner; Home shows the above. Check each stat card's number equals the list it opens.
 
 ## 7. Benchmark

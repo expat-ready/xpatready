@@ -37,12 +37,12 @@ Empty (Mine): "No tasks for you" · "Tasks you are given, or add for yourself, s
 | Retired | "My Tasks", "Unassigned cases" (moved to Cases), "Times in Toronto time." stays once at the foot |
 
 ### 6. Demo content
-Mine 9 (2 overdue, 3 today, 4 later this week); Asked by me 6; Unassigned 2 (one "Call back: web enquiry about study permit", one "Check bank letter for Express Entry"); All open 31 across 6 people; Done this week 12. Titles are real work: "Chase police certificate (India) for Arjun's spouse case", "Send retainer to the Okafor family", "Review IMM 5532 draft", "Book biometrics reminder", "Ask employer for job offer letter (LMIA)".
+Mine 9 (2 overdue, 3 today, 4 later this week); Asked by me 6; Unassigned 2 (one "Call back: web enquiry about study permit" on Hana Sato's lead, one "Check a new client's bank letter"); All open 31 across 6 people; Done this week 12. Titles are real work, on the README §2 cast: "Chase police certificate (India)" (Rohan Patel), "Ask for the job offer letter" (Northline Software), "Review IMM 5532 draft" (Wei Ling Tan), "Remind about the retainer" (Okafor family, a prospect), "Call back" (Grace Adeyemi, a lead), "Check bank letter" (Ana Costa), "Update IMM 5476 for the new consultant" (Raman family), "Send the waiting-for-decision update" (Chen family), "Quarterly trust account check" (the firm).
 **Path (the desk):**
 * T1. Signed in as a case officer, on a case page › Tasks card › Add a task (title, due, priority, assign to self); repeat across 8 cases over days 2-9.
 * T2. As the Owner on Client pages › Add a task assigned to a case officer (6 tasks: these fill "Asked by me").
 * T3. As front office on two Lead pages › Add a task, leave unassigned (the 2 unassigned).
-* T4. Day 3: two tasks with due dates on day 8 (they are overdue on the showing day, day 10). Tick 12 tasks done across days 6-9.
+* T4. Two tasks with due dates of 14 and 15 Dec (they are overdue on the showing day, 17 Dec). Tick 12 tasks done across days 6-9.
 
 ### 7. Benchmark
 **Linear "My issues"** (views as tabs with counts, a fast list, done collapsed) and **Clio "Tasks"** (task list on matters, due-first, assignee). Copied: saved views with counts and keyboard-fast ticking (Linear); "on which matter" under the title (Clio). Why: officers live in this list; a filter wall slows them. Product knowledge as of 2026, **Unverified** for Clio.
@@ -54,7 +54,7 @@ Mine 9 (2 overdue, 3 today, 4 later this week); Asked by me 6; Unassigned 2 (one
 1. **Persona/jobs:** anyone with a task: read what to do, change it, mark it done. **Primary:** **Mark done** (Reopen when done).
 2. **Organisation:** pinned header (title, status chip, the record it is on as a link) › body sections (no tabs): Details (due, priority, assigned to, asked by), Description, Activity (comments and changes, newest last) › pinned footer (Cancel left, Save / Mark done right).
 3. **View:** a form in a panel; fields edit in place; Activity is a short list (last 10, "Show all").
-4. **States:** new (empty fields, focus in Title); saving/saved/failed visible; no permission: read-only with the reason.
+4. **States:** new (empty fields, focus in Title); saving/saved/failed visible; no permission: read-only with the reason; loading: panel skeleton; error: shared ErrorState in the panel; a lot: Activity shows the last 10, "Show all".
 5. **Words:** Title · Due · Priority · Assigned to · Asked by · Description (optional) · Add a comment · Mark done · Reopen · Delete task (set apart, confirm "Delete this task? This cannot be undone.").
 6. **Demo:** every task from T1-T4 has a 1-2 line description and 0-3 comments.
 7. **Benchmark:** Linear's issue peek and Notion's side peek (production-look S4, S5): open beside the list, list stays live.
