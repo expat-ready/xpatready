@@ -55,7 +55,7 @@ export const servicesExporter: PersonExporter<Tx> = {
       { name: "assessments", title: "Assessments", items: assessments.map(plainRow) },
       { name: "assessment-answers", title: "Assessment answers", items: facts.map(plainRow) },
       { name: "retainers", title: "Retainer agreements", items: retainers.map(plainRow) },
-      { name: "signing", title: "Signatures", items: signers.map((x) => plainRow(drop(x, "linkTokenSha256", "codeSha256", "sessionSha256"))) },
+      { name: "signing", title: "Signatures", items: signers.map((x) => plainRow(drop(x, "linkTokenSha256", "portalLinkSha256", "codeSha256", "sessionSha256"))) },
       { name: "conflict-checks", title: "Conflict checks", items: conflicts.map(({ matches, ...c }) => ({ ...plainRow(c), matchCount: Array.isArray(matches) ? matches.length : null })) },
       { name: "identity-checks", title: "Identity checks", items: identity.map(plainRow) },
       { name: "client-updates", title: "Updates sent to the person", items: updates.map(plainRow) },
