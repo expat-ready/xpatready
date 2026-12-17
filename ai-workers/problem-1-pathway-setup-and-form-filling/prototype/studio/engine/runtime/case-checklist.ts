@@ -68,7 +68,9 @@ export type PersonLine = { id: string; document_type: string; label: string; sta
    *  couple ("couple_once", Household) is one item with providers; any other line is per person (null, no providers). */
   shared: Shared | null; providers: Provider[]; providers_rule: ProvidersRule | null; providers_words: string | null };
 /** C6.14: who provides a shared item, and why this person. */
-export type Provider = { subject: string; label: string; role: string; why: string };
+/** QA-1212: `once_18` marks a principal of unknown age named by P-1025: the screens say "the principal applicant, once their
+ *  birth date shows 18", not their name, so "nobody under 18 provides a document" stays checkable. */
+export type Provider = { subject: string; label: string; role: string; why: string; once_18?: true };
 export type Shared = "application" | "couple";
 /** type_roles: the document type's default roles matched (SA-1B-151 r1); principal: none set or none left, so the
  *  principal applicant provides it (P-1025, QA-332; never a person under 18); changed: the case officer's choice
@@ -300,9 +302,10 @@ export function providersFor(roles: string[], everyone: Candidate[], on: string)
   // is not "under 18": the principal is named and the words above say the age cannot be checked yet.
   const pa = everyone.find((x) => x.role === ROLE.principal);
   const h = pa && !(pa.age !== null && pa.age < MINOR.underAge) ? pa : undefined;
-  const first: Provider[] = h ? [{ subject: h.id, label: h.label, role: h.role, why: "The principal applicant provides it when no one else can." }] : [];
+  const unknownAge = !!h && h.age === null;   // QA-1212 (Lead 2 on #7119): named on the condition, not by name
+  const first: Provider[] = h ? [{ subject: h.id, label: h.label, role: h.role, why: unknownAge ? "The principal applicant provides it once their birth date shows 18 or older." : "The principal applicant provides it when no one else can.", ...(unknownAge ? { once_18: true as const } : {}) }] : [];
   const lead = roles.length ? `No one on the case can provide it by the document type's roles (${roles.map(roleWords).join(", then ")})` : "The document type names no provider";
-  const who = h ? `${h.label}, the principal applicant, provides it` : `nobody on the case can provide it yet (nobody under ${MINOR.underAge} provides a document); the case officer chooses who provides it`;
+  const who = h ? (unknownAge ? `the principal applicant provides it once their birth date shows ${MINOR.underAge} or older` : `${h.label}, the principal applicant, provides it`) : `nobody on the case can provide it yet (nobody under ${MINOR.underAge} provides a document); the case officer chooses who provides it`;
   return { providers: first, rule: "principal", words: `${lead}: ${who}.${skipped.length ? ` ${skipped.join(" ")}` : ""}`, skipped };
 }
 /** C6.14: the shared fields of a line ({ shared: null, providers: [] } for a per-person line, BR-2). */

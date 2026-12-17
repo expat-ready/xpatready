@@ -18,6 +18,7 @@ import { Tip } from "@/components/status";
 import { cn } from "@/lib/utils";
 import type { FormStamp, ReviewRound, ReviewRoundFiling } from "../../../contracts/runtime";
 import { contradicts, roundsWords } from "./review-check-words";
+import { reapproveWords, roundDoneWords } from "./minor-batch-e"; // QA-378, QA-436
 import { noRetryOnRefusal, useCaseWhere } from "./questionnaire";
 import { FoldOut } from "@/components/fold-out";
 
@@ -136,6 +137,8 @@ export function RepresentativeReviewPage() {
             </Select>
           </label>
         </div>
+        {/* QA-436: once every filing is approved, the next step and the way to it. */}
+        {roundDoneWords(v.filings) ? <Notice tone="ok" title="Review done" action={<Button size="sm" variant="secondary" onClick={() => nav(`/cases/${id}#readiness-h`)} data-round-next>Open Ready to file</Button>}><span data-round-done>{roundDoneWords(v.filings)}</span></Notice> : null}
         {!v.can_decide ? <Notice title="You can read this review" className="[overflow-wrap:anywhere]"><span data-read-only>{v.read_only_words}</span></Notice> : null}
         {conflict ? <div data-conflict><Notice tone="danger" title="Nothing was recorded" action={<Button size="sm" variant="secondary" onClick={() => void reload()}><RotateCcw aria-hidden />Reload</Button>}>{conflict}</Notice></div> : null}
         <div className="grid overflow-hidden rounded-xl border border-border bg-surface-raised lg:grid-cols-[340px_1fr]">
@@ -227,7 +230,7 @@ export function RepresentativeReviewPage() {
             {reapprovable ? (
               <>
                 <p className="min-w-0 flex-1 text-sm" data-change-only>{row.label}: {plural(changedForms.length, "form")} changed since it was approved ({changedForms.map((x) => x.form).join(", ")}). Only {changedForms.length === 1 ? "that form is" : "those forms are"} checked again{changedForms.length < row.forms.filter((x) => !x.waits).length ? "; the other forms keep their approval" : ""}.</p>
-                <Button ref={reBtn} onClick={() => (v.solo ? setDialog("reapprove") : void reapprove())} data-reapprove><Check aria-hidden />Re-approve {plural(changedForms.length, "changed form")}</Button>
+                <Button ref={reBtn} onClick={() => (v.solo ? setDialog("reapprove") : void reapprove())} data-reapprove><Check aria-hidden />{reapproveWords(changedForms)}</Button>
               </>
             ) : (
               <>
@@ -240,7 +243,7 @@ export function RepresentativeReviewPage() {
         ) : null}
         {row && dialog === "approve" ? <ApproveDialog v={v} row={row} hashes={loaded?.[row.filing] ?? {}} close={closeDialog} onRefused={refused} onDone={async (words) => { toast.push({ tone: "ok", text: words }); setDialog(null); await qc.invalidateQueries({ queryKey: ["runtime"] }); focusLater(() => heading.current); }} /> : null}
         {row && dialog === "back" ? <SendBackDialog v={v} row={row} hashes={loaded?.[row.filing] ?? {}} close={closeDialog} onRefused={refused} onDone={async () => { toast.push({ tone: "ok", text: `${row.label}: sent back to the case officer.` }); setDialog(null); await qc.invalidateQueries({ queryKey: ["runtime"] }); focusLater(() => heading.current); }} /> : null}
-        {row && dialog === "reapprove" ? <ReapproveDialog row={row} count={changedForms.length} close={closeDialog} send={reapprove} /> : null}
+        {row && dialog === "reapprove" ? <ReapproveDialog row={row} forms={changedForms} close={closeDialog} send={reapprove} /> : null}
       </div>
     </TooltipProvider>
   );
@@ -303,11 +306,12 @@ function SendBackDialog({ v, row, hashes, close, onRefused, onDone }: { v: Revie
 }
 
 /** Review M1 (P-155 (1)): a solo firm's re-approve, and any the server says needs it, asks the self-review statement. */
-function ReapproveDialog({ row, count, close, send }: { row: ReviewRoundFiling; count: number; close: () => void; send: (self?: boolean) => Promise<string | null> }) {
+function ReapproveDialog({ row, forms, close, send }: { row: ReviewRoundFiling; forms: FormStamp[]; close: () => void; send: (self?: boolean) => Promise<string | null> }) {
   const [self, setSelf] = React.useState(false), [busy, setBusy] = React.useState(false), [err, setErr] = React.useState<string | null>(null);
+  const count = forms.length;
   async function go() { setBusy(true); setErr(null); const e = await send(self); if (e) setErr(e); setBusy(false); }
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`Re-approve ${plural(count, "changed form")}?`}
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`${reapproveWords(forms)}?`}
       footer={<><Button variant="ghost" onClick={close}>Go back</Button><Button busy={busy} onClick={() => void go()} data-confirm-reapprove><Check aria-hidden />Re-approve</Button></>}>
       <div className="space-y-2 text-sm" data-reapprove-dialog>
         <p>{row.label}: only the {count === 1 ? "form" : "forms"} a change touched {count === 1 ? "is" : "are"} stamped again with today's facts.</p>

@@ -154,7 +154,7 @@ const releaseAll = async (actor = "user-B") => { const d = (await call("GET", "/
   const econ = r.body.key;
   await node("INDIVIDUAL", "category", "Federal skilled worker", econ);
   const c2 = await cat();
-  ok("C11.10 B1 pass: Immigration programs has one section per Retail Pathway, each with its combinations", c2.sections.length === 2 && c2.sections.find((x: any) => x.pathwayKey === prR)?.combinations === 1 && c2.totals.programs === 2, c2.sections.map((x: any) => [x.label, x.combinations]));
+  ok("C11.10 B1 pass: Content has one section per Retail Pathway, each with its combinations", c2.sections.length === 2 && c2.sections.find((x: any) => x.pathwayKey === prR)?.combinations === 1 && c2.totals.programs === 2, c2.sections.map((x: any) => [x.label, x.combinations]));
 
   // ---------------------------------------------------------------- lifecycle on a draft name (never released)
   // These names count as another person's, so a delete waits for a second person (P-116 amended: an author's own

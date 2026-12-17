@@ -796,6 +796,15 @@
         }
       }
     },
+    "danger-hover": {
+      "$value": "{erv2.danger.700}",
+      "$description": "Hover goes darker, never lighter: white text 8.31:1 (danger/90 fell to 4.32:1 on white, MAIN-R1C-REMOVE-CONTRAST).",
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": "{erv2.danger.700}"
+        }
+      }
+    },
     "text-danger": {
       "$value": "{erv2.danger.700}",
       "$extensions": {

@@ -118,7 +118,7 @@ export function PreviewTab({ id, p, empty, fetching, hasRelease }: { id: string;
               {p.sets.sqr.missing.map((m) => (
                 <label key={m.key} className="flex items-center gap-2"><input type="checkbox" checked={m.marked} onChange={(e) => setTweak(m.key, e.target.checked ? true : null)} data-missing-toggle={m.key} /><span>{m.document} is missing or cannot be read</span></label>
               ))}
-              {p.sets.sqr.missing.some((m) => m.marked) ? <p className="mt-1 text-xs text-text-muted" data-missing-note>Tried as missing: its answers are asked instead. At a case this comes with the document reader (M3); until then a case asks them.</p> : null}
+              {p.sets.sqr.missing.some((m) => m.marked) ? <p className="mt-1 text-xs text-text-muted" data-missing-note>Tried as missing: its answers are asked instead. At a case this comes with the document reader; until then a case asks them.</p> : null}
             </fieldset>
           ) : null}
           <div className="rounded-xl border-8 border-text/80 bg-surface p-3"><PreviewQuestions view={p.questionnaire} person={who.subjectId} /></div>

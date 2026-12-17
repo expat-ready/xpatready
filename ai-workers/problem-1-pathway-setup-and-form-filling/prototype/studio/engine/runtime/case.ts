@@ -19,6 +19,7 @@ import { APPLICATION_TYPE, APPLICATION_TYPE_SOURCE, applicationKindsOf, NotWorke
 import { cellAsked, isAskedRelative, isListRelative, listWords, relativeLabel, relativeOf } from "./relatives.ts";
 import type { Period } from "../../../contracts/history.ts";
 import { clientQuestion, clientWhy, countryOptions } from "./client-words.ts"; // PL-16
+import { provinceWords } from "./province-names.ts"; // QA-1143
 import { clientParts, partMapOf, type PartMap } from "./client-parts.ts"; // PL-17
 import { personRank } from "./person-rank.ts"; // QA439-DECIDERS-FIRST
 import { Address, ADDRESS_NEEDS, byClientFor, byPrincipalFor, CONFIRM_WORDS, groupLabel, type AnswerMark, MINOR, Phone, type QuestionnaireView, type SectionProblem, type ViewCheck, type ViewGroup } from "../../contracts/runtime.ts";
@@ -212,9 +213,10 @@ export function optionsOf(s: Snapshot, field: string): { key: string; label: str
     return other ? sentence(words(other.label)) : null;
   };
   const listed = fieldOf(s, field)?.answer_list?.values;
-  if (listed) return listed.map((v) => ({ key: v.key, label: labelOf(v.key) ?? (CODE_LIKE.test(v.label) ? sentence(v.label.replace(/_/g, " ")) : v.label) }));
+  // QA-1143: a list of province and territory abbreviations ("AB" … "YT") reads by the names; the stored key is unchanged.
+  if (listed) return provinceWords(listed.map((v) => ({ key: v.key, label: labelOf(v.key) ?? (CODE_LIKE.test(v.label) ? sentence(v.label.replace(/_/g, " ")) : v.label) })));
   const choices = shapeOf(s, field).choices;
-  if (choices) return choices.map((c) => ({ key: c, label: labelOf(c) ?? (CODE_LIKE.test(c) ? sentence(c.replace(/_/g, " ")) : words(c)) }));
+  if (choices) return provinceWords(choices.map((c) => ({ key: c, label: labelOf(c) ?? (CODE_LIKE.test(c) ? sentence(c.replace(/_/g, " ")) : words(c)) })));
   // PL-16 (UX-11, P-170): a country of birth, citizenship or passport issue with no list of its own is picked from
   // IRCC's own list for it, never typed. PL-16c (CR-363): the list the case's pinned release carries (country_lists, one
   // version per form edition); a release made before PL-16c carries none and reads the engine's list (country-lists.ts).
@@ -235,6 +237,28 @@ export function emailProblems(str: string, maxLength: number = EMAIL_MAX): strin
   if (n > max) return [`Keep it to ${max} characters (it is ${n}).`];
   return EMAIL.test(str) ? [] : ["Enter an email address like name@example.com."];
 }
+
+/** QA-1142 (C4.4, prevent errors): the start of the period a date field ends, by the library's own pairs of keys
+ *  (`…_to` ends `…_from`, `…_to_date` ends `…_from_date`, `…_end_date` ends `…_start_date`), when both are date fields of
+ *  this release; null for any other field. A release that holds its own check on the end (the visit's
+ *  VV_VISIT_END_AFTER_START) keeps it, so the end is never flagged twice. */
+export function periodStartOf(s: Snapshot, end: string): string | null {
+  const m = /^(.*)_(to|to_date|end_date)$/.exec(end);
+  if (!m) return null;
+  const start = `${m[1]}_${m[2] === "to" ? "from" : m[2] === "to_date" ? "from_date" : "start_date"}`;
+  if (fieldOf(s, end)?.value_type !== "date" || fieldOf(s, start)?.value_type !== "date") return null;
+  if (((s.checks ?? []) as { applies_to?: string | null }[]).some((c) => c.applies_to === end)) return null;
+  return start;
+}
+/** QA-1142: an end that comes before its start, compared at the precision both give ("2010", "2010-06", "2010-06-30"). */
+export function endsBeforeStart(start: unknown, end: unknown): boolean {
+  const day = (v: unknown) => (typeof v === "string" && /^\d{4}(-\d{2}(-\d{2})?)?$/.test(v.trim()) ? v.trim() : null);
+  const a = day(start), b = day(end);
+  if (!a || !b) return false;
+  const n = Math.min(a.length, b.length);
+  return b.slice(0, n) < a.slice(0, n);
+}
+export const ENDS_BEFORE_START = "This ends before it starts: check both dates.";
 
 /** Field checks (P-47 tier 1): the value's type, list and limits, then (P-162, C3.1) the format its forms' own boxes
  *  enforce (engine/field-format.ts: digits only for a UCI, a Canadian postal code, …). Plain messages; empty when fine. */
@@ -534,7 +558,8 @@ export function caseView(s: Snapshot, people: Participant[], answers: Answer[], 
     const fitsRow = (i: number) => (list ? q.rows.includes(i) : q.rows.length ? i < q.rows.length : true);
     const current = answers.filter((a) => a.subjectId === subjectId && a.field === q.fact);
     const live = group ? rows.filter((x) => x.subjectId === subjectId && x.group === group).sort(byOrder) : [];
-    const one = (a: Answer | undefined) => a ? { id: a.id, value: a.value, status: a.status, channel: a.channel, by: a.actor, at: a.at, answered: a.origin ? { channel: a.origin.channel, by: a.origin.actor, at: a.origin.at } : null, ...(a.copiedFrom ? { copied_from: a.copiedFrom } : {}), problems: checkValue(s, q.fact, a.value, today), ...(q.value_type === "address" ? { problem_parts: problemParts(s, q.fact, a.value, today) } : {}), ...confirm.get(a.id)!, ...officerMark(a),
+    const periodStart = periodStartOf(s, q.fact); // QA-1142: a period's end is checked against its start (same person, same row)
+    const one = (a: Answer | undefined) => a ? { id: a.id, value: a.value, status: a.status, channel: a.channel, by: a.actor, at: a.at, answered: a.origin ? { channel: a.origin.channel, by: a.origin.actor, at: a.origin.at } : null, ...(a.copiedFrom ? { copied_from: a.copiedFrom } : {}), problems: [...checkValue(s, q.fact, a.value, today), ...(periodStart && endsBeforeStart(answers.find((x) => x.subjectId === subjectId && x.field === periodStart && x.rowKey === a.rowKey)?.value, a.value) ? [ENDS_BEFORE_START] : [])], ...(q.value_type === "address" ? { problem_parts: problemParts(s, q.fact, a.value, today) } : {}), ...confirm.get(a.id)!, ...officerMark(a),
       // Review m6 (#1256): a parent has no link of their own, so their answer waits for the officer, in those words.
       // B150 (P-411): it is on the forms at once, so the words say so; an answer waiting for the client keeps its own words.
       ...(isAskedRelative(q.about) && !confirm.get(a.id)!.confirmed && !a.awaitsClient ? { why: `Declared: it fills the forms now and waits for the officer's "Confirm section" (${list ? `${listWords(list).one} has` : "a parent has"} no link of their own)` } : {}) } : null;

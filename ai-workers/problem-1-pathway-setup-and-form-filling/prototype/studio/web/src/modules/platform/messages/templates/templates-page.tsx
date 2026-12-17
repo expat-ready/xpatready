@@ -132,7 +132,10 @@ function EditorBody() {
 
   const back = <Link to="/platform/templates" className="text-sm text-text-link underline-offset-2 hover:underline" data-templates-back>← All templates</Link>;
   if (!allowed) return <div className="mx-auto flex max-w-6xl flex-col gap-4">{back}<Notice tone="info" title="Not available"><span data-templates-refused>Your role does not include opening the firm's templates.</span></Notice></div>;
-  if (read.error) return <div className="mx-auto flex max-w-6xl flex-col gap-4">{back}<Notice tone="danger" title={read.error instanceof StaffApiError && read.error.status === 404 ? "No such template" : "Could not load the template"}><span data-template-error>{words(read.error, "Please reload the page.")}</span></Notice></div>;
+  // QA-1346 (b): a wrong id reads as the other pages' "<Thing> not found" with the way back, never the API's sentence
+  // under a title that says it again ("No such template · No such template.").
+  if (read.error && read.error instanceof StaffApiError && read.error.status === 404) return <div className="mx-auto flex max-w-6xl flex-col gap-4">{back}<Notice tone="info" title="Template not found"><span data-template-error="NOT_FOUND">There is no template at this address, or it is not one of your firm's.</span></Notice></div>;
+  if (read.error) return <div className="mx-auto flex max-w-6xl flex-col gap-4">{back}<Notice tone="danger" title="Could not load the template"><span data-template-error>{words(read.error, "Please reload the page.")}</span></Notice></div>;
   if (!t || !draft) return <div className="mx-auto flex max-w-6xl flex-col gap-4">{back}<p role="status" className="text-sm text-text-muted" data-loading>Loading the template…</p></div>;
 
   const remember = (field: Spot["field"]) => (e: React.SyntheticEvent<HTMLInputElement | HTMLTextAreaElement>) => {

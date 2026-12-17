@@ -212,7 +212,9 @@ const putBack = () => { for (const [role, key] of removed.splice(0)) sql(`insert
         await openPage(L);
         const tl = panel.locator("[data-case-timeline]");
         await tl.locator("[data-timeline-line]").first().waitFor({ timeout: 30000 });
-        ok("DP12 fail (B1; break M1): 61 access lines newer than the rest are not shown, and the older lines are (no false \"Nothing has happened\")", (await tl.locator("[data-timeline-type='viewed']").count()) === 0 && (await tl.locator("[data-timeline-empty]").count()) === 0 && (await tl.locator("[data-timeline-line]").count()) === 10);
+        // BULK-MINOR-E QA-800 (fresh review I-1): an audit line now types as "<entity>:<action>" ("case document:viewed"), so
+        // the guard matches that form too, and reads the words: no access line is shown, in either type.
+        ok("DP12 fail (B1; break M1): 61 access lines newer than the rest are not shown, and the older lines are (no false \"Nothing has happened\")", (await tl.locator("[data-timeline-type='viewed'], [data-timeline-type$=':viewed']").count()) === 0 && !/Viewed \d+|Viewed a document|: viewed/i.test(await tl.innerText()) && (await tl.locator("[data-timeline-empty]").count()) === 0 && (await tl.locator("[data-timeline-line]").count()) === 10);
         ok("DP12 pass: the unknown type reads \"Other change\", the decision \"Decision recorded\", an upload \"Document uploaded\"; no 8-character id",
           /Other change/.test(await tl.locator("[data-timeline-type='case.sample-unknown-act']").innerText()) && /Decision recorded/.test(await tl.innerText()) && /Document uploaded/.test(await tl.innerText()) && !(await tl.innerText()).includes("An act this screen has no words for"));
         ok("DP8 pass: the first 10 lines show, then Show older", (await tl.locator("[data-timeline-line]").count()) === 10 && (await tl.locator("[data-timeline-older]").count()) === 1);
@@ -243,9 +245,10 @@ const putBack = () => { for (const [role, key] of removed.splice(0)) sql(`insert
       await shot("5-officer");
       // ---- DP9 fail: another firm's case → not found (QA-896: the case door refuses the other firm's simulated person
       // once a staff session is signed in, so the page never loads the case and its notes panel never shows) -----------
+      // STRAY-CASE-NOTFOUND (QA-1343, IR-12 BR-6): the 404 shows the one Page not found, as for a case that does not exist.
       await as(soloToken); await p.goto(`${BASE}/cases/${A}`);
-      await p.getByText("No such case.").waitFor({ timeout: 30000 }).catch(() => undefined);
-      ok(`DP9 fail at ${width}: another firm's Owner sees "No such case." (QA-896), no notes panel and no note`, (await p.getByText("No such case.").count()) > 0 && (await panel.count()) === 0 && (await p.locator("[data-note]").count()) === 0);
+      const notFound = await p.locator("[data-not-found]").waitFor({ timeout: 30000 }).then(() => true, () => false);
+      ok(`DP9 fail at ${width}: another firm's Owner sees Page not found (QA-896, QA-1343), no notes panel and no note`, notFound && (await panel.count()) === 0 && (await p.locator("[data-note]").count()) === 0);
       await ctx.close();
     }
     // Round 4 (pr-suites: c95 BIC-14, A24-3 m3): the panel puts the case page's tips below the fold. Focusing one scrolls

@@ -161,6 +161,13 @@ const tsx = (f) => spawnSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), [
       sql(`select kind from review_round where case_id='${d.caseId}' order by number desc limit 1`) === "reapprove" && !((await call("GET", `/runtime/cases/${d.caseId}/prepare`)).body?.readiness ?? []).find((x) => x.filing === d.fS)?.warns.some((w) => w.code === "representative_review"));
     await shot("11-reapproved");
     await axe("the re-approved round");
+    // QA-436 (bulk Minor E): with every filing of the round approved, the page says the review is done, names the next
+    // step, and offers the way to it (Ready to file, the case's Forms tab); on main it said nothing.
+    const doneWords = await p.locator("[data-round-done]").first().innerText({ timeout: 10_000 }).catch(() => "");
+    await p.locator("[data-round-next]").click().catch(() => undefined);
+    const toForms = await p.waitForURL((u) => u.pathname === `/cases/${d.caseId}` && u.hash === "#readiness-h", T).then(() => true, () => false);
+    ok("C8.3 walk 11r pass (QA-436): every filing approved: \"Review done\" says so and names Ready to file; Open Ready to file opens the case's Ready to file",
+      /^(The filing is|Both filings are|All \d+ filings are) approved\. Next: Ready to file/.test(doneWords) && toForms, { doneWords, url: p.url() });
 
     // 7b Break M2 and review m7: two open filings; "Open the review" selects its own filing; a box ticks the filing it sits under
     await call("POST", `/runtime/cases/${d.caseId}/reviews`, { filings: [d.fP, d.fS] }, d.officer);
