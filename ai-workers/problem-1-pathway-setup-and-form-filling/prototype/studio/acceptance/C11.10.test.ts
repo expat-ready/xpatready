@@ -1,4 +1,4 @@
-// C11.10 acceptance (P-220 pack 2; P-115, P-157, P-161, P-180): Immigration programs shows each combination's card with
+// C11.10 acceptance (P-220 pack 2; P-115, P-157, P-161, P-180): Content shows each combination's card with
 // "n of 5 steps" or "✓ Live", Needs you and one button (Start setup · Resume setup · Open; Open for anyone without the
 // author duty); one derived setup checklist drives the bar, the button, "Next: …" and the combination's header (one page,
 // one next step); the Cards / List choice is remembered per person.

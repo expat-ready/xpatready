@@ -43,14 +43,14 @@ const step = (name, ok, detail) => { if (ok) pass++; else fail++; console.log(`$
     if (width === 390) step("390 px fail check: a long path wraps to more than one line rather than being cut", trails.some((t) => t.lines >= 2), trails.map((t) => t.lines).slice(0, 8));
     step(`${width} px: the page never scrolls sideways`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await p.screenshot({ path: path.join(SHOTS, `cards-${width}.png`), fullPage: false });
-    if (width === 1440) await axe("Immigration programs (cards)");
+    if (width === 1440) await axe("Content (cards)");
 
     // ------------------------------------------------------------ the place line keeps the Pathway type
     await p.goto(`${BASE}/c/${vv}/overview`); await p.locator("[data-setup-strip]").waitFor({ timeout: 15000 });
     const place = p.getByRole("navigation", { name: "Path" });
     const crumbs = await place.locator("a, span[data-place], span[aria-current]").evaluateAll((xs) => xs.map((x) => ({ text: x.textContent.trim(), href: x.getAttribute("href"), place: x.getAttribute("data-place") })));
     const words = crumbs.map((c) => c.text);
-    step(`${width} px: the place line reads Immigration programs › Retail › Temporary residence › Visitors › Visitor visa`, words.slice(0, 4).join(" › ") === "Immigration programs › Retail › Temporary residence › Visitors" && words.includes("Visitor visa"), words);
+    step(`${width} px: the place line reads Content › Retail › Temporary residence › Visitors › Visitor visa`, words.slice(0, 4).join(" › ") === "Content › Retail › Temporary residence › Visitors" && words.includes("Visitor visa"), words);
     const type = crumbs.find((c) => c.place === "Pathway type"), pathway = crumbs.find((c) => c.place === "Pathway");
     step(`${width} px: Retail opens every Retail combination; the Pathway opens only its own (two different lists)`, /\/content\?f=all&sel=/.test(type?.href ?? "") && /\/content\?p=[^&]+&sel=/.test(pathway?.href ?? ""), { type, pathway });
 

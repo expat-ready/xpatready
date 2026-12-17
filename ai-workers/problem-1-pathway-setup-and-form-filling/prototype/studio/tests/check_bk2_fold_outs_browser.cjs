@@ -1,5 +1,5 @@
 // BK-2 (P-447 (2), Bake plan row 2) walked in a real browser: the shared fold-out (web/src/components/fold-out.tsx) on
-// three screens of the configured checkpoint (C10.1). Immigration programs (a Pathway band opened by its own button), a
+// three screens of the configured checkpoint (C10.1). Content (a Pathway band opened by its own button), a
 // combination's Questionnaires tab (a section opened by its own button) and its Preview tab (native <details>): the arrow is seen,
 // points right when closed and down when open, the fold-out is reached by Tab and toggled by Enter, and aria-expanded (or
 // the native open state) follows. At 1440 and 375 px, closed and open; axe (WCAG 2.2 AA) on each fold-out. Screenshots
