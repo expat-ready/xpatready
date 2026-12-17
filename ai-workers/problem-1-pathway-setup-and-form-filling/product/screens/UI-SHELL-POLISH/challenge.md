@@ -123,3 +123,23 @@ Minors: m2, m3, m4 (totals now 20 → 19), m6, m7, m8 (flagged: the desk checks 
 ## Agreement
 
 ## Build discoveries
+
+## Gap round (UI-SHELL-GAPS, P-1079), 17 Dec
+A fresh challenger: a cloud session that drafted neither the concept nor the first challenge. Read on main `1df4b53f6c` plus §12 from `lead/2026-12-17`. The full table is in concept §13.
+**Verdict: build after these changes.** All of them are now in the concept and the mockups.
+* **Blocker (1), G1.** At 375 and 320 px the case page's header actions run past the screen, and the page scrolls sideways (WCAG 1.4.10). Fixed: the actions stack on a phone.
+* **Majors (7).**
+  * G12: two filled buttons in one view.
+  * G2: the mockups drew counts that §12 Q1 took out of the build.
+  * G16: the case tab sets disagree (8 tabs against 7).
+  * G3: sticky chrome can hide focus (WCAG 2.4.11).
+  * G4: focus is not specified.
+  * G5: the phone tab row has no scroll cue.
+  * G6: tab-row targets are under 24 px (WCAG 2.5.8).
+* **Minors (12):** G7–G11, G13–G15, G17–G21. Also recorded: the founder's heading-font decision of ~22:0x IST (Inter).
+* **Mockups.** Every shot was re-shot at 1440, 390 and 375. A new `leads-empty-*` shot was added, plus two shots for question QG-1. §13 lists what changed on each of the 8 screens for the founder's look (P-1052).
+* **Sources.** WCAG, Carbon, Polaris, Material 3 tokens and GOV.UK were read from their official source repositories, because the session's network does not reach the sites themselves. Stripe was read on docs.stripe.com. Clio (help.clio.com answered 403), Linear, Vercel, Notion and Shopify help were not loaded: "No source found".
+* **Founder questions (2), recommendation first:**
+  * QG-1: open records move into the phone drawer, or the tab row stays on phones (P-1063).
+  * QG-2: keep red for errors only, or use a red badge as Material 3 does (BIC-19).
+* **Not done.** The stale remote branch name `screens/ui-shell-gaps` (my first push, the same commit as this branch's first) could not be deleted from this session. The Lead may remove it.
