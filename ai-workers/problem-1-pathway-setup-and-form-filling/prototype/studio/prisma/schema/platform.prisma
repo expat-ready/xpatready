@@ -40,8 +40,10 @@ enum PlatformStaffStatus {
   DEACTIVATED
 }
 
-/// The six starter roles (SA6-D5, AG-1-17; contracts §7): several per person, access is the sum of their keys. There is no
-/// representative role: a licence is one platform_staff_credential on the person.
+/// The starter roles (SA6-D5, AG-1-17; contracts §7): several per person, access is the sum of their keys. There is no
+/// representative role: a licence is one platform_staff_credential on the person. SALES_INTAKE is the seventh, added by the
+/// platform under SA6-D12 ("e.g. add 'Sales / Intake'"; founder P-1049): leads, prospects, bookings and retainers, and the
+/// client and case lists read only (migrations 20261217100000 and 20261217100100, platform area).
 enum PlatformRole {
   OWNER
   ADMIN
@@ -49,6 +51,7 @@ enum PlatformRole {
   CASE_OFFICER
   BILLING_FINANCE
   READ_ONLY
+  SALES_INTAKE
 }
 
 /// A firm (contracts §1.1 as changed by §7; SA-2-1, -9, -24, -25). key is the firm key cases already carry

@@ -38,7 +38,7 @@ import { StillNeededList } from "./still-needed"; // CP1-STILLNEEDED part 2
 import { FoldOut } from "@/components/fold-out";
 import { STILL_NEEDED_WORDS as NEEDED, type StillNeeded, type StillNeededItem } from "../../../contracts/still-needed";
 import { SessionRestored, useFirmFrame } from "./session-restored";   // QA-1075; QA-1302
-import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
+import { staffApi, StaffApiError, useMe, useStaffToken } from "@/modules/platform/session";
 import { OfficerPeoplePanel } from "./privacy"; // C6.16
 import { RepresentativeReviewLatest, RepresentativeReviewPage } from "./representative-review"; // C8.3
 import { HandOff, handedFrom } from "./hand-off"; // BK-4c
@@ -149,11 +149,14 @@ type CaseRow = Omit<CaseListRow, "created_at"> & { created_at: string };
 /** A24-2 (P-492, design §6): a case in a list: its case number, bold, with the firm's own reference under it when it gave
  *  one; the whole cell opens the case. The space between them keeps the link's name readable ("C-2026-00042 ABC-1"). */
 function CaseCell({ c }: { c: Pick<CaseRow, "id" | "case_number" | "reference"> }) {
-  return (
-    <Link className="inline-flex min-h-6 flex-col justify-center text-text-link hover:underline" to={`/cases/${c.id}`} data-case-number={c.case_number}>
-      <span className="font-semibold tabular-nums whitespace-nowrap">{c.case_number}</span>{c.reference ? <>{" "}<span className="text-sm text-text-muted [overflow-wrap:anywhere]" data-case-own-reference>{c.reference}</span></> : null}
-    </Link>
-  );
+  // SALES-ROLE (P-1049): a signed-in person who sees the list but may not open a case (no agent/case:show: Sales / Intake)
+  // gets the number as plain text, never a link the server would refuse (SA-6-56 rule 7: hidden, not greyed).
+  const token = useStaffToken(), me = useMe();
+  const opens = !token || !me.data || me.data.keys.includes("agent/case:show");
+  const inner = <><span className="font-semibold tabular-nums whitespace-nowrap">{c.case_number}</span>{c.reference ? <>{" "}<span className="text-sm text-text-muted [overflow-wrap:anywhere]" data-case-own-reference>{c.reference}</span></> : null}</>;
+  return opens
+    ? <Link className="inline-flex min-h-6 flex-col justify-center text-text-link hover:underline" to={`/cases/${c.id}`} data-case-number={c.case_number}>{inner}</Link>
+    : <span className="inline-flex min-h-6 flex-col justify-center" data-case-number={c.case_number} data-case-list-only>{inner}</span>;
 }
 /** A24-2: the applications (filings) of the case's current stage; none before the case is prepared. */
 const applicationsOf = (n: number) => n > 0 ? <span className="tabular-nums" data-case-filings={n}>{n}</span> : <span className="text-text-muted" data-case-filings={0}>None yet</span>;

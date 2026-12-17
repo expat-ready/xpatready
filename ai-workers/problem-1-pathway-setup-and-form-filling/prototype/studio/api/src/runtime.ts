@@ -17,7 +17,7 @@ import { caseView, checkValue, isClientField, optionsOf, OWN_LINK, pqrView, sect
 import { ownerOf, privateFrom, progressOf } from "../../engine/runtime/privacy.ts"; // C6.16
 import type { Snapshot } from "../../engine/snapshot.ts";
 import { withoutLeadIn } from "../../engine/options.ts"; // QA-383
-import { actorOf, Audit, CaseRead, Db, fail, isDemoWorkspace, need, RUNTIME_ACTORS, Workspace, type Actor } from "./core.ts";
+import { actorOf, Audit, CaseRead, Db, fail, isDemoWorkspace, isStaffActor, need, RUNTIME_ACTORS, Workspace, type Actor } from "./core.ts";
 import { isDemoSnapshot } from "../../engine/validate.ts";
 import { familyAct, logClientAct } from "./front-office/activity/client-acts.ts";
 import { sameValue } from "./document-values.ts";
@@ -1215,7 +1215,9 @@ export class Runtime {
    *  A24-2 (P-492, design §6): `q=<words>` keeps the cases whose case number, own reference, a person's name or an IRCC
    *  application number contains them (any letter case), inside the same firm filter; the cursor pages the kept cases. */
   async list(actor: Actor, queryIn: unknown) {
-    need(actor, "case");
+    // SALES-ROLE (P-1049): a staff member who holds the case list's scope key (`agent/case:view.own`; Sales / Intake) reads
+    // the list without the case duty; every other case route still asks for it, so their case pages stay refused.
+    if (!listsCasesOnly(actor)) need(actor, "case");
     const q = parse(CaseListQuery, queryIn ?? {}); // CS-V1 part 3: only take, after, client and q, each once
     const workspaceId = await this.ws.id();
     const take = Math.min(Math.max(Math.trunc(Number(q.take ?? 50)) || 50, 1), 100); // review m2: take=1.5 is 1, never a 500
@@ -1243,6 +1245,10 @@ export class Runtime {
       client_name: clientName(c.id), filings: filings.get(c.id) ?? 0, ...(client ? { people: (people.get(c.id) ?? []).map((p) => ({ label: p.label, role: p.role })) } : {}) })), next: rows.length > take ? rows[take - 1].id : null , corporate_offered: offered };
   }
 }
+
+/** SALES-ROLE (P-1049; SA-06 SA-6-24: the view.own/view.all pair decides which rows a list shows): a signed-in staff member
+ *  who holds `agent/case:view.own` may read the case list (only the list: no detail, no write); their scope decides the rows. */
+export const listsCasesOnly = (a: Actor) => isStaffActor(a) && a.staff.keys.includes("agent/case:view.own");
 
 /** CORP-FILTERS (P-1040; the rule's words: case-kind.ts): a case is Corporate when it is an employer's file or linked to one. */
 const CORPORATE_CASE: Prisma.CaseWhereInput = { OR: [
