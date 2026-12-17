@@ -17,6 +17,7 @@ import { actAsSession, useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo gr
 import { useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
 import { signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
 import { PasswordSignIn } from "./password-sign-in";
+import { SocialButtons } from "./social-sign-in";
 import { SignedInElsewhere } from "./signed-in-elsewhere";
 import { signOutHere } from "@/lib/sync/drafts";
 import { TermsPage, useTermsPending } from "./terms/terms-gate";
@@ -60,7 +61,9 @@ export function SignInCard({ failed, focus, embedded, again, goal }: { failed?: 
       <p className="mt-1 text-sm text-text-muted">These pages are for your firm's staff.</p>
       {again && !failed ? <Notice tone="warn" title="Please sign in again" className="mt-3"><span data-sign-in-again>Your sign-in here has ended. Sign in with your password and code to carry on.</span></Notice> : null}
       {failed ? <Notice tone="danger" title="Not signed in" className="mt-3"><span data-sign-in-card-failed>{failed}</span></Notice> : null}
-      <div className="mt-4"><PasswordSignIn headingLevel={embedded ? 4 : 2} onSignedIn={() => qc.invalidateQueries({ queryKey: ["fo"] })} /></div>
+      {/* SOCIAL-SIGN-IN part c: "Continue with Google" (Microsoft too where offered) above email and password; nothing when this server offers none. */}
+      <div className="mt-4"><SocialButtons /></div>
+      <div className="mt-3"><PasswordSignIn headingLevel={embedded ? 4 : 2} onSignedIn={() => qc.invalidateQueries({ queryKey: ["fo"] })} /></div>
       {/* IR-1 widened: the stand-in only on a local copy (its server refuses it anywhere else), never while recording. */}
       {demoChrome ? <div className="mt-6 border-t border-border pt-4" data-stand-in-sign-in>
       {embedded ? <h4 className="text-sm font-semibold">Local stand-in (Sample data only)</h4> : <h2 className="text-sm font-semibold">Local stand-in (Sample data only)</h2>}
