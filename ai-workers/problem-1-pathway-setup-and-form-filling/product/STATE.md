@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_caccb5ea-c935-457b-8bff-f16c36249805 Lead 7 · 17 Dec 07:37 IST (fresh Lead: Lead 6 local_ca558900 at 66% context, P-1043; hand-over: side-session notes lead6-state-2026-12-17.md, its 07:2x block)
+current_lead: local_cab88261-13d9-4930-b07d-ba379ce56ee6 Lead 8 · 17 Dec 08:24 IST (fresh Lead: Lead 7 local_caccb5ea at 63% context, P-1043; hand-over: side-session notes lead7-state-2026-12-17.md, its 08:1x block; Lead 8 stays, auto-compact, P-1056 in batch 5)
 
-updated: 2026-12-17 08:2x IST (Lead 7: P-1044 prices Option B, P-1045 staging only; rows SIGNUP-SOON, RECORDER-SYSTEM-FFMPEG, VIEWER-PAGE-TRIM; PRICING-APPLY ready; before, 08:0x: took over from Lead 6 at 07:37 IST, current_lead; current_desk = desk 3; rows PRICING-RESEARCH, PRICING-APPLY, PF-5cog, STAGING-RESET-PROVINCIAL, STAGING-GOLDEN-CASE; film-first hold on #7487/#7492 by Reviewer: Hold lines; before: word for word in `history/STATE-2026-12-17-0800-lead7-moved-lines.md`)
+updated: 2026-12-17 09:1x IST (Lead 8: current_lead = Lead 8 (Lead 7 ended 08:3x); focus-list adds PL-22c and PF-5cog/STAGING-FIRM-BY-HAND; before, 08:2x, Lead 7: P-1044 prices Option B, P-1045 staging only, rows SIGNUP-SOON, RECORDER-SYSTEM-FFMPEG, VIEWER-PAGE-TRIM, PRICING-APPLY ready; earlier lines word for word in git history of this line and `history/STATE-2026-12-17-0800-lead7-moved-lines.md`)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
