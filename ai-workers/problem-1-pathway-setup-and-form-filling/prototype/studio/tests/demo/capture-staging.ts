@@ -36,9 +36,11 @@
 //  * Line 29 (Lead 8, 17 Dec): every live connection is filmed before → Connect → after (scenes 2.1 the sign-up email by
 //    Amazon SES, 2.2 Google Calendar connected and its busy times blocking a slot, 2.3 the Gmail mailbox connected, 3.1
 //    the lead's email filed on their page, 3.2 a booking in Google Calendar with its Meet link, 5.1 Stripe's test-mode
-//    checkout). Google's sign-in and Allow screens are recorded live, not scripted: with --person the browser is shown,
-//    the person signs in and answers Google's screens, and the recorder waits for our own page to come back (up to 10
-//    minutes each). In person mode no secret is read (the person signs in; P-1003), and the watch looks for a set-up step
+//    checkout). Saturday's real recording runs in person mode on the founder's Mac (Lead 8, 11:30 IST 17 Dec): the video
+//    stays local (FILM_OUT, default studio/var/film-scenes, which git ignores), and the recording pauses at each person's
+//    step and resumes on the person's key press (Enter in the terminal), once our own page is back (a press before then
+//    says so and waits again; 10 minutes each). Google's sign-in and Allow screens are recorded live, not scripted: with
+//    --person the browser is shown, and the person signs in and answers Google's screens (their phone included). In person mode no secret is read (the person signs in; P-1003), and the watch looks for a set-up step
 //    and a password field that stops being one (it does not know the password). Without --person (the staging-walk
 //    job, headless) a step that needs the person is FAIL "missing: a person on …". The caption for Google's
 //    unverified-app notice is the founder's (the script's caption slot): nothing here writes it.
@@ -173,6 +175,14 @@ export const GOOGLE_SIGN_IN = /^https:\/\/accounts\.google\.com\//i;
 export async function rehearsalGuard(ctx: BrowserContext, faults: string[]) {
   await ctx.route(GOOGLE_SIGN_IN, (route) => { faults.push("a rehearsal opened Google's sign-in (it never presses Connect)"); return route.abort("blockedbyclient"); });
 }
+/** The person's key press (person mode): true on the next line typed in `input` (Enter), false after `ms`. */
+export function nextKey(input: NodeJS.ReadableStream, ms: number): Promise<boolean> {
+  return new Promise((res) => {
+    const done = (v: boolean) => { clearTimeout(t); input.removeListener("data", on); input.pause(); res(v); };
+    const on = () => done(true), t = setTimeout(() => done(false), Math.max(0, ms));
+    input.once("data", on); input.resume();
+  });
+}
 /** A scene whose data is not on staging: listed, never seeded. */
 export class Missing extends Error {}
 const missing = (what: string): never => { throw new Missing(`missing: ${what}`); };
@@ -259,12 +269,18 @@ async function run(): Promise<number> {
     return missing(`a reader for the film mailbox ${MAILBOX.replace(/[^a-z0-9:/._-]/gi, "")} (Question 1 for the tech lead)`);
   };
 
-  /** Line 29: a step only a person does (Google's sign-in and Allow screens, Google Calendar): in person mode the recording
-   *  waits until `done` (our own page is back), up to 10 minutes; in the job it is the scene's missing data. */
+  /** Line 29: a step only a person does (Google's sign-in and Allow screens, Google Calendar). In person mode (Lead 8,
+   *  11:30 IST: Saturday's recording, on the founder's Mac) the recording pauses and resumes on the person's key press
+   *  (Enter in this terminal), once `done` holds (our own page is back); a press before then says so and waits again; 10
+   *  minutes in all. In the job it is the scene's missing data. */
   const forPerson = async (what: string, done: () => Promise<boolean>) => {
     if (!PERSON) missing(`a person on ${what} (recorded live with --person; nobody connects ${FILM_FIRM_DEFAULT} before Sat 19)`);
-    say(`PAUSE  ${what}: the recording waits for the person (up to 10 minutes)`);
-    for (const end = Date.now() + 600_000; Date.now() < end;) { if (await done().catch(() => false)) return; await p.waitForTimeout(1_000); }
+    say(`PAUSE  ${what}: finish it in the browser, then press Enter here to resume the film (up to 10 minutes)`);
+    for (const end = Date.now() + 600_000; Date.now() < end;) {
+      if (!(await nextKey(process.stdin, end - Date.now()))) break;
+      if (await done().catch(() => false)) { say(`RESUME  ${what}: done`); return; }
+      say(`WAIT  ${what} is not finished yet (our own page is not back): finish it, then press Enter again`);
+    }
     throw new Error(`the person did not finish ${what} within 10 minutes`);
   };
   const onBase = (re: RegExp) => { try { const u = new URL(p.url()); return u.origin === BASE && re.test(u.pathname); } catch { return false; } };
@@ -387,7 +403,8 @@ async function run(): Promise<number> {
       await hold(3_500);
       if (REHEARSAL && !PERSON) return [`REHEARSAL on ${FIRM}: booked through the firm's page; the confirmation shows the Google Meet link; not filmed: the Owner's Google Calendar (a person shows it live on Sat 19)`];
       const back = p.url();
-      await forPerson("the Owner's Google Calendar showing the booking", async () => { if (!/^https:\/\/calendar\.google\.com\//.test(p.url())) await p.goto("https://calendar.google.com/calendar/r"); return /^https:\/\/calendar\.google\.com\//.test(p.url()) && (await p.waitForTimeout(6_000).then(() => true)); });
+      await p.goto("https://calendar.google.com/calendar/r");
+      await forPerson("the Owner's Google Calendar showing the booking (sign in if Google asks)", async () => /^https:\/\/calendar\.google\.com\//.test(p.url()));
       await p.goto(back); await p.locator('[data-public-state="booked"]').waitFor({ timeout: 30_000 }).catch(() => undefined); await hold(1_500);
       return ["booked through the firm's page; the confirmation shows the Google Meet link; the Owner's Google Calendar shown live"];
     },

@@ -22,9 +22,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { chromium } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { GOOGLE_SIGN_IN, guard, isProbe, keepRun, LOCAL_ONLY, look, refusedRehearsal, refusedResolved, refusedTarget, rehearsalGuard, requestFault, settle, WATCH_INIT } from "./demo/capture-staging.ts";
+import { GOOGLE_SIGN_IN, guard, nextKey, isProbe, keepRun, LOCAL_ONLY, look, refusedRehearsal, refusedResolved, refusedTarget, rehearsalGuard, requestFault, settle, WATCH_INIT } from "./demo/capture-staging.ts";
 import { scenesOf } from "./demo/scene-screens.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), FILE = join(STUDIO, "tests", "demo", "capture-staging.ts");
@@ -60,6 +61,16 @@ const forbidden: [RegExp, string][] = [
   [/isolated\.sh|demo-golden|platform-inbox|demo\/inbox|asActor/, "uses a local copy's tool or inbox"],
 ];
 for (const [re, what] of forbidden) check(!re.test(code), `its source never ${what.replace(/^(\w+)/, (w) => w)}`);
+// 7. person mode (Lead 8, 11:30 IST 17 Dec: Saturday on the founder's Mac): the film resumes on the person's key press,
+// and only once our own page is back; nextKey itself with a stand-in terminal
+{
+  const t0 = new PassThrough(), quiet = await nextKey(t0, 150);
+  const t1 = new PassThrough(), pressed = nextKey(t1, 5_000); setTimeout(() => t1.write("\n"), 50);
+  const k = await pressed, late = new PassThrough(), after = nextKey(late, 5_000); late.write("\n");
+  check(!quiet && k && (await after) && t1.listenerCount("data") === 0, `a key press resumes (${k}), no press times out (${!quiet}), and no listener is left behind`);
+  const fp = code.match(/const forPerson = async[\s\S]*?\n {2}\};/)?.[0] ?? "";
+  check(/await nextKey\(process\.stdin, /.test(fp) && fp.indexOf("await nextKey(") < fp.indexOf("await done()") && /WAIT {2}/.test(fp) && !/waitForTimeout/.test(fp), "in person mode a pause resumes on the person's key press, and only when our own page is back (a press too early says so and waits again)");
+}
 // 6b. a rehearsal's connect scenes (2.2, 2.3) film the connected state and return before any Connect is pressed
 const rehearsalBranches = [...code.matchAll(/if \(REHEARSAL\) \{([\s\S]*?)\n {6}\}/g)].map((m) => m[1]);
 check(rehearsalBranches.length === 2 && rehearsalBranches.every((b) => /\breturn \[`REHEARSAL on /.test(b) && !/connect"?\]|\.click\(|forPerson/.test(b)) && rehearsalBranches.every((b) => /missing\(/.test(b)),
