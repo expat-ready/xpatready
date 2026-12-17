@@ -37,7 +37,7 @@ The Case officer on Clients, before and after:
 ## On the demo
 Sign in as the Owner, click Clients, then Cases in the side menu: the place line reads "Clients and cases › Cases" and the two tabs read "Clients" and "Cases".
 
-Cost: US$0. Card unchanged: `modules/platform/` has no module card (module-cards.py: 0 modules touched).
+Cost: US$0. Module card (web-shell): the row fragment `web/src/MODULE.rows/BASICS-SWEEP-NAV-N1.md` names `pageCrumb` and the new check.
 
 ## Questions
 None for this fix. The findings list names N4 (menu "Prospects" opens "Pipeline"), N5 ("Sales" first crumb) and N6 (Bookings › Calendar) for the tech lead's call; recommendation: one name per page, the menu's.
