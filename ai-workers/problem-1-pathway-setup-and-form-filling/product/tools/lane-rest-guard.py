@@ -18,7 +18,7 @@ PreToolUse hook on Bash for every `gh api` call (.claude/settings.json). Cloud l
      closed). Under --check only, tests give that state with LRG_STATE=<json file> instead: {"main_sha": s, "open": {wf: n}, "green_dry": {wf: [sha]}}.
 
 Every other write with `gh api` is refused here (and the settings deny list refuses most of them before this runs); attached flag forms
-(-fref=main, -XPOST, --field=k=v, --input=x) are read as the plain ones, and combined short flags (-if) are refused:
+(-fref=main, -XPOST, --field=k=v, --input=x) are read as the plain ones, and combined short flags (-if) in any `gh api` segment are refused (other commands' flags, `| head -30`, are not gh's):
 labels, ready, merge, reviews, PATCH, refs, workflow runs, any other repository, `--method`, `--input`, `-H`, a second
 `-X`, and compound commands (; && || | ` $( > <), so nothing can ride along.
 Gate lines stay the Lead's (the comments post as the same GitHub login the gates trust): a body with a line starting
@@ -101,6 +101,28 @@ def normalise(toks):
     return out
 
 
+def gh_api_words(cmd):
+    """The words after `gh api` in every shell segment that runs `gh api` (split at ; & | ( ) < > and newlines), after
+    normalise(). Other commands' flags (`| head -30`, `; grep -rn x`) are not gh's, so the combined-flag refusal skips
+    them (they refused ordinary reads, 17 Dec); a second `gh api` riding along is still checked. Unparsable: every word."""
+    lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+    lex.whitespace_split = True
+    try:
+        words = list(lex)
+    except ValueError:
+        return shlex.split(cmd, posix=False)
+    out, seg = [], []
+    for w in words + [";"]:
+        if w and all(c in "();<>|&\n" for c in w):
+            for i in range(len(seg) - 1):
+                if seg[i] == "gh" and seg[i + 1] == "api":
+                    out += normalise(seg[i + 2:])
+            seg = []
+        else:
+            seg.append(w)
+    return out
+
+
 def verdict(cmd, cwd="."):
     """-> the refusal JSON, or None when the command may run."""
     stripped = cmd.strip()
@@ -110,7 +132,7 @@ def verdict(cmd, cwd="."):
         toks = normalise(shlex.split(stripped))
     except ValueError:
         return deny("the command cannot be parsed.", FIX)
-    if any(t.startswith("-") and not t.startswith("--") and len(t) > 2 for t in toks[2:]):
+    if any(t.startswith("-") and not t.startswith("--") and len(t) > 2 for t in gh_api_words(stripped)):
         return deny("a combined short flag (such as -if) cannot be checked; give each flag on its own.", FIX)
     write = any(t in ("-X", "--method") or t.startswith("--method=") or (t.startswith("-X") and len(t) > 2) for t in toks[2:]) \
         or any(t in FIELD_FLAGS or t in ("--input",) for t in toks[2:])

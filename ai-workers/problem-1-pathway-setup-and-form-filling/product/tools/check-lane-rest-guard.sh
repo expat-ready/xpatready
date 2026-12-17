@@ -126,6 +126,12 @@ ts nodry.json DENY "gh api repos/expat-ready/xpatready/actions/workflows/deploy.
 ts nodry.json DENY "$W/staging-wall-user.yml/dispatches -fref=release -f 'inputs[dry_run]=true'"
 ts nodry.json ALLOW "$W/staging-wall-user.yml/dispatches -fref=main '-finputs[dry_run]=true'"
 ts nodry.json ALLOW "gh api repos/expat-ready/xpatready/pulls/4937 --jq=.title"
+# other commands' flags in a read are not gh's (17 Dec: `| head -30`, `; grep -rn` refused ordinary reads); a second gh api is still checked
+ts nodry.json ALLOW "gh api repos/expat-ready/xpatready/pulls/4937 --jq .title | head -30"
+ts nodry.json ALLOW "gh api repos/expat-ready/xpatready/pulls/4937 --jq .title; grep -rn x .github && tail -20 y"
+ts nodry.json DENY "gh api repos/expat-ready/xpatready/pulls/4937 | head -30; gh api repos/expat-ready/xpatready/actions/workflows/deploy.yml/dispatches -ifref=main"
+ts nodry.json DENY "gh api repos/expat-ready/xpatready/pulls/4937 && gh api repos/expat-ready/xpatready/pulls/1/merge -iXPUT"
+ts nodry.json DENY "gh api repos/expat-ready/xpatready/pulls/4937 | xargs gh api repos/expat-ready/xpatready/actions/workflows/deploy.yml/dispatches -ifref=main"
 # what C reads from GitHub's runs list: open runs, and green dry runs dispatched from main (title "dry run: true")
 cat > "$d/runs.json" <<'J'
 {"workflow_runs":[

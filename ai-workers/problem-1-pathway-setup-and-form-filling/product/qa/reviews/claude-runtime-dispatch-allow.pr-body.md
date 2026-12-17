@@ -1,6 +1,6 @@
 Title: pipeline: STAGING-DISPATCH-ALLOW — the lane REST guard allows three staging proof dispatches, dry run first
 
-Pipeline row STAGING-DISPATCH-ALLOW (tooling, no Release 1 item). Pipeline file (`tools/lane-rest-guard.py`, the PreToolUse hook in `.claude/settings.json`): **the founder merges**. Claude Approvals blocks it by design.
+**Pipeline file: this PR stays a draft and the founder merges it (P-964).** Row STAGING-DISPATCH-ALLOW (tooling, no Release 1 item). Pipeline file (`tools/lane-rest-guard.py`, the PreToolUse hook in `.claude/settings.json`): **the founder merges**. Claude Approvals blocks it by design.
 
 ## Explainer
 What changed: the P-911 lane REST guard now allows a third write, C: a `workflow_dispatch` of exactly `staging-wall-user.yml`, `load-sec3.yml` or `zap-baseline.yml`, from `ref=main`, with `inputs[dry_run]` given. `load-sec3.yml` may also take `inputs[firms_today]` (1-999). The guard refuses everything else:
@@ -8,7 +8,7 @@ What changed: the P-911 lane REST guard now allows a third write, C: a `workflow
 * any other input, or a value naming production;
 * a real run (`dry_run=false`) without a green dry run of the same workflow on main's current SHA;
 * `load-sec3` while `zap-baseline` has a run open, or the other way round (Lead 11 ruling).
-The guard reads GitHub for C only (main's SHA, each workflow's last 50 runs), with 6 s for all reads together so it answers inside the hook's 10 s timeout. A read that fails, answers bad JSON or is slow refuses (fail closed). The hook also refuses a `gh api` write if the guard itself crashes, since a crash exit would otherwise let the command run. Flags in the attached forms gh also accepts (`-fref=main`, `-XPOST`, `--field=k=v`, `--input=x`) are now read as the plain ones, and combined short flags (`-if…`) are refused. Until this change those forms let any `gh api` write through as a "read" (review Important 1; the plain-form rules on main had the same gap). The test stand-in `LRG_STATE` works only under `--check`, never in the hook.
+The guard reads GitHub for C only (main's SHA, each workflow's last 50 runs), with 6 s for all reads together so it answers inside the hook's 10 s timeout. A read that fails, answers bad JSON or is slow refuses (fail closed). The hook also refuses a `gh api` write if the guard itself crashes, since a crash exit would otherwise let the command run. Flags in the attached forms gh also accepts (`-fref=main`, `-XPOST`, `--field=k=v`, `--input=x`) are now read as the plain ones, and combined short flags (`-if…`) are refused in any segment that runs `gh api` (other commands' flags in a read, such as `| head -30` or `; grep -rn x`, are not gh's and are not refused; fixed 17 Dec, see Continuation). Until this change those forms let any `gh api` write through as a "read" (review Important 1; the plain-form rules on main had the same gap). The test stand-in `LRG_STATE` works only under `--check`, never in the hook.
 Why: staging proofs (wall user, SEC-3 load, ZAP) wait on the founder's click (row STAGING-DISPATCH-ALLOW, records PR #6628, Lead 11 hand-over, P-911).
 What could break: nothing on production. No production workflow or stack is named or touched, and the guard only narrows what the settings allow. **On its own this PR does not yet let a lane dispatch.** See Questions 1-3: the settings deny list, the two workflows with no `dry_run` input, and the runs list that cannot tell a dry run from a real one. Each gap fails closed (refused), never open.
 
@@ -27,7 +27,7 @@ Duplicate check: searched open PRs (titles and branch names), remote branches an
 Docs read: none (no new library API). The dispatch shape and the runs fields are the ones the repository's workflows already use (`zap-baseline.yml` reads `actions/workflows/deploy.yml/runs`). docs.github.com is not reachable from this session.
 
 ## Checks
-* `bash product/tools/check-lane-rest-guard.sh`: 88 passed, 0 failed (exit 0) at the round-1 fix (70 of 70 at f468f73aae); the 38 earlier lines unchanged.
+* `bash product/tools/check-lane-rest-guard.sh`: 93 passed, 0 failed (exit 0) on 17 Dec after merging main 5aebbcb22b and the read fix; 88 passed, 0 failed at the round-1 fix (70 of 70 at f468f73aae); the 38 earlier lines unchanged.
   * pass: staging-wall-user.yml dry run on main → allowed
   * pass: load-sec3.yml dry run on main with firms_today=1 → allowed
   * pass: zap-baseline.yml dry run on main → allowed
@@ -62,6 +62,8 @@ Mutation: attached flag normalising removed -> 4 checks fail (exit 1)
 Mutation: combined short flag refusal removed -> 1 check fails (exit 1)
 Mutation: read budget back to 20 s -> 1 check fails (exit 1)
 Mutation: LRG_STATE read in hook mode -> 4 checks fail (exit 1)
+Mutation: combined-flag check back over every word of the command -> 2 checks fail (exit 1) (17 Dec read fix)
+Mutation: only segments that start with `gh api` checked (xargs gh api missed) -> 1 check fails (exit 1) (17 Dec read fix)
 Each run on a scratch copy, caught; the file in the PR is the unmutated one.
 
 ## Review findings, each answered once
@@ -77,10 +79,17 @@ Round 1, reviewer on f468f73aaeac7b288678685058f275de7c702b7f: Changes, 4 Import
 * Pre-existing, not in this row: `env gh api …` / `VAR=x gh api …` skip the guard's `^gh api` match, and stdin that is not JSON passes the hook. Recommendation: a tooling row that makes the hook match `gh api` anywhere in the command and refuse unparsable stdin for writes.
 * P-314 stop check: it flags this runtime lane for changing `tools/lane-rest-guard.py` and its test, which are Lead-owned tools files. They are changed because the row on main names this file ("founder merge") and the Lead's brief says "Pipeline file: the founder merges it", so I did not revert them. Said here so the deviation is not silent.
 
+## Continuation (17 Dec, runtime lane, Lead 8's brief after the founder's 09:18 IST go)
+* Merged origin/main 5aebbcb22b into the branch: no conflict.
+* Found on the merged head: the combined-short-flag refusal (round 1 fix) ran over every word of the command, so ordinary lane reads with a pipe or a second command (`gh api … | head -30`, `gh api …; grep -rn …`) were refused. It refused this lane's own read. Fixed: `gh_api_words()` checks only the words after `gh api` in each shell segment that runs it, so a second `gh api` riding along (also through `xargs`) is still checked; an unparsable command checks every word (fail closed). 5 new test lines, 2 mutation lines above. No change to what C allows.
+* Not changed (outside this PR's files): Questions 1-3 below. The settings narrowing stays the founder's; the `dry_run` input and `run-name` stay the runtime row Lead 16 agreed to shape. Until both land, no lane can dispatch (fails safe).
+* Review: the read fix is a new commit after round 2's Approve at 4582753c58, so it needs a new reviewer round on the new head; Question for the tech lead 4 below.
+
 ## Questions
 Question for the tech lead 1 (settings): `.claude/settings.json` line 43 denies `Bash(gh api -X POST repos/*/actions/*)`, and line 42 denies `Bash(gh api -X POST repos/*/dispatches*)`, which also matches the path. In Claude Code a deny rule wins before any hook runs. So C stays refused for every session until those two lines narrow and an allow entry exists for the three dispatch paths (otherwise a cloud lane gets a prompt it cannot answer), with the guard deciding the rest. The same change should add `"onFailure": "block"` to the lane-rest-guard hook (as merge-guard.sh has), so a killed or crashed hook refuses instead of letting the command run. That is an agent-settings file and a permission widening (P-387, P-892): the founder's merge. Recommendation: the founder adds that narrowing to this PR at the 07:50 IST merge, or a one-line settings row right after it. I did not touch it.
 Question for the tech lead 2 (inputs): `load-sec3.yml` (inputs: `firms_today` only) and `zap-baseline.yml` (no inputs) have no `dry_run` input on main, so GitHub answers 422 "Unexpected inputs" to the dispatch the row asks for. Recommendation: a runtime row adds a `dry_run` input (default true) to both, where a dry run checks staging is set and no deploy is open and writes no load or scan. Until then the guard's dry-run dispatch of those two is allowed but GitHub refuses it.
 Question for the tech lead 3 (proof of a green dry run): the runs list does not carry a run's inputs, and none of the three workflows sets `run-name`, so a dry run and a real run look the same. The guard therefore counts a dry run only when its title says "dry run: true", so real runs stay refused (fail closed) until each workflow sets e.g. `run-name: "<name> dry run: ${{ inputs.dry_run }}"`. Recommendation: the same runtime row as Question 2.
+Question for the tech lead 4 (review): the 17 Dec read fix is code after round 2's Approve. Recommendation: a fresh reviewer's whole-head review (REVIEW.md §6), or the Lead's `Lead allows round 3:` line, before the founder merges.
 Note: `load-sec3.yml` is in concurrency group `staging-security-scans`, `zap-baseline.yml` in `staging-scan`. The groups differ, so GitHub itself does not keep them apart; this guard now does for lane dispatches only. A founder click is not covered.
 
 Cost: US$0 (no paid call; a dispatch would use GitHub minutes, public repository).
