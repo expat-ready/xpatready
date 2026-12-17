@@ -150,3 +150,24 @@ Allowed by the tech lead: "Lead allows round 3: since c30d5b2c188f7710bcbc0eecf7
 **Verdict: Approve.** No open Important.
 
 Reviewer: Approve 7277f25a85f099338bd7b6cf9ce0808fe629ff1c
+
+## Round 4 (diff only: 3475af3cf6c5897092fba90ab8cc6905be95d5b5..8f1911799ed92fa89f9106400dd2cbd862fd63a7)
+Allowed by the tech lead: "Lead allows round 4: since 3475af3cf6c5897092fba90ab8cc6905be95d5b5" (REVIEW.md §6).
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+* **Scope:** one file, `prototype/studio/tests/check_fo13c_conflict.ts` (+3 −1). No app code, no migration, no records.
+* **Fix (root cause):** CI part 5 failed on 3475af3cf6 because the FO-13c key check read the holders of
+  `agent/conflict:check` after every later migration had run, and this PR's `20261217100100_platform__sales_intake_keys`
+  (line 22) also gives the key to `SALES_INTAKE`. Line 66 now reads the holders right after FO-13c's own migration
+  (line 63) and before the later ones (line 67), the same point where `after` counts are taken (line 64).
+* **Not weaker:** the check is unchanged: one migration with that stamp; exactly +4 role rows and +1 catalogue row;
+  holders exactly `OWNER,ADMIN,CASE_MANAGER,CASE_OFFICER`; catalogue `NONE:GENERAL`. It now isolates what FO-13c's
+  migration does, which is what the test name says. SALES_INTAKE's grant is checked by this PR's own test, not here.
+* **Run** (from `prototype/studio`, scratch database on 127.0.0.1:54329, at 8f1911799e): `FO-13c: 46 passed, 0 failed`,
+  including the "FO-13c key pass" line. Port 4400 not used; Live AI off; no walk (test-only change).
+* Journey score unchanged: 8.5 / 10 (round 2), as no product behaviour changed.
+
+**Verdict: Approve.** No open Important.
+
+Reviewer: Approve 8f1911799ed92fa89f9106400dd2cbd862fd63a7

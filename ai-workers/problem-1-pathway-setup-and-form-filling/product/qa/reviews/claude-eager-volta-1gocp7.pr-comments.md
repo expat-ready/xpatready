@@ -15,3 +15,9 @@ Comment 3 (review round 3, fresh reviewer, diff since c30d5b2c18; after "Lead al
 Reviewer: Approve 7277f25a85f099338bd7b6cf9ce0808fe629ff1c
 
 Then: "Lead read the diff: <head>" (P-823), ready, label. Commits after 7277f25a85 are records only (this file, review.md, the PR body).
+
+Round 4 (fresh reviewer, diff since 3475af3cf6; after "Lead allows round 4: since 3475af3cf6c5897092fba90ab8cc6905be95d5b5"): Approve, 0 findings; FO-13c 46/0. Its line, for the reviewer session or Desk 4 to post (Lead 8: reviewer lines are posted only by the reviewer session):
+
+Reviewer: Approve 8f1911799ed92fa89f9106400dd2cbd862fd63a7
+
+Commits after 8f1911799e are records only (this file, review.md).
