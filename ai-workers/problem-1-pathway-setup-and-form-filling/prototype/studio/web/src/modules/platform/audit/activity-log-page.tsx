@@ -59,7 +59,7 @@ function OpenLine({ line, zone, person, onOnlyPerson }: { line: Line; zone: stri
             .filter(([, v]) => v).map(([k, v]) => <React.Fragment key={k}><dt className="text-text-muted">{k}</dt><dd className="[overflow-wrap:anywhere]">{v}</dd></React.Fragment>)}
         </dl>
         {/* Focusable, so a keyboard can scroll a long detail (WCAG 2.1.1). */}
-        <pre tabIndex={0} aria-label="Raw detail" className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-surface-raised p-2 font-mono text-xs outline-none [overflow-wrap:anywhere] focus-visible:ring-[3px] focus-visible:ring-ring/50" data-audit-detail>{a.detail === null || a.detail === undefined ? "No detail on this line." : JSON.stringify(a.detail, null, 2)}</pre>
+        <pre tabIndex={0} aria-label="Raw detail" className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-raised p-2 font-mono text-xs outline-none [overflow-wrap:anywhere] focus-visible:ring-[3px] focus-visible:ring-ring/50" data-audit-detail>{a.detail === null || a.detail === undefined ? "No detail on this line." : JSON.stringify(a.detail, null, 2)}</pre>
       </FoldOut>
     </div>
   );
@@ -203,7 +203,7 @@ function ActivityLog({ owner }: { owner: string }) {
           <div className="group relative flex flex-col gap-1.5" onMouseLeave={() => setTipHidden(false)} onBlur={() => setTipHidden(false)}
             onKeyDown={(e) => { if (e.key === "Escape" && !tipHidden) { e.stopPropagation(); setTipHidden(true); } }}><span className="text-xs font-medium text-text" aria-hidden>Shortcut</span>
             <Button variant={f.ours ? "default" : "outline"} aria-pressed={f.ours} aria-describedby="audit-shortcut-tip" onClick={shortcut} data-audit-shortcut>{COPY.shortcut}</Button>
-            <span id="audit-shortcut-tip" role="tooltip" className={cn("invisible absolute top-full z-10 mt-1 max-w-64 rounded-md border border-border bg-surface-raised px-2 py-1 text-xs text-text shadow-md",
+            <span id="audit-shortcut-tip" role="tooltip" className={cn("invisible absolute top-full z-10 mt-1 max-w-64 rounded-lg border border-border bg-surface-raised px-2 py-1 text-xs text-text shadow-md",
               !tipHidden && "group-hover:visible group-has-[:focus-visible]:visible")} data-audit-shortcut-tip>{COPY.shortcutTip}</span></div>
         </div>
         <div>
@@ -226,7 +226,7 @@ function ActivityLog({ owner }: { owner: string }) {
         </div>
         {chips.length ? <ul aria-label="Filters set" className="flex flex-wrap gap-2" data-audit-chips>{chips.map((c, i) => <li key={c.key} className="min-w-0 max-w-full">
           <button type="button" onClick={() => removeChip(c.key, i)} aria-label={`Remove filter: ${c.words}`} data-audit-chip={c.key}
-            className="inline-flex min-h-7 max-w-full items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+            className="inline-flex min-h-7 max-w-full items-center gap-1 rounded-lg border border-border bg-surface px-2 text-xs outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50">
             <span className="min-w-0 truncate">{c.words}</span><X className="size-3 shrink-0" aria-hidden /></button></li>)}</ul> : null}
       </section>
 
@@ -243,7 +243,7 @@ function ActivityLog({ owner }: { owner: string }) {
             <span data-audit-error>{refused?.status === 422 ? refused.message : COPY.loadFailedTry}</span></Notice>)
         : !q.data ? (
           <div data-audit-loading><p role="status" className="sr-only">{COPY.loading}</p>
-            <div aria-hidden className="flex flex-col gap-2 rounded-xl border border-border bg-surface-raised p-4">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="h-9 animate-pulse rounded-md bg-text/10" />)}</div></div>)
+            <div aria-hidden className="flex flex-col gap-2 rounded-xl border border-border bg-surface-raised p-4">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="h-9 animate-pulse rounded-lg bg-text/10" />)}</div></div>)
         : (
           <div ref={body} className={cn("flex flex-col gap-3", q.isPlaceholderData && "opacity-60")} aria-busy={q.isPlaceholderData || undefined} data-audit-list>
             <p className="text-sm [overflow-wrap:anywhere]" data-audit-sentence>Showing {readBack} — {lines.length === 0 ? "no lines" : q.hasNextPage ? `${lines.length} shown, more below` : `${lines.length} ${lines.length === 1 ? "line" : "lines"}`}.</p>
@@ -264,7 +264,7 @@ function ActivityLog({ owner }: { owner: string }) {
                         <td className="whitespace-nowrap">
                           {/* The When cell is the line's disclosure (concept §4): never a control hidden after a long summary. */}
                           <button type="button" aria-expanded={isOpen} aria-controls={`audit-open-${l.id}`} aria-label={`${t}: details of this line by ${l.who}`} onClick={() => toggle(l.id)} data-audit-when={l.id}
-                            className="inline-flex min-h-7 items-center gap-1 rounded-md px-1 text-left text-text-link outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                            className="inline-flex min-h-7 items-center gap-1 rounded-lg px-1 text-left text-text-link outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50">
                             <time dateTime={l.at}>{t}</time><FoldArrow open={isOpen} /></button>
                         </td>
                         <td className="hidden w-40 min-w-40 max-w-48 sm:table-cell" data-audit-who><span className="block [overflow-wrap:break-word]">{l.who}</span>
