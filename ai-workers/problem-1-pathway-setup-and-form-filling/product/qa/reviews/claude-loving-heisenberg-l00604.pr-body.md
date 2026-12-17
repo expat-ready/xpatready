@@ -55,7 +55,12 @@ Why: open Minor rows of one kind (validation people meet on a form), the founder
 What could break: acknowledging, waiving or dismissing a finding with a reason of only punctuation (now refused, by design); Send on "Change the facts it supplies…"; Send on "Who provides it when shared"; Open a case's errors.
 
 ## Checks and results
-In progress.
+All on this cloud lane's own copies (never :4400), live AI off, 17 Dec.
+* Each fix's check fails without it and passes with it (table above; "before" runs on main 492972bc0c's files).
+* `run-suites.sh --only` on the touched areas, 9 suites (findings.ts in contracts makes `--changed` pick every suite; these were picked by the routes and screens they exercise; the PR's GitHub check runs the rest), on 9160c5b0f4 + round 1's edits: check_a24_2_case_list_browser 39/39 (Open a case), check_c45_supplies_release 10/10, check_c45_supplies_browser 29/29 (the supplies panel, Send), check_c75_findings_api 55/55 (acknowledge, waive, dismiss), check_m3s4_blocking_api 20/20 (waivers), check_qa232_supplies_source 14/14, check_qa279_open_case_errors 3/3, check_qa334_providers_reason 4/4, check_qa365_reason_words 8/8: exit 0.
+* On the round 1 head 7398fac6ba, the supplies ones again: check_c45_supplies_release 10/10, check_qa232_supplies_source 14/14, check_b112_merge_supplies_browser 7/7, check_c45_supplies_browser 29/29: exit 0.
+* `npm run typecheck`: no new type errors (15 known, 0 new; round 1's first form of supplies-source.ts had one, fixed in 7398fac6ba). `count-any.mjs --against origin/main`: 413, the same as the base. `graph.mjs --check`: G1 0, G2 0.
+* Walk: the supplies panel's Send and the Open a case dialog are walked by check_c45_supplies_browser and check_a24_2_case_list_browser at their sizes; no new screen.
 
 ## Review
 * Round 1 (`9160c5b0f40f231fc3b4278fa37fcde4eebb29ee`): **Changes**, 1 Important, 3 Nit, 1 Pre-existing (`qa/reviews/claude-loving-heisenberg-l00604.review.md`).
