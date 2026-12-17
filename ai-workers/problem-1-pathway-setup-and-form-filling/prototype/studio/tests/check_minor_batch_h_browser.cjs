@@ -1,0 +1,73 @@
+// Bulk Minor lane H (accessibility; night list 17 Dec, #7475 row 3): each qa/BUGS.md row this lane fixes, walked in a
+// real browser on a copy with the configured checkpoint, with the line that fails on main 492972bc0c and passes with the
+// fix. Rows: QA-394 (edition review: a scrollable panel keyboard users can reach). Each row's section says what it proves.
+// The check loads the configured checkpoint itself when its copy has none. Sample data, no live AI, US$0; never :4400.
+//   zsh studio/tools/isolated.sh scr_mbh 4441 start && node studio/tests/check_minor_batch_h_browser.cjs 4441
+"use strict";
+const { chromium } = require("../node_modules/playwright");
+const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+
+const PORT = process.argv[2] ?? "4441", BASE = `http://localhost:${PORT}`;
+if (PORT === "4400") { console.log("refused: never the demo on :4400"); process.exit(2); }
+let failed = 0, passed = 0;
+const ok = (name, pass, detail) => { if (pass) passed++; else failed++; console.log(`${pass ? "PASS" : "FAIL"}  ${name}${!pass && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
+const T = { timeout: 20000 };
+const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const api = async (path, actor = "user-A") => { const r = await fetch(`${BASE}/api${path}`, { headers: { "x-actor": actor } }); return { status: r.status, body: await r.json().catch(() => null) }; };
+// node:http, not fetch: the checkpoint load can outlast fetch's 300 s header wait on a busy machine.
+const post = (path, body, actor = "user-A") => new Promise((done, fail) => {
+  const data = JSON.stringify(body);
+  const rq = require("node:http").request({ host: "localhost", port: PORT, path: `/api${path}`, method: "POST", headers: { "x-actor": actor, "content-type": "application/json", "content-length": Buffer.byteLength(data) } }, (r) => {
+    let t = ""; r.setEncoding("utf8"); r.on("data", (c) => (t += c)); r.on("end", () => { let b = null; try { b = JSON.parse(t); } catch { /* not JSON */ } done({ status: r.statusCode ?? 0, body: b }); });
+  });
+  rq.on("error", fail); rq.write(data); rq.end();
+});
+
+(async () => {
+  const hasCheckpoint = async () => ((await api("/runtime/cases", "user-O")).body?.cases ?? []).some((c) => c.reference === "SAMPLE-VV-FAMILY-1");
+  if (!(await hasCheckpoint())) {
+    const l = await post("/demo/load", { sample: "configured" });
+    if (l.status >= 300 || !(await hasCheckpoint())) { console.error("STOP  the configured checkpoint did not load", l.status, JSON.stringify(l.body).slice(0, 300)); process.exit(2); }
+    console.log(`      loaded the configured checkpoint in ${Number(l.body?.seconds ?? 0).toFixed(1)} s`);
+  }
+  const browser = await chromium.launch(require("../acceptance/lib/launch-options.cjs").chromiumOptions({ headless: true }));
+  const open = async (actor, path, width = 1440, height = 900) => {
+    const ctx = await browser.newContext({ viewport: { width, height } });
+    await ctx.addInitScript((a) => localStorage.setItem("xr-actor", a), actor);
+    const p = await ctx.newPage(); const errors = []; p.on("pageerror", (e) => errors.push(e.message));
+    await p.goto(BASE + path); await p.waitForLoadState("networkidle");
+    return { p, ctx, errors };
+  };
+  const axe = async (p, include) => { let b = new AxeBuilder({ page: p }).withTags(TAGS); if (include) b = b.include(include); return (await b.analyze()).violations; };
+  const tabTo = async (p, sel, max = 80) => { for (let i = 0; i < max; i++) { await p.keyboard.press("Tab"); if (await p.evaluate((s) => document.activeElement?.matches(s) ?? false, sel)) return true; } return false; };
+
+  try {
+    // ───────── QA-394: To review › New edition at 375 px. The comparison panel scrolls sideways and holds nothing focusable;
+    // fail on main: axe "scrollable-region-focusable" (serious) and Tab never reaches it.
+    {
+      const rv = await open("user-A", "/review");
+      const href = await rv.p.locator('a[href^="/review/edition/"]').first().getAttribute("href", T).catch(() => null);
+      await rv.ctx.close();
+      ok("QA-394 setup: To review lists a new edition to review (the checkpoint's IMM 5476 (11-2025))", !!href, href);
+      if (href) {
+        const x = await open("user-A", href, 375, 812);
+        await x.p.locator("[role=tabpanel]").first().waitFor(T);
+        const v = await axe(x.p);
+        ok("QA-394 pass: the edition review page at 375 px has no WCAG A/AA violation (no scrollable-region-focusable)", v.length === 0, v.map((y) => `${y.id}: ${y.nodes[0]?.target?.join(" ")}`));
+        const facts = await x.p.locator("[role=tabpanel]").first().evaluate((e) => ({ scrolls: e.scrollWidth > e.clientWidth, name: e.getAttribute("aria-label") }));
+        ok("QA-394 fail side: the panel really scrolls sideways at 375 px (so a keyboard user needs to reach it)", facts.scrolls, facts);
+        const reached = await tabTo(x.p, "[role=tabpanel]");
+        ok("QA-394 pass: Tab reaches the comparison panel, which has a name", reached && /^Impact: Comparison$/.test(facts.name ?? ""), { reached, name: facts.name });
+        if (reached) {
+          await x.p.keyboard.press("ArrowRight"); await x.p.keyboard.press("ArrowRight"); await x.p.waitForTimeout(200);
+          const left = await x.p.locator("[role=tabpanel]").first().evaluate((e) => e.scrollLeft);
+          ok("QA-394 pass: with the panel focused, the arrow keys scroll it to its hidden columns", left > 0, left);
+        }
+        ok("QA-394: no page error", x.errors.length === 0, x.errors);
+        await x.ctx.close();
+      }
+    }
+  } catch (e) { ok(`no step stopped: ${e.message}`, false); }
+  await browser.close();
+  console.log(`${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);
+})();
