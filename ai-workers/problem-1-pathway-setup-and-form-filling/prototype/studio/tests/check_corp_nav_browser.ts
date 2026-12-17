@@ -37,7 +37,8 @@ const { call, sql } = client(PORT, DBNAME);
 const { ok, summary } = recorder();
 
 // ------------------------------------------------------------------------------------------------ the menu rule in Node
-const groups = (corporate: boolean) => navSections([], [], workMenu(corporate)).map((s) => s.group.id);
+// BASICS-SWEEP-ROLES R-1: a keyed Work entry (Web form, the Firm group's) shows only to its key's holder: the person here holds them.
+const groups = (corporate: boolean) => navSections(WORK_MENU.flatMap((l) => (l.key ? [l.key] : [])), [], workMenu(corporate)).map((s) => s.group.id);
 ok("CORP-NAV menu pass: with the module on, the Work list gains the Corporate group, after Clients and cases", JSON.stringify(groups(true)) === JSON.stringify(["work", "clients", "corporate", "firm"]), groups(true));
 ok("CORP-NAV menu fail: with the module off there is no Corporate group and the list is today's Work list unchanged", !groups(false).includes("corporate") && workMenu(false) === WORK_MENU && CORPORATE_MENU.every((l) => !WORK_MENU.some((w) => w.to === l.to)), groups(false));
 ok("CORP-NAV menu: the Employers address is one the route check reads, and its crumb trail starts \"Corporate\" (an employer's page too)",
