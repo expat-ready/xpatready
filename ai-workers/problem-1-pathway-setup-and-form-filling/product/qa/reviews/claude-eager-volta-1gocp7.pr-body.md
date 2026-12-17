@@ -45,7 +45,8 @@ All 21 are GENERAL in the catalogue: the role brings no MONEY or LICENCE key.
 | `tools/safety/route-walk.ts`, `tools/staging-member.ts` | no change: they use READ_ONLY and CASE_OFFICER on purpose |
 | `tests/check_pf6r_roles_read.ts` | expected order now ends with SALES_INTAKE |
 
-4. **Team → Invite** lists Sales / Intake through `givable()`: a person may give a role only if they hold every one of its keys, and only holders of `agent/staff:manage` (Owner, Admin) reach Invite. So only the Owner or an Admin can give it.
+4. **What a list-only reader gets** (after the breaker's round 1): the case list's rows only, never one client's case people; search by case number or own reference only (a person's name or IRCC number would tell who is on file); no "Open a case"; a typed case or client address says in words why it is refused.
+5. **Team → Invite** lists Sales / Intake through `givable()`: a person may give a role only if they hold every one of its keys, and only holders of `agent/staff:manage` (Owner, Admin) reach Invite. So only the Owner or an Admin can give it.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("sales", "Sales / Intake", "SALES-ROLE"), open PRs (#7525 NAV-HOME-FIX is the Sales area's nav, not a role; touches no file here), remote branches (`*sales*`: two runtime front-office branches, not roles), qa/BUGS.md and main's code (`PlatformRole` had six values); none. Custom roles (BACKLOG X-1) stay deferred (P-572).
 
@@ -65,24 +66,44 @@ Stop after 3 tries on any step, then "Question for the tech lead" (a refused ste
 Mutation: in `api/src/features/clients.ts`, put back `@PermissionKeys("agent/case:show")` on the list and DW4's "Sales reads the client list" fails (403). Drop `listsCasesOnly` in `runtime.ts` and "Sales reads the case list" fails. Remove one key row and that key's DW2 line flips.
 
 ## Checks
-* `tests/check_sales_role.ts` on the head: **54 passed, 0 failed, exit 0**. It covers DW1 (the 21 keys, catalogue rows, GENERAL only, the six other roles' counts unchanged, every `case:show` holder holds `client:view.own`), DW2 (both ways for each key a route declares: not-403 with it, 403 with that one row removed; six not-held samples 403), DW3 (a sweep of every keyed route: 403 exactly when it declares a key Sales lacks), DW4 (both lists 200 with rows; a client's page, its offer, a case, its questionnaire and forms, New case, the next case number and a case write all 403; Read only and Billing still read and open), and DW5 (roles read lists it last with 0 money or licence keys; an Admin invites as Sales 201; a Case Officer 403; Sales itself 403 on invite and on Team).
+* `tests/check_sales_role.ts` on the head: **58 passed, 0 failed, exit 0**. It covers DW1 (the 21 keys, catalogue rows, GENERAL only, the six other roles' counts unchanged, every `case:show` holder holds `client:view.own`), DW2 (both ways for each key a route declares: not-403 with it, 403 with that one row removed; six not-held samples 403), DW3 (a sweep of every keyed route: 403 exactly when it declares a key Sales lacks), DW4 (both lists 200 with rows; a client's page, its offer, a case, its questionnaire and forms, New case, the next case number and a case write all 403; Read only and Billing still read and open), and DW5 (roles read lists it last with 0 money or licence keys; an Admin invites as Sales 201; a Case Officer 403; Sales itself 403 on invite and on Team).
 * Keys no route declares (read in services or pages): `case:view.*`, `client:view.all`, `prospect:view.*`, `prospect:sequence`. These are covered by DW4 and the sweep.
 * On main (this check only, every other file at main): **exit 1**, `ERROR: invalid input value for enum "PlatformRole": "SALES_INTAKE"`.
 * Migrations: empty database, `prisma migrate deploy` (the check's isolated copy, and the lane database). Seeded database: main's migrations, Sample firms and front office seeded, then the two migrations: applied. Counts after: Owner 237, Admin 219, Case Manager 148, Case Officer 101, Billing 46, Read only 40, Sales / Intake 21.
-* `run-suites.sh --changed origin/main..HEAD`: RESULT_PENDING
+* `run-suites.sh --changed origin/main..HEAD` selects **every** suite (a migration is shared), so per `/next` §4 I ran the suites of the files touched, by their usage lines; the PR's GitHub check runs the rest. Each exit 0: `check_pf6r_roles_read` 17/0, `check_pf6b_permission_rules` 42/0, `check_pf3_platform_schema` 75/0, `check_fo2v_lead_visibility` 14/0, `check_pf117_invites` 38/0, `check_ij1_session_actor` 45/0, `check_csk1_client` 65/0, `check_pf6_staff_browser` 93/0 (isolated copies).
+* Existing checks that pinned six roles, updated (their first runs failed only on the count): `check_fo2v_lead_visibility` (seven seeded roles, so Sales' lead visibility is now swept too), `check_pf3_platform_schema` (Appendix C counts leave out the later role; the demo copy's diff leaves out a type a later migration alters, while the empty-database diff still covers it), `check_pf6_staff_browser` (invite picker 6, Compare roles 7), `check_pf6r_roles_read` (order) and journey `j_6.ts` (Compare roles 7; not run here, item-proof runs it).
+* `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = base, exit 0; `migration-slots.py check` PASS (2 new, platform area); `migration-check.py` 0 reported; `pr-body-check.py` exit 0.
+* `module-cards.py pr`: no module card touched; its one FAIL (`api/src/MODULE.cases.md` 41 lines, over 40) is already on main (Pre-existing).
+Card unchanged: no module card's tables, entry points or tests line changes (one new check file; existing route paths unchanged).
 * eslint on the new check: clean.
 
 On the demo: after merge, at :4400 Team → Invite → the role picker lists "Sales / Intake" with its can / cannot line. A person given it sees Sales (leads, prospects, bookings, retainers), and Clients and Cases as lists with names and numbers as plain text. Typing a case address answers "not allowed".
 Cost: US$0. Live AI off.
 Docs read: none (no new library API)
 
+## Review and break
+Breaker round 1 on 3566e2f80a (`screens/SALES-ROLE/break-report.md`): 2 Major, 6 Minor, no Blocker. Every case-detail, money, settings and team route held.
+| Finding | Answer |
+|---|---|
+| M1 `?client=` rows carried each case's people | fixed in 280f78484d: no people for a list-only reader; fail test DW4 (breaker M1) |
+| M2 "Open a case" offered to Sales | fixed in 280f78484d (hidden without `agent/case:show`); walk |
+| m3 search by a dependant's name or IRCC number confirmed who is on file | fixed in 280f78484d: case number and own reference only; fail test DW4 (breaker m3) |
+| m4 refusal called a signed-in person "(simulated)" | fixed in 280f78484d: "Your role sees the case list but does not open cases. Ask your firm's Owner or Admin."; fail test DW4 |
+| m5 clients line "open its case from the client's page" | fixed in 280f78484d (that half is left out for a list-only reader) |
+| m6 "Try again" on a refused client page | fixed in 280f78484d (a 403 shows the server's words, no button) |
+| m7 menu shows Reports, Complaints, Settings, Web form, Unmatched | not changed: the Work menu is shown to every signed-in staff member by design (`release-one-menu.ts`, "each page still checks its own keys"), as for Read only today. Question 6 |
+| m8 `GET /api/runtime/corporate` 403 on each load, nothing visible | not changed: Pre-existing for any person without the case duty; listed for a follow-up |
+
+Walk at 1440 px as Sales (isolated copy, 280f78484d): Home, Leads, Clients (names as text, no link), Cases (numbers as text, no Open a case, hint "Case number or your own reference"), a typed case address (the plain refusal), a typed client address ("You cannot open this client"), Team (needs Staff: manage); 0 page errors, exit 0.
+
 ## Questions
 Question for the tech lead:
 1. **Not data-only:** the brief asked for a data-only migration. The role is a PostgreSQL enum (`PlatformRole`), so one `ADD VALUE` is needed before the rows. It is additive and cannot be dropped. Recommendation: accept the two migrations.
 2. **Convert:** I left out `agent/prospect:convert` (it makes a client, a case-side record) and `agent/retainer:download`. Recommendation: keep them out until the founder says Sales closes the sale.
 3. **Support tickets:** every other role holds `agent/support-ticket:create` and `:list`; Sales does not (the brief's key list). Recommendation: add them in a one-line follow-up if the founder wants Sales to ask ExpatReady for help.
-4. **Look:** the only visible changes are the role's words on Invite and Compare roles ("The starter roles"), and plain-text names and numbers on the two lists for a list-only person. If these need the founder's look-OK (P-1052), I'll hold the label until it is given.
+4. **Look:** the only visible changes are the role's words on Invite and Compare roles ("The starter roles"), and, for a list-only person only: plain-text names and numbers on the two lists, no "Open a case", a shorter search hint and clients line, and the refusal notices' words. Other roles' screens do not change. If these need the founder's look-OK (P-1052), I'll hold the label until it is given.
 5. **Completes:** this PR does not say `Completes: R1.1`; I don't know whether R1.1 has other parts.
+6. **Menu (breaker m7):** the Work menu shows every entry to every staff member and each page refuses on its own. Hiding entries by key for every role is a wider look change (P-1052). Recommendation: a follow-up row, founder look-OK first.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
