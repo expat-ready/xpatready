@@ -122,6 +122,12 @@ export function useDemoOn(): boolean {
   }, []);
   return React.useSyncExternalStore(demoOnSubscribe, () => demoOnAnswer === true, () => false);
 }
+/** STRAY-SIGNIN-GATE (QA-1340, QA-1341): the same answer with its wait told apart: true on a local copy, false off one (a
+ *  404, or a failed request: the safe side), undefined while it is still asked, so a gate draws nothing until it knows. */
+export function useLocalCopy(): boolean | undefined {
+  useDemoOn();   // asks, once per page load
+  return React.useSyncExternalStore(demoOnSubscribe, () => demoOnAnswer, () => undefined);
+}
 /** Who the simulated person is, for pages that show author-only things (QA-22; break m1, m3): `known` once the session
  *  answered or failed, or after 4 s without an answer, so a hung request never hides the page; `failed` when it is known
  *  but there is no person (an error or an empty answer), so pages use neutral words, not the non-author's. */

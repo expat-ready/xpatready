@@ -1,0 +1,173 @@
+// STRAY-SIGNIN-GATE (R1.80; QA-1340, QA-1341, Major, film path): off a local copy the case workspace and every Content
+// address need a firm sign-in. One isolated copy (PLATFORM_IDENTITY=local, so the card's email-and-password door works),
+// walked in a browser at 1440 px; "run as staging" is the browser seeing the off-local signal, GET /api/demo/status
+// answering 404 (as check_demo_menu_browser.ts step 2: the web's only signal; the server's own refusal off local is
+// check_ij3_no_actor_header.ts's):
+//   G1  staging, signed out: each address of QA-1340 (the case area) and QA-1341 (Content, each with a trailing slash)
+//       lands on the firm's sign-in card at the same address, with its line ("Sign in to open Cases", "… Content"); no
+//       simulated person, no "Acting as", nothing stored as xr-actor. Fail side on main: the old demo frame.
+//   G2  staging: signed in on that card at a case address (email, password, authenticator set-up), the same address opens
+//       in the firm's frame (the signed-in person's name, no picker).
+//   G3  staging: signed in on that card at /content (the code step), /content stays and shows the firm's frame with
+//       "Content is not one of your firm's pages" and "Go to your home".
+//   G4  staging, the firm's Owner already signed in: every Content address opens in the firm's frame (name, Sign out),
+//       never the configurator as the simulated Configuration author.
+//   G5  the Local copy is unchanged: signed out, /cases is the simulated case area (the person picker) and /content the
+//       Content area ("Content home"), with no sign-in card.
+// US$0, no model call, never :4400. Starts and stops its own copy:
+//   tsx --tsconfig api/tsconfig.json tests/check_stray_signin_gate_browser.ts [name=signingate] [port=4583]   (from studio/)
+import { execFileSync } from "node:child_process";
+import { createHmac, randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
+import launchLib from "../acceptance/lib/launch-options.cjs";
+
+const NAME = process.argv[2] ?? "signingate", PORT = Number(process.argv[3] ?? 4583);
+if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
+const STUDIO = join(import.meta.dirname, ".."), BASE = `http://127.0.0.1:${PORT}`;
+const SHOTS = join(STUDIO, "..", "..", "product", "screens", "STRAY-SIGNIN-GATE", "screenshots"); mkdirSync(SHOTS, { recursive: true });
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
+const iso = (action: string, args: string[] = []) => execFileSync("zsh", [join(STUDIO, "tools", "isolated.sh"), NAME, String(PORT), action, ...args], { cwd: STUDIO, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600_000 });
+const ready = async () => { for (let i = 0; i < 90; i++) { const s = await fetch(`${BASE}/api/health/ready`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.status, () => 0); if (s === 200) return true; await new Promise((r) => setTimeout(r, 1_000)); } return false; };
+function readTail() { try { return readFileSync(join(STUDIO, "var", `isolated-${NAME}`, "api.log"), "utf8").slice(-600); } catch { return ""; } }
+
+// Pinned from api/src/platform/identity/session/sign-in.ts (the stand-in's Sample password), as check_pf4bs_signin_page_browser.ts.
+const LOCAL_SAMPLE_PASSWORD = "Sample-pass-01";
+/** RFC 6238 (SHA-1, 30-second steps, 6 digits), written from the RFC. */
+function totp(secret: Buffer, at: number): string {
+  const c = Buffer.alloc(8); c.writeBigUInt64BE(BigInt(at));
+  const h = createHmac("sha1", secret).update(c).digest(), o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+function unbase32(s: string): Buffer {
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = 0, v = 0; const out: number[] = [];
+  for (const ch of s.replace(/[\s=]/g, "").toUpperCase()) { v = (v << 5) | A.indexOf(ch); bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } }
+  return Buffer.from(out);
+}
+const step = () => Math.floor(Date.now() / 30_000);
+
+// QA-1340's and QA-1341's addresses (reports/2026-12-16-explore-stray-addresses.md §4 areas 1 and 3). The case id is a
+// well-formed id this copy does not hold: the gate stands before the case routes, so a real case's address is gated alike.
+const CASE = randomUUID();
+const CASES = ["/cases", "/cases/", "/Cases", "/cases/clients", `/cases/${CASE}`, `/cases/${CASE}/eligibility`, `/cases/${CASE}/review`, `/cases/${CASE}/questionnaire`];
+const CONTENT_ROUTES = ["/content", "/review", "/release", "/releases", "/structure", "/start", "/library/fields", "/library/sections", "/library/documents", "/library/forms", "/library/checks", "/library/rules", "/ai", "/activity"];
+const CONTENT = CONTENT_ROUTES.flatMap((a) => [a, `${a}/`]);
+
+const words = (p: Page) => p.locator("body").innerText().catch(() => "");
+/** What an address shows once it has drawn: the gate's card or the firm frame's page, or the old frame's picker. */
+async function look(p: Page, address: string) {
+  await p.goto(`${BASE}${address}`);
+  await p.locator("[data-sign-in-card], [data-gate-content], [data-person-picker], [data-staff-name]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+  await p.waitForTimeout(300);
+  const text = await words(p);
+  return {
+    address, path: new URL(p.url()).pathname, card: await p.locator("[data-sign-in-card]").count(),
+    goal: await p.locator("[data-sign-in-goal]").first().innerText().catch(() => ""),
+    picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text), simulated: /\(simulated\)|Simulated/.test(text),
+    stored: await p.evaluate(() => localStorage.getItem("xr-actor")), staffName: await p.locator("[data-staff-name]").first().innerText().catch(() => ""),
+    gateContent: await p.locator("[data-gate-content]").count(), contentHome: await p.getByRole("link", { name: "Content home" }).count(),
+  };
+}
+async function typePassword(p: Page, email: string) {
+  await p.getByLabel("Email", { exact: true }).fill(email); await p.getByLabel("Password", { exact: true }).fill(LOCAL_SAMPLE_PASSWORD);
+  await p.getByRole("button", { name: "Next", exact: true }).click();
+}
+
+let browser: Browser | null = null;
+try {
+  iso("start", ["--ttl", "30", "PLATFORM_IDENTITY=local", "AI_LIVE=off"]);
+  ok("setup: the copy answers /api/health/ready", await ready(), readTail());
+  browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
+  const fresh = () => browser!.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-CA", deviceScaleFactor: 1 });
+  /** "Run as staging": the browser sees /api/demo/status answer 404, as off a local copy. */
+  const staging = async () => { const c = await fresh(); await c.route("**/api/demo/status", (r) => r.fulfill({ status: 404, body: "" })); return c; };
+  const signIn = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: "user-R", secondStep: true }) }).then((r) => r.json() as Promise<{ token?: string }>, () => ({} as { token?: string }));
+  const me = signIn.token ? await fetch(`${BASE}/api/platform/me`, { headers: { authorization: `Bearer ${signIn.token}` } }).then((r) => r.json() as Promise<{ email?: string; roles?: string[] }>) : {};
+  const OWNER = me.email ?? "";
+  ok("setup: the Sample firm's Owner signs in locally (their email read back)", !!OWNER && (me.roles ?? []).includes("OWNER"), me);
+
+  // G1: staging, signed out.
+  {
+    const ctx = await staging(), p = await ctx.newPage();
+    for (const [list, goal] of [[CASES, "Cases"], [CONTENT, "Content"]] as const) {
+      for (const a of list) {
+        const r = await look(p, a);
+        ok(`G1 (staging, signed out) ${a}: the firm's sign-in card at the same address, "Sign in to open ${goal}", no simulated person`,
+          r.card === 1 && r.goal === `Sign in to open ${goal}` && r.path === a && r.picker === 0 && !r.acting && !r.simulated && r.stored === null && r.contentHome === 0, r);
+        if (a === "/cases" || a === "/content") await p.screenshot({ path: join(SHOTS, `g1-${goal.toLowerCase()}-signed-out-1440.png`), fullPage: true });
+      }
+    }
+    await ctx.close();
+  }
+
+  // G2: staging, sign in on the card at a case address (first sign-in: authenticator set-up).
+  let secret: Buffer | null = null, used = 0;
+  {
+    const ctx = await staging(), p = await ctx.newPage(), at = `/cases/${CASE}/eligibility`;
+    await look(p, at);
+    await typePassword(p, OWNER);
+    const setUp = await p.locator('[data-step="set-up"]').waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    if (setUp) {
+      secret = unbase32((await p.locator("[data-set-up-key] [aria-hidden]").innerText()).replace(/\s/g, ""));
+      used = step(); await p.locator("[data-code-field]").fill(totp(secret, used)); await p.getByRole("button", { name: "Finish set-up" }).click();
+    }
+    ok("G2 setup: the card's password door asks the Owner to set up an authenticator (a fresh copy)", setUp);
+    await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+    await p.waitForTimeout(800);
+    const text = await words(p);
+    const r = { path: new URL(p.url()).pathname, card: await p.locator("[data-sign-in-card]").count(), name: await p.locator("[data-staff-name]").first().innerText().catch(() => ""), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text) };
+    ok(`G2 (staging) signed in on the card at ${at}: the same address opens in the firm's frame (the person's name, no picker, no card)`, r.path === at && r.card === 0 && !!r.name && r.picker === 0 && !r.acting, r);
+    await p.screenshot({ path: join(SHOTS, "g2-case-after-sign-in-1440.png"), fullPage: true });
+    await ctx.close();
+  }
+
+  // G3: staging, sign in on the card at /content (the code step: the authenticator set up in G2).
+  {
+    const ctx = await staging(), p = await ctx.newPage();
+    await look(p, "/content");
+    await typePassword(p, OWNER);
+    const code = await p.locator('[data-step="code"]').waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    if (code && secret) { await p.locator("[data-code-field]").fill(totp(secret, Math.max(step(), used) + 1)); await p.getByRole("button", { name: "Verify" }).click(); }
+    await p.locator("[data-gate-content]").waitFor({ timeout: 30_000 }).catch(() => undefined);
+    const text = await words(p);
+    const r = { code, path: new URL(p.url()).pathname, gate: await p.locator("[data-gate-content]").count(), name: await p.locator("[data-staff-name]").first().innerText().catch(() => ""), home: await p.locator("[data-gate-home]").getAttribute("href").catch(() => null), acting: /Acting as/.test(text), demo: await p.getByRole("button", { name: /^Demo/ }).count() };
+    ok("G3 (staging) signed in on the card at /content: /content stays, in the firm's frame, with \"Content is not one of your firm's pages\" and Go to your home",
+      r.code && r.path === "/content" && r.gate === 1 && !!r.name && r.home === "/home" && !r.acting && r.demo === 0 && /Content is not one of your firm's pages/.test(text), r);
+    await p.screenshot({ path: join(SHOTS, "g3-content-after-sign-in-1440.png"), fullPage: true });
+    await ctx.close();
+  }
+
+  // G4: staging, the Owner already signed in: every Content address in the firm's frame.
+  {
+    const ctx = await staging();
+    await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, signIn.token ?? "");
+    const p = await ctx.newPage();
+    for (const a of CONTENT) {
+      const r = await look(p, a);
+      ok(`G4 (staging, the Owner signed in) ${a}: the firm's frame (their name), Content not offered, no simulated Configuration author`,
+        r.gateContent === 1 && !!r.staffName && r.card === 0 && r.picker === 0 && !r.acting && !r.simulated && r.contentHome === 0 && r.path === a, r);
+    }
+    await ctx.close();
+  }
+
+  // G5: the Local copy is unchanged (no 404 signal).
+  {
+    const ctx = await fresh(), p = await ctx.newPage();
+    const c = await look(p, "/cases");
+    ok("G5 (local) /cases signed out: the simulated case area as before (the person picker), no sign-in card", c.picker >= 1 && c.card === 0 && c.path === "/cases", c);
+    const s = await look(p, "/content");
+    await p.getByRole("link", { name: "Content home" }).first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+    const home = await p.getByRole("link", { name: "Content home" }).count();
+    ok("G5 (local) /content: the Content area as before (Content home), no sign-in card", home >= 1 && s.card === 0 && s.gateContent === 0, { ...s, home });
+    await ctx.close();
+  }
+} catch (e) {
+  fail++; console.log(`FAIL  STRAY-SIGNIN-GATE: the check stopped — ${String((e as Error).stack ?? e).slice(0, 1200)}`);
+} finally {
+  try { await browser?.close(); } catch { /* closed */ }
+  try { iso("stop"); } catch { /* the copy stops itself by its ttl */ }
+}
+console.log(`\n${pass}/${pass + fail} passed`);
+process.exit(fail ? 1 : 0);
