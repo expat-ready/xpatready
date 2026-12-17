@@ -25,11 +25,14 @@
 # B3 STAGING-FIRM-BY-HAND (Lead 9, 17 Dec 19:4x IST, option (b); P-1051): kind "film1" makes only the Film 1 firm's
 # Owner login, the agents' own staging sign-in for tests/staging/firm_by_hand.ts, through tools/first-owner.ts
 # --accept-in-task, and merges it as {"film1": {...}} into the same secret (one home for staging logins, read through
-# OIDC; no GitHub secret). Its inputs firm_key and owner_email are required for film1, have no default, are validated
-# and masked in the log before any other step, and are never printed (the job says "the Film 1 firm"); the other kinds
-# refuse them. The desk gives both at dispatch: the firm's name is checked against a company register before any film
-# (P-1019), so the desk and the founder choose it, never a lane. It never adds a firm: sample-demo is refused, and a
-# firm not on staging ends 3 (ask the tech lead).
+# OIDC; no GitHub secret). Its inputs firm_key and owner_email are required for film1 and have no default. They are in
+# no env: block (GitHub prints a step's env: in its log header before the step runs; REVIEW-7614 item 2): the first
+# step reads them from $GITHUB_EVENT_PATH with jq, masks both, validates them, and only then writes them to $GITHUB_ENV,
+# so every later line and header shows them masked; the job itself says "the Film 1 firm". The other kinds refuse them.
+# The desk gives both at dispatch. P-1019 is out of this job's scope (Lead 10 on #7614): this kind never creates or
+# names a firm; the desk checks the Film 1 firm's name against the company register before any dispatch, and the
+# result is recorded where the firm is set up on staging (row STAGING-FIRM-BY-HAND, P-1019). It never adds a firm:
+# sample-demo is refused, and a firm not on staging ends 3 (ask the tech lead).
 # Everything after that Owner's first sign-in is the walk's, through the product's own screens.
 # Cost: GitHub minutes (public repository: US$0) and one Fargate task of a few minutes (Sample sizes).
 name: staging-wall-user
@@ -72,31 +75,35 @@ jobs:
       SMOKE_INSECURE: ${{ vars.STAGING_SELF_SIGNED }}
       WALL_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
       WALL_KIND: ${{ inputs.kind }}
-      FILM_FIRM: ${{ inputs.firm_key }}
-      FILM_EMAIL: ${{ inputs.owner_email }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: main only, staging only (film1's firm_key and owner_email masked first)
+      - name: main only, staging only (film1's firm_key and owner_email read from the event, masked, checked, then kept)
         run: |
           set -euo pipefail
-          # never printed: masked before anything else can echo them (B3, Lead 9)
-          [ -z "$FILM_FIRM" ] || echo "::add-mask::$FILM_FIRM"
-          [ -z "$FILM_EMAIL" ] || echo "::add-mask::$FILM_EMAIL"
+          # REVIEW-7614 item 2 (Lead 10): the two inputs are in no env: block; read from the event, masked first
+          firm=$(jq -r '.inputs.firm_key // ""' "$GITHUB_EVENT_PATH")
+          email=$(jq -r '.inputs.owner_email // ""' "$GITHUB_EVENT_PATH")
+          [ -z "$firm" ] || echo "::add-mask::$firm"
+          [ -z "$email" ] || echo "::add-mask::$email"
+          case "$WALL_KIND" in
+            wall|leaver)
+              [ -z "$firm$email" ] || { echo "::error::the inputs firm_key and owner_email are for kind film1 only"; exit 1; };;
+            film1)
+              [ -n "$firm" ] || { echo "::error::kind film1 needs the inputs firm_key and owner_email (the desk gives both at dispatch)"; exit 1; }
+              [ -n "$email" ] || { echo "::error::kind film1 needs the inputs firm_key and owner_email (the desk gives both at dispatch)"; exit 1; }
+              printf '%s' "$firm" | grep -qE '^[a-z0-9-]{1,40}$' || { echo "::error::firm_key must be a firm key (a-z, 0-9, -; at most 40)"; exit 1; }
+              [ "$firm" != sample-demo ] || { echo "::error::firm_key may not be the Sample firm: film1 never adds or uses a seeded firm"; exit 1; }
+              printf '%s' "$email" | grep -qE '^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,120}\.[A-Za-z]{2,24}$' || { echo "::error::owner_email must be a plain email address"; exit 1; }
+              # only after the mask and the checks (no newline can pass them): kept for the later steps
+              printf 'FILM_FIRM=%s\nFILM_EMAIL=%s\n' "$firm" "$email" >> "$GITHUB_ENV";;
+            *) echo "::error::kind must be wall, leaver or film1"; exit 1;;
+          esac
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::staging-wall-user runs from main only (staging's role trusts main)"; exit 1; }
           [ -n "$STAGING_URL" ] || { echo "::error::the repository variable STAGING_URL is empty"; exit 1; }
           [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is empty"; exit 1; }
       - name: no staging deploy or staging walk queued or running (break B8; their smoke and walk sign in as these users too)
         run: |
           set -euo pipefail
-          case "$WALL_KIND" in
-            wall|leaver) [ -z "$FILM_FIRM$FILM_EMAIL" ] || { echo "::error::the inputs firm_key and owner_email are for kind film1 only"; exit 1; };;
-            film1)
-              [ -n "$FILM_FIRM" ] && [ -n "$FILM_EMAIL" ] || { echo "::error::kind film1 needs the inputs firm_key and owner_email (the desk gives both at dispatch)"; exit 1; }
-              printf '%s' "$FILM_FIRM" | grep -qE '^[a-z0-9-]{1,40}$' || { echo "::error::firm_key must be a firm key (a-z, 0-9, -; at most 40)"; exit 1; }
-              [ "$FILM_FIRM" != sample-demo ] || { echo "::error::firm_key may not be the Sample firm: film1 never adds or uses a seeded firm"; exit 1; }
-              printf '%s' "$FILM_EMAIL" | grep -qE '^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,120}\.[A-Za-z]{2,24}$' || { echo "::error::owner_email must be a plain email address"; exit 1; };;
-            *) echo "::error::kind must be wall, leaver or film1"; exit 1;;
-          esac
           for wf in deploy.yml staging-walk.yml; do
             busy=0
             for st in queued in_progress waiting pending requested; do
@@ -122,8 +129,8 @@ jobs:
         run: |
           set -uo pipefail
           log="$RUNNER_TEMP/wall-user.log"
-          # film1 only: firm_key and owner_email reach the script as WALL_FIRM and WALL_EMAIL (the other kinds keep their defaults)
-          if [ "$WALL_KIND" = film1 ]; then export WALL_FIRM="$FILM_FIRM" WALL_EMAIL="$FILM_EMAIL"; fi
+          # film1 only: firm_key and owner_email (kept masked in $GITHUB_ENV by the first step) reach the script as WALL_FIRM and WALL_EMAIL (the other kinds keep their defaults)
+          if [ "$WALL_KIND" = film1 ]; then export WALL_FIRM="${FILM_FIRM:-}" WALL_EMAIL="${FILM_EMAIL:-}"; fi
           env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u GH_TOKEN bash "$STUDIO/tools/staging-wall-user.sh" 2>&1 | tee "$log"
           code=${PIPESTATUS[0]}
           # R3-N1 (review round 3 on #6561): a rerun that finds pending terms exits 0; make it visible on the run page

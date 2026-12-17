@@ -42,8 +42,10 @@
 # secret, only the Film 1 firm's Owner login, {"film1": {email, password, totpKey}}: the agents' own staging sign-in
 # for tests/staging/firm_by_hand.ts, which does everything after that first sign-in through the product's screens.
 # WALL_FIRM (the Film 1 firm's key) and WALL_EMAIL (its Owner's email) are required, have no default and are given by the
-# desk at dispatch (the firm's name is checked against a company register first, P-1019: never a lane's choice); this
-# job never prints either (every line says "the Film 1 firm"). The Owner's name is set later on screen, by the walk. The
+# desk at dispatch. P-1019 is out of this job's scope (Lead 10 on #7614): this kind never creates or names a firm; the
+# desk checks the Film 1 firm's name against the company register before any dispatch, and the result is recorded where
+# the firm is set up on staging (row STAGING-FIRM-BY-HAND, P-1019). This job never prints either value (every line
+# says "the Film 1 firm"). The Owner's name is set later on screen, by the walk. The
 # firm must already be on staging with no staff member signed in (first-owner.ts's own refusals stand); this kind never
 # adds a firm: sample-demo is refused (its seedDemoFirm path is the wall's only), and a firm that is not there ends 3
 # (nothing written). Steps 3-5 as for the wall.
