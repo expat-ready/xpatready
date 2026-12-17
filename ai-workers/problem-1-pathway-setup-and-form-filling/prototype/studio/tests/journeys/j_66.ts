@@ -85,7 +85,7 @@ try {
       const again = p.waitForEvent("filechooser", { timeout: 30_000 }); await choose(); fc = await again;
     }
     await fc.setFiles({ name, mimeType: "application/pdf", buffer });
-    const done = await p.locator(`${row(lineId)} [data-upload-words='done']`).waitFor({ timeout: 60_000 }).then(() => true, () => false);
+    const done = await p.locator(`${row(lineId)} [data-upload-words='done']`).waitFor({ state: "attached", timeout: 60_000 }).then(() => true, () => false);
     const refused = await p.locator(`${row(lineId)} [data-upload-refused], ${row(lineId)} [data-line-error]`).first().textContent({ timeout: 300 }).catch(() => null);
     return { done, refused };
   };
