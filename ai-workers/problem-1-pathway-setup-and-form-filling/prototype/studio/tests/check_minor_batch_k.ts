@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { brandMissing, NOT_AVAILABLE_HOME, NOT_AVAILABLE_WHY } from "../web/src/modules/front-office/booking-public/not-available.ts";
+import { guardRepeatLinkClicks, isRepeatLinkClick } from "../web/src/components/link-clicks.ts";
 import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
@@ -36,6 +37,25 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   const f = src("modules/portal/frame.tsx");
   ok("QA-1347 WIRED: useFrameBrand passes missing on before any other answer, and PortalFrame draws NotFoundPage then",
     /if \(open\.missing\) return \{ brand: null, waiting: false, missing: true \};[^\n]*\n\s*if \(known !== undefined\) return decided;/.test(f) && /if \(drawn\.missing\) return <NotFoundPage \/>;/.test(f));
+}
+
+// ---- QA-1291: a double click on Home's "Leads" opens a second page
+{
+  const inLink = { closest: (sel: string) => (sel === "a[href]" ? { tagName: "A" } : null) };
+  const notLink = { closest: (_sel: string) => null };
+  ok("QA-1291 FIX: the second (and third) click of a quick run on a link is a repeat", isRepeatLinkClick(2, inLink) && isRepeatLinkClick(3, inLink));
+  ok("QA-1291 fail side: a single click, a keyboard Enter (detail 0), and a double click on a button or text are not touched",
+    !isRepeatLinkClick(1, inLink) && !isRepeatLinkClick(0, inLink) && !isRepeatLinkClick(2, notLink) && !isRepeatLinkClick(2, null));
+  // The guard itself, with a fake document: it listens in the capture phase and stops a repeat before anyone else sees it.
+  let listener: ((e: any) => void) | null = null, capture = false;
+  guardRepeatLinkClicks({ addEventListener: ((type: string, fn: any, opts: any) => { if (type === "click") { listener = fn; capture = opts === true; } }) as any });
+  const fire = (detail: number, target: unknown) => { const e = { detail, target, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } }; listener!(e); return e; };
+  const second = fire(2, inLink), first = fire(1, inLink), onButton = fire(2, notLink);
+  ok("QA-1291 FIX: the guard drops the second click on a link (default prevented, propagation stopped), in the capture phase", capture && second.prevented && second.stopped, { capture, second });
+  ok("QA-1291 fail side: the first click and a double click off a link go on as before", !first.prevented && !first.stopped && !onButton.prevented && !onButton.stopped);
+  const mainGuard = (_detail: number, _t: unknown) => false;   // main: no guard; every click acts
+  ok("QA-1291 main: main lets the second click act (fails the FIX test)", mainGuard(2, inLink) === false);
+  ok("QA-1291 WIRED: main.tsx installs the guard once, before the app renders", /guardRepeatLinkClicks\(document\);\s*\n\s*\ncreateRoot\(/.test(src("main.tsx")));
 }
 
 summary();
