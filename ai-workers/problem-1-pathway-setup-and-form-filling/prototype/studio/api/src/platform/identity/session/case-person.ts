@@ -12,7 +12,7 @@ import { dutiesOf, type StaffContext } from "../keys.ts";
 import type { PlatformIdentity } from "../service.ts";
 
 /** The words of each role in the person's role line (the role keys are PF-3's; our own words). */
-const ROLE_WORDS: Readonly<Record<string, string>> = { OWNER: "Owner", ADMIN: "Admin", CASE_MANAGER: "Case manager", CASE_OFFICER: "Case officer", BILLING_FINANCE: "Billing and finance", READ_ONLY: "Read only" };
+const ROLE_WORDS: Readonly<Record<string, string>> = { OWNER: "Owner", ADMIN: "Admin", CASE_MANAGER: "Case manager", CASE_OFFICER: "Case officer", BILLING_FINANCE: "Billing and finance", READ_ONLY: "Read only", SALES_INTAKE: "Sales / Intake" };
 
 /** The case side's person for a signed-in staff member (pure: the session and their own row). */
 export function staffActorOf(s: Pick<StaffContext, "staffId" | "firmId" | "firmKey" | "roles" | "keys">, row: { displayName: string; actorId: string | null }): StaffActor {

@@ -45,7 +45,7 @@ export function CompareRoles({ roles }: { roles: readonly Role[] }) {
   return (
     <>
       <Button variant="link" size="sm" onClick={() => setOpen(true)} data-compare-roles>Compare roles</Button>
-      <Dialog open={open} onOpenChange={setOpen} title="Compare roles" description="The six starter roles: what each can and cannot do." wide>
+      <Dialog open={open} onOpenChange={setOpen} title="Compare roles" description="The starter roles: what each can and cannot do." wide>
         <div className="grid gap-3 sm:grid-cols-2" data-compare>
           {roles.map((r) => (
             <section key={r.role} className="rounded-lg border border-border p-3" data-compare-role={r.role} aria-label={roleLabel(r.role)}>

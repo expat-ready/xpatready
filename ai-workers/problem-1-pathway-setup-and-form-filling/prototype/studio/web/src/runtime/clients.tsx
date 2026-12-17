@@ -36,6 +36,10 @@ import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
 import { LINK_FROM_WORDS, type LinkFromKind } from "./case-links";   // RQ-07 part 2
 
 const SHOW = "agent/case:show", CREATE = "agent/case:create", EDIT = "agent/case:edit";
+/** SALES-ROLE (P-1049): the client list's own key (the server's, features/clients.ts). Sales / Intake holds it without
+ *  agent/case:show: the list only, its names as plain text (no page to open). */
+const LIST = "agent/client:view.own";
+const seesList = (keys: readonly string[]) => keys.includes(SHOW) || keys.includes(LIST);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** RQ-07 part 2: the link "New case from this case" asks for (the case page writes it in the address); null when none. */
 type LinkPreset = { caseId: string; kind: LinkFromKind };
@@ -61,7 +65,7 @@ const ClientView = Line.extend({ fo_person_id: z.string().nullable().optional(),
 export function CaseAreaNav() {
   const token = useStaffToken();
   const me = useMe();
-  if (token && me.data && !me.data.keys.includes(SHOW)) return null;
+  if (token && me.data && !seesList(me.data.keys)) return null;
   const item = ({ isActive }: { isActive: boolean }) => cn("inline-flex min-h-8 items-center rounded-lg px-2.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
   return (
     <nav aria-label="Case area" className="flex shrink-0 items-center gap-1" data-case-area-nav>
@@ -106,7 +110,7 @@ function StaffOnly({ children }: { children: React.ReactNode }) {
   if (!token) return because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard />;
   if (me.isError && !me.data) return <SignInCard failed={me.error instanceof StaffApiError ? me.error.message : "Could not check who is signed in."} />;
   if (!me.data) return <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>;
-  if (!me.data.keys.includes(SHOW)) return (
+  if (!seesList(me.data.keys)) return (
     <div className="mx-auto max-w-5xl space-y-4" data-no-access>
       <h1 className="text-2xl font-semibold">Clients</h1>
       <Notice tone="warn" title="Clients are for staff who can see cases" action={<Link className="whitespace-nowrap text-text-link underline" to="/cases">Back to cases</Link>}>
@@ -121,6 +125,7 @@ function StaffOnly({ children }: { children: React.ReactNode }) {
 
 function ClientListPage() {
   const token = useStaffToken();
+  const opens = React.useContext(MeCtx)!.keys.includes(SHOW);   // SALES-ROLE: a client's page needs agent/case:show
   const [sp, setSp] = useSearchParams();
   // As the case list (A24-2): the search is kept in the address (?q=), so Back and a reload keep it; sent once typing stops.
   const q = searchOf(sp.get("q") ?? "");
@@ -164,7 +169,7 @@ function ClientListPage() {
   const clear = () => { setTyped(""); setSp((p) => { const n = new URLSearchParams(p); n.delete("q"); return n; }, { replace: true }); };
   return (
     <div className="mx-auto max-w-5xl space-y-4" data-clients-list>
-      <div><h1 className="text-2xl font-semibold">Clients</h1><p className="text-sm text-text-muted">Your firm's clients. A client is made when a prospect is won; open its case from the client's page.</p></div>
+      <div><h1 className="text-2xl font-semibold">Clients</h1><p className="text-sm text-text-muted">{opens ? "Your firm's clients. A client is made when a prospect is won; open its case from the client's page." : "Your firm's clients. A client is made when a prospect is won."}</p></div>
       <div className="flex flex-wrap items-end gap-3">
         <form role="search" className="w-full max-w-md" onSubmit={(e) => e.preventDefault()}>
           <Field label="Search clients" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)} placeholder="CL-00012" data-client-search /></Field>
@@ -179,7 +184,8 @@ function ClientListPage() {
         : <Table head={["Client code", "Name", "Person or Company", "Cases"]} label="Clients">{rows.map((c) => (
           <tr key={c.id} data-client-row={c.number}>
             <td className="whitespace-nowrap tabular-nums">{c.number}</td>
-            <td><Link className="inline-flex min-h-6 items-center font-medium text-text-link [overflow-wrap:anywhere] hover:underline" to={`/clients/${c.id}`}>{c.display_name}</Link></td>
+            <td>{opens ? <Link className="inline-flex min-h-6 items-center font-medium text-text-link [overflow-wrap:anywhere] hover:underline" to={`/clients/${c.id}`}>{c.display_name}</Link>
+              : <span className="inline-flex min-h-6 items-center font-medium [overflow-wrap:anywhere]" data-client-name-only>{c.display_name}</span>}</td>
             <td>{KIND[c.display_kind] ?? c.display_kind}</td>
             <td className="tabular-nums" data-client-cases={c.cases}>{c.cases ? c.cases : <span className="whitespace-nowrap text-text-muted">None yet</span>}</td>
           </tr>))}</Table>}
@@ -214,6 +220,8 @@ function ClientPage() {
     <div className="mx-auto max-w-5xl space-y-4" data-no-client><h1 className="text-2xl font-semibold">No such client</h1>
       <Notice title="This client is not one of your firm's">It may have been typed wrongly, or belong to another firm. <Link className="text-text-link underline" to="/clients">Back to clients</Link></Notice></div>
   );
+  // SALES-ROLE (breaker m6): a refusal is not offered "Try again" (it could never work); the server's words say why.
+  if (client.isError && client.error instanceof StaffApiError && client.error.status === 403) return <Notice tone="warn" title="You cannot open this client">{client.error.message}</Notice>;
   if (client.isError || !client.data) return <Notice tone="danger" title="This client could not be loaded" action={<Button size="sm" variant="secondary" busy={client.isFetching} onClick={() => void client.refetch()}>Try again</Button>}>{client.error instanceof Error ? client.error.message : "Try again."}</Notice>;
   const c = client.data;
   const o = offer.data;

@@ -1,5 +1,5 @@
 // PF-6r (Lead B's brief PF-6r, rev 16.54; R1.6 "money and licence apart"; PF-6b's catalogue): GET /api/platform/roles,
-// what each of the six starter roles gives, each key with its class and scope. One named case per Done when line, a pass
+// what each starter role gives, each key with its class and scope. One named case per Done when line, a pass
 // and a fail each:
 //   DW1 Billing and finance's money keys come back MONEY and match moneyKeysOfRoles; Read-only has 0 money keys
 //   DW2 OWNER and ADMIN 200; CASE_OFFICER and READ_ONLY 403; no token 401; nothing of firm B in firm A's answer
@@ -74,8 +74,8 @@ try {
 
   // --------------------------------------------------------------------------------------------------------- DW1
   const a = await get(tR);
-  ok("PF-6r DW1 pass: the six starter roles, in the fixed order Owner, Admin, Case Manager, Case Officer, Billing and finance, Read-only",
-    a.status === 200 && JSON.stringify(a.body.roles.map((x: any) => x.role)) === JSON.stringify(STARTER_ROLES) && STARTER_ROLES.join() === "OWNER,ADMIN,CASE_MANAGER,CASE_OFFICER,BILLING_FINANCE,READ_ONLY", a.body);
+  ok("PF-6r DW1 pass: the starter roles, in the fixed order Owner, Admin, Case Manager, Case Officer, Billing and finance, Read-only, Sales / Intake (SALES-ROLE, P-1049)",
+    a.status === 200 && JSON.stringify(a.body.roles.map((x: any) => x.role)) === JSON.stringify(STARTER_ROLES) && STARTER_ROLES.join() === "OWNER,ADMIN,CASE_MANAGER,CASE_OFFICER,BILLING_FINANCE,READ_ONLY,SALES_INTAKE", a.body);
   const bill = roleOf(a.body, "BILLING_FINANCE"), money = await moneyKeysOfRoles(db, ["BILLING_FINANCE"]);
   const billMoney = (bill?.keys ?? []).filter((k: any) => k.class === "MONEY").map((k: any) => k.key).sort();
   ok(`PF-6r DW1 pass: Billing and finance answers its money keys with class MONEY, the same ${money.length} as moneyKeysOfRoles, and moneyKeys = ${money.length}`,
@@ -131,7 +131,7 @@ try {
   sql(`alter type "PlatformRole" add value 'PF6R_SEVENTH'`);
   sql(`insert into platform_role_permission (role, permission_key) values ('PF6R_SEVENTH', 'agent/invoice:create')`);
   const seventh = await get(tR);
-  ok("PF-6r DW1 fail (break m4): a seventh role with rows is a 500, never left out of the answer silently", seventh.status === 500, seventh.status);
+  ok("PF-6r DW1 fail (break m4): a role outside STARTER_ROLES with rows is a 500, never left out of the answer silently", seventh.status === 500, seventh.status);
 } finally {
   await app?.close().catch(() => {});
   await db.$disconnect();
