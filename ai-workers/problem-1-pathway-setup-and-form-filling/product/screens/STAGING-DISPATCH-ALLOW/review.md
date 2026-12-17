@@ -175,3 +175,62 @@ Every round-1 Important is fixed, or resolved with a reason I accept (REVIEW.md 
 Approve covers the guard and its test only. Lanes still cannot dispatch until the founder's settings change in Question 1 lands, and that change must include `"onFailure": "block"`.
 
 Reviewer: Approve 4582753c583f9f9716d826e3aa51f2cd22e29d44
+
+# Fresh reviewer (whole head 8e3d8cf750785d578169be08c967de843148a433)
+
+Fresh reviewer context with no earlier round on this PR (REVIEW.md §6, "Rounds and when to stop"). I read the whole diff `git diff origin/main...8e3d8cf750` and the PR body. Since round 2 (4582753c58) the guard and its test changed only in commit 8e3d8cf750: the new `gh_api_words()` and the combined-flag line that calls it. C (the dispatch path) is byte-for-byte what round 2 approved.
+
+**1 Important, 1 Nit, 1 Pre-existing**
+
+## What I ran
+* `bash product/tools/check-lane-rest-guard.sh` at the head: `93 passed, 0 failed`, exit 0.
+* Mutations on a scratch copy (the real files were not edited):
+
+| Mutation (scratch copy) | Suite |
+|---|---|
+| combined-flag check back over every word (`toks[2:]`) | 91 / 2 failed |
+| only a `gh api` at the start of the command checked | 92 / 1 failed |
+| combined-flag refusal removed | 89 / 4 failed |
+
+* I also ran my own checks on C at the head, and each was refused:
+  * `inputs[dry_run]` given twice, and `inputs[DRY_RUN]=false` added;
+  * `--hostname`, `-i`, `?x=1` on the path, and `../workflows/deploy.yml`;
+  * `-F inputs[dry_run]=@x`;
+  * an allowed dispatch with `| head -3` after it.
+* C still allows only the three staging workflows (exact file names), `ref=main`, with `dry_run` given and `true` first. A real run needs a green dry run on main's SHA, and no input may name production. The new commit did not touch any of this.
+* Journey test: not applicable. This is tooling with no screen and no app, so there is no journey score.
+
+## Findings
+
+**Important 1. The read fix lets a hidden write through again** (bug class: under-matched shell parsing, a regression of round-1 Important 1). `lane-rest-guard.py:117-120` (`gh_api_words`, the `seg[i] == "gh" and seg[i + 1] == "api"` test at :118) and `:135`.
+The line at `:135` is now the only check that catches a write hidden in a combined short flag (`-iXPUT`, `-ifref=main`). The `write` test at `:137` does not see such a word as a write.
+But `gh_api_words()` checks a segment only when it holds the two bare words `gh` and `api`, so these commands, all refused at 1b21fbe5ae, are now allowed (`--check`, scratch copy):
+* ``gh api …/pulls/1 | cat `gh api -iXPUT …/pulls/1/merge` `` (backticks: the word is `` `gh ``)
+* `gh api …/pulls/1 | /usr/bin/gh api -iXPUT …/pulls/1/merge` (a path to gh), and the same after `xargs`
+* `gh api …/pulls/1 ; G=gh; $G api -iXPUT …/pulls/1/merge` (gh held in a variable)
+* `gh api …/pulls/1 | head -30 && "$(which gh)" api -iXPUT …/pulls/1/merge`
+* ``gh api …/pulls/1 | cat `/usr/bin/gh api …/actions/workflows/deploy-production.yml/dispatches -ifref=main` `` (dispatches the production workflow)
+* the same with a newline in place of `&&`
+
+The settings deny list does not stop these. Its rules match the plain `-X PUT` / `-X P*` spellings, not `-iXPUT` behind a path or a substitution, and the hook runs because the command starts with `gh api`.
+So a merge (PUT), a label, a PATCH or any workflow dispatch can again pass as a "read". The PR body's line "a second `gh api` riding along is still checked" holds only for the bare spelling.
+
+Fix (root cause):
+1. When the command holds a backtick, `$`, a backslash or a newline, keep the old behaviour: check every word.
+2. Otherwise, treat a segment as gh's when any word in it has the basename `gh` (`os.path.basename(w) == "gh"`), and check the words after that.
+
+I tried this on a scratch copy. It refuses all six commands above, still allows `gh api … --jq .title | head -30` and `gh api … | jq -r .title | sort -u | head -5`, and keeps the suite at 93 / 0.
+Add the six commands above as DENY lines, plus one mutation line.
+
+**Nit 2** (bug class: doc does not match code). `lane-rest-guard.py:105`, the docstring of `gh_api_words()`, says segments are split at newlines. `shlex` treats a newline as whitespace, so a newline never splits a segment: it only joins two lines into one segment, which refuses more, not less. Either drop "and newlines" from the docstring, or handle `\n` as Important 1's fix does.
+
+**Pre-existing 3** (bug class: nested shell not parsed). `gh api …/pulls/1 | sh -c 'gh api -iXPUT …/pulls/1/merge'` is allowed both at 1b21fbe5ae and at the head, because the quoted string is one word. Nothing in this diff caused it, and Important 1's fix does not need to cover it.
+It belongs in the tooling row that pre-existing 8 recommends (match `gh api` anywhere). That row should also refuse `sh -c` / `bash -c` / `eval` holding `gh`.
+
+Round-1 and round-2 findings: none reopened. C is unchanged since round 2's Approve.
+
+## Verdict
+This is a risky PR (permissions and merge rules, REVIEW.md §5, "Risky pull requests"). Important 1 is open, and it has a clear, tested fix, so the verdict is Changes, not Block.
+Approve once Important 1 is fixed and its DENY lines are in `check-lane-rest-guard.sh`.
+
+Fresh reviewer: Changes 8e3d8cf750785d578169be08c967de843148a433

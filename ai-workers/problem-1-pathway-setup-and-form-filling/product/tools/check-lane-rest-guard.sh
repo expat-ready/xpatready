@@ -132,6 +132,16 @@ ts nodry.json ALLOW "gh api repos/expat-ready/xpatready/pulls/4937 --jq .title; 
 ts nodry.json DENY "gh api repos/expat-ready/xpatready/pulls/4937 | head -30; gh api repos/expat-ready/xpatready/actions/workflows/deploy.yml/dispatches -ifref=main"
 ts nodry.json DENY "gh api repos/expat-ready/xpatready/pulls/4937 && gh api repos/expat-ready/xpatready/pulls/1/merge -iXPUT"
 ts nodry.json DENY "gh api repos/expat-ready/xpatready/pulls/4937 | xargs gh api repos/expat-ready/xpatready/actions/workflows/deploy.yml/dispatches -ifref=main"
+# gh hidden behind backticks, a path, a variable, $(which gh) or a newline: every word checked (fresh review Important 1, 8e3d8cf750)
+R=repos/expat-ready/xpatready
+ts nodry.json DENY "gh api $R/pulls/1 | cat \`gh api -iXPUT $R/pulls/1/merge\`"
+ts nodry.json DENY "gh api $R/pulls/1 | /usr/bin/gh api -iXPUT $R/pulls/1/merge"
+ts nodry.json DENY "gh api $R/pulls/1 | xargs /usr/bin/gh api -iXPUT $R/pulls/1/merge"
+ts nodry.json DENY "gh api $R/pulls/1; G=gh; \$G api -iXPUT $R/pulls/1/merge"
+ts nodry.json DENY "gh api $R/pulls/1; \"\$(which gh)\" api -iXPUT $R/pulls/1/merge"
+ts nodry.json DENY "gh api $R/pulls/1"$'\n'"gh api -iXPUT $R/pulls/1/merge"
+ts nodry.json DENY "gh api $R/pulls/1 | cat \`/usr/bin/gh api $R/actions/workflows/deploy-production.yml/dispatches -ifref=main\`"
+ts nodry.json ALLOW "gh api $R/pulls/1 --jq .title | jq -r .x | sort -u | head -5"
 # what C reads from GitHub's runs list: open runs, and green dry runs dispatched from main (title "dry run: true")
 cat > "$d/runs.json" <<'J'
 {"workflow_runs":[

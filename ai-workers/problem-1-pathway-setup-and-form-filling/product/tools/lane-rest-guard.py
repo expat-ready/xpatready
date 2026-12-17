@@ -102,9 +102,13 @@ def normalise(toks):
 
 
 def gh_api_words(cmd):
-    """The words after `gh api` in every shell segment that runs `gh api` (split at ; & | ( ) < > and newlines), after
-    normalise(). Other commands' flags (`| head -30`, `; grep -rn x`) are not gh's, so the combined-flag refusal skips
-    them (they refused ordinary reads, 17 Dec); a second `gh api` riding along is still checked. Unparsable: every word."""
+    """The words a gh call may read as its flags. With a backtick, `$`, a backslash or a newline anywhere (gh can hide
+    behind `cmd`, $(…), $G, a backslash or a newline), every word, as before 17 Dec. Otherwise the shell segments (split at
+    ; & | ( ) < >) that hold a word whose basename is `gh` (gh, /usr/bin/gh, xargs gh), from that word on, after
+    normalise(); other commands' flags (`| head -30`, `; grep -rn x`) are not gh's, so the combined-flag refusal skips
+    them (they refused ordinary reads, 17 Dec; fresh review Important 1 on 8e3d8cf750). Unparsable: every word."""
+    if re.search(r"[`$\\\n]", cmd):
+        return shlex.split(cmd, posix=False)
     lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
     try:
@@ -113,10 +117,10 @@ def gh_api_words(cmd):
         return shlex.split(cmd, posix=False)
     out, seg = [], []
     for w in words + [";"]:
-        if w and all(c in "();<>|&\n" for c in w):
-            for i in range(len(seg) - 1):
-                if seg[i] == "gh" and seg[i + 1] == "api":
-                    out += normalise(seg[i + 2:])
+        if w and all(c in "();<>|&" for c in w):
+            gh = [i for i, x in enumerate(seg) if os.path.basename(x) == "gh"]
+            if gh:
+                out += normalise(seg[gh[0] + 1:])
             seg = []
         else:
             seg.append(w)
