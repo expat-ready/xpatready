@@ -39,3 +39,7 @@ export function included(p: PlanFacts): Included[] {
 
 /** The Sample catalogue's names end in "(Sample)"; Pricing shows the plain name under the Sample data ribbon (IR-2a). */
 export const plainPlanName = (name: string) => name.replace(/\s*\(Sample\)\s*$/, "");
+
+/** Review r1 I2 (AGENTS rule 4): the limits on the cards that P-1044 did not set are Sample: the above-10 band's user
+ *  edge (a Proposal in AIW-D142) and the case and storage limits. One note under the plans, never on a price. */
+export const LIMITS_SAMPLE = "Case and storage limits, and the user limit of the top band, are Sample.";

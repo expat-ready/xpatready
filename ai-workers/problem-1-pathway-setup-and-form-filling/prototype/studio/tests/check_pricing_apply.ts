@@ -7,7 +7,8 @@
 //   PA3 P-1044's monthly figures on the cards: $149, $279, $449, $599 per month, CAD; the plan table holds the same cents,
 //       allowance and overage (14900 / 27900 / 44900 / 59900; 8 / 20 / 40 / 80; 2900), and the API answers them;
 //   PA4 no Sample label on the monthly prices (no "Sample" anywhere on a card or in the lead line); the yearly prices,
-//       not decided, carry "(Sample)" on every card and the lead line says so;
+//       not decided, carry "(Sample)" on every card and the lead line says so; one note under the plans labels the limits
+//       Sample (the top band's 25-user edge and the case and storage limits; review r1 I2);
 //   PA5 the allowance is read from the plan table, never typed (P-606 fail first): 'firm' set to 41 in the table shows
 //       "Up to 41 prepared applications a month, then CAD 29 each" after a reload, and did not before;
 //   PA6 the seats followed the bands through PF-15's change rows (platform_limit_change, SA-3-43), not a bare update;
@@ -21,7 +22,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { included } from "../web/src/modules/platform/signup/pricing-included.ts";
+import { included, LIMITS_SAMPLE } from "../web/src/modules/platform/signup/pricing-included.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "screens_pricing", PORT = Number(process.argv[3] ?? 4598), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -95,6 +96,11 @@ try {
   await shot(p, "pa4-pricing-yearly-1440");
   await period(p, "Monthly");
   ok("PA4: back on Monthly, the Sample tag is gone again", (await p.locator("[data-price-sample]").count()) === 0);
+  // Review r1 I2 (AGENTS rule 4): the above-10 band's 25-user edge (a Proposal in AIW-D142) and the case and storage limits
+  // are Sample, not P-1044's: one note under the plans says so, outside every card, naming no price.
+  const limitsNote = (await p.locator("[data-limits-sample]").allInnerTexts()).join("|");
+  ok(`PA4 (review I2): one note under the plans labels the limits Sample, not the prices ("${limitsNote}")`,
+    limitsNote === LIMITS_SAMPLE && (await p.locator("[data-plan] [data-limits-sample]").count()) === 0 && !/price/i.test(limitsNote), limitsNote);
 
   // --------------------------------------------------------------------------------------------- PA5: from the table
   ok("PA5 fail first (P-606): before the change the page does not show 41 prepared applications", !c0.some((c) => c.items.some((t) => t.includes("41 prepared"))));

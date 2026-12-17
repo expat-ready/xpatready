@@ -19,7 +19,7 @@ import { buttonVariants, Notice } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { call, money, Plans, type Period, type Problem } from "./api";
 import { COUNSEL, FAQ, OFFER, STRIP, TRUST_PATH } from "./pricing-claims";
-import { included, plainPlanName } from "./pricing-included";
+import { included, LIMITS_SAMPLE, plainPlanName } from "./pricing-included";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 import { useRecording } from "@/lib/demo-chrome";   // IR-1: no Sample word while recording (P-1019)
 
@@ -71,6 +71,8 @@ export function PricingPage() {
                   );
                 })}
               </ul>
+              {/* Review r1 I2: the limits P-1044 did not set are Sample (hidden while recording, P-1019) */}
+              {!recording ? <p className="mt-3 text-xs text-text-muted" data-limits-sample>{LIMITS_SAMPLE}</p> : null}
               <div className="mt-6 space-y-6" data-pricing-proof>
               {/* PL-12 (CR-356): the offer line, from the claims file (no setup time: Sample until the founder states one) */}
               {OFFER.map((o) => <p key={o.id} className="text-sm" data-offer={o.id}><span className="font-semibold">{o.title}:</span> {o.text}</p>)}

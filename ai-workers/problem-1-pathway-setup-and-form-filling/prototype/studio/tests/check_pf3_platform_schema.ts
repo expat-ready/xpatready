@@ -35,13 +35,14 @@ const CATALOGUES = new Set(["platform_plan", "platform_role_permission", "platfo
 
 // prisma migrate diff from a database to the schema folder: the lines that name a PF-3 table or type (main's own known
 // drift, listed in tests/check_prisma_schema.ts KNOWN, is not this row's).
-function platformDiff(db: string): string[] {
+function platformDiff(db: string, raw = false): string[] {
   mkdirSync(WORK, { recursive: true });
   const cfg = join(WORK, `prisma.${db}.config.ts`);
   writeFileSync(cfg, `import { defineConfig } from "prisma/config";\nexport default defineConfig({ schema: ${JSON.stringify(SCHEMA)}, migrations: { path: ${JSON.stringify(MIG)} }, datasource: { url: ${JSON.stringify(urlOf(db))} } });\n`);
   const r = spawnSync(join(STUDIO, "node_modules", ".bin", "prisma"), ["migrate", "diff", "--config", cfg, "--from-config-datasource", "--to-schema", SCHEMA, "--exit-code"], { cwd: STUDIO, encoding: "utf8" });
   if (r.status !== 0 && r.status !== 2) throw new Error(`migrate diff: ${r.stdout}${r.stderr}`);
-  return `${r.stdout}`.split("\n").filter((l) => /platform|webhook_receipt|module_event|Platform/.test(l));
+  const lines = `${r.stdout}`.split("\n");
+  return raw ? lines : lines.filter((l) => /platform|webhook_receipt|module_event|Platform/.test(l));   // raw: every line (PRICING-APPLY's column check)
 }
 // The tables (of a list) with no index whose first column is firm_id (platform_firm: its id is the firm id).
 const tablesWithoutFirmFirst = (db: string, tables: string[]) => sql(db, `select coalesce(string_agg(t, ',' order by t), '') from unnest(array[${tables.map((t) => `'${t}'`).join(",")}]) t
@@ -80,10 +81,16 @@ try {
   // The demo copy stops before CS-W1 part 2, so a later migration's own tables and types are absent here by design (PF-26
   // part 2's platform_person_export, re-stamped after it): left out of this diff by name. The empty database above gets
   // every migration and its diff still names them all.
-  // PRICING-APPLY: a table a later migration only adds columns to (ALTER TABLE … ADD COLUMN) is left out the same way:
-  // those columns are not on the demo copy either (platform_plan's included_applications, overage_price_cents).
-  const notOnDemo = all.filter((x) => x >= CSW1_PART2).flatMap((d) => [...readFileSync(join(MIG, d, "migration.sql"), "utf8").matchAll(/CREATE\s+(?:TABLE|TYPE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?|ALTER\s+TABLE\s+"?(\w+)"?\s+ADD\s+COLUMN/gi)].map((m) => m[1] ?? m[2]));
-  const demoDiff = platformDiff(DEMO).filter((l) => !notOnDemo.some((n) => new RegExp(`\\b${n}\\b`).test(l)));
+  // PRICING-APPLY (review r1 N1): a later migration's added COLUMNS are absent here too; only those columns are left out:
+  // a "Changed the `t` table" line is dropped only when every change under it adds one of them.
+  const later = all.filter((x) => x >= CSW1_PART2).map((d) => readFileSync(join(MIG, d, "migration.sql"), "utf8"));
+  const notOnDemo = later.flatMap((t) => [...t.matchAll(/CREATE\s+(?:TABLE|TYPE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?/gi)].map((m) => m[1]));
+  const laterCols = new Set(later.flatMap((t) => [...t.matchAll(/ALTER\s+TABLE\s+"?(\w+)"?\s+ADD\s+COLUMN\s+"?(\w+)"?/gi)].map((m) => `${m[1]}.${m[2]}`)));
+  const raw = platformDiff(DEMO, true), onlyLaterCols = new Set<string>();
+  raw.forEach((l, i) => { const t = /^\[\*\] Changed the `(\w+)` table/.exec(l.trim()); if (!t) return;
+    const subs: string[] = []; for (let j = i + 1; j < raw.length && /^\s+\S/.test(raw[j]) && !/^\[/.test(raw[j]); j++) subs.push(raw[j].trim());
+    if (subs.length && subs.every((x) => { const c = /^\[\+\] Added column `(\w+)`$/.exec(x); return !!c && laterCols.has(`${t[1]}.${c[1]}`); })) onlyLaterCols.add(t[1]); });
+  const demoDiff = platformDiff(DEMO).filter((l) => !notOnDemo.some((n) => new RegExp(`\\b${n}\\b`).test(l)) && !(/Changed the `(\w+)` table/.test(l) && onlyLaterCols.has(/`(\w+)`/.exec(l)![1])));
   ok("PF-3 pass: migrate diff after it on the demo-data copy names no PF-3 table or type (tables and types of migrations not applied here left out)", demoDiff.length === 0, demoDiff);
 
   // ------------------------------------------------------------------------------------------------- catalogues (data)
