@@ -1,7 +1,7 @@
 {
  "_about": "The approved engineering set-up (CK-1, founder asks A151 and A154, 17 Nov 2026). Owned by the tech lead: a change to the set-up is approved first, then this file gets a new version and a change_log row in the same PR as the change. tools/conformance-check.py compares origin/main with it (lists compare as sets: extra lines allowed, a missing one fails) and prints enforced: yes | no. The ruleset item is read only by the heartbeat workflow (the agents' deny list blocks ruleset reads in sessions); 'required': false tolerates no ruleset until the tech lead sets it true after the move (18 Nov).",
- "version": "1.12.0",
- "date": "2026-12-03",
+ "version": "1.13.0",
+ "date": "2026-12-17",
  "owner": "the tech lead",
  "change_log": [
   {
@@ -87,6 +87,12 @@
    "date": "2026-12-03",
    "change": "The switch: every queue's conditions are base main, no draft, a head in this repository, and the checks ci, pr-rules, pr-suites and Claude Approvals green; no label (review: approved, records) and no queue-fresh, product-brake, guards or completes-ready condition; records are told by their files. The heartbeat section is removed with its workflow (pipeline-heartbeat.yml).",
    "approval": "founder 3 Dec 2026: the switch to the built-in gate (history/lab-2026-12-06/lab-audit-2026-12-03.md, lab-cleanup-checklist-2026-12-03.md rows A3, A7, C3-C5; PR #4684)"
+  },
+  {
+   "version": "1.13.0",
+   "date": "2026-12-17",
+   "change": "SETUP-DRIFT-ENF943: the mergify section follows the live, founder-merged .mergify.yml (this PR changes no .mergify.yml line): max_parallel_checks 2 (was 12); queue_order urgent > verdicts > product > product-alone > pipeline > records; batch_size verdicts 6, product 4, records 6 (each was 2); verdicts' conditions are the qa: title rule; the queues urgent and product-alone are pinned with their live conditions. Each value carries a source note naming the .mergify.yml comment it comes from.",
+   "approval": "the values were founder-merged in .mergify.yml (Lead 72, 8 Dec; Lead 7 control plan, founder yes 13 Dec; founder 14 Dec batch sizes); this manifest update is a pipeline-file PR the founder merges (lane SETUP-DRIFT-ENF943, Lead 12 brief)"
   }
  ],
  "settings": {
@@ -220,7 +226,7 @@
  },
  "mergify": {
   "path": ".mergify.yml",
-  "max_parallel_checks": 12,
+  "max_parallel_checks": 2,
   "mode": "parallel",
   "capacities_required": {
    "money": 1,
@@ -244,14 +250,16 @@
    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/studio.ts"
   ],
   "queue_order": [
+   "urgent",
    "verdicts",
    "product",
+   "product-alone",
    "pipeline",
    "records"
   ],
   "queues": {
-   "verdicts": {
-    "batch_size": 2,
+   "urgent": {
+    "batch_size": 1,
     "batch_max_failure_resolution_attempts": 2,
     "queue_conditions_required": [
      "base = main",
@@ -261,17 +269,56 @@
      "check-success = ci",
      "check-success = pr-rules",
      "check-success = pr-suites",
-     "-files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\\.(md|png|jpe?g|gif|webp|svg|txt|html)$)",
+     "check-success = gates",
+     "label = urgent",
+     "files ~= ^(?!(\\.github/|\\.githooks/|\\.mergify\\.yml$|\\.claude/|AGENTS\\.md$|CLAUDE\\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\\.(md|png|jpe?g|gif|webp|svg|txt|html)$))",
+     {
+      "or": [
+       "check-success = xfa-engine",
+       "-files ~= ^(packages/xfa-engine/|tsconfig\\.base\\.json$|\\.nvmrc$|\\.github/workflows/xfa-engine\\.yml$)"
+      ]
+     }
+    ],
+    "merge_conditions_required": [
+     "check-success = ci",
+     {
+      "or": [
+       "check-success = skeleton",
+       "-files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/(studio/(api|web|engine|contracts|prisma|samples|deploy)/|studio/(package\\.json|package-lock\\.json|prisma\\.config\\.ts|Dockerfile|Dockerfile\\.dockerignore|tools/skeleton-smoke\\.sh)$|contracts/|p2/[^/]+\\.ts$|p5/.*\\.ts$|env/node/)"
+      ]
+     }
+    ],
+    "merge_method": "merge",
+    "source": ".mergify.yml urgent: Pipeline control plan (Lead 7, founder yes via desk 5, 13 Dec ~18:0x IST): label urgent, app code only, checked alone (batch_size 1); undo: delete priority_rules and the queue urgent"
+   },
+   "verdicts": {
+    "batch_size": 6,
+    "batch_max_failure_resolution_attempts": 2,
+    "queue_conditions_required": [
+     "base = main",
+     "-draft",
+     "head-repo-full-name = expat-ready/xpatready",
+     "check-success = Claude Approvals",
+     "check-success = ci",
+     "check-success = pr-rules",
+     "check-success = pr-suites",
      "title ~= ^qa:",
-     "files ~= qa/CAPABILITIES\\.md$"
+     "-files ~= ^(?!(ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\\.(md|png|jpe?g|gif|webp|svg|txt|html)$|ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/|ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/))",
+     {
+      "or": [
+       "check-success = gates",
+       "-files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\\.(md|png|jpe?g|gif|webp|svg|txt|html)$)"
+      ]
+     }
     ],
     "merge_conditions_required": [
      "check-success = ci"
     ],
-    "merge_method": "merge"
+    "merge_method": "merge",
+    "source": ".mergify.yml verdicts: batch_size 6, Lead 2, 14 Dec 18:4x IST (desk 1 proposal, founder merges), undo: 2; conditions: qa PR told by its \"qa:\" title (Pipeline control plan, Lead 7, founder yes via desk 5, 13 Dec)"
    },
    "product": {
-    "batch_size": 2,
+    "batch_size": 4,
     "batch_max_failure_resolution_attempts": 2,
     "queue_conditions_required": [
      "base = main",
@@ -298,7 +345,50 @@
       ]
      }
     ],
-    "merge_method": "merge"
+    "merge_method": "merge",
+    "source": ".mergify.yml product: batch_size 4, Lead 2, 14 Dec 18:4x IST (desk 1 proposal, founder merges), undo: 2"
+   },
+   "product-alone": {
+    "batch_size": 1,
+    "batch_max_failure_resolution_attempts": 2,
+    "queue_conditions_required": [
+     "base = main",
+     "-draft",
+     "head-repo-full-name = expat-ready/xpatready",
+     "check-success = Claude Approvals",
+     "check-success = ci",
+     "check-success = pr-rules",
+     "check-success = pr-suites",
+     "check-success = gates",
+     {
+      "or": [
+       "files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/.*([Pp]ermission|platform/identity/|/api/src/platform/(firm-scope|terms/gate)\\.ts$|/api/src/features/platform-terms\\.ts$|/samples/notification-groups\\.json$|[Mm]oney|(^|[^A-Za-z0-9])[Ff]ees?([^A-Za-z0-9]|$)|[Pp]ric|[Bb]illing|[Pp]ayment|[Ss]tripe|[Ii]nvoice|[Ll]edger|/api/src/(ai|rounds|review-runs|review-run-shapes|finder-cost|people-ai)\\.ts$|/prisma/migrations/)",
+       {
+        "and": [
+         "title ~= (^|[^A-Za-z0-9])R1\\.[0-9]+([^0-9]|$)",
+         "files ~= ^(?!(\\.github/|\\.githooks/|\\.mergify\\.yml$|\\.claude/|AGENTS\\.md$|CLAUDE\\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\\.(md|png|jpe?g|gif|webp|svg|txt|html)$))"
+        ]
+       }
+      ]
+     },
+     {
+      "or": [
+       "check-success = xfa-engine",
+       "-files ~= ^(packages/xfa-engine/|tsconfig\\.base\\.json$|\\.nvmrc$|\\.github/workflows/xfa-engine\\.yml$)"
+      ]
+     }
+    ],
+    "merge_conditions_required": [
+     "check-success = ci",
+     {
+      "or": [
+       "check-success = skeleton",
+       "-files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/(studio/(api|web|engine|contracts|prisma|samples|deploy)/|studio/(package\\.json|package-lock\\.json|prisma\\.config\\.ts|Dockerfile|Dockerfile\\.dockerignore|tools/skeleton-smoke\\.sh)$|contracts/|p2/[^/]+\\.ts$|p5/.*\\.ts$|env/node/)"
+      ]
+     }
+    ],
+    "merge_method": "merge",
+    "source": ".mergify.yml product-alone: L-PIPE8 P2 (Lead 56, 8 Dec): a risky path (permission, money, migration) or an R1 proof PR checked alone (batch_size 1); undo: delete this queue and product's -files L-PIPE8 line"
    },
    "pipeline": {
     "batch_size": 4,
@@ -323,10 +413,11 @@
     "merge_conditions_required": [
      "check-success = ci"
     ],
-    "merge_method": "merge"
+    "merge_method": "merge",
+    "source": ".mergify.yml pipeline: batch_size 4, Lead 13, 28 Nov (P-214), undo: 2"
    },
    "records": {
-    "batch_size": 2,
+    "batch_size": 6,
     "batch_max_failure_resolution_attempts": 2,
     "queue_conditions_required": [
      "base = main",
@@ -341,10 +432,13 @@
     "merge_conditions_required": [
      "check-success = ci"
     ],
-    "merge_method": "merge"
+    "merge_method": "merge",
+    "source": ".mergify.yml records: batch_size 6, founder 14 Dec, Lead 2 proposal (records throughput), undo: 2"
    }
   },
-  "auto_merge_conditions": true
+  "auto_merge_conditions": true,
+  "max_parallel_checks_source": ".mergify.yml merge_queue.max_parallel_checks comment: Lead 72, 8 Dec 21:0x IST (180/180 Linux jobs in use); undo: 6 when the 500-job limit lands (ticket 5023043)",
+  "queue_order_source": ".mergify.yml comments: urgent listed first (Pipeline control plan, Lead 7, founder yes via desk 5, 13 Dec); product-alone after product (L-PIPE8 P2, Lead 56, 8 Dec, review N1)"
  },
  "ci": {
   "path": ".github/workflows/ci.yml",
