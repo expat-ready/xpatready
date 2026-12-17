@@ -194,7 +194,7 @@ const post = (path, body, actor = "user-A") => new Promise((done, fail) => {
       const principal = ((await api(`/runtime/cases/${fam.id}`, "user-O")).body?.people ?? []).find((y) => y.role === "principal")?.subject_id;
       const tag = Date.now().toString(36);
       for (const n of [1, 2]) await post(`/runtime/cases/${fam.id}/findings`, { subject: principal, severity: "MINOR", note: `QA-385 Sample finding ${n} ${tag}` }, "user-O");
-      const x = await open("user-O", `/cases/${fam.id}#review`);
+      const x = await open("user-O", `/cases/${fam.id}#review`, 400, 900);   // the row's width: Review, then Ready to file
       const toasts = () => x.p.locator("[data-toaster] p").allInnerTexts();
       const row = (n) => x.p.locator("[data-finding]", { hasText: `QA-385 Sample finding ${n} ${tag}` });
       await row(1).waitFor({ timeout: 60000 }); await row(1).scrollIntoViewIfNeeded();
@@ -208,6 +208,10 @@ const post = (path, body, actor = "user-A") => new Promise((done, fail) => {
       await x.p.locator("[data-toaster] p", { hasText: "Finding acknowledged" }).waitFor(T).catch(() => {});
       const after = await toasts();
       ok("QA-385 pass: once the reason is accepted, only \"Finding acknowledged\" shows; the refusal toast closed", after.includes("Finding acknowledged") && !after.some((t) => /reason/i.test(t)), after);
+      // The row's own journey (review I1): Review and Ready to file are sections of one page; on to Ready to file, no refusal.
+      await x.p.locator("#readiness-h").scrollIntoViewIfNeeded(T).catch(() => {});
+      const onReady = await toasts();
+      ok("QA-385 pass (the row's journey, 400 px): going on to Ready to file, no refusal toast is left over it", !onReady.some((t) => /reason/i.test(t)), onReady);
       await row(2).getByRole("button", { name: "Dismiss…" }).click();
       dlg = x.p.getByRole("dialog"); await dlg.getByRole("button", { name: "Dismiss", exact: true }).click();
       await x.p.locator("[data-toaster] p", { hasText: /reason/i }).waitFor(T).catch(() => {});

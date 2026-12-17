@@ -162,7 +162,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const drop = React.useCallback((id: number) => setAll((l) => l.filter((t) => t.id !== id)), []);
   const push = React.useCallback((t: Omit<Toast, "id" | "path">) => {
     const id = Date.now() + Math.random(), path = here();
-    setAll((l) => [...l.filter((x) => !(t.tone === "ok" && x.tone === "danger" && x.path === path)).slice(-3), { ...t, id, path }]);
+    // Review N3: a refusal said on another page is no longer shown, so it is dropped here and never takes a place in the four.
+    setAll((l) => [...l.filter((x) => x.tone !== "danger" || (x.path === path && t.tone !== "ok")).slice(-3), { ...t, id, path }]);
     setTimeout(() => drop(id), t.tone === "danger" ? 9000 : 4500);
   }, [drop]);
   const value = React.useMemo(() => ({ push, drop, get list() { return toastsShown(all, here()); } }), [push, drop, all]);
