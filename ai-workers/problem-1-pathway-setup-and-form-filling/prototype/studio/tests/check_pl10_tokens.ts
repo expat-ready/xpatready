@@ -147,6 +147,15 @@ mkdirSync(join(typeCopy, "web", "src", "styles"), { recursive: true }); copyFile
 const typeRun = (cls: string) => { writeFileSync(join(typeCopy, "web", "src", "page.tsx"), `export const P = () => <p className="${cls}">x</p>;\n`); return spawnSync(process.execPath, [TYPE_SCALE], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, TYPE_ROOT: typeCopy } }); };
 const onScale = typeRun("text-sm"), offScaleRun = typeRun("text-[13px]");
 ok("QA-1110 6 fail case: on a copy, type-scale.mjs passes with text-sm and exits 1 with text-[13px], naming the file and line", onScale.status === 0 && offScaleRun.status === 1 && /web\/src\/page\.tsx:1 {2}text-\[13px\]/.test(offScaleRun.stdout), { onScale: onScale.status, off: offScaleRun.stdout.trim() });
+// UI-BAR-ENFORCE item 2 (R1.80): spacing off the 4 px grid is a ratchet (type-scale.mjs --space, SPACE_BASELINE).
+const spaceRun = (code: string, base = "0") => { writeFileSync(join(typeCopy, "web", "src", "page.tsx"), code); return spawnSync(process.execPath, [TYPE_SCALE, "--space"], { cwd: STUDIO, encoding: "utf8", env: { ...process.env, TYPE_ROOT: typeCopy, SPACE_BASELINE: base } }); };
+const spaceBad = ["<p className=\"p-1.5\">x</p>", "<p className=\"md:gap-0.5\">x</p>", "<p className=\"mt-[13px]\">x</p>", "<p className=\"px-px\">x</p>", "<p style={{ padding: 10 }}>x</p>", "<p style={{ marginTop: \"6px\" }}>x</p>", "<p className=\"[&_li]:pl-2.5\">x</p>"].filter((c) => spaceRun(`export const P = () => ${c};\n`).status !== 1);
+ok("UI-BAR-ENFORCE fail case: a half step, an arbitrary one-off, p-px and an off-grid style padding or margin each fail type-scale.mjs --space at baseline 0", spaceBad.length === 0, spaceBad);
+const spaceGood = spaceRun(`export const P = () => <p className="p-2 gap-4 mt-[8px] px-[var(--er-space-sm)] -mx-1" style={{ padding: 16, margin: "0 auto" }}>p-1.5 in words</p>;\n`);
+ok("UI-BAR-ENFORCE: grid steps, an 8 px arbitrary, a space token, 16 and 0 auto pass at baseline 0 (JSX text is not read)", spaceGood.status === 0, spaceGood.stdout);
+ok("UI-BAR-ENFORCE fail case: one more off-grid step than the baseline fails, naming file and line", /page\.tsx:1 {2}p-1\.5/.test(spaceRun(`export const P = () => <p className="p-1.5">x</p>;\n`).stdout));
+const spaceHead = spawnSync(process.execPath, [TYPE_SCALE, "--space"], { cwd: STUDIO, encoding: "utf8" });
+ok("UI-BAR-ENFORCE: the head's spacing off the 4 px grid is at most SPACE_BASELINE", spaceHead.status === 0, spaceHead.stdout.slice(-300));
 rmSync(typeCopy, { recursive: true, force: true });
 
 console.log(`\n${pass} passed, ${fail} failed`);
