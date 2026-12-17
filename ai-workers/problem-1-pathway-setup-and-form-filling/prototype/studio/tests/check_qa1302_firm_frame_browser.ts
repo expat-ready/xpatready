@@ -158,8 +158,10 @@ try {
     for (const until = Date.now() + 30_000; Date.now() < until && (await p.locator("header").first().innerText()).includes(NAME);) await p.waitForTimeout(250);
     const f = await frameOf(p);
     ok("QA-1302 FF5 pass: Sign out on a case page ends the person there: their name leaves the header", !f.header.includes(NAME), f.header);
-    await p.locator('[data-frame="cases"]').waitFor({ timeout: 30_000 }).catch(() => undefined);
-    ok("QA-1302 FF8 pass: an explicit Sign out on a case page leaves the firm's frame for the simulated case area", (await p.locator('[data-frame="cases"]').count()) === 1 && (await p.locator('[data-frame="outside"]').count()) === 0 && (await p.locator("header").getByRole("button", { name: "Sign out" }).count()) === 0, await p.locator("[data-frame]").evaluateAll((ns) => ns.map((n) => n.getAttribute("data-frame"))));
+    // SIGNIN-LANDING (R1.80, P-1073): an explicit Sign out opens the front door `/` (which, on this local copy, may hand a
+    // chosen simulated person on to the simulated case area, IR-12 BR-1); never the firm's frame.
+    await p.locator('[data-frame="cases"], [data-door-sign-in]').first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+    ok("QA-1302 FF8 pass: an explicit Sign out on a case page leaves the firm's frame (the front door, or the simulated case area it hands on to)", ((await p.locator('[data-frame="cases"]').count()) === 1 || new URL(p.url()).pathname === "/") && (await p.locator("[data-staff-name]").count()) === 0 && (await p.locator("header").getByRole("button", { name: "Sign out" }).count()) === 0, await p.locator("[data-frame]").evaluateAll((ns) => ns.map((n) => n.getAttribute("data-frame"))));
     await p.context().close(); }
   // FF8's fail (stand-in): another firm page (Home) whose session ended elsewhere shows the frame's sign-in card in its place.
   { const p = await tab(b, 1440);
@@ -236,8 +238,8 @@ try {
     ok("QA-1302 FF9 fail (stand-in): the token was refreshed and a case read went with the new one", refreshed > 0 && after.length > 0, { refreshed, after: after.length });
     ok("QA-1302 FF9 pass: after the refresh every case call that names a person names the signed-in person's own id", after.every((x) => x.actor == null || x.actor === meId) && sent.some((x) => x.actor === meId), [...new Set(sent.map((x) => x.actor))]);
     await p.locator("header").getByRole("button", { name: "Sign out" }).click();
-    await p.locator('[data-frame="cases"]').waitFor({ timeout: 30_000 }).catch(() => undefined);
-    ok("QA-1302 FF9 pass: after the refresh, Sign out on a case page still leaves for the simulated case area", (await p.locator('[data-frame="cases"]').count()) === 1 && (await p.locator("header").getByRole("button", { name: "Sign out" }).count()) === 0);
+    await p.locator('[data-frame="cases"], [data-door-sign-in]').first().waitFor({ timeout: 30_000 }).catch(() => undefined);   // SIGNIN-LANDING: as FF8
+    ok("QA-1302 FF9 pass: after the refresh, Sign out on a case page still leaves the firm's frame (the front door, or the simulated case area)", ((await p.locator('[data-frame="cases"]').count()) === 1 || new URL(p.url()).pathname === "/") && (await p.locator("header").getByRole("button", { name: "Sign out" }).count()) === 0);
     await c.close(); }
 
   // FF10 (tech lead, comment 7748720940): a keeping holder may still send person A's id (user-R) next to a new sign-in's

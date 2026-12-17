@@ -6,7 +6,7 @@ import { NavLink } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button } from "@/components/ui/controls";
-import { SignInCard as SignIn } from "@/modules/platform/frame";
+import { SignInCard as SignIn, useSignInLanding } from "@/modules/platform/frame";   // SIGNIN-LANDING: a new sign-in's page
 import { signOutHere } from "@/lib/sync/drafts";   // PF-31: Sign out forgets the person's drafts and tabs
 import { FindBox } from "@/modules/platform/find/find-box";
 import { NotificationBell } from "@/modules/platform/notifications/bell";   // PF-18ns (Lead 10 on #3279 Q1): the bell here too
@@ -81,6 +81,7 @@ export function SalesFrame({ crumbs, back, children }: { crumbs: Crumb[]; back?:
   // cookie cleared; the cookie alone when the token has run out), never only here.
   const signOut = () => { signOutHere(); void signOutStaff().finally(() => qc.removeQueries({ queryKey: ["fo"] })); };
   const who = me.data;
+  const landing = useSignInLanding(who);   // SIGNIN-LANDING (R1.80): someone else signing in here lands on /home
   const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
   // NAV-HOME-FIX (R1.80, P-1045): signed in, the logo opens the firm's day (/home), from the first paint (review Nit 4);
   // "Sales" stays the first crumb.
@@ -90,7 +91,7 @@ export function SalesFrame({ crumbs, back, children }: { crumbs: Crumb[]; back?:
       menu={who ? <Menu me={who} /> : null}>
       <Place crumbs={crumbs} back={back ?? null} />
       {!token || (me.isError && !who) ? <SignIn failed={token ? refused : null} />
-        : !who ? <Loading label="Checking who is signed in" />
+        : !who || landing ? <Loading label="Checking who is signed in" />
           : (
             <MeCtx.Provider value={who}>
               <div className="mx-auto max-w-6xl"><PlatformBanner /></div>

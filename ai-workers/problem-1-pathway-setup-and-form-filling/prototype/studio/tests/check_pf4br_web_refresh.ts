@@ -109,6 +109,9 @@ const isMark = (m: string | null, ...tokens: string[]) => !!m && /^[0-9a-z]{4,16
 const storage = (p: Page) => p.evaluate(() => JSON.stringify({ s: { ...sessionStorage }, l: { ...localStorage }, c: document.cookie }));
 const signedInAs = (p: Page, email: string, timeout = 20_000) => p.locator("[data-account]", { hasText: email }).waitFor({ timeout }).then(() => true, () => false);
 const card = (p: Page) => p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+/** SIGNIN-LANDING (R1.80): Sign out opens the front door `/` (its "Sign in" link), no longer the card in place. */
+const signedOut = (p: Page) => p.locator("[data-door-sign-in]").first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+const OUT = "[data-sign-in-card], [data-door-sign-in]";
 const cookieOf = async (ctx: BrowserContext) => (await ctx.cookies(`${BASE}/api/platform/session/refresh`)).find((c) => c.name === COOKIE) ?? null;
 /** The context's refresh cookie with its last_used moved to `lastUsed` (resealed with the server's own box). */
 async function aged(ctx: BrowserContext, lastUsed: number) {
@@ -223,7 +226,7 @@ try {
   // ------------------------------------------------------------------- W5: Sign out
   const old5 = (await cookieOf(ctx))!.value;
   await t5.getByRole("button", { name: "Sign out", exact: true }).click();
-  await card(t5);
+  await signedOut(t5);
   ok("PF-4br 2 W5 pass: Sign out clears the refresh cookie and the mark", (await cookieOf(ctx)) === null && !(await storage(t5)).includes("xr-staff-signed-in"));
   const t6 = watch(await ctx.newPage()); await t6.goto(`${BASE}/account`);
   ok("PF-4br 2 W5: after Sign out a new tab sends no refresh and shows the plain sign-in card", (await card(t6)) && refreshes(t6).length === 0 && (await t6.locator("[data-sign-in-again]").count()) === 0);
@@ -317,11 +320,11 @@ try {
   await out9.waitFor({ timeout: 20_000 });
   await p7.clock.fastForward(61 * 60_000);   // the token runs out, unused
   await out9.click();
-  await p7.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 }).catch(() => {});
+  await signedOut(p7);
   await p7.waitForTimeout(800);
   const s9 = await storage(p7);
-  ok("PF-4br 2 W9 fail (review r2 finding 5): Sales' Sign out on a tab whose token ran out signs out: the sign-in card, the refresh cookie and the mark cleared",
-    (await p7.locator("[data-sign-in-card]").count()) >= 1 && (await cookieOf(c7)) === null && !s9.includes("xr-staff-signed-in") && (await out9.count()) === 0, { card: await p7.locator("[data-sign-in-card]").count(), cookie: !!(await cookieOf(c7)), mark: s9.includes("xr-staff-signed-in") });
+  ok("PF-4br 2 W9 fail (review r2 finding 5): Sales' Sign out on a tab whose token ran out signs out: the front door (SIGNIN-LANDING), the refresh cookie and the mark cleared",
+    (await p7.locator(OUT).count()) >= 1 && (await cookieOf(c7)) === null && !s9.includes("xr-staff-signed-in") && (await out9.count()) === 0, { card: await p7.locator("[data-sign-in-card]").count(), cookie: !!(await cookieOf(c7)), mark: s9.includes("xr-staff-signed-in") });
   const t9 = watch(await c7.newPage()); await t9.goto(`${BASE}/account`);
   ok("PF-4br 2 W9 pass: after it, a new tab shows the plain sign-in card and sends no refresh", (await card(t9)) && refreshes(t9).length === 0);
   await c7.close();
@@ -362,9 +365,9 @@ try {
     await signedInAs(w10.d!, third, 10_000), { card: await w10.d!.locator("[data-sign-in-card]").count(), refresh: refreshes(w10.d!).length });
   await w10.a.clock.fastForward(61 * 60_000);
   await w10.a.getByRole("button", { name: "Sign out", exact: true }).click();
-  await card(w10.a); await w10.a.waitForTimeout(800);
+  await signedOut(w10.a); await w10.a.waitForTimeout(800);
   ok("PF-4br 2 W10 fail (fresh break M1): A's Sign out on a dormant tab sends no cookie sign-out (POST /session/end) and leaves C's cookie and mark",
-    (await w10.a.locator("[data-sign-in-card]").count()) >= 1 && ends(w10.a).length === 0 && (await cookieOf(w10.c)) !== null && (await markOf(w10.b)) === w10.mC, { ends: ends(w10.a).length, cookie: !!(await cookieOf(w10.c)), mark: await markOf(w10.b) });
+    (await w10.a.locator(OUT).count()) >= 1 && ends(w10.a).length === 0 && (await cookieOf(w10.c)) !== null && (await markOf(w10.b)) === w10.mC, { ends: ends(w10.a).length, cookie: !!(await cookieOf(w10.c)), mark: await markOf(w10.b) });
   ok("PF-4br 2 W10 (fresh break M1): C is still signed in: C's tab refreshes through the cookie (200) as C", await cStillIn(w10.b));
   await w10.c.close();
 

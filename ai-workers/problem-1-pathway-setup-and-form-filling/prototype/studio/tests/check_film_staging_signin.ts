@@ -23,6 +23,7 @@
 //       the password written on Home 1.5 s after it shows (in capitals, letters spaced), the password field turned to
 //       text only when Next is pressed, the password as another field's placeholder: each exit 1, no film kept;
 //   F12 a password made of the film's own words: its line is withheld whole, exit 1 (break r2 n3);
+//   F13 a Sign out that opens the front door at / (SIGNIN-LANDING, R1.80): the film passes and ends on the door;
 //   F10 a secret of the wrong shape, a password under 6 characters, or SMOKE_INSECURE=1: FAIL and exit 1, nothing
 //       opened (review r1 finding 1: a film run with no film is never green);
 //   U1  an unknown option, or --film without a URL, is the usage line and exit 2 (nothing opened);
@@ -63,7 +64,7 @@ function totp(step: number) {
 
 // ------------------------------------------------------------------ the stubbed sign-in page
 type Ev = { n: string; at: number; [k: string]: unknown };
-type Mode = "ok" | "stuck" | "set-up" | "flip" | "set-up-blink" | "home-late" | "flip-next" | "placeholder";
+type Mode = "ok" | "door" | "stuck" | "set-up" | "flip" | "set-up-blink" | "home-late" | "flip-next" | "placeholder";
 const SETUP_KEY = "SAMPLEKEYSHOWNBYTHESTUB234567";
 const page = (mode: Mode) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Stub sign-in (Sample)</title></head><body><main id="app"></main><script>
 const app = document.getElementById("app");
@@ -91,7 +92,13 @@ function home() {
   app.innerHTML = '<header data-account><button type="button" id="o">Sign out</button></header><div data-home><h1>Home</h1><p>Sample firm (stub)</p></div>';
   ev("home");
   ${mode === "home-late" ? 'setTimeout(() => { const p = document.createElement("p"); p.textContent = window.typedPw.toUpperCase().split("").join(" "); document.querySelector("[data-home]").append(p); }, 1500);' : ""}
-  document.getElementById("o").onclick = () => { ev("out"); card(); };
+  document.getElementById("o").onclick = () => { ev("out"); ${mode === "door" ? "door();" : "card();"} };
+}
+// SIGNIN-LANDING (R1.80): the app's Sign out opens the front door at / (its Sign in opens the card)
+function door() {
+  history.replaceState(null, "", "/");
+  app.innerHTML = '<main data-front-door><h1>Sample firm (stub)</h1><a href="/home" data-door-sign-in>Sign in</a></main>';
+  ev("door");
 }
 card();
 </script></body></html>`;
@@ -191,6 +198,15 @@ if (gap) {
     ok("F4e Home is held at least 3 seconds before Sign out", !!home && !!gone && gone.at - home.at >= 3_000, home && gone ? `${gone.at - home.at} ms` : "no Home or no Sign out");
     ok("F5 no passkey step: the button never pressed, no passkey or decoy call asked", !s.events.some((e) => e.n === "passkey") && !s.asked.some((a) => /passkey|\/api\//.test(a)), s.asked.filter((a) => /passkey|\/api\//.test(a)).join(", "));
     ok("F6 the first address asked for is /home?recording=on", s.asked[0] === "GET /home?recording=on", s.asked[0]);
+    // F13 (SIGNIN-LANDING, R1.80): the app's Sign out opens the front door at /, not the card in place: the film passes
+    // there too, and ends on the door.
+    const sd = await stub("door"), outD = join(dir, "film-13");
+    const rd = await walk([sd.url, "--film"], { WALK_FILM: outD });
+    await sd.close();
+    const seqD = sd.events.map((e) => e.n).join(" > "), keptD = (() => { try { return readdirSync(outD); } catch { return []; } })();
+    ok("F13 Sign out opens the front door (SIGNIN-LANDING): the film exits 0, every line a PASS, the order ends Sign out > the front door, one film kept, no value printed",
+      rd.code === 0 && !/^(FAIL|WARN)/m.test(rd.out) && seqD === "card > password > code > home > out > door" && keptD.length === 1 && leaks(rd.out, rd, sd.events).length === 0,
+      `exit ${rd.code}; ${seqD}; ${keptD.join(", ") || "no file"}; ${rd.out.split("\n").filter((l) => /^(FAIL|WARN)/.test(l)).join(" | ").slice(0, 300)}`);
 
     // F7-F9: three films that must fail, each on its own stub, together
     const kept = (d: string) => { try { return readdirSync(d); } catch { return []; } };
