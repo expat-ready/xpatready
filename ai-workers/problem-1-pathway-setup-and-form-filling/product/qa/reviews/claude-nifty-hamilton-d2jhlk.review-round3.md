@@ -34,3 +34,23 @@ Same journey as rounds 1 and 2 (`journey-test-reviewer-2026-12-17.md`), re-check
 A real screen reader. Staging itself. The case-page row (a fresh copy has no case link). ADOPT-05 and axe were not re-run, because the web code has not changed since round 2.
 
 Reviewer: Approve e686b336fc7a166580b16293d9f5610cfabc89f4
+
+# Round 4 (diff only, `git diff 4d19f20f88..7c8bf3bbd0`; Lead allows round 3: since 4d19f20f88b96b922194e309b4887acb0f721c7c)
+0 Important, 0 Nit, 0 Pre-existing.
+
+The diff has two files: `studio/tests/check_film_firm_pages_browser.cjs:110-112` (QA-1315 skips `a[data-nav-group-home]`) and one PR body line. It is a fix PR for the merge-queue failure (run 50010121207, shard 18), and it fixes the **root cause**. The check counted every `<a>` in `nav[data-nav-group]` as an entry, and since this PR the Work group's heading is itself an `<a>` (to /home). The web code was right and the check was reading it wrong.
+
+## Does QA-1315 keep its purpose?
+Yes. In `web/src/modules/platform/frame.tsx:111`, `headLink` is the only element with `data-nav-group-home` (grep over `web/src` finds no other). Its text is always `s.group.label`, and it is drawn only for the group whose `homeOf(s)` is set (Work only, `frame.tsx:110`). So the skipped link is by definition the heading, never an entry.
+
+Could a real duplicate slip through? No. `body(s)` (`frame.tsx:115`) removes only the one home entry (`e !== h`). Any other entry with the group's name, such as a second "Work" entry, or "Settings" under a "Settings" group, is drawn by `link()` with no `data-nav-group-home`, so QA-1315 still counts it and fails. Groups with no home link still have a `<p>`/`<span>` heading that the check never read. The rule "never Settings › Settings" is unchanged.
+
+## Run
+Isolated copy rev4 on :4509 (golden demo copy, AI_LIVE=off, local identity, US$0), not :4400. `node studio/tests/check_film_firm_pages_browser.cjs 4509`: **24 passed, 0 failed**. QA-1315 passes at 1440 and 390 px, reading "Work: Tasks, Leads, Prospects, Bookings, Reports, Complaints / Clients and cases: Clients, Cases, Unmatched / Corporate: Employers / Firm: Settings, Web form / My account: Profile, Licence, Availabili…". The Q4 heading check and the Security / Notifications / Help-once check also pass at both widths.
+
+The PR body line (merge-queue bullet) is accurate and matches the run.
+
+## Journey test
+The web code did not change in this diff, so the round 3 journey score stands: **10 / 10**.
+
+Reviewer: Approve 7c8bf3bbd0ed6aede15f133333dc0579b3257a15
