@@ -11,6 +11,8 @@ export const LANGUAGES = ["en", "fr"] as const;
 export const ENGLISH = "en";
 /** Sample limits (no requirement gives them): PF-19c's subject and body limits, PF-115's reason length. */
 export const LIMITS = { subject: 200, body: 10_000, note: 500 } as const;
+/** QA-759: a length a person counts: characters (code points), so an emoji is one, not two UTF-16 units. */
+export const charCount = (s: string) => Array.from(s).length;
 
 const FIELD_KEY = /^[a-z][a-z0-9_]*$/, FEATURE = /^[a-z][a-z0-9_.-]*$/;
 // Breaker m3: a control character (a NUL above all, which the database cannot store) is refused in words, never a 500.
@@ -66,10 +68,10 @@ export function refusals(e: { kind: string; fields: Record<string, string[]>; mu
   if (channel === "EMAIL") {
     const s = (subject ?? "").trim();
     if (!s) put({ code: "INVALID", field: "subject", reason: "Write a subject." });
-    else if (s.length > LIMITS.subject) put({ code: "INVALID", field: "subject", reason: `The subject is ${s.length} characters; at most ${LIMITS.subject}.` });
+    else if (charCount(s) > LIMITS.subject) put({ code: "INVALID", field: "subject", reason: `The subject is ${charCount(s)} characters; at most ${LIMITS.subject}.` });
     else if (SUBJECT_CONTROL.test(s)) put({ code: "INVALID", field: "subject", reason: "The subject must be one line." });
   } else if (subject !== null && subject.trim()) put({ code: "INVALID", field: "subject", reason: "A WhatsApp message has no subject." });
-  if (body.length > LIMITS.body) put({ code: "INVALID", field: "body", reason: `The message is ${body.length} characters; at most ${LIMITS.body}.` });
+  if (charCount(body) > LIMITS.body) put({ code: "INVALID", field: "body", reason: `The message is ${charCount(body)} characters; at most ${LIMITS.body}.` });
   else if (BODY_CONTROL.test(body)) put({ code: "INVALID", field: "body", reason: "The message holds a control character: remove it." });
   for (const [field, t] of [["subject", subject ?? ""], ["body", body]] as const) {
     const used = [...new Set(fieldsIn(t))];

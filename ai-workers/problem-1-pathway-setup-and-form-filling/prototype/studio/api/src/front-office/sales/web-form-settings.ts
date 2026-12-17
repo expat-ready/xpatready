@@ -22,6 +22,7 @@ import { firmScope } from "../../platform/firm-scope.ts";
 import type { StaffContext } from "../../platform/identity/keys.ts";
 import { actorOf, conflict, notFound, unprocessable, UUID, type Tx } from "./common.ts";
 import { siteOf } from "./public.ts";
+import { ensureBookingWording } from "../firm-seed.ts";
 
 export const MAX_SITES = 20;
 /** One site's length, so it always fits an audit value (ports/audit.ts: at most 200 characters; break M1). */
@@ -139,7 +140,11 @@ export async function saveEnabled(db: PrismaClient, audit: AuditPort<Tx>, ctx: S
     const linked = (await tx.foWebForm.findFirst({ where: firmScope(ctx.firmId, { id: formId }), select: { consentWordingVersionId: true } }))?.consentWordingVersionId ?? null;
     let wording = linked;
     if (enabled && !wording) {
-      const current = await tx.msgConsentWording.findFirst({ where: firmScope(ctx.firmId, WEB_FORM_WORDING), orderBy: [{ publishedAt: "desc" }, { version: "desc" }], select: { id: true } });
+      const newest = () => tx.msgConsentWording.findFirst({ where: firmScope(ctx.firmId, WEB_FORM_WORDING), orderBy: [{ publishedAt: "desc" }, { version: "desc" }], select: { id: true } });
+      // QA-618: a firm the seed left with no wording (seeded before FO-2 part 3b, or the seed's own write failed) gets the
+      // Sample one here, once, as the booking page gives it (arrival-port.ts, Lead B's ruling on #2196).
+      let current = await newest();
+      if (!current && await ensureBookingWording(tx, ctx.firmId, actorOf(ctx))) current = await newest();   // the line names the person (a signed-in request)
       if (!current) return unprocessable(NO_WORDING, { enabled: NO_WORDING }, { code: "NO_CONSENT_WORDING" });
       wording = current.id;
     }

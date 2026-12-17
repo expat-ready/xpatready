@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { ONLINE_LATER } from "../../../contracts/forms";
 import { inSentence } from "../../../contracts/runtime";
 import { FoldArrow } from "@/components/fold-out";
+import { onePress } from "@/lib/one-press";
 
 const COV: Record<string, [string, string]> = {
   "confirmed fact": ["ok", "bg-ok"], "answered on screen": ["info", "bg-primary"], "document reading": ["ai", "bg-ai"], "client question": ["info", "bg-primary/50"],
@@ -57,7 +58,7 @@ function Rendered({ v, tab, setTab, answer, id, mode, profile }: { v: any; tab: 
         <Stat label="Deciding questions" value={s.deciding_questions} sub="answers that change what applies" tone={s.deciding_questions ? "warn" : undefined} />
         <Stat label="Checks triggered" value={s.triggered_checks} sub="by the known facts" tone={s.triggered_checks ? "warn" : undefined} />
       </div>
-      <div className="flex gap-1 border-b border-border">{TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={cn("border-b-2 px-3 py-2 text-sm", tab === k ? "border-primary font-medium" : "border-transparent text-text-muted hover:text-text")}>{l}</button>)}</div>
+      <div className="flex flex-wrap gap-1 border-b border-border">{/* QA-1350: the four tabs wrap at 375 px, never push the page sideways */}{TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={cn("border-b-2 px-3 py-2 text-sm", tab === k ? "border-primary font-medium" : "border-transparent text-text-muted hover:text-text")}>{l}</button>)}</div>
       {tab === "questions" ? <Questions v={v} answer={answer} /> : tab === "documents" ? <Checklist v={v} answer={answer} /> : tab === "forms" ? <Forms v={v} id={id} mode={mode} profile={profile} /> : <RulesChecks v={v} />}
     </>
   );
@@ -151,8 +152,9 @@ function FillResult({ r, onClose }: { r: any; onClose: () => void }) {
   const [saving, setSaving] = React.useState(false);
   // QA-270 (file half): the filled PDF is a configuration read, so the download sends the person, as a case's copy does
   // (runtime/forms.tsx); a plain link carries no person and is refused.
-  async function download() {
-    if (saving) return; // review m1: one download per press
+  const press = React.useRef(onePress()); // QA-281: held at once, so a double click sends one request (state applies too late)
+  function download() { return press.current(fetchPdf); }
+  async function fetchPdf() {
     setSaving(true);
     try {
       const f = await fetch(`/api/artifacts/${r.artifact_id}/file`, { headers: { "x-actor": getActor() } });

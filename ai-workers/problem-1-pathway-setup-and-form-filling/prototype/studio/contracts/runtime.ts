@@ -43,9 +43,14 @@ const LIKE_CASE_NUMBER = /^\s*c\s*-\s*\d+\s*-\s*\d+\s*$/i;
 export type CaseListRow = { id: string; case_number: string; reference: string | null; combination: string; status: string; created_at: Date | string;
   client: string; client_name: string | null; filings: number; people?: { label: string; role: string }[] };
 
+/** CORP-FILTERS (R1.80, P-1040): the Clients and Cases lists' kind filter. None given: every kind. */
+export const ListKind = z.enum(["individual", "corporate"], { message: "Give kind once: individual or corporate." });
+export type ListKind = z.infer<typeof ListKind>;
+
 /** CS-K1: GET /api/runtime/clients?query=&page= (clients.ts). The search text is cleaned there (control and invisible
  *  characters dropped, LIKE's wildcards taken literally); a page is a whole number from 1. */
 export const ClientListQuery = z.object({
+  kind: ListKind.optional(),
   query: z.string({ message: "Search by a name or a client code." }).max(400, "Keep the search to 200 characters.").optional(),
   page: z.string({ message: "A page is a whole number from 1." }).regex(/^\d{1,5}$/, "A page is a whole number from 1.").optional(),
 });
@@ -416,7 +421,7 @@ export const ONLINE_LATER_WAVE = "Online (later wave)";
 /** V3 B1 (runtime side, P-297 (3)): each not retired combination's newest release as the "Open a case" dialog offers it,
  *  read with the same startable check that opening a case runs (api/src/runtime.ts), so the dialog never offers a release
  *  the server then refuses. `why` is the case officer's plain sentence (no field keys, no author's steps); the items
- *  themselves are the authors' to fix in Immigration programs. */
+ *  themselves are the authors' to fix in Content. */
 export type OpenableRelease = { combination_id: string; combination: string; version: number;
   /** QA-140: "Release N", the studio's own words for this release (releaseLabel). QA-158: a Demo release (C5.5). */
   label: string; demo: boolean; startable: boolean; items: number; why: string | null;
@@ -424,7 +429,7 @@ export type OpenableRelease = { combination_id: string; combination: string; ver
    *  details it may record (Sample). Absent for a combination on no route or the first stage of one. */
   stage?: { route: string; route_label: string; key: string; name: string; earlier: { key: string; name: string; key_details: { field: string; label: string; type: "STRING" | "DATE"; same_every_stage: boolean }[] }[] } };
 /** The one sentence a case officer reads when a release is not ready for cases (the dialog and the 409 say the same). */
-export const notReadyForCases = (label: string, items: number) => `"${label}" is not ready for new cases: ${items === 1 ? "1 item" : `${items} items`} to fix in Immigration programs, by the people who set it up. Cases already open are not affected.`;
+export const notReadyForCases = (label: string, items: number) => `"${label}" is not ready for new cases: ${items === 1 ? "1 item" : `${items} items`} to fix in Content, by the people who set it up. Cases already open are not affected.`;
 /** QA-38 (P-67): a new case opens on its combination's newest release (api/src/runtime.ts takes the highest version),
  *  so the New case list names that one per combination, whatever order the release list comes in. */
 export function newestReleases<T extends { combination_id: string; version: number }>(rows: T[]): T[] {
@@ -505,6 +510,9 @@ export const ReleaseMove = z.object({
 export type ReleaseChangeLine = { what: string; kind: string; who: string[]; before: string; after: string };
 /** `fillable`: Fill (a new copy on the new release) is the next step for this line. */
 export type ReleaseEffectLine = { id: string; what: string; who: string; why: string; form?: string; subject?: string; fillable?: boolean };
+/** QA-1241: a filing recorded as submitted: the release it was filed on and the day it was filed (`words`: "Stays on
+ *  Release 7, as filed"; the screen adds the day). */
+export type ReleaseStay = { filing: string; label: string; release: { version: number; label: string }; filed_on: string; words: string };
 /** GET /runtime/cases/:id/release-update (computed, writes nothing). `target` null: the case is on the newest release. */
 export type ReleaseUpdate = {
   case_id: string;
@@ -517,6 +525,11 @@ export type ReleaseUpdate = {
   /** Filings the difference touches, with what it touches (the Ready to file warning reads the same). */
   touched: { filing: string; label: string; words: string[] }[];
   refused: { code: string; reason: string; item?: string } | null;
+  /** QA-1241 (P-1021): the filings a move would take to the new release (those not yet submitted), and the filings
+   *  recorded as submitted, each on the release it was filed on (the pin in force when it was recorded): a move never
+   *  changes one. `changes`, `effects` and `touched` are about the open filings only. */
+  moves: { filing: string; label: string }[];
+  stays: ReleaseStay[];
   /** Whether this person may move the case (case staff of its firm); the list is shown either way. */
   can_move: boolean;
   reason_default: string;
@@ -527,6 +540,8 @@ export type ReleaseLastMove = { from: { version: number; label: string; revision
 export type ReleaseMoved = { case_id: string; revision: number; version: number; label: string; from: { version: number; label: string; revision: number };
   /** C7.8: forms the case officer added that the new release holds itself (each replaced by the release's line). */
   added_forms_replaced?: { form: string; person: string }[];
+  /** QA-1241: how many filings moved, and how many stayed on the release they were filed on (recorded as submitted). */
+  moved: number; stayed: number;
   counts: { fill_again: number; filed_another_way: number; no_longer_required: number; withdrawn: number; kept_out_of_date: number }; words: string };
 
 /** C6.17 A multi-stage case (B139; concept §6): one stage of a case as the strip, the stage panel and the dialog read it.
@@ -750,7 +765,11 @@ export const CaseListQuery = z.strictObject({
   after: z.string({ error: "Give after once: the next value of the page you read." }).regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "Give after as the next value of the page you read.").optional(),
   client: z.string({ error: "Name one client login." }).max(200, "Name one client login (at most 200 characters).").optional(),
   q: z.string({ error: "Search with one text." }).max(1000, "Search with at most 80 characters.").refine((v) => v.trim().length <= 80, "Search with at most 80 characters.").optional(),
-}, onlyFilters("take, after, client, q"));
+  kind: ListKind.optional(),   // CORP-FILTERS: an employer's file or a case linked to one, or every other case
+  /** CORP-FILTERS (breaker M2): keep only these cases (1 to 100 case ids, comma-separated), inside every other filter:
+   *  the At-risk list asks which of its cases match a search or a kind in one request, however many cases the firm has. */
+  ids: z.string({ error: "Give ids once: 1 to 100 case ids, comma-separated." }).regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,99}$/i, "Give ids as 1 to 100 case ids, comma-separated.").optional(),
+}, onlyFilters("take, after, client, q, kind, ids"));
 /** GET /runtime/cases/:id/questionnaire (runtime.ts): agent is the Agent view, pqr the people's questions, sqr (or
  *  client, or none) the Client questionnaire, as the route reads them. */
 export const QUESTIONNAIRE_MODES = ["agent", "pqr", "sqr", "client"] as const;

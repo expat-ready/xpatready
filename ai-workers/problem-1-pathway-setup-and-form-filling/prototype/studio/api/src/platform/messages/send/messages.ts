@@ -18,7 +18,7 @@
 // QA-601 (R1.48 "Sent, Delivered, Bounced or Failed"): a firm row whose channel adapter throws (the provider refused it,
 // the network) counts the try on the row the same way ("send failed: try n of N", updated_at the try's time), the runner
 // and the sweep try it again after the same growing wait, and the FIRM_SEND_TRIES-th refusal ends it FAILED "send failed"
-// with one FAILED msg_event. Only the adapter's throw is counted: any other error rolls back as before, uncounted.
+// with one FAILED msg_event and one send_failed alert (QA-811). Only the adapter's throw is counted: any other error rolls back as before, uncounted.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import type { AlertPort } from "../../../../../ports/alert.ts";
@@ -26,7 +26,7 @@ import { systemClock, type ClockPort } from "../../../../../ports/clock.ts";
 import { normaliseAddress, type Channel, type ConsentDecision, type ConsentPort } from "../../../../../ports/consent.ts";
 import { sha256Hex, type FilesPort } from "../../../../../ports/files.ts";
 import type { JobPort } from "../../../../../ports/jobs.ts";
-import { DAILY_CAP, HELD_DAILY_LIMIT, AnyMessageSend, mailboxGateAddresses, mailboxRefusal, MessageRefused, MessageRepeated, fillFields, gateReason, isPlatformAccount, PLATFORM_ACCOUNT_NAME, render, type MessageSend, type MessagePort, type MessageWordsPort, type PlatformAccountSend, type PlatformAccountSendInput, type Rendered, type SendResult } from "../../../../../ports/messages.ts";
+import { DAILY_CAP, HELD_DAILY_LIMIT, AnyMessageSend, mailboxGateAddresses, mailboxRefusal, MessageRefused, MessageRepeated, fillFields, gateReason, isPlatformAccount, PLATFORM_ACCOUNT_NAME, render, withCaseNumber, type MessageSend, type MessagePort, type MessageWordsPort, type PlatformAccountSend, type PlatformAccountSendInput, type Rendered, type SendResult } from "../../../../../ports/messages.ts";
 import type { z } from "zod";
 import { BypassNotRecorded, firmScope, touchEachFirm, touchPlatform, withFirm } from "../../firm-scope.ts";
 import { ACCOUNT_MAIL_FROM, readSetting, TIME_ZONE } from "../../settings.ts";
@@ -129,6 +129,8 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       if (!words.subject.trim() || words.subject.length > 200 || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(words.subject)) throw new MessageRefused(`template ${m.content.templateKey} gives no subject, one over 200 characters, or one with a line break`);
       templateVersionId = v.id;
     } else words = m.content;
+    // SA5-CASE-FIELDS (SA-5-112): an email sent from a case ends its subject with the case number, once (a reply keeps one).
+    if (m.channel === "EMAIL") words = { ...words, subject: withCaseNumber(words.subject, m.caseNumber) };
     // PF-F3 part 2a (break B3 on #4610): an attachment is read through the store the module is handed (the scan gate), so
     // an upload still being checked (409) or removed as unsafe (410) is refused here, before anything is queued; the
     // email adapter reads only attachments that passed this.
@@ -206,11 +208,29 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       // is not a JSON object is "cannot be read back", never an error for the whole read.
       const file = await this.d.files.get(firmId, fileKeyOf(firmId, id)).catch(() => null);
       if (!file || (await sha256Hex(file.bytes)) !== row.rendered_hash) return null;
-      let r: Partial<Rendered> | null = null;
+      let r: Partial<Rendered> | null;
       try { r = JSON.parse(new TextDecoder().decode(file.bytes)) as Partial<Rendered>; } catch { return null; }
       if (typeof r !== "object" || r === null || r.outboxId !== id || r.firmId !== firmId || typeof r.subject !== "string" || typeof r.text !== "string") return null;
       return { subject: r.subject, text: r.text };
     }));
+  }
+
+  /** QA-603: the From name each of a firm's messages went out with, read back from its stored file (checked as storedWords
+   *  checks it). A message whose file cannot be read back is left out; the caller says what it shows then. */
+  async storedFromNames(firmIdIn: string, outboxIds: string[]): Promise<Map<string, string>> {
+    const { firmId } = firmScope(firmIdIn), out = new Map<string, string>();
+    const ids = [...new Set(outboxIds.filter((x) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x)).map((x) => x.toLowerCase()))];
+    if (!ids.length) return out;
+    // Review n2: the hashes in one short read, then the files in parallel outside any transaction.
+    const rows = await withFirm(firmId, () => this.d.db.$transaction((tx) => tx.$queryRaw<{ id: string; rendered_hash: string }[]>`SELECT "id"::text AS id, "rendered_hash" FROM "msg_outbox" WHERE "firm_id" = ${firmId}::uuid AND "id" = ANY(${ids}::uuid[])`));
+    await withFirm(firmId, () => Promise.all(rows.map(async (row) => {   // the gated file store reads in this firm's scope
+      const file = await this.d.files.get(firmId, fileKeyOf(firmId, row.id)).catch(() => null);
+      if (!file || (await sha256Hex(file.bytes)) !== row.rendered_hash) return;
+      let r: Partial<Rendered> | null;
+      try { r = JSON.parse(new TextDecoder().decode(file.bytes)) as Partial<Rendered>; } catch { return; }
+      if (typeof r === "object" && r !== null && r.outboxId === row.id && r.firmId === firmId && typeof r.from?.name === "string") out.set(row.id, r.from.name);
+    })));
+    return out;
   }
 
   /** PF-19mi-2b (review nit B): whom a firm's mailbox message was written to, read back from its stored file (checked as
@@ -275,7 +295,7 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       return { tries, last, counted: n.count > 0 };
     }, { timeout: DELIVER_TX_MS, maxWait: 10_000 });   // review m2: the row lock may wait on another worker's slow provider call
     if (out?.counted) this.d.log?.(`messages: firm ${firmId} outbox ${outboxId} send failed (${cause instanceof Error ? cause.name : "error"}), try ${out.tries} of ${FIRM_SEND_TRIES}${out.last ? ": FAILED" : ""}`);
-    if (out?.counted && out.last) return "failed";
+    if (out?.counted && out.last) { await this.failedAlert(outboxId, firmId); return "failed"; }
     throw cause;
   }
 
@@ -336,8 +356,17 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       const { tries, last } = counted;
       this.d.log?.(`messages: platform account outbox ${outboxId} send failed (${e instanceof Error ? e.name : "error"}), try ${tries} of ${PLATFORM_SEND_TRIES}${last ? ": FAILED" : ""}`);
       if (!last) throw e;
+      await this.failedAlert(outboxId, null);
       return "failed";
     }
+  }
+
+  /** QA-811: a message that ends Failed after its last try raises one alert (ids only), so a person looks; the row was
+   *  written once, by the try that counted, so a retried job raises none. An alert that cannot be raised is logged, never
+   *  thrown: the row stays FAILED either way. */
+  private async failedAlert(outboxId: string, firmId: string | null): Promise<void> {
+    await this.d.alerts().raise("send_failed", { rule: "PF-19b.send_failed", ...(firmId ? { firmId } : {}), entity: "msg_outbox", entityKey: outboxId })
+      .catch((e) => this.d.log?.(`messages: outbox ${outboxId} send_failed alert not raised (${e instanceof Error ? e.name : "error"})`));
   }
 
   private async sendPlatformRow(outboxId: string): Promise<"sent" | "skipped" | "failed"> {

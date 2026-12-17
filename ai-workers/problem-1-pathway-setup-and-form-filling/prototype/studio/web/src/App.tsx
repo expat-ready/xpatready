@@ -21,6 +21,7 @@ import { lazyPage, moduleRoutes, PageLoading } from "@/modules";   // ADOPT-04: 
 import { useTabActive, WorkspaceRouter } from "@/components/workspace";   // PF-31: one router per workspace tab
 import { RootRoute } from "@/modules/front-door/root-route";   // IR-12 BR-1: the front door
 import { NotFoundBody, NotFoundPage } from "@/components/not-found-page";   // IR-12 BR-6
+import { SignInGate } from "@/components/sign-in-gate";   // STRAY-SIGNIN-GATE: off a local copy, cases and Content need a firm sign-in
 
 
 // ADOPT-04 (CR-869): the Studio's, the case area's and the staff frame's code load on first use, so the portal's and the public
@@ -64,11 +65,11 @@ export default function App() {
   // BK-4a: the sign-in page (P-484 (3): a page, not a gate), one notice for every change of person, and a stored person
   // this workspace does not know goes to the sign-in page (BR-6) instead of a refusal on every screen.
   // PF-31: the notice sits outside the workspace router, so it is mounted once, not once per open tab.
-  return <><PersonNotice /><WorkspaceRouter><React.Suspense fallback={<RouteLoading />}><Routes><Route path="/sign-in" element={<SignInPage />} /><Route path="/cases/*" element={<KnownPerson><RuntimeApp /></KnownPerson>} /><Route path="/clients/*" element={<KnownPerson><ClientsApp /></KnownPerson>} /><Route path="/link" element={<LinkApp />} /><Route path="/inbox" element={<DemoInbox />} /><Route path="/" element={<RootRoute />} /><Route path="/_throw" element={<ThrowRoute />} />{moduleRoutes}<Route path="*" element={<ContentOrNotFound />} /></Routes></React.Suspense></WorkspaceRouter></>;
+  return <><PersonNotice /><WorkspaceRouter><React.Suspense fallback={<RouteLoading />}><Routes><Route path="/sign-in" element={<SignInPage />} /><Route path="/cases/*" element={<SignInGate goal="Cases"><KnownPerson><RuntimeApp /></KnownPerson></SignInGate>} /><Route path="/clients/*" element={<KnownPerson><ClientsApp /></KnownPerson>} /><Route path="/link" element={<LinkApp />} /><Route path="/inbox" element={<DemoInbox />} /><Route path="/" element={<RootRoute />} /><Route path="/_throw" element={<ThrowRoute />} />{moduleRoutes}<Route path="*" element={<ContentOrNotFound />} /></Routes></React.Suspense></WorkspaceRouter></>;
 }
 
 /** BK-4a BR-6: a person chosen in this browser who is not one of the simulated people opens the sign-in page. A browser
- *  with no stored person is the Configuration author, as before (P-484 (3)). */
+ *  with no stored person is the Configuration author, as before (P-484 (3)): on a local copy only (STRAY-SIGNIN-GATE). */
 function KnownPerson({ children }: { children: React.ReactElement }) {
   const id = useActorId();
   // QA-1302 (breaker B1): the signed-in staff member the firm's frame acts as is known, simulated or not (an invited person).
@@ -82,7 +83,7 @@ export const CONTENT_ADDRESS = /^\/(content|start|review|structure|c|library|rel
 /** IR-12 BR-6: the top table's last route: a Content address opens Content; any other address is the not-found page. */
 function ContentOrNotFound() {
   const loc = useLocation();
-  return CONTENT_ADDRESS.test(loc.pathname) ? <KnownPerson><Shell /></KnownPerson>
+  return CONTENT_ADDRESS.test(loc.pathname) ? <SignInGate goal="Content"><KnownPerson><Shell /></KnownPerson></SignInGate>
     : STAFF_ADDRESS.test(loc.pathname) && !PUBLIC_UNDER_STAFF.test(loc.pathname) ? <PlatformFrame crumbs={[{ label: "Page not found" }]}><NotFoundBody back={{ to: "/home", label: "Back to Home" }} /></PlatformFrame>
       : <NotFoundPage />;
 }
@@ -127,7 +128,7 @@ function Shell() {
     // P-125 (founder, 27 Oct): the menu in setup order: names first (the one place they enter), then the combinations,
     // then what waits for a second person.
     { to: "/structure", label: "Program structure", icon: ListTree },
-    { to: "/content", label: "Immigration programs", icon: Layers, match: (p: string) => p.replace(/\/+$/, "") === "/content" || p.startsWith("/c/") },
+    { to: "/content", label: "Content", icon: Layers, match: (p: string) => p.replace(/\/+$/, "") === "/content" || p.startsWith("/c/") },
     { to: "/review", label: "To review", icon: Inbox, badge: queue.data?.counts.needs || undefined },
     { to: "/library/fields", label: "Fields", icon: Database },
     { to: "/library/sections", label: "Sections", icon: Boxes },
@@ -213,7 +214,7 @@ function Shell() {
         <Route path="/ai/:batchId" element={<AiBatchPage />} />
         <Route path="/releases" element={<ReleasesPage />} />
         <Route path="/activity" element={<ActivityPage />} />
-        <Route path="*" element={<NotFoundBody back={{ to: "/content", label: "Back to Immigration programs" }} />} />
+        <Route path="*" element={<NotFoundBody back={{ to: "/content", label: "Back to Content" }} />} />
       </Routes></React.Suspense>}
     </Frame>
   );

@@ -155,8 +155,14 @@ export class MoneyExports {
           { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 120_000 });
         for (const x of files) await this.p.files.put(f, key(id, FILE(x.kind)), new TextEncoder().encode(x.text), "text/csv; charset=utf-8");
         const rows = Object.fromEntries(files.map((x) => [x.kind, x.rows]));
-        await this.p.db.$transaction((tx) => this.p.audit.record(tx, { firmId: f, actor: m.by, action: "money_export.created", entity: "money_export", entityKey: id,
-          summary: `Export ${m.kinds.join(", ")} for ${m.from} to ${m.to}.`, detail: { from: m.from, to: m.to, kinds: m.kinds, ...rows }, before: null, after: { from: m.from, to: m.to, ...rows } }));
+        // QA-914: one created line per export: a retry after the line and before done.json (a crash, a timeout) finds it
+        // and writes none, under the export's own lock so two runs at once cannot both miss it.
+        await this.p.db.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`money_export:${f}:${id}`}))`;
+          if (await tx.auditEvent.findFirst({ where: { firmId: f, action: "money_export.created", entity: "money_export", entityKey: id }, select: { id: true } })) return;
+          await this.p.audit.record(tx, { firmId: f, actor: m.by, action: "money_export.created", entity: "money_export", entityKey: id,
+            summary: `Export ${m.kinds.join(", ")} for ${m.from} to ${m.to}.`, detail: { from: m.from, to: m.to, kinds: m.kinds, ...rows }, before: null, after: { from: m.from, to: m.to, ...rows } });
+        });
         await this.p.files.put(f, key(id, "done.json"), json({ rows, at: this.p.clock.now().toISOString() }), "application/json");
       } catch (e) {
         if (!(await this.p.files.exists(f, key(id, "failed.json")))) await this.p.files.put(f, key(id, "failed.json"), json({ at: this.p.clock.now().toISOString() }), "application/json").catch(() => undefined);

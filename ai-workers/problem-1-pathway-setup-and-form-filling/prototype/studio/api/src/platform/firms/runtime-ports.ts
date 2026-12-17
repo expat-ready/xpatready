@@ -5,8 +5,9 @@
 // go through the one send path and show in the demo inbox. PF-0p's fakeMail only when no MailPort is given (unit tests).
 //   * billing: the Stripe adapter when a Stripe key is set (config refuses a live key outside production); with none, the
 //     fake only on a local server (no network);
-//   * identity: the local stand-in only with PLATFORM_IDENTITY=local (which PF-4 refuses outside local); Cognito's
-//     user-pool sign-up is part 2's adapter.
+//   * identity: the local stand-in with PLATFORM_IDENTITY=local (which PF-4 refuses outside local); with cognito
+//     (staging, production; PF-5cog) CognitoSignUp over PF-4bc's CognitoIdentityAdmin, sealing set-password links with the
+//     app's secret box. A cognito server with no pool configured keeps the door shut with its reason.
 // Anything missing leaves the door shut with a reason (503 SIGNUP_NOT_SET_UP), never a "check your email" that sends
 // nothing (review Major 1).
 import { fakeBilling } from "../../../../ports/billing.ts";
@@ -16,18 +17,27 @@ import { auditEvent } from "../audit/audit-event.ts";
 import { StripeBilling } from "../billing/stripe.ts";
 import { platformConfig, type PlatformConfig } from "../config/settings.ts";
 import { identityConfig, type IdentityConfig } from "../identity/port.ts";
+import { CognitoIdentityAdmin, type IdentityAdminPort } from "../identity/session/provider.ts";
+import { aesGcmSecretBox } from "../secret-box/aes-gcm.ts";
+import { CognitoSignUp } from "./cognito-signup.ts";
 import { LocalSignUp } from "./signup-identity.ts";
 import type { BillingPorts } from "../billing/webhook.ts";
 import type { MailPort } from "../../../../ports/mail.ts";
 import type { SignUpPorts } from "./signup.ts";
 
-export function runtimeSignUpPorts(config: Pick<PlatformConfig, "environment" | "stripe"> = platformConfig(), identity: IdentityConfig = identityConfig(), env: NodeJS.ProcessEnv = process.env, mail: MailPort = fakeMail()): SignUpPorts {
+export function runtimeSignUpPorts(config: Pick<PlatformConfig, "environment" | "stripe"> & Partial<Pick<PlatformConfig, "secretBox">> = platformConfig(), identity: IdentityConfig = identityConfig(), env: NodeJS.ProcessEnv = process.env, mail: MailPort = fakeMail(), admin?: IdentityAdminPort): SignUpPorts {
   const key = config.stripe.secretKey?.reveal() ?? null;
   const local = config.environment === "local";
-  const notReady = identity.identity !== "local" ? "the identity provider's sign-up is not set up on this server (PF-5 part 2: Cognito)"
+  const cognito = identity.identity === "cognito";
+  const notReady = cognito && !identity.cognito.userPoolId ? "the identity provider's sign-up is not set up on this server (no Cognito pool is configured)"
+    : identity.identity !== "local" && !cognito ? "the identity provider's sign-up is not set up on this server"
     : !key && !local ? "Stripe is not set up on this server (PLATFORM_STRIPE_SECRET_KEY)" : null;
+  // PF-5cog: the pool's admin side (PF-4bc), as the staff routes build it; the box seals the set-password link.
+  const signUp = cognito
+    ? new CognitoSignUp(admin ?? new CognitoIdentityAdmin(identity.cognito, { box: config.secretBox ? aesGcmSecretBox(config.secretBox) : null }), () => systemClock.now(), mail)
+    : new LocalSignUp(() => systemClock.now(), mail);
   return {
-    audit: auditEvent, clock: systemClock, mail, identity: new LocalSignUp(() => systemClock.now(), mail),
+    audit: auditEvent, clock: systemClock, mail, identity: signUp,
     billing: key ? StripeBilling.fromKey(key) : fakeBilling(), notReady, stripePrices: !!key,
     appUrl: env.STUDIO_PUBLIC_URL ?? `http://localhost:${env.STUDIO_PORT ?? 4400}`,
   };

@@ -1,7 +1,7 @@
-// S2 Immigration programs (W1-04, design D, P-115; Lead note 27 Oct) walked in a real browser, plus the two S1 fixes and
+// S2 Content (W1-04, design D, P-115; Lead note 27 Oct) walked in a real browser, plus the two S1 fixes and
 // the seven S2 early-look fixes (P-112 sample Pathways, Start setup, no silent start, form counts, search width, the
 // need-you rule, the Not started card).
-// The page: menu and title "Immigration programs"; Retail · Corporate and employers tabs; the same Pathway cards as the
+// The page: menu and title "Content"; Retail · Corporate and employers tabs; the same Pathway cards as the
 // Structure (a card shows only that Pathway's combinations, "All pathways" every Pathway's section); Cards / List,
 // remembered per person; every card the full five-part trail, a calculated status, the four setup steps and "Filed:";
 // "Status: All ▾" instead of a filter-tab row; search and Add combination placed (P-128: Pathway chips replace the cards); Corporate callout; read-only and
@@ -99,7 +99,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // ======================================================== the page: menu, title, tabs, placement
   await open();
   const navText = (await p.getByRole("navigation", { name: "Studio" }).innerText()).replace(/\s+/g, " ");
-  step("C11.10 P-115 P-125: the menu item and the page title say Immigration programs (Configure › Program structure · Immigration programs · To review)", /Program structure\s*Immigration programs\s*To review/.test(navText) && (await p.getByRole("heading", { level: 1 }).textContent()) === "Immigration programs", navText.slice(0, 90));
+  step("C11.10 P-115 P-125: the menu item and the page title say Content (Configure › Program structure · Content · To review)", /Program structure\s*Content\s*To review/.test(navText) && (await p.getByRole("heading", { level: 1 }).textContent()) === "Content", navText.slice(0, 90));
   step("C11.10: the description line says what the page is", /Every combination your firm can open, and where its setup stands\./.test(await p.locator("main").innerText()));
   const types = p.getByRole("group", { name: "Pathway type" });
   step("C11.10 P-104: the type tabs say Retail and Corporate and employers, each with its count", /^Retail\s*\d+$/.test((await types.getByRole("button").nth(0).textContent()).trim()) && /^Corporate and employers\s*\d+$/.test((await types.getByRole("button").nth(1).textContent()).trim()));
@@ -290,7 +290,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("S1 fix: under 'Used by' a Not started combination gets Start setup; one with setup keeps Open", await start.count() === 1 && await panel().locator("[data-used-by]").getByRole("link", { name: "Open Visitor visa" }).count() === 1);
   await start.click();
   await p.waitForURL(/\/c\/[0-9a-f-]+\/(sources|forms)/); // S3 item 5: Start setup opens the Forms tab
-  // BK-3: the frame's line shows "Immigration programs › Combination" until the page names the levels; wait for them (fails loudly).
+  // BK-3: the frame's line shows "Content › Combination" until the page names the levels; wait for them (fails loudly).
   await p.waitForFunction((xs) => { const n = document.querySelector('nav[aria-label="Path"]'); return !!n && xs.every((x) => n.innerText.includes(x)); }, nsTr.path, { timeout: 30000 });
   const place = await p.getByRole("navigation", { name: "Path" }).innerText().catch(() => "");
   step("S3: Start setup in Edit creates the setup and opens it on its Forms tab, its place shown (read-only)", nsTr.path.every((x) => place.includes(x)) && await p.getByRole("heading", { level: 1, name: nsTr.label }).count() === 1, place);

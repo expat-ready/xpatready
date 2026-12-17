@@ -1,48 +1,42 @@
-# PL-22c part 2: break report, round 1
+# PL-22c part 4: break report, round 1
 
-Branch `claude/screens-pl22c2`. The brief named head f7ae17ffa4 (base main 1556b279de). The branch moved while I worked, so the scan results below are re-run on **04d5e32f3d**. The commits after f7ae17ffa4 touch only the guard, `token-scan.ts` and records, not app code, so the UI results hold for 04d5e32f3d.
-Scope: the brief and BACKLOG row PL-22c (part 2 of 4). In runtime/, `rounded-md` becomes `rounded-lg` in 17 files. The readiness ring's stroke and the current stage's inset bar drop their `var()` hex fallbacks. The form viewer's backdrop becomes `bg-text-muted`. The guard now counts runtime/ as swept, and .scss `//` comments are stripped.
+Branch `claude/screens-pl22c4`, head **09b2bd7ff2** (base main ea3ec0153b). Earlier parts' reports are in git history.
+Scope: the brief and the PR body (`qa/reviews/claude-screens-pl22c4.pr-body.md`). This part moves `rounded-md` to `rounded-lg` on the platform pages. It moves the level colours and Pathway accents from `levels.css` (deleted) into the token file, adds the `--color-client-*` tokens for the Branding previews, makes the colour-format refusal take the server's neutral colour, and leaves only `form-embed.js` in the guard's LEFT.
+
 How I tested:
-- An isolated copy `brk22c2` on :4475 (`isolated.sh … start --ttl 40 AI_LIVE=off`, then `demo-golden.sh 4475` PASS), stopped at the end. Live AI was off (US$0).
-- The builder reported a 10-second window in which the working tree held main's studio files. I checked that the copy served the branch: the built `cases-*.js` has `bg-text-muted` on `data-view-scroll`, and there is no `7a7a7a` and no `rounded-md` in the runtime chunk.
-- Scan attacks: a scratch script calling `scanFile` and the guard's own logic; nothing was planted in the repo.
-- Browser: Playwright with axe 4 (wcag2a/aa/21aa/22aa, `iframes:false`, because the viewer's `sandbox=""` frame hangs axe's frame injection).
+- An isolated copy `brk22c4` on :4487 (`isolated.sh … start --ttl 90 AI_LIVE=off PLATFORM_IDENTITY=local`; `demo-golden.sh 4487` PASS). I stopped it at the end. US$0.
+- I read the served bundle (`index-Cjx534U6.css`).
+- Browser: Playwright with axe (wcag2a/aa/21aa/22aa). Scripts and screenshots are in my scratch folder.
+- Guard attacks: on a scratch copy of `tests/` + `web/src` (node_modules linked). Nothing was planted in the shared tree.
 
 ## Verdict: **Approve**
 
-I found no Blocker and no Major. There are three Minors and one note on records:
-- Two Minors are scan or guard blind spots that do not occur in the code today: there is no .scss file in web/src, and no Sass package is installed.
-- One Minor is a dark-theme contrast drop that this part introduced. The page is still easy to tell apart from the backdrop.
+I found no Blocker and no Major, and three Minors. All three are blind spots in the guard. None of them is used by any code today, and nothing users see has changed: every level colour, every stripe and the Branding previews match main.
 
 ## Findings
 
 | # | Sev | What I did | Expected | Actual | Where |
 |---|-----|------------|----------|--------|-------|
-| m1 | Minor | Ran .scss forms through `scanFile` on 04d5e32f3d. (a) `// see /* below` ⏎ `.a { color: #123456; }` ⏎ `/* end */` (b) `.a { content: "see //b"; color: #123456; }` (c) `background: url( //cdn.test/a.png) #123456` (d) `.a { color:// was #654321` ⏎ `red; }` | (a)–(c) find 1 colour each; (d) finds 0 | (a) 0: block comments are stripped first, so the `/*` inside a `//` comment eats real code up to a later `*/`. (b), (c) 0: a `//` after a space inside a string or `url( ` is taken as a comment. (d) 1, a false positive (a `//` right after `:` is not stripped). On f7ae17ffa4 the earlier rule (`[^:]` before `//`) also missed `"a//b"`, `url(//cdn)`, `url('//cdn')` and `@import url(//…)`; 04d5e32f3d finds those four. | `tests/lib/token-scan.ts:50,54` |
-| m2 | Minor | Read the generic rise and fall cases and ran their file picker over each area still in LEFT | They run while any area is left in LEFT, or say why they were skipped | `oneFile` is the first area file whose text contains the literal `rounded-md`. If none exists, `if (oneArea)` skips both cases without printing a line. The comment says they are skipped only "with LEFT empty", but they are skipped as soon as the remaining areas hold no literal `rounded-md`. Today `styles/` (21 hex, 1 radius, which is `--radius:` in index.css) has none. If `styles/` is the last area, the rise and fall cases vanish while LEFT still lists 21 hex, and the pass count drops from 17 to 15 with no FAIL. A hex rise is never self-tested in any part. The real checks in section 1 still run; only the guard's self-tests disappear. | `tests/check_pl22_tokens_guard.ts:67-68` |
-| m3 | Minor | Opened the family case › Forms › View form in dark at 375, 1024 and 1440 and measured the backdrop | The white page (a white iframe) stands out from the backdrop at the 3:1 non-text bar | The dark backdrop is now `rgb(169,183,196)` #a9b7c4 (`--color-text-muted`, dark). Against the white page that is **2.05:1**; the old #7a7a7a gave 4.29:1. In the shots the page is still distinguishable by its own black ruling, but the two greys are close. A text colour used as a fill also gives dark mode a light grey band. The backdrop holds no text: the caption, Previous/Next and "Drawing page …" sit on the section's own surface. At 375 the page (817 px) is wider than the region (257 px), so no backdrop shows. | `web/src/runtime/form-view.tsx:95` |
-| n1 | Note | Compared the brief and commit wording with the computed colours | The light backdrop is #737373 | In light it is `rgb(89,89,89)` #595959, because `index.css:16` swaps `--color-text-muted` to neutral-700 in light. White against #595959 is 7.0:1, darker and stronger than before. 04d5e32f3d's message says the backdrop colours are now "named right"; I did not re-check the PR body. | `web/src/styles/index.css:16` |
+| m1 | Minor | Planted three files outside the embed: `styles/zz.pcss` with `.x{color:#123456;border-radius:6px}`, `modules/platform/zz.json` with `{"box":"rounded-md bg-[#123456]"}`, and `modules/platform/zz.svg` with `fill="#123456" rx="6"`. Then ran the guard. | "The rest of web/src reads 0", so each plant fails. | **23 passed, 0 failed** for each. `read()` takes only `.[jt]sx?`, `.[cm][jt]s` and `.s?css`. Vite still bundles `.pcss`/`.postcss` as CSS with nothing extra installed (`CSS_LANGS_RE` in node_modules/vite has `pcss\|postcss`), and it imports `.json` and `.svg` natively. Tailwind scans `.json` under `@source "../"`, which is why index.css needs `@source not "./tokens.tokens.json"`. So `rounded-md` in a JSON file is generated and applies through `className={cfg.box}`. Part 3's "`form-embed.json` not read, no hiding place" holds only while nothing imports such a file. | check_pl22_tokens_guard.ts:52 (`read` filter). |
+| m2 | Minor | Planted `className="bg-[url('data:image/svg+xml,…fill=%22%23123456%22…')]"` in `modules/platform/zz2.tsx`. | A colour is found. | Guard passes (23/0). `HEX` needs a literal `#`, so a URL-encoded `%23123456` in a data URI draws the colour unseen. | tests/lib/token-scan.ts:43 (`HEX`). |
+| m3 | Minor | In a scratch copy of `form-embed.js`, changed its 12 px corner to `border-radius:6px` and swapped `#1c2430` for `#ff00ff`. | The embed's LEFT comment says its corners "are already on the 4/8/12 scale" and the ceiling "may never rise", so an off-scale corner fails. | Guard passes (23/0). LEFT counts findings, not values, so an even trade inside the agreed file is free. Part 3's m1 had the same "even trade" gap for neighbour files, which is fixed. This is the in-file version. | check_pl22_tokens_guard.ts:24-31 (LEFT + comment). |
 
-## Already true on main (the removed fallbacks were never drawn, so these are not caused by this part)
-- **Readiness ring, warn arc in light:** `--color-warn` is #ff8500, 2.34:1 on the light card. The removed fallback #b45309 would have given 4.81:1, but it was never drawn, because `--color-warn` is always defined (tokens.css:144).
-- **Readiness ring, "attention" arc in dark:** `--color-primary` is the tint #0694ff38, about 1.38:1 on the dark surface.
-- **Current stage's inset bar in dark:** it uses the same tint, so it too is about 1.38:1.
-- **Other cues:** the ring has its % text, its pill words and an `aria-label`. The current stage has `aria-current="step"` and a status pill. Colour is never the only cue. Candidates for PL-11b.
+Noted, not findings:
+- Light values not emitted. `--color-lv2-t`, `-lv3-t`, `-lv2-b`, `-lv3-b` are missing from the light sheet of the built CSS: Tailwind drops theme colours that no source uses. Their dark values are always emitted, because they sit in the plain `[data-theme='dark']` block. In light, `var(--color-lv2-t)` resolves to the inherited text colour (#2d2d2d); I probed this. No page uses them, on main or here, and the PR body says so. If someone later writes them as `var(--color-lv2-t)` in a `style={}`, they will get a dark band in light only. The `bg-lv2-t` utility would work.
+- Neutral colour written twice. The page's refusal now names `d.neutral.colour` (the server's `NEUTRAL_COLOUR`). The server's own refusal still writes `#1f4e79` as a literal (api/src/platform/branding/branding.ts:100), not `NEUTRAL_COLOUR`. The two agree today. If the neutral colour changes, the page and the API would name different examples. This came before this part; the PR's "as its own refusal names it" holds only by coincidence.
 
 ## What held
-- **Scan attacks:**
-  - Found: hex after `url(https://…)` on the same line, `a[href^="http://"] { color:#123456 }`, `url("//cdn")` and `url(//cdn)` (on 04d5e32f3d), `a { b: c } // #123456` (0, correct), `color: red;// #654321` (0, correct).
-  - In runtime .tsx, found: a `stroke-[var(--er-x,#123456)]` fallback, `bg-[#7a7a7a]/50`, `rounded-md` inside a template substitution, and a CSS string with `//` before a hex.
-  - Out of reach of today's code: SVG `rx="6"`, `.sass` and `.less` files (the guard reads none of them, and no such files or Sass/Less packages exist).
-- **Guard:** it exits 0 (17 passed) on 04d5e32f3d. Runtime planted cases: a `rounded-md` and a `#123456` in `runtime/zz-planted*.tsx` each fail it (the 1e9cf37adc fix counts only the planted files). The rise and fall cases run today against `modules/front-door/`. `hex-baseline.json` 51→46 matches the five hex removed.
-- **Built CSS:** it contains `shadow-[inset_3px_0_0_var(--color-primary)]`, so the class still compiles. None of #0862c5, #1a7f37 or #b45309 is left in the runtime chunk.
-- **Readiness ring, read live:**
-  - ready: #0f5c2e light (7.8:1), #4ade80 dark (9.5:1).
-  - warn: #ff8500.
-  - attention: not in the seeded story; computed from tokens as #0862c5 light (5.65:1).
-  - The stage strip needs 2 or more stages. The four golden cases have 1 each, so it is not drawn, and I computed it from tokens.
-- **Form viewer by keyboard:** Tab reaches `data-view-scroll` (`:focus-visible` true). The 3 px ring draws outside the region in both themes, and PageDown scrolls it (383 px). axe on the viewer section, light and dark: 0 violations.
-- **Case pages:** family, ready and thin, light and dark, at 375/1024/1440. axe gave 0 violations on every load where it finished, which is all loads before the viewer was opened. After the viewer opened, a whole-page axe timed out on the 37,000 px page at 375. I re-ran axe on the viewer section, as above.
-- **Changed chips:** `[data-help]` takes 8 px corners (`rounded-lg`), and its focus ring is visible and follows the 8 px corner (shots below). `[data-state-chip]`, `[data-case-at-risk]` and `[data-sample-mark]` were not on the golden cases. Their class change is the same, and the build has `rounded-lg` there.
 
-Shots: `/tmp/claude-0/s/928809183418/scratchpad/shots/view-{light,dark}-{375,1024,1440}.png`, `kbfocus-*`, `ring-bc05-*`, `focus-datahelp-*` (scratch, not committed).
+| Attack | Result |
+|---|---|
+| Level colours, /structure and /content (Cards and List), light and dark at 375/1024/1440 (30 page states) | Every `text-lv0..3`, `bg-lv1-t` and `border-lv1-b` matches main's `levels.css` exactly. Light: #595959, #37506e, #0b6477, #043a73, #eff1f3, #ebeef0. Dark: #a9b7c4, #a9c0dc, #5fd0de, #9ccbff, #263545, #293848. That covers 32 parts on /structure and 18 on /content. Crumbs on a combination page (`/c/…`), `text-lv0` included, also match in both themes. |
+| Pathway stripes | The tree band border is `4px` plus the accent. The Cards `SectionHeader` is `4px` plus the accent. The sticky List header is `inset 4px 0 0` plus the accent. The tab chips use the accent as background. All draw #50d0ff and #0694ff by Pathway order in both themes. The golden story has only 2 Pathways per tab, so I probed accents 3 and 4 directly on the page: light #2d2d2d and #37506e, dark #8a99a8 (main's override) and #37506e. All four are in the light sheet of the bundle. |
+| Run-time-built theme names | Across web/src there is no `` `text-${…}` ``/`bg-`/`border-` and no `--color-${…}`, `"--x" +` or `getPropertyValue`. Only the comment at levels.tsx:34 matches. Every `var(--color-*)` named in web/src is defined in the built CSS. No `--lv*`/`--pw-accent-*` (old names) are left in app code or tests. |
+| `--radius: 0.5rem` removed | Tailwind's bare `rounded` uses `--radius` from its `@theme default inline reference` block (0.25rem, baked in). So main's `:root --radius` was never read and nothing changes. |
+| Branding (Owner, user-R), light and dark, 375/1024/1440 | I typed `blue`. The refusal reads exactly "Brand colour: a colour as #rrggbb, for example #1f4e79.", in the same words as the server. The preview and image boxes stay white in dark. All 25 text runs in the previews and image boxes are at least 4.5:1 against their own background. axe is clean, there is no sideways scroll, and Save is unaffected. |
+| Platform pages: activity log, billing, pricing, tasks, Notifications → All, Home + find box (result row "Mei Zhang"), firm export, sign-in, Branding; light and dark at 375/1024/1440 (54 page states) | No element under `main`, the find box or a listbox computes a 6, 2 or 10 px corner. The find result row is 8 px. axe serious/critical/contrast 0. No sideways scroll. No page errors. |
+| Guard plants that do fail | `rounded-md` in `platform/*.tsx`. A new `styles/zz.css` with hex. `index.css` with `border-radius:6px` or a hex appended. `@theme{--radius-lg:6px}` in a new sheet. Look-alikes `embed/form-embed.jsx` and `platform/embed/form-embed.js` (swept → fail). |
+| Not findings, as documented in the guard header or not bundled | Names built at run time; `rgb()`/Tailwind palette; upper-case `.TSX`/`.CSS` and `.d.ts` (Vite will not compile or bundle these as code). |
+| Token checks | `check_pl22_tokens_guard` 23/0; `check_w1_level_tokens` 31/0; `check_pl22b_components` 20/0; `tokens.mjs --check` PASS (client-* tokens are aliases of `email.color.*`, not copies); `count-hex` 14 ≤ 14. |
+
+Not reached: 200 % zoom and keyboard-only passes. The brief did not name them for this part; 375 px covers the narrow layout. `password-sign-in.tsx`'s set-up key `<code>` needs the second-step set-up flow, so I did not see it drawn. The guard counts it as swept, with `rounded-lg`.

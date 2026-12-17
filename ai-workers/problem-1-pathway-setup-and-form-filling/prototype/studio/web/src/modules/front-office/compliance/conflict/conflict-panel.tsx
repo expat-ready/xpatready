@@ -18,7 +18,7 @@ import { useLock, useReturnFocus } from "../../sales/prospect-actions";
 import { useStaff } from "../../sales/sales-frame";
 import { Loading } from "../../sales/loading";
 import { arrivedLabel } from "../../sales/time";
-import { COMPANY_TERMS, CONFLICT_KEY, conflictKey, ConflictList, conflictPath, CHOOSE_RESULT, FIXED_BY_A_CHECK, MATCHED_ON, POTENTIAL_STATUS, Preview, RESULT_TIP, RESULTS, resultLabel, RUN_REASON, type ConflictCheck, type ConflictMatch } from "./contract";
+import { COMPANY_TERMS, CONFLICT_KEY, conflictKey, ConflictList, conflictPath, CHOOSE_RESULT, clearanceWords, FIXED_BY_A_CHECK, MATCHED_ON, POTENTIAL_STATUS, Preview, RESULT_TIP, RESULTS, resultLabel, RUN_REASON, type ConflictCheck, type ConflictMatch } from "./contract";
 import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
@@ -27,10 +27,11 @@ export function useConflictList(prospectId: string, fresh = false) {
   return useQuery({ queryKey: conflictKey(prospectId), retry: false, ...(fresh ? { refetchOnMount: "always" as const } : {}), queryFn: async () => ConflictList.parse(await staffApi(conflictPath(prospectId))) });
 }
 
-/** The status line (BR-5): the gate's refusal word for word, else worded by the latest check. */
+/** The status line (BR-5): the gate's refusal in the firm's words (CLEARANCE_WORDS by its code, else the gate's detail;
+ *  QA-1363), else worded by the latest check. */
 export function ConflictStatus({ list }: { list: ConflictList }) {
   const latest = list.checks[0];
-  if (!list.clearance.ok) return <div data-conflict-status={list.clearance.code}><Notice tone={list.clearance.code === "CONFLICT_CANNOT_ACT" ? "danger" : "warn"} title={list.clearance.detail} /></div>;
+  if (!list.clearance.ok) return <div data-conflict-status={list.clearance.code}><Notice tone={list.clearance.code === "CONFLICT_CANNOT_ACT" ? "danger" : "warn"} title={clearanceWords(list.clearance)} /></div>;
   if (latest?.result === "POTENTIAL_CONFLICT") return <div data-conflict-status="POTENTIAL"><Notice tone="warn" title={POTENTIAL_STATUS} /></div>;
   return <div data-conflict-status="CLEARED"><Notice tone="ok" title={`Cleared: no conflict found · ${latest?.checkedByName ?? "a colleague"}, ${latest ? arrivedLabel(latest.checkedAt) : ""}`} /></div>;
 }
@@ -41,7 +42,7 @@ function Matches({ matches, label }: { matches: ConflictMatch[]; label: string }
   return (
     <ul aria-label={label} className="flex flex-col gap-1 text-sm">
       {matches.map((m) => (
-        <li key={`${m.source}:${m.recordId}`} data-match={m.kind} className="flex flex-wrap justify-between gap-x-3 rounded-md border border-border px-2 py-1">
+        <li key={`${m.source}:${m.recordId}`} data-match={m.kind} className="flex flex-wrap justify-between gap-x-3 rounded-lg border border-border px-2 py-1">
           <span className="min-w-0 [overflow-wrap:anywhere]">{m.displayName ?? "(no name)"}{m.source === "CASE" ? <span className="text-text-muted"> · case {m.caseNumber}{m.roleOnCase ? `, ${m.roleOnCase.toLowerCase().replace(/_/g, " ")}` : ""}</span> : null}</span>
           <span className="text-xs text-text-muted">matched on {why(m)}</span>
         </li>
@@ -70,7 +71,7 @@ function CheckRow({ c, latest }: { c: ConflictCheck; latest: boolean }) {   // o
     <li data-conflict-check={c.id} className="rounded-lg border border-border p-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <Tooltip><TooltipTrigger asChild>
-          <span tabIndex={0} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"><Pill tone={tone}><span data-result>{resultLabel(c.result)}</span></Pill></span>
+          <span tabIndex={0} className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Pill tone={tone}><span data-result>{resultLabel(c.result)}</span></Pill></span>
         </TooltipTrigger><TooltipContent data-result-tip>{RESULT_TIP[c.result ?? "WAITING"]}</TooltipContent></Tooltip>
         <p className="text-xs text-text-muted">{arrivedLabel(c.checkedAt)} by <span data-checked-by>{c.checkedByName ?? "a colleague"}</span></p>
       </div>

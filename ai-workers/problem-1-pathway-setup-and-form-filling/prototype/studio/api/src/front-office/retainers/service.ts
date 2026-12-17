@@ -393,7 +393,7 @@ export class Retainers {
     const contact = p.type === "CORPORATE" ? signer : p.subjectPerson;
     const amounts = fees.filter((f) => f.amountMinor !== null).map((f) => f.amountMinor!);
     return {
-      "client.name": client, "client.email": contact?.email ?? null, "client.phone": contact?.phone ?? null,
+      "client.name": client, "client.email": contact?.email ?? null, "client.phone": readablePhone(contact),
       "company.name": p.type === "CORPORATE" ? p.subjectCompany?.operatingName ?? null : null,
       "signer.name": signer ? nameOf(signer) || null : null, "signer.email": signer?.email ?? null,
       "representative.name": rep?.displayName ?? null, "representative.licensing_body": rep?.credential?.licensingBody ?? null, "representative.licence_number": rep?.credential?.licenceNumber ?? null,
@@ -819,7 +819,10 @@ export class Retainers {
 }
 Injectable()(Retainers);
 
-type Person = { id: string; givenNames: string | null; familyName: string | null; email: string | null; phone: string | null };
+type Person = { id: string; givenNames: string | null; familyName: string | null; email: string | null; phone: string | null; phoneReadable: boolean };
+/** QA-541: a number still marked "Fix number" (unreadable) is left out of the merge, as arrival-port.ts keeps it out of
+ *  the contact phone: an agreement never prints a number nobody could dial. */
+export const readablePhone = (p: Pick<Person, "phone" | "phoneReadable"> | null | undefined): string | null => (p?.phone && p.phoneReadable !== false ? p.phone : null);
 /** A template's name (B-13): one line, 1-120 characters, NFC, nothing hidden or turned around. */
 const nameOf120 = (v: unknown): string => {
   // FO-5f item 7 (B-22): normalized first, so the length checked is the length stored (NFC can make a name longer).

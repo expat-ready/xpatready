@@ -1,4 +1,4 @@
-// W1-visual-system round 3, R3b: Immigration programs' top (P-128 (4)(5); board W1-visual-system/design/
+// W1-visual-system round 3, R3b: Content' top (P-128 (4)(5); board W1-visual-system/design/
 // draft-r3-immigration-programs-top.html option P2), walked in a real browser at 1440 and 1024 px. The filter bar is the
 // same pattern as Program structure: Pathway chips with counts and need you, Program, Status, Needs you, active-filter
 // chips and Clear all, kept in the address. "Add combination" opens the one "Add to Program structure" pop-up here,

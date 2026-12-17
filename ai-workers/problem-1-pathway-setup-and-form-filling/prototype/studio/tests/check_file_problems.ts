@@ -5,7 +5,7 @@
 //   FP2 the gate's own refusals (FileStillChecking, FileRemovedUnsafe) carry the same two types, so both paths agree
 //   FP3 the preview link (POST /runtime/documents/:id/preview-link) of a file being checked answers 409 with the gate's
 //       type; once the scan job marks it CLEAN the link answers scan "CLEAN" (was always "NOT_SCANNED")
-//   FP4 a file the scan never saw (stored by the multipart route: no plat_file row) still answers "NOT_SCANNED", never a
+//   FP4 a file the scan never saw (stored before SCAN-MULTIPART: no plat_file row) still answers "NOT_SCANNED", never a
 //       CLEAN the gate did not say; a held file (the EICAR test string) answers 410 with the gate's held type
 // Synthetic Sample documents only; the local stand-in scanner (EICAR = infected). No model call, US$0, live AI off.
 //   zsh studio/tools/isolated.sh fileprob 4471 start PLATFORM_IDENTITY=local && tsx studio/tests/check_file_problems.ts 4471 xr_studio_fileprob
@@ -80,7 +80,10 @@ await main("FILE-PROBLEMS", "the scan gate's problem types on every path, and th
 
   const staff = await upload(PORT, `/runtime/cases/${c.id}/documents`, Buffer.from(textPdf(["SYNTHETIC SPECIMEN - FILE-PROBLEMS staff-stored file", run])), `fp-staff-${run}.pdf`, OFFICER, { subjectId: c.caseSubject, documentType: "letter_of_invitation" });
   const d2 = staff.body?.document?.id as string;
-  ok("FILE-PROBLEMS setup: a file stored by the multipart route is on the case, with no scan record (no plat_file row)", staff.status === 201 && !!d2 && !sql(`select f.scan_state from plat_file f join case_document d on d.storage_key = f.key where d.id = '${d2}'`), staff.status);
+  // SCAN-MULTIPART: the multipart route now writes the file's scan record, so the record is taken away here, to stand for
+  // a file stored before that change (or moved by the move tool): those have none until SCAN-BACKFILL.
+  sql(`delete from plat_file f using case_document d where d.storage_key = f.key and d.firm_id = f.firm_id and d.id = '${d2}'`);
+  ok("FILE-PROBLEMS setup: a file stored before SCAN-MULTIPART is on the case, with no scan record (its plat_file row taken away)", staff.status === 201 && !!d2 && !sql(`select f.scan_state from plat_file f join case_document d on d.storage_key = f.key where d.id = '${d2}'`), staff.status);
   const r2 = await link(d2);
   ok("FILE-PROBLEMS FP4 fail: a file the scan never saw answers scan \"NOT_SCANNED\", never a CLEAN the gate did not say", r2.status === 200 && r2.body?.scan === "NOT_SCANNED", { status: r2.status, scan: r2.body?.scan });
 

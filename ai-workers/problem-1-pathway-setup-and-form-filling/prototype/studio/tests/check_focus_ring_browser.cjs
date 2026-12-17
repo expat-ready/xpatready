@@ -1,6 +1,6 @@
 // WCAG 2.4.7 (focus visible), the handover of #210: `web/src/styles/index.css` removed the outline from every focused
 // element app-wide. Now every keyboard-focused element shows a 2 px ring in the brand colour (--color-ring), or the ring a
-// control draws itself. Walked by keyboard (Tab only) on four pages, Immigration programs, a combination's Forms tab, the
+// control draws itself. Walked by keyboard (Tab only) on four pages, Content, a combination's Forms tab, the
 // Form library and To review, in light and dark; axe (WCAG 2.2 AA) on each. No model call (US$0).
 //   zsh studio/tools/isolated.sh screens_focus 4443 start && node studio/tests/check_focus_ring_browser.cjs 4443
 const { chromium } = require("../node_modules/playwright");
@@ -20,7 +20,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.goto(BASE); await p.evaluate(() => { try { localStorage.setItem("xr-actor", "user-A"); } catch { /* ignore */ } });
   if (!(await api("/demo/status")).body?.loaded) step("setup: the sample loads", (await api("/demo/load", { method: "POST" })).status === 201);
   const vv = (await api("/catalogue?pathway=INDIVIDUAL&filter=all")).body.rows.find((r) => r.label === "Visitor visa").combinationId;
-  const PAGES = [["Immigration programs", "/", "main h1"], ["a combination's Forms tab", `/c/${vv}/forms`, "main h1"], ["the Form library", "/library/forms", "main h1"], ["To review", "/review", "main h1"]];
+  const PAGES = [["Content", "/", "main h1"], ["a combination's Forms tab", `/c/${vv}/forms`, "main h1"], ["the Form library", "/library/forms", "main h1"], ["To review", "/review", "main h1"]];
 
   /** Tab through the page; for each focused element, whether it shows a focus indicator: an outline of at least 2 px
    *  that is not transparent, or a ring (box shadow) the control draws itself. */

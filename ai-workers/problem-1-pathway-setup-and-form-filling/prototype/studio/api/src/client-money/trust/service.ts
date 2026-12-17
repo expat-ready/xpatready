@@ -38,6 +38,7 @@ import { TrustDocuments, trustSubject, trustText, type TrustTemplate } from "./d
 import { ApplyIn, RefundIn, applyTrust, refKey, refundTrust } from "./money-out.ts";
 import { invoiceInScope } from "../reads/visibility.ts";
 import { liveParty } from "../live-party.ts";
+import { caseOfClient } from "../case-of-client.ts";
 import type { MoneyVisibility } from "../../../../ports/money-visibility.ts";
 import type { RetainerVersionSignedPort } from "../../../../ports/retainer-signed.ts";
 import { prepareSignedBeforeYes, type CatchUpDeps } from "./deposit-request.ts";
@@ -54,7 +55,9 @@ export const DEPOSIT_METHODS = HandMethod.options.filter((m) => m !== "CARD_TERM
 
 export const AnswerIn = z.strictObject({ answer: z.enum(["YES", "NO"], { message: "Answer YES or NO." }) });
 export const RequestIn = z.strictObject({ ...party, amountMinor: amount, currency: MoneyCurrency, purpose: words("The purpose", 500) }).refine(oneParty, ONE_PARTY);
-export const CancelIn = z.strictObject({ reason: words("The reason", 200) });
+/** `whilePrepared`: the screen's Don't send (QA-845 break B1): cancel only a request still PREPARED and unsent, so a stale
+ *  tab never cancels a request a colleague has sent meanwhile (409 ALREADY_SENT, nothing changed). */
+export const CancelIn = z.strictObject({ reason: words("The reason", 200), whilePrepared: z.literal(true).optional() });
 /** R1.60 a2, R10: Edit amount on a PREPARED deposit request: both figures re-entered in cents, the request's currency. */
 export const EditAmountIn = z.strictObject({ amountMinor: amount, currency: MoneyCurrency.optional(),
   estimatedTaxMinor: z.number({ error: "The estimated tax (in cents) must be a whole number." }).int("The estimated tax (in cents) must be a whole number.").min(0, "The estimated tax is 0 or more.").max(MINOR_MAX, `The estimated tax is at most ${MONEY(MINOR_MAX)}.`) })
@@ -167,6 +170,7 @@ export class TrustMoney {
         from money_trust_request where firm_id = ${f}::uuid and id = ${rid}::uuid for update`;
       if (!r || !(r.case_id ? seen.cases.includes(r.case_id) : !!r.party && seen.parties.includes(r.party))) return notFound("trust request");
       if (r.cancelled) refuse("CANCELLED", `${r.number ?? "This request"} is already cancelled. Nothing was changed.`);
+      if (c.whilePrepared && r.sent) refuse("ALREADY_SENT", `${r.number} is already sent, so Don't send no longer applies and it was not cancelled. To stop it, cancel it on the request with a reason. Nothing was changed.`);
       // A request that has taken money is never cancelled (FO-7t-cx): a payment naming it still counts while any of it is
       // kept, net of the corrections against its deposit (break round 1 F1: a deposit reversed in full, as a bounced
       // cheque, recorded by mistake or for the wrong client, took no money; reverse.ts writes those corrections). A refund
@@ -367,17 +371,10 @@ export class TrustMoney {
     if (!seen.parties.includes(who.id)) notFound(who.personId ? "person" : "company");
     return null;
   }
-  /** A case given on a request or deposit: one the caller sees (MoneyVisibilityPort: of this firm, existing, in their C5
-   *  scope; fail closed, 404) and of this client (422). The client is read from case_client's front-office link
-   *  (fo_person_id / fo_company_id, "no foreign key, contract §1 rule 4"): a plain read, no case-side code imported. */
-  private async caseOf(tx: Tx, ctx: StaffContext, seen: MoneyVisibility, caseId: string, who: Party): Promise<string> {
-    const id = caseId.toLowerCase();
-    if (!seen.cases.includes(id)) return notFound("case");
-    const [c] = await tx.$queryRaw<{ party: string | null }[]>`select coalesce(cc.fo_person_id, cc.fo_company_id)::text as party from runtime_case rc join case_client cc on cc.id = rc.client_id
-      where rc.firm_id = ${firmScope(ctx.firmId).firmId}::uuid and rc.id = ${id}::uuid`;
-    if (!c) return notFound("case");
-    if (c.party !== who.id) badField("caseId", "This case is another client's. Nothing was saved.");
-    return id;
+  /** A case given on a request or deposit: one the caller sees (404) and of this client (422): the one check in
+   *  ../case-of-client.ts, which invoice drafts call too (QA1321-INVOICE-CASE). */
+  private caseOf(tx: Tx, ctx: StaffContext, seen: MoneyVisibility, caseId: string, who: Party): Promise<string> {
+    return caseOfClient(tx, ctx.firmId, seen.cases, caseId, who.id);
   }
   /** A new request or deposit: 404 while trust does not show at all; 409 while it shows only for money held (rule 6). */
   private async trustOn(tx: Tx, f: string) {

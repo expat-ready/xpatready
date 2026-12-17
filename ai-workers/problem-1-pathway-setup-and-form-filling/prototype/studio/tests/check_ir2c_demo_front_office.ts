@@ -64,7 +64,7 @@ try {
   const off = await api("PATCH", `retainer-templates/${tplId}`, { active: false });
   ok("QA1082 fail setup: a person uploads \"Standard retainer\" (201) and switches it off (200)", starter.status === 200 && tpl.status === 201 && off.status === 200, { starter: starter.status, tpl: tpl.status, off: off.status });
   ok("IR-2c setup: the reset answers 201", (await reset()) === 201);
-  const sentLead = file.leads.find((l) => l.retainer)!;
+  const sentLead = file.leads.find((l) => l.retainer && !l.retainer.signed)!;   // GOLDEN-PRIYA-WON: the lead whose retainer stays Sent (not signed)
   const sentProspect = async () => {
     const p = await db.foProspect.findFirst({ where: { firmId: firm.id, subjectPerson: { email: sentLead.email } }, select: { id: true, stage: { select: { key: true } } } });
     return p && { ...p, retainers: await db.foRetainer.findMany({ where: { firmId: firm.id, prospectId: p.id }, select: { status: true, templateId: true } }) };
@@ -106,7 +106,9 @@ try {
   // ---- pass: the board, the leads, the names, the identity check
   const rows = await board();
   const valued = new Set(rows.filter((r) => (r.valueCents ?? 0) > 0).map((r) => r.stage.key));
-  ok("IR-2c pass: the Owner's pipeline has 7 prospects, each with a value, over 5 stages", rows.length === 7 && rows.every((r) => (r.valueCents ?? 0) > 0) && valued.size === 5, rows.map((r) => [r.name, r.stage.key, r.valueCents]));
+  // GOLDEN-PRIYA-WON: 8 prospects (the file's leads with a stage); 6 stages: the signed lead the person took over above stays
+  // on Engaged, the other signed lead is won, the new unsigned lead is on Retainer sent.
+  ok("IR-2c pass: the Owner's pipeline has 8 prospects, each with a value, over 6 stages", rows.length === 8 && rows.length === file.leads.filter((l) => l.stage).length && rows.every((r) => (r.valueCents ?? 0) > 0) && valued.size === 6, rows.map((r) => [r.name, r.stage.key, r.valueCents]));
   const sent = await sentProspect();
   const check = await db.foConflictCheck.findFirst({ where: { firmId: firm.id, id: sentLead.retainer!.conflictCheckRequestId }, select: { result: true, prospectId: true } });
   const requests = sent ? await n`select count(*) as c from fo_signature_request q join fo_retainer r on r.id = q.document_id where r.prospect_id = ${sent.id}::uuid and q.status = 'SENT'` : 0;
@@ -123,7 +125,7 @@ try {
     { theirs, request: theirReq && { status: theirReq.status, signers: theirReq.signers.map((x) => [x.role, !!x.consentedAt, !!x.signedAt]) } });
   // The won path, from an empty firm (the seed's own retainer signed, E_SIGNED, the card, the evidence, the client): tests/check_pl2_golden.ts.
   const leads = await db.foLead.findMany({ where: { firmId: firm.id }, include: { person: true, interestedIn: true } });
-  ok("IR-2c pass: 8 leads, each with a readable phone; each the seed added has an \"interested in\" service (the one added by hand above has none)", leads.length === 8 && leads.every((l) => l.person.phone && l.person.phoneReadable) && leads.filter((l) => l.person.email !== idLead.email).every((l) => l.interestedIn?.label), leads.map((l) => [l.person.phone, l.interestedIn?.label]));
+  ok(`IR-2c pass: ${file.leads.length} leads, each with a readable phone; each the seed added has an "interested in" service (the one added by hand above has none)`, leads.length === file.leads.length && leads.every((l) => l.person.phone && l.person.phoneReadable) && leads.filter((l) => l.person.email !== idLead.email).every((l) => l.interestedIn?.label), leads.map((l) => [l.person.phone, l.interestedIn?.label]));
   const names = [...rows.map((r) => r.name), ...leads.map((l) => `${l.person.givenNames} ${l.person.familyName}`), ...leads.map((l) => l.interestedIn?.label ?? "")];
   ok("IR-2c pass: no prospect, person or service name carries \"(Sample)\"", names.every((x) => !/\(Sample\)/i.test(x)), names);
   const person = leads.find((l) => l.person.email === idLead.email)!.person;

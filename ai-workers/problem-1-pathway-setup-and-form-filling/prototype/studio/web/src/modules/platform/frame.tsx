@@ -4,12 +4,12 @@
 // Until someone is signed in it shows the sign-in card; a session ended by a newer sign-in shows "Signed in elsewhere".
 import * as React from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
-import { DEMO_MENU } from "./home/release-one-menu";   // the Demo group (BK-384, review I2)
+import { DEMO_MENU, workMenu } from "./home/release-one-menu";   // the Demo group (BK-384, review I2)
 import { navSections, placeCrumb, type NavEntry } from "./nav-config";   // ADOPT-05: the one nav config
 import { hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings/hub-sections";   // ADOPT-13: the settings hub
 import { SettingsMenu } from "./settings/settings-menu";
@@ -34,7 +34,8 @@ import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03: t
 /** FO-4's sign-in card (moved here from sales-frame.tsx). PF-4bs part 3a: email and password, then the authenticator code
  *  (PasswordSignIn, part 2a's doors); below it, PF-4's local stand-in (firm key and email), refused by any server not on
  *  PLATFORM_IDENTITY=local. */
-export function SignInCard({ failed, focus, embedded, again }: { failed?: string | null; /** Moves focus to the card when it appears in place of a page (break m6). */ focus?: boolean;
+export function SignInCard({ failed, focus, embedded, again, goal }: { failed?: string | null;
+  /** STRAY-SIGNIN-GATE: where the visitor was going ("Cases"): the card says so, and the page opens there once signed in. */ goal?: string; /** Moves focus to the card when it appears in place of a page (break m6). */ focus?: boolean;
   /** PF-4br part 2: the session ended with 401 SIGN_IN_AGAIN (unused for 28 days, or ended elsewhere): "Please sign in again". */ again?: boolean;
   /** CS-C1s: inside a page's panel (the case page's Decision and closing): an h3 heading and no card frame, the same words. */ embedded?: boolean }) {
   const signIn = useLocalSignIn();
@@ -55,6 +56,7 @@ export function SignInCard({ failed, focus, embedded, again }: { failed?: string
     <section aria-labelledby={embedded ? `${headingId}-h` : "fo-sign-in"} className={embedded ? "max-w-md" : "mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm"} data-sign-in-card>
       {embedded ? <h3 id={`${headingId}-h`} className="text-sm font-semibold">Sign in to your firm</h3>
         : <h1 id="fo-sign-in" ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">Sign in to your firm</h1>}
+      {goal ? <p className="mt-1 text-sm font-medium" data-sign-in-goal>Sign in to open {goal}</p> : null}
       <p className="mt-1 text-sm text-text-muted">These pages are for your firm's staff.</p>
       {again && !failed ? <Notice tone="warn" title="Please sign in again" className="mt-3"><span data-sign-in-again>Your sign-in here has ended. Sign in with your password and code to carry on.</span></Notice> : null}
       {failed ? <Notice tone="danger" title="Not signed in" className="mt-3"><span data-sign-in-card-failed>{failed}</span></Notice> : null}
@@ -78,6 +80,16 @@ const MeCtx = React.createContext<Me | null>(null);
 /** The signed-in staff member (inside PlatformFrame only). */
 export const usePlatformStaff = () => React.useContext(MeCtx)!;
 
+/** CORP-NAV (R1.80, P-1040): does the firm's plan include the corporate module? The server's answer (the plan's
+ *  corporate-cases limit is not 0); false while it is asked, when it cannot be read, and for a person who may not see cases,
+ *  so the Corporate section never flashes on a firm without it. */
+export function useCorporateOn(): boolean {
+  const token = useStaffToken();
+  const q = useQuery({ queryKey: ["pf", "corporate-module", token], enabled: !!token, retry: 2 /* break m5: one failed read does not hide the section */, staleTime: 60_000,
+    queryFn: async () => (await staffApi<{ on?: unknown }>("/runtime/corporate")).on === true });
+  return q.data === true;
+}
+
 function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const item = ({ isActive }: { isActive: boolean }) => cn("flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
   // ADOPT-05 (CR-870): the groups and their entries from the one nav config (nav-config.ts), the same in both menus; an
@@ -91,7 +103,7 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
     : e.source === "account"
     ? <NavLink key={e.to} to={e.to} end className={item} data-account-section={e.to}>{e.label}{e.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>
     : <NavLink key={e.to} to={e.to} end title={e.hint} className={item} data-work-link={e.to}>{e.label}</NavLink>;
-  const sections = navSections(me.keys);
+  const sections = navSections(me.keys, undefined, workMenu(useCorporateOn()));   // CORP-NAV (P-1040): Corporate only when the plan includes it
   const demo = DEMO_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to} data-demo-link>{l.label}</NavLink>);
   const head = (t: string) => <p className="px-3 pb-2 text-xs font-medium text-text-muted">{t}</p>;
   const demoBox = "rounded-lg border border-dashed border-border";
@@ -131,7 +143,8 @@ function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; la
 export type Area = { label: string; home: string; menu: (me: Me) => React.ReactNode };
 
 /** A staff page: the frame, the place line, and the page once a firm staff member is signed in. */
-export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = false, children }: { crumbs?: Crumb[]; back?: { to: string; label: string } | null; area?: Area; keepsPage?: boolean; children: React.ReactNode }) {
+export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = false, signInGoal, children }: { crumbs?: Crumb[]; back?: { to: string; label: string } | null; area?: Area; keepsPage?: boolean;
+  /** STRAY-SIGNIN-GATE: the sign-in card's "Sign in to open <goal>" line. */ signInGoal?: string; children: React.ReactNode }) {
   const token = useStaffToken();
   const because = useSessionEnd();
   const restoring = useRestoringSession();   // PF-4br part 2: a new tab asks for its session first
@@ -191,7 +204,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}
       <Place crumbs={crumbs} back={back} area={area} />
       {!token && !kept ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
-        : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} />)
+        : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} goal={signInGoal} />)
         : me.isError && !who && !kept ? <SignInCard failed={refused} />
           : (!who || !pending.checked || !acting) && !kept ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
             : <><div hidden={!!pending.terms}><MeCtx.Provider value={pageWho!}>{area ? null : <AccountMenu me={pageWho!} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it

@@ -1,0 +1,20 @@
+== qa1321
+FAIL  QA-1321 r1 (API): GET …/money/invoices/:id reads the case back (caseId, caseLabel) — {}
+11/12 passed
+== qa1363
+FAIL  owner-1440: panel before the check has no build note or legal tag (role ?)  (/Unconfirmed/i /no counsel/i /SOR\/2022/i /our rule/i; owner-1440-b-panel-before.png)
+FAIL  QA-1363: 11/12 checks
+== stray
+FAIL  QA-1342 (Major): the picker's Case officer is not signed in to the firm: firm pages show the sign-in card — 114 addresses (16 Dec: 114)
+FAIL  QA-1343 (Major): a case address that names no case is not Page not found — 2 addresses (16 Dec: 16)
+TOTAL: 238 of 659 addresses show a fault, 421 show none; 254 marks from 10 causes (16 Dec: 252 of 659, 282 marks, 10 causes)
+COUNTED: 116 of 659 addresses fail a counted cause (QA-1342, QA-1343, NEW)
+FAIL: 116 failed
+== r1c
+15/15 passed
+PASS  review M1 fail-guard: IMM 5257's fill trial passed, so its copies are not marked "Checked copy, not for filing"
+148/148 passed
+FAIL  QA-1343 (Major): a case address that names no case is not Page not found — 2 addresses (16 Dec: 16)
+  /cases/clients/zz-not-real-1  [made-up id]  signed out: SIMULATED FRAME "Back Cases › Client Content (as Configuration author) No such client Back to cases"
+  /cases/clients/zz-unknown  [unknown child]  signed out: SIMULATED FRAME "Back Cases › Client Content (as Configuration author) No such client Back to cases"
+

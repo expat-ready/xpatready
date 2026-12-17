@@ -1,12 +1,14 @@
 @import "tailwindcss";
 @import "./tokens.css"; /* generated from tokens.tokens.json by tools/tokens.mjs (PL-10) */
 @import "./fonts.css";
-@import "./levels.css"; /* studio level tokens, after the team's tokens (W1-visual-system) */
 @source "../";
 @source not "./tokens.tokens.json"; /* PL-10: its descriptions are words, not class names (review Nit 2 on #6633) */
+/* PL-22c part 4 (review Nit 1): the level tints and borders no page uses yet, so Tailwind still emits their light values
+   (it emits a theme colour only when a source names it; their dark values are always in tokens.css). */
+@source inline("bg-lv2-t bg-lv3-t border-lv2-b border-lv3-b");
 /* Same dark-mode key as the team's index.css: data-theme on <html>. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
-:root { --primary-foreground: hsl(0 0% 100%); --radius: 0.5rem; --z-drawer: 55; --z-tooltip: 60; }
+:root { --primary-foreground: hsl(0 0% 100%); --z-drawer: 55; --z-tooltip: 60; }
 /* z-drawer / z-tooltip: the team's z-index scale (ERv2-frontend index.css) for the side panel and tooltips. */
 @theme inline { --color-primary-foreground: var(--primary-foreground); --z-index-drawer: var(--z-drawer); --z-index-tooltip: var(--z-tooltip); }
 /* Screen 01 build discovery: the team's --color-text-muted (neutral-600, #737373) is 4.42:1 on --color-surface (#f7f7f7)

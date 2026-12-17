@@ -91,9 +91,11 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   step("officer pass: the case opens on the released visitor visa, pinned to its release", await shows(o.locator("[data-case-own-reference]").filter({ hasText: new RegExp(`R1C-${run}`) }).first()) && await shows(o.locator("[data-case-release]").filter({ hasText: /^Release \d+\b/ }).first())); // BK-4a: the pill also names its person
   await o.getByRole("button", { name: "Add spouse or partner" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Spouse C"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
   await o.getByRole("button", { name: "Add child" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Child C"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
-  await o.getByRole("button", { name: "Add spouse or partner" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Spouse D"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
-  step("officer fail: a second spouse is refused with the release's limit, in the dialog", await shows(o.getByText(/at most 1 spouse/i).first()));
-  await o.getByRole("button", { name: "Cancel" }).click();
+  // QA-433 (MINOR-BATCH-B): with its one spouse the screen says the release's limit before any click (the button is
+  // disabled with the reason beside it); the server still refuses a second spouse in words, nothing added.
+  step("officer fail (screen): with its one spouse, Add spouse or partner is disabled and says the release's limit", await shows(o.locator("[data-add-full]").filter({ hasText: /at most 1 spouse/i }).first()) && await o.getByRole("button", { name: "Add spouse or partner" }).isDisabled());
+  const second = await call("POST", `/runtime/cases/${caseId}/people`, { role: "spouse_or_partner", displayName: "Sample Spouse D", idempotencyKey: `r1c-${run}-spouse-2` }, "user-O");
+  step("officer fail: a second spouse is refused with the release's limit, nothing added", second.status >= 400 && /at most 1 spouse/i.test(JSON.stringify(second.body)) && ((await call("GET", `/runtime/cases/${caseId}`, undefined, "user-O")).body?.people ?? []).filter((x) => x.role === "spouse_or_partner").length === 1, second.status);
   // B128 (QA-153): this release's family form (IMM 5707, for every applicant) reads each person's two parents, so each
   // person also has a tab for each parent (a relative the form describes, never a person on the case). Its boxes say
   // "Parent1" and "Parent2", not mother or father, so the tabs say first and second parent (review Major 1 on #1256).
@@ -187,6 +189,12 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   step("client: a second entry can be added, with its own fields", await shows(c.getByRole("region", { name: "Entry 2" })) && await entry.getByLabel("Their relationship to you").inputValue() === "Friend");
   await c.getByRole("region", { name: "Entry 2" }).getByRole("button", { name: "Remove" }).click();
   await state(c, "client-group-remove-confirm", [390]);
+  // MAIN-R1C-REMOVE-CONTRAST: QA-1141 put the red Remove last, under the pointer that clicked the trigger, so axe met its
+  // :hover only when Chromium applied it mid-scan (a full-page screenshot drops it). Scan that state on purpose, settled.
+  const confirmRemove = c.getByRole("region", { name: "Entry 2" }).getByRole("button", { name: "Remove", exact: true }).last();
+  await confirmRemove.hover(); const hoverSettled = await eventually(() => confirmRemove.evaluate((b) => b.matches(":hover") && b.getAnimations().length === 0));
+  const hovered = await new AxeBuilder({ page: c }).include('section[aria-label="Entry 2"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  step("axe: the hovered red Remove in the remove confirm keeps WCAG AA contrast", hoverSettled && hovered.violations.length === 0, hoverSettled ? hovered.violations.map((v) => `${v.id}: ${JSON.stringify(v.nodes[0]?.any[0]?.data ?? {})}`).join(" | ") : "the button never settled in :hover (review N1: a wait that times out fails the step)");
   await c.getByRole("region", { name: "Entry 2" }).getByRole("button", { name: "Remove", exact: true }).last().click(); await idle(c);
   step("client: removing an entry asks first, then removes it (history kept)", await gone(c.getByRole("region", { name: "Entry 2" })) && await shows(c.getByText("Entry removed. Its answers are kept in the case history.")));
   await saveAndContinue(c);

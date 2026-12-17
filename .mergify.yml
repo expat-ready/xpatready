@@ -9,7 +9,14 @@
 # Founder 1 Nov night (reverses P-210's limit of one): the repository is public, so batches run free on GitHub's
 # machines, not the one Mac; up to 6 batches are checked at once, each assuming the ones ahead of it pass.
 merge_queue:
-  max_parallel_checks: 4   # Lead 72, 8 Dec 21:0x IST: GitHub shows 180/180 Linux jobs in use; 6 batches x ~33 jobs asked for more than the cap and starved PR-level checks (run 48081998425: 6 jobs queued). undo: 6 when the 500 limit lands (ticket 5023043). Before: # Lead 26, 5 Dec 14:3x IST (P-214 queue rule): 7 of 21 batches failed in 6 h (35% over the last 20: a red suite on main, check_pf22s_views_browser, plus flaky browser suites), so fewer speculative batches are thrown away; undo: 12 once under 10% for 20 batches.
+  # Pipeline speed (founder to Founder desk 1, 16 Dec: "fix the lab now for speed and quality", "A plus B together as one change"): 2 batches at
+  # once, each on 48 parts (ci.yml, job "kind"). Arithmetic, all from the GitHub API on 16 Dec: a code batch's "ci" run is 48 parts + 12 other
+  # jobs = 60; 60 x 2 = 120; the peak of Linux jobs outside the batch check was 56 (1,000 runs, 06:10-07:15 UTC); 120 + 56 = 176, under
+  # the 180-job cap. Before (4 x 36 = 144, + 56 = 200, over the cap): green code batches took a median 58 min, 1 in 10 over 134 min
+  # (141 batches, 14-16 Dec). Not in the 176: a records or pipeline batch takes one of the 2 places for a few minutes; a full run by hand
+  # (CI-PRE) is 60 jobs now, was 36; the nightly (24 parts, 20:23 UTC) was outside the measured hour. The repository variable SHARDS
+  # overrides the 48: it must be 48 or deleted, or batches stay at 24 parts with 2 at once. Undo: 4 here, and 24 twice in ci.yml's job "kind" (the regex 2[0-4] and both fallbacks).
+  max_parallel_checks: 2   # Before: 4. Lead 72, 8 Dec 21:0x IST: GitHub shows 180/180 Linux jobs in use; 6 batches x ~33 jobs asked for more than the cap and starved PR-level checks (run 48081998425: 6 jobs queued). undo: 6 when the 500 limit lands (ticket 5023043). Before: # Lead 26, 5 Dec 14:3x IST (P-214 queue rule): 7 of 21 batches failed in 6 h (35% over the last 20: a red suite on main, check_pf22s_views_browser, plus flaky browser suites), so fewer speculative batches are thrown away; undo: 12 once under 10% for 20 batches.
   # Enterprise Cloud runners since 18 Nov). Before: 4, by Lead 4, 22 Nov 15:47 IST (pipeline fix, P-214): 12 to 4. At 15:44 IST 10 batches ran at once, each with
   # 17-27 jobs waiting for a machine: 113 jobs running, 163 workflow runs queued, nothing merged since 14:35 IST. Fewer
   # batches at a time let the front batches finish instead of all starving. 12 was CI-SPEED-1 (founder A253, 21 Nov),
@@ -18,6 +25,12 @@ merge_queue:
   # scope test and merge at the same time, and one failure no longer resets the others. Undo: mode: serial (one line).
   # Design and evidence: product/design/mergify-parallel-scopes-2026-11-19.md (40% of 118 batches failed in 72 h).
   mode: parallel
+  # P-1011 (3) (Lead 7 ruling, founder yes 13 Dec 15:4x IST; applied in the 14 Dec 09:00 window, Lead 9): a PR whose own
+  # speculative check failed still merges when a later batch that includes it passes and tests every scope it touches
+  # (docs.mergify.com/configuration/file-format, merge_queue table; docs.mergify.com/merge-queue/batches, Options), so a
+  # flaky failure ahead no longer holds the batches behind it. Undo: delete this line (default false).
+  # (The five lines here are #7009's, commit 740ea20a, word for word; #7009 closed unmerged, so this landed with the 16 Dec speed change.)
+  skip_intermediate_results: true
 
 # Scopes: the fenced modules, as their module cards claim them (.claude/rules/modules, product/tools/module-cards.py),
 # plus each module's own schema file; migrations one at a time PER AREA (SPD-2; capacity 1: a second migration failed queued PRs 60%
@@ -375,6 +388,18 @@ scopes:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/testing.prisma"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_testing__*/**"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      # Records apart from code (founder, 16 Dec, the speed change). A PR with no scope is batched only with other scope-less PRs and is
+      # tested on top of the scope-less batch ahead of it, from any queue: records #7339 was checked on top of code #7276 (draft
+      # #7340), so a one-line record ran all 24 parts for 54 min. Mergify, docs.mergify.com/merge-queue/scopes, read 16 Dec 2026:
+      # "Outside barriers, a batch that shares no scope with the batches ahead of it is tested and merged on its own." This scope
+      # names the records only records PRs change: the files directly in product/ (STATE, BACKLOG, DECISIONS, ...) and
+      # product/rules/ (7 days to 16 Dec: 52 of 101 records-only PRs change one, 1 of 212 code PRs does). It leaves out qa/ and
+      # screens/ on purpose: 162 of 171 code PRs since 13 Dec carry a qa/ record, so a scope holding them would chain every code
+      # batch in one lane. A records PR that changes only those folders stays scope-less, as before. Undo: delete this scope.
+      records:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/product/*.md"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/product/rules/**"
       pipeline:
         include:
           - ".github/**"
