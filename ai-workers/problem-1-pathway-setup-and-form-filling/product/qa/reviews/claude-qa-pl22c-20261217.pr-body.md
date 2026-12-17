@@ -6,13 +6,13 @@ Title: qa: capability PL-22c — proven, Done-when 7/7 on main 1df4b53f6c; token
 
 | Check | Result |
 |---|---|
-| Token guard `check_pl22_tokens_guard.ts` (0 hex, 0 off-token radius in `web/src` but the agreed embed) | **PASS, 28/0, exit 0, twice** |
+| Token guard `check_pl22_tokens_guard.ts` (0 hex, 0 off-token radius in `web/src` but the agreed embed) | **PASS, 28/0, exit 0, twice**; again on main ecf84702e2 after merging it |
 | qa's own plants in a page (`#123456`, `rounded-md`, `rounded-[1.75rem]` in `runtime/case-overview.tsx`) | each FAILS the guard (exit 1); restored, 28/0 |
 | `count-hex.mjs` · `type-scale.mjs` · `tokens.mjs --check` | 14 (at most 14, the embed) · exit 0 · PASS |
 | `check_pl22b_components.ts` · `check_pl10_tokens.ts` · `check_w1_level_tokens.ts` | 20/0 · 81/0 · 31/0, twice |
 | Walk `tests/qa/walk_pl22c.cjs`: 28 pages x 375/1024/1440, light twice, dark once | axe serious 0, critical 0, contrast 0, sideways 0, computed off-token corners 0 on **252/252 loads** |
 | PL-21's five screens' before/after shots | 30 of 30 present (#7443) |
-| Golden journeys (`run-gj.mjs`) | GJ4 10/10 (221/0), GJ6 6/6 (268/0), GJ11 GJ11_RESULT, GJ15 GJ15_RESULT |
+| Golden journeys (`run-gj.mjs`) | GJ4 10/10 (221/0), GJ6 6/6 (268/0), GJ11 5/5 (83/0), GJ15 2/2 (24/0); each once, on its own copy at this branch (no app code over 1df4b53f6c) |
 | Browser suites | w1 visual system 24/24, w1 structure 154/154, PF-13 branding 41/41, K5 case home 26/26, PL-3 pricing 13/13 |
 
 **Bugs:** 0 new. **QA-1351** (Minor, pre-existing) widened: the console 403 is `GET /api/demo/status` and also shows for the Owner on six platform pages; it is the walk's only FAIL line. **QA-1350** closed on retest (fixed by a16d7689cd, #7485): moved to `qa/BUGS-CLOSED.md`.

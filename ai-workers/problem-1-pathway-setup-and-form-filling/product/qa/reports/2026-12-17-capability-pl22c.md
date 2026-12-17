@@ -6,7 +6,7 @@
 **PL-22c: proven, Done-when 7 of 7, no Must failed.** All four parts are on main (#7245, #7326, #7369, #7443). **UI proven 27/28** (`qa/ui-proven-2026-12-17-pl22c.md`); left PL-11b, which waited on PL-22c.
 
 ## Token guard
-`check_pl22_tokens_guard.ts` **28/0, exit 0, twice**; `count-hex.mjs` 14 (at most 14) = the agreed embed only (`form-embed.js`, #7369 answer (a)). qa's own plants in a page (`#123456`, `rounded-md`, `rounded-[1.75rem]` in `runtime/case-overview.tsx`) each fail it (exit 1); restored, 28/0.
+`check_pl22_tokens_guard.ts` **28/0, exit 0, twice**; `count-hex.mjs` 14 (at most 14) = the agreed embed only (`form-embed.js`, #7369 answer (a)). qa's own plants in a page (`#123456`, `rounded-md`, `rounded-[1.75rem]` in `runtime/case-overview.tsx`) each fail it (exit 1); restored, 28/0. Re-run on main **ecf84702e2** after merging it into this branch: 28/0, count-hex 14, type-scale exit 0.
 
 ## What works
 | Check | Result |
@@ -15,7 +15,7 @@
 | Walk `tests/qa/walk_pl22c.cjs` (new): 28 pages (PL-21's 5, 12 Studio, Inbox, 4 front office, Coverage, Sign in, Pricing, 6 platform) x 375/1024/1440 | axe serious 0, critical 0, contrast 0, sideways 0, computed off-token corners 0 on **252 of 252 loads** (light, light, dark; dark applied on 84/84) |
 | Run 1 vs run 2 | identical PASS/FAIL lines (no flake) |
 | PL-21's five screens' before/after shots (#7443) | 30 of 30 present |
-| Golden journeys (`run-gj.mjs`) | GJ4 10/10 (221/0), GJ6 6/6 (268/0), GJ11 GJ11_RESULT, GJ15 GJ15_RESULT |
+| Golden journeys (`run-gj.mjs`) | GJ4 10/10 (221/0), GJ6 6/6 (268/0), GJ11 5/5 (83/0), GJ15 2/2 (24/0); each once, on its own copy at this branch (no app code over 1df4b53f6c) |
 | Browser suites | `check_w1_visual_system.cjs` 24/24, `check_w1_structure_browser.cjs` 154/154, `check_pf13_branding_browser.ts` 41/41, `check_pl22_k5_case_home_browser.ts` 26/26, `check_pl3_pricing_browser.ts` 13/13 |
 | A person's look (shots `screens/PL-22c/design/shots/qa-2026-12-17/`) | level colours and Pathway stripes on Program structure as before; Branding's previews stay white at 375; 8 px corners throughout |
 
