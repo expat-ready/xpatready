@@ -15,11 +15,17 @@ The founder asked for a deep design of every tab and screen so investors "can fe
 
 All mockups come from one file, `design/mockups/screens.html` (open it locally with `?s=index`). Before shots are in `design/before/`.
 
+## Hand-over (for the account switch, about 15:00 IST 17 Dec)
+* **State:** DESIGN done and pushed on `claude/friendly-thompson-6lc0pz`. The set (11 area files, the index, 69 mockups, 53 before shots) is complete. The challenger's verdict was "Ready after fixes", and every Blocker, Major and Minor is answered in `challenge.md` § Lead response. Checks: `check-docs.sh` exit 0, the cast check 0 failures, and every PNG under 300 KB. No app code.
+* **Scope cut (Lead 8, 10:59 IST):** README §4's "Focus until Film 1" table lists what is built before the film: the Film 1 and tour screens and PRs IA-0a/b/c, IA-1, IA-2, IA-2b, IA-3, IA-3b, IA-4a, IA-5, IA-6b and IA-7. Everything else waits until after the film. The tour list is my reading of the demo-ready report (Q10).
+* **Next step:** the desk shows the founder the Film 1 mockups first (P-1052), in README §3 order. In parallel, the tech lead answers Q5 (the showing date) and Q10, and the desk starts the demo walk (IA-D, README §2). It doesn't wait for any build. Build PR IA-0a starts once UI-SHELL-POLISH's UI-1 has merged.
+* **Nothing in flight:** no agent is running, and nothing is uncommitted.
+
 ## What and why
 * **Design out the 17 Dec staging audit:** one frame (Sales, Bookings and Money stop switching frames), one empty state, two content widths, a heading order, no "In Settings: …" sentences, one date format, plain words, one source per fact (two-step and billing contradictions), Reports that read numbers instead of "No data".
 * **Demo data made through the screens (P-1051):** README §2 gives the 12-day walk role by role (about 25 h), what Import can and cannot carry (checked on the app: matters start only at the first stage or at Submitted), and a funnel the desk rechecks on the last day.
 * **Independent challenge:** a fresh challenger said "Ready after fixes" (3 Blockers, 9 Majors, 5 Minors: contradictory cast, sums that did not add up, invented history in Reports, the Money area missing, mislabelled PR kinds, and more). Every one is answered in `challenge.md` § Lead response, and the files and mockups were fixed. Open points are questions below.
-* **Build split:** README §4 has 20 PRs, each marked "style or copy only" or "logic", Film 1 screens first. The walk starts now, and the film waits for the looks.
+* **Build split:** README §4 has 20 PRs (cut to the Film 1 and tour PRs before the film), each marked "style or copy only" or "logic", Film 1 screens first. The walk starts now, and the film waits for the looks.
 
 ## Deviations
 * **Before shots come from the local demo copy of main `5aebbcb22b`, not staging** (no staging access from this lane). `demo-golden.sh` ended FAIL "pipeline: values in 0 stages", so the Sales lists are empty in the befores. That is recorded as evidence, not hidden.
@@ -38,6 +44,7 @@ Recommendations are in README §5.
 * Q7: Money's place in the menu (with UI-SHELL-POLISH).
 * Q8: owners for the portal, the Activity log and sign-up.
 * Q9: signed = won.
+* Q10: the tour list behind the Film 1 cut.
 
 ## Checks
 * `check-docs.sh`: docs OK, exit 0.

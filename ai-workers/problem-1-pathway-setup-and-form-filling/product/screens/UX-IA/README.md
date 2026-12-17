@@ -153,6 +153,15 @@ Kinds: **style or copy only** (classes, words, existing components; no new read,
 | IA-C | Copy for screens no PR above touches | the rest of the words tables | copy only | after IA-9a | `grep` for the retired words returns 0 |
 | IA-D | The demo firm (data, not code) | §2 walk | desk walk (no PR) | the set-up screens work (they do now) | every row of the §2 funnel seen on its screen on staging |
 
+**Focus until Film 1 (founder's decision relayed by the tech lead, Lead 8, 17 Dec 10:59 IST): only the Film 1 screens and the tour screens are built before the film; everything else waits until after it.** The tour screens are read from the six tours walked in `qa/reports/demo-ready-2026-12-17.md` (Home, Leads, Prospects, Bookings, Clients, Cases, Settings, Money); the tours' public pages and the set-up Studio are not in this set. **Question for the tech lead (Q10): is that the right tour list?**
+| Before the film | Screens | PRs |
+|---|---|---|
+| **Yes: Film 1** | Home; Prospects; Prospect page; Retainer page; the signing page; Client page; Case page (Overview, People, Documents, Forms, Review, Submission and fees); the client link (copy and style); Settings › Plan and billing, Team, Security, Data protection | IA-0a, IA-1, IA-2, IA-2b, IA-3, IA-3b, IA-4a, IA-7 |
+| **Yes: tours** | Leads and Lead page; Bookings and Booking panel; Clients; Cases; Settings hub; Money › Invoices, Payments, Trust account | IA-0b, IA-0c (only the parts these lists use), IA-5, IA-6b, and IA-2's Leads part |
+| **After the film** | Tasks, Employers, Reports, Complaints, Unmatched emails, remaining Settings pages, My account, the public form and booking page, the pay page, Getting paid, the client link's new logic | IA-4b, IA-6, IA-8, IA-9a, IA-9b, IA-10, IA-C |
+
+The founder's look (§6) follows the same cut: Film 1 and tour screens first; the rest waits. The demo walk (IA-D) still makes the whole §2 funnel, because Home and the tour lists count it.
+
 Order: IA-0a → IA-1 → IA-0b → IA-0c → IA-2 → IA-2b → IA-3 → IA-3b → IA-4a → IA-4b (Film 1) → IA-5 → IA-6 → IA-6b → IA-7 → IA-8 → IA-9a → IA-9b → IA-10 → IA-C. **IA-D (the walk) starts now**, independent of every PR; the **film** is shot after the looks of IA-1…IA-4b land (challenge 11).
 
 **Frame points this set must not decide (questions to UI-SHELL-POLISH, challenge 15):** G2's two widths (1200 px staff, 640 px client) and G11's header content are proposals to the shell lane, not decisions here; the Settings hub menu width is the shell's Q2; the stat-card number uses the shell's checked size list (24 px drawn); menu groups follow the shell's default open/closed state (Reports and Corporate closed).
@@ -167,6 +176,7 @@ Order: IA-0a → IA-1 → IA-0b → IA-0c → IA-2 → IA-2b → IA-3 → IA-3b 
 * **Q7:** where Money sits in the menu (today a fourth frame). **Recommended:** one "Money" entry in Clients and cases, its pages as tabs; to settle with UI-SHELL-POLISH.
 * **Q8:** the client portal, the Activity log and sign-up are not designed here (`sales.md` end). **Recommended:** portal to the client-link lane's next row; Activity log in IA-9b as a plain G10 list; sign-up with the shell lane's UI-7 family.
 * **Q9:** a signed retainer is "won" (one event makes the client and the case), and the board ends in a Won column as built (challenge question 1). **Recommended: yes.**
+* **Q10:** the tour list in §4's focus table (read from the demo-ready report). **Recommended:** as listed; correct it if the tours differ.
 
 ## 6. Founder's look (P-1052, as relayed)
 The desk shows the founder `design/mockups/<screen>-1440.png` per screen in the order of §3; the founder OKs or changes each one. A change goes back into that screen's file as a dated line under its item 2 before any IA PR starts.
