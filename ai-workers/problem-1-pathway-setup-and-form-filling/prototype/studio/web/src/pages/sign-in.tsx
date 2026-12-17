@@ -36,7 +36,6 @@ function PersonPicker() {
   const nav = useNavigate();
   const known = !!personOf(id);
   const current = personChosen() && known ? id : null;
-  React.useEffect(() => { document.title = "Sign in · ExpatReady"; }, []);
   const demoChrome = useDemoChrome();   // IR-1
   const recording = useRecording();   // F-10 (QA-1300): no "Simulated" words while recording (IR-1)
   // BK-5 PR 2 (concept §9, challenge m4): a person with the author duty starts a walk on Demo › Starting points; everyone

@@ -49,6 +49,13 @@ With `web/src/pages/sign-in.tsx` put back as on main (the fix reverted, same tes
 * `eslint` on the changed page, the new test and qa's check: exit 0; `npm run lint` (the whole studio): exit 0. (At 2de4e698 I had linted only my own two files and missed qa's line 12; gates caught it.)
 * Stop after 3 tries: the test step used 3 (run 1, 14/17: my test counted the folded "More people" cards (10, 4 shown) and qa's check had no browser in this image; run 2, 16/17: qa's check ran with `spawnSync`, which blocked the proxy in the same process; run 3, 17/17 with an async spawn). The app change needed no second try.
 
+## Queue failure at 8ce22915 (product-alone, 17 Dec 23:02 UTC), root cause (P-502)
+* What failed: shard (5) of the queue run (https://github.com/expat-ready/xpatready/actions/runs/50168861325/job/154712260447), one suite, twice (B122 retry): `check_pl15_one_name.ts`, line "PL-15 fail: a sign-in tab named \"Sign in · Expat Ready\" fails the same rule" (5 pass, 1 fail).
+* Root cause, in this PR's code: PL-15 reads `pages/sign-in.tsx` as text. Its fail side replaces the first `document.title = "Sign in · ExpatReady"` with a wrong name and expects the right line to be gone. My first commit added that line to the new `SignInPage` and left the original in the picker (`PersonPicker`), so the file held it twice: the mutation replaced one and the other still matched, so the fail side could not fail. The app was right (the tab was named on both copies); the check's mutation was blinded by the duplicate.
+* Why the PR's checks missed it: PL-15 is not on this card's Tests line or chosen by pr-suites for `pages/`; it runs in the queue's full shards. I ran the suites that walk the sign-in page, not the ones that read its source.
+* Fix: one title line, in `SignInPage` (it wraps both the Local picker and the firm sign-in, so both still name the tab "Sign in · ExpatReady"); the picker's copy removed. No test changed.
+* Proof on the new head: `check_pl15_one_name.ts` **6 pass, 0 fail**; the other two suites that read `pages/sign-in.tsx` as text, `check_bk4a.ts` **22/22** and `check_bk4b_handoffs.ts` **15/15**; `check_staging_no_picker_browser.ts` **17/17** (qa's check 6/6); typecheck and eslint clean.
+
 Duplicate check: open PRs read over REST (the session has no GraphQL) for QA-1395, "picker", "sign-in" and "role": none removes the picker on staging. #7630 STRAY-PICKER-SESSION changes what a pick does on a Local copy; #7604 SIGNIN-LANDING changes where the staff sign-in lands; neither touches `pages/sign-in.tsx`. Branches `claude/screens-bk4a-picker` (BK-4a's, older) and `claude/signin-landing` (#7604) are not this. Branched from origin/main 5cf88b49; main since (ecf84702e2) touches none of these files.
 
 Cost: US$0.
