@@ -357,8 +357,8 @@ function NewCaseDialog({ close, initial, client }: { close: () => void; initial?
           <p className="text-sm">Given when you open{nextNumber.data?.case_number ? <span className="text-text-muted"> ({nextNumber.data.case_number} next)</span> : null}</p>
         </div>
         <Field label="Your own reference (optional)" hint="Your firm's reference, if you use one: 3 to 80 characters, not shaped like a case number" error={errors.reference}><Input value={f.reference} onChange={(e) => { setF({ ...f, reference: e.target.value }); if (errors.reference) setErrors(({ reference: _r, ...rest }) => rest); }} /></Field>
-        <Field label="Principal applicant's name" hint="Shown to the client as written; Sample names only in the prototype" error={errors.principal}><Input value={f.principal} onChange={(e) => setF({ ...f, principal: e.target.value })} /></Field>
-        <Field label="Client login that answers" error={errors.clientActor}><Select value={f.clientActor} onChange={(e) => setF({ ...f, clientActor: e.target.value })}><option value="user-P">Client A (simulated)</option><option value="user-Q">Client B (simulated)</option></Select></Field>
+        <Field label="Principal applicant's name" hint="Shown to the client as written; Sample names only in the prototype" error={errors.principal}><Input value={f.principal} onChange={(e) => { setF({ ...f, principal: e.target.value }); if (errors.principal) setErrors(({ principal: _p, ...rest }) => rest); }} /></Field>
+        <Field label="Client login that answers" error={errors.clientActor}><Select value={f.clientActor} onChange={(e) => { setF({ ...f, clientActor: e.target.value }); if (errors.clientActor) setErrors(({ clientActor: _c, ...rest }) => rest); }}><option value="user-P">Client A (simulated)</option><option value="user-Q">Client B (simulated)</option></Select></Field>
         <OpeningTeam firm={firm} value={team} onChange={setTeam} errors={errors} />
         {combos.length ? <EmployerLinkFor combinationId={chosen} /> : null}
         <button type="submit" hidden />
