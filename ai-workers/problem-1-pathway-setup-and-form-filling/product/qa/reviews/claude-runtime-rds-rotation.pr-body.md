@@ -106,3 +106,4 @@ Context share: about 45 % of this session.
 ## Question for the tech lead (17 Dec)
 * If runbook §8 step 2's change set answers `Replacement: Conditional` (the CDK CLI's resource spec marks `PerformanceInsightsKMSKeyId` "maybe" replacing), the staging proof stops. Options: (a) Performance Insights on RDS's own `aws/rds` key, which needs `databaseFindings`' stage-key rule relaxed for Performance Insights only; (b) keep the stage key and plan a window with a snapshot restore. Recommendation: decide only if the change set says so; nothing to change before.
 
+* Fresh reviewer, round 2 (diff only, 1474c853 → b3c257d7309719a6bb67cb6e9efa0706d1838896): Approve, 0 findings; Nits 9 and 10 confirmed fixed (`--method=prepare-change-set` takes `--change-set-name` in aws-cdk 2.1147.0; the query checked with jmespath 0.16.0). The commit after it adds only this record and the review text (no code, no runbook).

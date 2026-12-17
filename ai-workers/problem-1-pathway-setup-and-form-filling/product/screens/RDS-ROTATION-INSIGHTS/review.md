@@ -123,3 +123,22 @@ A fresh reviewer (REVIEW.md §6: the rounds limit was reached, and this reviewer
 * If step 2 answers `Conditional`, the staging proof (the third "Done when" line) is blocked until someone decides. One way is to drop `PerformanceInsightsKMSKeyId` (RDS then uses the account's default `aws/rds` key) and accept that, against the row's "stage key". Another is a planned window. That decision belongs to the tech lead or the founder, not to this PR.
 
 Fresh reviewer: Approve 1474c8531ca4c2a70bf850779d33c0d22ff054a1
+
+# Fresh reviewer, round 2 (diff only), head b3c257d7309719a6bb67cb6e9efa0706d1838896
+
+Diff-only round (REVIEW.md §6). It is the fresh reviewer's second round, so no Lead line is needed. I read only `git diff 1474c853..b3c257d7`: `deploy/RUNBOOK-secrets.md` §8 step 2 (one line), the PR body, and this file (my earlier section, committed by the builder). I ran no AWS command and no `cdk deploy`.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+* **Nit 9 is fixed.** Step 2 now runs `npx cdk deploy xr-staging --exclusively … --method=prepare-change-set --change-set-name xr-rds-rotation-check`. In aws-cdk 2.1147.0:
+  * `--method=prepare-change-set` takes `--change-set-name`. `cli.js:872-879` maps it to `{method:'change-set', execute:false, changeSetName: args.changeSetName}`, and the deploy help says `--change-set-name` applies when the method is not `direct`.
+  * The step no longer passes `--no-execute`, so the CLI's `ConflictingExecuteAndMethod` guard (`cli.js:442`) does not fire.
+  * `--exclusively` selects only `xr-staging` (`selectExact`, `cdk-toolkit.js:1270`), so the copy stack gets no change set. The delete step therefore removes the only change set the step makes.
+* **Nit 10 is fixed.** I checked the new `--query` with the `jmespath` npm package (0.16.0, the same grammar the AWS CLI uses) against a made-up describe-change-set result:
+  * The query is `Changes[?ResourceChange.LogicalResourceId=='DatabaseB269D8BB'].ResourceChange.{action:Action,replacement:Replacement,why:Details[].{p:Target.Name,r:Target.RequiresRecreation,by:ChangeSource}}`.
+  * It parses, and it returns `[{"action":"Modify","replacement":"Conditional","why":[{"p":"PerformanceInsightsKMSKeyId","r":"Conditionally","by":"DirectModification"},…]}]`.
+  * `Target.Name`, `Target.RequiresRecreation` and `ChangeSource` are fields of CloudFormation's `ResourceChangeDetail`.
+  * The output still prints `"replacement": "False|True|Conditional"`, the form the stop rule reads.
+* **The PR body matches the runbook.** It names the new flags and records both Nits as fixed. The tech-lead question (options (a) and (b) on `Conditional`) is a decision, not new scope here.
+
+Fresh reviewer: Approve b3c257d7309719a6bb67cb6e9efa0706d1838896
