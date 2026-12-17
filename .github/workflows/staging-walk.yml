@@ -41,6 +41,16 @@
 # reactivates them and proves a fresh sign-in. Its PASS lines ("PASS  walk: deactivated: …") are what
 # tests/qa/check_qa1090_staging_deactivation.sh reads. A FAIL after the deactivation fails the job (the clause itself);
 # no leaver in the secret yet is a WARN (report only). The leaver's fields are masked like the smoke user's.
+# Film (row FILM-STAGING-SIGNIN, decision P-1039: Film 1 opens on a real staff sign-in on staging): a start by hand with
+# the input film ticked runs the walk's film mode instead (check_r15_staging_walk.ts <url> --film): one 1440 x 900 video
+# of the smoke staff user signing in with recording mode on (email, password as dots, authenticator code, Home held 3
+# seconds, Sign out), kept as artifact film-signin-<run> for 7 days. No passkey steps and no deactivation walk on a film
+# run; the same gate (main only), quiet check, role and secret read. The video shows what a person watching that sign-in
+# sees (the email, dots for the password, the spent 6-digit code); the log, the summary and the file name hold none of
+# them. A film run fails when the film is not made: the walk exits 1 on any stop (a bad secret and a self-signed
+# staging too) and then deletes the recording, so a failed film is never uploaded (break M1: a stop can show a screen
+# no film should, such as the authenticator set-up key); the upload runs only after a green step and fails when it finds
+# no video (a run skipped because staging stayed busy). Unticked (the default, and every run after a deploy): as before.
 # Cost: GitHub minutes (public repository: US$0); AWS: one secret read and a few Cognito calls per walk.
 name: staging-walk
 on:
@@ -49,6 +59,11 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      film:
+        description: Film the sign-in instead of the walk (one video, artifact film-signin-<run>, 7 days)
+        type: boolean
+        default: false
 permissions: {}
 env:
   AWS_REGION: ca-central-1
@@ -122,6 +137,8 @@ jobs:
       - name: the walk (studio/tests/check_r15_staging_walk.ts; report only) and the deactivation walk (R15-C4), only while staging is quiet (no deploy building or deploying to it)
         env:
           WALK_SHOTS: ${{ runner.temp }}/staging-walk
+          WALK_FILM: ${{ runner.temp }}/film-signin
+          FILM: ${{ inputs.film }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
@@ -180,6 +197,15 @@ jobs:
           for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '(.leaver // {}) | objects | .[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
           set +e
           cd "$STUDIO"
+          # a film run (the input film, a start by hand only): the film mode alone, then the summary; no other walk
+          if [ "$FILM" = true ]; then
+            printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15_staging_walk.ts "$URL" --film | tee "$RUNNER_TEMP/walk.txt"
+            rc=${PIPESTATUS[1]}
+            set -e
+            s=""
+            { echo "### Staging film (FILM-STAGING-SIGNIN): the sign-in, artifact film-signin-$GITHUB_RUN_ID"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          fi
           printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15_staging_walk.ts "$URL" | tee "$RUNNER_TEMP/walk.txt"
           rc=${PIPESTATUS[1]}
           # R15-C4: the deactivation walk, only while staging is quiet and no staging-wall-user run is open (checked again,
@@ -198,11 +224,19 @@ jobs:
           s=""
           { echo "### Staging walk (R1.5-PROOF, report only)"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
-      - name: the screenshots (masked)
-        if: always()
+      - name: the screenshots (masked; none on a film run)
+        if: ${{ always() && !inputs.film }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: staging-walk-${{ github.run_id }}
           path: ${{ runner.temp }}/staging-walk
           retention-days: 14
           if-no-files-found: warn
+      - name: the film of the sign-in (a film run only)
+        if: ${{ success() && inputs.film }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: film-signin-${{ github.run_id }}
+          path: ${{ runner.temp }}/film-signin
+          retention-days: 7
+          if-no-files-found: error
