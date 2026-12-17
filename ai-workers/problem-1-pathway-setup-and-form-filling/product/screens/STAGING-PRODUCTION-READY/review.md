@@ -93,4 +93,14 @@ The journeys: (1) the founder's dry run, then the real run, then a rerun; (2) on
 
 **Verdict: Approve.** No open Important. The round-1 Important was fixed in 6b27d6b7c0 and I verified the fix by reproduction. The two Nits are optional.
 
-Reviewer: Approve 20aac0bd1835de76c9dc34cebb9dc6ad3fd4ad17
+## Round 2: diff only, `git diff 20aac0bd18..334bd6e0c1` (a push after Approve, REVIEW.md §6)
+**0 Important, 0 Nit, 0 Pre-existing.** No new finding. Both round-1 Nits are fixed:
+* **Nit 1, fixed** (`tools/staging-wall-user.sh:239-242`). When `write_secret` fails, the job now reads the secret again. If the field
+  already holds the checked entry, it prints an INFO line and goes on to the read-back, the PASS and the STAGING-DISABLE-GRANT WARN.
+  My reproduction at 334bd6e0c1 (the confirm read after the second put fails once) exits 0 with an INFO line for the unconfirmed write. `leaver` holds Jordan Reyes, all three
+  fields are promoted, and a rerun only checks them.
+* **Nit 2, fixed** (`tools/staging-wall-user.sh:203-205`). A Case officer holding agent/staff:manage is refused. New test case "5 review nit 2"
+  checks it.
+* `tests/check_staging_wall_user_job.ts`: 37/37 at 334bd6e0c1.
+
+Reviewer: Approve 334bd6e0c1c364462a76048376ddbb2983cbb8b9
