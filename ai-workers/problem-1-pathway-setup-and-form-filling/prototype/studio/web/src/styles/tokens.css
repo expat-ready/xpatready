@@ -121,7 +121,8 @@
   --er-space-lg: 24px;
   --er-space-xl: 32px;
 
-  /* ── Corner radius; md is index.css's --radius (0.5rem) ── */
+  /* ── Corner radius: Tailwind's rounded-sm, rounded-lg and rounded-xl (4, 8 and 12 px); rounded-md (6 px) is off the
+     scale (PL-22b) ── */
   --er-radius-sm: 4px;
   --er-radius-md: 8px;
   --er-radius-lg: 12px;
@@ -157,6 +158,37 @@
   --color-ring: var(--color-primary);
   /* Text or icon on a bg-danger fill (destructive button, badge, toast). */
   --color-danger-contrast: #ffffff;
+  /* Studio level colours (W1-visual-system, founder 27 Oct, VS-1…VS-9; moved from levels.css, PL-22c): Pathway type
+     grey, Pathway slate, Program teal, Category and Sub-category navy. They never reuse a status colour (green Live,
+     red Not ready, orange need you, violet AI, blue links and selection); shape and word carry the meaning (■ ● ◆ ◇),
+     colour only helps (WCAG 1.4.1). Each text value is at least 4.5:1 on white, the light surface and its own tint, and
+     on the dark surfaces (studio/tests/check_w1_level_tokens.ts). */
+  --color-lv0: var(--erv2-neutral-700);
+  --color-lv1: var(--erv2-palette-slate);
+  --color-lv2: #0b6477;
+  --color-lv3: var(--erv2-primary-800);
+  /* Level tints (-t) sit behind a band or a mark, never behind a status chip (VS-4); -b is a band's border. */
+  --color-lv1-t: #eff1f3;
+  --color-lv2-t: #ebf3f4;
+  --color-lv3-t: #f0f3f7;
+  --color-lv1-b: #ebeef0;
+  --color-lv2-b: #e7f0f1;
+  --color-lv3-b: #ebeff4;
+  /* Pathway accents (VS-9, Sample until the founder names them): a 4 px stripe on a Pathway's card, band and section,
+     from the team palette; never text, never a status hue. */
+  --color-pw-accent-1: var(--erv2-palette-sky);
+  --color-pw-accent-2: var(--erv2-palette-electric-blue);
+  --color-pw-accent-3: var(--erv2-palette-iron);
+  --color-pw-accent-4: var(--erv2-palette-slate);
+  /* What clients see (PL-22c): the firm's emails and pages stay light in either theme, so the Branding page's previews
+     and image boxes draw them with the email layout's own colours (the email group below) and never take a dark value. */
+  --color-client-text: #1f2933;
+  --color-client-muted: #52606d;
+  --color-client-page: #f4f5f7;
+  --color-client-card: #ffffff;
+  --color-client-rule: #e4e7eb;
+  /* The empty favicon square in the client page preview, a step darker than the rule so it shows on the page colour. */
+  --color-client-mark: #cbd2d9;
 
   /* Raised bevel on a filled button (shadow-bevel, the destructive variant): a light top-left inner highlight plus a
      soft bottom-right drop. */
@@ -196,4 +228,15 @@
   --color-border-strong: #46586c;
   --color-ring: var(--erv2-primary-400);
   --color-danger-contrast: #ffffff;
+  --color-lv0: #a9b7c4;
+  --color-lv1: #a9c0dc;
+  --color-lv2: #5fd0de;
+  --color-lv3: #9ccbff;
+  --color-lv1-t: #263545;
+  --color-lv2-t: #1f3745;
+  --color-lv3-t: #233344;
+  --color-lv1-b: #293848;
+  --color-lv2-b: #213a48;
+  --color-lv3-b: #253748;
+  --color-pw-accent-3: #8a99a8;
 }
