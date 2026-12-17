@@ -13,7 +13,9 @@
 //      tab, does add one;
 //   S5 (review I1) Back through settings pages shown in the one view tab never moves a lead's tab onto a settings page;
 //   S6 (review I2) plain clicks: the menu's Leads, from Home and from a settings page, makes its own tab (the settings page
-//      stays in the hidden view tab), and a lead opened from that list keeps a tab; no page error anywhere.
+//      stays in the hidden view tab), and a lead opened from that list keeps a tab;
+//   S7 (REVIEW-7572, EXPERIENCE §M12 roving tabindex) keyboard: with a settings page in the hidden view tab, Tab reaches the
+//      row (its first tab takes tabIndex 0) and Enter on the lead's tab brings the lead back; no page error anywhere.
 // Sample firm only, fresh copy. US$0, no model call. Arguments: the isolated copy's port and database:
 //   zsh studio/tools/isolated.sh ui10_tabs 4796 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_tab_row.ts 4796 xr_studio_ui10_tabs
 import { randomUUID } from "node:crypto";
@@ -192,6 +194,22 @@ try {
     await p.locator("[data-staff-menu-small], [data-workspace-open='menu']").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
     const after = await kept(p);
     ok("S6 a lead opened by a plain click from the list is shown in an ordinary tab (never the view tab)", after.some((t) => !t.view && t.path === href), after);
+    await p.context().close();
+  }
+  // ---------------------------------------------------------------------------------------------- S7: keyboard (REVIEW-7572)
+  {
+    const p = await page(1440);
+    await p.goto(`${BASE}${LEAD_PATH}`); await leadShown(p);
+    await p.locator("[data-workspace-open='menu'] a[href='/front-office/settings/web-form']").first().click();
+    await until(async () => at(p) === "/front-office/settings/web-form", 15_000); await p.waitForTimeout(400);
+    const stops = await p.locator("[data-workspace]:visible [data-ws-strip] [data-ws-tab]").evaluateAll((els) => els.map((e) => ({ path: e.getAttribute("data-ws-path"), tabIndex: (e as HTMLElement).tabIndex })));
+    ok("S7 with a settings page shown, exactly one row tab is a Tab stop (tabIndex 0), the first one", stops.length >= 1 && stops[0].tabIndex === 0 && stops.filter((t) => t.tabIndex === 0).length === 1, stops);
+    await p.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); window.scrollTo(0, 0); });
+    let reached: string | null = null;
+    for (let i = 0; i < 80 && !reached; i++) { await p.keyboard.press("Tab"); reached = await p.evaluate(() => document.activeElement?.closest("[data-ws-strip]") ? document.activeElement.getAttribute("data-ws-path") : null); }
+    ok("S7 Tab from the top of the page reaches the row (the way back to the record), within 80 presses", reached === LEAD_PATH, { reached });
+    if (reached) { await p.keyboard.press("Enter"); }
+    ok("S7 Enter on the lead's tab brings the lead back", await until(async () => at(p) === LEAD_PATH, 15_000), { at: at(p) });
     await p.context().close();
   }
   ok("no page error in any tab", errors.length === 0, errors);

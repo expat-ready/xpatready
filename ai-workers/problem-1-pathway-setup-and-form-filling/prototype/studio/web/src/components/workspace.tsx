@@ -420,10 +420,12 @@ export function WorkspaceStrip() {
     <div ref={box} className="pointer-events-auto sticky top-14 z-20 border-b border-border bg-surface" data-workspace-strip>
       {/* Break M3: each tab is `relative`, so its absolutely placed sr-only text stays inside the strip's own scroll and never widens the page. */}
       <nav aria-label="Open items" className="hidden min-w-0 items-end gap-1 overflow-x-auto px-3 pt-1.5 md:flex" data-ws-strip>
+        {/* REVIEW-7572 (EXPERIENCE §M12, roving tabindex): with the hidden view tab shown no drawn tab is active, so the first
+            one is the row's Tab stop; without it, Tab never reached the way back to the record. */}
         {tabs.map((t, i) => {
           const on = t.id === active;
           return (
-            <button key={t.id} ref={(el) => { if (el) refs.current.set(t.id, el); }} type="button" aria-current={on ? "page" : undefined} tabIndex={on ? 0 : -1} title={t.path}
+            <button key={t.id} ref={(el) => { if (el) refs.current.set(t.id, el); }} type="button" aria-current={on ? "page" : undefined} tabIndex={on || (onView && i === 0) ? 0 : -1} title={t.path}
               aria-keyshortcuts={all > 1 ? "Delete" : undefined} data-ws-tab={t.id} data-ws-path={t.path}
               onClick={() => { ws.activate(t.id); focusTab(t.id); }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); ws.close(t.id); } }} onKeyDown={(e) => onKey(e, i, t.id)}
               className={cn("group relative flex h-9 max-w-56 min-w-24 shrink-0 items-center gap-1.5 rounded-t-lg border border-b-0 px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",

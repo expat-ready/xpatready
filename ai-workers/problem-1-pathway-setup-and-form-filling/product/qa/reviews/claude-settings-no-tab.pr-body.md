@@ -42,16 +42,25 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
 * **N2:** Alt+PageUp/PageDown cycle only the row's tabs, and the view tab respects the 12-tab limit.
 * **Rerun on the fixed head, each suite on a fresh isolated copy:** `check_tab_row.ts` 19/19, `check_pf6a_frame_browser.ts` 52/52, `check_pf31_multitab_browser.ts` 76/76, `check_qa1078_typed_address_tabs_browser.ts` 10/10, `check_adopt13_settings_hub_browser.ts` 45/45, `check_ir12_front_door_browser.ts` 55/55, `check_x1_tabs_focus_browser.cjs` 48/48. tsc and eslint clean.
 
+## REVIEW-7572 (fresh reviewer, whole head a2eba4e0 vs main): Changes, 1 Important; fixed
+* **Important, keyboard path lost (roving tabindex, EXPERIENCE §M12).** While a settings page showed in the hidden view tab, no drawn tab was active, so every row tab had tabIndex -1. Tab never reached the row, and so never reached the way back to the record.
+* **Fix (`workspace.tsx` WorkspaceStrip):** while the view tab is shown, the row's first tab takes tabIndex 0. Arrow keys move along the row from there, as before.
+* **Failing-first check, `check_tab_row.ts` S7:**
+  * From a lead's page, Sales › Web form. Exactly one row tab is a Tab stop, and it is the first. Tab from the top of the page reaches the lead's tab within 80 presses, and Enter brings the lead back.
+  * On head `a2eba4e0` the three S7 lines **fail (19/22)**; with the fix, **22/22**.
+* **Rerun on the fixed code, each suite on a fresh isolated copy:** `check_pf6a_frame_browser.ts` 52/52, `check_pf31_multitab_browser.ts` 76/76, `check_qa1078_typed_address_tabs_browser.ts` 10/10, `check_qa1078_join_kept.ts` 10/10, `check_adopt13_settings_hub_browser.ts` 45/45, `check_ir12_front_door_browser.ts` 55/55, `check_x1_tabs_focus_browser.cjs` 48/48. tsc and eslint clean.
+
 ## Risk
 Low to medium: it touches the workspace's open path.
 * A hidden view tab with unsaved changes shows no dot, because it is not drawn. Closing it with Alt+Shift+W still asks first, and a full page leave still warns.
 * At most one extra (view) tab sits beyond the 12-tab cap.
 
-## Hand-over (14:4x IST, 17 Dec; account switch 15:00 IST)
-* **State:** round-1 findings fixed and every suite above green. Branch `claude/settings-no-tab`, from origin/main `c7f66fcfb5`.
-* **PR:** https://github.com/expat-ready/xpatready/pull/7572 (draft), opened by the qa PR opener.
-* **Review:** round 1 asked for changes (comment 7800591453; its file `screens/UI-SHELL-POLISH/review-settings-no-tab.md` is committed here). Round 2 is diff-only against `4da963c673` and is asked of the same reviewer.
-* **Next step:** once that reviewer's `Reviewer: Approve <head sha>` line names the head, ready-opener marks the PR ready and Mergify takes it on green. If it blocks, the next session reads its comment, fixes the findings on this branch, and reruns `check_tab_row.ts` and the suites above.
+## Hand-over (17:5x IST, 17 Dec; Desk 4 for the tech lead)
+* **State:** REVIEW-7572's one Important fixed and every suite above green. Branch `claude/settings-no-tab`; the new head is the commit that adds this section.
+* **PR:** https://github.com/expat-ready/xpatready/pull/7572. It is ready rather than a draft, because ready-opener marked it ready on the earlier Approve of `a2eba4e0`. That Approve no longer names the head. No label added, nothing marked ready, no Approve posted by the lane.
+* **Review:** REVIEW-7572 asked for changes on `a2eba4e0` (comment 7803070669). A diff-only round 2 (`a2eba4e0..` the new head) is asked of the tech lead as "Question for the tech lead: Lead allows round 2" on this PR.
+* **Next step:** once the tech lead allows it, a reviewer reads only that diff and posts `Reviewer: Approve <new head>` or its findings. Mergify takes it when checks are green. If it blocks, fix on this branch and rerun `check_tab_row.ts` and the suites above.
+* **Also pushed:** `claude/settings-no-tab-review-r2` holds the first reviewer's round-2 file (records only, no PR). Merge or fold it in after this PR.
 * Not done here: the rest of UI-10. Menu clicks on Leads, Home and Tasks still open tabs; tab labels, pinning, the right-click menu, the 12-tab limit and "+N" are unchanged.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
