@@ -62,10 +62,12 @@ try {
   ok("FO-13c key fail: before the migration agent/conflict:check is not seeded", sql(`select count(*) from platform_role_permission where permission_key = '${KEY}'`) === "0");
   psql(["-f", join(MIG, NEW, "migration.sql")]);
   const after = counts();
+  // Read right after its own migration: a later one (SALES-ROLE's 20261217100100) gives the key to another role too.
+  const holders = sql(`select string_agg(role::text, ',' order by role) from platform_role_permission where permission_key = '${KEY}'`);
   for (const d of all.filter((x) => x > NEW)) psql(["-f", join(MIG, d, "migration.sql")]);
   ok("FO-13c key pass: the migration (its own stamp) adds the key for OWNER, ADMIN, CASE_MANAGER, CASE_OFFICER and its catalogue row (NONE, GENERAL) on demo data, nothing else",
     all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1 && after[0] === before[0] + 4 && after[1] === before[1] + 1
-    && sql(`select string_agg(role::text, ',' order by role) from platform_role_permission where permission_key = '${KEY}'`) === "OWNER,ADMIN,CASE_MANAGER,CASE_OFFICER"
+    && holders === "OWNER,ADMIN,CASE_MANAGER,CASE_OFFICER"
     && sql(`select scope || ':' || class from platform_permission_key where key = '${KEY}'`) === "NONE:GENERAL", { before, after });
   await seedSampleFirmsFrontOffice(db);
 
