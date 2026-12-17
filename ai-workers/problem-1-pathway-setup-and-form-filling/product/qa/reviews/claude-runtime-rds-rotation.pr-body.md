@@ -1,5 +1,7 @@
 Title: runtime: RDS-ROTATION-INSIGHTS — RDS rotates the admin password, Performance Insights on, a monthly AWS Budgets alert
 
+**Infrastructure files (deploy/cdk, RUNBOOK-secrets.md): this PR stays a draft and the founder merges it.** No `cdk deploy` and no AWS write ran in any lane (P-1003).
+
 Infrastructure as code only (deploy/cdk); no app code, no migration, no shared contract. Changed shared file: `eslint-suppressions.json` loses one entry (a lint problem in `checks.ts` this row removed).
 
 ## Explainer
@@ -28,22 +30,32 @@ Mutation: service-checks.ts roleFindings without adminSecretUseFindings (review 
 Mutation: estate.ts admin credentials back to main's `fromGeneratedSecret("xr_admin")` (no `manageMasterUserPassword`) -> `test/rotation-insights.test.ts` fails 4 of 6 ("the admin password is not managed (and rotated) by RDS"), exit 1; restored, exit 0
 
 ## Checks and results
-* `cd deploy/cdk && node --test test/*.test.ts` → 281 pass, 0 fail, exit 0
+* `cd deploy/cdk && node --test test/*.test.ts` → 308 pass, 0 fail, exit 0 (17 Dec, head after merging main)
 * `npx eslint deploy/cdk/` → exit 0
-* `npm run synth` → exit 0
-* `cdk diff xr-staging` (offline half): the synthesized `xr-staging` template, main vs this branch:
+* `npm run synth` → exit 0 (17 Dec)
+* `cdk diff`, offline, re-run 17 Dec on the head after merging main (`npx cdk diff <stack> --exclusively --app cdk.out --template <main's synthesized template>`, exit 0 for all four stacks; `xr-staging-copy` and `xr-production-copy`: no differences; `xr-production`: the same 19 lines as staging). `xr-staging`:
 ```
-[-] AWS::SecretsManager::Secret xrstagingDatabaseSecret… (the old CDK-made admin secret)
-[-] AWS::SecretsManager::SecretTargetAttachment DatabaseSecretAttachmentE5D1B020
-[~] AWS::RDS::DBInstance DatabaseB269D8BB
-     MasterUserPassword : {{resolve:secretsmanager:…:SecretString:password::}} -> (removed)
-     EnablePerformanceInsights : -> true
-     ManageMasterUserPassword : -> true
-     MasterUserSecret : -> {"KmsKeyId":{"Fn::GetAtt":["DataKey17AFBB84","Arn"]}}
-     PerformanceInsightsKMSKeyId : -> {"Fn::GetAtt":["DataKey17AFBB84","Arn"]}
-     PerformanceInsightsRetentionPeriod : -> 7
-[+] AWS::Budgets::Budget ObservabilityMonthlyBudgetE2545274
+Stack xr-staging
+Resources
+[-] AWS::SecretsManager::Secret xrstagingDatabaseSecretD71037D03fdaad7efa858a3daf9490cf0a702aeb destroy
+[-] AWS::SecretsManager::SecretTargetAttachment DatabaseSecretAttachmentE5D1B020 destroy
+[+] AWS::Budgets::Budget Observability/MonthlyBudget ObservabilityMonthlyBudgetE2545274
+[~] AWS::RDS::DBInstance Database DatabaseB269D8BB may be replaced
+ ├─ [+] EnablePerformanceInsights
+ │   └─ true
+ ├─ [+] ManageMasterUserPassword
+ │   └─ true
+ ├─ [-] MasterUserPassword
+ │   └─ {"Fn::Join":["",["{{resolve:secretsmanager:",{"Ref":"xrstagingDatabaseSecretD71037D03fdaad7efa858a3daf9490cf0a702aeb"},":SecretString:password::}}"]]}
+ ├─ [+] MasterUserSecret
+ │   └─ {"KmsKeyId":{"Fn::GetAtt":["DataKey17AFBB84","Arn"]}}
+ ├─ [+] PerformanceInsightsKMSKeyId (may cause replacement)
+ │   └─ {"Fn::GetAtt":["DataKey17AFBB84","Arn"]}
+ └─ [+] PerformanceInsightsRetentionPeriod
+     └─ 7
+✨  Number of stacks with differences: 1
 ```
+  **New on this head: the CDK tool marks the database "may be replaced"** (`PerformanceInsightsKMSKeyId (may cause replacement)`); the earlier hand diff did not show the flag. Whether AWS replaces the instance for it is Unconfirmed (AWS's pages are not reachable from this lane). Runbook §8 step 2 now settles it before any deploy with a change set that executes nothing (`cdk deploy --no-execute`, `describe-change-set` on `DatabaseB269D8BB`): go on only on `Replacement: False`, else stop and tell the tech lead; the change set is deleted either way. The database keeps `DeletionProtection: true` and `UpdateReplacePolicy: Snapshot`.
   The live `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1` needs AWS credentials: runbook §8 step 2 expects exactly this.
 * `run-suites.sh --changed origin/main..HEAD` selects ALL (the `eslint-suppressions.json` line maps to every suite), so per `/next` §4 only the touched files' suites ran here (the CDK suite above, eslint); the PR's GitHub check runs the rest.
 * `node product/tools/graph.mjs --check` → exit 0
