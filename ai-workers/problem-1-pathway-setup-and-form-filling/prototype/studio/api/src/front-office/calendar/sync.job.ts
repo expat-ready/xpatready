@@ -18,6 +18,8 @@ import { CalendarRefused, type CalendarEventInput } from "../../../../ports/cale
 import type { ClockPort } from "../../../../ports/clock.ts";
 import type { JobPort, JobRun } from "../../../../ports/jobs.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
+import { DEFAULT_RETRY } from "../../platform/jobs/pgboss-jobs.ts";
+import { linkFor } from "../booking/video/service.ts";
 import type { CalendarConnections } from "./connections.ts";
 
 export const CALENDAR_SYNC_QUEUE = "front_office.calendar_sync";
@@ -31,7 +33,9 @@ export type BookingForEvent = { id: string; firmId: string; staffId: string; sta
 export const syncKey = (bookingId: string, hostStaffId: string, sequence: number, resync?: number) => `calendar:${bookingId}:${hostStaffId}:${sequence}${resync !== undefined ? `:r${resync}` : ""}`;
 
 export class CalendarSync {
-  constructor(private readonly d: { db: PrismaClient; jobs: JobPort; clock: ClockPort; connections: CalendarConnections; describe: (b: BookingForEvent) => Promise<EventText>; warn?: (m: string) => void }) {}
+  /** `linkNeeded` (LIVE-CONNECTIONS-DEMO, review r1 I3): tells the host a Video booking still has no join link (the booking
+   *  service sends its one "video link needed" item, AG-4-29 rule 7), when the Meet the booking waits for cannot come. */
+  constructor(private readonly d: { db: PrismaClient; jobs: JobPort; clock: ClockPort; connections: CalendarConnections; describe: (b: BookingForEvent) => Promise<EventText>; warn?: (m: string) => void; linkNeeded?: (b: BookingForEvent) => Promise<void> }) {}
 
   private get port() { return this.d.connections.d.calendar; }
 
@@ -60,17 +64,32 @@ export class CalendarSync {
     const p = Payload.parse(job.payload);
     if (!job.firmId) return;
     const firmId = firmScope(job.firmId).firmId, db = this.d.db;
-    const b = await db.foBooking.findFirst({ where: firmScope(firmId, { id: p.bookingId }), select: { id: true, firmId: true, staffId: true, status: true, sequence: true, startsAt: true, endsAt: true } });
+    const b = await db.foBooking.findFirst({ where: firmScope(firmId, { id: p.bookingId }), select: { id: true, firmId: true, staffId: true, status: true, sequence: true, startsAt: true, endsAt: true, mode: true } });
     if (!b || b.sequence !== p.sequence) return;   // gone, or a newer change has its own job
-    const conn = await this.d.connections.usable(db, firmId, p.hostStaffId);
-    if (!conn) return;   // no connection, FAILED, or the person is deactivated: no write (AG-4-43)
-    const ev = await db.foCalendarEvent.findFirst({ where: firmScope(firmId, { bookingId: b.id, hostStaffId: p.hostStaffId }) });
     const want = ACTIVE.includes(b.status) && b.staffId === p.hostStaffId && b.endsAt.getTime() > this.d.clock.now().getTime();
+    // LIVE-CONNECTIONS-DEMO (R1.80): Google Meet. The booking's own link decides first (review r1 I2): a Meet already saved
+    // keeps being asked for (a patch keeps it), another link (my link) means none; only a Video booking with no link yet
+    // asks the host's video source now (video/service.ts linkFor: CALENDAR = Meet, which setVideo left for this job).
+    const video = b.mode === "VIDEO" && want ? await db.foBookingVideo.findFirst({ where: firmScope(firmId, { bookingId: b.id, voidedAt: null }), select: { provider: true } }) : null;
+    const meet = b.mode === "VIDEO" && want && (video ? video.provider === "GOOGLE_MEET" : (await linkFor(db, firmId, b.staffId))?.source === "CALENDAR");
+    // Review r1 I3: a Video booking with no link whose host has a calendar connection (so it waits for a Meet) and whose
+    // Meet cannot come (the connection unusable or revoked, no booking calendar, no join link in Google's answer) tells
+    // the host, once per booking (the notification port keeps one per person, item and kind). Never throws.
+    const linkNeeded = async () => {
+      if (!(b.mode === "VIDEO" && want && !video && this.d.linkNeeded)) return;
+      if (!(await db.foCalendarConnection.count({ where: firmScope(firmId, { staffId: p.hostStaffId }) }))) return;   // no calendar: the booking already told the host (setVideo)
+      await this.d.linkNeeded(b).catch((e) => (this.d.warn ?? console.warn)(`video link notice for booking ${b.id} not sent: ${e instanceof Error ? e.name : "error"}`));
+    };
+    const conn = await this.d.connections.usable(db, firmId, p.hostStaffId);
+    if (!conn) { await linkNeeded(); return; }   // no connection, FAILED, or the person is deactivated: no write (AG-4-43)
+    const ev = await db.foCalendarEvent.findFirst({ where: firmScope(firmId, { bookingId: b.id, hostStaffId: p.hostStaffId }) });
     const calendarId = conn.bookingCalendarId;
     const failed = async (e: unknown, id: string) => {
       await this.d.connections.markAfter(conn, e);
       await db.foCalendarEvent.updateMany({ where: firmScope(firmId, { id }), data: { state: "FAILED", attempts: { increment: 1 } } });
-      if (e instanceof CalendarRefused && e.code === "REVOKED") return;   // not retried: the health check tells the person once
+      if (e instanceof CalendarRefused && e.code === "REVOKED") { await linkNeeded(); return; }   // not retried: the health check tells the person once
+      // Review r2 I3: the queue's last try (DEFAULT_RETRY: the first run and its retries) failed too: the Meet will not come.
+      if (job.attempt >= 1 + DEFAULT_RETRY.retryLimit) await linkNeeded();
       throw e instanceof CalendarRefused ? e : new Error("calendar write failed");
     };
     if (!want) {
@@ -82,14 +101,14 @@ export class CalendarSync {
       await db.foCalendarEvent.deleteMany({ where: firmScope(firmId, { id: ev.id }) });
       return;
     }
-    if (!calendarId) return;   // no booking calendar picked: nothing to write to
+    if (!calendarId) { await linkNeeded(); return; }   // no booking calendar picked: nothing to write to
     const row = ev && ev.connectionId === conn.id ? ev
       : ev ? (await db.foCalendarEvent.updateMany({ where: firmScope(firmId, { id: ev.id }), data: { connectionId: conn.id, externalEventId: null, state: "PENDING" } }), { ...ev, connectionId: conn.id, externalEventId: null })
       : await db.foCalendarEvent.create({ data: { firmId, bookingId: b.id, hostStaffId: p.hostStaffId, connectionId: conn.id, sequence: b.sequence, state: "PENDING" } });
     const text = await this.d.describe(b);
     const input = (id?: string | null): CalendarEventInput => ({
       booking_id: b.id, ...(id ? { external_event_id: id } : {}), title: text.title, start: b.startsAt.toISOString(), end: b.endsAt.toISOString(),
-      time_zone: text.timeZone, sequence: b.sequence, open_url: text.openUrl, ...(text.location ? { location: text.location } : {}), meet: false,
+      time_zone: text.timeZone, sequence: b.sequence, open_url: text.openUrl, ...(text.location ? { location: text.location } : {}), meet,
     });
     try {
       let written;
@@ -108,6 +127,22 @@ export class CalendarSync {
         return;
       }
       await db.foCalendarEvent.updateMany({ where: firmScope(firmId, { id: row.id }), data: { state: "WRITTEN", externalEventId: written.external_event_id, sequence: b.sequence, attempts: { increment: 1 } } });
+      // The Meet's join link becomes the booking's video link (fo_booking_video: the one read for the emails, the .ics,
+      // the reminders and the client's manage page). Review r1 I1: only while the booking is still this job's (same
+      // SEQUENCE, active, this host), read under the booking's row lock as every booking change takes it (booking/
+      // service.ts lock), so a cancel or a host change made while Google answered wins and this link is not saved (the
+      // newer change's own job writes the event again). No join link in Google's answer (Meet off for the account): none
+      // saved, "Your join link will follow." stays, and the host is told (I3).
+      if (meet && written.join_url) {
+        const url = written.join_url, eventId = written.external_event_id;
+        await db.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM fo_booking WHERE firm_id = ${firmId}::uuid AND id = ${b.id}::uuid FOR UPDATE`;
+          const cur = await tx.foBooking.findFirst({ where: firmScope(firmId, { id: b.id }), select: { sequence: true, status: true, staffId: true } });
+          if (!cur || cur.sequence !== b.sequence || !ACTIVE.includes(cur.status) || cur.staffId !== p.hostStaffId) return;
+          const at = { firmId, bookingId: b.id }, v = { meetingLink: url, provider: "GOOGLE_MEET" as const, externalMeetingId: eventId, voidedAt: null };
+          await tx.foBookingVideo.upsert({ where: { firmId_bookingId: at }, create: { ...at, ...v }, update: v });
+        });
+      } else if (meet && !video) await linkNeeded();
     } catch (e) { return failed(e, row.id); }
   }
 }
