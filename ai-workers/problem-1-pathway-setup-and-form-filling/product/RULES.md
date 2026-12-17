@@ -1,4 +1,4 @@
-# Rule register (as of **P-1070**, 17 Dec 16:0x IST, Lead 9 (IDX-70 added; before: as of P-1045, 17 Dec 08:2x IST, Lead 7 (IDX-69 added; before: as of P-1041, 16 Dec 13:3x IST, Lead 2 (IDX-68 widened again; before: as of P-1039, 13:1x IST; before: as of P-1038, 12:3x IST, IDX-67, IDX-68 added; IDX-55 and IDX-56 moved word for word to `rules/goal-and-order.md`, as the 14 Dec carry had them); before: as of P-1020, 16 Dec 06:2x IST, Lead 4; earlier: `history/RULES-2026-12-13-2205-lead7.md`)
+# Rule register (as of **P-1070**, 17 Dec 15:5x IST, Lead 9 (IDX-70 added; before: as of P-1045, 17 Dec 08:2x IST, Lead 7 (IDX-69 added; before: as of P-1041, 16 Dec 13:3x IST, Lead 2 (IDX-68 widened again; before: as of P-1039, 13:1x IST; before: as of P-1038, 12:3x IST, IDX-67, IDX-68 added; IDX-55 and IDX-56 moved word for word to `rules/goal-and-order.md`, as the 14 Dec carry had them); before: as of P-1020, 16 Dec 06:2x IST, Lead 4; earlier: `history/RULES-2026-12-13-2205-lead7.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
