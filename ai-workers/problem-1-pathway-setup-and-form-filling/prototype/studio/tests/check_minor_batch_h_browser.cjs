@@ -3,7 +3,7 @@
 // fix. Rows: QA-394 (edition review: a scrollable panel keyboard users can reach),
 // QA-1130 (/trust: the logo is a link home, Sign in offered), QA-292 (a refused Reason takes the focus to its field),
 // QA-334 (the providers editor's refused reason is said once and cleared by typing), QA-1350 (the preview fits 375 px),
-// QA-1111 and QA-1122 (filled buttons 44 px tall at phone width). Each row's section says what it proves.
+// QA-1111 and QA-1122 (filled buttons 44 px tall at phone width), QA-385 (a refusal toast closes on success and stays on its page). Each row's section says what it proves.
 // The check loads the configured checkpoint itself when its copy has none. Sample data, no live AI, US$0; never :4400.
 //   zsh studio/tools/isolated.sh scr_mbh 4441 start && node studio/tests/check_minor_batch_h_browser.cjs 4441
 "use strict";
@@ -184,6 +184,41 @@ const post = (path, body, actor = "user-A") => new Promise((done, fail) => {
           await y.ctx.close();
         }
       }
+    }
+
+    // ───────── QA-385: case page › Review › a finding's Acknowledge… with no reason (refused: a 9 s toast), then with a
+    // reason (accepted). Fail on main: the refusal toast stays beside "Finding acknowledged", and a refusal still shows on
+    // the next page, over its buttons. Two Sample findings are added by hand through the API (MINOR, "QA-385 Sample …").
+    {
+      const fam = ((await api("/runtime/cases", "user-O")).body?.cases ?? []).find((c) => c.reference === "SAMPLE-VV-FAMILY-1");
+      const principal = ((await api(`/runtime/cases/${fam.id}`, "user-O")).body?.people ?? []).find((y) => y.role === "principal")?.subject_id;
+      const tag = Date.now().toString(36);
+      for (const n of [1, 2]) await post(`/runtime/cases/${fam.id}/findings`, { subject: principal, severity: "MINOR", note: `QA-385 Sample finding ${n} ${tag}` }, "user-O");
+      const x = await open("user-O", `/cases/${fam.id}#review`);
+      const toasts = () => x.p.locator("[data-toaster] p").allInnerTexts();
+      const row = (n) => x.p.locator("[data-finding]", { hasText: `QA-385 Sample finding ${n} ${tag}` });
+      await row(1).waitFor({ timeout: 60000 }); await row(1).scrollIntoViewIfNeeded();
+      await row(1).getByRole("button", { name: "Acknowledge…" }).click();
+      let dlg = x.p.getByRole("dialog"); await dlg.getByRole("button", { name: "Acknowledge", exact: true }).click();
+      await x.p.locator("[data-toaster] p").first().waitFor(T).catch(() => {});
+      const refused = await toasts();
+      ok("QA-385 fail side: an empty reason is refused, in a toast too", refused.some((t) => /reason/i.test(t)), refused);
+      await dlg.getByRole("textbox").fill("Sample: checked against the passport");
+      await dlg.getByRole("button", { name: "Acknowledge", exact: true }).click();
+      await x.p.locator("[data-toaster] p", { hasText: "Finding acknowledged" }).waitFor(T).catch(() => {});
+      const after = await toasts();
+      ok("QA-385 pass: once the reason is accepted, only \"Finding acknowledged\" shows; the refusal toast closed", after.includes("Finding acknowledged") && !after.some((t) => /reason/i.test(t)), after);
+      await row(2).getByRole("button", { name: "Dismiss…" }).click();
+      dlg = x.p.getByRole("dialog"); await dlg.getByRole("button", { name: "Dismiss", exact: true }).click();
+      await x.p.locator("[data-toaster] p", { hasText: /reason/i }).waitFor(T).catch(() => {});
+      await dlg.getByRole("button", { name: "Cancel" }).click();
+      ok("QA-385 fail side: a refusal left on its own page still shows there", (await toasts()).some((t) => /reason/i.test(t)), await toasts());
+      await x.p.locator("main a[href='/cases']").first().click(); await x.p.waitForURL(`${BASE}/cases`, T);
+      await x.p.getByRole("heading", { level: 1 }).first().waitFor(T); await x.p.waitForTimeout(500);
+      const next = await toasts();
+      ok("QA-385 pass: on the next page (Cases, same tab) the earlier page's refusal is not shown", !next.some((t) => /reason/i.test(t)), next);
+      ok("QA-385: no page error", x.errors.length === 0, x.errors);
+      await x.ctx.close();
     }
   } catch (e) { ok(`no step stopped: ${e.message}`, false); }
   await browser.close();

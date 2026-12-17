@@ -150,12 +150,22 @@ export function useAction<V = any, R = any>(fn: (v: V) => Promise<R>, opts: { su
 }
 
 // ------------------------------------------------------------------ toasts
-type Toast = { id: number; tone: "ok" | "danger" | "info"; text: string };
-const ToastCtx = React.createContext<{ push: (t: Omit<Toast, "id">) => void; list: Toast[]; drop: (id: number) => void } | null>(null);
+type Toast = { id: number; tone: "ok" | "danger" | "info"; text: string; path: string };
+const ToastCtx = React.createContext<{ push: (t: Omit<Toast, "id" | "path">) => void; list: Toast[]; drop: (id: number) => void } | null>(null);
+const here = () => (typeof window === "undefined" ? "" : window.location.pathname);
+/** QA-385 (WCAG 2.4.11): a refusal toast belongs to the page it was said on and to the try it refused. It closes when a
+ *  success follows on that page (the corrected try), and it is not shown on another page, where it would cover that
+ *  page's buttons for its 9 s with words about something else. `list` is read at render, against the page shown then. */
+export const toastsShown = (all: Toast[], path: string) => all.filter((t) => t.tone !== "danger" || t.path === path);
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [list, setList] = React.useState<Toast[]>([]);
-  const drop = React.useCallback((id: number) => setList((l) => l.filter((t) => t.id !== id)), []);
-  const push = React.useCallback((t: Omit<Toast, "id">) => { const id = Date.now() + Math.random(); setList((l) => [...l.slice(-3), { ...t, id }]); setTimeout(() => drop(id), t.tone === "danger" ? 9000 : 4500); }, [drop]);
-  return React.createElement(ToastCtx.Provider, { value: { push, list, drop } }, children);
+  const [all, setAll] = React.useState<Toast[]>([]);
+  const drop = React.useCallback((id: number) => setAll((l) => l.filter((t) => t.id !== id)), []);
+  const push = React.useCallback((t: Omit<Toast, "id" | "path">) => {
+    const id = Date.now() + Math.random(), path = here();
+    setAll((l) => [...l.filter((x) => !(t.tone === "ok" && x.tone === "danger" && x.path === path)).slice(-3), { ...t, id, path }]);
+    setTimeout(() => drop(id), t.tone === "danger" ? 9000 : 4500);
+  }, [drop]);
+  const value = React.useMemo(() => ({ push, drop, get list() { return toastsShown(all, here()); } }), [push, drop, all]);
+  return React.createElement(ToastCtx.Provider, { value }, children);
 }
 export const useToast = () => React.useContext(ToastCtx)!;
