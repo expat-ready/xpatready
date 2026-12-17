@@ -20,6 +20,7 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 | # | Ask (IST) | Status |
 |---|---|---|
 | A635 | 15 Dec 22:3x-22:42 (via desk 1) | Switch: first "we'll do the account switch and we'll have 100% again" (22:3x); then DECIDED (22:42, typed): **no switch tonight, "We'll switch it tomorrow morning or at 97%"**, by the complete standing process, nothing lost. Keep building all night; STATE and RESUME current at every records push; get_usage each check; at 94% close-prep and tell the desk; at 97% everything pushed with Hand-over comments on every PR; **from 90% no new lane unless on the Film 1 path (firm journey: enquiry to filled IRCC forms) or the three staging rows**. Film 1 = proven journeys recorded Wed 16 Dec afternoon; its fixes on main by 13:00 IST. AS-1 prep done by Lead 4 22:4x | in progress |
+| A636 | 17 Dec 06:1x (typed to desk 1, relayed) | The lab business review (`design/lab-business-review-2026-12-16.html`): every finding that is not perfect becomes an action that gets fixed. Committed with rows LAB-04-HAND-DRAFTS, LAB-05-CI-SPEED, LAB-08-RULESETS, LAB-11-ONE-WATCHER (P1), LAB-12-HOOK-TRIM (P2), LAB-13-PRIVATE-SPLIT, LAB-14-GATES-FAIL, LAB-P3-PR-RULES (P3) by Lead 5; P1-P3 go to him through desk 2 one at a time. In progress. |
 
 ## Start here (next Lead)
 
