@@ -24,6 +24,7 @@ import { fakeJobs } from "../ports/jobs.ts";
 import { fakeMail } from "../ports/mail.ts";
 import { fakeNotifications } from "../ports/notifications.ts";
 import { fakeSecretBox } from "../ports/secret-box.ts";
+import type { StaffContext } from "../ports/staff.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
@@ -128,9 +129,18 @@ try {
   const evRow = await db.foCalendarEvent.findFirst({ where: { bookingId: row.id } });
   ok("film fact 3: it was written with the host's own Google token, on the host's connection (WRITTEN)", w.length === 1 && w[0].used === hostToken && evRow?.connectionId === conn.id && evRow.hostStaffId === host.id && evRow.state === "WRITTEN", { w, evRow });
   ok("film fact 3 fail: nothing was written with the other connected person's token", writes.every((x) => x.used !== otherToken), writes);
+  // Google now reports the event Expat Ready wrote as a busy time, beside the private block (the fake reports only what
+  // setBusy is given, so the written event is added here as Google would answer it).
+  fake.setBusy("primary", [{ start: iso("2026-10-27 10:00"), end: iso("2026-10-27 11:00") }, { start: ev[0].start, end: ev[0].end }]);
   connections.forget(firm.id, host.id);
   const after = (await page()).slots;
-  ok("film fact 3: the booked 14:00 leaves the public page, and the host's own new event does not hide any other slot", !has(after, "2026-10-27 14:00") && has(after, "2026-10-27 13:30") && has(after, "2026-10-27 14:30") && !has(after, "2026-10-27 10:00"));
+  ok("film fact 3: the booked 14:00 leaves the public page; 13:30 and 14:30 stay, 10:00 stays hidden", !has(after, "2026-10-27 14:00") && has(after, "2026-10-27 13:30") && has(after, "2026-10-27 14:30") && !has(after, "2026-10-27 10:00"));
+  const staffCtx: StaffContext = { staffId: host.id, firmId: firm.id, firmKey: firm.key, roles: ["OWNER"], keys: ["agent/booking:create", "agent/booking:edit", "agent/booking:list"], duties: [], authTime: Date.now(), via: "local" };
+  const warnsOf = (startsAt: string) => svc.staffReschedule(staffCtx, row.id, { startsAt: iso(startsAt) }).then(() => [] as string[], (e: unknown) => ((bodyOf(e) as { warnings?: { code: string }[] }).warnings ?? []).map((x) => x.code));
+  const ownMove = await warnsOf("2026-10-27 14:15");
+  ok("film fact 3: the host's own written event is not read back as busy: moving the booking 15 minutes into its own time gives no CALENDAR_BUSY", !ownMove.includes("CALENDAR_BUSY"), ownMove);
+  const intoPrivate = await warnsOf("2026-10-27 10:15");
+  ok("film fact 3 fail: moving it into the private block does warn CALENDAR_BUSY", intoPrivate.includes("CALENDAR_BUSY"), intoPrivate);
 } catch (e) {
   fail++;
   console.log("FAIL  unexpected error:", e);
