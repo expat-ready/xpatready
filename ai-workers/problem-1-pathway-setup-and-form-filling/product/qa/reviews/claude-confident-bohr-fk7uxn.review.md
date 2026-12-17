@@ -97,3 +97,33 @@ Diff only (REVIEW.md §6, P-277): `git diff ac0c6c8d2b..7d26c8cd78` (5 files: th
 * The round-1 PR Questions 1-4 (the film mailbox, the Owner's sign-in, dispatch after merge, one prospect per run) are still the Lead's. Done-when line 2 (the dry run on staging) can only be proved after the merge, by the run id posted on the PR.
 
 Reviewer: Approve 7d26c8cd78a9ab30f87b341972e64aa6bc7a720f
+
+# Review round 3 (whole head d74c3b8e595a3ff69f45f6a61a9c563b48c67f48)
+
+The whole diff this time: `git diff origin/main...d74c3b8e59` (10 files: the recorder, its check, scene-screens.ts, capture-demo.ts, check_demo_script.ts, the 12 Dec rehearsal check, the demo script, and the PR body, review and workflow patch files). Journey test: still **not applicable, no score**. The PR is still risky (sign-in, CI workflow), so §5 applies.
+
+**1 Important, 3 Nit, 0 Pre-existing**
+
+## Evidence I ran
+* `cd …/studio && ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_capture_staging.ts`: **exit 0**, every line PASS.
+* `tests/check_demo_script.ts`: **exit 0**, 7 passed, 0 failed.
+* `git apply --check qa/reviews/claude-confident-bohr-fk7uxn.workflow.patch` against origin/main's `.github/workflows/staging-walk.yml`: **applies cleanly**. It masks the top-level, `leaver`, `film` and `rehearsal` fields, refuses film with scenes, refuses rehearsal without scenes, and uploads only when `inputs.scenes` is set.
+* A scratch Playwright run (deleted afterwards) with the recorder's own `guard` + `rehearsalGuard`: a local page that answers 302 to `https://accounts.google.com/o/oauth2/auth`. **The page opened Google's sign-in, and `faults` stayed `[]`.** See Important 1.
+
+## Findings
+1. **Important. The rehearsal's Google stop misses a redirect hop (bug class: guard bypass; a check that claims more than it proves).**
+   * **Where.** `capture-staging.ts:174-177` (`rehearsalGuard`, `ctx.route(GOOGLE_SIGN_IN, …)`). Playwright calls a route handler only for the first URL of a redirect chain. A hop that a 30x sends to accounts.google.com never reaches the handler, and I reproduced this above.
+   * **Scenario.** A rehearsal with `--person`, scene 3.2 (`:406`): `goto("https://calendar.google.com/calendar/r")`. With no Google session, Google answers 302 to accounts.google.com. The sign-in page opens, no fault is counted, and the scene can PASS. In the same way, any staging or third-party URL that redirects to Google's sign-in goes through. Hard rule 4 says "any request to accounts.google.com is stopped and counted". The check (`check_capture_staging.ts:148-156`) tests only a direct `goto`. In the headless job, no rehearsal step reaches Google today, so this is a guarantee gap and not a live connect.
+   * **Fix.** Also watch `ctx.on("request")`, which fires for each redirect hop (`request.redirectedFrom()`), or `framenavigated`. When the host is `accounts.google.com`, push the fault and close the context. Decide whether rehearsal and `--person` together are allowed at all, since 3.2 then visits Google on purpose. Add a check line for the 302 case.
+
+## Nits (at most 3)
+1. **In the job, scenes 2.2 and 2.3 press Connect before they fail "missing: a person"** (bug class: side effect before a guard). `:357` and `:376-379` click Connect first, and only then does `forPerson` (`:277`) throw. A non-rehearsal job run on Maple & Harbour therefore starts a real OAuth start on staging (the POST to connect, a state cookie, then accounts.google.com). The kept video and the public artifact show Google's sign-in, and the firm Desk keeps unconnected gets a Connect pressed. Nothing gets connected. **Fix:** check `PERSON` (that is, call `missing(...)`) before the click.
+2. **The Maple & Harbour refusal normalises spacing but does not remove it** (`:170`). `"Maple&Harbour"` and `"Maple  &Harbour"` are not refused. The impact is low: scene 2's exact firm check then fails, and nothing is kept. Still, "any spacing" is not met. **Fix:** compare after removing `\s` entirely, and add a check line.
+3. **The keep decision is made before capture.json's secret test** (`:551-562`). If the report holds a typed value, capture.json is replaced, but the video and screenshots have already gone to `OUT`. Also, `typed` (`:223`) omits the `totpKey` text. **Fix:** compute the report and its test before `keepRun`, and feed `!clean` into the decision.
+
+## What held
+* No header is set and no local-only route is called. The probe is aborted, not counted. The target and DNS refusals happen before stdin is read. The rehearsal refusal comes first of all (`:197-199`). Rehearsal picks the `rehearsal` person, else the top-level one, never `film` (`:217`). Route order is correct: `rehearsalGuard` is registered last, so it is asked first.
+* Person mode reads no secret. `nextKey` pauses stdin after each press, and an early press only re-checks `done()`. One small point: a stray buffered Enter can resume scene 3.2 at once, because its `done()` is true straight after the `goto`.
+* Rehearsal's 2.2 and 2.3 branches return before any click. Nothing is seeded, and a missing item is a `missing:` FAIL. I found no personal names, no real firm names and no immigration values.
+
+Reviewer: Changes d74c3b8e595a3ff69f45f6a61a9c563b48c67f48

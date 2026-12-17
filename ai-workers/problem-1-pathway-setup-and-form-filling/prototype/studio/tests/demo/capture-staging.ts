@@ -148,6 +148,7 @@ export const look = (p: Page, password: string) => p.evaluate<string>(`(${LOOK})
 export function keepRun(r: { saw: string; withheld: boolean; signInFailed: boolean; videoSaved: boolean }): string | null {
   if (r.saw === "set-up") return "an authenticator set-up step or key was on screen";
   if (r.saw === "password") return "the password showed in clear, or a password field stopped being one";
+  if (r.saw === "google") return "a rehearsal reached Google's sign-in (by a redirect)";
   if (r.saw) return "the watch could not read the page, so nothing says the film shows only what it may";
   if (r.withheld) return "a printed line held a secret value";
   if (r.signInFailed) return "the sign-in did not pass";
@@ -167,13 +168,18 @@ export function refusedRehearsal(rehearsal: boolean, firm: string | undefined): 
   if (!rehearsal) return null;
   const f = String(firm ?? "").trim();
   if (!f) return "a rehearsal names the connected demo firm (FILM_FIRM)";
-  if (f.toLowerCase().replace(/\s+/g, " ") === FILM_FIRM_DEFAULT.toLowerCase()) return `a rehearsal never films ${FILM_FIRM_DEFAULT}: it stays unconnected for Saturday's on-camera connect`;
+  const fold = (t: string) => t.toLowerCase().replace(/\s+/g, "");   // review r3 Nit 2: "Maple&Harbour" is the same firm
+  if (fold(f) === fold(FILM_FIRM_DEFAULT)) return `a rehearsal never films ${FILM_FIRM_DEFAULT}: it stays unconnected for Saturday's on-camera connect`;
   return null;
 }
-/** Google's sign-in, which a rehearsal never opens: any request to it is stopped and remembered as a fault. */
+/** Google's sign-in, which a rehearsal never opens: a request to it is stopped and remembered as a fault. A route sees
+ *  only the first address of a redirect chain (review r3 Important 1), so every request the context makes, each hop of
+ *  a redirect included, is looked at too: one that reaches Google's sign-in is a fault, and `stop` ends the recording. */
 export const GOOGLE_SIGN_IN = /^https:\/\/accounts\.google\.com\//i;
-export async function rehearsalGuard(ctx: BrowserContext, faults: string[]) {
-  await ctx.route(GOOGLE_SIGN_IN, (route) => { faults.push("a rehearsal opened Google's sign-in (it never presses Connect)"); return route.abort("blockedbyclient"); });
+export async function rehearsalGuard(ctx: BrowserContext, faults: string[], stop: () => void = () => undefined) {
+  const fault = "a rehearsal reached Google's sign-in (it never presses Connect)";
+  await ctx.route(GOOGLE_SIGN_IN, (route) => { faults.push(fault); return route.abort("blockedbyclient"); });
+  ctx.on("request", (r) => { if (GOOGLE_SIGN_IN.test(r.url()) && r.redirectedFrom()) { faults.push(`${fault}, by a redirect`); stop(); } });
 }
 /** The person's key press (person mode): true on the next line typed in `input` (Enter), false after `ms`. */
 export function nextKey(input: NodeJS.ReadableStream, ms: number): Promise<boolean> {
@@ -197,6 +203,8 @@ async function run(): Promise<number> {
   const REHEARSAL = /^(1|true)$/i.test(process.env.FILM_REHEARSAL?.trim() ?? "");
   const rehearsalWhy = refusedRehearsal(REHEARSAL, process.env.FILM_FIRM);
   if (rehearsalWhy) { console.log(`refused: ${rehearsalWhy}`); return 2; }
+  // review r3 Important 1: a rehearsal is the job's (no person); with a person a Google page could ask for a sign-in
+  if (REHEARSAL && PERSON) { console.log("refused: a rehearsal runs without --person (the job's dry run on the connected demo firm)"); return 2; }
   const target = plain[0], usage = plain.length !== 1 || plain[0].startsWith("--");
   const why = refusedTarget(target) ?? (usage ? null : await refusedResolved(target!));
   if (usage || why) { console.log(`refused: ${why ?? "usage: capture-staging.ts <https staging address> [--person]   (without --person: the secret's JSON on stdin)"}`); return 2; }
@@ -220,7 +228,7 @@ async function run(): Promise<number> {
   const EMAIL = typeof who?.email === "string" ? who.email : "", PASSWORD = typeof who?.password === "string" ? who.password : "";
   const KEY = typeof who?.totpKey === "string" ? unbase32(who.totpKey) : null;
   if (!PERSON && (EMAIL.length < 6 || PASSWORD.length < 6 || !KEY || KEY.length > 64)) { console.log("FAIL  set-up: the secret on stdin is not a JSON object with text fields email and password (6 characters or more) and a base32 totpKey: nothing was opened"); return 1; }
-  const typed: string[] = [EMAIL, PASSWORD].filter(Boolean);
+  const typed: string[] = [EMAIL, PASSWORD, typeof who?.totpKey === "string" ? who.totpKey : ""].filter(Boolean);   // review r3 Nit 3: the key's text too
   let withheld = 0;
   const say = (w: string) => { if (typed.some((v) => w.includes(v) || w.includes(encodeURIComponent(v)))) { withheld++; console.log("FAIL  a line was withheld (it held a secret value)"); } else console.log(w); };
 
@@ -239,11 +247,12 @@ async function run(): Promise<number> {
   const ctx = await browser.newContext({ viewport: SIZE, locale: "en-CA", colorScheme: "light", reducedMotion: "reduce", recordVideo: { dir: TMP, size: SIZE } });
   const faults: string[] = [], probes: string[] = [];
   await guard(ctx, faults, probes);
-  if (REHEARSAL) await rehearsalGuard(ctx, faults);   // registered last, so Playwright asks it first
   await ctx.addInitScript({ content: WATCH_INIT });
   const p = await ctx.newPage(), video = p.video();
   /** What the watch saw ("" nothing): looked at every 150 ms for the whole film; anything ends the recording at once. */
   let saw = "", watching = true;
+  // registered last, so Playwright asks it first; a redirect to Google's sign-in ends the recording (nothing is kept)
+  if (REHEARSAL) await rehearsalGuard(ctx, faults, () => { if (!saw) { saw = "google"; watching = false; void ctx.close().catch(() => undefined); } });
   // `must` (film mode's, review r2 Nit 1): after a scene and at the end the page must be readable (one retry after
   // 500 ms, a page may be between documents); a blind look there keeps nothing. The 150 ms look may miss a moment.
   const seen = async (must = false) => {
@@ -273,8 +282,9 @@ async function run(): Promise<number> {
    *  11:30 IST: Saturday's recording, on the founder's Mac) the recording pauses and resumes on the person's key press
    *  (Enter in this terminal), once `done` holds (our own page is back); a press before then says so and waits again; 10
    *  minutes in all. In the job it is the scene's missing data. */
+  const needPerson = (what: string) => { if (!PERSON) missing(`a person on ${what} (recorded live with --person; nobody connects ${FILM_FIRM_DEFAULT} before Sat 19)`); };
   const forPerson = async (what: string, done: () => Promise<boolean>) => {
-    if (!PERSON) missing(`a person on ${what} (recorded live with --person; nobody connects ${FILM_FIRM_DEFAULT} before Sat 19)`);
+    needPerson(what);
     say(`PAUSE  ${what}: finish it in the browser, then press Enter here to resume the film (up to 10 minutes)`);
     for (const end = Date.now() + 600_000; Date.now() < end;) {
       if (!(await nextKey(process.stdin, end - Date.now()))) break;
@@ -354,6 +364,7 @@ async function run(): Promise<number> {
       }
       if (state !== "not-connected") missing(`Calendar not yet connected (it reads "${state}": nobody connects before Sat 19)`);
       await hold(2_000);
+      needPerson("Google's sign-in and Allow screens (the calendar)");   // review r3 Nit 1: no Connect pressed in the job
       await p.locator("[data-calendar-connect]").first().click();
       await forPerson("Google's sign-in and Allow screens (the calendar)", async () => onBase(/^\/account\/calendar$/) && (await p.locator('[data-calendar-state="connected"]').count()) > 0);
       await hold(2_000);
@@ -376,6 +387,7 @@ async function run(): Promise<number> {
       await p.locator("[data-mailbox-connect]").first().click(); await hold(1_000);
       const google = p.locator("[data-mailbox-provider]").filter({ hasText: /Google|Gmail/ }).first();
       if (!(await google.count())) missing("Google offered as a mailbox provider on staging");
+      needPerson("Google's sign-in and Allow screens (the mailbox)");   // review r3 Nit 1
       await google.click();
       await forPerson("Google's sign-in and Allow screens (the mailbox)", async () => onBase(/^\/platform\/connections$/) && (await p.locator('[data-mailbox-status="CONNECTED"]').count()) > 0);
       await hold(3_000);
@@ -548,6 +560,13 @@ async function run(): Promise<number> {
   if (video && !saw && !withheld && !signInFailed) await video.saveAs(join(TMP, "video.webm")).catch(() => undefined);
   if (video) await video.delete().catch(() => undefined);   // Playwright's own file, whatever its name
   await browser.close();
+  // review r1 N1: capture.json is an artifact, so it passes the same test as a printed line; review r3 Nit 3: it is
+  // tested before the keep decision (the kept names are fixed file names, never a secret), so a capture.json that held a
+  // secret keeps no video and no screenshot either
+  const reportOf = (kept: string[]) => JSON.stringify({ row: "RECORDER-ON-STAGING", target: BASE, firm: FIRM, rehearsal: REHEARSAL, signedInAs: from, at: new Date().toISOString(), viewport: "1440x900", recordingMode: "on", narration: "none (dry recording)", mailbox: MAILBOX ? "set" : "not set (Question 1)", kept, blocked: faults, probes: probes.length, scenes: results, verdict: code ? "FAIL" : "PASS" }, null, 2);
+  const holdsSecret = (t: string) => typed.some((v) => t.includes(v) || t.includes(encodeURIComponent(v)) || t.includes(JSON.stringify(v).slice(1, -1)));
+  const clean = !holdsSecret(reportOf([]));
+  if (!clean) { withheld++; say("FAIL  capture.json held a secret value: only its verdict is written"); }
   const verdictOfKeep = keepRun({ saw, withheld: withheld > 0, signInFailed, videoSaved: existsSync(join(TMP, "video.webm")) }), keep = verdictOfKeep === null;
   const kept = settle(TMP, OUT, keep);
   if (!keep) {
@@ -555,10 +574,8 @@ async function run(): Promise<number> {
     const why = verdictOfKeep;
     say(`FAIL  nothing recorded is kept (no video, no screenshot): ${why}`);
   }
-  const report = JSON.stringify({ row: "RECORDER-ON-STAGING", target: BASE, firm: FIRM, rehearsal: REHEARSAL, signedInAs: from, at: new Date().toISOString(), viewport: "1440x900", recordingMode: "on", narration: "none (dry recording)", mailbox: MAILBOX ? "set" : "not set (Question 1)", kept, blocked: faults, probes: probes.length, scenes: results, verdict: code ? "FAIL" : "PASS" }, null, 2);
-  // review r1 N1: capture.json is an artifact, so it passes the same test as a printed line
-  const clean = !typed.some((v) => report.includes(v) || report.includes(encodeURIComponent(v)) || report.includes(JSON.stringify(v).slice(1, -1)));
-  if (!clean) { code = 1; say("FAIL  capture.json held a secret value: only its verdict is written"); }
+  if (!clean) code = 1;
+  const report = reportOf(kept);
   writeFileSync(join(OUT, "capture.json"), clean ? report : JSON.stringify({ row: "RECORDER-ON-STAGING", verdict: "FAIL", withheld: "capture.json held a secret value" }, null, 2));
   say(`${code ? "FAIL" : "PASS"}  ${results.filter((r) => r.verdict === "PASS").length} of ${SCENES.length} scenes on ${BASE}; out: ${OUT}`);
   return code;

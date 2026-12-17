@@ -42,11 +42,11 @@ for (const t of ["http://localhost:4400", "https://127.0.0.1:4486", "https://loc
 }
 
 // ---- 6a. the rehearsal's firm (Lead 8, 17 Dec): named, never Maple & Harbour; checked before the address, no network
-for (const [r, f, ok] of [[false, undefined, true], [false, "Maple & Harbour", true], [true, undefined, false], [true, "  ", false], [true, "Maple & Harbour", false], [true, " maple  &  harbour ", false], [true, "MAPLE & HARBOUR", false], [true, "Demo Firm", true]] as [boolean, string | undefined, boolean][])
+for (const [r, f, ok] of [[false, undefined, true], [false, "Maple & Harbour", true], [true, undefined, false], [true, "  ", false], [true, "Maple & Harbour", false], [true, " maple  &  harbour ", false], [true, "MAPLE & HARBOUR", false], [true, "Maple&Harbour", false], [true, "Demo Firm", true]] as [boolean, string | undefined, boolean][])
   check((refusedRehearsal(r, f) === null) === ok, `rehearsal ${r ? "on" : "off"}, firm ${JSON.stringify(f ?? null)}: ${ok ? "runs" : `refused (${refusedRehearsal(r, f)})`}`);
-for (const [firm, why] of [["", /names the connected demo firm/], ["Maple & Harbour", /never films Maple & Harbour/]] as [string, RegExp][]) {
-  const r = spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", "api/tsconfig.json", FILE, "https://staging.lab.expatready.com"], { cwd: STUDIO, input: "{}", encoding: "utf8", timeout: 60_000, env: { ...process.env, FILM_REHEARSAL: "true", FILM_FIRM: firm } });
-  check(r.status === 2 && why.test(r.stdout), `run as a program, rehearsal with firm ${JSON.stringify(firm)}: exit ${r.status}, "${r.stdout.trim().split("\n")[0]}"`);
+for (const [firm, why, more] of [["", /names the connected demo firm/, []], ["Maple & Harbour", /never films Maple & Harbour/, []], ["Demo Firm", /a rehearsal runs without --person/, ["--person"]]] as [string, RegExp, string[]][]) {
+  const r = spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", "api/tsconfig.json", FILE, "https://staging.lab.expatready.com", ...more], { cwd: STUDIO, input: "{}", encoding: "utf8", timeout: 60_000, env: { ...process.env, FILM_REHEARSAL: "true", FILM_FIRM: firm } });
+  check(r.status === 2 && why.test(r.stdout), `run as a program, rehearsal with firm ${JSON.stringify(firm)}${more.length ? " and --person" : ""}: exit ${r.status}, "${r.stdout.trim().split("\n")[0]}"`);
 }
 
 // ---- 2a. the source: no header, no request, no simulated person, nothing local
@@ -75,8 +75,15 @@ for (const [re, what] of forbidden) check(!re.test(code), `its source never ${wh
 const rehearsalBranches = [...code.matchAll(/if \(REHEARSAL\) \{([\s\S]*?)\n {6}\}/g)].map((m) => m[1]);
 check(rehearsalBranches.length === 2 && rehearsalBranches.every((b) => /\breturn \[`REHEARSAL on /.test(b) && !/connect"?\]|\.click\(|forPerson/.test(b)) && rehearsalBranches.every((b) => /missing\(/.test(b)),
   `a rehearsal's scenes 2.2 and 2.3 press no Connect, wait for no person and need the firm connected (${rehearsalBranches.length} branch(es))`);
-check(/if \(REHEARSAL\) await rehearsalGuard\(ctx, faults\);/.test(code) && code.indexOf("await rehearsalGuard(") > code.indexOf("await guard(ctx"), "a rehearsal's guard is registered after the request guard (Playwright asks the last one first)");
+check(/if \(REHEARSAL\) await rehearsalGuard\(ctx, faults, /.test(code) && code.indexOf("await rehearsalGuard(") > code.indexOf("await guard(ctx"), "a rehearsal's guard is registered after the request guard (Playwright asks the last one first)");
 check(/const pick = REHEARSAL \? "rehearsal" : "film"/.test(code), "a rehearsal signs in as the secret's rehearsal person (else top level), never the film person");
+// review r3 Nit 1: in the job no Connect is pressed (needPerson comes before each click that opens Google)
+for (const click of ['p.locator("[data-calendar-connect]").first().click()', "google.click()"]) {
+  const at = code.indexOf(`await ${click}`), before = code.slice(Math.max(0, at - 200), at);
+  check(at > 0 && /needPerson\("Google's sign-in and Allow screens/.test(before), `in the job, "${click}" is never reached: a person is asked for first (missing data)`);
+}
+// review r3 Nit 3: capture.json is tested before the keep decision, and the key's text is among the values screened
+check(code.indexOf("const clean = !holdsSecret(") > 0 && code.indexOf("const clean = !holdsSecret(") < code.indexOf("const verdictOfKeep = keepRun(") && /if \(!clean\) \{ withheld\+\+/.test(code) && /typed: string\[\] = \[EMAIL, PASSWORD, typeof who\?\.totpKey === "string"/.test(code), "a capture.json that held a secret keeps no video or screenshot; the authenticator key's text is screened too");
 // line 29: a person's step (Google's screens) never runs in the job: without --person it is the scene's missing data
 check(/if \(!PERSON\) missing\(`a person on /.test(code) && (code.match(/await forPerson\(/g) ?? []).length >= 4, "a step for a person (Google's sign-in and Allow, Google Calendar) is missing data in the job, a pause only with --person");
 const actorLines = code.split("\n").filter((l) => /x-actor/i.test(l));
@@ -102,7 +109,7 @@ for (const [addr, refused] of [["127.0.0.1", true], ["10.1.2.3", true], ["::1", 
 check((await refusedResolved("https://nowhere.example", async () => { throw new Error("ENOTFOUND"); })) !== null, "a name that does not resolve is refused");
 const clean = { saw: "", withheld: false, signInFailed: false, videoSaved: true };
 check(keepRun(clean) === null, "the recorder keeps a clean run");
-for (const [what, r] of [["the watch saw a set-up step", { saw: "set-up" }], ["the watch saw the password", { saw: "password" }], ["the page could not be read", { saw: "blind" }], ["a printed line was withheld", { withheld: true }], ["the sign-in failed", { signInFailed: true }], ["no video was saved", { videoSaved: false }]] as [string, Partial<typeof clean>][])
+for (const [what, r] of [["the watch saw a set-up step", { saw: "set-up" }], ["the watch saw the password", { saw: "password" }], ["the page could not be read", { saw: "blind" }], ["a printed line was withheld", { withheld: true }], ["the sign-in failed", { signInFailed: true }], ["no video was saved", { videoSaved: false }], ["a rehearsal reached Google's sign-in by a redirect", { saw: "google" }]] as [string, Partial<typeof clean>][])
   check(keepRun({ ...clean, ...r }) !== null, `the recorder keeps nothing when ${what} (${keepRun({ ...clean, ...r })})`);
 check(LOCAL_ONLY.test("/api/platform/session/local") && !LOCAL_ONLY.test("/api/platform/session"), "the local-only list names /session/local and not the real session route");
 
@@ -115,7 +122,7 @@ const PAGES: Record<string, string> = {
   "/field-turned": `<input type="password" id="x"><script>setTimeout(() => { document.getElementById("x").type = "text"; }, 800)</script>`,
   "/field-dots": `<input type="password" value="${PW}"><p>Sign in</p>`,
 };
-const server = createServer((req, res) => { seen.push(`${req.url} ${req.headers["x-actor"] ? "x-actor" : "-"}`); res.writeHead(200, { "content-type": "text/html" }); res.end(`<!doctype html><title>scratch</title><body><p>scratch</p>${PAGES[req.url ?? ""] ?? ""}</body>`); });
+const server = createServer((req, res) => { if (req.url === "/to-google") { res.writeHead(302, { location: "https://accounts.google.com/o/oauth2/v2/auth?client_id=x" }); res.end(); return; } seen.push(`${req.url} ${req.headers["x-actor"] ? "x-actor" : "-"}`); res.writeHead(200, { "content-type": "text/html" }); res.end(`<!doctype html><title>scratch</title><body><p>scratch</p>${PAGES[req.url ?? ""] ?? ""}</body>`); });
 await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
 const port = (server.address() as { port: number }).port;
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
@@ -155,6 +162,19 @@ try {
     check(google === "stopped" && rf.length === 1 && /never presses Connect/.test(rf[0]) && plain === 200 && GOOGLE_SIGN_IN.test("https://accounts.google.com/x") && !GOOGLE_SIGN_IN.test("https://calendar.google.com/x"),
       `a rehearsal's guard stops Google's sign-in as a fault (${google}, faults ${rf.length}) and lets our own page through (${plain})`);
     await rc.close();
+  }
+
+  // ---- review r3 Important 1: a redirect to Google's sign-in (a route sees only the first address) is a fault and ends
+  // the recording; Google's host is mapped to 127.0.0.1 port 9 for this browser, so nothing leaves the machine
+  {
+    const rb = await chromium.launch(launchLib.chromiumOptions({ headless: true, args: ["--host-resolver-rules=MAP accounts.google.com 127.0.0.1:9"] }));
+    const rc = await rb.newContext(), rf: string[] = [];
+    let stopped = 0;
+    await guard(rc, rf); await rehearsalGuard(rc, rf, () => { stopped++; void rc.close().catch(() => undefined); });
+    const rp = await rc.newPage();
+    await rp.goto(`http://127.0.0.1:${port}/to-google`).catch(() => undefined);
+    check(rf.some((f) => /by a redirect/.test(f)) && stopped >= 1, `a rehearsal's guard sees a redirect to Google's sign-in as a fault and stops the recording (faults ${rf.length}, stopped ${stopped})`);
+    await rb.close();
   }
 
   // ---- 5. the watch and what is kept (review r1 I2)
