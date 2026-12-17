@@ -118,3 +118,37 @@ one-command fix that does not touch code. Under REVIEW §6, an Important still o
 **Verdict: Block**. To fix: remove `var/pl16c1-field-error-long-1440.png` and `var/pl16c1-field-error-slot-1440.png` from the branch.
 
 Reviewer: Block 1744f2a4a294c51de4766ce21e52a4ce98808de8
+
+## Round 2 (fresh count) on f193c57296bc358b77897f04497867e172a085ea (diff only since the fresh reviewer's Approve of f72e45566f, REVIEW.md §6)
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+Scope: records `git diff f72e45566f..f193c57296 -- ':!…/studio'` (for this PR's files: the PR body, the staged comments, the `.approve` line); app: the PR's own change before (`git diff origin/main...f72e45566f`) against after (`git diff origin/main f193c57296`), origin/main = 5aebbcb22b, merged in 4a3032eeeb. Nothing outside that interdiff is raised.
+
+### What I ran
+* `npx tsx tests/check_wording_runtime_forms.ts` (from `prototype/studio`): **9/9**, exit 0.
+* `npx tsc --noEmit -p web/tsconfig.json`: no errors. `npx eslint` on follow-ups.tsx, automation/contract.ts, assessment/{assessment-panel.tsx,contract.ts}, audit/{activity-log-page.tsx,contract.ts} and the test: exit 0.
+* No demo, no isolated copy (the `--only` suite run is in another process, as asked); :4400 not touched.
+
+### The merge resolution
+* **Interdiff of the PR's app change is exactly the intended removal.** Before: 17 files; after: 14. Dropped from the PR: `automation/contract.ts` (`goingColdWords`), `automation/follow-ups.tsx` (its import and call), `tests/qa/check_qa_r1_36_walk.ts` (the "or more" pattern). Those three files are now byte-identical to main. In the test file, only the `goingColdWords` import and the WRF-2 QA-894 line went, and a comment was updated. Every other file's change is the same as at f72e45566f.
+* **Nothing is left from the branch's going-cold wording.** `git grep "goingColdWords\|or more open" f193c57296 -- studio` finds nothing. `follow-ups.tsx:69` is main's "No activity for {openDaysMore ? "more than " : ""}{openDays} open days". There is no dead import (tsc and eslint pass).
+* **Main's behaviour is unchanged.** The PR now touches no API or automation file, so MINOR-BATCH-R3's (ff0ccc4a03) server count, its `openDaysMore` flag and its walk check are main's as they are.
+* **Auto-merged files.** Since the merge base 3bc0a01d70, main changed `assessment-panel.tsx:127` (disclaimer `rounded-md` → `rounded-lg`) and `activity-log-page.tsx:316` (crumb "Security & your data" → "Your data"). Neither touches this PR's lines (`historyWords` in the History fold-out; the Reason row and `supportReasonOf` import). Main did not change `assessment/contract.ts` or `audit/contract.ts`. Both merge cleanly, compile and read correctly.
+* **P-1019 (films show no "Sample" word or internal codes on screen).** The merge adds no on-screen text. The PR's visible strings carry no "Sample" word and no internal code. QA-, WRF- and P- codes appear only in code comments and test names. The "Sample wording" pill in the assessment disclaimer comes from main, and recording mode hides it.
+
+### PR body
+It is accurate on the points that changed: 15 strings and 9 bugs (QA-1064, 1065, 802, 853, 852, 854, 889, 1163, 1144 (a)). The title drops "follow-ups". The touch list, plan and mutation list drop the going-cold helper and its test line. The "Merge with main" section names the conflict, main's commit and what was removed.
+
+### Findings
+1. **Nit: stale lines in the PR body (record out of date).** `qa/reviews/claude-runtime-wording-forms.pr-body.md:6` still says "Two were updated:", but only one suite's words change now, and the line has a stray " ;". `:55` says the `--only` results come "below once done", which is a placeholder until the run ends. The "Checks and results" suite list (`:41`) shows counts from 22b448f955, including fo12s_automation_browser and "wording_runtime_forms 10/10". It names that SHA, so it is true as history. **Fix:** "One was updated: … (`qa/check_qa_r1_36_walk.ts` is back to main's)". When the `--only` run ends, replace "below once done" with its counts on f193c57296.
+
+### Earlier findings
+The fresh reviewer's Nits 1 to 3 (on f72e45566f) are outside this diff and are not raised again. The round-1 and round-2 Importants stay closed: `git ls-tree f193c57296 -- var` is empty.
+
+### Journey score
+**8/10 (pass, no 0), carried over, not re-walked.** The evidence is still the round-1 walk (`journey-test-reviewer-2026-12-14.md`, isolated :4431). This diff only removes this branch's going-cold words in favour of main's, which main's own walk check covers. No other journey step reads differently. I was asked not to start an isolated copy, so I did not walk the merged going-cold line in a browser.
+
+**Verdict: Approve.** No open Important. Not a risky PR (REVIEW.md §5).
+
+Reviewer: Approve f193c57296bc358b77897f04497867e172a085ea

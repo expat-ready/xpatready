@@ -65,3 +65,8 @@ Not re-tested: the activity-log reason and the client wording panel in a browser
 **Verdict: Approve.** No open Important.
 
 Fresh reviewer: Approve f72e45566f78f18170ab46f5fda1c87f9e53568a
+
+## 17 Dec, after the merge with main
+Reviewer: Approve f193c57296bc358b77897f04497867e172a085ea
+
+For the tech lead: the PR title on GitHub still names "follow-ups"; the body file's Title line now reads "assessment history" (the going-cold words are main's after the merge). A lane cannot edit the PR, so please set the title from the body file.
