@@ -50,13 +50,13 @@ ok("fail (rule): off without the flag, with another word for it, on :4400 (given
     .every((e) => !clockFixtureOn(e)));
 ok("pass (rule): the real clock is kept when the fixture is off", recruitmentClock(systemClock, { PLATFORM_ENVIRONMENT: "local", STUDIO_PORT: "4478" }) === systemClock);
 ok("pass (rule): no refusal without the flag, or with it on a local copy", clockFixtureRefusal({ PLATFORM_ENVIRONMENT: "test" }) === null && clockFixtureRefusal({ CLOCK_FIXTURE: "on", PLATFORM_ENVIRONMENT: "local" }) === null);
-const r1 = clockFixtureRefusal({ CLOCK_FIXTURE: "on", PLATFORM_ENVIRONMENT: "test", PLATFORM_LOCAL_PLANTED: PLANTED }) ?? "", r2 = clockFixtureRefusal({ CLOCK_FIXTURE: "on", PLATFORM_ENVIRONMENT: `x${PLANTED}` }) ?? "";
+const r1 = clockFixtureRefusal({ CLOCK_FIXTURE: "on", PLATFORM_ENVIRONMENT: "test", PLATFORM_LOCAL_SECRET: PLANTED }) ?? "", r2 = clockFixtureRefusal({ CLOCK_FIXTURE: "on", PLATFORM_ENVIRONMENT: `x${PLANTED}` }) ?? "";
 ok("fail (rule): a refusal as staging names both settings in one line; a value it does not know is never repeated", /CLOCK_FIXTURE=on/.test(r1) && /PLATFORM_ENVIRONMENT is test \(staging\)/.test(r1) && !r1.includes("\n") && !r2.includes(PLANTED) && /not recognised/.test(r2), [r1, r2]);
 
 // ------------------------------------------------------------------------------------------------ 2. the start-up refusal (real server)
 for (const env of ["test", "production"]) {
   const t0 = Date.now();
-  const r = await start({ CLOCK_FIXTURE: "on", PLATFORM_ENVIRONMENT: env, STUDIO_PORT: String(PORT), PLATFORM_LOCAL_PLANTED: PLANTED, PLATFORM_STRIPE_PLANTED_KEY: `sk_test_${PLANTED}`, DATABASE_URL: `postgresql://xr_studio:${PLANTED}@127.0.0.1:54329/${DBN}` }, 90_000);
+  const r = await start({ CLOCK_FIXTURE: "on", PLATFORM_ENVIRONMENT: env, STUDIO_PORT: String(PORT), PLATFORM_LOCAL_SECRET: PLANTED, PLATFORM_STRIPE_SECRET_KEY: `sk_test_${PLANTED}`, DATABASE_URL: `postgresql://xr_studio:${PLANTED}@127.0.0.1:54329/${DBN}` }, 90_000);
   const lines = r.out.split("\n").map((l) => l.trim()).filter(Boolean);
   const said = lines.filter((l) => /CLOCK_FIXTURE/.test(l));
   ok(`fail (start-up, ${env === "test" ? "staging" : "production"}): CLOCK_FIXTURE=on with PLATFORM_ENVIRONMENT=${env} stops the app (exit 1) with one log line naming CLOCK_FIXTURE and PLATFORM_ENVIRONMENT, no secret value, and nothing listens`,
