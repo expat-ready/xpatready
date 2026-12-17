@@ -39,7 +39,7 @@ Docs read: none (no new library API; `addEventListener` capture and `MouseEvent.
 * QA-1291: `tests/check_minor_batch_k.ts` QA-1291 lines pass; `tests/qa/m3-ui-1214/probe-a4-dblclick.cjs` prints PASS (4 of 4 end on Leads) on a fresh isolated copy, where main fails 2 of 4.
 * `run-suites.sh --only` for the touched areas exit 0; `npm run typecheck` no new errors; the reviewer agent's round says Approve on the head. US$0, live AI off. Stop after 3 tries on any one bug, then drop it and say why here.
 
-Mutation: `tests/check_minor_batch_k.ts` with main 9787a65dd2's two screen files put back (`main.tsx`, `booking-public/frame.tsx`) and this branch's rule files kept: 5/8, exit 1; the 3 failing lines are this PR's (QA-1347 WIRED and fail side, QA-1291 WIRED). Restored: 8/8, exit 0.
+Mutation: `tests/check_minor_batch_k.ts` with main 9787a65dd2's two screen files put back (`main.tsx`, `booking-public/frame.tsx`) and this branch's rule files kept: 5/8, exit 1 (from the sixth commit on: before it the check never exited non-zero, fresh reviewer's finding 4); the 3 failing lines are this PR's (QA-1347 WIRED and fail side, QA-1291 WIRED). Restored: 8/8, exit 0.
 
 ## Checks and results
 * `tests/check_minor_batch_k.ts`: 8/8, exit 0 (head after round 1's fixes). 5/8 with main's screen files (the Mutation line).
@@ -57,6 +57,10 @@ Mutation: `tests/check_minor_batch_k.ts` with main 9787a65dd2's two screen files
 ## Review round 2 (07b01d889c17f59f5ff3a491324668e73f2bd57e, diff since f4ecdc6d31): Reviewer Approve
 * Findings 1 and 2: resolved (the reviewer checked brand.tsx, portal/frame.tsx and the stray check are byte-for-byte main's, and re-ran the Mutation line: 5/8).
 * Nit 3 (the suites result was a placeholder): filled in above. The run found the BR-2 line in `check_fo3w_booking_browser.ts`, changed after round 2 (a test file only); a fresh reviewer's whole-head review follows (REVIEW.md §6), as a third round on the diff needs the Lead's line.
+
+## Fresh reviewer (whole head 3199aa8716e00362fa1089c0b5ac543f8a316459): Changes
+* Finding 4, Important (test proves nothing: the exit code was ignored): right. `check_minor_batch_k.ts` ended with a bare `summary();`, which never exits, so run-suites would pass it even with every line FAIL, and my "5/8, exit 1" was untrue (it exited 0). Fixed: `process.exit(summary() ? 1 : 0);`, as `check_minor_batch_b.ts` does. Re-run: head 8/8 exit 0; with main's `main.tsx` and `booking-public/frame.tsx` put back, 5/8 exit 1.
+* The BR-2 test change, the link guard and the other body claims: held by the fresh reviewer.
 
 ## Questions
 * Question for the tech lead (QA-1347 part (b), review round 1): may the open branding read (or another open read) tell "no firm has this key" apart from "this firm is not public now" (on hold, provisioning, closed), so a made-up firm's portal shows Page not found while a firm on hold keeps its Sign in and a closed one its "Portal closed"? It tells anyone whether a firm key exists; firm keys are already in the portal's and booking's public addresses. Recommendation: yes, with its own problem code for the unknown key only; a later lane-K item, with checks that a firm on hold still shows Sign in.

@@ -41,4 +41,4 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   ok("QA-1291 WIRED: main.tsx installs the guard once, before the app renders", /guardRepeatLinkClicks\(document\);\s*\n\s*\ncreateRoot\(/.test(src("main.tsx")));
 }
 
-summary();
+process.exit(summary() ? 1 : 0);

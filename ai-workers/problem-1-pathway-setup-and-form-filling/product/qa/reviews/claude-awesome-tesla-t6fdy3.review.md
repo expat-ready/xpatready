@@ -134,3 +134,71 @@ None of the deductions come from this diff. They come from the browser walk I di
 **Verdict: Approve** (no open Important; Nit 3 should be filled in before the draft leaves the queue hold).
 
 Reviewer: Approve 07b01d889c17f59f5ff3a491324668e73f2bd57e
+
+# Fresh reviewer (whole head 3199aa8716)
+
+Head reviewed: 3199aa8716e00362fa1089c0b5ac543f8a316459 · base origin/main 9787a65dd2 · whole diff `git diff 9787a65dd2..3199aa8716` (9 files; 6 code and test files, 3 records). REVIEW.md §6: this reviewer had no earlier round on this PR. I formed my view before reading rounds 1 and 2 above. Not risky under §5 (no money, permissions, sign-in, schema, migration, CI or merge rules).
+
+**1 Important, 0 Nit, 0 Pre-existing** (finding numbers continue from round 2)
+
+## What I ran
+* `studio/node_modules/.bin/tsx --tsconfig studio/api/tsconfig.json studio/tests/check_minor_batch_k.ts` (from prototype/) on the head: 8/8, exit 0.
+* The Mutation line, in a throwaway git worktree of 3199aa8716 (scratchpad, removed afterwards) with main 9787a65dd2's `web/src/main.tsx` and `booking-public/frame.tsx` put back: **5/8 and exit 0**. The 3 failing lines are QA-1347 WIRED, QA-1347 fail side and QA-1291 WIRED, as the body says. The exit code is not what the body says (finding 4).
+* Code read: `web/src/components/link-clicks.ts`, `main.tsx`, `booking-public/frame.tsx:40-49`, `not-available.ts`, `front-door/root.ts:17`, `components/workspace.tsx:225-246`, `tests/runtime/api.ts:31`, `product/tools/run-suites.sh:369-394`, `check_fo3w_booking_browser.ts:94-124`.
+* Greps over `web/src`: no `onDoubleClick` or `dblclick`; no code reads `MouseEvent.detail`; the month and page steppers are `<Button>` elements, not links (`booking-public/type-page.tsx:129,131`, `runtime/document-preview.tsx:160,162`).
+* I did not start an app copy, so the browser suites and qa's probes are the builder's results (below).
+
+## Findings
+
+### 4. Important: `check_minor_batch_k.ts` always exits 0, so a red line never fails the suite
+Bug class: the test proves nothing (exit code ignored). Fixes the root cause? Not applicable: this is the PR's own check.
+* `studio/tests/check_minor_batch_k.ts:65` ends with a bare `summary();`. `recorder().summary` (`tests/runtime/api.ts:31`) returns the count of failed lines and does not exit. `run-suites.sh:374` judges a suite by its exit code (`guarded … && st=PASS`). So in `pr-suites`, and in every later run, this check passes even when all 8 lines say FAIL.
+* My mutation run shows it: with main's two screen files the check prints `5/8 passed` and exits **0**.
+* Two body claims are therefore wrong:
+  * Mutation (`pr-body.md:44`): "5/8, exit 1". The real result is 5/8, exit 0.
+  * Done when (`:40-41`): "QA-1347 lines … fail on main's screen file" holds only for a person reading the output. No gate can see it.
+* Every other check in this family ends with an exit, for example `check_minor_batch_b.ts:144` and `check_minor_batch_s1.ts:194` (`process.exit(summary() ? 1 : 0);`, 230 suites). Some carry the comment "B160: a red line fails the suite (run-suites.sh judges the exit code; before, it always exited 0)".
+* Fix:
+  1. Change line 65 to `process.exit(summary() ? 1 : 0);`.
+  2. Re-run the Mutation line and record "5/8, exit 1" from the real run.
+
+## The questions the brief asked
+* **Does the BR-2 line keep BR-2's rule, or weaken the check?** It keeps the rule, at the same strength.
+  * Old line: each of the 6 not-found texts equals one constant.
+  * New line (`check_fo3w_booking_browser.ts:123`): each text equals `nf[0]`, and `nf[0]` equals one constant. Together these still mean all 6 equal that constant.
+  * The paths are unchanged: no firm, hidden, retired, unknown type, and two UUID forms. `mainText` is still the whole `<main>` (`:94`).
+  * The added content cannot vary by firm or type. `NOT_AVAILABLE_WHY` and `NOT_AVAILABLE_HOME` are constants, and `homePageHref()` is the constant `"/"` (`front-door/root.ts:17`).
+  * The tab title (`NOT_AVAILABLE`) and the h1's `data-public-state="not-found"` are unchanged.
+  * So the page still says nothing about whether a hidden or retired type exists. The old pin to the bare sentence was the dead end QA-1347 describes, so changing it is right. It is not a weakened check.
+* **Can the link guard break anything legitimate?** I found nothing (`link-clicks.ts:8-21`). This matches round 1's list, which I checked separately:
+  * Keyboard Enter and `element.click()` have detail 0.
+  * Middle-click is `auxclick`, which the guard does not hear. Ctrl-click has detail 1.
+  * Triple-click selection happens on mousedown.
+  * `dblclick` still fires, and no `onDoubleClick` exists.
+  * Steppers that people click fast are buttons, which the guard does not touch.
+  * Order: `main.tsx:12` runs before `createRoot`, so the guard is the document's first capture listener. `stopImmediatePropagation` therefore also stops the workspace's listener (`workspace.tsx:244`) and React's listener on the root.
+  * One accepted change: a link used as a toggle now toggles once on a double click instead of twice. That is EXPERIENCE §2.10 ("double click safe").
+* **Root cause or symptom (fix PR):**
+  * QA-1291: fixed for links. The cause is that the old page stays clickable while the next page's code loads. A second click that lands on a button, not a link, can still act. The row's own case (a link under the pointer, ending on Tasks) is covered.
+  * QA-1347 part (a): root cause fixed for the booking 404.
+* **Does every body claim hold?**
+  * Done when, QA-1347: holds for the screen. The check cannot fail a gate (finding 4).
+  * Done when, QA-1291: the probe result (4 of 4 on Leads, main 2 of 4) is the builder's run on an isolated copy. I did not re-run it. The guard's logic and its install order match the claim.
+  * Mutation: 5/8 is true; "exit 1" is false (finding 4).
+  * Checks and results:
+    * 8/8 on the head: true.
+    * Typecheck and suites results: the builder's own runs, not re-run here.
+    * The BR-2 expected string fits the rendered structure: h1, then `<p>`, then the inline-flex `<a>`, with `innerText` whitespace collapsed.
+  * "What could break" (1) holds: the 429 and other-error branches are unchanged, and only the 404 adds the why line and the link.
+
+## Journey test (reviewer role): 7.5/10, limited
+* Based on code reading and the check runs only. No browser walk: the caller limits me to this one file and asks for no app copy unless needed. This is not a screen item, so there is no `screens/NN/review.md`.
+* Same journeys as rounds 1 and 2 (J1 `/book/no-such-firm`, J4 double click on Home's Leads). The scores are the same as round 2, for the same reasons: not tested in a browser for accessibility and visual quality, and QA-1347 part (b) is openly left out.
+* Finding 4 does not change what a user sees. It changes whether the gate can catch a regression.
+
+## Questions
+* None new. Round 1's question on QA-1347 part (b) and the builder's question on the lane's size stand in the PR body.
+
+**Verdict: Changes.** One open Important with a clear one-line fix: finding 4.
+
+Fresh reviewer: Changes 3199aa8716e00362fa1089c0b5ac543f8a316459
