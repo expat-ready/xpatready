@@ -1,0 +1,157 @@
+# retest-bulk-AB run logs, main 16935cc55d, 17 Dec (isolated copies; screenshots stay local: qa/**/*.png is git-ignored)
+
+## check_bulk_minor_api_a.ts (qa_rab :4470)
+PASS  QA-541 fail: an unreadable phone ("Fix number") is not merged into the agreement (client.phone null) — null
+PASS  QA-541 pass: a readable phone is merged as kept — "+1 416 555 0100"
+PASS  QA-759 pass (system catalogue): 9,999 letters + one emoji publishes (no body refusal) — []
+PASS  QA-759 fail (system catalogue): 10,000 letters + one emoji is refused on the body, naming 10001 characters — [{"code":"INVALID","field":"body","reason":"The message is 10001 characters; at most 10000."}]
+PASS  QA-759 pass (system draft): the draft takes 9,999 letters + one emoji — "ok"
+PASS  QA-759 fail (system draft): 10,000 letters + one emoji is refused on body — [["body"]]
+PASS  QA-759 pass (firm template): 9,999 letters + one emoji passes the publish body and its refusals — {"parse":true}
+PASS  QA-759 fail (firm template): 10,001 letters is still refused on its field, naming the limit — "The message is 10001 characters; at most 10000."
+PASS  QA-914 fail: a retry after the audit line and before done.json writes one money_export.created line in all (not two) — {"first":"a crash before done.json (stand-in)","created":1,"keys":["money-exports/00000000-0000-4000-8000-0000000000e1/request.json","money-exports/00000000-0000-4000-8000-0
+PASS  QA-618 stand-in: the solo firm has no marketing wording before the switch, and a web form — {"before":0,"forms":200,"body":{"publicOrigin":"http://localhost:4470","forms":[{"id":"cbf09573-32fe-4473-8486-f49fe753e976","name":"Website enquiry form","enabled":false,"allowedSites":[],"publicToke
+PASS  QA-618 fail: switching the web form on with no wording yet answers 200 and the form is on (never 422 NO_CONSENT_WORDING) — {"status":200,"body":{"id":"cbf09573-32fe-4473-8486-f49fe753e976","name":"Website enquiry form","enabled":true,"allowedSites":[],"publicToken":"1-j5bPrc_NfMJPbpV5blVuOji
+PASS  QA-618 pass: the firm now has its one Sample wording, linked to the form — 1
+PASS  QA-869 fail: six identical 'off' changes at once (5 rounds): one answers changed: true and one audit line is written, each round — []
+PASS  QA-603 fail: after the firm is renamed, the Messages read names the From the message was written with, not the new name — {"lead":201,"person":"11e90213-35fb-4a70-8a79-9fc1ed725f10","status":200,"mine":{"id":"575df153-e3c0-4c2c-941f-148f1443334a","purpose":null,"class":"TRANSACTIONAL","chann
+PASS  QA-188 fail: Client A and Client B get 403 on GET /api/releases (it names authors, submitters and approvers) — {"p":403,"q":403}
+PASS  QA-188 pass: the case officer and the configuration author still read it (200) — {"o":200,"a":200}
+16/16 passed
+PASS  bulk Minor lane A: 0 failed
+bma exit 0
+
+## check_pf4bs_sign_in.ts
+PASS  QA-840 fail: the right code as "123 456" signs in (200), never "That code didn't work"
+PASS  QA-840 fail: the right code as a trailing space signs in (200), never "That code didn't work"
+PASS  QA-832 fail: the 5th wrong code says "Too many wrong codes. Start again.", not "That took too long."
+PASS  PF-4bs DW3 pass: keys whose window has passed are swept
+107 passed, 0 failed
+
+## check_minor_batch_b.ts
+PASS  QA-523 FIX: a 403 on Reopen names only the Owner and the Case manager (Admin cannot reopen) — "Your role does not allow this now. An Owner or Case manager can."
+PASS  QA-523 fail side: a 403 on a decision, withdrawal or closing still names Admin
+PASS  QA-523 main: main's words name Admin for Reopen too (fails the FIX test)
+PASS  QA-523 FIX: a withdrawn case with no decisions read shows no pill, never "Closed" — null
+PASS  QA-523 fail side: an open case reads Open with or without the read; a closed one read as closed reads Closed
+PASS  QA-523 main: main's pill says "Closed" with no read (fails the FIX test)
+PASS  QA-523 WIRED: case-decision.tsx words its 403 by act and its pill by casePillWords
+PASS  QA-433 FIX: with its one spouse the Add button is not offered as working, and says why — {"full":true,"why":"The release allows at most 1 spouse or partner (travelling) on a case; this case has 1."}
+PASS  QA-433 fail side: a role with room is offered with no reason — {"full":false,"why":null}
+PASS  QA-433 WIRED: filing-changes.tsx disables a full role's Add with addRoleOffer's words
+PASS  QA-313 FIX: after Add filing back the row shows the add-back and its reason — "Added back 2026-12-16 by Case officer (Sample): “Travelling after all”"
+PASS  QA-313 fail side: a removed person still shows the removal
+PASS  QA-313 fail side: a person never changed shows nothing; one removed then added back long ago and removed again shows the removal
+PASS  QA-313 main: main shows nothing on an added-back row (fails the FIX test)
+PASS  QA-313 WIRED: filing-changes.tsx shows rowChange's words on every row
+PASS  QA-413 FIX: People and filings' person and principal cells wrap between words (no overflow-wrap:anywhere) — ["px-4 py-2 font-medium [overflow-wrap:break-word]","px-2 py-2 [overflow-wrap:break-word]"]
+PASS  QA-413 fail side: the name cells use break-word (a column widens to its longest word) and the table keeps its own scroll box
+PASS  QA-412 FIX: a co-filed sponsorship (no applicants) is named by its owner, the sponsor
+PASS  QA-412 fail side: a filing with an applying person is named by them; one with nothing known keeps the fallback
+PASS  QA-412 main: main names the sponsor's filing "A person" (fails the FIX test)
+PASS  QA-412 WIRED: submission.tsx and forms.tsx name a filing through filingWho
+PASS  QA-288 FIX: two copies made in the same minute have different button names, each naming its form and person — ["the copy of 6 Nov, 09:51: IMM 5257 for Client A (Sample)","the copy of 6 Nov, 09:51: IMM 5645 for Client A (Sample)"]
+PASS  QA-288 fail side: the name still starts "the copy of <date>" (Download the copy of …, as the copy line's checks read it)
+PASS  QA-288 main: main's two names are equal (fails the FIX test)
+PASS  QA-288 WIRED: forms.tsx's Download and View form name the copy with copyButtonName
+PASS  QA-357 FIX: kept private with no link sent, the card does not say they answer on their own link
+PASS  QA-357 FIX: after a take back, the card does not say they answer on their own link
+PASS  QA-357 fail side: while the link works (sent or accepted) it says they answer on their own link
+PASS  QA-357 main: main's words say "own link" after a take back (fails the FIX test)
+PASS  QA-357 WIRED: privacy.tsx's card takes the link state and words it with privateHeadline
+PASS  QA-1320 FIX: a wrong postal code marks only the postal code box — ["postal_code"]
+PASS  QA-1320 FIX: a missing city marks only the city box
+PASS  QA-1320 fail side: a problem of the whole address marks every box (null); no problem marks none
+PASS  QA-1320 main: main marks every box for any problem (fails the FIX test: postal code alone)
+PASS  QA-1320 WIRED: questionnaire.tsx marks an address or date box by invalidBoxes
+PASS  QA-386 FIX: a recorded Paper filing's header reads Done and its mailing step reads done
+PASS  QA-386 fail side: before the submission is recorded the header keeps its state and the mailing step says it is not recorded
+PASS  QA-386 WIRED: sign-steps.tsx words the header and the mailing step through paperHeader and mailStep
+PASS  QA-386 fail side (review N2): the header reads Done only when every pen step also counts, never over a step that reads not done
+PASS  QA-1141 FIX: after Add an entry, focus goes to the new entry's first field once it is drawn — {"focused":"entry 2 field","looks":3}
+PASS  QA-1141 fail side: with no new entry drawn, focus is not moved to an older one — ""
+PASS  QA-1141 WIRED: the client's list part focuses the new entry, and the remove confirm offers Keep first with the focus on it
+42/42 passed
+
+## check_qa412_cofiled_sponsor_name.cjs (qa_rab2 :4471, configured)
+PASS QA-412 setup: Spouse or common-law partner is released on this copy (the configured checkpoint)
+PASS QA-412 setup: People and filings reads 2 filings, the sponsor's sent with the principal's application
+PASS QA-412a Record the submission names the sponsor's filing by the sponsor's name, never "A person"
+PASS QA-412b Prepare application offers "Add a form to Sample Sponsor S's filing", never "this's filing"
+PASS QA-413 at 400 px the case page has no sideways scroll (People and filings' table scrolls inside its own box)
+PASS QA-412 no page error
+all passed
+exit 0
+
+## check_qa1320_address_piece_invalid.cjs (qa_rab2 :4471)
+PASS  an address's second half is a client part  {"part":35}
+PASS  QA-1320: the postal code box is marked invalid
+PASS  QA-1320: the province box (optional, empty, not at fault) is not marked invalid  {"province":null}
+PASS  QA-1320: the country box (Canada, correct) is not marked invalid  {"country":null}
+PASS  QA-1320: the postal code box carries the message (aria-describedby)  {"describedby":"A Canadian postal code looks like A1A 1A1."}
+PASS  no page error  []
+6/6 passed
+exit 0
+
+## check_qa1141_list_focus.ts (qa_rab3 :4472, Visitor visa)
+PASS  QA-1141: after Enter on "Add an entry" focus is in the new entry, not the page — part 14, focus INPUT
+PASS  QA-1141: after Enter on "Remove" focus is on "Keep" in the confirm — focus BUTTON:Keep
+exit 0
+
+## check_qa357_qa358_c616_words.cjs as committed (qa_rab3): stops at QA-358's step
+PASS  QA-357 C6.16: after a staff tick with no link sent, Client A's card does not say the person is answering on their own link
+STOP  locator.click: Timeout 30000ms exceeded.
+exit 2
+
+## same check without QA-358's step (scratch copy, qa_rab5 :4475, configured)
+PASS  QA-357 C6.16: after a staff tick with no link sent, Client A's card does not say the person is answering on their own link
+PASS  QA-357 C6.16: after a take back, Client A's card does not say the person is answering on their own link
+2/2 passed
+exit 0
+
+## check_b115_add_sponsor.cjs (qa_rab4 :4473)
+20 passed, 0 failed
+exit 0
+
+## golden copy (demo-golden.sh 4474) + walk
+PASS  golden demo copy at 2026-12-17T00:46:49.860Z
+golden exit 0
+433 {
+  n433: 1,
+  dis: true,
+  w433: 'The release allows at most 1 spouse or partner (travelling) on a case; this case has 1.'
+}
+ROW	QA-433	fixed	02-qa433-add-spouse-disabled.png	button count 1, disabled true, words shown
+288 21 21 [
+  'Download the copy of 17 Dec, 00:45: IMM 5257 for <principal, Sample>',
+  'Download the copy of 17 Dec, 00:45: IMM 5257 SCH1 for <principal, Sample>',
+  'Download the copy of 17 Dec, 00:44: IMM 5475 for <principal, Sample>'
+]
+ROW	QA-288	fixed	walk.log 288 line	21 Download buttons, 21 distinct names, e.g. "Download the copy of 17 Dec, 00:45: IMM 5257 for <principal, Sample>"
+386 { nr: 1, rec: 0 }
+386-ctx [
+  ' on top. Cannot start yet: Printed comes after the validated copy of IMM 5257 is read back: make the copy, press Validate in Adobe (this adds its barcode page), save it and read it back first. 3. Signed in pen : not yet Cannot start yet: Signed in pen comes after "Printed": print IMM 5257 first. 4. Mailed to IRCC : not yet Mailed to IRCC once the filing is Ready to file. It is not recorded in the product yet. Earlier copies (1) IMM 5257 SCH1 for <child 2, Sample> Checked copy, not for filing · Facts confirmed Gener'
+]
+ROW	QA-313	not-checked	walk.log	no non-principal person with Remove filing on the family case
+413 family {
+  over: 0,
+  broken: [],
+  statusCut: { scrollable: true, boxW: 366, tableW: 605 }
+}
+ROW	QA-413	fixed	05-qa413-family-400.png	family case at 400 px: page sideways 0 px, words broken mid-word: none; table {"scrollable":true,"boxW":366,"tableW":605}
+413 no case sp
+pageerrors []
+walk exit 0
+
+## walk 2 (qa_rab6 :4476, configured: fresh Visitor visa and Spouse cases)
+313 removed: Sample Child C Child No filing: not travelling Removed Dec 17 by <case officer, Sample>: “QA retest: not travelling now” — — 
+313 added back: Sample Child C Child Own application Added back Dec 17 by <case officer, Sample>: “QA retest: travelling again” Sample Child C Not started 
+ROW	QA-313	fixed	04-qa313-added-back-row.png	after Remove filing then Add filing back with a reason, the row reads: Sample Child C Child Own application Added back Dec 17 by <case officer, Sample>: “QA retest: travelling again” Sample Child C Not started 
+413 spouse {
+  over: 0,
+  broken: [],
+  box: { scrollable: true, boxW: 366, tableW: 699 }
+}
+ROW	QA-413b	fixed	06-qa413-spouse-400.png	spouse case with sponsor at 400 px: page sideways 0 px; words broken mid-word in any People and filings cell: none; table {"scrollable":true,"boxW":366,"tableW":699}
+pageerrors []
+exit 0
