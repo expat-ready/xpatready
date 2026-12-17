@@ -2,7 +2,7 @@ Title: screens: bulk Minor fixes, group H (accessibility) — QA-394, QA-292, QA
 
 No migration, no schema, no shared contract, no money or permission change. Shared UI parts touched: the Button's filled variant (`components/ui/controls.tsx`) and the toast list (`lib/api.ts`). Bulk Minor lane H (accessibility: focus order and visible focus, labels and names, keyboard reach, announced errors), started by Founder desk 2 on the founder's "go" (night list 17 Dec, #7475 row 3; the founder's ask of 16 Dec: bulk PRs so the open-bug count moves). Item: none (lead).
 
-Touches: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/review-items.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/checklist.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/trust/public-trust-page.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/providers-panel.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/preview.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/ui/controls.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/lib/api.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_minor_batch_h_browser.cjs ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-epic-feynman-4pokv2.pr-body.md ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/preview.tsx
+Touches: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/review-items.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/checklist.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/trust/public-trust-page.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/providers-panel.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/preview.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/ui/controls.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/lib/api.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_minor_batch_h_browser.cjs ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-epic-feynman-4pokv2.pr-body.md ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/preview.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_w1_structure_path.ts
 
 `python3 -I tools/touch-overlap.py` on that list: exit 0. GraphQL is refused in cloud sessions, so the 47 open PRs' files were read over REST into TOUCH_PRS (475 files).
 
@@ -67,6 +67,17 @@ Mutation (LR-138), on head ae74ee51d0: `check_minor_batch_h_browser.cjs` with ma
 * N1 (a 36 px Cancel beside a 44 px primary at 375 px): left: the founder's 44 px and QA-1111 name filled buttons; widening it to every variant changes every toolbar's icon and ghost buttons. Question below.
 * N2 (refusals recognised by their words): left: that match is main's own (`reasonError`, `providers-panel.tsx:36`), this PR only reuses it.
 * P1 (a 403 in the console on the case officer's case screens): QA-1351, open; not this PR.
+
+## Queue fix (b7ef3841e4): `check_w1_structure_path.ts`, a race on main
+* The first merge-queue test (run 49959602489, test PR #7515, shard 5) failed this API-only suite on both tries, a different refusal line each time. Every failed line had the right status and title and `written: 0`.
+* Run alone in an isolated copy, live AI off, it passed 28/28 on this head `a9e064424d`, on main `e5ed1f100b`, and on main with this branch merged in.
+* Cause, on main: `refused()` counted every `audit_event` row before and after the request. After the sample load, the prospect-won catch-up job (`case-clients/live.ts`, `PROSPECT_WON_POLL_MS`) writes a SYSTEM `platform.bypass` line a few seconds later. Locally it landed 4 s after the load; on a slow machine it can fall inside a refusal's count. This PR's new check file most likely moved which suites share shard 5 and when this test started.
+* Fix: `lines()` leaves out SYSTEM lines, so a refusal must still write no line of its own. The tech lead's answer on this PR (Lead 8, 09:4x IST): "fix what is red on your head, get a fresh reviewer's Approve on the exact head, and push".
+* Check, fail before and pass after:
+  * With a loop writing a SYSTEM line every 20 ms, the old test failed 3 of 3 runs (13, 12 and 7 FAIL lines) and the new one passed 28/28 in 3 of 3.
+  * With a loop writing a staff line, the new one still fails (17/28), so the guard holds.
+  * With no noise, 28/28.
+  * Mutation for this commit: the old `lines()` under the SYSTEM loop, as above.
 
 ## Questions
 * Question for the tech lead: QA-385's rest, where toasts stack at 400 px (they can still cover a button for 4.5 s), is `components/frame.tsx`'s Toaster (#7355 changes the file). Recommendation: a follow-up Minor once #7355 merges: at phone width the stack sits at the top, or a success toast closes on the next scroll.
