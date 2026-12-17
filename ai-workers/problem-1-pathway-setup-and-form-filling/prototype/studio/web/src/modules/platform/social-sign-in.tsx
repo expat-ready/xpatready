@@ -185,7 +185,7 @@ function useOffered(): Provider[] | null {
 
 const LINK = "/platform/session/social/link";
 export const LINK_WORDS = {
-  about: "Link your work Google account once, then use \"Continue with Google\" on the sign-in page. You'll still type a code from your authenticator app.",
+  about: "Link your work Google account once, then use \"Continue with Google\" on the sign-in page. You'll still type a code from your authenticator app. Linking signs you in again here and signs you out on your other devices.",
   afterSignIn: "After you sign in, choose Link again.",
   odd: "The server answered in a way this page does not understand. Try again.",
 } as const;

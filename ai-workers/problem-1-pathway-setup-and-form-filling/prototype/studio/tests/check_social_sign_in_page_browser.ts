@@ -204,6 +204,7 @@ try {
   const linkButton = page.locator("[data-social-link=google]");
   await linkButton.waitFor();
   ok("Profile: \"Sign in with Google\" row with Link Google (the providers this server offers)", (await linkButton.textContent())?.trim() === "Link Google" && (await page.locator("[data-social-link=microsoft]").count()) === 0);
+  ok("Profile: the row says linking signs the person out on other devices (a link ends with a new sign-in, AG-1-55)", (await page.locator("[data-social-links]").textContent())?.includes("signs you out on your other devices") === true);
   await page.locator("[data-social-links]").screenshot({ path: join(SHOTS, "profile-link-google.png") });
   await axe(page, "Profile with the link row at 1440");
   await Promise.all([page.waitForURL(/amazoncognito\.com\/oauth2\/authorize/), linkButton.click()]);
