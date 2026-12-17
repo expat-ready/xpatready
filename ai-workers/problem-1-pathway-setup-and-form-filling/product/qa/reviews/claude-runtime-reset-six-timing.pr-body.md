@@ -34,7 +34,8 @@ Mutation: the inventory filter removed from `readableAhead` -> "RESET-SIX-TIMING
   * Nit 1 (the module comment said "24 forms 41 times"): fixed in the next commit, "19 forms 36 times" as the check asserts.
   * Nit 2 (reads still waiting their turn started after their load ended): fixed in the next commit: a turn that comes after its load's end starts no reader and rejects, so a read of that file runs the reader itself (`readForm`'s fallback). New pass steps: "a read ahead whose load ended before it started gives the reader's own answer" and "the last load's end forgets every answer" (they prove the answer and that nothing waits forever; the saving is CPU only, so they also passed before the fix). The check after the fix: 15 passed, 0 failed, exit 0, first reset 11.1 s.
   * The reviewer's questions (CI timing not measured inside a busy part; the 25 s limit; the front office's 3.3 s) are the same as below.
-* Round 2: pending, diff since 98f675c68c.
+* **Round 2** (the same reviewer, diff since 98f675c68c, head 4bcaa9b512; its own run 15/0, exit 0, first reset 13.6 s): **Approve**, both Nits fixed, no new finding. The next commit adds only this record (the review file and this body); the reviewer confirms that head before the `.approve` is staged.
+* Three more fresh first resets on 4bcaa9b512 (after merging main): 13.4 s, 11.9 s, 11.1 s.
 
 ## Questions
 * The check fails at 25 s, not 20 s: CI parts run several copies at once (that is where 25 to 33 s was seen), and a check that fails on a slow shared runner would hold the queue on a time the callers' 30 s limit still meets. The 20 s target is proven by the three fresh runs above. Recommendation: keep 25 s in the check (`RESET_SIX_LIMIT_S` sets it); say if you want 20.

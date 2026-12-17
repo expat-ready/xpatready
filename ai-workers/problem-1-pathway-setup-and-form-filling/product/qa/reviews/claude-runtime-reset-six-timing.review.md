@@ -21,3 +21,21 @@ Head reviewed: 98f675c68cc46c0d449fbeaae0918deead808c0a. Diff: `git diff origin/
 * The front office's first seed (3.3 s, waiting on the outbox's 0.5 s mail poll) is named in the PR as out of scope. It may need its own row if CI still runs near the limit.
 
 Reviewer: Approve 98f675c68cc46c0d449fbeaae0918deead808c0a
+
+---
+
+# Round 2 (diff only): 98f675c68c..4bcaa9b512
+
+Read: `git diff 98f675c68c 4bcaa9b512 -- prototype/studio product/qa/reviews/claude-runtime-reset-six-timing.pr-body.md`. The merge of origin/main (77f9205bf9) brings in `check_aud1a_insert_only.ts` and `tests/qa/walk_pl22c.cjs` from main. `git diff 77f9205bf9 4bcaa9b512` touches only the PR body (one line). So the PR's own changes are `demo-read-ahead.ts` (8 lines), `check_reset_six_timing.ts` (+9) and the PR body. `demo.ts` and `sources.ts` are unchanged since round 1.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+## Round 1 findings
+* **Nit 1 (the comment's counts): fixed.** `demo-read-ahead.ts:2` now says "19 forms 36 times", which matches the check's assertion (36 reads of 19 forms).
+* **Nit 2 (reads still waiting their turn started after their load ended): fixed.** `ended` is now declared before the loop (`demo-read-ahead.ts:34`). A turn checks it before it starts the reader and throws if the load has ended (`:39`). `.finally(free)` still frees the slot, so the next turn still runs and also stops. The stored promise keeps its `.catch`, so there is no unhandled rejection. `readForm` catches the rejection and runs the reader itself, so the answer is the same as on main. A side effect that is correct: a first turn is opened in a microtask, so ending the load straight away in the same tick stops it too. While another load still holds the map, the cancelled file's entry stays as a rejected promise, and each read of it runs the reader itself (as before this PR). That costs only time and changes no answer.
+* The two new pass steps (`check_reset_six_timing.ts:42-50`) prove the fallback answer and that no read waits forever. As the PR body says, they would also pass without the fix, because the saving is CPU only. That is acceptable for a Nit; it was not a claimed Done when.
+
+## Own run
+At 4bcaa9b512, on an isolated copy on :4437 (never :4400), started and stopped in the same command, `check_reset_six_timing.ts` gave **15 passed, 0 failed, exit 0**. The first Reset to the six took 13.6 s, under the 20 s target and the 25 s limit (load 9.3 s; "form read (form fields)" 0 s). Afterwards the tree was clean: canary-digest.json was unchanged and no p1/inventory file was added. The round 1 Questions (CI timing under parallel load, the 25 s limit, the front office's 3.3 s) stay with the Lead, unchanged.
+
+Reviewer: Approve 4bcaa9b512345ad2a2e4bc0a1a07759fa4d1b434
