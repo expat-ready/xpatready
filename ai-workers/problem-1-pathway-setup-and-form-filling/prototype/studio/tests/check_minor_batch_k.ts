@@ -49,9 +49,9 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
   // The guard itself, with a fake document: it listens in the capture phase and stops a repeat before anyone else sees it.
   let listener: ((e: any) => void) | null = null, capture = false;
   guardRepeatLinkClicks({ addEventListener: ((type: string, fn: any, opts: any) => { if (type === "click") { listener = fn; capture = opts === true; } }) as any });
-  const fire = (detail: number, target: unknown) => { const e = { detail, target, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } }; listener!(e); return e; };
+  const fire = (detail: number, target: unknown) => { const e = { detail, target, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { /* not enough: the workspace's listener is on the same document */ }, stopImmediatePropagation() { this.stopped = true; } }; listener!(e); return e; };
   const second = fire(2, inLink), first = fire(1, inLink), onButton = fire(2, notLink);
-  ok("QA-1291 FIX: the guard drops the second click on a link (default prevented, propagation stopped), in the capture phase", capture && second.prevented && second.stopped, { capture, second });
+  ok("QA-1291 FIX: the guard drops the second click on a link (default prevented, immediate propagation stopped, so the workspace's listener on the same document is not run), in the capture phase", capture && second.prevented && second.stopped, { capture, second });
   ok("QA-1291 fail side: the first click and a double click off a link go on as before", !first.prevented && !first.stopped && !onButton.prevented && !onButton.stopped);
   const mainGuard = (_detail: number, _t: unknown) => false;   // main: no guard; every click acts
   ok("QA-1291 main: main lets the second click act (fails the FIX test)", mainGuard(2, inLink) === false);

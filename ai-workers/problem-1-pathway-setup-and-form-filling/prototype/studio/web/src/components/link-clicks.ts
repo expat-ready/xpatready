@@ -9,11 +9,13 @@ export function isRepeatLinkClick(detail: number, target: { closest?: (sel: stri
   return detail > 1 && !!target && typeof target.closest === "function" && !!target.closest("a[href]");
 }
 
-/** Installs the guard once, in the capture phase on the document, before React's own listener on the root. */
+/** Installs the guard once, in the capture phase on the document, before React's own listener on the root. It is installed
+ *  before the app mounts, so it is the document's first click listener and stopImmediatePropagation also keeps the
+ *  workspace's own capture listener (components/workspace.tsx, which opens a menu link as a tab) from acting on a repeat. */
 export function guardRepeatLinkClicks(doc: Pick<Document, "addEventListener">): void {
   doc.addEventListener("click", (e: MouseEvent) => {
     if (!isRepeatLinkClick(e.detail, e.target as Element | null)) return;
     e.preventDefault();
-    e.stopPropagation();
+    e.stopImmediatePropagation();
   }, true);
 }
