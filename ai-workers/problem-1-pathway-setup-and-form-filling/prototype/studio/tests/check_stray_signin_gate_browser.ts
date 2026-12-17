@@ -6,7 +6,7 @@
 //   G1  staging, signed out: each address of QA-1340 (the case area) and QA-1341 (Content: its 15 routes, each with a trailing slash)
 //       lands on the firm's sign-in card at the same address, with its line ("Sign in to open Cases", "… Content"); no
 //       simulated person, no "Acting as", nothing stored as xr-actor. Fail side on main: the old demo frame. The same for
-//       /cases and /content when the status answers 503, 502 or 500 (review I1: only an OK answer is a local copy).
+//       /cases and /content when the status answers 503, 502 or 500 (review I1: a server error is never a local copy).
 //   G2  staging: signed in on that card at a case address (email, password, authenticator set-up), the same address opens
 //       in the firm's frame (the signed-in person's name, no picker).
 //   G3  staging: signed in on that card at /content (the code step), /content stays and shows the firm's frame with

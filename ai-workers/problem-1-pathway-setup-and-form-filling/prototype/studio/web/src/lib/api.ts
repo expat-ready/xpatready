@@ -110,7 +110,7 @@ export function useApi<T = any>(key: unknown[], path: string | null, opts: Parti
 // resetQueries (QA-401) dropped it on every change of person, so the picker and the stand-in sign-in it now gates
 // vanished until it was asked again (a page that read them at once saw none).
 let demoOnAnswer: boolean | undefined;
-let demoStatusOk: boolean | undefined;   // STRAY-SIGNIN-GATE (review I1): only a demo status that answers OK is a local copy
+let demoStatusLocal: boolean | undefined;   // STRAY-SIGNIN-GATE (review I1): the gate's reading of the same answer (useLocalCopy)
 let demoOnAsking = false;
 const demoOnSubs = new Set<() => void>();
 const demoOnSubscribe = (f: () => void) => { demoOnSubs.add(f); return () => { demoOnSubs.delete(f); }; };
@@ -118,17 +118,18 @@ export function useDemoOn(): boolean {
   React.useEffect(() => {
     if (demoOnAnswer !== undefined || demoOnAsking) return;
     demoOnAsking = true;
-    void fetch("/api/demo/status", { headers: { "x-actor": actor } }).then((r) => [r.status !== 404, r.ok], () => [false, false])
-      .then(([on, ok]) => { demoStatusOk = ok; demoOnAnswer = on; demoOnSubs.forEach((f) => f()); });
+    void fetch("/api/demo/status", { headers: { "x-actor": actor } }).then((r) => [r.status !== 404, r.status !== 404 && r.status < 500], () => [false, false])
+      .then(([on, local]) => { demoStatusLocal = local; demoOnAnswer = on; demoOnSubs.forEach((f) => f()); });
   }, []);
   return React.useSyncExternalStore(demoOnSubscribe, () => demoOnAnswer === true, () => false);
 }
-/** STRAY-SIGNIN-GATE (QA-1340, QA-1341): is this a local copy, for a gate? True only when the demo status answered OK; false
- *  for a 404 (off a local copy) and for any other answer or a failed request (review I1: a 503 while the server warms up or
- *  is in maintenance, a 502 from a proxy: the safe side); undefined while it is still asked, so a gate draws nothing yet. */
+/** STRAY-SIGNIN-GATE (QA-1340, QA-1341): is this a local copy, for a gate? False for a 404 (off a local copy every /api/demo
+ *  path is a bare 404, mounted before any guard: DEMO-OFF), for any 5xx and for a failed request (review I1: a 503 while the
+ *  server warms up or is in maintenance, a 502 from a proxy: the safe side); true for any other answer (200, or a local
+ *  copy's own guard refusing the stored person, e.g. a case officer: G5); undefined while it is asked: a gate draws nothing. */
 export function useLocalCopy(): boolean | undefined {
   useDemoOn();   // asks, once per page load
-  return React.useSyncExternalStore(demoOnSubscribe, () => demoStatusOk, () => undefined);
+  return React.useSyncExternalStore(demoOnSubscribe, () => demoStatusLocal, () => undefined);
 }
 /** Who the simulated person is, for pages that show author-only things (QA-22; break m1, m3): `known` once the session
  *  answered or failed, or after 4 s without an answer, so a hung request never hides the page; `failed` when it is known
