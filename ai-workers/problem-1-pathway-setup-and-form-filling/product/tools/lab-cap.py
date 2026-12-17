@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Lab cap (P-863, founder A461, 29 Nov: "there should be some enforced rule ... not a hypothesis"): product restarts and
-the lab runs alongside on at most LAB_CAP (2) lanes; a lab start while LAB_CAP lab lanes run is refused.
+"""Lab lanes and E6 WIP: counted and reported, never a refusal (founder, 16 Dec: "Remove all caps ... change it for the
+best in class practices"; the tech lead's verdicts, rules/caps.md). Until 16 Dec this file refused a lab start while
+LAB_CAP (2) lab lanes ran (P-863, founder A461, 29 Nov) and any lane start but a Lead's while WIP_CAP (12) lane PRs
+were open (E6, Lead 19, P-866); both refusals are removed and the two counts stay as lines the Lead reads.
 A lab start: a brief whose "Item:" line is "none (tooling)", or that names an LR-<n> row anywhere, unless its Item is
 "none (lead)" (a Lead hand-over names rows) or "none (records)" (the register's records batch).
 A running lab lane, counted once (P-863 review round 1):
@@ -8,21 +10,24 @@ A running lab lane, counted once (P-863 review round 1):
     (it names "lab" or LR-<n>, or starts tooling:, pipeline:, ship-security: or cleanup:), is not labelled records and is
     not the register's "lab register" batch. The session is the claude.ai/code/session_... link in the body, else the
     lane's branch name claude/<word>-<word>-<id> (a lane's PRs share it; a sibling PR's link names it), else the head;
-  * a lab start this hook let through in the last LAB_START_MIN (90) minutes (LAB_STARTS, one ISO time per line; written
+  * a lab start the hook saw in the last LAB_START_MIN (90) minutes (LAB_STARTS, one ISO time per line; written
     by `lab-cap.py record` once the hook allows the start): a lane counts before its first PR; a start is taken up by
     the first counted lab PR created after it (so a lane is not counted twice), and a damaged line is skipped.
 An "Item:" line of R1 items is never a lab start, and an LR id in brackets is a rule cited ("stop after 3 tries (LR-121)",
 the lead skill's line for every brief), never the lane's row (fresh review).
 The open PRs come from GitHub (gh api, one page of 100) or from LAB_PRS, a JSON file of the same objects (tests).
-  python3 -I lab-cap.py          the brief on stdin: exit 0 not a lab start or under the cap, 1 over the cap (prints the
-                                 lanes), 2 when the open PRs cannot be read (the hook refuses then too: fails closed)
+  python3 -I lab-cap.py          the brief on stdin, from lane-preflight.sh --hook: exit 0 always, silent, and GitHub
+                                 is not read (the hook shows no output of an allowed start, so a count here would
+                                 only cost a GitHub call a start). Never 1 or 2: nothing here refuses a start.
+  python3 -I lab-cap.py lab      the report line: the lab lanes running, by session, with their PRs. Exit 0; exit 2
+                                 with an ACT only when the open PRs cannot be read.
   python3 -I lab-cap.py record   the brief on stdin: a lab start is written to LAB_STARTS (nothing else is)
-E6 WIP cap (Lead 19, 29 Nov; P-866): any lane start but a Lead's ("Item: none (lead)") is refused while WIP_CAP (12)
-open lane PRs exist (a claude/* branch, not a draft, not labelled records, not a bot's, updated in the last
-WIP_ACTIVE_H, 24, hours); `lab-cap.py wip` is lead-watch's report
-line (an ACT at or over the cap). No PR is held. Every start but a Lead's reads the open PRs, so an unreadable list
-refuses it (fails closed).
-Used by lane-preflight.sh --hook. Test: check-lab-cap.sh.
+  python3 -I lab-cap.py wip      lead-watch's E6 line: the open lane PRs (a claude/* branch, not a draft, not labelled
+                                 records, not a bot's, not a lab title, updated in the last WIP_ACTIVE_H, 24, hours).
+                                 Always a "wip" line and exit 0; past WIP_NOTE (12) the line says so, as a note and
+                                 never an ACT. Exit 2 with an ACT only when the open PRs cannot be read.
+  python3 lab-cap.py --self-test runs the cases below against planted PR lists; exit 1 on any FAIL.
+Used by lane-preflight.sh --hook and lead-watch.sh. Test: python3 lab-cap.py --self-test.
 """
 import datetime, json, os, re, subprocess, sys
 
@@ -134,16 +139,25 @@ def wip(rows, at=None, hours=None):
 
 
 def main(argv):
-    wcap = int(os.environ.get("WIP_CAP", "12"))
-    if argv == ["wip"]:   # lead-watch: the count every check, an ACT at or over the cap (report only: no PR is held)
+    if argv == ["--self-test"]:
+        return self_test()
+    if argv == ["wip"]:   # lead-watch: the count every check; a report line, never a refusal and never an ACT for the count
+        note = int(os.environ.get("WIP_NOTE", "12"))
         try:
             n = len(wip(open_prs()))
         except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
             print(f"ACT   wip: the open PRs could not be read ({e}) (E6)"); return 2
-        if n >= wcap:
-            print(f"ACT   wip: {n} open lane PRs, at or over the cap of {wcap} (E6, P-866): new lane starts are refused until some merge")
-            return 1
-        print(f"wip   {n} open lane PRs (cap {wcap}, E6: product lane PRs on claude/* branches, not lab titles, drafts, records or bots, updated in 24 h)"); return 0
+        over = f"; over {note}: finish before starting where you can (a note: no start is refused)" if n > note else ""
+        print(f"wip   {n} open lane PRs (E6, report only: product lane PRs on claude/* branches, not lab titles, drafts, records or bots, updated in 24 h){over}")
+        return 0
+    if argv == ["lab"]:   # report only: the lab lanes running, for the Lead; no cap
+        try:
+            run = lanes(open_prs(), now(), float(os.environ.get("LAB_ACTIVE_H", "6")), float(os.environ.get("LAB_START_MIN", "90")))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
+            print(f"ACT   lab: the running lab lanes could not be read ({e})"); return 2
+        names = "; ".join(f"{k} ({', '.join(v)})" for k, v in sorted(run.items()))
+        print(f"lab   {len(run)} lab lanes run (report only, no cap){': ' + names if names else ''}")
+        return 0
     brief = sys.stdin.read()
     if argv == ["record"]:
         if lab_start(brief):
@@ -151,31 +165,103 @@ def main(argv):
             with open(STARTS, "a", encoding="utf-8") as h:
                 h.write(now().isoformat() + "\n")
         return 0
-    m = ITEM.search(brief)
-    if m and re.match(r"none\s*\((lead)\)", m.group(1).strip(), re.I):   # a Lead start is never capped
-        return 0
-    try:
-        rows = open_prs()
-        open_wip = wip(rows)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
-        print(f"the open PRs could not be read ({e}), so this lane start is refused (fails closed; try again in a minute)")
-        return 2
-    if len(open_wip) >= wcap:   # E6: finish before starting
-        print(f"{len(open_wip)} open lane PRs, at or over the cap of {wcap} (E6, P-866: claude/* branches, not drafts, records or bots, updated in 24 h): finish before starting")
-        return 1
-    if not lab_start(brief):
-        return 0
-    cap = int(os.environ.get("LAB_CAP", "2")); hours = float(os.environ.get("LAB_ACTIVE_H", "6"))
-    try:
-        run = lanes(rows, now(), hours, float(os.environ.get("LAB_START_MIN", "90")))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
-        print(f"the running lab lanes could not be read ({e}), so this lab start is refused (fails closed)")
-        return 2
-    if len(run) >= cap:
-        names = "; ".join(f"{k} ({', '.join(v)})" for k, v in sorted(run.items()))
-        print(f"{len(run)} lab lanes already run (cap {cap}, P-863): {names}")
-        return 1
-    return 0
+    return 0   # the hook's call: no count refuses a start (founder, 16 Dec; rules/caps.md), so nothing is read
+
+
+def self_test():
+    """Runs this file against planted PR lists (LAB_PRS) and a fixed clock (LAB_NOW); exit 1 on any FAIL."""
+    import tempfile
+    passed = failed = 0
+    at = "2026-12-16T06:30:00+00:00"
+
+    def pr(n, title, ref, hours_ago=1.0, **more):
+        t = (datetime.datetime.fromisoformat(at) - datetime.timedelta(hours=hours_ago)).isoformat()
+        return dict({"number": n, "title": title, "head": {"ref": ref}, "updated_at": t, "created_at": t,
+                     "user": {"login": "lane", "type": "User"}, "labels": [], "draft": False, "body": ""}, **more)
+
+    def run(args, brief="", prs=None, starts="", env=None):
+        with tempfile.TemporaryDirectory() as d:
+            e = {k: v for k, v in os.environ.items() if not k.startswith(("LAB_", "WIP_"))}
+            e.update(LAB_NOW=at, LAB_STARTS=os.path.join(d, "starts"), LAB_PRS=os.path.join(d, "prs.json"), **(env or {}))
+            if prs is not None:
+                with open(e["LAB_PRS"], "w", encoding="utf-8") as h:
+                    h.write(prs if isinstance(prs, str) else json.dumps(prs))
+            if starts:
+                with open(e["LAB_STARTS"], "w", encoding="utf-8") as h:
+                    h.write(starts)
+            r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__)] + args, env=e, input=brief, capture_output=True, text=True)
+            kept = open(e["LAB_STARTS"], encoding="utf-8").read() if os.path.exists(e["LAB_STARTS"]) else ""
+        return r.returncode, (r.stdout + r.stderr).strip(), kept
+
+    def ok(name, cond, detail=""):
+        nonlocal passed, failed
+        if cond:
+            passed += 1; print(f"PASS  {name}")
+        else:
+            failed += 1; print(f"FAIL  {name} — {detail}")
+
+    tooling = "Item: none (tooling)\nDone when: green\n"
+    product = "Item: R1.4 intake\nStop after 3 tries (LR-121).\n"
+    labs = [pr(1, "tooling: a", "claude/aa-bb-111111"), pr(2, "pipeline: b", "claude/cc-dd-222222"),
+            pr(3, "LR-200 guard", "claude/ee-ff-333333", draft=True)]
+    many = [pr(100 + i, f"R1.{i} screen", f"claude/xx-yy-{i:06d}") for i in range(14)]
+    # the hook's call: no lab start is refused (was: exit 1 at 2 running lab lanes), silent, GitHub not read
+    rc, out, _ = run([], tooling, labs)
+    ok("lab start with 3 lab lanes running: allowed, silent", rc == 0 and out == "", f"exit {rc}: {out}")
+    rc, out, _ = run([], tooling, labs, env={"LAB_CAP": "1"})
+    ok("LAB_CAP in the environment refuses nothing any more", rc == 0 and out == "", f"exit {rc}: {out}")
+    # E6: the open lane PRs never refuse a start (was: exit 1 at 12)
+    rc, out, _ = run([], product, many)
+    ok("product start with 14 open lane PRs: allowed, silent", rc == 0 and out == "", f"exit {rc}: {out}")
+    rc, out, _ = run([], tooling, many + labs, env={"WIP_CAP": "1"})
+    ok("lab start with 14 open lane PRs, WIP_CAP set: allowed, silent", rc == 0 and out == "", f"exit {rc}: {out}")
+    rc, out, _ = run([], "Item: none (lead)\nLR-12 hand-over\n", many)
+    ok("a Lead start: allowed, silent", rc == 0 and out == "", f"exit {rc}: {out}")
+    # nothing fails closed any more: an unreadable PR list refuses no start (was: exit 2)
+    for name, brief in (("product", product), ("lab", tooling)):
+        rc, out, _ = run([], brief, "{broken")
+        ok(f"unreadable PR list, {name} start: allowed", rc == 0 and out == "", f"exit {rc}: {out}")
+    # lab: the report line
+    rc, out, _ = run(["lab"], prs=labs)
+    ok("lab report with 3 lab lanes: counted and named, exit 0", rc == 0 and out.startswith("lab   3 lab lanes run (report only") and "PR #2" in out, f"exit {rc}: {out}")
+    rc, out, _ = run(["lab"], prs=many)
+    ok("lab report: product PRs are not lab lanes", rc == 0 and out.startswith("lab   0 lab lanes run"), f"exit {rc}: {out}")
+    same = [pr(1, "tooling: a", "claude/aa-bb-111111", body="https://claude.ai/code/session_AB12"), pr(2, "tooling: a2", "claude/aa-bb-111111-fix")]
+    rc, out, _ = run(["lab"], prs=same)
+    ok("lab report: one lane's two lab PRs count once", out.startswith("lab   1 lab lanes run"), out)
+    old = [pr(1, "tooling: a", "claude/aa-bb-111111", hours_ago=7), pr(2, "lab register 16 Dec", "claude/gg-hh-444444"),
+           pr(3, "tooling: c", "claude/ii-jj-555555", labels=[{"name": "records"}])]
+    rc, out, _ = run(["lab"], prs=old)
+    ok("lab report: a lab PR idle over 6 h, the lab register and a records PR are not running lab lanes", out.startswith("lab   0 lab lanes run"), out)
+    rc, out, _ = run(["lab"], prs=[], starts="2026-12-16T06:00:00+00:00\nnot a time\n2026-12-16T03:00:00+00:00\n")
+    ok("lab report: a start 30 min ago with no PR yet counts; a damaged line and an old start do not", out.startswith("lab   1 lab lanes run") and "no PR yet" in out, out)
+    rc, out, _ = run(["lab"], prs="{broken")
+    ok("lab report with an unreadable PR list: an ACT, exit 2", rc == 2 and out.startswith("ACT   lab:"), f"exit {rc}: {out}")
+    # wip: lead-watch's report line
+    rc, out, _ = run(["wip"], prs=many[:3])
+    ok("wip with 3 open lane PRs: a wip line, exit 0", rc == 0 and out.startswith("wip   3 open lane PRs") and "over" not in out, f"exit {rc}: {out}")
+    rc, out, _ = run(["wip"], prs=many)
+    ok("wip with 14 open lane PRs: still a wip line and exit 0, with a note, never an ACT", rc == 0 and out.startswith("wip   14 open lane PRs") and "over 12" in out and "ACT" not in out, f"exit {rc}: {out}")
+    rc, out, _ = run(["wip"], prs=many[:12])
+    ok("wip with exactly 12: no note", rc == 0 and "over" not in out, f"exit {rc}: {out}")
+    mixed = many[:2] + labs + [pr(50, "R1.9 x", "claude/kk-ll-666666", draft=True), pr(51, "R1.9 y", "lead/records"),
+                               pr(52, "R1.9 z", "claude/mm-nn-777777", hours_ago=30), pr(53, "bump", "claude/oo-pp-888888", user={"login": "dependabot[bot]", "type": "Bot"}),
+                               pr(54, "R1.9 r", "claude/qq-rr-999999", labels=[{"name": "records"}])]
+    rc, out, _ = run(["wip"], prs=mixed)
+    ok("wip counts product lane PRs only (no lab title, draft, lead/*, idle 24 h, bot, records)", out.startswith("wip   2 open lane PRs"), out)
+    rc, out, _ = run(["wip"], prs="{broken")
+    ok("wip with an unreadable PR list: an ACT, exit 2", rc == 2 and out.startswith("ACT   wip:"), f"exit {rc}: {out}")
+    # record: only a lab start is written down
+    rc, out, kept = run(["record"], tooling)
+    ok("record writes a lab start", rc == 0 and kept.strip() == at, kept)
+    rc, out, kept = run(["record"], "Item: none (qa)\nTakes row LR-300.\n")
+    ok("record: a brief naming an LR row is a lab start", kept.strip() == at, kept)
+    rc, out, kept = run(["record"], "Item: none (lead)\nTakes row LR-300.\n")
+    ok("record: a Lead brief naming rows is not a lab start", kept == "", kept)
+    rc, out, kept = run(["record"], product)
+    ok("record writes nothing for a product start", rc == 0 and kept == "", kept)
+    print(f"{passed} passed, {failed} failed")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
