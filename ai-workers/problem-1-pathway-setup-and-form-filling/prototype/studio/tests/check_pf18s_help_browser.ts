@@ -81,13 +81,13 @@ try {
   const p = await tab(TOFF);
   await go(p, "/home", "[data-help-button]");
   await help(p).click(); await dialog(p).waitFor();
-  const onHome = await p.locator("[data-raise-page]").innerText();
+  const onHome = await p.locator("[data-raise-page]").getAttribute("data-raise-page");   // copy audit C-1 row 6: the path is noted, not shown
   await p.keyboard.press("Escape"); await dialog(p).waitFor({ state: "detached" });
   await p.waitForFunction(() => document.activeElement?.hasAttribute("data-help-button"), null, { timeout: 5_000 }).catch(() => undefined);
   const backOnHelp = await focused(p, "[data-help-button]");
   await go(p, "/account/licence?view=secret-token#frag", "[data-help-button]");
   await help(p).click(); await dialog(p).waitFor();
-  const onLicence = await p.locator("[data-raise-page]").innerText(), panelText = await dialog(p).innerText();
+  const onLicence = await p.locator("[data-raise-page]").getAttribute("data-raise-page"), panelText = await dialog(p).innerText();
   ok("PF-18s DW1: the \"?\" opens Ask for help on Home and on Licence, each noting its own path; Escape returns focus to the \"?\"", onHome === "/home" && onLicence === "/account/licence" && backOnHelp, { onHome, onLicence, backOnHelp });
   ok("PF-18s DW1 fail: the query and fragment never reach the panel", !/secret-token|frag/.test(panelText), panelText.slice(0, 200));
   await p.locator("[data-raise-body]").fill("half a thought");

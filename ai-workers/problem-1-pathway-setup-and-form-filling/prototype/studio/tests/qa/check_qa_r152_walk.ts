@@ -90,7 +90,7 @@ try {
   // P4 Unmatched → Link → learn → the next files itself
   const pr = (await api(O, "POST", `/front-office/leads/${(await api(O, "POST", "/front-office/leads", { requestId: crypto.randomUUID(), givenNames: "Client D", familyName: "Sample", email: "client-d@sample.example", source: "Referral" })).body.id}/engage`)).body as { id: string; number: string };
   const d2 = await api(O, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MB, from: "cousin-d@sample.example", subject: "For Client D", text: "Sending this for my cousin." });
-  await p.goto(`${BASE}/account`); await p.getByRole("link", { name: "Unmatched", exact: true }).first().click();
+  await p.goto(`${BASE}/account`); await p.getByRole("link", { name: "Unmatched emails", exact: true }).first().click();
   await p.locator("[data-unmatched-row]").first().waitFor({ timeout: 20_000 });
   await p.locator("[data-unmatched-link]").first().click();
   await p.getByRole("dialog").waitFor({ timeout: 20_000 });
