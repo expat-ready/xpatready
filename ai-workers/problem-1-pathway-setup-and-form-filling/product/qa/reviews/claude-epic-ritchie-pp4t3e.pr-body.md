@@ -47,7 +47,7 @@ Dropped, an open PR changes the file the fix needs (`touch-overlap.py`):
 * `run-suites.sh --only` on the touched areas exits 0.
 * Stop after 3 tries on any one bug, then drop it and say why here.
 
-Mutation: QA-429 — make `uciBoxes` (`web/src/runtime/minor-batch-l.ts`) ignore the answer (`: answered.get(p.subject) ?? ""` → `: ""`) → `check_bulk_minor_l.ts` 19/20 (QA-429 FIX fails: every box empty); put back: 20/20.
+Mutation: QA-429 — make `uciBoxes` (`web/src/runtime/minor-batch-l.ts`) ignore the answer (`: answered.get(p.subject) ?? ""` → `: ""`) → `check_bulk_minor_l.ts` 19/20, exit 1 (QA-429 FIX fails: every box empty); put back: 20/20, exit 0.
 
 Docs read: none (no new library API)
 
@@ -62,7 +62,7 @@ Card unchanged: web-runtime, engine and api cards: no entry point, invariant, ta
 | QA-213 | 8aa9d44fdb | `releaseBasisWords` (`engine/validate.ts`) reads the frozen snapshot as `isDemoSnapshot` does: a source-backed combination released with Sample content is stored as "Demo release: …", never "Source-backed configuration"; `publishRow` uses it | QA-213 (4 lines) |
 | QA-1086 | 9bf68cc217 | DW7 compares `case_other_firms_in_workspace` with the owner's own count of non-Sample cases in the workspace (at least the fixture's) and logs both, never a fixed "1" | QA-1086 WIRED line; on one isolated copy `check_ij2_firm_from_platform.ts` (exit 0) then `check_csw3_firm_scope.ts`: 166/166, exit 0 (qa on main: 165/166, DW7 red) |
 
-`tests/check_bulk_minor_l.ts`: 20/20, exit 0.
+`tests/check_bulk_minor_l.ts`: 20/20, exit 0. Fixed after CI's `fast` job (suite-exit, B160) on bfdd06c493: the suite ended in a bare `summary()`, so a FAIL line never failed it; it now ends `process.exitCode = summary() ? 1 : 0` (`suite-exit.mjs` exit 0).
 
 ## Checks (on 9bf68cc217, this container)
 * `run-suites.sh --changed origin/main..HEAD` chose 1008 suites (`api/src/studio.ts` and `engine/validate.ts` are shared): stopped, and per `/next` §4 only the touched files' suites ran: `run-suites.sh --only "check_bulk_minor_l.ts check_engine.ts check_c82_record_browser.ts check_c82_record_api.ts check_c82_filing_record_api.ts check_c13_employer_link_browser.cjs check_g2_answer_key_gate.ts check_g3_demo_release_browser.cjs check_g2_answer_key_gate_firm.ts check_qa621_persona_door_production.ts check_csw3_firm_scope.ts"`: **exit 0**, 11 of 11 PASS (bulk_minor_l 20/20, c82_filing_record_api 24/24, c82_record_api 71/71, c82_record_browser 41/41, csw3 166/166, engine 44/44, g2 74/74, g2_firm 27/27, qa621 22/0, c13 employer link browser 29/29, g3 demo release browser 11/0). The PR's GitHub check runs the rest when it is ready.

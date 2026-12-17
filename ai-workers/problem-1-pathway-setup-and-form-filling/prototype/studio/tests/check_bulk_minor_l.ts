@@ -81,4 +81,4 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   ok("QA-213 WIRED: the release's stored basis comes from releaseBasisWords(c.sourceBasis, snapshot)", /basis: releaseBasisWords\(c\.sourceBasis, snapshot\)/.test(at("api/src/studio.ts")));
 }
 
-summary();
+process.exitCode = summary() ? 1 : 0;
