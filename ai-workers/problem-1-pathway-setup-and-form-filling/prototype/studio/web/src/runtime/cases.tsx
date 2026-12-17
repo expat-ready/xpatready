@@ -213,7 +213,8 @@ function CaseList() {
   const token = useStaffToken();
   // SALES-ROLE: a signed-in person who sees the list but may not open a case (no agent/case:show) is offered no opening.
   const meNow = useMe(), listOnly = !!token && !!meNow.data && !meNow.data.keys.includes("agent/case:show");
-  const risk = useQuery({ queryKey: ["pf", "at-risk", token], enabled: !!token, retry: false, queryFn: () => staffApi<AtRiskList>("/runtime/at-risk") });
+  // The at-risk list needs agent/case:show, so a list-only person is not asked it (no 403 on each load; reviewer nit 5).
+  const risk = useQuery({ queryKey: ["pf", "at-risk", token], enabled: !!token && !!meNow.data && !listOnly, retry: false, queryFn: () => staffApi<AtRiskList>("/runtime/at-risk") });
   const atRisk = new Map((risk.data?.cases ?? []).map((c) => [c.caseId, c]));
   const filterOffered = !!risk.data;
   const onlyAtRisk = filterOffered && sp.get("filter") === "at-risk";
@@ -266,7 +267,7 @@ function CaseList() {
         : <AtRiskCases rows={riskRows} q={q} kind={kind} known={new Map(rows.map((c) => [c.id, c]))} />) : cases.isLoading ? <Skeleton className="h-40 w-full" /> : cases.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Cases could not be loaded"}>{cases.error instanceof ApiError ? cases.error.field("q") ?? cases.error.message : (cases.error as Error).message}</Notice>
         : !rows.length ? (q ? <Notice title={`No ${kindWord(kind)}case matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the {(listOnly ? LIST_SEARCH_HELP : SEARCH_HELP)[0].toLowerCase()}{(listOnly ? LIST_SEARCH_HELP : SEARCH_HELP).slice(1)}.</Notice>
           : kind ? <div data-kind-empty><Notice title={`No ${kindWord(kind)}cases yet`} action={<Button size="sm" variant="secondary" onClick={() => setKind(null)}>Show all cases</Button>}>{kind === "corporate" ? "A corporate case is an employer's file or a worker's case linked to one." : "An individual case is any case that is not an employer's file or linked to one."}</Notice></div>
-          : <Notice title="No cases yet">Open a case for a released combination; then add the family and send the client their questionnaire.</Notice>)
+          : <Notice title="No cases yet">{listOnly ? "A case your firm opens lists here." : "Open a case for a released combination; then add the family and send the client their questionnaire."}</Notice>)
         : <Table head={["Case", "Client", "Applications", "Combination", "Status", "Opened"]} headClass={[undefined, undefined, undefined, "hidden md:table-cell", undefined, "hidden md:table-cell"]}>{rows.map((c) => (
           <tr key={c.id} data-case-row={c.case_number}>
             <td><CaseCell c={c} /></td>
@@ -390,6 +391,9 @@ function ClientCasesPage() {
   const actor = useActorId();
   const who = PEOPLE.find((p) => p.id === clientKey && isClient(p.id));
   const staff = isOfficer(actor);
+  // SALES-ROLE (review round 1, finding 2): a list-only person (no agent/case:show) is offered no opening and no People
+  // column (the server sends them no people: runtime.ts list), never "No one added yet" on a case that has people.
+  const token = useStaffToken(), meNow = useMe(), listOnly = !!token && !!meNow.data && !meNow.data.keys.includes("agent/case:show");
   // Break m3: the firm's name is read only for a page that shows it (same cache key as useFirm), never for a refusal.
   const firm = useApi<{ name: string }>(["runtime", "firm", actor], who && staff ? "/runtime/firm" : null, { retry: false });
   const q = `/runtime/cases?client=${encodeURIComponent(clientKey)}&take=100`;
@@ -423,23 +427,23 @@ function ClientCasesPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0"><h1 className="text-2xl font-semibold">{who.name}</h1>
           <p className="text-sm text-text-muted" data-client-line>{recording ? "Client login" : "Simulated client login: the prototype has no client records yet"}{cases.data && !badBody ? ` · ${rows.length} case${rows.length === 1 ? "" : "s"} shown at ${firmName}` : ""}</p></div>
-        <Button onClick={() => setOpen(true)} data-client-open-case><Plus aria-hidden />Open a case for {who.name}</Button>
+        {listOnly ? null : <Button onClick={() => setOpen(true)} data-client-open-case><Plus aria-hidden />Open a case for {who.name}</Button>}
       </div>
       {cases.isLoading ? <Skeleton className="h-40 w-full" /> : cases.isError || badBody ? <Notice tone="danger" title="This client's cases could not be loaded" action={<Button size="sm" variant="secondary" busy={cases.isFetching} onClick={() => void cases.refetch()}>Try again</Button>}>{badBody ? "The answer was not a list of cases. Reload to try again." : (cases.error as Error).message}</Notice>
-        : !rows.length ? <Notice title={`${who.name} has no cases at ${firmName} yet`}>Open a case for them; it lists here.</Notice>
+        : !rows.length ? <Notice title={`${who.name} has no cases at ${firmName} yet`}>{listOnly ? "A case opened for them lists here." : "Open a case for them; it lists here."}</Notice>
         : <>
           {/* At phone width one card per case (the table would break the names letter by letter); the table from 640 px. */}
           <ul className="space-y-3 sm:hidden" aria-label={`${who.name}'s cases`}>{rows.map((c) => (
             <li key={c.id} data-client-case={caseWords(c)} className="rounded-xl border border-border bg-surface-raised px-4 py-3 text-sm">
               <div className="flex items-start justify-between gap-3"><CaseCell c={c} /><Pill>{c.status === "OPEN" ? "Open" : c.status}</Pill></div>
               <p className="text-text-muted">{c.combination} · opened {opened(c.created_at)}</p>
-              {c.people?.length ? <ul className="mt-1.5 space-y-0.5">{c.people.map((p, i) => <li key={i}>{personLine(p)}</li>)}</ul> : <p className="mt-1.5 text-text-muted">No one added yet</p>}
+              {listOnly ? null : c.people?.length ? <ul className="mt-1.5 space-y-0.5">{c.people.map((p, i) => <li key={i}>{personLine(p)}</li>)}</ul> : <p className="mt-1.5 text-text-muted">No one added yet</p>}
             </li>))}</ul>
-          <Table className="hidden sm:block" label={`${who.name}'s cases`} head={["Case", "Combination", "People", "Status", "Opened"]}>{rows.map((c) => (
+          <Table className="hidden sm:block" label={`${who.name}'s cases`} head={listOnly ? ["Case", "Combination", "Status", "Opened"] : ["Case", "Combination", "People", "Status", "Opened"]}>{rows.map((c) => (
           <tr key={c.id} data-client-case={caseWords(c)}>
             <td><CaseCell c={c} /></td>
             <td>{c.combination}</td>
-            <td>{c.people?.length ? <ul className="space-y-0.5">{c.people.map((p, i) => <li key={i}>{personLine(p)}</li>)}</ul> : <span className="text-text-muted">No one added yet</span>}</td>
+            {listOnly ? null : <td>{c.people?.length ? <ul className="space-y-0.5">{c.people.map((p, i) => <li key={i}>{personLine(p)}</li>)}</ul> : <span className="text-text-muted">No one added yet</span>}</td>}
             <td><Pill>{c.status === "OPEN" ? "Open" : c.status}</Pill></td>
             <td className="whitespace-nowrap">{opened(c.created_at)}</td>
           </tr>))}</Table>
