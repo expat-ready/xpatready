@@ -20,7 +20,7 @@ How the page is made: every capability mark (`data-cap`, `data-st`) gets its sta
 * **View 2.** 3.1, 3.2, 3.3, 3.5, 3.7, 3.8 built. 3.2's map entry now holds the person and the row (`prisma/schema/forms.prisma` FormFieldMap), which closes v4.3's gap. 3.4 **differs**: three sources (Document, Client, Case officer) instead of four (C4.10). 3.6 **differs**: a staff-only case check and front-office assessments instead of a prospect result (C6.9, R1.106, R1.107). 3.7: the PQR is configured here, and its runtime is the partner team's (P-271; C6.7 Not built).
 * **View 3.** 4.1, 4.2, 5.1, 5.2, 5.3 built. 4.3 is **ahead**: the answer-key test is a release gate (P-240; C5.5, C5.7). 4.4 **Partial**: sources and editions are held, but not a failing item's dependents (no capability row). 5.1 changed: the reviewer may edit a proposal (C3.2, C11.13).
 * **View 4.** 6.1 **Partial**: the front office is built, and the prospect PQR is the partner team's (C6.7, C6.8 Not built). 6.2 built. 6.3 **ahead**: identity, conflict, retainer, e-signature, sign and pay (R1.110, R1.108, R1.53, R1.54, R1.61). 7.1–7.3 built. 8.1 **Partial**: changed by P-242 (Declared fills), and C6.6 is Partial.
-* **View 5.** 8.2, 8.3, 9.2, 9.3 built; P-955 adds in-browser editing. 8.4 **differs** by P-238: a CRITICAL warning with a reason, and only Validate blocks (C7.6). 8.5 **differs**: the by-hand list sits on each form (C7.8, C7.6). 9.1 **Partial**: PDFs are filled and read back, and the portal fill is not built (C7.4).
+* **View 5.** 8.2, 8.3, 9.2, 9.3 built. In-browser editing of a filled form is decided for Release 1 (P-955) but **not built** (no capability row; backlog AG7109-0 is a feasibility spike; only a read-only View form, `api/src/form-view.ts`). 8.4 **differs** by P-238: a CRITICAL warning with a reason, and only Validate blocks (C7.6). 8.5 **differs**: the by-hand list sits on each form (C7.8, C7.6). 9.1 **Partial**: PDFs are filled and read back, and the portal fill is not built (C7.4).
 * **View 6.** 9.4 **Partial**: signing is by e-signature link, and the representative's stored signature is the partner team's (C8.5). 9.5 built. 9.6 **Partial**: withdrawal is the partner team's (C8.4).
 * **View 7.** 10.1 **Partial**: no scheduled watch, and the portal re-checks are parked (C9.3, C9.4 Not built). 10.2 and 10.3 built. 10.4 **Partial**: support button and "where used", with no hold (no capability row).
 * **Controls.** v4.3's checks stand, and P-238 changes the hard-stop rule. Added: the source-register and answer-key gates, plus platform controls (C5.4, C5.5, R1.3–R1.8, R1.97).
@@ -34,13 +34,13 @@ How the page is made: every capability mark (`data-cap`, `data-st`) gets its sta
 **Recommendation: yes, share v5.1 with the partner team as the document they build to, and keep v5.0 as the one-screen summary for the founder and investors.** Reasons:
 1. v5.0 has no step cards, rules, exceptions or examples, so the team cannot build to it.
 2. v5.1 carries every v4.3 rule plus Release 1's changes, each with a capability number.
-3. v5.0's golden-journey count is stale (6/15 against 13/15 now).
+3. v5.0 has two stale or wrong lines: the golden-journey count (6/15 against 13/15 now), and "Editing a filled form in the browser was added to Release 1 (P-955)", which is decided but not built.
 Whether to share it is the founder's call. Nothing here shares or publishes anything.
 
 ## Plan
 1. Copy v4.3 and add the Release 1 panels from qa's statuses and the code. Done.
 2. Status check, names check, check-docs, then 360 px and 1280 px in a headless browser. Done.
-3. Independent read of a sample of claims by a fresh agent; fix what it finds.
+3. Independent read of a sample of claims by a fresh agent; fix what it finds. Done (round 1 below).
 
 Duplicate check: searched open PRs touching the one-pagers (none), BACKLOG for ONEPAGER (none), and `reference/1-requirements-and-workflow/` (v5.0 #7451 is a short comparison, not this full update); none.
 
@@ -65,6 +65,13 @@ Mutation: none (records only; no code or test changed).
 On the demo: nothing (records). Open the page from the repository in a browser. Each step card's eye button shows its Release 1 panel.
 Cost: US$0. Live AI off.
 Docs read: none (no new library API)
+
+## Review
+Round 1 (fresh agent, 28edad4498; 31 claims checked against CAPABILITIES.md, the code and DECISIONS): **Changes**, 1 Important, 2 Nits.
+* Important: card 8.2 and the table said in-browser editing (P-955) is in Release 1; it is decided, not built. Fixed in the next commit: marked "Not built in Release 1" with backlog AG7109-0, the table row says "not built: decided by P-955".
+* Nit: card 8.4, "a wrong mapping is reported through the support button": now "a firm can report a suspected wrong mapping through the support button (R1.93)". Fixed.
+* Nit: card 1.2, the 24 Oct test date was confirmed only for C2.5. Fixed: the date is named for C2.5 alone.
+* Confirmed true: FormFieldMap person and row, ConfigRelease snapshot and hash, `form-by-hand-lines.ts`, B170c, the four "no capability row" claims, 13/15 golden journeys, every Not built row being parked portal work or the partner team's; no personal name.
 
 ## Questions
 None for the tech lead. One for the founder (above): share v5.1 with the partner team in place of v5.0 (recommended).
