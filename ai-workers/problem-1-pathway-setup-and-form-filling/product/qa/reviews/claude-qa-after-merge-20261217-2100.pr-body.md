@@ -2,7 +2,7 @@
 
 **Verdict.** The merges: **PASS, 55 of 55** non-records merges (36 app, 15 tests, 4 pipeline), each green on ci, pr-suites, gates and pr-rules at its head; 47 records-only merges need no app verdict. qa reran the named merges' checks on isolated copies of 3c297eaf2: **15 of 15 PASS** (#7609, #7525, #7492, #7562, #7570, #7577). Run 2, the checks behind the triage rows and four "built, awaiting qa" items: **27 of 27 PASS**. **One red on main:** nightly walk j_64 (R1.64), reproduced twice by qa; caused by #7457 (QA-847 empties the status line the walk waits for) → **QA-1396 (Bug · Major)**.
 
-**Staging (P-1045).** qa reached staging but has no staging login from the test setup (Question 1). Signed out, at 1440 and 390 px, twice: the staff addresses ask to sign in and show no firm data; the sign-up form is up; pricing compares plans. **New: QA-1395 (Gap · Major): staging's `/sign-in` is the simulated role picker** (P-1045, PF-123), with `tests/qa/check_qa1395_staging_no_role_picker.cjs`, which fails today. Signed-in evidence comes from GitHub's own `staging-walk` on 3c297eaf2 (run 50087908435): 12 PASS, 4 WARN, 0 FAIL.
+**Staging (P-1045).** qa reached staging; signed-in staging walks run through the desk-dispatched staging-walk workflow, not a lane login (answer 1). Signed out, at 1440 and 390 px, twice: the staff addresses ask to sign in and show no firm data; the sign-up form is up; pricing compares plans. **New: QA-1395 (Gap · Major): staging's `/sign-in` is the simulated role picker** (P-1045, PF-123), with `tests/qa/check_qa1395_staging_no_role_picker.cjs`, which fails today. Signed-in evidence comes from GitHub's own `staging-walk` on 3c297eaf2 (run 50087908435): 12 PASS, 4 WARN, 0 FAIL.
 
 **The four asks of the brief**
 1. **Triage confirm (P-1076):** `product/qa/triage-built-confirm-2026-12-17.csv`: the triage file plus a `qa_17dec` column, with a verdict and its evidence on every one of the 69 "Already built" rows: **64 Works, 5 Partial, 0 Not built** (Partial: CR-843, CR-937, CR-957, CR-607, CR-1046; what is missing is in each row). The triage file holds 6 duplicate ids (the ADOPT rows).
@@ -16,7 +16,7 @@ Also logged, on Lead 8's ruling on #7526: QA-1369, QA-1371 (Critical), QA-1372, 
 
 **Checks:** `check-docs.sh` passes; `clauses.py check` 0 problems; graph G3 500, up 5 from 495 (2 identified: the CORP-NAV routes, read through useRead, not a Gap; the other 3 not identified, see the report).
 
-**Questions for the tech lead** (also in the report): (1) which staging login qa may use for signed-in walks; (2) does staging load data through the golden script (if yes, QA-1386 and QA-1393 are Film 1 Blockers); (3) has #7521's staging reset run twice; (4) R1.98 Partial and the Works count; (5) reopen or close CR-1046 and CR-957/607.
+**Questions for the tech lead: answered** (Lead 11's answers on #7620 (posted by Founder desk 5, 17 Dec 17:41 UTC)), folded into the records on this branch: (1) no personal staging login; signed-in staging walks run through the desk-dispatched staging-walk workflow; (2) staging is not loaded by the golden script, so QA-1386 and QA-1393 stay Major, film-path unconfirmed; (3) #7521's reset ran (49996592788, 50019340035 passed); (4) Release 1 reads 109/110 while R1.98 is Partial; (5) CR-1046 open until #6999, CR-957/607 Partial. Lanes: QA-1396 → J64-DONE-ATTACHED, QA-1395 → STAGING-NO-PICKER.
 
 **Cost:** US$0 (live AI off). **Risk:** low: records and one read-only staging check. **Revert:** revert this PR.
 
