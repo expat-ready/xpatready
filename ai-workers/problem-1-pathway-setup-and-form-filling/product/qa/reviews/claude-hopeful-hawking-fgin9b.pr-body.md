@@ -1,4 +1,4 @@
-Title: screens: UI-SHELL-POLISH (R1.80) concept — side menu, header, page pattern, tokens, word-by-word copy audit, clicks and tabs (design only)
+Title: screens: UI-SHELL-POLISH (R1.80) addenda — dialog pattern, colour and elevation, case tabs and sections, records-only tab row, faults, look-OK list (design only)
 
 No app code; no migration; no shared contract changed. Records only: `product/screens/UI-SHELL-POLISH/`.
 
@@ -22,3 +22,6 @@ Q1 and Q3 in concept §9 (Home counts as a follow-up row; crumbs in the page hea
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJrx78HdtguCrq7fV1C
+
+## Addenda (PR 2, after #7537)
+Concept §11 holds the founder-bar addenda from the tech lead's comment on #7537 of 17 Dec: the dialog pattern, colour and elevation (P-1059), tabs that never switch on scroll (P-1060), the records-only tab row (P-1063), ten faults (P-1061) and the look-OK list (P-1052). It comes with new before shots and mockups at 1440, 390 and 375. The hand-over before the account switch is in `screens/UI-SHELL-POLISH/HANDOVER.md`. Next step: the founder's look-OK per screen, through the desk.

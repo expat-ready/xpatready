@@ -120,6 +120,39 @@ tr:last-child td{border-bottom:0}
  .hub{display:none}
  .tbar{flex-wrap:wrap}
 }
+/* addenda: dialog pattern, tab row, case tabs + sections, colour and elevation (P-1059, P-1060, P-1063) */
+:root{--shadow-raised:0 1px 2px rgba(45,45,45,.06),0 1px 3px rgba(45,45,45,.10);--shadow-overlay:0 12px 32px rgba(45,45,45,.18),0 2px 6px rgba(45,45,45,.08);
+ --tint-ok:#e8f5ec;--tint-danger:#fdecec;--tint-ai:#f3effe;--border-input:#8c8c8c}
+.tabrow{display:flex;align-items:flex-end;gap:2px;height:40px;padding:0 12px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:var(--header-h);z-index:4}
+.tab{display:flex;align-items:center;gap:8px;height:34px;padding:0 8px 0 12px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;color:var(--muted);max-width:220px;white-space:nowrap}
+.tab .k{font-size:12px;color:var(--muted)}.tab .x{width:20px;height:20px;display:grid;place-items:center;border-radius:4px;color:var(--muted)}
+.tab.on{background:var(--raised);border-color:var(--border);color:var(--text);font-weight:600;margin-bottom:-1px;height:35px}
+.tab.pin{padding-right:12px}.tab .pinic{font-size:12px}
+.tab .dirty{width:8px;height:8px;border-radius:9999px;background:var(--primary)}
+.tabrow .more{margin-left:4px;height:28px;align-self:center;padding:0 10px;border:1px solid var(--border);border-radius:9999px;background:var(--raised);font-size:12px;font-weight:600}
+.tabrow .closeall{margin-left:auto;align-self:center;font-size:12px;color:var(--primary-700);font-weight:600}
+.ctx{position:absolute;z-index:9;width:220px;background:var(--raised);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow-overlay);padding:4px}
+.ctx div{height:32px;display:flex;align-items:center;padding:0 10px;border-radius:4px}.ctx div.h{background:var(--surface)}.ctx hr{border:0;border-top:1px solid var(--border-soft);margin:4px 0}.ctx kbd{margin-left:auto;font:500 12px 'Inter Variable';color:var(--muted)}
+.overlay{position:fixed;inset:0;background:rgba(45,45,45,.45);z-index:20}
+.panel{position:fixed;top:0;right:0;bottom:0;width:560px;max-width:100%;background:var(--raised);z-index:21;box-shadow:var(--shadow-overlay);display:flex;flex-direction:column}
+.panel .phd{padding:20px 24px 16px;border-bottom:1px solid var(--border)}.panel .phd h2{margin:0;font:600 18px/24px var(--font-heading)}.panel .phd p{margin:4px 0 0;color:var(--muted)}
+.panel .pbody{flex:1;overflow:auto;padding:20px 24px}
+.panel .pft{padding:16px 24px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end}
+.fs{border:1px solid var(--border);border-radius:12px;padding:16px;margin:0 0 16px}.fs h3{margin:0 0 2px;font:600 16px/24px var(--font-heading)}.fs .sub{margin:0 0 12px;font-size:12px}
+.fld{margin-bottom:14px}.fld label{display:block;font-weight:600;margin-bottom:4px}.fld .in{height:36px;border:1px solid var(--border-input);border-radius:8px;display:flex;align-items:center;padding:0 10px;justify-content:space-between}
+.fld .hint{font-size:12px;color:var(--muted);margin-top:4px}.fld.err .in{border:2px solid var(--danger)}.fld.err .msg{color:#991b1b;font-size:12px;margin-top:4px;font-weight:600}
+.errsum{border-left:4px solid var(--danger);background:var(--tint-danger);color:#991b1b;border-radius:8px;padding:12px 16px;margin-bottom:16px}
+.rail{position:sticky;top:calc(var(--header-h) + 56px);width:200px;flex:none;align-self:flex-start}
+.rail .rh{font-size:12px;font-weight:600;color:var(--muted);margin:0 0 8px 12px}
+.rail a{display:block;padding:6px 12px;border-left:2px solid var(--border);color:var(--muted)}.rail a.on{border-color:var(--primary);color:var(--primary-700);font-weight:600}
+.ctab .n{margin-left:6px;min-width:20px;height:20px;padding:0 6px;border-radius:9999px;background:#fff3e0;color:var(--warn-text);font-size:12px;font-weight:600;display:inline-grid;place-items:center}
+.ctab .n.ok{background:var(--tint-ok);color:var(--ok-text)}
+.nextbar{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;border:1px solid var(--border);border-radius:12px;background:var(--raised)}
+.sw{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.sw .s{border-radius:12px;padding:16px;min-height:96px}.sw b{display:block}.sw span{font-size:12px}
+.lvl{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;padding:24px;background:var(--surface);border-radius:12px;border:1px dashed var(--border)}
+.lvl>div{border-radius:12px;padding:16px;min-height:96px}
+@media (max-width:767px){.panel{width:100%}.rail{display:none}.sw,.lvl{grid-template-columns:1fr 1fr}.tabrow{overflow-x:auto}}
+
 .page{display:none}
 </style></head>
 <body>
@@ -164,6 +197,7 @@ tr:last-child td{border-bottom:0}
  </div>
 </header>
 <div class="scrim"></div>
+<div class="tabrow" id="tabrow" style="display:none"><span class="tab pin"><span class="pinic">📌</span>C-2026-00001</span><span class="tab on">Client A · C-2026-00004<span class="x">×</span></span><span class="tab"><span class="dirty" title="Unsaved changes"></span>Client B · C-2026-00003<span class="x">×</span></span><span class="tab">Lead · Client D<span class="x">×</span></span><span class="tab">Client C<span class="x">×</span></span><span class="more">+3</span><span class="closeall">Close all</span></div>
 <div class="shell">
 <nav class="side" aria-label="Main menu">
  <div class="drawer-firm" style="display:none;gap:10px;align-items:center;padding:4px 8px 16px;margin-bottom:12px;border-bottom:1px solid var(--border-soft)"><span class="avatar" style="background:var(--firm);color:#fff;border-radius:8px">NB</span><span style="font:600 14px/20px var(--font-heading)">Northbridge Immigration &amp; Visa Consultants Inc.</span></div>
@@ -276,15 +310,98 @@ tr:last-child td{border-bottom:0}
   <div class="card"><div class="ch"><div><h2>Client questionnaire</h2></div></div><p style="margin:0"><span class="chip ok">Answered</span> The client answered every part and can still check the answers.</p></div>
  </div>
 </section>
+
+<!-- DIALOG: Open a case as a right panel (dialog pattern) -->
+<section class="page" id="p-dialog">
+ <div class="crumbs">Clients and cases</div>
+ <div class="ph"><div><h1>Cases</h1><p>Every case your firm works on, newest first.</p></div><div class="acts"><span class="btn p"><svg class="i"><use href="#plus"/></svg>Open a case</span></div></div>
+ <div class="card tcard"><table><thead><tr><th>Case</th><th>Client</th><th>Program</th><th>Status</th><th>Opened</th></tr></thead><tbody>
+ <tr><td><a>C-2026-00004</a></td><td>Client A</td><td>Visitor visa</td><td><span class="chip ok">Ready to file</span></td><td>2 Dec 2026</td></tr>
+ <tr><td><a>C-2026-00003</a></td><td>Client B</td><td>Visitor visa</td><td><span class="chip warn">Documents missing</span></td><td>28 Nov 2026</td></tr></tbody></table></div>
+ <div class="overlay"></div>
+ <div class="panel" role="dialog" aria-labelledby="oc">
+  <div class="phd"><h2 id="oc">Open a case</h2><p>Choose the program and the client. You can add family members and send the questionnaire next.</p></div>
+  <div class="pbody">
+   <div class="errsum"><b>There is a problem</b><br><a href="#" style="color:#991b1b;text-decoration:underline">Enter the principal applicant's name</a></div>
+   <div class="fs"><h3>Program</h3><p class="sub">What the client is applying for.</p>
+    <div class="fld"><label>Program</label><div class="in">Express Entry · Canadian Experience Class<svg class="i"><use href="#down"/></svg></div><div class="hint">Only programs your firm has set up appear here. <a href="#">Why is mine missing?</a></div></div></div>
+   <div class="fs"><h3>Client</h3><p class="sub">The person this case is for. Their family comes next.</p>
+    <div class="fld err"><label>Principal applicant's name</label><div class="in"></div><div class="msg">Enter the principal applicant's name, as on their passport</div></div>
+    <div class="fld"><label>Client's email <span style="font-weight:400;color:var(--muted)">(optional)</span></label><div class="in"></div><div class="hint">We send the questionnaire link here.</div></div>
+    <div class="fld"><label>Your reference <span style="font-weight:400;color:var(--muted)">(optional)</span></label><div class="in"></div><div class="hint">Your firm's own file number, if you use one. We number the case C-2026-00005.</div></div></div>
+   <div class="fs"><h3>Case team</h3><p class="sub">Filled in from your firm. Change it if someone else takes this case.</p>
+    <div class="fld"><label>Representative</label><div class="in">Owner · licensed representative<svg class="i"><use href="#down"/></svg></div><div class="hint">Named on the IMM 5476 form; IRCC deals with them.</div></div>
+    <div class="fld"><label>Case officer</label><div class="in">Case officer<svg class="i"><use href="#down"/></svg></div></div></div>
+  </div>
+  <div class="pft"><span class="btn">Cancel</span><span class="btn p">Open the case</span></div>
+ </div>
+</section>
+
+<!-- TAB ROW (P-1063): records only -->
+<section class="page" id="p-tabs">
+ <div class="crumbs"><a href="#">Cases</a><span>›</span>C-2026-00004</div>
+ <div class="ph"><div><h1>Client A · Visitor visa <span class="chip info" style="vertical-align:4px;margin-left:6px">Open</span></h1><p>Opened from the menu, a list or search, a client, case or lead opens as a tab above. Menu pages (Home, Leads, Settings) replace the page and never open a tab.</p></div></div>
+ <div class="ctx" style="left:180px;top:96px;position:fixed"><div class="h">Close<kbd>Alt+Shift+W</kbd></div><div>Close others</div><div>Close to the right</div><div>Close all</div><hr><div>Pin tab</div><div>Copy link</div></div>
+ <div class="card" style="max-width:760px;margin-top:24px"><h2>How the tab row behaves</h2>
+  <ul style="margin:12px 0 0;padding-left:20px;line-height:24px">
+   <li>Only clients, cases and leads open as tabs; a menu click replaces the page.</li>
+   <li>Close with ×, a middle-click or Alt+Shift+W; right-click for Close others, Close to the right, Close all.</li>
+   <li>From 3 open tabs, "Close all" shows at the right end of the row.</li>
+   <li>At most 12 tabs: opening a 13th closes the least recently used unpinned tab, with "Undo" in a message.</li>
+   <li>Tabs that do not fit fold into "+N"; a pinned tab stays first and shows only its name.</li>
+   <li>A dot marks unsaved changes; closing it asks first.</li></ul></div>
+</section>
+
+<!-- CASE TAB with sections (P-1060) -->
+<section class="page" id="p-casedocs">
+ <div class="crumbs"><a href="#">Cases</a><span>›</span>C-2026-00003</div>
+ <div class="ph"><div><h1>Client B · Visitor visa <span class="chip warn" style="vertical-align:4px;margin-left:6px">Documents missing</span></h1><p>Case C-2026-00003 · Representative: Owner · Opened 28 November 2026</p></div><div class="acts"><span class="btn">More actions<svg class="i"><use href="#down"/></svg></span><span class="btn p">Ask the client for documents</span></div></div>
+ <div class="tabs"><span class="ctab">Overview</span><span class="ctab">People</span><span class="ctab on">Documents<span class="n">3</span></span><span class="ctab">Forms<span class="n">1</span></span><span class="ctab">Review</span><span class="ctab">Submission and fees</span><span class="ctab">Notes</span></div>
+ <div style="display:flex;gap:32px">
+  <nav class="rail" aria-label="On this tab"><p class="rh">On this tab</p><a class="on">Missing (3)</a><a>Received (5)</a><a>Not needed now (5)</a><a>How each form is filed</a></nav>
+  <div style="flex:1;min-width:0">
+   <div class="card"><div class="ch"><div><h2>Missing <span class="chip warn" style="vertical-align:3px">3</span></h2><p class="sub">Asked for on 1 December. The client sees these on their checklist.</p></div><div class="acts"><span class="btn s">Upload for the client</span></div></div>
+    <div class="task"><span class="circle"></span><div><b>Passport, all pages</b><span>Client B · needed for IMM 5257</span></div></div>
+    <div class="task"><span class="circle"></span><div><b>Proof of funds</b><span>Client B · bank statements, last 4 months</span></div></div>
+    <div class="task"><span class="circle"></span><div><b>Letter of invitation</b><span>Client B · from the person they visit</span></div></div></div>
+   <div class="card"><div class="ch"><div><h2>Received <span class="chip ok" style="vertical-align:3px">5</span></h2><p class="sub">Checked against the answers; open one to see its values.</p></div></div><p class="sub" style="margin:0">5 documents · last on 30 November</p></div>
+   <div class="nextbar"><span><b>Next: Forms</b><span class="sub" style="display:block;margin:0">1 form needs your answers before review.</span></span><span class="btn p">Go to Forms</span></div>
+  </div></div>
+</section>
+
+<!-- COLOUR AND ELEVATION (P-1059) -->
+<section class="page" id="p-colours">
+ <div class="crumbs">Design tokens</div>
+ <div class="ph"><div><h1>Colour and elevation</h1><p>Four surface levels and the tints that highlight data, all from the brand palette, each text pair at WCAG AA or better.</p></div></div>
+ <div class="card"><h2>Surface levels</h2><p class="sub">What sits on what. Depth comes from the level, not from more colours.</p>
+  <div class="lvl" style="margin-top:16px">
+   <div style="background:var(--surface);border:1px solid var(--border-soft)"><b>1 · Page</b><span class="sub" style="display:block">#F7F7F7 (neutral-50). The canvas under everything.</span></div>
+   <div style="background:#fff;border:1px solid var(--border)"><b>2 · Card</b><span class="sub" style="display:block">White, 1 px #D9D9D9, radius 12. Sections of a page.</span></div>
+   <div style="background:#fff;box-shadow:var(--shadow-overlay)"><b>3 · Raised</b><span class="sub" style="display:block">White + overlay shadow. Menus, panels, dialogs.</span></div>
+   <div style="background:var(--primary-50);box-shadow:inset 3px 0 0 var(--primary)"><b style="color:var(--primary-700)">4 · Selected</b><span class="sub" style="display:block">Primary-50 + 3 px bar. The active item, row or tab.</span></div></div></div>
+ <div class="card"><h2>Tints for status and emphasis</h2><p class="sub">Text on each tint, contrast ratio measured.</p>
+  <div class="sw" style="margin-top:16px">
+   <div class="s" style="background:var(--primary-50);color:var(--primary-700)"><b>Info · selected</b><span>#054E9C on #E6F4FF · 7.3:1</span></div>
+   <div class="s" style="background:var(--tint-ok);color:var(--ok-text)"><b>✓ Done · ready</b><span>#0F5C2E on #E8F5EC · 7.2:1</span></div>
+   <div class="s" style="background:#fff3e0;color:var(--warn-text)"><b>! Needs you · due</b><span>#663200 on #FFF3E0 · 9.5:1</span></div>
+   <div class="s" style="background:var(--tint-danger);color:#991b1b"><b>✕ Error · overdue</b><span>#991B1B on #FDECEC · 7.3:1</span></div>
+   <div class="s" style="background:var(--tint-ai);color:#6d28d9"><b>AI proposal</b><span>#6D28D9 on #F3EFFE · 6.3:1</span></div>
+   <div class="s" style="background:#fff;border:1px solid var(--border);color:var(--muted)"><b style="color:var(--text)">Muted text</b><span>#595959 on white · 7.0:1 (the light sheet's override)</span></div>
+   <div class="s" style="background:#fff;border:1px solid var(--border-input)"><b>Input border</b><span>#8C8C8C on white · 3.4:1 (WCAG 1.4.11 needs 3:1; today #D9D9D9 is 1.4:1)</span></div>
+   <div class="s" style="background:var(--primary);color:#fff"><b>Primary button</b><span>White on #0862C5 · 5.9:1</span></div></div></div>
+</section>
 </div></main></div>
 <script>
 const q=new URLSearchParams(location.search),pg=q.get('page')||'home';
 document.getElementById('p-'+pg).style.display='block';
-const g={home:'work',leads:'work',billing:'firm',case:'clients'}[pg];
+const g={home:'work',leads:'work',billing:'firm',case:'clients',dialog:'clients',tabs:'clients',casedocs:'clients',colours:'firm'}[pg];
 document.querySelectorAll('.item[data-p="'+pg+'"]').forEach(e=>e.classList.add('on'));
 document.querySelector('.grp[data-g="'+g+'"] .gh').classList.add('here');
-document.getElementById('area').textContent={home:'Home',leads:'Leads',billing:'Settings',case:'Cases'}[pg];
+document.getElementById('area').textContent={home:'Home',leads:'Leads',billing:'Settings',case:'Cases',dialog:'Cases',tabs:'Cases',casedocs:'Cases',colours:'Settings'}[pg];
 if(pg==='billing')document.querySelectorAll('.grp').forEach(e=>{if(e.dataset.g!=='firm'){e.classList.add('closed');e.querySelector('.chev use').setAttribute('href','#right')}});
+if(pg==='tabs'||pg==='casedocs')document.getElementById('tabrow').style.display='flex';
+if(pg==='casedocs'){const t=document.querySelectorAll('#tabrow .tab');t[1].classList.remove('on');t[2].classList.add('on')}
+if(pg==='tabs'||pg==='casedocs'){document.querySelector('.item[data-p="case"]').classList.add('on')}
 if(q.get('menu')==='open')document.body.classList.add('menu-open');
 </script>
 </body></html>
