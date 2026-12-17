@@ -207,7 +207,8 @@ try {
   const signedAs = q.waitForResponse((x) => x.url().endsWith("/api/platform/session/sign-in/code") && x.status() === 200, { timeout: 20_000 }).then(() => true, () => false);
   await f2.locator("[data-code-field]").fill(totp(a2key, step())); await f2.getByRole("button", { name: "Verify" }).click();
   const a2in = await signedAs;
-  await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 });
+  // SIGNIN-LANDING (R1.80): another person signing in never inherits the asker's page: A2 lands on /home.
+  await q.locator("[data-person-roles], [data-home]").first().waitFor({ timeout: 15_000 });
   await q.waitForTimeout(2_000);
   ok("R1.5 PF-4bp-su fail (review r1 I1): another Admin signing in through Confirm it's you never sends the first Admin's waiting role change (no PATCH, the role unchanged)",
     a2in && rolePosts === postsBefore && rolesOf(tgtId) === "CASE_OFFICER", { a2in, sent: rolePosts - postsBefore, roles: rolesOf(tgtId) });
@@ -222,6 +223,7 @@ try {
   const signOut = async () => {   // the person panel is a modal: closed first, so the header's Sign out takes the click
     if (await q.locator("[data-person-roles]").count()) { await q.keyboard.press("Escape"); await q.locator("[data-person-roles]").waitFor({ state: "detached", timeout: 10_000 }); }
     await q.getByRole("button", { name: "Sign out" }).click();
+    await q.locator("[data-door-sign-in], [data-sign-in-card]").first().waitFor({ timeout: 30_000 }); if (await q.locator("[data-door-sign-in]").count()) await q.locator("[data-door-sign-in]").first().click();   // SIGNIN-LANDING (R1.80): Sign out opens the front door (its Sign in opens the card on /home), or /home's card when the browser still holds a sign-in mark (IR-12 BR-1)
   };
   const cardSignIn = async (email: string, key: Buffer, last: number) => {
     await q.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
@@ -231,6 +233,8 @@ try {
   };
   await signOut();
   a1Last = await cardSignIn(a1, a1key, a1Last);
+  await q.locator("[data-home]").waitFor({ timeout: 30_000 });   // SIGNIN-LANDING: a sign-in lands on /home; Team by the address (the cookie restores the session)
+  await q.goto(`${BASE}/platform/team`);
   await q.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
   if (!(await q.locator("[data-person-roles]").count())) { await q.locator(`[data-team-row="${tgt}"]`).getByRole("button").click(); await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 }); }
   await stepUpOnce();
@@ -246,6 +250,8 @@ try {
   const postsB = rolePosts;
   await signOut();
   a1Last = await cardSignIn(a1, a1key, a1Last);
+  await q.locator("[data-home]").waitFor({ timeout: 30_000 });   // SIGNIN-LANDING: the asker lands on /home; Team by the address, where the change waited
+  await q.goto(`${BASE}/platform/team`);
   await q.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
   await q.waitForTimeout(2_500);
   ok("R1.5 PF-4bp-su fail (review r2 I3): a Case officer signs in through the asker's Confirm it's you, signs out, and the asker signs in again: the waiting role change is never sent (no PATCH, the role unchanged)",

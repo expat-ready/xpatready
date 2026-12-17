@@ -7,11 +7,13 @@
 // "Due today or overdue" can sit beside it. Hooks for J-74's walk (Lead C): data-needs-you-item / -open / -hide / -count.
 // Known gap (Q2, labelled scaffolding): /cases/* acts as the Studio's simulated person, not the signed-in staff member.
 import * as React from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Notice } from "@/components/ui/controls";
 import { Loading } from "@/modules/front-office/sales/loading";
-import { PlatformFrame, usePlatformStaff } from "../frame";
+import { PlatformFrame, usePlatformStaff, type LandingState } from "../frame";
+import { RoleSection } from "./role-section";   // SIGNIN-LANDING part 3: the role's own first section
+import { ACCOUNT_SECTIONS } from "../account-sections";
 import { MyTasksSection } from "../tasks/home-section";
 import { FirmReadySection } from "./firm-ready";   // IR-4
 import { TodayBookingsSection } from "./today-section";   // PL-18
@@ -115,11 +117,22 @@ function HomeTasks() { return <MyTasksSection keys={usePlatformStaff().keys} />;
 /** PL-18 (Q3): "Bookings today" between "Needs you" and "My Tasks". */
 function HomeBookings() { return <TodayBookingsSection keys={usePlatformStaff().keys} />; }
 
+function HomeRole() { return <RoleSection me={usePlatformStaff()} />; }
+/** SIGNIN-LANDING (R1.80): a deep link this role may not open lands here, with the page named in plain words. */
+function NotOpenedNote() {
+  const asked = (useLocation().state as LandingState | null)?.notOpened;
+  if (!asked) return null;
+  const page = ACCOUNT_SECTIONS.filter((s) => asked === s.path || asked.startsWith(`${s.path}/`)).sort((a, b) => b.path.length - a.path.length)[0]?.label;
+  return <Notice tone="info" title="You are on your Home"><span data-landing-note>{page ? `${page} is` : "The page you asked for is"} not one of your role's pages, so you signed in to your Home.</span></Notice>;
+}
+
 export function HomePage() {
   return (
     <PlatformFrame crumbs={[{ label: "Home" }]}>
       <div className="mx-auto flex max-w-3xl flex-col gap-6" data-home>
         <h1 className="text-2xl font-semibold text-text">Home</h1>
+        <NotOpenedNote />
+        <HomeRole />
         <FirmReadySection />
         <NeedsYouSection />
         <HomeBookings />

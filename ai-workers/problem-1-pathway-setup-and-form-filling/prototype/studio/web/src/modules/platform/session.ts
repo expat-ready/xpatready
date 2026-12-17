@@ -40,6 +40,19 @@ let memory: Session | null = null;
 let memoryOnly = false;
 /** Why the last session ended: the 401's code (SIGNED_IN_ELSEWHERE, SESSION_REVOKED, TOKEN_EXPIRED, SIGN_IN_AGAIN, …), or null. */
 let ended: string | null = null;
+/** SIGNIN-LANDING (R1.80, P-1073): the person last signed in in this page (their scope), kept when a session ends by itself
+ *  (expired, signed in elsewhere) and forgotten at an explicit sign-out; and the sign-in whose landing is still to be
+ *  decided (frame.tsx useSignInLanding): "same" (that person again: the page stays), "deep-link" (nobody was signed in
+ *  here since the page was opened or the last sign-out: the address is the person's own ask), "other-person" (someone
+ *  else's page was on screen: never inherited). Page memory only, so it is never taken from another tab's session. */
+let lastPerson: string | null = null;
+export type Arrival = "same" | "deep-link" | "other-person";
+let arrival: Arrival | null = null;
+function arrived(token: string) { const who = scopeOf(token); arrival = lastPerson === null ? "deep-link" : lastPerson === who ? "same" : "other-person"; lastPerson = who; }
+/** The sign-in whose landing is still to be decided, or null. */
+export const pendingArrival = () => arrival;
+/** The landing is decided (or made elsewhere: the person picker goes to the person's own home itself). */
+export function settleArrival() { arrival = null; }
 /** True while a new tab asks for its session (the frame says "Checking who is signed in…", not the sign-in card). */
 let restoring = false;
 /** The person's last key, click, touch or return to the tab (ms). */
@@ -94,6 +107,7 @@ function put(token: string | null, expiresInSeconds = 3600, opts: { remembered?:
   const now = Date.now(), prev = memory;
   memory = token ? { token, expiresAt: now + expiresInSeconds * 1000, issuedAt: now, handle: token, remembered: !!opts.remembered } : null;
   if (token) ended = null;   // a new sign-in clears the last end reason
+  if (token && (!prev || scopeOf(prev.token) !== scopeOf(token))) arrived(token);   // SIGNIN-LANDING: a new sign-in here
   // A remembered sign-in marks the cookie as its person's; an end clears the mark only when the cookie was this person's.
   if (memory?.remembered) setMark(scopeOf(memory.token));
   else if (!memory && !opts.keepMark && cookieIsOf(prev)) setMark(null);
@@ -112,7 +126,10 @@ export function endSession(because: string | null) {
   if (because !== null && dormant()) { void refreshStaffToken(); return; }
   drop(because);
 }
-function drop(because: string | null, keepMark = false) { ended = because; put(null, 3600, { keepMark }); }
+function drop(because: string | null, keepMark = false) {
+  if (because === null) { lastPerson = null; arrival = null; }   // SIGNIN-LANDING: signed out on purpose: no page and no person kept
+  ended = because; put(null, 3600, { keepMark });
+}
 /** The person a token names (issuer and subject), or the token itself when it is not a JWT. */
 function personOf(t: string): string {
   try { const p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { iss?: unknown; sub?: unknown }; if (typeof p.sub === "string" && p.sub) return `${String(p.iss ?? "")}|${p.sub}`; } catch { /* not a JWT */ }
@@ -140,7 +157,7 @@ export function refreshStaffToken(): Promise<boolean> {
         const now = Date.now(), expiresIn = typeof body.expiresIn === "number" ? body.expiresIn : 3600;
         // The same session: its handle, and every page's answers, stay (a new person always comes through setStaffToken).
         memory = { token: body.token, expiresAt: now + expiresIn * 1000, issuedAt: now, handle: before?.handle ?? body.token, remembered: true };
-        if (!before) { ended = null; for (const queryKey of STAFF_KEYS) queryClient.removeQueries({ queryKey }); }
+        if (!before) { ended = null; arrived(body.token); for (const queryKey of STAFF_KEYS) queryClient.removeQueries({ queryKey }); }
         setMark(scopeOf(body.token)); schedule(); changed();
         return true;
       }
@@ -223,6 +240,7 @@ export function useSessionEnd() { useChanges(); return ended; }
  *  (or the server refused it), the cookie alone ends the session (POST /api/platform/session/end). The session ends here
  *  whatever the server answers; a 401 keeps its reason. */
 export async function signOutStaff() {
+  lastPerson = null; arrival = null;   // SIGNIN-LANDING: whatever the server answers, the next sign-in starts afresh
   const s = read();   // the stand-in's per-tab copy too, which may not be in memory yet
   // Fresh break M1/m1: the browser's cookie may be another person's (signed in in another tab): then it is neither sent with
   // the sign-out (credentials omitted, so the server cannot clear it) nor used to end a session, and its mark stays.
@@ -298,6 +316,7 @@ export async function signInSimulatedStaff(firmKey: string, actorId: string): Pr
     picker = { token: r.token, actorId };
     try { sessionStorage.setItem(PICKER_KEY, JSON.stringify(picker)); } catch { /* storage refused: the memory copy holds it */ }
     setStaffToken(r.token, r.expiresIn);
+    settleArrival();   // SIGNIN-LANDING: the picker opens the person's own home itself (sign-in.tsx)
     return true;
   } catch { return false; }   // the local stand-in is off, or the person is not in this firm: the sign-in card says what to do
 }

@@ -180,7 +180,7 @@ await full.addInitScript(() => { Storage.prototype.setItem = () => { throw new D
 await full.goto(`${BASE}${link3}`); await homeShown(full); await clickProfile(full); await profileShown(full, `pf6a-c-${run}@example.com`);
 ok("PF-6a DW3 (break M3): with storage writes refused, the new person's account shows, never the older stored person", !(await full.locator("main").innerText()).includes(T.email));
 const meCalls = () => seen.filter((s) => s.page === full && s.path === "/api/platform/me").length, m0 = meCalls();
-await full.locator("header").getByRole("button", { name: "Sign out" }).click(); await full.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 }); await full.waitForTimeout(1500);
+await full.locator("header").getByRole("button", { name: "Sign out" }).click(); await full.locator("[data-door-sign-in]").first().waitFor({ timeout: 15_000 }); await full.waitForTimeout(1500);   // SIGNIN-LANDING (R1.80): the front door
 ok("PF-6a DW5 (break M3): with storage writes refused, Sign out ends the session with no call loop", meCalls() - m0 < 5 && (await full.locator("[data-staff-name]").count()) === 0, meCalls() - m0);
 // Break m2: a late 401 for a session already replaced leaves the newer session alone.
 const late = await newPage(1440, await apiSignIn(T.email)); await late.goto(`${BASE}/account`); await profileShown(late, T.email);
@@ -196,7 +196,8 @@ await clickProfile(late); await late.waitForTimeout(1500);
 ok("PF-6a DW2 (break m2): a late 401 for a replaced session leaves the newer session (no Signed in elsewhere, the newer token kept)", (await late.locator("[data-signed-in-elsewhere]").count()) === 0 && (await late.evaluate(() => sessionStorage.getItem("xr-staff-session") ?? "")).includes(newerTok));
 // DW3 fail side: the holder's drop is what keeps it out: an answer kept under ["pf"] for R would have shown (checked above by
 // the observer); here the reverse: signing back in as R shows R, never the new person.
-await sw.locator("header").getByRole("button", { name: "Sign out" }).click(); await signInByCard(sw, R.email); await profileShown(sw, R.email);
+// SIGNIN-LANDING (R1.80): Sign out opens the front door; its Sign in opens the card on /home, and Profile is reached by the menu.
+await sw.locator("header").getByRole("button", { name: "Sign out" }).click(); await sw.locator("[data-door-sign-in]").first().click(); await signInByCard(sw, R.email); await homeShown(sw); await clickProfile(sw); await profileShown(sw, R.email);
 ok("PF-6a DW3 pass: signing out and in as another person shows only that person's account", !(await sw.locator("main").innerText()).includes(newEmail));
 
 // ------------------------------------------------------------------------------------------------------------- DW5
@@ -209,7 +210,7 @@ let reached = false;
 for (let i = 0; i < 40 && !reached; i++) { await so.keyboard.press("Tab"); reached = await so.evaluate(() => document.activeElement?.textContent?.trim() === "Sign out"); }
 ok("PF-6a DW8 keyboard: Sign out is reachable by Tab and named", reached);
 const mark = seen.length;
-await so.keyboard.press("Enter"); await so.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 });
+await so.keyboard.press("Enter"); await so.locator("[data-door-sign-in], [data-sign-in-card]").first().waitFor({ timeout: 15_000 });   // SIGNIN-LANDING (R1.80): the front door
 const out = seen.slice(mark).filter((s) => s.page === so && s.path === "/api/platform/session/sign-out");
 ok("PF-6a DW5 pass: Sign out posts session/sign-out with the session and ends the session here", out.length === 1 && out[0].method === "POST" && out[0].status === 200 && out[0].auth === `Bearer ${oldTok}` && (await so.evaluate(() => sessionStorage.getItem("xr-staff-session"))) === null, out.map((s) => `${s.method} ${s.status}`));
 await so.goto(`${BASE}/front-office/leads`); await so.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 });
