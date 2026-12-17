@@ -18,15 +18,18 @@ import type { Page } from "playwright";
 /** The script's scenes table: number, scene, URL (product/design/demo-script-2026-12.md, "## Scenes"; moved here from
  *  capture-demo.ts unchanged, so its check reads the same scenes). */
 const cells = (l: string) => l.trimStart().startsWith("|") ? l.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim()) : [];
-export function scenesOf(text: string): { n: number; scene: string; url: string }[] {
-  let header: string[] | null = null, inScenes = false; const out: { n: number; scene: string; url: string }[] = [];
+/** RECORDER-ON-STAGING line 29: `stagingOnly` when the Recorded column says "staging only" (the live connections: Google,
+ *  Amazon SES, Stripe test mode); the local recorder (capture-demo.ts) leaves those out, the staging one films them. */
+export type Scene = { n: number; scene: string; url: string; stagingOnly: boolean };
+export function scenesOf(text: string): Scene[] {
+  let header: string[] | null = null, inScenes = false; const out: Scene[] = [];
   for (const line of text.split("\n")) {
     if (line.startsWith("## ")) { inScenes = line.trim() === "## Scenes"; continue; }
     const c = cells(line); if (!inScenes || !c.length) continue;
     if (!header) { header = c; continue; }
     if (/^[-:\s]*$/.test(c.join(""))) continue;
     const r = Object.fromEntries(header.map((h, i) => [h, c[i] ?? ""]));
-    out.push({ n: Number(r["#"]), scene: r.Scene, url: r["URL on the golden copy"] });
+    out.push({ n: Number(r["#"]), scene: r.Scene, url: r["URL on the golden copy"], stagingOnly: /^staging only/.test(r.Recorded ?? "") });
   }
   return out;
 }
@@ -60,6 +63,13 @@ export const SCREENS: Record<number, (ms: number) => Screen> = {
   10: (ms) => ({ what: "the Submission section, in the window", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await shows(p, "#review", ms) && await inView(p, "[data-submission]", ms) }),
   11: (ms) => ({ what: "My account › Trust with Verify now", seen: async (p) => path(p, /^\/platform\/trust$/) && await shows(p, "[data-trust-verify]", ms) }),
   12: (ms) => ({ what: "the \"Next: AI workers\" title card", seen: async (p) => shows(p, /^Next: AI workers$/, ms) }),
+  // RECORDER-ON-STAGING line 29: the live connections, staging only (before → Connect → after; the step proves the change)
+  2.1: (ms) => ({ what: "\"Email confirmed\" after the sign-up email's code", seen: async (p) => path(p, /^\/sign-up\/verify$/) && await shows(p, /^Email confirmed$/, ms) }),
+  2.2: (ms) => ({ what: "the booking page again, after Calendar was connected", seen: async (p) => path(p, /^\/book\/[^/]+\/[^/]+$/) && await shows(p, "[data-slot]", ms) }),
+  2.3: (ms) => ({ what: "Connections with the firm's mailbox Connected", seen: async (p) => path(p, /^\/platform\/connections$/) && await shows(p, '[data-mailbox-status="CONNECTED"]', ms) }),
+  3.1: (ms) => ({ what: "the lead's page", seen: async (p) => path(p, /^\/front-office\/leads\/[^/]+$/) && await shows(p, "main h1, main h2", ms) }),
+  3.2: (ms) => ({ what: "\"You are booked\" with the Google Meet link", seen: async (p) => path(p, /^\/book\//) && await shows(p, '[data-public-state="booked"]', ms) && await shows(p, /meet\.google\.com\//, ms) }),
+  5.1: (ms) => ({ what: "\"Payment received\" after Stripe's checkout", seen: async (p) => path(p, /^\/money\/pay\/[^/]+\/done$/) && await shows(p, /^Payment received/, ms) }),
 };
 
 /** null when scene n's screen shows; else what is missing (a scene with no expected screen is missing one, too). */
