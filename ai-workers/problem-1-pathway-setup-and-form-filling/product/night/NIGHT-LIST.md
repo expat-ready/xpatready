@@ -16,8 +16,8 @@ Go given:
 | 3 | fix | /next screens bulk Minor H | briefs/2026-12-17-3.md | |
 | 4 | fix | /next screens bulk Minor I | briefs/2026-12-17-4.md | |
 | 5 | fix | /next runtime FILM-SCENE10-READINESS-ASSERT | briefs/2026-12-17-5.md | |
-| 6 | standby-lead | Lead 5 · standby | briefs/2026-12-17-6.md | |
-| 7 | standby-lead | Lead 6 · standby | briefs/2026-12-17-7.md | |
+| 6 | standby-lead | Lead 5 · standby | briefs/2026-12-17-6.md | void: fresh daily, no standby (P-1043) |
+| 7 | standby-lead | Lead 6 · standby | briefs/2026-12-17-7.md | void: fresh daily, no standby (P-1043) |
 
 <!-- One row per session to start. Kind is one of:
   fix           a builder lane; Target is its command, e.g. "/next runtime PIPE-247b"
