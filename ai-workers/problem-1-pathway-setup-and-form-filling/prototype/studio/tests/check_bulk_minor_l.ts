@@ -61,6 +61,13 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   ok("QA-625 WIRED: QA-621's part 3 uses the statement sweep for both tables and reads prisma/migrations", /writersIn\(src, \[prismaWriter\("caseClient"\), sqlInsert\("case_client"\)\]\)/.test(q621) && /writersIn\(src, \[prismaWriter\("case"\), sqlInsert\("runtime_case"\)\]\)/.test(q621) && /readTree\(STUDIO, "prisma\/migrations", \[".sql"\]\)/.test(q621));
 }
 
+// ---- QA-1086
+{
+  const dw7 = at("tests/check_csw3_firm_scope.ts");
+  ok("QA-1086 WIRED: DW7 compares the lookup's count with the owner's own count of non-Sample cases in the workspace (at least the fixture's), never a fixed \"1\", and logs both",
+    /othersByLookup === othersByOwner && Number\(othersByOwner\) >= 1/.test(dw7) && /\{ othersByLookup, othersByOwner \}/.test(dw7) && !/::uuid\[\]\)`, "xr_app"\) === "1"/.test(dw7));
+}
+
 // ---- QA-213
 {
   const oneSampleCheck = { combination: { source_basis: "SOURCE_BACKED" }, checks: [{ illustrative: false }, { illustrative: true }] };
