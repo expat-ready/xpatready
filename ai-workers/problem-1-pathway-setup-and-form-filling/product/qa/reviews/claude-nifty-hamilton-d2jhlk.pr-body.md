@@ -11,6 +11,7 @@ A signed-in staff person who clicks the ExpatReady logo now lands on Home (/home
 * M, `modules/platform/frame.tsx` (the tech lead on this PR, 09:2x and 10:3x IST; the founder: "Work should be header and then it should be highlighted"): the Work group's own Home entry (/home) is drawn as the group's heading. The word "Work" is the link to /home, highlighted on /home, in the side column and in the 390 px rows. It keeps `data-account-section="/home"` and is not listed again, so /home appears once in the menu. `account-sections.ts` is not changed: removing its Home row fails ADOPT-05 N0 and 5 suites, and drawing the entry as the heading gives the same menu.
 * Tests (allowed by the tech lead, 10:3x IST): 7 locators that clicked a link named exactly "Home" now click `a[data-account-section="/home"]:visible`, the same link. Files: `journeys/j_39.ts`, `j_102.ts`, `j_104.ts`, `check_qa860_find_slash_tabs.ts`, `qa/check_qa860_find_slash_after_nav.ts`, `qa/check_qa876_find_late_frame_focus.ts`, `qa/check_qa1302_retest_1216.cjs`.
 * Review I1 (allowed by the tech lead, 10:27 IST): `web/src/components/frame.tsx:138`. The logo's accessible name is "ExpatReady home" when it opens /home, else "<area> home" as before (WCAG 2.4.4). The 3 locators the tech lead allowed (`check_ir1_recording_browser.ts:77,225`, `check_demo_menu_browser.ts:47`) are not changed: those suites open the Studio with no firm sign-in, so its logo still goes to /content and is still named "Content home". IR-1 34/34 and DEMO-MENU 9/9 pass unchanged.
+* Review round 2 Important: `tests/check_pf30s_find_box_browser.ts:89` waited for the Sales logo's old name ("Sales home"). It now waits for the Sales frame's own header, `header[data-app-name$=" · Sales"]` (the same kind of locator change as I1). PF-30s now runs through at 95/98. The 3 rows that fail (F12, the find box placeholder cut off at 768, 850 and 1024 px) fail the same way on main's web code (95/98), so they were already failing; they are not this PR's.
 * New check for this row (review I2, break M1, M2, m3): `studio/tests/check_nav_home_fix_browser.ts`.
   * Sales: the Elsewhere links at 1440 and 390 px, a click on Cases, and no Elsewhere when signed out.
   * Studio: the logo with and without a firm sign-in, for 3 and 2 simulated people.
@@ -40,7 +41,7 @@ Duplicate check: searched BACKLOG*.md, open PRs and main for NAV-HOME-FIX at 08:
 Both answered on this PR (09:2x and 10:3x IST). ADOPT-05's one-line change, option (a), was not needed: with the heading drawn from the Home entry, BR-1 sees /home once (43/43, `dupes:[]`). No DEMO-READY row is dropped.
 
 ## Hand-over
-In flight: this PR on branch claude/nifty-hamilton-d2jhlk. Next step: review round 2 (the diff since e079a7adc4), the Approve line, ready, label.
+In flight: this PR on branch claude/nifty-hamilton-d2jhlk. Next step: the tech lead's "Lead allows round 3:" line, then review round 3 (the diff since 7e90bf2f94), the Approve line, ready, label.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

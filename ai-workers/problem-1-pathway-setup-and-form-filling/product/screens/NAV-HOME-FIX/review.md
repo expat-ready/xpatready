@@ -38,3 +38,31 @@ N/A: a staff navigation fix, not a case-side screen.
 A real screen reader (finding 1 comes from the code and the label string). DEMO-READY exiting 1 on main (taken from the PR body). The case-page row (no case on a fresh copy). Staging itself.
 
 Reviewer: Changes e079a7adc4eb18afab7009a7692cf2913082412a
+
+# Round 2 (diff only)
+
+Head 7e90bf2f94ed86dc94136e254814e71f5f58878d, read as `git diff e079a7adc4..7e90bf2f94` only (P-277). Isolated copy rev2 :4501 (`AI_LIVE=off PLATFORM_IDENTITY=local`), never :4400. US$0.
+
+**1 Important, 0 Nit, 0 Pre-existing.** Verdict: **Block** (finding 5 is open). Fix PR: the round 1 fixes go to the root cause (the logo name follows `home`; the Studio home follows the firm sign-in). Finding 5 is a side effect of the finding 1 fix.
+
+## Round 1 findings
+* 1 (Important, logo name): **fixed.** `components/frame.tsx:138` names the logo "ExpatReady home" when it opens /home, and "<area> home" otherwise. Checked live: Sales signed in shows "ExpatReady home", Sales signed out "Sales home", Studio with a firm sign-in "ExpatReady home", Studio with no firm sign-in "Content home". The builder's reasoning on the 3 "Content home" locators holds. In IR-1 and DEMO-MENU, `content()` runs on contexts with no `xr-staff-session` (`check_ir1_recording_browser.ts:185,201,238,253`; `check_demo_menu_browser.ts:82,90,102`), so the logo stays /content with the name "Content home". Runs: DEMO-MENU 9/9 exit 0. IR-1 34/34 exit 0; its first attempt on rev2ir1 :4502 stopped at `fetch failed` during start-up, and the rerun on a fresh copy passed.
+* 2 (Important, untested claim): **fixed.** `tests/check_nav_home_fix_browser.ts`: 33 rows, 0 misses, exit 0. It compares the exact list of Elsewhere links (/home, /clients, /cases with their words) in `nav "Sales"` (1440) and `nav "Elsewhere"` (390), and clicks Cases to reach /cases. Remove the `ELSEWHERE` maps and those rows get `[]`, so the check exits 1. I confirmed this by reading the code; I did not rebuild a mutant. It also covers signed out, the Studio logo for 3 simulated people signed in and 2 not, the Work heading as the one /home link (`aria-current` on /home only), and the logo's name.
+* 3 (Nit, dead badge): **fixed** (`modules/platform/frame.tsx:114`). `TasksCount` is still used by the Tasks entry at :102.
+* 4 (Nit, first paint): **fixed** (`sales-frame.tsx:88` `who || (token && !me.isError)`). A refused token falls back to the sign-in home once `me` errors.
+* Break M1/M2 (`App.tsx:149,160`): `firmSignedIn = !!staffToken && !pickerMade(staffToken)`, the same test as `useFirmFrame`. Checked live in rows 3 of the new check. Break m3: the 390 px Elsewhere links are in their own `nav "Elsewhere"`, and none is left in `nav "Sales pages"`.
+
+## Runs on this head
+* `check_demo_ready_nav.ts 4501`: 0 misses, exit 0. `check_adopt05_nav_shell_browser.ts 4501 xr_studio_rev2`: 43/43, exit 0.
+* axe WCAG 2.2 A/AA, signed in as Owner, on /front-office/leads, /front-office/pipeline, /content and /home at 390 and 1440 px: 0 violations on all 8, and no sideways scroll.
+
+## Findings
+5. **Important**: the round 1 finding 1 fix breaks an existing suite (bug class: regression, a test locator keyed on a name that changed). `tests/check_pf30s_find_box_browser.ts:89` waits for `header [aria-label="Sales home"]` on a **signed-in** Sales page. Since `components/frame.tsx:138`, that logo is named "ExpatReady home", so PF-30s (the find box) times out. I ran it on rev2 and it exited 1: `locator.waitFor: Timeout 30000ms exceeded … waiting for locator('header [aria-label="Sales home"]')`. It is not in this PR's changed files, so `run-suites.sh --changed` does not run it, and the PR body does not list it. Fix: point the wait at the Sales frame itself, not the logo's name, for example `p.locator('[data-frame="outside"] header')` (the same frame-only signal), and update the comment at :87. This is the same kind of locator change the tech lead allowed for I1: say so on the PR, or ask first. Then run PF-30s on an isolated copy, and grep `tests/`, `acceptance/` and `qa/` for any other `"<area> home"` name used on a signed-in page. My grep found only this one; BK-384's "Cases home" is safe because the Cases frame's home stays /cases.
+
+## Journey test (reviewer, round 2)
+Same journey as round 1 (`journey-test-reviewer-2026-12-17.md`), re-checked on this head through the new check and axe. The Owner starts on Leads at 390 px. Elsewhere › Cases opens /cases, and the logo ("ExpatReady home") opens /home, where "Work" is current. Studio is the same with a firm sign-in; with no firm sign-in, the Studio logo stays on /content. **9 / 10: pass.** The round 1 gap (the logo's name) is closed. The point not given is the suite regression in finding 5, which is not something a viewer sees.
+
+## Could not check
+A real screen reader. Staging itself. The case-page row (a fresh copy has no case link).
+
+Reviewer: Block 7e90bf2f94ed86dc94136e254814e71f5f58878d
