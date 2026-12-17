@@ -215,3 +215,76 @@ Not yet in `DECISIONS.md` on main when written (P-1052, P-1059, P-1060, P-1061, 
 2. **Lane UI-SHELL-B, pages** (`home-page.tsx`, `leads-page.tsx`, `billing-page.tsx`): UI-5 → UI-7. It starts once UI-1a merges, because its shots match the mockups only on the new tokens.
 3. **Lane UI-SHELL-C, case and tabs** (`runtime/cases.tsx`, the tab row, panels): UI-6 → UI-10 → UI-9 → UI-8. UI-10 starts after https://github.com/expat-ready/xpatready/pull/7572 (SETTINGS-NO-TAB, UI-10 part 1) merges, and builds on it.
 Copy batches C-1b, C-3 and C-5 continue in their own lanes.
+
+## 13. Gap round (UI-SHELL-GAPS, P-1079; 17 Dec)
+A fresh challenger read this concept, the mockups and the binding rules (EXPERIENCE, STANDARDS, TEAM-PATTERNS, P-993, P-994, P-1019, P-1052, P-1059, P-1060, P-1063). It checked every element against established principles and proven product patterns. The founder's brief: "find the best in class industry framework for everything which is proven and then copy it in an aesthetic way". Nothing new is invented. Each fix copies a named pattern and its source; no branding is copied (P-994: #0862C5 and our type list stay).
+
+**Changed screens: the founder looks again only at these (P-1052).** Every shot was re-shot at 1440, 390 and 375 (`design/mockups/<page>-<width>.png`). On every screen the header and menu changed in three small ways: the unread dot is brand blue (G7), the note under the menu is gone (G9), and the Leads count pill is gone (G2).
+1. **Home** (`home-*`): the three counts are gone (§12 Q1, row UI-COUNTS), and so is the "Work" crumb (G8).
+2. **Leads** (`leads-*`, new `leads-empty-*`): no counts on the view switch; no crumb; the empty state is its own shot, with one secondary action (G12).
+3. **Case page, Overview** (`case-*`): 7 tabs (Steps is gone, as §11.3 says; G16); crumb "Cases"; every card title is 18 px; the Next step card keeps only its own words (G19, G20).
+4. **Case page, Documents tab** (`casedocs-*`): on a phone the header actions stack, so the page no longer scrolls sideways (G1). "Go to Forms" is secondary (G12). The tab row has a pin icon, full labels and 24 px close buttons (G6, G11), and the case tabs fade at the edge to show they scroll (G5).
+5. **Open a case** (`dialog-*`): the panel itself is unchanged; the list behind it has no crumb (G8).
+6. **Tab row** (`tabs-*`): pin icon and label; 24 px close; "Close all" is a 28 px button (G6, G11).
+7. **Plan and billing** (`billing-*`): the hub's group labels match the main menu's (G14); "Payment card: On file" (G15); crumb "Settings" (G8).
+8. **Phone menu** (`menu-open-*`): the menu button becomes "Close menu" × while the drawer is open (G10).
+9. **Colour and elevation** (`colours-*`): two new swatches, the focus ring (G4) and the unread dot (G7).
+10. **For question QG-1 only** (not a decision): `q2-drawer-casedocs-375.png` and `q2-drawer-open-items-375.png`.
+
+**Sources** (all read 17 Dec 2026). The session's network does not reach w3.org, carbondesignsystem.com, polaris.shopify.com, m3.material.io or nngroup.com. Their text was read from the official source repositories those sites are built from:
+* [W1] WCAG 2.2, 1.4.10 Reflow (w3.org/WAI/WCAG22/Understanding/reflow.html; read at raw.githubusercontent.com/w3c/wcag/main/guidelines/sc/21/reflow.html): "without requiring scrolling in two dimensions … at a width equivalent to 320 CSS pixels".
+* [W2] 2.5.8 Target Size (Minimum) (…/guidelines/sc/22/target-size-minimum.html): "at least 24 by 24 CSS pixels", with a spacing exception.
+* [W3] 2.4.11 Focus Not Obscured (Minimum) (…/guidelines/sc/22/focus-not-obscured-minimum.html): "not entirely hidden due to author-created content". The Understanding page names "sticky headers". Technique C43 (…/techniques/css/C43.html) is "Using CSS scroll-padding to un-obscure content".
+* [C1] Carbon focus (raw.githubusercontent.com/carbon-design-system/carbon/main/packages/styles/scss/utilities/_focus-outline.scss): `outline: 2px solid theme.$focus`.
+* [C2] Carbon spacing (…/carbon-website/main/src/pages/elements/spacing/overview.mdx): "multiples of two, four, and eight".
+* [C3] Carbon breadcrumb (…/carbon-website/main/src/pages/components/breadcrumb/usage.mdx): "should not include the current page"; not "for products that have single level navigation".
+* [P1] Polaris Button (raw.githubusercontent.com/Shopify/polaris/main/polaris.shopify.com/content/components/actions/button.mdx): "Don't use more than one primary button in a section or screen".
+* [P2] Polaris Page (…/content/components/layout-and-structure/page.mdx): actions "rolled up into a single action for smaller displays so that actions do not wrap or overflow the page bounds".
+* [P3] Polaris Empty state (…/layout-and-structure/empty-state.mdx): "Use only one primary call-to-action button".
+* [P4] Polaris IndexTable example (…/polaris.shopify.com/pages/examples/index-table-with-views-search-filter-sorting.tsx): `LegacyCard` › `IndexFilters` › `IndexTable`.
+* [M1] Material 3 badge tokens (raw.githubusercontent.com/material-components/material-web/main/tokens/versions/v0_192/_md-comp-badge.scss): the badge colour is the `error` role.
+* [G1] GOV.UK Error summary (raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/error-summary/index.md): "move keyboard focus to the error summary … link to each of the answers that have validation errors".
+* [S1] Stripe Dashboard basics (https://docs.stripe.com/dashboard/basics): "press the question mark key (?) for a list of available keyboard shortcuts"; "Use the Shortcuts section to display your pinned and most recently visited pages".
+
+**No source found (page not loaded from this session):**
+* Material 3 tabs and navigation drawer guidelines; Fluent 2 colour; NN/g's heuristics article (the heuristics are cited by name and number, as the brief lists them).
+* Linear, Vercel, Notion and Shopify admin help, for ⌘K and collapsible sidebar sections.
+* Clio: help.clio.com answered 403. §6's Clio column stays **Unverified**.
+
+| Rank | Element | Gap | Rule or principle broken | Proven pattern copied (source, date) | Fix (where) | Severity |
+|---|---|---|---|---|---|---|
+| 1 · G1 | Page header, phone | At 375 and 320 the Documents tab's header row ("More actions" + "Ask the client for documents") runs past the screen; the page scrolls sideways (measured scrollWidth 398 at 375). A card's action squeezes its text to 3 words a line | WCAG 1.4.10 [W1]; EXPERIENCE §2.12, UXL-10, UXL-11 | Polaris Page: actions roll up so they "do not wrap or overflow the page bounds" [P2], 17 Dec | Below 768 px each header action gets its own full-width 44 px row, primary first; a card's action wraps under its heading; UI-1a Done-when measures scrollWidth = 320 at 320 (§2.3, §8) | Blocker |
+| 2 · G12 | Buttons, every page | Two filled buttons in one view: "Ask the client for documents" + "Go to Forms" on the Documents tab; "Add a lead" in the header + "Add a lead" in the empty state (also captioned "Empty state:" inside the product copy) | EXPERIENCE §1 [M] one primary per area; UXL-01; BIC-11 | Polaris: not "more than one primary button in a section or screen" [P1]; Empty state: "only one primary call-to-action" [P3], 17 Dec | "Next: Forms" becomes secondary; the Leads empty state is its own shot with one secondary action and words naming Add a lead (§2.3, §11.3) | Major |
+| 3 · G2 | Home, Leads, menu | The mockups draw what §12 Q1 took out of this build: Home's three counts, the Leads pill, the view-switch counts. Lane B's Done-when ("shots match") cannot be met | §12 Q1 (tech lead); P-1052 (the founder judges what will be built) | No source needed: our own decision | Counts removed from the shots; UI-COUNTS draws them later with its own look (§2.1, §2.3, §3, §8) | Major |
+| 4 · G16 | Case tabs | The Overview shot shows 8 tabs (with Steps); the Documents shot and §11.3 show 7 | P-1060 (one stable row of tabs); TEAM-PATTERNS Detail "stable tab set"; Nielsen #4 consistency | TEAM-PATTERNS Detail, from the team's style guide: "stable tab set", first tab Overview; no outside source read | Overview shot redrawn with §11.3's 7 tabs (§2.3) | Major |
+| 5 · G3 | Sticky header and tab row | 56 + 40 px of sticky chrome; nothing stops a focused field or an anchor target from sitting under it | WCAG 2.4.11 [W3]; EXPERIENCE §2.12 | W3C technique C43, CSS `scroll-padding` [W3], 17 Dec | `scroll-padding-top` = header + tab row (§3; UI-1a) | Major |
+| 6 · G4 | Focus, every control | The concept never says what focus looks like | WCAG 2.4.7; EXPERIENCE §2.12 "visible focus"; BIC-20 | Carbon: `outline: 2px solid $focus` [C1], 17 Dec | `--focus-ring`: 2 px primary outline, 2 px offset (5.9:1 on white); swatch on the colour board (§3) | Major |
+| 7 · G5 | Case tabs, phone | 7 tabs at 375 cut at "Form" with no sign that more exist | UXL-10 "tab strips … show they scroll" | Material 3 scrollable tabs: No source found (page not loaded); the rule is our UXL-10 | The row scrolls, fades at its right edge, keeps the current tab in view (§2.3) | Major |
+| 8 · G6 | Tab row | Close × 20 × 20 px inside a clickable tab; "Close all" is 16 px-high text | WCAG 2.5.8 [W2]; UXL-09 | WCAG 2.5.8's 24 × 24 px minimum [W2], 17 Dec | × 24 × 24 px; "Close all" a 28 px button (§11.4) | Major |
+| 9 · G8 | Crumbs | Top-level pages show a crumb that is a menu group, not a page ("Work", "Clients and cases"); deeper pages repeat the title in other words ("Billing" under "Plan and billing") | EXPERIENCE §2.1 ("below the catalogue"); Nielsen #4 | Carbon breadcrumb: leave out the current page; none for single-level navigation [C3], 17 Dec | Crumbs only below the top level, parents only (§2.3; UI-1b) | Minor |
+| 10 · G7 | Header bell | Unread dot in red (#DC2626) | BIC-19 "red only for errors"; EXPERIENCE §1 status by text | Material 3 makes badges red (`error` role) [M1]: **this conflicts with our rule**; our rule wins (P-994: brand rules first), QG-2 confirms | Brand-blue dot with the count in the label ("Notifications, 2 unread") (§2.2) | Minor |
+| 11 · G10 | Phone drawer | No visible way to close the open drawer | Nielsen #3 user control; EXPERIENCE §2.12 keyboard path | Material 3 modal drawer (scrim, close): No source found (page not loaded) | Menu button becomes "Close menu" ×; Escape and scrim close; focus returns (§2.1) | Minor |
+| 12 · G14 | Settings hub menu | Its group labels are 12 px muted, the style the founder called "dull" for the main menu, beside 14/600 main-menu headers | Nielsen #4; founder 17 Dec ("Work should be header") | Our own §2.1 group style; no outside source needed | Hub labels 14/600 text colour (§2.1, §8) | Minor |
+| 13 · G15 | Plan and billing | "Update card or pay" link beside "Manage billing" goes to the same place, and implies card details the read does not have (`cardOnFile` only) | Nielsen #8 minimalist; challenge M3 (draw only what the read has) | Stripe's hosted billing page, as §5 already cites; no source re-read in this round | "Payment card: On file / Not on file"; the note says Manage billing changes it (§2.3) | Minor |
+| 14 · G11 | Tab row | Pinned tab labelled by number only, with a red emoji pin | §11.4's own label rule; EXPERIENCE §1 team icons; BIC-19 | lucide-react icon set (already the menu's icons) | Pin icon, label "Client · case number" (§11.4) | Minor |
+| 15 · G9 | Side menu | A note under the menu explains where Profile and Sign out went | UXL-05 standard patterns; challenge m7 ("a crutch") | No source found; challenge m7 already asked for it | Note removed (§2.1) | Minor |
+| 16 · G13 | Spacing | Mockup values off any scale (6, 10, 14 px) | EXPERIENCE §1 "no one-off values" | Carbon spacing: "multiples of two, four, and eight" [C2], 17 Dec | Scale 4, 8, 12, 16, 24, 32; mockup snapped where visible (§3) | Minor |
+| 17 · G17 | Search | Only `/` is offered; EXPERIENCE §0 names ⌘K search as the proven pattern | EXPERIENCE §0 | ⌘K in Linear, Vercel, Shopify admin: No source found (pages not loaded); Stripe lists its shortcuts under "?" [S1] | `/` and ⌘K or Ctrl+K open Search; `?` lists shortcuts if the app has a list (§2.2) | Minor |
+| 18 · G21 | Dialog / right panel | The error summary is drawn, but where focus goes is not said | WCAG 3.3.1; BIC-13 | GOV.UK: "move keyboard focus to the error summary" [G1], 17 Dec | Focus to the summary on a failed submit; each link focuses its field (§11.1) | Minor |
+| 19 · G18 | Leads list | "One card holding" the switch, search and table reads as a table inside a card, which TEAM-PATTERNS forbids | TEAM-PATTERNS List "table never inside a card" | Polaris IndexTable: `LegacyCard` › `IndexFilters` › `IndexTable` [P4], 17 Dec | Wording: the bar and table are the table's own surface, no heading or padding around it; no look change (§2.3) | Minor |
+| 20 · G19, G20 | Case Overview cards | Card titles at 16 px beside 18 px cards; the Next step card says "The header's main button is this step" (a design note in product copy) | §3 one section-title role; EXPERIENCE §5 plain words | No source needed | All card titles 18/600; Next step keeps BR-3's words only (§2.3) | Minor |
+| 21 · G-Q4 | Heading font | §3 still named Proxima Nova first | Founder, 17 Dec ~22:0x IST: headings stay Inter; Proxima Nova is not committed while the repo is public | No source needed | `--font-heading` is Inter until UI-FONT (§3; the mockup's sheet too); no look change | Minor |
+
+**What is sound (checked, unchanged).**
+* Brand: #0862C5, 5 sizes and Inter, as P-994 sets.
+* The dialog as a right panel: TEAM-PATTERNS Overlays, and 560 px is within EXPERIENCE §3's 480–560.
+* Tint contrast pairs (§11.2). The 44 px table rows.
+* The records-only tab row on desktop (P-1063).
+* Stripe-like Shortcuts: pinned and recent pages in the sidebar [S1] is the same idea as the pinned tab.
+* One shell for Leads.
+* 36 px menu rows; touch targets at 375 (menu button now 44 px).
+* Reflow at 320: every page except the one in G1 passed before the fix; all pass after it (Playwright, scrollWidth).
+
+**Questions for the founder** (only where a proven pattern meets one of his decisions; recommendation first):
+* **QG-1 · The tab row on phones (P-1063).** At 375 px the row shows about one and a half tabs. **Recommended: on phones (below 768 px), open records move into the menu drawer as "Open items" (the last 2 and "Show all"), like Stripe's sidebar Shortcuts of pinned and recent pages [S1]; desktop unchanged** (`q2-drawer-*-375.png`). Or keep the row on phones as decided. Until he answers, P-1063 stands and the main shots keep the row.
+* **QG-2 · The unread dot colour (BIC-19, P-407).** Material 3 makes notification badges red [M1]; our rule keeps red for errors only. **Recommended: keep our rule, a brand-blue dot (drawn)**; or a red dot, as Material does, which amends BIC-19 for badges only.
