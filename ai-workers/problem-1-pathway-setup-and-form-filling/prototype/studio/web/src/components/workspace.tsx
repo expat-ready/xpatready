@@ -6,7 +6,8 @@
 //    #3193: hidden copies broke every page check that reads `main`, `h1` or a tab list). The address bar shows the active tab's address, so links,
 //    refresh and Back still work.
 //  * A left-menu link or a record link (`data-workspace-open`) opens its item in a tab, or focuses the tab that already shows
-//    it: the same record never opens twice. Ctrl/Cmd-click or middle-click on any link opens a tab in the background. Any
+//    it: the same record never opens twice. SETTINGS-NO-TAB (F11): a menu's settings or My account link opens no tab: it
+//    replaces the view, in the one view tab the strip never draws on such a page. Ctrl/Cmd-click or middle-click on any link opens a tab in the background. Any
 //    other link moves the current tab, unless another tab already shows that item, which is then focused.
 //  * Open tabs come back after a reload (sessionStorage, per browser tab); at most 12, with a message at the limit. A tab
 //    closes with its ×, a middle-click, Delete on the focused tab or Alt+Shift+W; a tab with unsaved changes shows a dot and
@@ -17,8 +18,8 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { createPath, NavigationType, parsePath, Router, type To } from "react-router-dom";
-import { itemOf, joinKept, onceEach, TAB_CAP, type Tab } from "./workspace-tabs";
-export { itemOf, joinKept, TAB_CAP, type Tab };
+import { isSettingsPage, itemOf, joinKept, offRow, onceEach, TAB_CAP, type Tab } from "./workspace-tabs";
+export { isSettingsPage, itemOf, joinKept, offRow, TAB_CAP, type Tab };
 import { X } from "lucide-react";
 import { FoldArrow } from "@/components/fold-out";
 import { anyDraft, discardDraft, draftsAt, onForget, useDraftTick } from "@/lib/sync/drafts";
@@ -94,7 +95,7 @@ const keptTab = (t: unknown): t is { id: string; path: string; title: string } =
 function keptTabsOf(owner: string): Tab[] {
   try {
     const s = JSON.parse(sessionStorage.getItem(storeOf(owner)) ?? "null") as { tabs?: unknown } | null;
-    return Array.isArray(s?.tabs) ? onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 })) : [];
+    return Array.isArray(s?.tabs) ? onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0, ...((t as { view?: unknown }).view === true ? { view: true } : {}) })) : [];
   } catch { return []; }
 }
 /** The tabs kept in this browser tab, only when they are this session's (break B1: never the last person's). */
@@ -104,7 +105,7 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
     const s = JSON.parse(sessionStorage.getItem(storeOf(ownerNow())) ?? "null") as { tabs?: unknown } | null;
     keptActive = (s as { active?: unknown } | null)?.active ?? null;
     if (s && Array.isArray(s.tabs))
-      tabs = onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0 }));
+      tabs = onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0, ...((t as { view?: unknown }).view === true ? { view: true } : {}) }));
   } catch { /* none kept */ }
   const cur = here(), same = tabs.find((t) => itemOf(t.path) === itemOf(cur)), usr = (window.history.state as { usr?: unknown } | null)?.usr ?? null;   // a reload keeps the entry's router state
   if (same) { same.path = cur; same.state = usr; return { tabs, active: same.id, dropped: false }; }
@@ -113,7 +114,7 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
   const act = tabs.find((t) => t.id === keptActive);
   // FO-6cs (review round 2 nit): a client's signing link never takes over the shown tab (that tab stays kept; the link's own tab is never stored).
   // IR-12 (break m4): nor does the front door when it shows the landing (a signed-in person's `/` hands over in that tab).
-  if (act && !draftsAt(itemOf(act.path)).length && !SIGN_LINK.test(itemOf(cur)) && !(isFrontDoor(itemOf(cur)) && rootTargetNow() === null)) { act.path = cur; act.title = guess(cur); act.state = usr; return { tabs, active: act.id, dropped: false }; }
+  if (act && !draftsAt(itemOf(act.path)).length && !SIGN_LINK.test(itemOf(cur)) && !(isFrontDoor(itemOf(cur)) && rootTargetNow() === null)) { act.path = cur; act.title = guess(cur); act.state = usr; act.view = !!act.view && isSettingsPage(cur); return { tabs, active: act.id, dropped: false }; }
   const t: Tab = { id: newId(), path: cur, title: guess(cur), nav: 0, type: NavigationType.Pop, scroll: 0, state: usr };
   let dropped = false;
   if (tabs.length >= TAB_CAP) {   // break M2: at the cap, a tab without unsaved changes makes room, and the person is told
@@ -143,7 +144,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     // FO-6cs (review I1): the client's signing page is never kept in any list: its address holds the link's token.
     const kept = (shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs).filter((t) => !SIGN_LINK.test(itemOf(t.path)) && !isFrontDoor(itemOf(t.path)));   // IR-12 (break m4): the front door is never a kept tab
     // PF-4bs3b (d): a public page's "#…" is a link's secret (/sign-in/callback#code=, /invitation#t=): kept without it.
-    if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title }) => ({ id, path: PUBLIC.test(itemOf(path)) ? path.split("#")[0] : path, title })), active })); } catch { /* not kept */ }
+    if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title, view }) => ({ id, path: PUBLIC.test(itemOf(path)) ? path.split("#")[0] : path, title, ...(view ? { view } : {}) })), active })); } catch { /* not kept */ }
   }, [tabs, active]);
   React.useEffect(() => { setMounted((m) => (m.has(active) ? m : new Set(m).add(active))); }, [active]);
   // A tab coming forward reads its stale answers again, as a page did when it mounted before PF-31 (the app's staleTime,
@@ -163,9 +164,24 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     if (next !== here() || path) window.history[how === "push" && next !== here() ? "pushState" : "replaceState"]({ ws: id, usr: (path ? state : to.state) ?? null }, "", next);
     if (id !== a) requestAnimationFrame(() => window.scrollTo(0, to.scroll));
   }, []);
-  const open = React.useCallback((path: string, focus: boolean) => {
+  const open = React.useCallback((path: string, focus: boolean, menu = false) => {
     const ts = now.current.tabs, has = ts.find((t) => itemOf(t.path) === itemOf(path));
     if (has) { if (focus) show(has.id, path); return; }
+    // SETTINGS-NO-TAB (F11; P-1063): a menu's settings or My account link replaces the view and makes no tab. It shows in the
+    // one view tab, which the row never draws on such a page: the view tab while it shows one, else the shown tab when it is on a
+    // settings page with nothing unsaved, else a new one. A record's own link (an office's Edit) and Ctrl-click keep their tab.
+    if (focus && menu && isSettingsPage(path)) {
+      const a = ts.find((t) => t.id === now.current.active);
+      const view = ts.find(offRow) ?? (a && isSettingsPage(a.path) && !draftsAt(itemOf(a.path)).length && !dirtyOwners.current.get(a.id)?.size ? a : undefined);
+      if (view) {
+        if (!view.view) { const vs = ts.map((t) => (t.id === view.id ? { ...t, view: true } : t)); now.current = { ...now.current, tabs: vs }; setWs((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === view.id ? { ...t, view: true } : t)) })); }
+        show(view.id, path); return;
+      }
+      const v: Tab = { id: newId(), path, title: guess(path), nav: 0, type: NavigationType.Push, scroll: 0, view: true };
+      setWs((s) => ({ ...s, tabs: [...s.tabs, v] }));
+      setMounted((m) => new Set(m).add(v.id));
+      now.current = { ...now.current, tabs: [...ts, v] }; show(v.id); return;
+    }
     if (ts.length >= TAB_CAP) { setNotice(`${TAB_CAP} items are open, the most at once. Close one to open another.`); return; }
     const t: Tab = { id: newId(), path, title: guess(path), nav: 0, type: NavigationType.Push, scroll: 0 };
     setWs((s) => ({ ...s, tabs: [...s.tabs, t] }));
@@ -194,7 +210,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     // ADOPT-04 (review r1 I2): a move to another page is a transition, so a page whose chunk is still loading keeps the current
     // page and its frame on screen. A change of query or hash on the same page stays immediate: a filter or box that reads the
     // address must show its new value at once (check_pf117_staff_browser: Show deactivated).
-    const update = () => setWs((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, path, state, nav: t.nav + 1, type: how === "push" ? NavigationType.Push : NavigationType.Replace } : t)) }));
+    const update = () => setWs((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, path, state, nav: t.nav + 1, type: how === "push" ? NavigationType.Push : NavigationType.Replace, view: !!t.view && isSettingsPage(path) } : t)) }));   // SETTINGS-NO-TAB: a view tab that leaves the settings pages is an ordinary tab
     const samePage = ts.find((t) => t.id === id)?.path.split(/[?#]/)[0] === path.split(/[?#]/)[0];
     if (samePage) update(); else React.startTransition(update);
     if (id === now.current.active) window.history[how === "push" ? "pushState" : "replaceState"]({ ws: id, usr: state ?? null }, "", path);
@@ -232,7 +248,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
       const opens = e.type === "click" && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !!a.closest("[data-workspace-open]");
       if (!background && !opens) return;
       e.preventDefault(); e.stopPropagation();
-      open(path, opens);
+      open(path, opens, opens && !!a.closest('[data-workspace-open="menu"]'));
     };
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.ctrlKey || e.metaKey || !document.querySelector("[data-workspace]")) return;
@@ -346,7 +362,10 @@ export function WorkspaceStrip() {
   const ws = React.useContext(WsCtx), me = React.useContext(TabCtx);
   const [menu, setMenu] = React.useState(false);
   const refs = React.useRef(new Map<string, HTMLButtonElement>());
-  const box = React.useRef<HTMLDivElement>(null), shownHere = !!me?.active, drawn = !!ws && ws.tabs.length > 1;
+  // SETTINGS-NO-TAB (F11): the row draws every tab but the view tab on a settings page; with that view shown, one record's tab
+  // is enough for a row (the way back to it).
+  const row = ws ? ws.tabs.filter((t) => !offRow(t)) : [], onView = !!ws && row.every((t) => t.id !== ws.active);
+  const box = React.useRef<HTMLDivElement>(null), shownHere = !!me?.active, drawn = row.length > 1 || (onView && row.length > 0);
   // Side panels start below the strip (controls.tsx Panel reads --ws-top), so a record's panel never hides the open items.
   React.useLayoutEffect(() => {
     const el = box.current, root = document.documentElement;
@@ -377,12 +396,12 @@ export function WorkspaceStrip() {
   React.useLayoutEffect(() => () => { if (shownHere) document.querySelector("[data-ws-room]")?.remove(); }, [shownHere]);   // the strip gone any other way (a session ended): no room left behind
   // Lead 13: one open item needs no strip (its one tab could not even close), so a page alone looks as it did before PF-31:
   // the "where am I" line stays at the top on a phone and nothing sits over the page's own controls. A second item brings it.
-  if (!ws || !me || ws.tabs.length < 2) return null;
-  const { tabs, active } = ws;
+  if (!ws || !me || !drawn) return null;
+  const { active } = ws, tabs = row, all = ws.tabs.length;
   const go = (i: number) => { const t = tabs[(i + tabs.length) % tabs.length]; ws.activate(t.id); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-ws-panel="${t.id}"] [data-ws-tab="${t.id}"]`)?.focus()); };
   const onKey = (e: React.KeyboardEvent, i: number, id: string) => {
     if (e.key === "ArrowRight") go(i + 1); else if (e.key === "ArrowLeft") go(i - 1); else if (e.key === "Home") go(0); else if (e.key === "End") go(tabs.length - 1);
-    else if (e.key === "Delete" && tabs.length > 1) ws.close(id); else return;   // close() focuses the next tab
+    else if (e.key === "Delete" && all > 1) ws.close(id); else return;   // close() focuses the next tab
     e.preventDefault();
   };
   const name = (t: Tab) => `${t.title}${ws.dirty.has(t.id) ? " (unsaved changes)" : ""}`;
@@ -394,14 +413,14 @@ export function WorkspaceStrip() {
           const on = t.id === active;
           return (
             <button key={t.id} ref={(el) => { if (el) refs.current.set(t.id, el); }} type="button" aria-current={on ? "page" : undefined} tabIndex={on ? 0 : -1} title={t.path}
-              aria-keyshortcuts={tabs.length > 1 ? "Delete" : undefined} data-ws-tab={t.id} data-ws-path={t.path}
+              aria-keyshortcuts={all > 1 ? "Delete" : undefined} data-ws-tab={t.id} data-ws-path={t.path}
               onClick={() => { ws.activate(t.id); focusTab(t.id); }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); ws.close(t.id); } }} onKeyDown={(e) => onKey(e, i, t.id)}
               className={cn("group relative flex h-9 max-w-56 min-w-24 shrink-0 items-center gap-1.5 rounded-t-lg border border-b-0 px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                 on ? "border-border bg-surface-raised font-medium text-text" : "border-transparent text-text-muted hover:bg-text/5")}>
               {ws.dirty.has(t.id) ? <span aria-hidden data-ws-dirty className="size-2 shrink-0 rounded-full bg-primary" /> : null}
               <span className="truncate">{t.title}</span>
               <span className="sr-only">{ws.dirty.has(t.id) ? ", unsaved changes" : ""}</span>
-              {tabs.length > 1 ? <span aria-hidden data-ws-close title="Close (Delete)" onClick={(e) => { e.stopPropagation(); ws.close(t.id); }}
+              {all > 1 ? <span aria-hidden data-ws-close title="Close (Delete)" onClick={(e) => { e.stopPropagation(); ws.close(t.id); }}
                 className="ml-auto grid size-6 shrink-0 place-items-center rounded hover:bg-text/10"><X className="size-3.5" /></span> : null}
             </button>
           );
@@ -409,12 +428,12 @@ export function WorkspaceStrip() {
       </nav>
       <div className="flex items-center gap-2 px-4 py-1.5 md:hidden">
         <button type="button" aria-expanded={menu} onClick={() => setMenu((m) => !m)} data-ws-menu className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium"><FoldArrow open={menu} />Open items ({tabs.length})</button>
-        <span className="min-w-0 truncate text-sm text-text-muted">{tabs.find((t) => t.id === active)?.title}</span>
+        <span className="min-w-0 truncate text-sm text-text-muted">{ws.tabs.find((t) => t.id === active)?.title}</span>
       </div>
       {menu ? <ul className="flex flex-col gap-1 border-t border-border px-4 py-2 md:hidden" aria-label="Open items">
         {tabs.map((t) => <li key={t.id} className="flex items-center gap-2">
           <button type="button" aria-current={t.id === active ? "page" : undefined} onClick={() => { setMenu(false); ws.activate(t.id); }} className="min-h-11 min-w-0 flex-1 truncate rounded-lg px-2 text-left text-sm hover:bg-text/5">{name(t)}</button>
-          {tabs.length > 1 ? <button type="button" aria-label={`Close ${t.title}`} onClick={() => ws.close(t.id)} className="grid size-11 place-items-center rounded-lg hover:bg-text/5"><X className="size-4" aria-hidden /></button> : null}
+          {all > 1 ? <button type="button" aria-label={`Close ${t.title}`} onClick={() => ws.close(t.id)} className="grid size-11 place-items-center rounded-lg hover:bg-text/5"><X className="size-4" aria-hidden /></button> : null}
         </li>)}
       </ul> : null}
       {/* Breaker N3 on 30ab3cde2: the notice floats just under the strip, so the strip never grows and the page never moves under the pointer. */}

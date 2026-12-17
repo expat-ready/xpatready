@@ -148,7 +148,7 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
       {workspace ? <WorkspaceStrip /> : null}
       {band}
       <div className="flex flex-1">
-        {menu && workspace ? <div className="contents" data-workspace-open>{menu}</div> : menu}
+        {menu && workspace ? <div className="contents" data-workspace-open="menu">{menu}</div> : menu}
         <main className="min-w-0 flex-1 px-4 py-5 md:px-6">
           <WhereCtx.Provider value={setOwn}>
             <WhereLine area={area} where={where} staff={staff} />

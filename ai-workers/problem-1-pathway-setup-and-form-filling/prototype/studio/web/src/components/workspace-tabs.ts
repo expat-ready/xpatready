@@ -1,9 +1,12 @@
 // PF-31's workspace tabs, the parts with no React (QA-1078): a tab's shape, its item, and joinKept, so a plain check can
 // test them (tests/check_qa1078_join_kept.ts) and workspace.tsx re-exports them as before.
 import { parsePath, type NavigationType } from "react-router-dom";
+import { hubSectionOf, normPath, SETTINGS_PATH } from "../modules/platform/settings/hub-sections.ts";
 
 export const TAB_CAP = 12;
-export type Tab = { id: string; path: string; title: string; nav: number; type: NavigationType; scroll: number; state?: unknown };
+/** `view` (SETTINGS-NO-TAB, UI-SHELL-POLISH F11, P-1063): the one tab a menu's settings or My account link shows its page in;
+ *  the tab row never draws it while it shows such a page, so those pages replace the view and make no tab. */
+export type Tab = { id: string; path: string; title: string; nav: number; type: NavigationType; scroll: number; state?: unknown; view?: boolean };
 /** The item a tab shows: its address without query or hash ("/platform/offices/abc"). Two tabs never share one. */
 export const itemOf = (path: string) => { const p = parsePath(path).pathname || "/"; return p.length > 1 ? p.replace(/\/+$/, "") : p; };
 /** Each id once, the first kept (QA-1078: a list saved with one id twice is read as the first of them). */
@@ -30,3 +33,13 @@ export function joinKept(shown: Tab[], held: ReadonlySet<string>, kept: Tab[]): 
   const joining = onceEach(kept).filter((t) => !used.has(itemOf(t.path)) && !ids.has(t.id) && !!used.add(itemOf(t.path)));
   return joining.length || newer.length !== shown.length || newer.some((t, i) => t !== shown[i]) ? [...newer, ...joining].slice(0, TAB_CAP) : null;
 }
+
+/** SETTINGS-NO-TAB (F11; concept UI-SHELL-POLISH §11.4, P-1063 records-only tab row): a settings or My account page. My
+ *  account (/account, Calendar, Email, Licence, …), the settings hub and every hub section with its sub-pages
+ *  (hub-sections.ts), Plan and billing, Help & support, and the front office's and money's own settings pages. */
+export function isSettingsPage(path: string): boolean {
+  const p = normPath(itemOf(path));
+  return /^\/(account|settings)(\/|$)/.test(p) || p === SETTINGS_PATH || p === "/platform/support" || /^\/(front-office|money)\/settings(\/|$)/.test(p) || hubSectionOf(p) !== null;
+}
+/** A tab the row leaves out: the view tab while it shows a settings or My account page. */
+export const offRow = (t: Tab) => !!t.view && isSettingsPage(t.path);
