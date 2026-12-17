@@ -98,7 +98,9 @@ class FakeSocial implements SocialPort {
     this.codes.set(code, { account, challenge: q.get("code_challenge")!, nonce: q.get("nonce")!, redirect: q.get("redirect_uri")! });
     return `${SD.SOCIAL_COOKIE_PATH}/callback?${new URLSearchParams({ code, state: q.get("state")! })}`;
   }
+  exchanges = 0;
   async exchange(code: string, verifier: string, redirectUri: string) {
+    this.exchanges++;
     const c = this.codes.get(code); this.codes.delete(code);
     if (!c || c.redirect !== redirectUri || createHash("sha256").update(verifier).digest("base64url") !== c.challenge) return null;
     const a = c.account;
@@ -442,6 +444,59 @@ try {
   for (const [why, tok] of Object.entries(bad)) ok(`I3: adapter: ${why} is refused (null)`, (await idAdapter.identity(tok)) === null);
   ok("identities claim: one provider only, else nobody", SO.providerOf(JSON.stringify([{ userId: "1", providerName: "Google" }]))?.subject === "1" && SO.providerOf(JSON.stringify([{ userId: "1", providerName: "Google" }, { userId: "2", providerName: "Microsoft" }])) === null && SO.providerOf("[{\"userId\":\"1\",\"providerName\":\"Facebook\"}]") === null);
   ok("email_verified: only true or \"true\" count", SO.identityOf({ sub: "s", "cognito:username": "u", auth_time: 1, email_verified: "false" })?.emailVerified === false && SO.identityOf({ sub: "s", "cognito:username": "u", auth_time: 1, email_verified: "true" })?.emailVerified === true && SO.identityOf({ sub: "s", "cognito:username": "u", auth_time: 1, email_verified: 1 })?.emailVerified === false);
+
+  // ============================================================== #7588 review R1: the code step's limits and both expiries
+  await setting(owner.id, { google: true, microsoft: false, domain: null });   // the setting section above left Google off
+  const L = person("L"), gL: Account = { provider: "google", subject: "g-L-1", email: L.email, verified: true };
+  ok("R1: L signs in (first time, linked)", (await signIn(L, gL, { link: true })).token !== null);
+  clock.t += 16 * 60_000;   // L's own codes leave the per-person window
+  const codeFor = (who: { id: string }) => SI.totp(secretOf(who.id), Math.floor(clock.now() / 30_000));
+  const sendCode = (cookie: string, code: string) => call("POST", `${SD.SOCIAL_COOKIE_PATH}/code`, { cookie, body: { code } });
+  // five wrong codes on one attempt
+  const five = await round(gL), fiveAnswers: Res[] = [];
+  for (let i = 0; i < 5; i++) fiveAnswers.push(await sendCode(five.social, "000000"));
+  ok("R1: five wrong codes on one attempt: the first four CODE_REFUSED, the fifth ATTEMPT_EXPIRED (in our words)", fiveAnswers.slice(0, 4).every((r) => r.status === 401 && r.body.code === "CODE_REFUSED") && fiveAnswers[4].status === 401 && fiveAnswers[4].body.code === "ATTEMPT_EXPIRED" && fiveAnswers[4].body.detail === SD.SOCIAL_WORDS.wrongCodes, fiveAnswers.map((r) => r.body.code));
+  clock.t += 31_000;
+  const sixth = await sendCode(five.social, codeFor(L));
+  ok("R1: a sixth try with the right code on that attempt is still refused (ATTEMPT_EXPIRED), no next round", sixth.status === 401 && sixth.body.code === "ATTEMPT_EXPIRED" && !("next" in sixth.body), sixth.body);
+  // ten codes for one person across fresh attempts (each attempt below its own five)
+  clock.t += 16 * 60_000;
+  let r1Sent = 0;
+  for (const n of [4, 4, 2]) { const a = await round(gL); for (let i = 0; i < n; i++) { await sendCode(a.social, "000000"); r1Sent++; } }
+  clock.t += 31_000;
+  const eleventh = await sendCode((await round(gL)).social, codeFor(L));
+  ok("R1: the eleventh code for one person in 15 minutes (fresh attempts) is 429 TOO_MANY_TRIES, even the right one", r1Sent === 10 && eleventh.status === 429 && eleventh.body.code === "TOO_MANY_TRIES", eleventh.body);
+  clock.t += 15 * 60_000 + 1_000;
+  const afterWindow = await sendCode((await round(gL)).social, codeFor(L));
+  ok("R1: once the 15 minutes pass, the right code passes again", afterWindow.status === 200 && typeof afterWindow.body.next === "string", afterWindow.body);
+  // the code step's own 15 minutes
+  clock.t += 60_000;
+  const lateRound = await round(gL);
+  ok("R1: a fresh code step answers its step", (await call("GET", `${SD.SOCIAL_COOKIE_PATH}/step`, { cookie: lateRound.social })).status === 200);
+  clock.t += 15 * 60_000 + 1_000;
+  const lateCode = await sendCode(lateRound.social, codeFor(L)), lateStep = await call("GET", `${SD.SOCIAL_COOKIE_PATH}/step`, { cookie: lateRound.social });
+  ok("R1: a code-step cookie used 15 minutes and 1 second later: ATTEMPT_EXPIRED, the right code included, and its step too", lateCode.status === 401 && lateCode.body.code === "ATTEMPT_EXPIRED" && lateStep.status === 401 && lateStep.body.code === "ATTEMPT_EXPIRED", { lateCode: lateCode.body, lateStep: lateStep.body });
+  // the start's own 15 minutes
+  clock.t += 60_000;
+  const s15 = await call("GET", `${SD.SOCIAL_COOKIE_PATH}/start?provider=google`), s15url = fake.login(s15.location!, gL);
+  clock.t += 15 * 60_000 + 1_000;
+  const exBefore = fake.exchanges, lateCb = await call("GET", s15url, { cookie: cookieOf(s15, SD.SOCIAL_COOKIE) });
+  ok("R1: a start's callback 15 minutes and 1 second later: expired, and the provider's code is never exchanged", errOf(lateCb) === "expired" && fake.exchanges === exBefore, { at: lateCb.location, exchanges: fake.exchanges - exBefore });
+  clock.t += 60_000;
+  const s15b = await call("GET", `${SD.SOCIAL_COOKIE_PATH}/start?provider=google`);
+  clock.t += 15 * 60_000 - 1_000;
+  const inTime = await call("GET", fake.login(s15b.location!, gL), { cookie: cookieOf(s15b, SD.SOCIAL_COOKIE) });
+  ok("R1: the same callback one second inside its 15 minutes is exchanged and reaches the code step", stepOf(inTime) === "code", inTime.location);
+  // review N-a: link()'s own checks
+  clock.t += 16 * 60_000;
+  await setting(owner.id, { google: false, microsoft: false, domain: null });
+  const lOff = await linkStart(await pwSession(L));
+  ok("N-a: linking while the firm has Google off: 409 PROVIDER_OFF in its words, no start cookie", lOff.r.status === 409 && lOff.r.body.code === "PROVIDER_OFF" && lOff.r.body.detail === SD.SOCIAL_WORDS.provider_off && !lOff.cookie, lOff.r.body);
+  await setting(owner.id, { google: true, microsoft: false, domain: null });
+  fake.providers = ["google"];
+  const lNot = await linkStart(await pwSession(L), "microsoft");
+  ok("N-a: linking a provider this server does not offer: 409 SOCIAL_NOT_SET_UP, no start cookie", lNot.r.status === 409 && lNot.r.body.code === "SOCIAL_NOT_SET_UP" && !lNot.cookie, lNot.r.body);
+  fake.providers = ["google", "microsoft"];
 
   // ============================================================== nothing leaks
   ok("no address we wrote carries a token, a code verifier or an email", locations.every((x) => !/eyJ|code_verifier|%40|@/.test(x.replace(/^https:\/\/fake[^?]+\?/, "").replace(/redirect_uri=[^&]+/, ""))), locations.filter((x) => /eyJ|@/.test(x)));

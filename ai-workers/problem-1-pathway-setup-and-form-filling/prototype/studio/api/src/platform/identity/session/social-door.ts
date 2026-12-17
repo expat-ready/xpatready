@@ -111,6 +111,8 @@ export class SocialDoor {
   private readonly lastStep = new Map<string, number>();                 // staff id → last code step accepted (replay)
   private readonly spent = new Map<string, number>();                    // start state → expiry: each start answers one callback
   private readonly linking = new Set<string>();                          // staff ids with a link in flight (one at a time)
+  // spent and linking are this process's own (known limit 2): with more than one API task each holds only on its task; the
+  // re-read of the person's links before a link still narrows the second.
   constructor(@Inject(SOCIAL_PORT) private readonly port: SocialPort, @Inject(SIGN_IN_BOX) private readonly box: SecretBoxPort | null,
     @Inject(Db) private readonly db: Db, @Inject(PlatformClock) private readonly clock: PlatformClock, @Inject(PlatformIdentity) private readonly id: PlatformIdentity,
     @Inject(SignInDoor) private readonly signIn: SignInDoor,
@@ -266,7 +268,6 @@ export class SocialDoor {
     const body = parseInput(SocialCodeInput, input), c = this.codeStep(req), now = this.clock.now();
     for (const m of [this.used, this.wrong] as Map<string, number | { x: number }>[]) for (const [k, v] of m) if ((typeof v === "number" ? v : v.x) <= now) m.delete(k);
     const tries = this.wrong.get(c.n) ?? { n: 0, x: c.x };
-    if (tries.n >= LIMITS.codesPerAttempt) return problem(401, "Start again", SOCIAL_WORDS.wrongCodes, { code: "ATTEMPT_EXPIRED" });
     if (!this.codesByPerson.take(c.s, now)) return problem(429, "Too many tries", SOCIAL_WORDS.slow, { code: "TOO_MANY_TRIES" });
     const who = await this.staffBy({ id: c.s });
     if (!who) return problem(401, "Start again", SOCIAL_WORDS.expired, { code: "ATTEMPT_EXPIRED" });
@@ -275,9 +276,13 @@ export class SocialDoor {
     const code = body.code.replace(/\s+/g, ""), s = this.secretOf(c.s), at = Math.floor(now / 30_000), last = this.lastStep.get(c.s) ?? -1;
     const hit = /^\d{6}$/.test(code) ? [at - 1, at, at + 1].find((x) => x > last && sameText(totp(s, x), code)) : undefined;
     if (hit === undefined) {
+      // #7588 review R1: the fifth wrong code spends the attempt before anything waits, so a try that arrives meanwhile meets
+      // codeStep's one-use check (the attempt's own count needs no second check on the way in)
       tries.n++; this.wrong.set(c.n, tries);
+      const spent = tries.n >= LIMITS.codesPerAttempt;
+      if (spent) this.used.set(c.n, c.x);
       await this.line(who, "platform.staff.sign_in_refused", `a sign-in with ${PROVIDER_NAME[c.p]} was refused (wrong code)`, { why: "wrong_code", method: c.p });
-      if (tries.n >= LIMITS.codesPerAttempt) { this.used.set(c.n, c.x); this.clear(res); return problem(401, "Start again", SOCIAL_WORDS.wrongCodes, { code: "ATTEMPT_EXPIRED" }); }
+      if (spent) { this.clear(res); return problem(401, "Start again", SOCIAL_WORDS.wrongCodes, { code: "ATTEMPT_EXPIRED" }); }
       return problem(401, "Code not accepted", SOCIAL_WORDS.code, { code: "CODE_REFUSED" });
     }
     if (this.used.has(c.n)) return problem(401, "Start again", SOCIAL_WORDS.expired, { code: "ATTEMPT_EXPIRED" });   // a parallel try won
