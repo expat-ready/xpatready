@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_42cb388e-01cb-4617-9ec5-69d862711981 Lead 9 · 17 Dec 15:4x IST (FULL POWER run, P-1069; took over from Lead 8 local_cab88261 at its 87% context; hand-over: side-session notes lead8-state-2026-12-17.md LEAD 8 HAND-OVER block and lead8-full-power-1545.md)
+current_lead: local_b54c4b51-1e2a-4238-93d9-e637e8f36abe Lead 10 · 17 Dec 22:0x IST (took over from Lead 9 local_42cb388e at the end of its FULL POWER run, P-1069; hand-over: side-session notes lead9-handover-2026-12-17.md and lead9-state-2026-12-17.md)
 
 updated: 2026-12-17 15:5x IST (Lead 9: current_lead = Lead 9, current_desk = Desk 4; records batch 5: P-1046 to P-1070, PF-124 to PF-128, 30 named rows, FILM-1-READY lines 11-29; before, 09:1x IST, Lead 8: current_lead = Lead 8 (Lead 7 ended 08:3x); focus-list adds PL-22c and PF-5cog/STAGING-FIRM-BY-HAND; before, 08:2x, Lead 7: P-1044 prices Option B, P-1045 staging only, rows SIGNUP-SOON, RECORDER-SYSTEM-FFMPEG, VIEWER-PAGE-TRIM, PRICING-APPLY ready; earlier lines word for word in git history of this line and `history/STATE-2026-12-17-0800-lead7-moved-lines.md`)
 
