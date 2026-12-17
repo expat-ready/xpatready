@@ -54,9 +54,12 @@ Next step:
 
 The lane stops here (Lead 8).
 
-## Questions
-Question for the tech lead: is "after = Stripe confirmed your card, plan unchanged" acceptable for line 28 until PL-22c brings a paid plan Checkout? Recommendation: yes. Film before (no card) → Add a card → Stripe test checkout → "Card saved", and re-film plan → Active once PL-22c is in.
-Question for the tech lead: is the smoke staff user the Owner or an Admin of `sample-firm`? Step 2 needs the card button. Recommendation: desk 4 checks before dispatching. If the user is neither, a seeded Owner with an authenticator is needed in the secret.
+## Answers (Lead 8, 17 Dec 11:45 IST)
+- **After-state:** "Card saved" with the plan unchanged is accepted for line 28 until PL-22c.
+- **Smoke user's role:** desk 4 checks on staging that the smoke staff user is the Owner or an Admin of `sample-firm` before it starts the run. If the user is neither, the fix is a role change through the product's own screens, never the database.
+
+## Follow-ups
+- Re-film line 28 once PL-22c (expat-ready/xpatready#7443) brings a paid plan Checkout: before (no plan) → choose a plan → Stripe test checkout → plan Active (Lead 8, 11:45 IST).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
