@@ -354,6 +354,30 @@ try {
     await realPause(3000);
   }
 
+  // ------------------------------------------- each queue's worker polls at its own interval (PF14-POLLOF-CHECK, #7442 Nit)
+  // The runner built as the app builds it (platform-jobs.ts: queuePollingIntervalSeconds from jobsQueuePolls, the
+  // runner's default 2 s); boss.work is watched, so the interval each worker is started with is read, not assumed. A
+  // `#work` that passes the runner's interval in place of pollOf(name) starts the send queue at 2 s and fails the first line.
+  {
+    process.env.DATABASE_URL = urlOf(MAIN);
+    const { FAST_SEND_QUEUE, jobsQueuePolls } = await import("../api/src/platform/jobs/platform-jobs.ts");
+    const polledAt = async (environment: string | undefined) => {
+      const r = new PgBossJobs({ connectionString: urlOf(MAIN), queuePollingIntervalSeconds: jobsQueuePolls(environment), boss: { application_name: "xr-pf14-poll" }, onError: () => {} });
+      const seenPoll: Record<string, unknown> = {};
+      const work = r.boss.work.bind(r.boss) as (...a: unknown[]) => Promise<string>;
+      (r.boss as unknown as { work: (...a: unknown[]) => Promise<string> }).work = (...a: unknown[]) => { seenPoll[String(a[0])] = (a[1] as { pollingIntervalSeconds?: unknown } | undefined)?.pollingIntervalSeconds; return work(...a); };
+      await r.handle(FAST_SEND_QUEUE, async () => {});
+      await r.handle("pf14.poll_other", async () => {});
+      await r.start();
+      await r.stop();
+      return { seenPoll, pollOf: { send: r.pollOf(FAST_SEND_QUEUE), other: r.pollOf("pf14.poll_other") } };
+    };
+    const local = await polledAt("local"), staging = await polledAt("test");
+    ok("PF-14 pass: on a local copy the email send queue's worker is started polling every 0.5 s (#work passes pollOf)", local.seenPoll[FAST_SEND_QUEUE] === 0.5 && local.pollOf.send === 0.5, local);
+    ok("PF-14 pass: …and every other queue's worker on that copy polls every 2 s", local.seenPoll["pf14.poll_other"] === 2 && Object.keys(local.seenPoll).length >= 2, local);
+    ok("PF-14 fail: off a local copy (test: staging) the send queue keeps 2 s like every other queue", staging.seenPoll[FAST_SEND_QUEUE] === 2 && staging.seenPoll["pf14.poll_other"] === 2, staging);
+  }
+
   // ------------------------------------------------------------------------ the app's provider: starts with it, stops with it
   {
     process.env.DATABASE_URL = urlOf(MAIN);

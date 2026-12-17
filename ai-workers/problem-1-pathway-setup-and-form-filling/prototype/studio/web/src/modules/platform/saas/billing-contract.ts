@@ -17,6 +17,11 @@ export const Billing = z.object({
     formats: z.object({ gstHst: z.string(), qst: z.string() }) }).optional(),
   /** QA-1308: a billing provider is set up here (absent on an older server: read on a press only). */
   planChangeReady: z.boolean().optional(),
+  /** BILLING-NO-CUSTOMER: false where the firm has no Stripe customer and card payments are not set up here (absent on an
+   *  older server: the buttons show); the note is the server's plain words for it. */
+  cardPayments: z.boolean().optional(), cardPaymentsNote: z.string().optional(),
+  /** Break M1: the plan is billed through a Stripe subscription (absent on an older server: treated as yes). */
+  onStripe: z.boolean().optional(),
 });
 export type Billing = z.infer<typeof Billing>;
 export type AddressValue = z.infer<typeof Address>;
@@ -78,6 +83,8 @@ export function datesLine(b: Billing, now: number = Date.now()): string | null {
 const good = (b: Billing) => b.cardOnFile === true && (b.status === "TRIAL" || b.status === "ACTIVE") && b.firmStatus !== "PAYMENT_HOLD";
 const moved = (a: Billing, b: Billing) => a.status !== b.status || a.firmStatus !== b.firmStatus || a.cardOnFile !== b.cardOnFile || a.currentPeriodEnd !== b.currentPeriodEnd;
 export const confirmed = (first: Billing, now: Billing) => good(now) && (good(first) || moved(first, now));
+/** Break M1 (BILLING-NO-CUSTOMER): with no Stripe subscription nothing can confirm a card, so the page does not wait. */
+export const notBilledOnStripe = (b: Billing | undefined) => b?.onStripe === false;
 
 export const seatsLine = (b: Billing) => b.seatsLimit === null ? `${b.seatsUsed} ${b.seatsUsed === 1 ? "seat" : "seats"} used` : `${b.seatsUsed} of ${b.seatsLimit} seats used`;
 
@@ -115,6 +122,8 @@ export const WORDS = {
   beforeCard: "Before you add a card: your business address. We use it to work out tax.",
   retryStripe: "We couldn't send your address to Stripe last time. Save it again so Stripe has it for tax.",
   stripeDown: "We couldn't open Stripe. Try again.",
+  cardNoSubscription: "You finished on Stripe's card page. Your plan is not billed through Stripe yet, so nothing was charged.",   // break M1
+  cardPaymentsOff: "Card payments are not set up for this firm yet. Your plan stays active.",   // BILLING-NO-CUSTOMER
   checking: "Checking for changes from Stripe…",
   slow: "This is taking longer than usual. We haven't seen the change from Stripe yet; refresh in a minute.",
   noView: "Plan details are for the firm's Owner and Admin.",

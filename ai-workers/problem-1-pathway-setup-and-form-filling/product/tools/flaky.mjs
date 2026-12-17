@@ -5,10 +5,10 @@
 //   node product/tools/flaky.mjs events [--since <ISO>] [--events <tsv>]...    the retry records, one per line
 //   node product/tools/flaky.mjs count [--since <ISO>] [--events <tsv>]... [--json]
 //        "retries=N passed_on_retry=A failed_twice=B" (daily-numbers.sh reads this line; default: the last 24 h)
-//   node product/tools/flaky.mjs quarantine [--now <ISO>] [--events <tsv>]... [--ledger <tsv>] [--parts <1..24>]
+//   node product/tools/flaky.mjs quarantine [--now <ISO>] [--events <tsv>]... [--ledger <tsv>] [--parts <1..48>]
 //        the suites the rule quarantines, one line "suite|owner|fix_by|runs ..." (CI's kind job passes it to every part
 //        as SUITES_QUARANTINE_AUTO, so all parts deal the same suites); the reasons on stderr
-//   node product/tools/flaky.mjs report --events <retries.tsv> --logs <dir> [--part <1..24>] [--ledger <tsv>]
+//   node product/tools/flaky.mjs report --events <retries.tsv> --logs <dir> [--part <1..48>] [--ledger <tsv>]
 //        F5 (founder 6 Nov): a pass on retry is never silent. One qa/BUGS.md-style bug line per suite that passed only on
 //        retry, with its 1st try's log tail (<dir>/<suite>.try1.log); run-suites.sh --retry prints it into the job
 //        summary and writes it to retry-bugs.md. Prints nothing when no suite passed on retry.
@@ -34,7 +34,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SUITE = /^check_[A-Za-z0-9_.-]+\.(ts|cjs)$/;
 const OUTCOMES = new Set(["passed on retry", "failed twice"]);
-const PARTS = 24; // ci.yml allows SHARDS 1..24 (19 Nov; was 1..9) (--parts: only the first n, one list call each); the Mac path uploads part 1
+const PARTS = 48; // ci.yml allows SHARDS 1..48 (16 Dec, the speed change; 1..24 from 19 Nov; was 1..9) (--parts: only the first n, one list call each); the Mac path uploads part 1
 const DAY = 86400e3;
 
 export function parseEvents(text, extra = {}) {
@@ -162,7 +162,7 @@ export function count(events, since, until = Infinity) {
 // Which artifacts count: this repository's own runs, not expired, recent enough, named for a part.
 export function wanted(art, repoId, since) {
   const wr = art.workflow_run || {};
-  return /^suite-retries-([1-9]|1[0-9]|2[0-4])$/.test(art.name || "") && !art.expired && Date.parse(art.created_at) >= since &&
+  return /^suite-retries-([1-9]|[1-3][0-9]|4[0-8])$/.test(art.name || "") && !art.expired && Date.parse(art.created_at) >= since &&
     wr.repository_id === repoId && wr.head_repository_id === repoId;
 }
 
@@ -185,24 +185,34 @@ function curl(url, tok, out) {
   if (out) args.splice(0, 0, "-o", out);
   return execFileSync("curl", args, { timeout: 70e3, input: `Authorization: Bearer ${tok}\n`, encoding: out ? undefined : "utf8", maxBuffer: 64 << 20 });
 }
+// Several downloads in one curl, 8 at a time: the token on stdin as in curl(), and every file must arrive (--fail-early:
+// one failed download fails the call, as one failed curl() did).
+function curlMany(pairs, tok) {
+  const args = ["-fsSL", "--parallel", "--parallel-max", "8", "--fail-early", "--retry", "2", "--max-time", "20", "-H", "@-", "-H", "Accept: application/vnd.github+json"];
+  for (const [url, out] of pairs) args.push("-o", out, url);
+  execFileSync("curl", args, { timeout: 120e3, input: `Authorization: Bearer ${tok}\n` });
+}
 function fetchEvents(since, parts = PARTS) {
   const tok = token(), repo = repoName(), api = process.env.GITHUB_API_URL || "https://api.github.com";
   const repoId = JSON.parse(curl(`${api}/repos/${repo}`, tok)).id;
-  const dir = mkdtempSync(join(tmpdir(), "flaky-")), events = [];
+  const dir = mkdtempSync(join(tmpdir(), "flaky-")), events = [], want = [];
   try {
     for (let part = 1; part <= parts; part++) {
       for (let page = 1; page <= 10; page++) {
         const r = JSON.parse(curl(`${api}/repos/${repo}/actions/artifacts?name=suite-retries-${part}&per_page=100&page=${page}`, tok));
         const arts = r.artifacts || [];
-        for (const a of arts.filter((a) => wanted(a, repoId, since))) {
-          const zip = join(dir, `${a.id}.zip`);
-          curl(a.archive_download_url, tok, zip);
-          const text = execFileSync("unzip", ["-p", zip, "retries.tsv"], { encoding: "utf8" });
-          events.push(...parseEvents(text, { run: a.workflow_run.id, branch: a.workflow_run.head_branch || "" }));
-        }
+        want.push(...arts.filter((a) => wanted(a, repoId, since)));
         // Newest first: stop at the first page that reaches back past `since`, or the last page.
         if (arts.length < 100 || arts.some((a) => Date.parse(a.created_at) < since)) break;
       }
+    }
+    // 16 Dec (the speed change, review finding 2): the records are downloaded 8 at a time, 40 to one curl. One at a time,
+    // ~550 records of 24 parts took the step's whole 3 minutes (run 49727011101: 192 s), so no batch got a quarantine list.
+    const seen = new Set(), uniq = want.filter((a) => !seen.has(a.id) && seen.add(a.id)); want.length = 0; want.push(...uniq);   // a page shift can repeat an artifact
+    for (let i = 0; i < want.length; i += 40) curlMany(want.slice(i, i + 40).map((a) => [a.archive_download_url, join(dir, `${a.id}.zip`)]), tok);
+    for (const a of want) {
+      const text = execFileSync("unzip", ["-p", join(dir, `${a.id}.zip`), "retries.tsv"], { encoding: "utf8" });
+      events.push(...parseEvents(text, { run: a.workflow_run.id, branch: a.workflow_run.head_branch || "" }));
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
   return events.sort((a, b) => a.t - b.t);
@@ -214,8 +224,8 @@ function args(argv) {
     const a = argv[i];
     if (a === "--json") o.json = true;
     else if (["--since", "--now", "--ledger"].includes(a) && argv[i + 1] !== undefined) o[a.slice(2)] = argv[++i];
-    else if (a === "--parts" && /^([1-9]|1[0-9]|2[0-4])$/.test(argv[i + 1] || "")) o.parts = Number(argv[++i]);
-    else if (a === "--part" && /^([1-9]|1[0-9]|2[0-4])$/.test(argv[i + 1] || "")) o.part = argv[++i];
+    else if (a === "--parts" && /^([1-9]|[1-3][0-9]|4[0-8])$/.test(argv[i + 1] || "")) o.parts = Number(argv[++i]);
+    else if (a === "--part" && /^([1-9]|[1-3][0-9]|4[0-8])$/.test(argv[i + 1] || "")) o.part = argv[++i];
     else if (a === "--pr" && /^[1-9][0-9]*$/.test(argv[i + 1] || "")) o.pr = Number(argv[++i]);
     else if (a === "--queue") o.queue = true;
     else if (["--logs", "--body"].includes(a) && argv[i + 1] !== undefined) o[a.slice(2)] = argv[++i];
@@ -236,7 +246,7 @@ function selfTest() {
   ok("B122: a fork's artifact never counts (a fork could otherwise quarantine a suite)", !wanted(art({ workflow_run: { id: 1, repository_id: 7, head_repository_id: 99 } }), repoId, since), "counted");
   ok("B122: an expired artifact does not count", !wanted(art({ expired: true }), repoId, since), "counted");
   ok("B122: an artifact older than the window does not count", !wanted(art({ created_at: "2026-10-20T00:00:00Z" }), repoId, since), "counted");
-  ok("B122: only suite-retries-<1..24> artifacts count", !wanted(art({ name: "suite-logs-shard-2" }), repoId, since) && !wanted(art({ name: "suite-retries-25" }), repoId, since) && !wanted(art({ name: "suite-retries-0" }), repoId, since) && !wanted(art({ name: "suite-retries-024" }), repoId, since) && wanted(art({ name: "suite-retries-20" }), repoId, since), "counted");
+  ok("B122: only suite-retries-<1..48> artifacts count", !wanted(art({ name: "suite-logs-shard-2" }), repoId, since) && !wanted(art({ name: "suite-retries-49" }), repoId, since) && wanted(art({ name: "suite-retries-25" }), repoId, since) && wanted(art({ name: "suite-retries-48" }), repoId, since) && !wanted(art({ name: "suite-retries-0" }), repoId, since) && !wanted(art({ name: "suite-retries-048" }), repoId, since) && wanted(art({ name: "suite-retries-20" }), repoId, since), "counted");
   const bad = parseEvents("2026-11-05T10:00:00Z\t../../etc/passwd\tpassed on retry\n2026-11-05T10:00:00Z\tcheck_a.ts\tmaybe\nnot-a-date\tcheck_a.ts\tpassed on retry\n");
   ok("B122: a record with a bad suite name, outcome or time is dropped", bad.length === 0, bad);
   try { parseLedger("owner\tcheck_x\n"); ok("B122: a ledger line it cannot read stops loudly", false, "accepted"); }

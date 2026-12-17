@@ -1,0 +1,166 @@
+{
+  "row": "PL-6",
+  "head": "ce27a9b9f3f770b2ba15e64c4238feb2509ab331",
+  "main": "33580de4ecb8e674472acad8ac1f1d13b781fd7a",
+  "copy": "qa_film :4477",
+  "at": "2026-12-17T04:15:51.039Z",
+  "viewport": "1440x900",
+  "recordingMode": "on",
+  "liveAi": "off",
+  "setup": [
+    "readiness: open: Visitor visa: Kiran Raman; waits for the validated copy and the representative's review",
+    "residue names left: none",
+    "thin case: SAMPLE-VV-THIN-1 opened for Tomas Novak (CL-00002)",
+    "clients: each person once",
+    "PASS  golden demo copy at 2026-12-17T04:14:03.059Z",
+    "off the film: the golden copy's active retainer templates: \"Standard retainer\"; scene 4 uses \"Standard retainer\""
+  ],
+  "chromeStrings": [
+    "Acting as",
+    "Simulated",
+    "(simulated)",
+    "Prototype pill",
+    "Simulated people box",
+    "Stand-in chip",
+    "(as …) suffix",
+    "Release 1 screens box"
+  ],
+  "scenes": [
+    {
+      "n": 1,
+      "scene": "The problem, the front door",
+      "verdict": "PASS",
+      "url": "http://localhost:4477/pricing",
+      "chrome": [],
+      "errors": [],
+      "notes": [],
+      "shot": "01-the-problem-the-front-door.png"
+    },
+    {
+      "n": 2,
+      "scene": "A firm signs up and gets ready",
+      "verdict": "PASS",
+      "url": "http://localhost:4477/home",
+      "chrome": [],
+      "errors": [],
+      "notes": [
+        "sign-up shown, not submitted (the script's fallback: Home on the Sample firm)"
+      ],
+      "shot": "02-a-firm-signs-up-and-gets-ready.png"
+    },
+    {
+      "n": 3,
+      "scene": "A lead becomes a prospect",
+      "verdict": "PASS",
+      "url": "http://localhost:4477/front-office/prospects/10140888-27fb-4272-abd0-9a317421c3da",
+      "chrome": [],
+      "errors": [],
+      "notes": [
+        "prospect 10140888-27fb-4272-abd0-9a317421c3da: conflict check \"No conflict\" saved; its identity check is the seed's"
+      ],
+      "shot": "03-a-lead-becomes-a-prospect.png"
+    },
+    {
+      "n": 4,
+      "scene": "Retainer out",
+      "verdict": "PASS",
+      "url": "http://localhost:4477/front-office/retainers/ecb9dfec-e1b3-4ec9-b3b7-4710eea8ffb6",
+      "chrome": [],
+      "errors": [],
+      "notes": [
+        "retainer ecb9dfec-e1b3-4ec9-b3b7-4710eea8ffb6 prepared from the template \"Standard retainer (version 1)\", a Sample fee saved as version 2, sent"
+      ],
+      "shot": "04-retainer-out.png"
+    },
+    {
+      "n": 5,
+      "scene": "The client signs",
+      "verdict": "PASS",
+      "url": "http://localhost:4477/sign/245eb319eb3e4e4f95fb3072aa12fd85.rDkfFhNlLa8Ht7US9DTF0EAFpx0uAEzh8Tt7kRM3-fQ",
+      "chrome": [],
+      "errors": [],
+      "notes": [
+        "the client's branded signing link opened, the emailed code entered; the film stops at step 2: step 3 opens the local copy's test signing page (\"Test signing page (no real signature)\"), which must not be filmed, and paying needs a connected payment account, which a local copy has not (the script's scene 5 fallback: the \"Signed\" status, R1.55)"
+      ],
+      "shot": "05-the-client-signs.png"
+    },
+    {
+      "n": 6,
+      "scene": "The case opens itself",
+      "verdict": "PASS",
+      "url": "http://localhost:4477/cases/3c99cff7-89f7-4bee-bdbd-60ab188d0296",
+      "chrome": [],
+      "errors": [],
+      "notes": [],
+      "shot": "06-the-case-opens-itself.png"
+    },
+    {
+      "n": 7,
+      "scene": "Asked once",
+      "verdict": "PASS",
+      "url": "http://localhost:4477/link?part=1",
+      "chrome": [],
+      "errors": [],
+      "notes": [
+        "signed in: the client's hand-off read as words only (QA-1302); Own links and privacy › Send… to Arjun Nair (a Sample address); their emailed link › code › Your questions",
+        "the family member agreed to who sees their answers"
+      ],
+      "shot": "07-asked-once.png"
+    },
+    {
+      "n": 8,
+      "scene": "Forms fill themselves",
+      "verdict": "PASS",
+      "url": "http://localhost:4477/cases/3c99cff7-89f7-4bee-bdbd-60ab188d0296#forms",
+      "chrome": [],
+      "errors": [],
+      "notes": [],
+      "shot": "08-forms-fill-themselves.png"
+    },
+    {
+      "n": 9,
+      "scene": "A person decides: the guardrail",
+      "verdict": "PASS",
+      "url": "http://localhost:4477/cases/3c99cff7-89f7-4bee-bdbd-60ab188d0296#forms",
+      "chrome": [],
+      "errors": [],
+      "notes": [
+        "Prepared by · Reviewed by: Case officer · Representative"
+      ],
+      "shot": "09-a-person-decides-the-guardrail.png"
+    },
+    {
+      "n": 10,
+      "scene": "Readiness, then submitted",
+      "verdict": "PASS",
+      "url": "http://localhost:4477/cases/3c99cff7-89f7-4bee-bdbd-60ab188d0296#forms",
+      "chrome": [],
+      "errors": [],
+      "notes": [],
+      "shot": "10-readiness-then-submitted.png"
+    },
+    {
+      "n": 11,
+      "scene": "Trust",
+      "verdict": "PASS",
+      "url": "http://localhost:4477/platform/trust",
+      "chrome": [],
+      "errors": [],
+      "notes": [],
+      "shot": "11-trust.png"
+    },
+    {
+      "n": 12,
+      "scene": "Next: AI workers (Concept: not built)",
+      "verdict": "PASS",
+      "url": "http://localhost:4477/platform/trust",
+      "chrome": [],
+      "errors": [],
+      "notes": [
+        "a title card, no app screen"
+      ],
+      "shot": "12-next-ai-workers-concept-not-built.png"
+    }
+  ],
+  "verdict": "PASS"
+}
