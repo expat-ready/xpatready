@@ -1,3 +1,5 @@
+**For the founder's morning list (Lead 12, 18 Dec 04:1x IST):** apply `product/qa/reviews/claude-runtime-phone-staging-walk.workflow.patch` to `.github/workflows/staging-walk.yml` (workflow files are merged by the founder only); until then this PR waits, and QA-1460's phone run on staging waits on it.
+
 **PHONE-STAGING-WALK (P-1080): the staging walk gets a phone mode, so P-1080's phone checks can run on staging itself.** Asked by the founder through the Founder desk on 18 Dec, after the qa retest (#7649) could not walk staging from a qa lane: staging needs a real password and authenticator code, which only the GitHub job may read.
 
 **What changes**
