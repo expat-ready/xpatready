@@ -36,11 +36,12 @@ export const ratioWords = (r: number) => `${+(Math.floor(r * 100) / 100).toFixed
 const HEX = /^#[0-9a-fA-F]{6}$/;
 /** The typed colour as it would be stored: null when the field is empty (ExpatReady's neutral colour applies). */
 export const colourValue = (typed: string): string | null => (typed.trim() ? typed.trim().toLowerCase() : null);
-/** Why a typed colour cannot be saved, in the server's words; null when it can (empty: not set). */
-export function colourProblem(typed: string): string | null {
+/** Why a typed colour cannot be saved, in the server's words; null when it can (empty: not set). The example is the
+ *  neutral colour the server reads out (GET …/branding neutral.colour), as its own refusal names it (PL-22c). */
+export function colourProblem(typed: string, neutral: string): string | null {
   const v = typed.trim();
   if (!v) return null;
-  if (!HEX.test(v)) return "Brand colour: a colour as #rrggbb, for example #1f4e79.";
+  if (!HEX.test(v)) return `Brand colour: a colour as #rrggbb, for example ${neutral}.`;
   const r = contrastOnWhite(v.toLowerCase());
   return r >= MIN_CONTRAST ? null : `Contrast ${ratioWords(r)} on white; at least ${MIN_CONTRAST}:1 is needed.`;
 }

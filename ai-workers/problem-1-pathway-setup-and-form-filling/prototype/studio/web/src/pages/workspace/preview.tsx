@@ -144,14 +144,16 @@ export function PreviewTab({ id, p, empty, fetching, hasRelease }: { id: string;
           </div>
         </section>
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <section aria-labelledby="pv-d" className="rounded-xl border border-border bg-surface-raised p-4">
+      {/* QA-1350 (WCAG 1.4.10): a grid item is as wide as its longest word unless told otherwise; min-w-0 and wrapping keep
+          Documents and Forms inside a 375 px screen. */}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <section aria-labelledby="pv-d" className="min-w-0 rounded-xl border border-border bg-surface-raised p-4 [overflow-wrap:anywhere]">
           <h2 id="pv-d" className="font-semibold">Documents ({p.documents.length})</h2>
           {!p.documents.length ? <p className="mt-2 text-sm text-text-muted">No document is needed from this person for this family.</p> : (
             <ul className="mt-2 space-y-2 text-sm">{p.documents.map((d, i) => <li key={i}><span className="font-medium">{d.requirement}</span>{d.status === "Cannot tell yet" ? <Pill tone="warn" className="ml-1.5">Cannot tell yet</Pill> : null}<br /><span className="text-xs text-text-muted">because {d.why || "this combination asks for it"}</span></li>)}</ul>
           )}
         </section>
-        <section aria-labelledby="pv-f" className="rounded-xl border border-border bg-surface-raised p-4">
+        <section aria-labelledby="pv-f" className="min-w-0 rounded-xl border border-border bg-surface-raised p-4 [overflow-wrap:anywhere]">
           <h2 id="pv-f" className="font-semibold">Forms ({p.forms.length})</h2>
           <p className="mt-1 text-xs text-text-muted">What {who.label} gets, by how each form is filed.</p>
           {p.forms.length ? <p className="mt-1 text-sm" data-outputs-line><span className="font-medium">{who.label} gets:</span> {outputsLine(p.forms as FormOut[])}</p> : null}
@@ -162,7 +164,7 @@ export function PreviewTab({ id, p, empty, fetching, hasRelease }: { id: string;
               <ul className="mt-1 space-y-2 text-sm">{p.forms.filter((f) => f.group === g.key).map((f) => (
                 <li key={f.form} data-preview-form={f.form}>
                   <span className="mono font-medium">{f.form}</span> <span className="text-text-muted">{f.title}</span>
-                  <span className="ml-1.5 inline-flex gap-1">{/* C11.1 (P-102): each Online line says itself that it is a later-wave line, not only its group's heading. */}{g.key === "ONLINE" ? <span data-later-wave-pill><Pill tone="ai">{ONLINE_LATER_WAVE}</Pill></span> : null}{g.key === "APPLICATION" || g.key === "COUPLE" ? <Pill tone={f.channel === "ONLINE" ? "ai" : f.channel === "PAPER" ? "warn" : "neutral"}>{f.channel === "ONLINE" ? ONLINE_LATER_WAVE : f.channelWords}</Pill> : null}{(f as FormOut).checklist ? <Pill tone="neutral">Checklist · read, not filed</Pill> : null}{(f as FormOut).toSign ? <span data-to-sign><Pill tone="warn">{(f as FormOut).signatureWords}</Pill></span> : (f as FormOut).signatureWords && (f as FormOut).signature !== "NONE" ? <Pill tone="neutral">{(f as FormOut).signatureWords}</Pill> : null}{f.noRule ? <Pill tone="warn">Cannot tell yet: no rule</Pill> : f.applies === "cannot_tell" ? <Pill tone="warn">Cannot tell yet</Pill> : null}</span>
+                  <span className="ml-1.5 inline-flex max-w-full flex-wrap gap-1">{/* C11.1 (P-102): each Online line says itself that it is a later-wave line, not only its group's heading. */}{g.key === "ONLINE" ? <span data-later-wave-pill><Pill tone="ai">{ONLINE_LATER_WAVE}</Pill></span> : null}{g.key === "APPLICATION" || g.key === "COUPLE" ? <Pill tone={f.channel === "ONLINE" ? "ai" : f.channel === "PAPER" ? "warn" : "neutral"}>{f.channel === "ONLINE" ? ONLINE_LATER_WAVE : f.channelWords}</Pill> : null}{(f as FormOut).checklist ? <Pill tone="neutral">Checklist · read, not filed</Pill> : null}{(f as FormOut).toSign ? <span data-to-sign><Pill tone="warn">{(f as FormOut).signatureWords}</Pill></span> : (f as FormOut).signatureWords && (f as FormOut).signature !== "NONE" ? <Pill tone="neutral">{(f as FormOut).signatureWords}</Pill> : null}{f.noRule ? <Pill tone="warn">Cannot tell yet: no rule</Pill> : f.applies === "cannot_tell" ? <Pill tone="warn">Cannot tell yet</Pill> : null}</span>
                   <br /><span className="text-xs text-text-muted">{f.why}</span>
                   {/* C4.6 (IRCC-P2-06, P2-09): who signs this form for this person, and how. */}
                   {f.sign ? <><br /><span className="text-xs" data-sign><span className="font-medium">Signed by:</span> {f.sign.by} · {f.sign.how}</span></> : null}

@@ -44,7 +44,9 @@ async function content(ctx: BrowserContext, shot: string) {
   p.on("pageerror", (e) => errors.push(String(e)));
   const status = p.waitForResponse((r) => r.url().endsWith("/api/demo/status"), { timeout: 30_000 }).then((r) => r.status(), () => -1);
   await p.goto(`${BASE}/content`);
-  const header = await p.getByRole("link", { name: "Content home" }).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  // STRAY-SIGNIN-GATE: off a local copy (the 404 signal, production) Content asks for the firm sign-in first, in the firm's
+  // frame: the page has drawn once either shows.
+  const header = await p.getByRole("link", { name: "Content home" }).or(p.locator("[data-sign-in-card]")).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
   const answered = await status;
   await p.waitForTimeout(500);   // the answer rendered
   const demo = p.getByRole("button", { name: /^Demo/ });

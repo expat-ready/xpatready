@@ -1,1 +1,0 @@
-SA5-CASE-FIELDS (CR-620; PR on branch claude/adoring-darwin-61hd4k): a firm's case message ("Documents needed") fills today's date in words in the firm's time zone and every outstanding document, one per line, previews with a real case the person may open, and any email sent naming a case ends its subject with " – <case number>" once (a reply keeps one; a lead's email none).

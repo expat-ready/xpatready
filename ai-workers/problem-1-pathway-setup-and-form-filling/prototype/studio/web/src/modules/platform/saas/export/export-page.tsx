@@ -123,7 +123,7 @@ function ExportBody() {
               <Button onClick={request} busy={asking} disabled={asking || queued} data-export-request>{asking ? WORDS.requesting : WORDS.request}</Button>
             </div>
           : <p className="mt-3 text-sm" data-export-owner-only>{WORDS.ownerOnly}</p>}
-        {canRequest ? <p ref={statusBox} tabIndex={-1} role="status" className="mt-2 rounded-md text-sm text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-ring" data-export-status-line>{status}</p> : null}
+        {canRequest ? <p ref={statusBox} tabIndex={-1} role="status" className="mt-2 rounded-lg text-sm text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-ring" data-export-status-line>{status}</p> : null}
         {note ? <div ref={noteBox} tabIndex={-1} className="mt-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone={note.tone}><span data-export-note-top>{note.text}</span></Notice></div> : null}
       </section>
       <section aria-labelledby="pf11s-history" className="mt-6">
