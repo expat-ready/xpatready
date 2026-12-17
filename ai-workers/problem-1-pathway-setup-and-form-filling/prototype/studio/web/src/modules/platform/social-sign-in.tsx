@@ -17,13 +17,13 @@
 //   STEP_UP_REQUIRED opens "Confirm it's you", then the person chooses Link again) → {next} → the same provider round, the
 //   set-up step, the code. A provider sign-in that is not linked yet comes back as social_error=not_linked.
 import * as React from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { Frame } from "@/components/frame";
 import { Button, buttonVariants, Field, Input, Notice } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { problemOf } from "@/modules/front-office/sales/contract";
 import { SignInCard } from "./frame";
-import { staffApi, refreshStaffToken, StaffApiError, staffToken, useStaffToken } from "./session";
+import { staffApi, refreshStaffToken, StaffApiError, staffToken, useRestoringSession, useStaffToken } from "./session";
 import { ConfirmItsYou, staffChange, takeWaiting } from "./staff/step-up";
 
 type Provider = "google" | "microsoft";
@@ -83,12 +83,20 @@ async function ask<T>(path: string, init?: RequestInit): Promise<Answer<T>> {
 export function SocialPage() {
   const q = new URLSearchParams(window.location.search);
   const error = q.get("social_error"), at = q.get("social");
-  // tokenThen: this tab's session at the refusal; a sign-in from the card below (or another tab) after it opens Home, as
-  // CallbackPage does (#7591 review I1).
-  const [state, setState] = React.useState<{ s: "loading" } | { s: "step"; step: Step } | { s: "refused"; words: string; tokenThen: string | null } | { s: "done" }>(
-    error ? { s: "refused", words: SOCIAL_PAGE_WORDS[error] ?? UNKNOWN, tokenThen: staffToken() } : { s: "loading" });
-  const token = useStaffToken();
-  const refuse = (words: string) => setState({ s: "refused", words, tokenThen: staffToken() });
+  // tokenThen: this tab's session at the refusal, taken once the tab's session restore (a full page load) has answered
+  // (undefined until then). Signed in then (a Link round from Profile that was refused): the words with "You are still
+  // signed in" and the way back to Profile, never "Not signed in" and the card (#7591 review I3, as CallbackPage's PF-6f
+  // DW2). Signed out then: the card; a sign-in from it (or another tab) opens Home, as CallbackPage does (review I1).
+  type Refused = { s: "refused"; words: string; tokenThen?: string | null };
+  const [state, setState] = React.useState<{ s: "loading" } | { s: "step"; step: Step } | Refused | { s: "done" }>(
+    error ? { s: "refused", words: SOCIAL_PAGE_WORDS[error] ?? UNKNOWN } : { s: "loading" });
+  const token = useStaffToken(), restoring = useRestoringSession();
+  const refuse = (words: string) => setState({ s: "refused", words });
+  React.useEffect(() => {
+    if (state.s !== "refused" || restoring) return;
+    if (state.tokenThen === undefined) setState({ ...state, tokenThen: staffToken() });
+    else if (state.tokenThen !== null && !token) setState({ ...state, tokenThen: null });   // signed out since: the card
+  }, [state, restoring, token]);
   React.useEffect(() => {
     document.title = "Sign in · ExpatReady";
     if (error) return;
@@ -105,10 +113,15 @@ export function SocialPage() {
     })();
     return () => { live = false; };
   }, [error, at]);
-  if (state.s === "done" || (state.s === "refused" && token && token !== state.tokenThen)) return <Navigate to="/home" replace />;
+  if (state.s === "done" || (state.s === "refused" && state.tokenThen === null && token)) return <Navigate to="/home" replace />;
+  const deciding = state.s === "refused" && state.tokenThen === undefined;
+  const stillIn = state.s === "refused" && !!state.tokenThen && !!token;
   return (
     <Frame area="outside" title="Sign in">
-      {state.s === "loading" ? <p role="status" className="mx-auto mt-6 max-w-md text-sm text-text-muted" data-loading>Signing you in…</p>
+      {state.s === "loading" || deciding ? <p role="status" className="mx-auto mt-6 max-w-md text-sm text-text-muted" data-loading>Signing you in…</p>
+        : stillIn ? <div className="mx-auto mt-6 max-w-md" data-social-still-in><Notice tone="warn" title="You are still signed in."
+            action={<Link className="whitespace-nowrap text-text-link underline" to="/account" data-social-back>Back to your Profile</Link>}>
+            <span data-social-refused>{state.words}</span></Notice></div>
         : state.s === "step" ? <div className="mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm"><SocialCode step={state.step} onEnded={refuse} /></div>
         : <><Notice tone="danger" title="Not signed in" className="mx-auto mt-6 max-w-md"><span data-social-refused>{state.words}</span></Notice><SignInCard /></>}
     </Frame>
@@ -242,7 +255,8 @@ export function SignInProvidersSetting() {
   const read = React.useCallback(async () => {
     try { setV(await staffApi<FirmProviders>(PATH)); setError(null); }
     catch (e) {
-      if (e instanceof StaffApiError && e.status === 403) { setHidden(true); return; }   // not this person's setting (review N4)
+      // not this person's setting (review N4), or a server without the setting's door yet (part b not merged: review N-b)
+      if (e instanceof StaffApiError && (e.status === 403 || e.status === 404)) { setHidden(true); return; }
       setError(e instanceof StaffApiError ? e.message : "Could not load the setting. Please try again.");
     }
   }, []);
@@ -268,7 +282,9 @@ export function SignInProvidersSetting() {
   };
   const box = (p: Provider) => v.offered.includes(p) || v[p] ? (
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v[p]} onChange={(e) => setV({ ...v, [p]: e.target.checked })} data-sign-in-provider={p} /> Staff may sign in with {NAME[p]}{v.offered.includes(p) ? "" : " (not offered on this server)"}</label>) : null;
-  return (
+  // The dialog stays outside the form: its own sign-in form's submit bubbles through the portal in React's tree and would
+  // send Save again (found by the step-up test, review N-a).
+  return (<>
     <form className="mt-6 flex max-w-xl flex-col gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3" onSubmit={save} data-sign-in-providers>
       <h2 className="text-sm font-semibold">Sign-in with Google or Microsoft</h2>
       <p className="text-sm text-text-muted">Off by default. Invited staff link their own account once on their Profile page; everyone still types their authenticator code.</p>
@@ -278,7 +294,7 @@ export function SignInProvidersSetting() {
       <div><Button type="submit" busy={busy}>Save</Button></div>
       <div role="status" aria-live="polite" data-sign-in-providers-result>{said?.ok ? <span>{said.words}</span> : null}</div>
       <div role="alert" data-sign-in-providers-failed>{said && !said.ok ? <span className="text-text-danger">{said.words}</span> : null}</div>
-      <ConfirmItsYou ask={ask} onClose={() => setAsk(null)} />
     </form>
-  );
+    <ConfirmItsYou ask={ask} onClose={() => setAsk(null)} />
+  </>);
 }

@@ -71,7 +71,9 @@ const TOKEN = [Buffer.from('{"alg":"none"}').toString("base64url"), Buffer.from(
 
 type Mock = { providers: unknown; step: { status: number; body: unknown }; code: (c: string) => { status: number; body: unknown };
   /** A signed-in person's other doors (Profile, Security): an answer, or undefined for the 404 below. */
-  more?: (path: string, method: string, body: string | null) => { status: number; body: unknown } | undefined };
+  more?: (path: string, method: string, body: string | null) => { status: number; body: unknown } | undefined;
+  /** ms the refresh door waits before answering (a slow session restore on a full page load). */
+  refreshDelay?: number };
 const calls: { path: string; method: string; headers: Record<string, string>; body: string | null }[] = [];
 const browser = await chromium.launch(launchLib.launchOptions({ headless: true }));
 async function open(m: Mock, path: string, width = 1440): Promise<Page> {
@@ -85,7 +87,7 @@ async function open(m: Mock, path: string, width = 1440): Promise<Page> {
     if (p === "/api/platform/session/social/providers") return m.providers === "down" ? json(503, { title: "Not set up" }) : json(200, { providers: m.providers });
     if (p === "/api/platform/session/social/step") return json(m.step.status, m.step.body);
     if (p === "/api/platform/session/social/code") { const c = (JSON.parse(r.request().postData() ?? "{}") as { code?: string }).code ?? ""; const a = m.code(c); return json(a.status, a.body); }
-    if (p === "/api/platform/session/refresh") return json(200, { token: TOKEN, tokenType: "Bearer", expiresIn: 3600 });
+    if (p === "/api/platform/session/refresh") { if (m.refreshDelay) await new Promise((r) => setTimeout(r, m.refreshDelay)); return json(200, { token: TOKEN, tokenType: "Bearer", expiresIn: 3600 }); }
     const extra = m.more?.(p, r.request().method(), r.request().postData());
     if (extra) return json(extra.status, extra.body);
     if (p === "/api/platform/me") return json(401, { title: "Sign in", detail: "Sign in first.", code: "UNAUTHORIZED" });
@@ -177,7 +179,7 @@ try {
   const ME = { staffId: "11111111-1111-4111-8111-111111111111", firmId: "22222222-2222-4222-8222-222222222222", firmKey: "sample-firm", displayName: "Owner Sample", email: "owner@sample.example", roles: ["OWNER"], keys: ["agent/staff:manage", "agent/security-policy:manage"] };
   const ACCOUNT = { staffId: ME.staffId, displayName: ME.displayName, email: ME.email, roles: ME.roles, twoStep: { method: "authenticator" }, twoStepRequired: true, licence: null };
   let linkAnswer: { status: number; body: unknown } = { status: 200, body: { next: NEXT } };
-  let settingHidden = false;
+  let settingHidden: boolean | "absent" = false; const putQueue: { status: number; body: unknown }[] = [];
   let firm = { google: false, microsoft: false, domain: null as string | null, offered: ["google"] }, putAnswer: { status: number; body: unknown } | null = null;
   const signedIn: Mock = { ...google, more: (p, method, body) => {
     if (p === "/api/platform/me") return { status: 200, body: ME };
@@ -188,9 +190,10 @@ try {
     if (p === "/api/platform/session/sign-in" && method === "POST") return { status: 200, body: { step: "code", attempt: "attempt-1" } };
     if (p === "/api/platform/session/sign-in/code" && method === "POST") return (JSON.parse(body ?? "{}") as { code?: string }).code === "123456"
       ? { status: 200, body: { token: TOKEN, tokenType: "Bearer", expiresIn: 3600 } } : { status: 401, body: { title: "Code not accepted", detail: "That code didn't work.", code: "CODE_REFUSED" } };
+    if (p === "/api/platform/settings/sign-in-providers" && method === "GET" && settingHidden === "absent") return { status: 404, body: { title: "Not found" } };
     if (p === "/api/platform/settings/sign-in-providers" && method === "GET" && settingHidden) return { status: 403, body: { title: "Not allowed", detail: "You can't change this.", code: "FORBIDDEN" } };
     if (p === "/api/platform/settings/sign-in-providers" && method === "GET") return { status: 200, body: firm };
-    if (p === "/api/platform/settings/sign-in-providers" && method === "PUT") { if (putAnswer) return putAnswer; firm = { ...firm, ...JSON.parse(body ?? "{}") }; return { status: 200, body: firm }; }
+    if (p === "/api/platform/settings/sign-in-providers" && method === "PUT") { const q = putQueue.shift(); if (q) return q; if (putAnswer) return putAnswer; firm = { ...firm, ...JSON.parse(body ?? "{}") }; return { status: 200, body: firm }; }
     return undefined;
   } };
   /** Signed in through the social page (the refresh cookie → this tab's session), then the app's own link to `to`. */
@@ -264,6 +267,34 @@ try {
     (await again.count()) === 1 && await page.evaluate(() => document.activeElement?.getAttribute("data-social-link") === "google"));
   await page.context().close();
 
+  // ---------------------------------------------------------------- a refused Link round, back signed in (#7591 review I3)
+  const refusalLoad = async (pg: Page, code: string) => { await pg.goto(`${BASE}/sign-in/social?social_error=${code}`); };
+  for (const code of ["link_mismatch", "cancelled", "other_account"]) {
+    page = await signedInAt(signedIn, "/account");
+    await refusalLoad(page, code);
+    await page.locator("[data-social-still-in], [data-sign-in-card]").first().waitFor();
+    await page.waitForTimeout(500);
+    ok(`pass: signed in, a refused Link round (${code}) on a full load → its words, "You are still signed in", a link back to Profile; no "Not signed in", no sign-in card, not Home`,
+      (await page.locator("[data-social-still-in] [data-social-refused]").textContent()) === WORDS[code] && (await page.locator("[data-sign-in-card]").count()) === 0 && !(await page.content()).includes("Not signed in") && (await page.locator("[data-social-back]").getAttribute("href")) === "/account" && new URL(page.url()).pathname === "/sign-in/social");
+    if (code === "link_mismatch") {
+      await axe(page, "signed in, a refused Link round at 1440");
+      await page.locator("[data-social-back]").click(); await page.locator("[data-social-links]").waitFor();
+      ok("pass: \"Back to your Profile\" opens Profile, still signed in", new URL(page.url()).pathname === "/account");
+    }
+    await page.context().close();
+  }
+  const slow: Mock = { ...signedIn };
+  page = await signedInAt(slow, "/account");
+  slow.refreshDelay = 1500;
+  await refusalLoad(page, "link_mismatch");
+  await page.waitForTimeout(2500);
+  ok("fail-safe: the session restore answers slowly → no jump to Home, the words kept with \"You are still signed in\"", new URL(page.url()).pathname === "/sign-in/social" && (await page.locator("[data-social-still-in] [data-social-refused]").textContent()) === WORDS.link_mismatch);
+  await page.context().close();
+  page = await open(google, "/sign-in/social?social_error=link_mismatch");
+  await page.locator("[data-social-refused]").waitFor();
+  ok("fail: signed out, the same refusal → \"Not signed in\" and the sign-in card", (await page.locator("[role=alert] [data-social-refused]").count()) === 1 && (await page.locator("[data-sign-in-card]").count()) === 1 && (await page.locator("[data-social-still-in]").count()) === 0);
+  await page.context().close();
+
   // ---------------------------------------------------------------- Security: the firm's setting (agent/staff:manage)
   calls.length = 0;
   page = await signedInAt(signedIn, "/platform/security");
@@ -290,7 +321,26 @@ try {
   await page.waitForTimeout(800);
   ok("fail: a person the server refuses the setting (403) → no setting and no error on Security", (await page.locator("[data-sign-in-providers]").count()) === 0 && (await page.locator("[data-sign-in-providers-refused]").count()) === 0);
   await page.context().close();
-  settingHidden = false;
+  settingHidden = "absent";
+  page = await signedInAt(signedIn, "/platform/security");
+  await page.waitForTimeout(800);
+  ok("fail: a server without the setting's door yet (404, part b not merged) → no setting and no error on Security", (await page.locator("[data-sign-in-providers]").count()) === 0 && (await page.locator("[data-sign-in-providers-refused]").count()) === 0);
+  await page.context().close();
+  settingHidden = false; putAnswer = null;
+  firm = { google: false, microsoft: false, domain: null, offered: ["google"] };
+  putQueue.push({ status: 401, body: { title: "Sign in again", detail: "This needs a recent sign-in: sign in again to continue.", code: "STEP_UP_REQUIRED" } });
+  page = await signedInAt(signedIn, "/platform/security");
+  await page.locator("[data-sign-in-provider=google]").check();
+  await page.locator("[data-sign-in-providers] button[type=submit]").click();
+  await page.locator("[role=dialog]").waitFor();
+  const signedAgainAt = calls.length;
+  await cardSignIn(page, "123456", "[role=dialog]");
+  await page.locator("[data-sign-in-providers-result]").filter({ hasText: "Saved." }).waitFor({ timeout: 5000 }).catch(() => undefined);
+  await page.waitForTimeout(500);
+  const after = calls.slice(signedAgainAt).filter((c) => c.path === "/api/platform/settings/sign-in-providers");
+  ok("pass: Save → \"Confirm it's you\" → signed in again → the waiting change is sent once (PUT), no read races it, the box shows it saved",
+    after.length === 1 && after[0].method === "PUT" && after[0].body === JSON.stringify({ google: true, microsoft: false, domain: null }) && await page.locator("[data-sign-in-provider=google]").isChecked() && (await page.locator("[data-sign-in-providers-result]").textContent())?.includes("Saved.") === true, calls.slice(signedAgainAt).map((c) => `${c.method} ${c.path} ${c.body ?? ""}`));
+  await page.context().close();
 } catch (e) {
   ok("the check ran to the end", false, String((e as Error)?.stack ?? e));
 } finally {

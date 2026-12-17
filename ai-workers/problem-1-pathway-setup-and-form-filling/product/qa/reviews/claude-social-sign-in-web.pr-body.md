@@ -18,6 +18,11 @@ The staff sign-in card gets "Continue with Google" (and "Continue with Microsoft
 * Two new refusals in the server's words: `not_linked` ("This account isn't linked yet. Sign in with your email and password, then link it on your Profile page.") and `link_mismatch`.
 * **CodeQL** (`check_social_sign_in_page_browser.ts:56-57`): the check's file server resolves the path inside `web/dist` only; anything else is the app's page.
 
+## Review fixes, round 3 (`Reviewer: Changes 92be84d4`, comment 7815695607)
+* **I3:** a refusal page loaded in full (a refused Link round comes back as `/sign-in/social?social_error=…`) now waits for the tab's session restore before it decides. Signed in: the words under **"You are still signed in."** with **Back to your Profile** (`/account`), never "Not signed in" or the sign-in card (as CallbackPage's PF-6f DW2). Signed out: "Not signed in" and the card, and a sign-in from it opens Home (I1). Tests: signed in, `link_mismatch`, `cancelled`, `other_account` on a full load (pass, axe), Back to your Profile (pass), a slow restore (1.5 s) neither jumps to Home nor loses the words, signed out the same refusal shows the card (fail). Blind: the signed-in view removed → the check stops (45 / 46); not waiting for the restore → the slow-restore test fails (59 / 60).
+* **N-a:** a step-up test on Security: Save → STEP_UP_REQUIRED → "Confirm it's you" → signed in again → exactly one PUT, no GET after it, the box saved. It found a real bug: the dialog sat inside the setting's `<form>`, so its own sign-in form's submits bubbled through the portal (React's tree) and sent Save again (three PUTs). The dialog is now outside the form. Blind: the read beside the resend → the test fails (59 / 60).
+* **N-b:** a server without the setting's door yet (404, part b not merged) hides the section, as a 403 does (test; blind 59 / 60).
+
 ## Review fixes (`Reviewer: Changes 9b795983`)
 * **I1:** after a refusal on `/sign-in/social`, a sign-in from the card below now opens Home: the page remembers this tab's session at the refusal and goes to `/home` once `useStaffToken()` changes (as `CallbackPage`). Tests: a wrong code at the card stays on the refusal (fail); the right code opens Home (pass). Blind: the navigation taken out → the pass test fails (49 / 50).
 * **I2:** the Link row's waiting change has its own key, `social-link:<staffId>`, so Profile's passkeys (which take the bare staff id first) never consume it; the first Link button gets the focus once the server says which providers it offers. Tests: "Confirm it's you" closed without signing in → no "choose Link again" (fail); signed in again in the dialog → "After you sign in, choose Link again." and Link Google focused (pass). Blind: the bare staff id back → the pass test fails (49 / 50).
@@ -32,7 +37,7 @@ The staff sign-in card gets "Continue with Google" (and "Continue with Microsoft
 * Push guard: the check's made-up token is built from parts, so no added line reads as a secret (`guard` scans history: the earlier commit's literal stays; see the founder's decision on #7585's history-only hits, P-892).
 
 ## Checks and results
-* `tests/check_social_sign_in_page_browser.ts`: **51 / 51 pass** (after the review fixes; 45 before) on the built web (`vite build`), the doors answered by Playwright routes. Adds: Profile's Link Google (the POST with the bearer token and `{provider}`, then the provider's round), the firm's Google off (the server's words, the page stays), STEP_UP_REQUIRED (Confirm it's you opens, nothing sent on), none offered; Security's setting (off by default, Google on → the exact PUT, "Saved."), Microsoft without the domain (the server's words); axe WCAG 2.2 AA at 1440 (Profile) and 1440 + 375 (Security); every refusal code (13) in its words.
+* `tests/check_social_sign_in_page_browser.ts`: **60 / 60 pass** (after round 3; 45 at the first review) on the built web (`vite build`), the doors answered by Playwright routes. Adds: Profile's Link Google (the POST with the bearer token and `{provider}`, then the provider's round), the firm's Google off (the server's words, the page stays), STEP_UP_REQUIRED (Confirm it's you opens, nothing sent on), none offered; Security's setting (off by default, Google on → the exact PUT, "Saved."), Microsoft without the domain (the server's words); axe WCAG 2.2 AA at 1440 (Profile) and 1440 + 375 (Security); every refusal code (13) in its words.
 * **Blind check:** the Profile row removed → the check stops at the Link button (34 / 35); the `not_linked` sentence changed → 2 named tests fail (43 / 45); restored and rebuilt. The first push's blind check stands (28 / 32).
 * **Words equal the server's:** the page's 13 sentences against part b's `SOCIAL_WORDS` at `4ef0939c` (11 literal sentences equal; `firm_locked` and `firm_closed` are the server's shared FIRM_LOCKED / FIRM_CLOSED, compared before). Once part b is merged the check compares them itself.
 * `tsc -p web/tsconfig.json --noEmit`: no errors.
@@ -52,7 +57,7 @@ Duplicate check: searched the web for a provider sign-in button or a `/sign-in/s
 Card: `web/src/MODULE.rows/SOCIAL-SIGN-IN.md` added.
 
 ## Hand-over
-* Merge order: part b before or with this (with part b absent the buttons never show: the providers door 404s, so the card is unchanged; the Profile row says "Not offered on this server" and Security's setting shows the server's 404 words).
+* Merge order: part b before or with this (with part b absent the buttons never show: the providers door 404s, so the card is unchanged; the Profile row says "Not offered on this server" and Security's setting is hidden on the 404).
 * Founder clicks to prove "Continue with Google" on staging: listed in #7585's body (Founder steps), after a, b and c are merged and deployed.
 * Next: the founder's Google client (#7585 founder steps) and the staging job (redirect chain and refusal states; Google's own page needs one human round trip).
 
