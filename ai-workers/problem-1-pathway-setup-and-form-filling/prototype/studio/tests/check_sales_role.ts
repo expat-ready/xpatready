@@ -167,9 +167,26 @@ try {
   const leaked = refused.filter(([, , r]) => r.status !== 403);
   ok("SALES-ROLE DW4 fail: a client's page, its offer, a case's page, its questionnaire and forms, New case, the next case number and a case write all answer Sales 403",
     leaked.length === 0, leaked.map(([m, p, r]) => `${m} ${p} ${r.status}`));
+  const why = refused.find(([, p]) => p === `/api/runtime/cases/${caseId}`)?.[2].body as { message?: string; detail?: string } | undefined;
+  ok("SALES-ROLE DW4 fail: a typed case address tells a signed-in Sales person why in plain words, never naming a simulated person",
+    /sees the case list but does not open cases/.test(String(why?.message ?? why?.detail ?? "")) && !/simulated/.test(JSON.stringify(why ?? {})), why);
   ok("SALES-ROLE DW4 fail: the case list carries no detail a list-only person may not see (no people list unless one client is asked for)",
     (cases.body.cases ?? []).every((c) => !("people" in c)), cases.body.cases?.[0]);
+  // Breaker M1 and m3: one client's cases carry no people for Sales, and a person's name finds nothing (case number and
+  // own reference only); Read only, which opens cases, still gets both (the pass halves).
+  const login = String(cases.body.cases?.[0]?.client ?? "user-P");
+  const name = sql(`select s.label from case_participant p join answer_subject s on s.id = p.subject_id where p.case_id = '${caseId}' and p.role <> 'case' limit 1`);
+  const byClient = await call("GET", `/api/runtime/cases?client=${encodeURIComponent(login)}`, { caseSession: tO });
+  const byName = await call("GET", `/api/runtime/cases?q=${encodeURIComponent(name)}`, { caseSession: tO });
+  const byNumber = await call("GET", `/api/runtime/cases?q=${encodeURIComponent(String(cases.body.cases?.[0]?.case_number ?? ""))}`, { caseSession: tO });
+  ok("SALES-ROLE DW4 fail (breaker M1): one client's case list answers Sales its rows with no people on any row",
+    byClient.status === 200 && (byClient.body.cases?.length ?? 0) > 0 && byClient.body.cases!.every((c) => !("people" in c)), [byClient.status, byClient.body.cases?.[0]]);
+  ok("SALES-ROLE DW4 fail (breaker m3): a person's name finds no case for Sales; the case number still does",
+    !!name && byName.status === 200 && byName.body.cases?.length === 0 && (byNumber.body.cases?.length ?? 0) > 0, [name, byName.body.cases?.length, byNumber.body.cases?.length]);
   as("READ_ONLY");
+  const roByClient = await call("GET", `/api/runtime/cases?client=${encodeURIComponent(login)}`, { caseSession: tO }), roByName = await call("GET", `/api/runtime/cases?q=${encodeURIComponent(name)}`, { caseSession: tO });
+  ok("SALES-ROLE DW4 pass: Read only still gets one client's cases with their people, and finds a case by a person's name",
+    (roByClient.body.cases ?? []).some((c) => Array.isArray(c.people)) && (roByName.body.cases?.length ?? 0) > 0, [roByClient.body.cases?.[0], roByName.body.cases?.length]);
   const roClients = await call("GET", "/api/runtime/clients", { token: tO }), roClient = await call("GET", `/api/runtime/clients/${clientId}`, { token: tO });
   const roCases = await call("GET", "/api/runtime/cases", { caseSession: tO }), roCase = await call("GET", `/api/runtime/cases/${caseId}`, { caseSession: tO });
   ok("SALES-ROLE DW4 pass: Read only still reads both lists and opens a client and a case (200 each)", [roClients, roClient, roCases, roCase].every((r) => r.status === 200), [roClients, roClient, roCases, roCase].map((r) => r.status));

@@ -161,6 +161,8 @@ function CaseCell({ c }: { c: Pick<CaseRow, "id" | "case_number" | "reference"> 
 /** A24-2: the applications (filings) of the case's current stage; none before the case is prepared. */
 const applicationsOf = (n: number) => n > 0 ? <span className="tabular-nums" data-case-filings={n}>{n}</span> : <span className="text-text-muted" data-case-filings={0}>None yet</span>;
 const SEARCH_HELP = "Case number, your own reference, a person's name or an IRCC application number";
+/** SALES-ROLE (breaker m3): a list-only person's search reads the case number and own reference only (runtime.ts searchWhere). */
+const LIST_SEARCH_HELP = "Case number or your own reference";
 
 function CaseList() {
   const actor = useActorId();
@@ -209,6 +211,8 @@ function CaseList() {
   // PF-121 part 2 (R1.121; AG-16-32): the at-risk cases the person may see (the firm staff sign-in). The API refuses the
   // list while the firm's At-risk marks switch is off (409 FEATURE_OFF): then no filter is offered and no row is marked.
   const token = useStaffToken();
+  // SALES-ROLE: a signed-in person who sees the list but may not open a case (no agent/case:show) is offered no opening.
+  const meNow = useMe(), listOnly = !!token && !!meNow.data && !meNow.data.keys.includes("agent/case:show");
   const risk = useQuery({ queryKey: ["pf", "at-risk", token], enabled: !!token, retry: false, queryFn: () => staffApi<AtRiskList>("/runtime/at-risk") });
   const atRisk = new Map((risk.data?.cases ?? []).map((c) => [c.caseId, c]));
   const filterOffered = !!risk.data;
@@ -244,11 +248,11 @@ function CaseList() {
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-2xl font-semibold">Cases</h1><p className="text-sm text-text-muted">Each case works from one released configuration, frozen when the case opens.</p></div>
-        <Button onClick={() => setOpen(true)}><Plus aria-hidden />Open a case</Button>
+        {listOnly ? null : <Button onClick={() => setOpen(true)}><Plus aria-hidden />Open a case</Button>}
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <form role="search" className="w-full max-w-md" onSubmit={(e) => e.preventDefault()}>
-          <Field label="Search cases" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={80} onChange={(e) => setTyped(e.target.value)} placeholder="C-2026-00042" data-case-search /></Field>
+          <Field label="Search cases" hint={listOnly ? LIST_SEARCH_HELP : SEARCH_HELP}><Input type="search" value={typed} maxLength={80} onChange={(e) => setTyped(e.target.value)} placeholder="C-2026-00042" data-case-search /></Field>
         </form>
         {/* CORP-FILTERS: the two filters sit as two groups on one line, and wrap together on a narrow screen. */}
         {filterOffered || kindShown ? <div className="mb-6 flex flex-wrap gap-x-5 gap-y-1">{filterOffered ? <div role="group" aria-labelledby={showId} className="flex flex-wrap items-center gap-1" data-case-filter><span id={showId} className="mr-1 text-sm text-text-muted">Show</span>
@@ -260,7 +264,7 @@ function CaseList() {
       {filterOff ? <div data-at-risk-filter-off><Notice title="The At-risk filter is switched off" action={<Button size="sm" variant="secondary" onClick={() => setOnly(false)}>Show all cases</Button>}>At-risk marks are switched off for your firm. An Owner or Admin can turn them on in My account › Advanced. All cases are shown.</Notice></div> : null}
       {onlyAtRisk ? ((q || kind) && matched.isLoading ? <Skeleton className="h-40 w-full" /> : (q || kind) && matched.isError ? <Notice tone="danger" title="The search could not be run">{matched.error instanceof ApiError ? matched.error.field("q") ?? matched.error.message : (matched.error as Error).message}</Notice>
         : <AtRiskCases rows={riskRows} q={q} kind={kind} known={new Map(rows.map((c) => [c.id, c]))} />) : cases.isLoading ? <Skeleton className="h-40 w-full" /> : cases.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Cases could not be loaded"}>{cases.error instanceof ApiError ? cases.error.field("q") ?? cases.error.message : (cases.error as Error).message}</Notice>
-        : !rows.length ? (q ? <Notice title={`No ${kindWord(kind)}case matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the {SEARCH_HELP[0].toLowerCase()}{SEARCH_HELP.slice(1)}.</Notice>
+        : !rows.length ? (q ? <Notice title={`No ${kindWord(kind)}case matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the {(listOnly ? LIST_SEARCH_HELP : SEARCH_HELP)[0].toLowerCase()}{(listOnly ? LIST_SEARCH_HELP : SEARCH_HELP).slice(1)}.</Notice>
           : kind ? <div data-kind-empty><Notice title={`No ${kindWord(kind)}cases yet`} action={<Button size="sm" variant="secondary" onClick={() => setKind(null)}>Show all cases</Button>}>{kind === "corporate" ? "A corporate case is an employer's file or a worker's case linked to one." : "An individual case is any case that is not an employer's file or linked to one."}</Notice></div>
           : <Notice title="No cases yet">Open a case for a released combination; then add the family and send the client their questionnaire.</Notice>)
         : <Table head={["Case", "Client", "Applications", "Combination", "Status", "Opened"]} headClass={[undefined, undefined, undefined, "hidden md:table-cell", undefined, "hidden md:table-cell"]}>{rows.map((c) => (

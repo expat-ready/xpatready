@@ -167,7 +167,7 @@ function ClientListPage() {
   const clear = () => { setTyped(""); setSp((p) => { const n = new URLSearchParams(p); n.delete("q"); return n; }, { replace: true }); };
   return (
     <div className="mx-auto max-w-5xl space-y-4" data-clients-list>
-      <div><h1 className="text-2xl font-semibold">Clients</h1><p className="text-sm text-text-muted">Your firm's clients. A client is made when a prospect is won; open its case from the client's page.</p></div>
+      <div><h1 className="text-2xl font-semibold">Clients</h1><p className="text-sm text-text-muted">{opens ? "Your firm's clients. A client is made when a prospect is won; open its case from the client's page." : "Your firm's clients. A client is made when a prospect is won."}</p></div>
       <div className="flex flex-wrap items-end gap-3">
         <form role="search" className="w-full max-w-md" onSubmit={(e) => e.preventDefault()}>
           <Field label="Search clients" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)} placeholder="CL-00012" data-client-search /></Field>
@@ -218,6 +218,8 @@ function ClientPage() {
     <div className="mx-auto max-w-5xl space-y-4" data-no-client><h1 className="text-2xl font-semibold">No such client</h1>
       <Notice title="This client is not one of your firm's">It may have been typed wrongly, or belong to another firm. <Link className="text-text-link underline" to="/clients">Back to clients</Link></Notice></div>
   );
+  // SALES-ROLE (breaker m6): a refusal is not offered "Try again" (it could never work); the server's words say why.
+  if (client.isError && client.error instanceof StaffApiError && client.error.status === 403) return <Notice tone="warn" title="You cannot open this client">{client.error.message}</Notice>;
   if (client.isError || !client.data) return <Notice tone="danger" title="This client could not be loaded" action={<Button size="sm" variant="secondary" busy={client.isFetching} onClick={() => void client.refetch()}>Try again</Button>}>{client.error instanceof Error ? client.error.message : "Try again."}</Notice>;
   const c = client.data;
   const o = offer.data;

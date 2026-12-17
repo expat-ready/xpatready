@@ -164,7 +164,11 @@ export const whyNotForCases = (label: string, missing: { code: string }[], named
  *  the body calls this first, so authorise before validate stays: a person with no case duty is 403 whatever the id). */
 /** The case door's refusal for a simulated person with no case duty. SE-2 (breaker r2 m2 on #6896): the front office works
  *  on leads, bookings and billing, not on configuration, and works cases only when signed in as staff. */
-export const noCaseDutyWords = (actor: { name: string; duties: readonly string[] }) => actor.duties.includes("front_office")
+export const noCaseDutyWords = (actor: { name: string; duties: readonly string[]; persona?: string; staff?: { keys: readonly string[] } }) =>
+  // SALES-ROLE (walk at 1440 px): a signed-in staff member is never called simulated; the list-only role is told why.
+  actor.persona === "staff" && actor.staff
+    ? (actor.staff.keys.includes("agent/case:view.own") ? "Your role sees the case list but does not open cases. Ask your firm's Owner or Admin." : "Your role does not include working on cases. Ask your firm's Owner or Admin.")
+  : actor.duties.includes("front_office")
   ? `${actor.name} (simulated) has no case duty: sign in as staff to work on cases.`
   : `${actor.name} (simulated) works on configuration, not on cases.`;
 export function mayReach(actor: Actor, want: "read" | "answer" | "officer") {
@@ -1218,6 +1222,10 @@ export class Runtime {
     // SALES-ROLE (P-1049): a staff member who holds the case list's scope key (`agent/case:view.own`; Sales / Intake) reads
     // the list without the case duty; every other case route still asks for it, so their case pages stay refused.
     if (!listsCasesOnly(actor)) need(actor, "case");
+    // Breaker M1 and m3 on SALES-ROLE: a list-only reader (no case duty) gets the rows only: no case's people (a client's
+    // page lists them), and the search reads the case number and own reference only (never a person's name or an IRCC
+    // number, which would tell them who is on file).
+    const listOnly = !(actor.duties as readonly string[]).includes("case");
     const q = parse(CaseListQuery, queryIn ?? {}); // CS-V1 part 3: only take, after, client and q, each once
     const workspaceId = await this.ws.id();
     const take = Math.min(Math.max(Math.trunc(Number(q.take ?? 50)) || 50, 1), 100); // review m2: take=1.5 is 1, never a 500
@@ -1230,7 +1238,7 @@ export class Runtime {
     // (breaker m2: a plan without corporate cases filters nothing; the answer holds every case and says so).
     const offered = q.kind || !q.after ? await corporateOffered(this.db, listFirm) : undefined;
     const scoped = await staffCaseWhere(this.db, actor);   // IJ-1: a staff member's case scope ({} for a simulated person)
-    const rows = await this.db.case.findMany({ where: { workspaceId, firmId: listFirm, ...(client ? { clientActorId: client } : {}), ...(words ? searchWhere(words) : {}), AND: [scoped, caseKindWhere(offered ? q.kind : undefined), ...(q.ids ? [{ id: { in: q.ids.toLowerCase().split(",") } }] : [])] }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: take + 1, ...(q.after ? { cursor: { id: q.after }, skip: 1 } : {}), include: { combination: { select: { label: true } } } });
+    const rows = await this.db.case.findMany({ where: { workspaceId, firmId: listFirm, ...(client ? { clientActorId: client } : {}), ...(words ? searchWhere(words, listOnly) : {}), AND: [scoped, caseKindWhere(offered ? q.kind : undefined), ...(q.ids ? [{ id: { in: q.ids.toLowerCase().split(",") } }] : [])] }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: take + 1, ...(q.after ? { cursor: { id: q.after }, skip: 1 } : {}), include: { combination: { select: { label: true } } } });
     const page = rows.slice(0, take), ids = page.map((c) => c.id);
     // The people of this page's cases in one query (never one per row): for the client's name, and for one client's page.
     const people = new Map<string, { subjectId: string; label: string; role: string; applies: boolean }[]>();
@@ -1242,7 +1250,7 @@ export class Runtime {
     }
     const clientName = (caseId: string) => { const ps = people.get(caseId) ?? [], who = clientPersonOf(ps as Participant[], changes.get(caseId) ?? []); return ps.find((p) => p.subjectId === who)?.label ?? null; };
     return { cases: page.map((c): CaseListRow => ({ id: c.id, case_number: c.caseNumber, reference: c.reference, combination: c.combination.label, status: c.status, created_at: c.createdAt, client: c.clientActorId,
-      client_name: clientName(c.id), filings: filings.get(c.id) ?? 0, ...(client ? { people: (people.get(c.id) ?? []).map((p) => ({ label: p.label, role: p.role })) } : {}) })), next: rows.length > take ? rows[take - 1].id : null , corporate_offered: offered };
+      client_name: clientName(c.id), filings: filings.get(c.id) ?? 0, ...(client && !listOnly ? { people: (people.get(c.id) ?? []).map((p) => ({ label: p.label, role: p.role })) } : {}) })), next: rows.length > take ? rows[take - 1].id : null , corporate_offered: offered };
   }
 }
 
@@ -1272,8 +1280,9 @@ function searchWords(v: unknown): string | null {
   return w || null;
 }
 /** Review m1: "%" and "_" are the database's wildcards; searched for as typed (escaped), never as "any text". */
-const searchWhere = (w: string) => {
+const searchWhere = (w: string, listOnly = false) => {
   const has = { contains: w.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" as const };
+  if (listOnly) return { OR: [{ caseNumber: has }, { reference: has }] };   // SALES-ROLE (breaker m3): the list's own columns only
   return { OR: [{ caseNumber: has }, { reference: has }, { participants: { some: { role: { not: "case" }, subject: { label: has } } } }, { filings: { some: { applicationNumber: has } } }] };
 };
 
