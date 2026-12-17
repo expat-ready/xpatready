@@ -127,6 +127,9 @@ Review: `product/screens/SIGNIN-LANDING/review.md`. Journey score: 7/10.
 * **N1 (Nit):** the note shows again after a reload or Back to /home. Not changed: it lives in that history entry's state, as asked (one plain note for that landing), and clearing it at first show needs local state. Recommendation: leave it.
 * **N2 (Nit):** exactly 100 cases shows "100+". Not changed: the list API reads at most 100 rows a page, so 100 is read as "at least 100".
 
+## Review round 2 (the same reviewer, diff only fe1ebfbd28..629dbf141c): Approve
+I1 is fixed. `check_signin_landing_browser.ts` passed 22/22 on the reviewer's own copy. The record is in `review.md` (Round 2). The only commit after 629dbf141c adds that record and this section (records only).
+
 ## Questions (for the tech lead, with my recommendation)
 1. **(c) Sales → a case cannot happen on main as seeded.** Every seeded role holds `agent/case:view.all` and `agent/case:show`, so Sales may open any case.
    * Step F proves the refusal on the test's own copy by taking `agent/case:show` from Sales's two roles (Admin, Billing / Finance). Step C proves the same path with a case officer on Team.
@@ -137,7 +140,7 @@ Review: `product/screens/SIGNIN-LANDING/review.md`. Journey score: 7/10.
 4. **Beyond the touch list:** the `mine` filter changes `contracts/runtime.ts` (shared, additive), `api/src/runtime.ts` and `api/src/case-access.ts`. Recommendation: keep it here, because Home's "My cases" needs it and no existing endpoint gives a person's own cases. The other choice is to label the section "Open cases" and move the filter to a runtime row.
 5. A fresh screen-reviewer, please, to judge the whole head and post `Reviewer: Approve <40-hex head>`.
 
-Hand-over: state: the branch `claude/signin-landing` is pushed, and this body file asks the qa PR opener App for a draft PR. Nothing is marked ready and there is no label. What ran: the row's test on main (9/21, exit 1) and on head (21/21, exit 0), and the 25 suites listed above (all pass on head). Next step: a fresh screen-reviewer judges the head and posts an Approve; on a conflict with #7525, #7572, #7540 or #7492, merge origin/main and re-run the touched suites.
+Hand-over: state: the branch `claude/signin-landing` is pushed, and this body file asks the qa PR opener App for a draft PR. Nothing is marked ready and there is no label. What ran: the row's test on main (9/21, exit 1) and on head (21/21, exit 0), and the 25 suites listed above (all pass on head). Next step: round 2's Approve is posted for the head; the tech lead answers the Questions (above all 4, the `mine` filter beyond the touch list); on a conflict with #7525, #7572, #7540 or #7492, merge origin/main and re-run the touched suites.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

@@ -77,3 +77,27 @@ The landing journeys (A-F) all hold, and so does the gate. The case officer's fi
 To fix: I1, then a round-2 diff-only review. The REVIEW.md §4 line would be `Reviewer: Changes fe1ebfbd28a965750ca4cf8faaab65102dbab130`.
 
 **Verdict: Block**
+
+## Round 2 (diff only: `fe1ebfbd..629dbf141cb24d603d3f52ed70f14b9aa187f83b`)
+**0 Important, 0 Nit, 0 Pre-existing.** This round checked only the diff above.
+
+I1 is fixed, at the root cause:
+* `api/src/case-access.ts:84-89`, new `staffOwnCaseWhere`:
+  * It calls `caseScope` with the keys `[CASE_VIEW_OWN]` only, so view.all cannot widen it.
+  * The scope is the client's file owner, or an open team row by staff or actor id.
+  * It adds `status: "OPEN"`. Case status is a string, default `OPEN` (`prisma/schema/cases.prisma:20`).
+* `api/src/runtime.ts:1231`: the filter is ANDed with the existing `scoped`, so it can only narrow the list, never widen it.
+* `contracts/runtime.ts:772-775`: `mine` accepts only the literal `"1"`, and it is added to `onlyFilters`.
+* `role-section.tsx:28-29,91`: `MyCases` asks for `mine=1`, and its query key includes `mine`. The Owner's figure is unchanged.
+
+The new test, step G, fails without the fix:
+* It ends the officer's team rows on one case.
+* It checks that this case is not the officer's file-owner case.
+* It then compares the shown list exactly with a SQL query of the officer's own open cases.
+
+I re-ran `check_signin_landing_browser.ts rvd 4474`: **22/22, exit 0**, with G passing. The copy was stopped afterwards. The committed screenshots the run rewrote were restored.
+* N1 and N2 are answered in the PR body; both are Nits and do not block.
+
+Reviewer: Approve 629dbf141cb24d603d3f52ed70f14b9aa187f83b
+
+**Verdict: Approve**
