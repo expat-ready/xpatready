@@ -60,3 +60,28 @@ Bug class: weakened check (test proves nothing). Fix: test the markers instead o
 
 Reviewer: Changes e33cba20e5232e9a8127f90c1c4852a6ddbc1784
 Verdict: Block
+
+## Round 2 (diff only: `git diff e33cba20..01a3132a`, head `01a3132ae28240d96e4275a14e1af2146c3a66fb`)
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+* `npx tsx tests/check_copy_c1_shell_words.ts` on 01a3132a: 17/17 passed. No web file changed in this diff; only tests and the PR body.
+* **I1 fixed.** `check_screen01_browser.cjs:362`, `check_w1_start_setup_browser.cjs:191` and `qa/check_qa_am_1027.cjs:205`
+  now count `getByRole("heading", { name: "Page not found" })`. The where-line crumb is a `<span>`, not a heading, so the count
+  stays 1 on head and still fails when the page is missing.
+* **I2 fixed.** `journeys/j_97.ts:127`, `check_pl11_a11y.ts:140` and `qa/check_qa_r152_walk.ts:109` check that
+  `[data-route-error], [data-error-page]` are absent. Both markers reach the DOM: `route-boundary.tsx:72` passes
+  `data-route-error` to `ErrorState`, which spreads `...props` onto its `<div>` (`ui/error-state.tsx:21-33`); `error-page.tsx:14`
+  sets `data-error-page` on its `<main>`.
+* **N1 noted** in the body under C-1b (`mailbox/contract.ts:66`, `account/licence-page.tsx:50-51`), and the BK-3 question is there too.
+* **N2 fixed.** `check_pf18s_help_browser.ts:91` now also tests the `data-raise-page` value, so it can fail.
+* **N3 fixed.** `j_102.ts:19`, `j_98.ts:89` and `j_93.ts:200, 223` name the new words.
+
+### Nit
+* **R2-N1.** The three I2 guards replaced the words check with the markers, not added the markers to it.
+  `web/src` still has 23 "Something went wrong" strings (in-page notices that C-3 removes later), which `j_97.ts:127`,
+  `check_pl11_a11y.ts:140` and `check_qa_r152_walk.ts:109` used to catch and now do not. Bug class: narrowed check.
+  Fix, optional: `markers === 0 && !/Something went wrong/.test(text)` until C-3 lands.
+
+Reviewer: Approve 01a3132ae28240d96e4275a14e1af2146c3a66fb
+Verdict: Approve
