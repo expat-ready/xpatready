@@ -15,3 +15,4 @@
    (d) N1: the place line reads "My account › Content", from the frame's shared rule (QA-1164's area).
    (e) The next row, STRAY-PICKER-SESSION (QA-1342), is in the same files. It also covers the breaker's m3 (`/sign-in` offers simulated people off local) and Nits N4 and N5.
 6. Overlap: the draft #7355 (screens, QA-1303) changes two other lines of `App.tsx`; no line in common.
+7. CI `fast` on 7ebef0ae8e was red: `check_bk3_frame.ts` failed with this change and passed on main 43eeac77e8. Its check reads App.tsx's `/cases/*` route with a regular expression that allowed only `<KnownPerson>` around `<RuntimeApp />`. The pattern now also allows `<SignInGate goal="Cases">`, whose card is PlatformFrame, the one Frame. The check still requires `RuntimeApp`. Before: 155/156. After: 156/156; `run-suites.sh --only "check_bk3_frame.ts"` exit 0. The fix commit is the test line plus this note; a diff-only re-review follows on the PR.
