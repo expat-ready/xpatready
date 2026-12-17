@@ -68,7 +68,8 @@ for (const [area, addr, words, to] of exact) {
 }
 
 // One frame: each shell renders through Frame, and the old headers are gone.
-ok("BK-3: App.tsx routes the case area, the link page and the inbox to components that use the Frame", /path="\/cases\/\*" element=\{(<KnownPerson>)?<RuntimeApp \/>/.test(app) && /<Frame area="studio"/.test(app));
+// STRAY-SIGNIN-GATE: off a local copy the case area sits behind SignInGate, whose card is the firm's frame (PlatformFrame, the one Frame).
+ok("BK-3: App.tsx routes the case area, the link page and the inbox to components that use the Frame", /path="\/cases\/\*" element=\{(<SignInGate goal="Cases">)?(<KnownPerson>)?<RuntimeApp \/>/.test(app) && /<Frame area="studio"/.test(app));
 ok("BK-3: the case area renders through the Frame", /<Frame area=\{client \? "client" : "cases"\}/.test(cases));
 ok("BK-3: the link page and the demo inbox render through the Frame", (read("runtime/link-page.tsx").match(/<Frame area="outside"/g) ?? []).length === 2);
 const files: string[] = [];
