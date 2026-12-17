@@ -1,7 +1,8 @@
 // Bulk Minor lane H (accessibility; night list 17 Dec, #7475 row 3): each qa/BUGS.md row this lane fixes, walked in a
 // real browser on a copy with the configured checkpoint, with the line that fails on main 492972bc0c and passes with the
 // fix. Rows: QA-394 (edition review: a scrollable panel keyboard users can reach),
-// QA-1130 (/trust: the logo is a link home, Sign in offered), QA-292 (a refused Reason takes the focus to its field). Each row's section says what it proves.
+// QA-1130 (/trust: the logo is a link home, Sign in offered), QA-292 (a refused Reason takes the focus to its field),
+// QA-334 (the providers editor's refused reason is said once and cleared by typing). Each row's section says what it proves.
 // The check loads the configured checkpoint itself when its copy has none. Sample data, no live AI, US$0; never :4400.
 //   zsh studio/tools/isolated.sh scr_mbh 4441 start && node studio/tests/check_minor_batch_h_browser.cjs 4441
 "use strict";
@@ -111,6 +112,33 @@ const post = (path, body, actor = "user-A") => new Promise((done, fail) => {
         ok("QA-292 fail side: nothing was marked (the dialog closed with Escape, no second Save)", (await x.p.getByRole("dialog").count()) === 0);
       }
       ok("QA-292: no page error", x.errors.length === 0, x.errors);
+      await x.ctx.close();
+    }
+
+    // ───────── QA-334: Visitor visa › Documents › a line's details › "Who provides it when shared" › Send with no reason.
+    // Fail on main: the refusal shows twice (under the field and in a box below) and stays after a reason is typed.
+    {
+      const id = ((await api("/catalogue?pathway=INDIVIDUAL&filter=all&q=Visitor&program=&under=&sort=path&pathwayKey=")).body?.rows ?? []).find((r) => r.label === "Visitor visa")?.combinationId;
+      ok("QA-334 setup: the checkpoint's Visitor visa combination is found", !!id, id);
+      const x = await open("user-A", `/c/${id}/documents?role=spouse_or_partner`);
+      await x.p.getByRole("button", { name: /Details of: Marriage certificate copy/ }).first().click(T);
+      const panel = x.p.locator("[data-drawer-providers]"); await panel.waitFor(T);
+      const start = panel.getByRole("button", { name: /(Set|Change) who provides it/ });
+      ok("QA-334 setup: the editor can be opened (no change waits)", await start.isEnabled(T).catch(() => false));
+      if (await start.isEnabled().catch(() => false)) {
+        await start.click();
+        await panel.getByRole("button", { name: "Send for a second person" }).click();
+        await panel.locator("[data-providers-why-error]").waitFor(T).catch(() => {});
+        await x.p.waitForTimeout(300);
+        const said = await panel.locator("[data-providers-said]").count(), under = await panel.locator("[data-providers-why-error]").count();
+        ok("QA-334 pass: the refused reason is said once, under its field (no second box below)", under === 1 && said === 0, { under, said });
+        ok("QA-334 pass: focus is on the reason field, invalid", await x.p.evaluate(() => document.activeElement?.hasAttribute("data-providers-why") && document.activeElement.getAttribute("aria-invalid") === "true"));
+        await x.p.keyboard.type("Sample: the principal holds the original");
+        ok("QA-334 pass: typing a reason clears the refusal (no red words, the field no longer invalid)", (await panel.locator("[data-providers-why-error]").count()) === 0 && (await panel.locator("[data-providers-why]").getAttribute("aria-invalid")) === null);
+        await panel.getByRole("button", { name: "Cancel" }).click();
+        ok("QA-334 fail side: nothing was sent (no change waits for a second person)", (await panel.locator("[data-providers-open]").count()) === 0);
+      }
+      ok("QA-334: no page error", x.errors.length === 0, x.errors);
       await x.ctx.close();
     }
   } catch (e) { ok(`no step stopped: ${e.message}`, false); }
