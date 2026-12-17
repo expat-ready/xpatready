@@ -504,6 +504,16 @@ export function isDemoSnapshot(raw: unknown): boolean {
   return snap.combination?.source_basis === "ILLUSTRATIVE" || checks.some((c) => !!c?.illustrative) || sources.some((x) => !!x?.sample);
 }
 
+/** QA-213 (C5.5): the words a release stores as its basis. A Sample combination is "Illustrative combination"; a
+ *  source-backed combination whose release froze Sample content (isDemoSnapshot: a check without an official source or a
+ *  Sample source answer, which only the demo workspace lets through) is a Demo release and says so, never "Source-backed
+ *  configuration"; any other is source-backed. Read from what the release froze, as isDemoSnapshot. */
+export function releaseBasisWords(sourceBasis: string | null | undefined, snapshot: unknown): string {
+  if (sourceBasis === "ILLUSTRATIVE") return "Illustrative combination: not source-verified for this program; prototype only";
+  if (isDemoSnapshot(snapshot)) return "Demo release: a source-backed combination released with Sample content (a check without an official source, or a Sample source answer); untested form maps allowed; prototype only";
+  return "Source-backed configuration; prototype only, not specialist-confirmed for production";
+}
+
 /** C5.5 (G2 BR-3, P-240; Opus re-review of #568, M2): outside the demo workspace every release is real, so each check
  *  saved without an official source (illustrative) refuses it, named. A number with only a Sample source is the source
  *  gate's own line (G1, draftSourceProblems), never listed twice. The combination's own basis is not a line here: the
