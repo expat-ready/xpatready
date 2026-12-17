@@ -41,10 +41,12 @@
 # B3 STAGING-FIRM-BY-HAND (Lead 9, 17 Dec 19:4x IST, option (b)): WALL_KIND=film1 makes, the same way and into the same
 # secret, only the Film 1 firm's Owner login, {"film1": {email, password, totpKey}}: the agents' own staging sign-in
 # for tests/staging/firm_by_hand.ts, which does everything after that first sign-in through the product's screens.
-# WALL_FIRM (the Film 1 firm's key) and WALL_EMAIL are required and have no Sample default; WALL_NAME (optional) is the
-# Owner's name on screen. The firm must already be on staging with no staff member signed in (first-owner.ts's own
-# refusals stand); this kind never adds a firm: sample-demo is refused (its seedDemoFirm path is the wall's only), and a
-# firm that is not there ends 3 (nothing written). Steps 3-5 as for the wall.
+# WALL_FIRM (the Film 1 firm's key) and WALL_EMAIL (its Owner's email) are required, have no default and are given by the
+# desk at dispatch (the firm's name is checked against a company register first, P-1019: never a lane's choice); this
+# job never prints either (every line says "the Film 1 firm"). The Owner's name is set later on screen, by the walk. The
+# firm must already be on staging with no staff member signed in (first-owner.ts's own refusals stand); this kind never
+# adds a firm: sample-demo is refused (its seedDemoFirm path is the wall's only), and a firm that is not there ends 3
+# (nothing written). Steps 3-5 as for the wall.
 # bash 3.2 compatible. Needs aws, curl, jq, openssl. Never calls a model; US$0.
 set -uo pipefail
 BASE="${STAGING_URL:-}"; BASE="${BASE%/}"
@@ -52,13 +54,12 @@ BASE="${STAGING_URL:-}"; BASE="${BASE%/}"
 DRY="${WALL_DRY_RUN:-1}"; case "$DRY" in 0|1) ;; *) echo "WALL_DRY_RUN must be 1 or 0" >&2; exit 2;; esac
 KIND="${WALL_KIND:-wall}"; case "$KIND" in wall|leaver|film1) ;; *) echo "WALL_KIND must be wall, leaver or film1" >&2; exit 2;; esac
 FIELD="$KIND"   # the secret's field this job writes: "wall" (check 8's second firm), "leaver" (R15-C4) or "film1" (B3)
-NAME=""
 if [ "$KIND" = film1 ]; then
   [ -n "${WALL_FIRM:-}" ] || { echo "WALL_FIRM is required with WALL_KIND=film1: the Film 1 firm's key (no default)" >&2; exit 2; }
   [ "$WALL_FIRM" != sample-demo ] || { echo "WALL_FIRM sample-demo is refused with WALL_KIND=film1: the Film 1 firm is never the Sample firm, and this kind adds no firm" >&2; exit 2; }
   [ -n "${WALL_EMAIL:-}" ] || { echo "WALL_EMAIL is required with WALL_KIND=film1: the Film 1 Owner's email (no default)" >&2; exit 2; }
-  FIRM="$WALL_FIRM"; EMAIL="$WALL_EMAIL"; NAME="${WALL_NAME:-}"
-  [ -z "$NAME" ] || printf '%s' "$NAME" | grep -qE '^[A-Za-z][A-Za-z .,'"'"'&-]{0,79}$' || { echo "WALL_NAME must be a plain name (letters, spaces and . , ' & -; at most 80)" >&2; exit 2; }
+  [ -z "${WALL_NAME:-}" ] || { echo "WALL_NAME is not taken with WALL_KIND=film1: the walk sets the Owner's name on screen" >&2; exit 2; }
+  FIRM="$WALL_FIRM"; EMAIL="$WALL_EMAIL"
 elif [ "$KIND" = leaver ]; then
   [ -z "${WALL_FIRM:-}" ] || { echo "WALL_FIRM is not taken with WALL_KIND=leaver: the leaver's firm is the smoke user's own, read from GET /api/platform/me" >&2; exit 2; }
   FIRM="smoke-firm-unread"; EMAIL="${WALL_EMAIL:-leaver-r15c4@staging-walk.example.com}"
@@ -66,6 +67,7 @@ else
   FIRM="${WALL_FIRM:-sample-demo}"; EMAIL="${WALL_EMAIL:-wall-owner@sample-demo.example.com}"
 fi
 POLL="${WALL_POLL_SECONDS:-10}"
+SHOWN="$FIRM"; [ "$KIND" = film1 ] && SHOWN="the Film 1 firm"   # film1: the firm key is never printed
 printf '%s' "$FIRM" | grep -qE '^[a-z0-9-]{1,40}$' || { echo "WALL_FIRM must be a firm key (a-z, 0-9, -)" >&2; exit 2; }
 printf '%s' "$EMAIL" | grep -qE '^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,120}$' || { echo "WALL_EMAIL must be a plain email address" >&2; exit 2; }
 STACK="xr-staging"; FAMILY="xr-staging-wall-owner"   # deploy/cdk/lib/deploy-access.ts WALL_OWNER_FAMILY (the run grant)
@@ -143,7 +145,7 @@ terms_and_me() {
   mc=$(get "$BASE/api/platform/me" "$TMP/me.json" -H @"$1")
   fk=$(field firmKey "$TMP/me.json"); rm -f "$TMP/me.json"
   [ "$mc" = 200 ] || { echo "fail:GET me answered $mc"; return; }
-  [ "$fk" = "$FIRM" ] || { echo "fail:the signed-in person is not on $FIRM (GET me names ${fk:-no firm}); nothing was accepted"; return; }
+  [ "$fk" = "$FIRM" ] || { echo "fail:the signed-in person is not on $SHOWN (GET me names $( [ "$KIND" = film1 ] && echo "another firm" || echo "${fk:-no firm}")); nothing was accepted"; return; }
   tc=$(get "$BASE/api/platform/me/terms" "$TMP/terms.json" -H @"$1")
   ids=$(jq -c '[.pending[]?.id | strings]' "$TMP/terms.json" 2>/dev/null)
   [ "$tc" = 200 ] && [ -n "$ids" ] || { echo "fail:GET me/terms answered $tc"; return; }
@@ -258,7 +260,7 @@ info "task definition copy ${COPY##*/} registered (it stays registered: no grant
 if [ "$KIND" = leaver ]; then
   cmd=$(jq -nc --arg f "$FIRM" --arg e "$EMAIL" --arg i "$INVITER" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/staging-member.ts","--accept-in-task","--firm",$f,"--email",$e,"--inviter",$i,"--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
 elif [ "$KIND" = film1 ]; then
-  cmd=$(jq -nc --arg f "$FIRM" --arg e "$EMAIL" --arg n "$NAME" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/first-owner.ts","--accept-in-task","--firm",$f,"--email",$e] + (if $n == "" then [] else ["--name",$n] end) + ["--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
+  cmd=$(jq -nc --arg f "$FIRM" --arg e "$EMAIL" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/first-owner.ts","--accept-in-task","--firm",$f,"--email",$e,"--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
 else
   cmd=$(jq -nc --arg f "$FIRM" --arg e "$EMAIL" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/first-owner.ts","--accept-in-task","--firm",$f,"--email",$e,"--name","Sample Wall Owner","--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
 fi
@@ -286,11 +288,11 @@ if [ "$KIND" = leaver ]; then case "$code" in
   2) die "the staging-member task refused (exit 2; its words: $logs). No app data was written, and the secret's value is unchanged$( [ "$DRY" = 1 ] && printf ' (dry run)')";;
   *) die "the staging-member task failed (exit ${code:-none}; $logs)";;
 esac; elif [ "$KIND" = film1 ]; then case "$code" in
-  0) [ "$DRY" = 1 ] && { pass "DRY RUN: $FIRM is on staging and may take its first Owner. A real run (dry_run false) would: invite and accept it in the task (no email), set its password (Cognito admin, the staff pool), set up its authenticator and accept its pending terms (our own routes), prove a fresh sign-in, and write the \"film1\" field. No app data and no secret were written (only the task definition copy and its one task)."; exit 0; }
-     pass "$FIRM's first Owner was invited and accepted in the task (no email)";;
-  4) [ "$DRY" = 1 ] && { pass "DRY RUN: $FIRM is on staging and the Film 1 Owner is already its active Owner (made earlier). A real run would set its password, set up its authenticator and write the \"film1\" field. No app data and no secret were written."; exit 0; }
-     info "the Film 1 Owner is already $FIRM's active Owner (made earlier): going on with its password and authenticator";;
-  3) die "$FIRM is not on staging, and the film1 kind adds no firm (P-1051: never seeded): ask the tech lead how the Film 1 firm comes to staging. No app data was written, and the secret's value is unchanged." 3;;
+  0) [ "$DRY" = 1 ] && { pass "DRY RUN: the Film 1 firm is on staging and may take its first Owner. A real run (dry_run false) would: invite and accept it in the task (no email), set its password (Cognito admin, the staff pool), set up its authenticator and accept its pending terms (our own routes), prove a fresh sign-in, and write the \"film1\" field. No app data and no secret were written (only the task definition copy and its one task)."; exit 0; }
+     pass "the Film 1 firm's first Owner was invited and accepted in the task (no email)";;
+  4) [ "$DRY" = 1 ] && { pass "DRY RUN: the Film 1 firm is on staging and the Film 1 Owner is already its active Owner (made earlier). A real run would set its password, set up its authenticator and write the \"film1\" field. No app data and no secret were written."; exit 0; }
+     info "the Film 1 Owner is already the Film 1 firm's active Owner (made earlier): going on with its password and authenticator";;
+  3) die "the Film 1 firm is not on staging, and the film1 kind adds no firm (P-1051: never seeded): ask the tech lead how the Film 1 firm comes to staging. No app data was written, and the secret's value is unchanged." 3;;
   2) die "the first-Owner task refused (exit 2; its words: $logs; a firm whose staff have signed in is refused). No app data was written, and the secret's value is unchanged$( [ "$DRY" = 1 ] && printf ' (dry run)')";;
   *) die "the first-Owner task failed (exit ${code:-none}; $logs)";;
 esac; else
