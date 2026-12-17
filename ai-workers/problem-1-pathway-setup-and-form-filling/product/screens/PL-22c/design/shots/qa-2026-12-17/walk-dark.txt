@@ -74,3 +74,13 @@ PASS  F-pipeline@1440 Pipeline [Pipeline] serious 0 critical 0 contrast 0 sidewa
 PASS  F-bookings@1440 Bookings [Bookings] serious 0 critical 0 contrast 0 sideways no off-token radii 0
 PASS  F-webform@1440 Web form settings [Web form] serious 0 critical 0 contrast 0 sideways no off-token radii 0
 PASS  D-coverage@1440 Coverage (front door) [What ExpatReady covers today] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  L-signin@1440 Sign in [Who are you today?] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  L-pricing@1440 Pricing [Plans for immigration firms] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+FAIL  L-activity@1440 Activity log [Activity log] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-branding@1440 Branding [Branding] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-notifications@1440 Notifications [Notifications] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-billing@1440 Plan and billing [Plan and billing] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-tasks@1440 Tasks [Tasks] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-export@1440 Firm export [Export your firm's data] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+
+57 passed, 27 failed (28 pages x 3 widths, dark)
