@@ -335,11 +335,13 @@ async function film(): Promise<number> {
     at = "signing out";
     if (!inBudget()) throw new Error("budget");
     await q.getByRole("button", { name: "Sign out" }).click({ timeout: 15_000 });
-    await q.locator("[data-door-sign-in]").first().waitFor({ timeout: 30_000 });   // SIGNIN-LANDING (R1.80): Sign out opens the front door
+    // SIGNIN-LANDING (R1.80): Sign out opens the front door; a browser still holding a sign-in mark hands / on to /home's
+    // sign-in card (IR-12 BR-1). Either is signed out with no page kept.
+    await q.locator("[data-door-sign-in]").first().or(q.getByRole("heading", { name: "Sign in to your firm" })).first().waitFor({ timeout: 30_000 });
     inSession = false;
     await hold(1_000);
     if (await seen(true)) throw new Error("watch");
-    ok("Home held 3 seconds, then Sign out: the front door");
+    ok("Home held 3 seconds, then Sign out: the front door or the sign-in card");
   } catch (e) {
     // never an error's own words (Playwright's call log can quote what was typed): the step, the kind, a known state
     const kind = e instanceof Error && e.message === "budget" ? `past the walk's ${BUDGET_MS / 1000}-second budget` : e instanceof Error && (e.name === "TimeoutError" || e.message === "timeout") ? "timed out" : "stopped";
@@ -398,8 +400,12 @@ try {
   // 3. Sign out
   if (!inBudget()) { warn(`Sign out: past the walk's ${BUDGET_MS / 1000}-second budget, so the passkey steps were not tried`); throw new Error("stop"); }
   await p.getByRole("button", { name: "Sign out" }).click();
-  // SIGNIN-LANDING (R1.80): Sign out opens the front door; its "Sign in" opens the card on /home.
-  const out = await p.locator("[data-door-sign-in]").first().waitFor({ timeout: 30_000 }).then(async () => { await p.locator("[data-door-sign-in]").first().click(); return p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 }).then(() => true, () => false); }, () => false);
+  // SIGNIN-LANDING (R1.80): Sign out opens the front door (its "Sign in" opens the card), or /home's card (IR-12 BR-1).
+  const door = p.locator("[data-door-sign-in]").first(), cardHeading = p.getByRole("heading", { name: "Sign in to your firm" });
+  const out = await door.or(cardHeading).first().waitFor({ timeout: 30_000 }).then(async () => {
+    if (await door.isVisible().catch(() => false)) await door.click();   // the front door: its Sign in opens the card
+    return cardHeading.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  }, () => false);
   await snap(p, "signed-out");
   if (!out || (await p.locator("[data-account]").count())) { warn("Sign out: the front door and its sign-in card did not come"); throw new Error("stop"); }
   pass("signed out: the front door, then the sign-in card");

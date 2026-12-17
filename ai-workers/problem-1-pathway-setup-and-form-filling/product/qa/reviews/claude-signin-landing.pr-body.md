@@ -130,6 +130,18 @@ Review: `product/screens/SIGNIN-LANDING/review.md`. Journey score: 7/10.
 ## Review round 2 (the same reviewer, diff only fe1ebfbd28..629dbf141c): Approve
 I1 is fixed. `check_signin_landing_browser.ts` passed 22/22 on the reviewer's own copy. The record is in `review.md` (Round 2). The only commit after 629dbf141c adds that record and this section (records only).
 
+## CI after round 2 (Lead 9, 20:3x IST; ci run 50065913757 on 552f7ab7f7)
+* **parts (7), `check_film_staging_signin.ts` F1** ("film: signing out: timed out (the page shows the sign-in card)"): mine. This PR had made the staging walk's film wait for the front door only. Its stub, like a browser that still holds a sign-in mark (IR-12 BR-1), shows the sign-in card in place.
+  * **Fixed** in `check_r15_staging_walk.ts`: after Sign out, the front door or the sign-in card passes (film mode and the walk's own step 3).
+  * **New check F13** in the stub: a Sign out that opens the front door at `/` (this PR's app). The film passes there and ends on the door.
+  * **Failing first**, on this container: head 552f7ab7f7's two files give F1 and F2 FAIL with the same line as CI (exit 1); the fixed files give every check PASS, F1 and F13 included (exit 0).
+  * **How it ran here:** the system ffmpeg stood in for Playwright's ffmpeg-1013 through a scratch PLAYWRIGHT_BROWSERS_PATH. Nothing was installed, and CI installs its own.
+* **parts (9), `check_aud1a_insert_only.ts` DW3** ("the reset adds only its own platform.bypass lines …"): not reproduced; it passes 42/42 (exit 0, run-suites) in three places.
+  * on main alone (3da16001);
+  * on this head (552f7ab7f7);
+  * on this head merged into today's main, as CI merges it.
+  * This PR changes no reset, audit or seed code. CI failed it on both tries, so it may depend on what else runs in that shard. Recommendation: treat it as not this PR's, and re-run parts (9).
+
 ## Questions (for the tech lead, with my recommendation)
 1. **(c) Sales → a case cannot happen on main as seeded.** Every seeded role holds `agent/case:view.all` and `agent/case:show`, so Sales may open any case.
    * Step F proves the refusal on the test's own copy by taking `agent/case:show` from Sales's two roles (Admin, Billing / Finance). Step C proves the same path with a case officer on Team.
