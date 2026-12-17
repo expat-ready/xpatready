@@ -1,0 +1,61 @@
+diff --git a/.github/workflows/staging-walk.yml b/.github/workflows/staging-walk.yml
+index 630ec5b1..06b3fe93 100644
+--- a/.github/workflows/staging-walk.yml
++++ b/.github/workflows/staging-walk.yml
+@@ -51,6 +51,14 @@
+ # staging too) and then deletes the recording, so a failed film is never uploaded (break M1: a stop can show a screen
+ # no film should, such as the authenticator set-up key); the upload runs only after a green step and fails when it finds
+ # no video (a run skipped because staging stayed busy). Unticked (the default, and every run after a deploy): as before.
++# Gmail filing (GMAIL-FILING-PROOF, item R1.80 LIVE-CONNECTIONS-DEMO): a start by hand with the input gmail_filing ticked
++# runs only studio/tests/check_staging_gmail_filing.ts, read only, as the smoke staff user over HTTP (password, then an
++# authenticator code): it finds lead L-00002 by its number, reads the Gmail mailboxes' last sync (GET
++# /api/platform/mailboxes) and the lead's filed email (GET /api/platform/emails, the lead page's Emails section), and
++# says PASS when an email filed through a live Gmail sync is on the lead, else FAIL with each mailbox's last sync and the
++# lead's newest entries (sender's domain, subject, time; never a text or a whole address). It writes nothing and changes
++# no setting. No walk, no film and no deactivation walk on such a run; the same gate (main only), quiet check, role and
++# secret read. Ticking film and gmail_filing together is refused. A FAIL fails the job.
+ # Cost: GitHub minutes (public repository: US$0); AWS: one secret read and a few Cognito calls per walk.
+ name: staging-walk
+ on:
+@@ -64,6 +72,10 @@ on:
+         description: Film the sign-in instead of the walk (one video, artifact film-signin-<run>, 7 days)
+         type: boolean
+         default: false
++      gmail_filing:
++        description: Only prove that Gmail email is filed to lead L-00002 (read only; check_staging_gmail_filing.ts)
++        type: boolean
++        default: false
+ permissions: {}
+ env:
+   AWS_REGION: ca-central-1
+@@ -139,12 +151,14 @@ jobs:
+           WALK_SHOTS: ${{ runner.temp }}/staging-walk
+           WALK_FILM: ${{ runner.temp }}/film-signin
+           FILM: ${{ inputs.film }}
++          GMAIL_FILING: ${{ inputs.gmail_filing }}
+           GH_TOKEN: ${{ github.token }}
+           REPO: ${{ github.repository }}
+         run: |
+           set -euo pipefail
+           [ -n "$URL" ] || { echo "::error::the repository variable STAGING_URL is not set"; exit 1; }
+           [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is not set"; exit 1; }
++          if [ "$FILM" = true ] && [ "$GMAIL_FILING" = true ]; then echo "::error::tick film or gmail_filing, not both"; exit 1; fi
+           # busy N: N runs that may sign in as the smoke staff user within the walk's 4 minutes (the header's "Quiet");
+           # with "wall", open staging-wall-user runs count too. Fails closed: an API error or an odd answer is busy.
+           busy() {
+@@ -206,6 +220,15 @@ jobs:
+             { echo "### Staging film (FILM-STAGING-SIGNIN): the sign-in, artifact film-signin-$GITHUB_RUN_ID"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+             exit "$rc"
+           fi
++          # a Gmail filing run (the input gmail_filing, a start by hand only): the read-only check alone, then the summary
++          if [ "$GMAIL_FILING" = true ]; then
++            printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_staging_gmail_filing.ts "$URL" | tee "$RUNNER_TEMP/walk.txt"
++            rc=${PIPESTATUS[1]}
++            set -e
++            s=""
++            { echo "### Gmail filing proof (GMAIL-FILING-PROOF, R1.80): lead L-00002, read only"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
++            exit "$rc"
++          fi
+           printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15_staging_walk.ts "$URL" | tee "$RUNNER_TEMP/walk.txt"
+           rc=${PIPESTATUS[1]}
+           # R15-C4: the deactivation walk, only while staging is quiet and no staging-wall-user run is open (checked again,
