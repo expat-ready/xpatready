@@ -68,25 +68,42 @@ export const VideoBody = z.strictObject({
 const problem = (status: number, slug: string, title: string, detail: string, extra: Record<string, unknown> = {}) =>
   new HttpException({ type: `https://expatready.local/problems/${slug}`, title, status, detail, ...extra }, status);
 
-/** The sources a person has now (part 1: My meeting link once saved; Meet/Teams and Zoom are not offered yet). */
-export const sourcesOf = (p: Pick<Pref, "myMeetingLink">): VideoSource[] => SOURCE_ORDER.filter((s) => s === "MY_LINK" && !!p.myMeetingLink);
+/** The sources a person has now: Google Meet (CALENDAR) while they have a usable Google calendar connection with a
+ *  booking calendar (`meet`, from `hasMeet`; LIVE-CONNECTIONS-DEMO, R1.80, map row 43's Google half), My meeting link once
+ *  saved. Teams and Zoom are not offered yet. */
+export const sourcesOf = (p: Pick<Pref, "myMeetingLink">, meet = false): VideoSource[] =>
+  SOURCE_ORDER.filter((s) => (s === "CALENDAR" && meet) || (s === "MY_LINK" && !!p.myMeetingLink));
+
+/** Whether the person's calendar can give a booking a Google Meet link: a Google connection, CONNECTED or DEGRADED (as
+ *  CalendarConnections.usable), with a booking calendar picked (the event, and so the Meet, is written there), and the
+ *  person active. A plain read; inside the booking's transaction when called from linkFor. */
+export async function hasMeet(db: Tx | PrismaClient, firmId: string, staffId: string): Promise<boolean> {
+  const c = await db.foCalendarConnection.findFirst({ where: firmScope(firmId, { staffId, provider: "GOOGLE" as const, status: { in: ["CONNECTED", "DEGRADED"] as ("CONNECTED" | "DEGRADED")[] }, bookingCalendarId: { not: null }, staff: { status: "ACTIVE" as const } }), select: { id: true } });
+  return !!c;
+}
 /** The choice kept or moved (rules 3, 4): the one asked for, else the current one while the person still has it, else
  *  the first source they have, else none. */
 /** "No choice" is never kept while the person has a source (breaker m4): the choice is always one of their sources,
  *  pre-set to the first, so what the panel shows is what a booking uses. */
-const settle = (p: Pref, asked: VideoSource | null | undefined): VideoSource | null => {
-  const have = sourcesOf(p);
+const settle = (p: Pref, asked: VideoSource | null | undefined, meet = false): VideoSource | null => {
+  const have = sourcesOf(p, meet);
   if (asked) return asked;
   return p.sourceChoice && have.includes(p.sourceChoice) ? p.sourceChoice : have[0] ?? null;
 };
 
 /** The link a Video booking with this host gets (AG-4-29 rules 2, 6, 7), or null: the host's choice first, then the
- *  sources in the fixed order. Inside the booking's transaction; reads only. An inactive host has none. */
-export async function linkFor(db: Tx | PrismaClient, firmId: string, staffId: string): Promise<{ link: string; provider: Provider; source: VideoSource } | null> {
+ *  sources in the fixed order. Inside the booking's transaction; reads only. An inactive host has none.
+ *  CALENDAR (Google Meet) has no link yet at booking time: `link` is null and the calendar job (calendar/sync.job.ts) asks
+ *  Google for the Meet when it writes the event and saves the join link on the booking; until then the emails say "Your
+ *  join link will follow." (rule 7). A host with no saved settings still gets Meet when their calendar can give one. */
+export async function linkFor(db: Tx | PrismaClient, firmId: string, staffId: string): Promise<{ link: string | null; provider: Provider; source: VideoSource } | null> {
   const host = await db.platformStaff.findFirst({ where: firmScope(firmId, { id: staffId }), select: { status: true, foVideoPref: { select: { myMeetingLink: true, sourceChoice: true } } } });
-  if (!host || host.status !== "ACTIVE" || !host.foVideoPref) return null;
-  const p = host.foVideoPref as Pref;
-  const value = (s: VideoSource): { link: string; provider: Provider } | null => s === "MY_LINK" && p.myMeetingLink ? { link: p.myMeetingLink, provider: "MY_LINK" } : null;   // CALENDAR, ZOOM: part 2 and map row 43
+  if (!host || host.status !== "ACTIVE") return null;
+  const p = (host.foVideoPref as Pref | null) ?? { myMeetingLink: null, sourceChoice: null };
+  const meet = await hasMeet(db, firmId, staffId);
+  const value = (s: VideoSource): { link: string | null; provider: Provider } | null =>
+    s === "MY_LINK" && p.myMeetingLink ? { link: p.myMeetingLink, provider: "MY_LINK" }
+      : s === "CALENDAR" && meet ? { link: null, provider: "GOOGLE_MEET" } : null;   // ZOOM: part 2
   for (const s of [...(p.sourceChoice ? [p.sourceChoice] : []), ...SOURCE_ORDER]) { const v = value(s); if (v) return { ...v, source: s }; }
   return null;
 }
@@ -100,7 +117,7 @@ export class VideoService {
       throw problem(403, "not-your-record", "Not allowed", VIDEO_WORDS.notYours, { code: "OWN_RECORD_ONLY" });
     parseInput(VideoQuery, query);   // PF-28: any other query field → 422 naming it
     const p = await this.db.foVideoPref.findFirst({ where: firmScope(ctx.firmId, { staffId: ctx.staffId }), select: { myMeetingLink: true, sourceChoice: true } });
-    return this.answer((p as Pref | null) ?? { myMeetingLink: null, sourceChoice: null });
+    return this.answer((p as Pref | null) ?? { myMeetingLink: null, sourceChoice: null }, await hasMeet(this.db, ctx.firmId, ctx.staffId));
   }
 
   /** PUT my video settings: only the fields sent change. Another person's id in the body → 403, nothing saved. */
@@ -118,21 +135,22 @@ export class VideoService {
       const before = ((await tx.foVideoPref.findFirst({ where: firmScope(ctx.firmId, { staffId: ctx.staffId }), select: { myMeetingLink: true, sourceChoice: true } })) as Pref | null) ?? { myMeetingLink: null, sourceChoice: null };
       const link = v.myMeetingLink === undefined ? before.myMeetingLink : v.myMeetingLink || null;
       const next: Pref = { myMeetingLink: link, sourceChoice: null };
-      next.sourceChoice = settle({ ...next, sourceChoice: before.sourceChoice }, v.sourceChoice);
-      if (next.sourceChoice && !sourcesOf(next).includes(next.sourceChoice))
+      const meet = await hasMeet(tx, ctx.firmId, ctx.staffId);
+      next.sourceChoice = settle({ ...next, sourceChoice: before.sourceChoice }, v.sourceChoice, meet);
+      if (next.sourceChoice && !sourcesOf(next, meet).includes(next.sourceChoice))
         throw problem(422, "video-refused", "Check the details", `One field needs a change: sourceChoice: ${VIDEO_WORDS.choice} Nothing was saved.`, { code: "INVALID", fields: { sourceChoice: VIDEO_WORDS.choice } });
       const linkChanged = next.myMeetingLink !== before.myMeetingLink, choiceChanged = next.sourceChoice !== before.sourceChoice;
-      if (!linkChanged && !choiceChanged) return this.answer(before);
+      if (!linkChanged && !choiceChanged) return this.answer(before, meet);
       const row = await tx.foVideoPref.upsert({ where: { firmId_staffId: { firmId: ctx.firmId, staffId: ctx.staffId } }, create: { firmId: ctx.firmId, staffId: ctx.staffId, ...next }, update: next, select: { id: true } });
       const actor = `staff:${ctx.staffId}`;
       // Never the URL (AG-4-58 §9): whether a link is saved, and the choice.
       if (linkChanged) await this.ports.audit.record(tx, { firmId: ctx.firmId, actor, action: "video.meeting_link_changed", entity: "fo_video_pref", entityKey: row.id, summary: next.myMeetingLink ? "Meeting link changed." : "Meeting link cleared.", detail: { staffId: ctx.staffId }, before: { hasLink: !!before.myMeetingLink }, after: { hasLink: !!next.myMeetingLink } });
       if (choiceChanged) await this.ports.audit.record(tx, { firmId: ctx.firmId, actor, action: "video.choice_changed", entity: "fo_video_pref", entityKey: row.id, summary: "Video choice changed.", detail: { staffId: ctx.staffId }, before: { sourceChoice: before.sourceChoice }, after: { sourceChoice: next.sourceChoice } });
-      return this.answer(next);
+      return this.answer(next, meet);
     }, TX);
   }
 
-  private answer(p: Pref) {
-    return { myMeetingLink: p.myMeetingLink, sourceChoice: p.sourceChoice, sources: sourcesOf(p), zoomAvailable: false, calendarAvailable: false };
+  private answer(p: Pref, meet: boolean) {
+    return { myMeetingLink: p.myMeetingLink, sourceChoice: p.sourceChoice, sources: sourcesOf(p, meet), zoomAvailable: false, calendarAvailable: meet };
   }
 }
