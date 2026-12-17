@@ -83,6 +83,9 @@ jobs:
           # REVIEW-7614 item 2 (Lead 10): the two inputs are in no env: block; read from the event, masked first
           firm=$(jq -r '.inputs.firm_key // ""' "$GITHUB_EVENT_PATH")
           email=$(jq -r '.inputs.owner_email // ""' "$GITHUB_EVENT_PATH")
+          # STAGING-WALL-USER-ONE-LINE (Lead 11 on #7614): no CR or LF in either value, refused before any echo (a mask covers
+          # one line only, and an extra line would become an extra $GITHUB_ENV variable); the error prints neither value
+          case "$firm$email" in *$'\n'*|*$'\r'*) echo "::error::firm_key and owner_email must be one line"; exit 1;; esac
           [ -z "$firm" ] || echo "::add-mask::$firm"
           [ -z "$email" ] || echo "::add-mask::$email"
           case "$WALL_KIND" in
@@ -91,10 +94,10 @@ jobs:
             film1)
               [ -n "$firm" ] || { echo "::error::kind film1 needs the inputs firm_key and owner_email (the desk gives both at dispatch)"; exit 1; }
               [ -n "$email" ] || { echo "::error::kind film1 needs the inputs firm_key and owner_email (the desk gives both at dispatch)"; exit 1; }
-              printf '%s' "$firm" | grep -qE '^[a-z0-9-]{1,40}$' || { echo "::error::firm_key must be a firm key (a-z, 0-9, -; at most 40)"; exit 1; }
+              [[ "$firm" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "::error::firm_key must be a firm key (a-z, 0-9, -; at most 40)"; exit 1; }
               [ "$firm" != sample-demo ] || { echo "::error::firm_key may not be the Sample firm: film1 never adds or uses a seeded firm"; exit 1; }
-              printf '%s' "$email" | grep -qE '^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,120}\.[A-Za-z]{2,24}$' || { echo "::error::owner_email must be a plain email address"; exit 1; }
-              # only after the mask and the checks (no newline can pass them): kept for the later steps
+              [[ "$email" =~ ^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,120}\.[A-Za-z]{2,24}$ ]] || { echo "::error::owner_email must be a plain email address"; exit 1; }
+              # only after the one-line check, the mask and the whole-string checks ([[ =~ ]], not grep, which passes a value when any one of its lines matches): kept for the later steps
               printf 'FILM_FIRM=%s\nFILM_EMAIL=%s\n' "$firm" "$email" >> "$GITHUB_ENV";;
             *) echo "::error::kind must be wall, leaver or film1"; exit 1;;
           esac

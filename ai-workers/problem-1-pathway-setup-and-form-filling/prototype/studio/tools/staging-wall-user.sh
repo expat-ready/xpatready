@@ -70,8 +70,11 @@ else
 fi
 POLL="${WALL_POLL_SECONDS:-10}"
 SHOWN="$FIRM"; [ "$KIND" = film1 ] && SHOWN="the Film 1 firm"   # film1: the firm key is never printed
-printf '%s' "$FIRM" | grep -qE '^[a-z0-9-]{1,40}$' || { echo "WALL_FIRM must be a firm key (a-z, 0-9, -)" >&2; exit 2; }
-printf '%s' "$EMAIL" | grep -qE '^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,120}$' || { echo "WALL_EMAIL must be a plain email address" >&2; exit 2; }
+# STAGING-WALL-USER-ONE-LINE (Lead 11 on #7614): one line each, matched as a whole string ([[ =~ ]]; grep passes a value
+# when any one of its lines matches); the errors print neither value
+case "$FIRM$EMAIL" in *$'\n'*|*$'\r'*) echo "WALL_FIRM and WALL_EMAIL must be one line" >&2; exit 2;; esac
+[[ "$FIRM" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "WALL_FIRM must be a firm key (a-z, 0-9, -)" >&2; exit 2; }
+[[ "$EMAIL" =~ ^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,120}$ ]] || { echo "WALL_EMAIL must be a plain email address" >&2; exit 2; }
 STACK="xr-staging"; FAMILY="xr-staging-wall-owner"   # deploy/cdk/lib/deploy-access.ts WALL_OWNER_FAMILY (the run grant)
 SECRET_ID="xr/staging/SMOKE_STAFF_TOTP"              # deploy-access.ts SMOKE_STAFF_SECRET_ID (the read and write grants)
 INSECURE=(); [ "${SMOKE_INSECURE:-}" = 1 ] && INSECURE=(-k)
