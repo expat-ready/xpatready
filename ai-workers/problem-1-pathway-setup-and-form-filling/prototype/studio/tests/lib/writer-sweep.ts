@@ -5,12 +5,16 @@
 // and proved on fixtures by tests/check_bulk_minor_l.ts (QA-625).
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import ts from "typescript";
 
 export type Source = { p: string; t: string };
 
 /** Code without its comments (line and block), so a commented-out writer is never counted and a writer is never hidden
- *  by a comment between its parts. Strings are kept (a raw SQL string is what is read). */
-export const withoutComments = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`\\])\/\/[^\n]*/g, (_, a: string) => a);
+ *  by a comment between its parts. Strings, templates and regex literals are kept as they are (a raw SQL string is what
+ *  is read): TypeScript's own printer drops the comments (review r1 Important 1: a regex strip took a "/*" inside a
+ *  comment or a string, as in checklist.ts's "runs/*-…" or "*\/*", for a comment's start and hid live code after it). */
+const printer = ts.createPrinter({ removeComments: true });
+export const withoutComments = (t: string, name = "x.ts") => printer.printFile(ts.createSourceFile(name, t, ts.ScriptTarget.Latest, false, name.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
 /** SQL without its comments (`-- …` and block). */
 export const sqlWithoutComments = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, "");
 
@@ -20,9 +24,9 @@ export const prismaWriter = (model: string) => new RegExp(`(?:\\.\\s*${model}|\\
 export const sqlInsert = (table: string) => new RegExp(`\\binsert\\s+into\\s+(?:"?public"?\\s*\\.\\s*)?"?${table}"?(?![\\w])`, "gi");
 
 /** The files (relative to root) whose code matches any of the patterns. */
-export function writersIn(src: Source[], res: RegExp[], strip: (t: string) => string = withoutComments): string[] {
+export function writersIn(src: Source[], res: RegExp[], strip: (t: string, p: string) => string = withoutComments): string[] {
   const out = new Set<string>();
-  for (const { p, t } of src) { const c = strip(t); if (res.some((re) => { re.lastIndex = 0; return re.test(c); })) out.add(p); }
+  for (const { p, t } of src) { const c = strip(t, p); if (res.some((re) => { re.lastIndex = 0; return re.test(c); })) out.add(p); }
   return [...out].sort();
 }
 

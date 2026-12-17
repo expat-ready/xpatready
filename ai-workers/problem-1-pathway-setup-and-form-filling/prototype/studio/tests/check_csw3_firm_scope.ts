@@ -929,7 +929,7 @@ async function reset(c: Ctx) {
   const othersByOwner = sql(`select count(*) from runtime_case where workspace_id = '${W}' and firm_id <> all(array(${sampleIds}))`);
   const othersByLookup = sql(`select case_lookup.case_other_firms_in_workspace('${W}'::uuid, '{${sql(`select string_agg(id::text, ',') from platform_firm where key in ('sample-firm', 'sample-solo')`)}}'::uuid[])`, "xr_app");
   ok("CS-W3 DW7 fail: the count reads past the walls only as a count: the lookup is the one definer function, and xr_app alone sees no fixture case",
-    othersByLookup === othersByOwner && Number(othersByOwner) >= 1 && sql(`select count(*) from runtime_case where id = '${KW}'`, "xr_app") === "0", { othersByLookup, othersByOwner });
+    othersByLookup === othersByOwner && Number(othersByOwner) >= 1 && sql(`select count(*) from runtime_case where id = '${KW}'`) === "1" && sql(`select count(*) from runtime_case where id = '${KW}'`, "xr_app") === "0", { othersByLookup, othersByOwner });
   sql(`set session_replication_role = replica; delete from runtime_case where id = '${KW}';`);
   const before = Number(sql(`select count(*) from runtime_case where firm_id in (${sampleIds})`));
   // CS-W4 part party (review r1 Important 1, breaker r1 M1): a person with no firm in the demo workspace (a party, its

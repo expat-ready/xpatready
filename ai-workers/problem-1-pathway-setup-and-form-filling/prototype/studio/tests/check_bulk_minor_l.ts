@@ -47,6 +47,14 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   const commented = { p: "api/src/commented.ts", t: "// await tx.caseClient.create({ data });\n/* insert into case_client */ const x = 1;" };
   const other = { p: "api/src/other.ts", t: "await tx.caseClientNote.create({ data }); await db.$queryRaw`select * from case_client`;" };
   const res = [W.prismaWriter("caseClient"), W.sqlInsert("case_client")];
+  // Review r1 Important 1: a "/*" inside a line comment, a string or a regex literal is not a comment's start.
+  const slashStarInComment = { p: "api/src/r1a.ts", t: "// see runs/*-requirements-live-*\nawait tx.caseClient.create({});\nconst y = 2; // a */ later" };
+  const slashStarInString = { p: "api/src/r1b.ts", t: "const accept = \"*/*\";\nawait tx.caseClient.create({});\nconst q = 1; /* end */" };
+  const slashStarInRegex = { p: "api/src/r1c.ts", t: "const re = /\\/*x/;\nawait db.caseClient.upsert({ where, create, update });\nconst z = 1; /* end */" };
+  const hidden = [slashStarInComment, slashStarInString, slashStarInRegex];
+  ok("QA-625 FIX (review r1 I1): a \"/*\" inside a line comment, a string or a regex literal hides no writer after it", JSON.stringify(W.writersIn(hidden, res)) === JSON.stringify(["api/src/r1a.ts", "api/src/r1b.ts", "api/src/r1c.ts"]), W.writersIn(hidden, res));
+  const r1Strip = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`\\])\/\/[^\n]*/g, (_, a: string) => a); // bfdd06c493's regex strip
+  ok("QA-625 r1 (bfdd06c493's regex strip): it missed the first two, so the line above fails on it", W.writersIn([slashStarInComment, slashStarInString], res, r1Strip).length === 0, W.writersIn([slashStarInComment, slashStarInString], res, r1Strip));
   ok("QA-625 FIX: a writer split across lines, by bracket, or in raw SQL with the table in quotes is found", JSON.stringify(W.writersIn([split, bracket, quoted], res)) === JSON.stringify(["api/src/bracket.ts", "api/src/quoted.ts", "api/src/split.ts"]), W.writersIn([split, bracket, quoted], res));
   ok("QA-625 fail side: a commented-out writer, another model (caseClientNote) and a read are not writers", W.writersIn([commented, other], res).length === 0, W.writersIn([commented, other], res));
   ok("QA-625 main: main's line regex misses all three", mainWhere([split, bracket, quoted]).length === 0, mainWhere([split, bracket, quoted]));
