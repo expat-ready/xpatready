@@ -20,7 +20,9 @@ const panel = src(SAAS + "plan-change-panel.tsx"), booking = src("api/src/platfo
 
 // ------------------------------------------------------------------------------------------------ contract values (called)
 ok("C-2 row 54: the GST/HST hint names the Canada Revenue Agency, not \"the CRA\"", /\(Canada Revenue Agency format\)\. We check the format only\.$/.test(TAX_WORDS.gstHint) && !/\bCRA\b/.test(TAX_WORDS.gstHint), TAX_WORDS.gstHint);
-ok("C-2 row 55: the QST hint shows the example with no \"(Sample format)\"", TAX_WORDS.qstHint === "10 digits, TQ and 4 digits, like 1234567890 TQ 0001. We check the format only.", TAX_WORDS.qstHint);
+// Row 55 is not built (tech lead on #7617, AGENTS rule 4): the QST format cites no official source, so its label stays;
+// recording mode hides Sample words (P-1047). This line guards the label; it passes on main too.
+ok("C-2 row 55 kept (AGENTS rule 4): the QST hint keeps \"(Sample format)\" until an official source is cited", TAX_WORDS.qstHint === "10 digits, TQ and 4 digits, like 1234567890 TQ 0001 (Sample format). We check the format only.", TAX_WORDS.qstHint);
 const noTax = taxWords({ taxCents: null, currency: "CAD", taxLines: [] });
 ok("C-2 row 60: an invoice whose tax the provider has not given says \"Not calculated yet\"", noTax === "Not calculated yet", noTax);
 ok("C-2 row 60 (no logic change): an invoice with its tax still shows the amount", /^\$6\.37/.test(taxWords({ taxCents: 637, currency: "CAD", taxLines: [] })));

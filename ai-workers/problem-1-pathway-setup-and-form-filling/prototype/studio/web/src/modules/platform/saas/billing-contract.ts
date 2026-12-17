@@ -135,7 +135,7 @@ export const SetTaxNumbersAnswer = z.object({ saved: z.literal(true), changed: z
 export const TAX_WORDS = {
   why: "Your GST/HST number (and QST number for a Quebec address) goes on every invoice we send you. Needed before your first invoice.",
   gstHint: "9 digits, RT and 4 digits, like 123456789 RT 0001 (Canada Revenue Agency format). We check the format only.",
-  qstHint: "10 digits, TQ and 4 digits, like 1234567890 TQ 0001. We check the format only.",
+  qstHint: "10 digits, TQ and 4 digits, like 1234567890 TQ 0001 (Sample format). We check the format only.",
   notRegistered: "My firm is not registered for GST/HST or QST",
   ownerOnly: "Only your firm's Owner can change these.",
   addressFirst: "Add your business address first: which numbers you need depends on your province.",
