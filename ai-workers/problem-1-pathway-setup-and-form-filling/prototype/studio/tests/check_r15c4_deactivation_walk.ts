@@ -3,7 +3,7 @@
 // at the next request, walked over HTTP against a running app. Two people of one firm:
 //   * the manager (staging: the smoke staff user, xr/staging/SMOKE_STAFF_TOTP's own fields; it needs agent/staff:manage);
 //   * the leaver (staging: the secret's "leaver" object, a Case officer of the same firm, made by
-//     .github/workflows/staging-wall-user.yml with kind "leaver"; never the smoke user, never an Owner).
+//     .github/workflows/staging-wall-user.yml with kind "people": the Film 1 Case officer the founder's hand walk made; never the smoke user, never an Owner).
 // The steps, each a PASS line (the walk job's log; tests/qa/check_qa1090_staging_deactivation.sh reads them):
 //   1. both sign in (staging: our own doors, password then an authenticator code; a local copy: the stand-in);
 //      the leaver's token reads GET /api/platform/me (200) and their case list GET /api/runtime/cases (200), and one case
@@ -76,7 +76,7 @@ if (local) {
   const secret = ((): Record<string, unknown> | null => { try { return JSON.parse(raw); } catch { return null; } })();
   const m = personOf(secret), l = personOf(secret?.leaver);
   if (!m) { warn("the secret on stdin is not a JSON object with the text fields email, password and a base32 totpKey"); process.exit(0); }
-  if (!l) { warn('the secret holds no "leaver" {email, password, totpKey} yet: staging-wall-user with kind "leaver" makes it (R15-C4)'); process.exit(0); }
+  if (!l) { warn('the secret holds no "leaver" {email, password, totpKey} yet: the founder's hand walk stages the Film 1 Case officer and staging-wall-user (kind "people") puts it there (R15-C4, P-1051)'); process.exit(0); }
   if (l.email.toLowerCase() === m.email.toLowerCase()) { warn("the secret's leaver is the smoke user itself: refused, the smoke user is never deactivated"); process.exit(0); }
   manager = m; leaver = l;
 }
