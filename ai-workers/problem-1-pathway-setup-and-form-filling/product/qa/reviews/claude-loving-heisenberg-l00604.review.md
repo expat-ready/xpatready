@@ -1,0 +1,86 @@
+# Review, round 1: claude/loving-heisenberg-l00604 (bulk Minor lane I, validation and limits)
+
+Reviewed head: `9160c5b0f40f231fc3b4278fa37fcde4eebb29ee` (base origin/main `492972bc0c`), the full diff `git diff 492972bc0c..HEAD`, one commit per bug.
+Not a risky PR (no money, permissions, schema, migration or CI). It changes one shared contract, `contracts/findings.ts`, by adding one more refusal.
+
+**1 Important, 3 Nit, 1 Pre-existing**
+
+## What was run
+* `npx tsx tests/check_qa365_reason_words.ts` 8/8, `check_qa232_supplies_source.ts` 9/9, `check_qa334_providers_reason.ts` 4/4, `check_qa279_open_case_errors.ts` 3/3: each exits 0.
+* Fail before: the QA-334 and QA-279 checks, run against main's `providers-panel.tsx` and `cases.tsx` (copied from `492972bc0c`), give 1 passed, 3 failed and 1 passed, 2 failed. On main, QA-232's check cannot import `supplies-source.ts` because that file does not exist there. I did not re-run QA-365's mutation: dropping the one `.refine` line clearly lets "..." through.
+* `npm run -s typecheck`: api has 15 known errors and 0 new, web has 0. Exit 0.
+* Regression grep: no suite sends a finding reason (`/acknowledge`, `/waive`, `/dismiss`) that has no letter or digit, except qa's own `tests/qa/check_qa365_finding_reason_words.ts`, which expects that refusal. `check_m3s3_waive_api.ts` sends `"   "` to `/checklist-lines/:id/waive`, a different contract, and that input was already refused. `check_c45_supplies_browser.cjs` fills sources that carry a page number, so the new check before Send does not stop it.
+* Divergence probe (a scratch script that compares `sourceProblem` with `SuppliesBody`):
+
+  | Source | Panel (`sourceProblem`) | Server (`SuppliesBody`) |
+  |---|---|---|
+  | `"IMM 5484, pa\u00ADge 1"` (soft hyphen) | "Name the page…" | accepted |
+  | `"IMM 5484, page\u200B1"` (zero-width space) | "Name the page…" | accepted |
+  | `"IMM 5484 page 1 " + 120 × "x"` | accepted | "Keep the source under 120 characters." |
+
+* Journey test (`.claude/skills/journey-test`): **not run, no score.** This is not a new screen, and the caller said not to start the app on :4400. The four fixes are small changes inside existing dialogs.
+
+## Findings
+
+### 1. Important: QA-232's rule in the panel is a copy of the contract and refuses sources the server accepts
+`web/src/pages/supplies-source.ts:6-10`, used at `web/src/pages/supplies-panel.tsx:55`.
+**Bug class:** a client rule that has drifted from the server contract.
+**Root cause or symptom:** the fix repeats the rule instead of using it.
+
+`contracts/document-supplies.ts:14-16,22-23` first runs `clean()`, which removes format characters such as soft hyphens and zero-width spaces (Break m2) and collapses whitespace, and only then tests the page pattern. `sourceProblem` only trims. So a source pasted from an official PDF that carries a soft hyphen or a zero-width space is accepted by the server but refused by the panel with "Name the page of the official words", although the page is visibly there. Send is blocked and nothing on screen explains why.
+
+The panel also skips the 120-character limit, so that refusal still arrives only after the round trip, at the panel's foot. The file header says the panel uses "the server's own words" and the check claims "the panel's rule says what the server says", but the check only tries 6 plain strings, so the claim is not proven.
+
+**Fix:** export the source schema (or `clean` together with the page refinement) from `contracts/document-supplies.ts`. Then have `sourceProblem` return the first issue from that schema's `safeParse`, as the panel already imports `ABOUT_WORDS` from the same contract. Add the soft-hyphen, zero-width and over-120 cases to `check_qa232_supplies_source.ts`. This adds `contracts/document-supplies.ts` to the Touches list, so re-run `touch-overlap.py`. If that file is taken by an open PR, a smaller fix is to apply the same `clean` inside `sourceProblem` and add the 120 limit; the same three cases must still pass.
+
+### 2. Nit: QA-232's error text sits inside the `<label>`
+`web/src/pages/supplies-panel.tsx:121`.
+**Bug class:** the error is announced twice.
+
+The `<span data-supplies-source-error>` is inside the `<label>`. That makes the error part of the Source box's accessible name, and `aria-describedby` reads it again as the description, so a screen reader says it twice. **Fix:** move the span just after `</label>`, keeping its `id`.
+
+### 3. Nit: the PR body says QA-365 is fixed, but the row's "one reason rule" is still only half met
+`contracts/findings.ts:46`.
+**Bug class:** a claim wider than the fix.
+
+The row asks for "one reason rule". After this PR the words part matches Ready to file (`engine/runtime/readiness.ts:308`), but the minimum length is still 3 here against 5 there. Keeping 3 is a fair choice, since the suites' reasons still pass, and qa's own check only asks for the words part. **Fix:** in the PR body, list QA-365's 3-versus-5 length difference under "Partly fixed rows stay open for qa", or say why it is left on purpose.
+
+### 4. Nit: QA-334 and QA-279 are proved only by matching the source text
+`tests/check_qa334_providers_reason.ts:11-16`, `tests/check_qa279_open_case_errors.ts:11-15`.
+**Bug class:** the test checks how the code is written, not what it does.
+
+Both checks fail before and pass after, which is enough for a Minor. But they match exact JSX text, such as `onChange={(e) => { setReason(e.target.value); if (reasonError) setMsg(null); }}`, so a harmless reformat would break them, and an equivalent fix written differently would fail them. A behaviour check would be stronger: one step in an existing browser check that presses Send with no reason, then types, and asserts that `[data-providers-why-error]` is gone. That can be a later row; it is not required here.
+
+### 5. Pre-existing: the providers editor finds a reason error by matching the message's words
+`web/src/pages/providers-panel.tsx:31`.
+**Bug class:** an error routed by matching its wording.
+
+`reasonError` is decided by `/reason|Say why/i` on the server's message. Today no other message from `api/src/document-providers.ts` contains "reason", so nothing goes wrong. After this PR, though, any such message would show only under the reason box and no longer in the notice box. The proper fix is for the server to name the field in its problem answer and for the panel to use `ApiError.field("reason")`, as `findings.tsx:134` does. Log it as a later row; it is not for this PR.
+
+## The specific questions
+
+* **Does each fix do what its row asked?**
+  * QA-365: yes for the words part. Refusals reach the field through `e.field("reason")` (`web/src/runtime/findings.tsx:134`). See Nit 3 for the length part.
+  * QA-232: yes. The refusal is on the Source box, with aria-invalid and aria-describedby, the box takes focus, and typing clears it. Finding 1 is the one exception.
+  * QA-334 (reason part): yes.
+  * QA-279 (part 1): yes.
+* **Can QA-232's rule in the panel disagree with `Supply.source`?** Yes, see finding 1.
+* **Does QA-334 keep other errors visible and focused?** Yes. Messages that are not about the reason still render in `[data-providers-said]`, which is scrolled into view and focused. A danger message only comes from `send()` while the editor is open, so a reason error always has its box on screen. The detection itself is the old heuristic, see finding 5.
+* **Regressions in suites that send finding reasons:** none found, see "What was run".
+* **Are static checks enough?** Yes for QA-365 and QA-232's rule: they are pure contract checks. For QA-334 and QA-279 they are acceptable for a Minor; see Nit 4.
+
+## Spot-checks of "already fixed on main"
+* **QA-832:** confirmed. `api/src/platform/identity/session/sign-in.ts:162,172,290` ends the attempt with "Too many wrong codes. Start again."
+* **QA-840:** confirmed. `sign-in.ts:279` strips whitespace before `/^\d{6}$/` at :283.
+* **QA-284 and QA-433:** confirmed. `web/src/runtime/filing-changes.tsx:74-76` uses `addRoleOffer`: the button is disabled when the role is full, with the reason beside it.
+* **QA-1320:** confirmed. `web/src/runtime/questionnaire.tsx:319` uses `invalidBoxes` (`minor-batch-b.ts:73`).
+* **Dropped rows:** each has a stated reason and none asks for new scope; I accept them. QA-292 goes to lane H (accessibility).
+
+## Questions (left-out work, for the tech lead)
+* The PR body's "Checks and results" still says "In progress", and the `run-suites.sh --only` results for the touched areas are not recorded yet. Both are "Done when" lines and must be filled in before the PR goes in the queue.
+* qa's own `tests/qa/check_qa365_finding_reason_words.ts` is recorded as not compiling (re-test on 15 Dec). qa's retest needs it mended before it can close QA-365.
+* Finding 5 (routing errors by their wording in the providers editor) is a candidate for its own row.
+
+**Verdict: Changes.** Fix finding 1; the Nits are optional.
+
+Reviewer: Changes 9160c5b0f40f231fc3b4278fa37fcde4eebb29ee
