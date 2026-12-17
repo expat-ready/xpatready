@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 import { queryClient } from "@/lib/api";
 import { ErrorPage } from "@/components/error-page";   // IR-12 BR-7
 import { rootTargetNow } from "@/modules/front-door/target";
-import { isFrontDoor } from "@/modules/front-door/root";   // IR-12 BR-1: "Go to your home"
+import { homePageHref, isFrontDoor } from "@/modules/front-door/root";   // IR-12 BR-1: "Go to your home"
 
 const STORE = "xr.workspace.v1";
 /** Whose tabs these are (break B1): the staff member (staffScope()), or "local" where no staff session applies (Product
@@ -256,8 +256,12 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   // every other staff member's kept tabs in this browser tab. Round 3: the same person after an expiry gets theirs back.
   // Lead 13: a session that ends by itself changes nothing on the screen (each page says the session was lost, in place);
   // the tabs stay that person's, and the next sign-in decides: the same person carries on, anyone else starts afresh.
-  const startAlone = React.useCallback(() => {
-    const t: Tab = { id: newId(), path: here(), title: guess(here()), nav: 0, type: NavigationType.Pop, scroll: 0 };
+  // SIGNIN-LANDING (R1.80, P-1073): `at`: Sign out on purpose opens the front door `/` in place of the page (replacing its
+  // history entry), so no page of the last person stays on screen for whoever signs in next.
+  const startAlone = React.useCallback((at?: string) => {
+    const path = at ?? here();
+    const t: Tab = { id: newId(), path, title: guess(path), nav: 0, type: NavigationType.Pop, scroll: 0 };
+    if (at) window.history.replaceState({ ws: t.id, usr: null }, "", at);
     now.current = { tabs: [t], active: t.id };
     dirtyOwners.current.clear(); setDirtySet(new Set()); setMounted(new Set([t.id])); setWs({ tabs: [t], active: t.id });
   }, []);
@@ -268,7 +272,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
       lastScope.current = scope;
       const owner = ownerNow(), was = shownOwner.current;
       if (owner === was) return;
-      if (was === NOBODY && owner === "local") { startAlone(); return; }   // the Sign out this tab just made: this page alone, nothing kept
+      if (was === NOBODY && owner === "local") { startAlone(homePageHref()); return; }   // the Sign out this tab just made: the front door alone, nothing kept
       if (was === "local" && owner !== "local") {
         // Signing in where no staff session was (a sign-in card inside a page, e.g. a case's file details; Lead 22,
         // check_csd6_reads_browser): the page stays as it is, open dialog and all; this person's own kept tabs join it and
@@ -290,7 +294,12 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   // Sign out on purpose (round 5): nothing is kept from now, whatever the server answers (a 401 too); the page is left alone
   // once the session has ended (Lead 19: resetting at once remounted the pages while the old token was still in place, and
   // the remounted bell read its count with it, check_pf6a DW5).
-  React.useEffect(() => onForget(() => { shownOwner.current = NOBODY; }), []);
+  // SIGNIN-LANDING: a Sign out after the session had already ended by itself (a kept case page) changes no session, so the
+  // front door opens at once.
+  React.useEffect(() => onForget(() => {
+    const was = shownOwner.current; shownOwner.current = NOBODY;
+    if (staffScope() === null && was !== "local" && was !== NOBODY) startAlone(homePageHref());   // a window with no staff page stays
+  }), [startAlone]);
   // Break M2: a tab with a stored draft shows its dot even when it is not mounted.
   const tick = useDraftTick();
   const dirtyAll = React.useMemo(() => new Set([...dirty, ...tabs.filter((t) => draftsAt(itemOf(t.path)).length).map((t) => t.id)]), [dirty, tabs, tick]);   // eslint-disable-line react-hooks/exhaustive-deps -- tick: any draft change

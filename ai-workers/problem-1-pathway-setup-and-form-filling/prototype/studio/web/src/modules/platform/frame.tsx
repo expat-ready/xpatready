@@ -3,7 +3,7 @@
 // person control (the Studio's demo menu stays out of it, P-35): every call goes through `staffApi`'s bearer token.
 // Until someone is signed in it shows the sign-in card; a session ended by a newer sign-in shows "Signed in elsewhere".
 import * as React from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
@@ -15,7 +15,9 @@ import { hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings
 import { SettingsMenu } from "./settings/settings-menu";
 import { actAsSession, useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served; QA-1302: the session is the person
 import { useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
-import { signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
+import { pendingArrival, settleArrival, signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
+import { ACCOUNT_SECTIONS, visibleSections } from "./account-sections";   // SIGNIN-LANDING: which pages a role opens
+import { useTabActive } from "@/components/workspace";
 import { PasswordSignIn } from "./password-sign-in";
 import { SignedInElsewhere } from "./signed-in-elsewhere";
 import { signOutHere } from "@/lib/sync/drafts";
@@ -74,6 +76,38 @@ export function SignInCard({ failed, focus, embedded, again, goal }: { failed?: 
       </div> : null}
     </section>
   );
+}
+
+/** SIGNIN-LANDING (R1.80, P-1073): may a person with these keys open this staff address? A page of the menu that needs a
+ *  key (Team, Branding, Plan and billing, …; the entry the address sits under) needs that key, as the menu shows it
+ *  (visibleSections); every other address is the page's own to answer. */
+export function mayOpen(pathname: string, keys: readonly string[]): boolean {
+  const p = normPath(pathname);
+  const hit = ACCOUNT_SECTIONS.filter((s) => p === s.path || p.startsWith(`${s.path}/`)).sort((a, b) => b.path.length - a.path.length)[0];
+  return !hit || visibleSections([hit], keys).length === 1;
+}
+/** Home's note after a refused deep link: the address that was asked for (router state; Home reads it). */
+export type LandingState = { notOpened?: string };
+/** SIGNIN-LANDING: where a sign-in opens, decided once the person is known (session.ts says how they arrived): the same
+ *  person again keeps the page; a deep link (the address asked for while nobody was signed in here) opens when this role
+ *  may open it; anyone else, and a deep link the role may not open, lands on /home (with a plain note for the refused
+ *  link). True while it is decided, so the page is never drawn (or read) for a person who is about to leave it. Only the
+ *  shown workspace tab decides. */
+export function useSignInLanding(who: Me | undefined): boolean {
+  const navigate = useNavigate(), loc = useLocation(), shown = useTabActive();
+  const [, decided] = React.useState(0);
+  const waiting = !!who && shown && pendingArrival() !== null;
+  React.useLayoutEffect(() => {
+    if (!who || !shown) return;
+    const a = pendingArrival();
+    if (!a) return;
+    settleArrival();
+    const home = normPath(loc.pathname) === "/home";
+    if (home || a === "same" || (a === "deep-link" && mayOpen(loc.pathname, who.keys))) { decided((n) => n + 1); return; }
+    const state: LandingState | null = a === "deep-link" ? { notOpened: loc.pathname } : null;
+    navigate("/home", { replace: true, state });
+  }, [who, shown, loc.pathname, navigate]);
+  return waiting;
 }
 
 const MeCtx = React.createContext<Me | null>(null);
@@ -197,6 +231,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
   // IR-3: the firm's own name and logo (a staff read: a new firm is still setting up, which the open door does not answer).
   const firm = useHeaderFirm(token, who?.firmId);
   const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
+  const landing = useSignInLanding(who);   // SIGNIN-LANDING: a new sign-in's page is decided before it is drawn
   return (
     <Frame area="outside" workspace={!!pageWho} pageBoundary nameOnPhone={!!pageWho} title={firmWords(pageWho ? firm.data?.name : null, pageWho?.firmKey ?? "")} logo={pageWho ? logoPath(firm.data?.logo ?? null, window.location.origin) : null} home="/home"
       controls={pageWho ? <>{pending.checked && !pending.terms ? <FindBox /> : null}{pending.checked && !pending.terms ? <NotificationBell /> : null}{pending.checked && !pending.terms && pageWho.keys.includes(SUPPORT_CREATE_KEY) ? <HelpButton /> : null}<span className="min-w-0 max-w-[30%] truncate text-sm font-medium max-[359px]:hidden sm:max-w-none" data-staff-name>{personWords(pageWho)}</span><Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button></> : null}
@@ -206,7 +241,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
       {!token && !kept ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
         : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} goal={signInGoal} />)
         : me.isError && !who && !kept ? <SignInCard failed={refused} />
-          : (!who || !pending.checked || !acting) && !kept ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
+          : (!who || !pending.checked || !acting || landing) && !kept ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
             : <><div hidden={!!pending.terms}><MeCtx.Provider value={pageWho!}>{area ? null : <AccountMenu me={pageWho!} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
                 const page = <RouteBoundary home={{ to: "/home", label: "Go to your home" }}>{children}</RouteBoundary>;
                 return !area && hubSectionOf(loc.pathname) ? <HubSection keys={pageWho!.keys}>{page}</HubSection> : page;
