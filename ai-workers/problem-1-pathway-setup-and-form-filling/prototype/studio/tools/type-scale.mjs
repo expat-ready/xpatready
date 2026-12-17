@@ -109,8 +109,9 @@ export function offScale(file, text, scale) {
   return bad;
 }
 
-/** Spacing off the 4 px grid, counted since 17 Dec 2026 (origin/main 79ec80a4a0: 612). Lower it; never raise it. */
-export const SPACE_BASELINE = 612;
+/** Spacing off the 4 px grid, counted 17 Dec 2026 on origin/main c69e7067c0 (613; 612 at 79ec80a4a0, before SIGNUP-SOON's third
+ *  mt-0.5, fresh reviewer I1 on #7534). Set before the ratchet reached main; from its merge on: lower it, never raise it. */
+export const SPACE_BASELINE = 613;
 const SPACE_UTIL = String.raw`(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y)`;
 const SPACE_CLASS = new RegExp(String.raw`(?<![\w-])(?:[\w&>[\]=*.:-]+:)?!?-?${SPACE_UTIL}-(px|\d+\.\d+|\[[^\]\s]+\]|\([^)\s]+\))!?(?=$|[\s"'\`/!};])`, "g");
 /** A spacing value is on the grid: 0, auto, a px or rem multiple of 4 px, or a --er-space-* / --spacing token. */
