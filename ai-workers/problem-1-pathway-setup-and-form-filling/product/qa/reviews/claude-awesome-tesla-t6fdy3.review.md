@@ -277,3 +277,42 @@ Head reviewed: bb9abee666a4cda1ccbc14deff391d1ceb53442b · whole PR `git diff 97
 **Verdict: Approve.** No open Important.
 
 Fresh reviewer: Approve bb9abee666a4cda1ccbc14deff391d1ceb53442b
+
+---
+
+# Fresh reviewer (whole head 85c716e24073c6ec92233e2152e8a94b5e29f012, finisher F5, 17 Dec)
+
+# Fresh review: #7494 MINOR-BATCH-K (QA-1291, QA-1347 part (a)), whole head 85c716e24073c6ec92233e2152e8a94b5e29f012
+
+0 Important, 2 Nit, 0 Pre-existing
+
+Fresh reviewer, no earlier round on this PR; whole head per REVIEW.md §6 (`git diff origin/main...HEAD`, origin/main 00f07e28a8). The earlier review file was not read.
+
+## What I checked
+* The code: `web/src/components/link-clicks.ts` (new), `web/src/main.tsx:10-12`, `booking-public/frame.tsx:6-11,45-46`, `booking-public/not-available.ts` (new), `tests/check_minor_batch_k.ts`, `tests/check_fo3w_booking_browser.ts:121-123`. The only commit after the merge (cc61939305..85c716e240) changes the PR body alone.
+* The guard runs before the workspace's own listener: it is added at module load in `main.tsx`, before render, while `components/workspace.tsx:244` adds its capture listener in a `useEffect`. Same target, same phase, so the order in which they were added decides, and `stopImmediatePropagation` stops the workspace's listener. `dblclick` events, auxclick, keyboard Enter (detail 0) and repeats off a link are untouched. No app link depends on quick repeat clicks: grep found no pagination, stepper or `href="#"` links, and no `e.detail` or `onDoubleClick` use in `web/src`.
+* BR-2 still holds: the test change in `check_fo3w_booking_browser.ts` still requires an unknown firm, a hidden, retired or unknown type and a UUID to give the same text (`nf.every(t => t === nf[0])`), now pinned to the new full text. It is not weaker. A 429 or another error still draws no home link (`frame.tsx:46`, a fail-side line).
+* `homePageHref()` is `"/"` (`modules/front-door/root.ts:17`). The app-wide not-found page already uses it for the same words (`components/not-found-page.tsx:25`), so the pattern is one already in use.
+
+## Proof re-run (isolated copy rvk :4486, golden seed, AI_LIVE=off, stopped by trap; never :4400)
+| Row | Check | Result here |
+|---|---|---|
+| QA-1291 | `npx tsx tests/check_minor_batch_k.ts` | 8/8 PASS, exit 0 |
+| QA-1291 | `node tests/qa/m3-ui-1214/probe-a4-dblclick.cjs 4486 xr_studio_rvk` | PASS: 4 of 4 end on /front-office/leads, including the double click with Leads' code held 2.5 s while Tasks was under the pointer |
+| QA-1347 (a) | `STRAY_ONLY="/book" node tests/qa/check_stray_addresses_1216.cjs 4486` | QA-1347 0 addresses; TOTAL 0 of 13 show a fault |
+| QA-1347 (a) | My own Playwright walk of `/book/nosuchfirm/nosuchtype` and `/book/maple/nosuchtype` at 1440 and 375 | The `main` text is "This page is not available." / "The link may be old or mistyped. Ask the firm for its booking link." / "Go to the home page". The tab title stays the sentence. The link is 44 px tall and can be focused. Enter goes to `/` (the front door's h1). A double click on the link also lands once on `/` |
+
+The PR body's per-row table matches what I re-ran. I did not repeat the Mutation line (5/8, exit 1 on main's screen files). It follows from the WIRED regexes and the missing `link-clicks.ts` on main. I did not re-run the browser suites, as the brief allowed.
+
+## Findings
+1. **Nit**, `booking-public/frame.tsx:46` (way-on target; wording). A booking visitor is a firm's client, and "Go to the home page" takes them to ExpatReady's own front door (`/`), not to the firm. That is fine for a made-up firm key. For a real firm whose meeting type was retired, it leads away from the firm. This is a deliberate trade-off: BR-2 forbids saying the firm exists, so the page cannot link to the firm. Leave it. The text could say "ExpatReady home page" later if qa finds people confused.
+2. **Nit**, `components/link-clicks.ts:9` (broad guard; behaviour change). The guard drops every 2nd and later click of a quick run on any link, with any modifier. So Ctrl/Cmd-clicking a link twice quickly to open two background tabs now opens one. That is harmless and arguably right under EXPERIENCE §2.10, but the comment's list of what stays untouched could name it. This is a root-cause-level guard for the symptom class (a repeat click landing on the next page's link). It is not just a patch on Home's "Leads".
+
+Questions (left-out work, P-582): QA-1347 part (b), the portal of an unknown firm, and the seven navigation rows waiting on #6103, #7443, #7355, #7484 and #7485 are already named in the body with the Lead's answers (Lead 7). Nothing new.
+
+## Journey score: 9/10
+* Double click on a workspace link (Home → Leads, with a slow chunk): ends on Leads every time. No stray Tasks page and no history entry beyond `/home` → `/front-office/leads`.
+* /book with an unknown firm and meeting type: the page says what happened and what to do, and gives one way on that works by mouse, keyboard and double click, at desktop and phone widths.
+* -1: the way on leads to the platform's front door, not anywhere tied to the firm (Nit 1; BR-2 rules out more).
+
+Fresh reviewer: Approve 85c716e24073c6ec92233e2152e8a94b5e29f012

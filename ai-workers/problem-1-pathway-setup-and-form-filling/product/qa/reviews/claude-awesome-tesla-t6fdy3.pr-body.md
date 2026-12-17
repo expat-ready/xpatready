@@ -85,6 +85,12 @@ Mutation: `tests/check_minor_batch_k.ts` with main 9787a65dd2's two screen files
 * The commit after it holds records only (this body, the review file and `pr-comments.md` under `product/qa/reviews/`).
 * The tech lead's answers (Lead 7, 17 Dec 07:5x IST): question 1, this PR goes as it is, and a second lane-K PR takes the seven rows once #7443, #7355, #7485 and #7484 merge (QA-744 and QA-1348 wait for PRICING-APPLY). Question 2, an open read may tell an unknown firm key apart from a firm that is not public now; a later lane-K item. Film-first stands: this PR stays a draft until the Film 1 path has merged.
 
+## Fresh reviewer (finisher F5; whole head 85c716e24073c6ec92233e2152e8a94b5e29f012, after the merge of main 00f07e28a8): Approve
+* 0 Important, 2 Nit, 0 Pre-existing; journey 9/10 (`claude-awesome-tesla-t6fdy3.review.md`, last section). It re-ran on its own fresh golden copy: the check 8/8, probe-a4 PASS (4 of 4 on Leads), the /book stray replay 0 of 13; walked /book with an unknown firm and meeting type at 1440 and 375 px (mouse, keyboard, double click).
+  * Nit 1 ("Go to the home page" leads to `/`, not the firm): kept; BR-2 forbids saying a firm or meeting type exists.
+  * Nit 2 (the guard also drops a second quick Ctrl/Cmd click on a link): harmless; left as is.
+* `Fresh reviewer: Approve 85c716e24073c6ec92233e2152e8a94b5e29f012` (REVIEW.md §6); commits after it are this PR's records only.
+
 ## Hand-over (finisher F5, founder full-power run, 17 Dec 15:45 IST)
 * State: main 00f07e28a8 merged in at cc61939305 (clean, no conflict; main changed none of this PR's files). Every check under "Checks and results" re-run on that merged head. Fresh reviewer 2's Approve (bb9abee666) predates the merge, so a fresh reviewer (no earlier round on this PR) reviews the whole head; its line is under "Fresh reviewer (finisher F5)".
 * Next step: the ready opener (P-1018) and the tech lead's gate lines (`claude-awesome-tesla-t6fdy3.pr-comments.md`, P-911); nothing is marked ready by hand. Later lane-K items as before: the seven rows in open PRs' files, and QA-1347 part (b) (Lead 7's ruling).
