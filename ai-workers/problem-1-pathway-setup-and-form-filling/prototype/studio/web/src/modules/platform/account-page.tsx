@@ -8,6 +8,7 @@
 // DELETE me/passkeys/:id; the last one says the person signs in with password and code again). Remove needs the same fresh
 // sign-in: STEP_UP_REQUIRED opens "Confirm it's you" and, unlike Add (no browser dialog is needed), the removal is sent once
 // more after the new sign-in. An id already gone answers the server's PASSKEY_NOT_FOUND words and the list is read again.
+// SOCIAL-SIGN-IN part c: the "Sign in with Google" row (social-sign-in.tsx SocialLinks), where a first link starts.
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -17,6 +18,7 @@ import { addedOn, browserRefusal, creationOptions, passkeysWork, PASSKEY_PAGE_WO
 import { ConfirmItsYou, staffChange, takeWaiting } from "./staff/step-up";
 import { PlatformFrame } from "./frame";
 import { twoStepWords } from "./account/two-step-words";
+import { SocialLinks } from "./social-sign-in";
 import { staffApi, StaffApiError, useStaffToken } from "./session";
 
 const Account = z.object({
@@ -134,6 +136,7 @@ function Profile() {
       <Row label="Licence">{l ? [words(l.representativeType), l.licensingBody, l.licenceNumber].filter(Boolean).join(" · ") : "No licence recorded."}</Row>
       <Row label="Two-step sign-in"><span data-two-step-state>{twoStepWords(a.twoStep)}</span>{a.twoStepRequired ? <span className="block text-text-muted">Two-step sign-in is required for everyone.</span> : null}</Row>
       <Row label="Passkeys"><Passkeys staffId={a.staffId} /></Row>
+      <Row label="Sign in with Google"><SocialLinks staffId={a.staffId} /></Row>
     </dl>
   );
 }

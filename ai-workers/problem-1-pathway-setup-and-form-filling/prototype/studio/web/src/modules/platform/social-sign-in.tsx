@@ -12,6 +12,10 @@
 // * The code step keeps our authenticator code after the provider (the founder: "our code kept after social sign-in"); the
 //   first time it shows the key for one new authenticator entry, as the password sign-in's set-up does.
 // * Every refusal is a danger Notice (role="alert"); focus follows the step, as PasswordSignIn's does.
+// * Linking (#7588 review I4): a first Google sign-in links only from the person's own signed-in session: Profile's "Sign in
+//   with Google" row (SocialLinks) → POST /api/platform/session/social/link {provider} (a sign-in in the last 5 minutes;
+//   STEP_UP_REQUIRED opens "Confirm it's you", then the person chooses Link again) → {next} → the same provider round, the
+//   set-up step, the code. A provider sign-in that is not linked yet comes back as social_error=not_linked.
 import * as React from "react";
 import { Navigate } from "react-router-dom";
 import { Frame } from "@/components/frame";
@@ -19,7 +23,8 @@ import { Button, buttonVariants, Field, Input, Notice } from "@/components/ui/co
 import { cn } from "@/lib/utils";
 import { problemOf } from "@/modules/front-office/sales/contract";
 import { SignInCard } from "./frame";
-import { refreshStaffToken } from "./session";
+import { staffApi, refreshStaffToken, StaffApiError } from "./session";
+import { ConfirmItsYou, staffChange, takeWaiting } from "./staff/step-up";
 
 type Provider = "google" | "microsoft";
 const NAME: Record<Provider, string> = { google: "Google", microsoft: "Microsoft" };
@@ -33,6 +38,8 @@ export const SOCIAL_PAGE_WORDS: Record<string, string> = {
   firm_closed: "This firm's ExpatReady account is closed. Sign-in is no longer possible.",
   provider_off: "Your firm signs in with email and password.",
   other_account: "Your staff account is already linked to another account with this provider. Sign in with that account, or with your email and password.",
+  not_linked: "This account isn't linked yet. Sign in with your email and password, then link it on your Profile page.",
+  link_mismatch: "This account's email isn't the one you're signed in with. Choose the account with your work email.",
   expired: "That took too long. Start again.",
   cancelled: "Sign-in was cancelled. Start again, or sign in with your email and password.",
   refused: "That didn't work. Start again, or sign in with your email and password.",
@@ -163,5 +170,103 @@ function SocialCode({ step, onEnded }: { step: Step; onEnded: (words: string) =>
         </div>
       </form>
     </div>
+  );
+}
+
+/** The providers this server offers (the public providers door); [] while none or no answer. */
+function useOffered(): Provider[] {
+  const [providers, setProviders] = React.useState<Provider[]>([]);
+  React.useEffect(() => {
+    let live = true;
+    void fetch("/api/platform/session/social/providers", { headers: { accept: "application/json" } })
+      .then(async (r) => (r.ok ? ((await r.json()) as { providers?: unknown }).providers : []))
+      .then((p) => { if (live && Array.isArray(p)) setProviders(p.filter((x): x is Provider => x === "google" || x === "microsoft")); })
+      .catch(() => { /* nothing offered */ });
+    return () => { live = false; };
+  }, []);
+  return providers;
+}
+
+const LINK = "/platform/session/social/link";
+export const LINK_WORDS = {
+  about: "Link your work Google account once, then use \"Continue with Google\" on the sign-in page. You'll still type a code from your authenticator app.",
+  afterSignIn: "After you sign in, choose Link again.",
+  odd: "The server answered in a way this page does not understand. Try again.",
+} as const;
+/** Profile's "Sign in with Google" row: one Link button per provider this server offers; nothing when none. */
+export function SocialLinks({ staffId }: { staffId: string }) {
+  const offered = useOffered();
+  const [busy, setBusy] = React.useState<Provider | null>(null), [said, setSaid] = React.useState<string | null>(null);
+  const [ask, setAsk] = React.useState<React.ComponentProps<typeof ConfirmItsYou>["ask"]>(null);
+  const first = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    const w = takeWaiting(staffId);
+    if (w?.path === LINK) requestAnimationFrame(() => { setSaid(LINK_WORDS.afterSignIn); first.current?.focus(); });
+  }, [staffId]);
+  if (!offered.length) return <span className="text-text-muted" data-social-links-none>Not offered on this server.</span>;
+  const link = async (p: Provider) => {
+    setBusy(p); setSaid(null);
+    try {
+      const r = await staffChange<{ next?: unknown }>(LINK, { provider: p });
+      if (typeof r?.next === "string" && /^https:\/\//.test(r.next)) { window.location.assign(r.next); return; }
+      setSaid(LINK_WORDS.odd);
+    } catch (e) {
+      if (e instanceof StaffApiError && e.problem.code === "STEP_UP_REQUIRED") { setAsk({ staffId, path: LINK, json: { provider: p }, method: "POST", what: `link ${NAME[p]}`, need: `link ${NAME[p]}`, detail: e.message }); return; }
+      setSaid(e instanceof StaffApiError ? e.message : LINK_WORDS.odd);
+    } finally { setBusy(null); }
+  };
+  return (
+    <div data-social-links>
+      <p className="text-text-muted">{LINK_WORDS.about}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {offered.map((p, i) => <Button key={p} ref={i === 0 ? first : undefined} type="button" variant="secondary" size="sm" busy={busy === p} onClick={() => void link(p)} data-social-link={p}>Link {NAME[p]}</Button>)}
+      </div>
+      <div role="status" aria-live="polite" className="mt-2" data-social-link-result>{said ? <span className="text-text-danger" data-social-link-said>{said}</span> : null}</div>
+      <ConfirmItsYou ask={ask} after={LINK_WORDS.afterSignIn} onClose={() => { setAsk(null); requestAnimationFrame(() => first.current?.focus()); }} />
+    </div>
+  );
+}
+
+type FirmProviders = { google: boolean; microsoft: boolean; domain: string | null; offered: Provider[] };
+/** Security's "Sign-in with Google or Microsoft" (agent/staff:manage): the firm's setting, off by default; a change needs a
+ *  sign-in in the last 5 minutes ("Confirm it's you", then the change is sent once more). Microsoft needs the firm's domain. */
+export function SignInProvidersSetting() {
+  const KEY = "firm:sign-in-providers";   // the waiting change's key (step-up.tsx Waiting.staffId: any stable text)
+  const [v, setV] = React.useState<FirmProviders | null>(null), [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<{ ok: boolean; words: string } | null>(null);
+  const [ask, setAsk] = React.useState<React.ComponentProps<typeof ConfirmItsYou>["ask"]>(null);
+  const PATH = "/platform/settings/sign-in-providers";
+  const read = React.useCallback(async () => {
+    try { setV(await staffApi<FirmProviders>(PATH)); setError(null); } catch (e) { setError(e instanceof StaffApiError ? e.message : "Could not load the setting. Please try again."); }
+  }, []);
+  React.useEffect(() => { void read(); }, [read]);
+  React.useEffect(() => {
+    const w = takeWaiting(KEY);
+    if (w?.path === PATH) void staffChange<FirmProviders>(PATH, w.json, "PUT").then((r) => { setV(r); setSaid({ ok: true, words: "Saved." }); }, (e) => setSaid({ ok: false, words: e instanceof StaffApiError ? e.message : "Could not save. Please try again." }));
+  }, []);
+  if (error) return <Notice tone="danger" title="Not available"><span data-sign-in-providers-refused>{error}</span></Notice>;
+  if (!v) return <p role="status" className="text-sm text-text-muted" data-loading>Loading…</p>;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setSaid(null);
+    const json = { google: v.google, microsoft: v.microsoft, domain: v.domain?.trim() ? v.domain.trim().toLowerCase() : null };
+    try { setV(await staffChange<FirmProviders>(PATH, json, "PUT")); setSaid({ ok: true, words: "Saved." }); }
+    catch (err) {
+      if (err instanceof StaffApiError && err.problem.code === "STEP_UP_REQUIRED") { setAsk({ staffId: KEY, path: PATH, json, method: "PUT", what: "change how staff sign in", need: "change how staff sign in", detail: err.message }); return; }
+      setSaid({ ok: false, words: err instanceof StaffApiError ? err.message : "Could not save. Please try again." });
+    } finally { setBusy(false); }
+  };
+  const box = (p: Provider) => v.offered.includes(p) || v[p] ? (
+    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v[p]} onChange={(e) => setV({ ...v, [p]: e.target.checked })} data-sign-in-provider={p} /> Staff may sign in with {NAME[p]}{v.offered.includes(p) ? "" : " (not offered on this server)"}</label>) : null;
+  return (
+    <form className="mt-6 flex max-w-xl flex-col gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3" onSubmit={save} data-sign-in-providers>
+      <h2 className="text-sm font-semibold">Sign-in with Google or Microsoft</h2>
+      <p className="text-sm text-text-muted">Off by default. Invited staff link their own account once on their Profile page; everyone still types their authenticator code.</p>
+      {v.offered.length ? null : <p className="text-sm text-text-muted" data-sign-in-providers-none>This server offers neither yet.</p>}
+      {box("google")}{box("microsoft")}
+      <Field label="Firm email domain (optional for Google, needed for Microsoft)"><Input value={v.domain ?? ""} onChange={(e) => setV({ ...v, domain: e.target.value })} placeholder="yourfirm.ca" data-sign-in-domain /></Field>
+      <div><Button type="submit" busy={busy}>Save</Button></div>
+      <div role="status" aria-live="polite" data-sign-in-providers-result>{said ? <span className={said.ok ? "" : "text-text-danger"}>{said.words}</span> : null}</div>
+      <ConfirmItsYou ask={ask} onClose={() => setAsk(null)} />
+    </form>
   );
 }
