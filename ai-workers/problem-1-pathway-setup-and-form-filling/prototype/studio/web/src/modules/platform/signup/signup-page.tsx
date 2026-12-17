@@ -12,7 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Frame, useWhere } from "@/components/frame";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { versionWords } from "../terms/contract";
-import { byField, call, KIND_LABEL, PASSWORD_RULE, periodWord, Plans, safeUrl, TERMS_REQUIRED, termsInOrder, type Period, type Problem } from "./api";
+import { byField, call, KIND_LABEL, PASSWORD_RULE, periodWord, Plans, SIGNUP_SOON_TITLE, SIGNUP_SOON_WORDS, safeUrl, TERMS_REQUIRED, termsInOrder, type Period, type Problem } from "./api";
 import { NewTabLink } from "@/components/new-tab-link";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
@@ -31,6 +31,8 @@ export function SignUpPage() {
   const [v, setV] = React.useState<Values>({ email: "", password: "", firmName: "", plan: params.get("plan") ?? "", period: params.get("period") === "YEARLY" ? "YEARLY" : "MONTHLY", agree: false });
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [refused, setRefused] = React.useState<string | null>(null);
+  const [soon, setSoon] = React.useState(false);
+  const soonNote = React.useRef<HTMLDivElement>(null);
   const [busy, setBusy] = React.useState(false);
   /** Break m1: set before the first await, so two submits in one instant send one request. */
   const inFlight = React.useRef(false);
@@ -74,6 +76,7 @@ export function SignUpPage() {
     } catch (x) {
       const p = x as Problem;
       const f = byField(p.errors);
+      if (p.code === "SIGNUP_NOT_SET_UP") { setErrors({}); setSoon(true); requestAnimationFrame(() => soonNote.current?.focus()); return; }
       if (p.code === "RELOAD" || f.acceptedTerms) {
         // The versions on this page are no longer the current ones (or the page is too old): read them again; a tick counts
         // only for the versions the person saw, so it is cleared.
@@ -122,6 +125,13 @@ export function SignUpPage() {
         {q.isPending ? <p role="status" className="mt-4 text-sm text-text-muted">Loading the form…</p>
           : q.isError ? <Notice tone="danger" title="The form could not be loaded" className="mt-4">{(q.error as unknown as Problem).detail ?? "Please try again later."}</Notice>
             : (
+              <>
+              {soon ? (
+                <div ref={soonNote} tabIndex={-1} role="status" className="mt-4 rounded-lg border border-border border-l-4 border-l-primary bg-surface-raised px-4 py-3 text-sm outline-none" data-signup-soon>
+                  <p className="font-semibold">{SIGNUP_SOON_TITLE}</p>
+                  <p className="mt-0.5 text-text-muted">{SIGNUP_SOON_WORDS}</p>
+                </div>
+              ) : null}
               <form noValidate method="post" onSubmit={send} className="relative mt-4 flex flex-col gap-4" aria-describedby={list.length || refused ? "signup-summary" : undefined}>
                 {list.length || refused ? (
                   <div id="signup-summary" ref={summary} tabIndex={-1} role="alert" className="rounded-lg border border-border border-l-4 border-l-danger bg-surface-raised px-4 py-3 text-sm outline-none" data-signup-summary>
@@ -149,6 +159,7 @@ export function SignUpPage() {
                 <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden"><input ref={trap} name={TRAP} type="text" tabIndex={-1} autoComplete="off" defaultValue="" /></div>
                 <Button type="submit" size="lg" busy={busy} className="self-start" data-signup-submit>{action}</Button>
               </form>
+              </>
             )}
         <p className="mt-4 text-sm">Already have an account? <Link className="text-text-link underline" to="/account">Sign in</Link></p>
       </section>
