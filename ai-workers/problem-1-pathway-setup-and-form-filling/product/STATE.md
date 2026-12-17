@@ -2,7 +2,7 @@
 
 current_lead: local_caccb5ea-c935-457b-8bff-f16c36249805 Lead 7 · 17 Dec 07:37 IST (fresh Lead: Lead 6 local_ca558900 at 66% context, P-1043; hand-over: side-session notes lead6-state-2026-12-17.md, its 07:2x block)
 
-updated: 2026-12-17 08:0x IST (Lead 7: took over from Lead 6 at 07:37 IST, current_lead; current_desk = desk 3; rows PRICING-RESEARCH, PRICING-APPLY, PF-5cog, STAGING-RESET-PROVINCIAL, STAGING-GOLDEN-CASE; film-first hold on #7487/#7492 by Reviewer: Hold lines; before: word for word in `history/STATE-2026-12-17-0800-lead7-moved-lines.md`)
+updated: 2026-12-17 08:2x IST (Lead 7: P-1044 prices Option B, P-1045 staging only; rows SIGNUP-SOON, RECORDER-SYSTEM-FFMPEG, VIEWER-PAGE-TRIM; PRICING-APPLY ready; before, 08:0x: took over from Lead 6 at 07:37 IST, current_lead; current_desk = desk 3; rows PRICING-RESEARCH, PRICING-APPLY, PF-5cog, STAGING-RESET-PROVINCIAL, STAGING-GOLDEN-CASE; film-first hold on #7487/#7492 by Reviewer: Hold lines; before: word for word in `history/STATE-2026-12-17-0800-lead7-moved-lines.md`)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
