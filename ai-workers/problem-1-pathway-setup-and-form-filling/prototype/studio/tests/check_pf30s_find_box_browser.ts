@@ -84,9 +84,10 @@ const hits = (p: Page) => p.locator("[data-find-hit]");
 /** After a hit opens a record: the address changes at once, but the old page (PlatformFrame on /home, with its own h1
  *  and find box) stays on screen until React draws the new route. Waiting for the URL, an h1 or the box can therefore
  *  match the old page, and "/" and the typing then land in a box that is about to be unmounted (PF-30s-fix: two merge
- *  batches on main 5dd56f9 timed out so on slower runners). Wait for the Sales frame itself: only it carries "Sales home". */
+ *  batches on main 5dd56f9 timed out so on slower runners). Wait for the Sales frame itself: only its header is named " · Sales" (NAV-HOME-FIX: its logo, signed in, is now
+ *  "ExpatReady home", so the logo's name no longer tells the frames apart). */
 async function onSales(p: Page) {
-  await p.locator('header [aria-label="Sales home"]').waitFor({ state: "attached", timeout: 30_000 });
+  await p.locator('header[data-app-name$=" · Sales"]').waitFor({ state: "attached", timeout: 30_000 });
   await box(p).waitFor({ timeout: 30_000 });
 }
 async function home(p: Page) { await p.goto(`${BASE}/home`); await p.locator("[data-find]").waitFor({ state: "attached", timeout: 30_000 }); }
@@ -350,9 +351,14 @@ try {
     await p.route("**/api/platform/me", async (r) => { const res = await r.fetch(); const j = await res.json() as Record<string, unknown>; await r.fulfill({ response: res, json: { ...j, displayName: LONG } }); });
     await home(p); await p.locator("[data-staff-name], [data-find-open], [data-find-input]").first().waitFor({ state: "attached", timeout: 30_000 });
     ok(`PF-30s F12 (review r5-1): at ${w} px the help button is in the top bar, so this check covers it`, (await p.locator('header [aria-label="Get help with this page"]').count()) === 1);
-    // Review r5-2: the placeholder fits its box (measured with the input's own font against its text area).
-    const clip = await p.evaluate(() => { const i = document.querySelector<HTMLInputElement>("[data-find-input]"); if (!i || i.getBoundingClientRect().width === 0) return 0; const s = getComputedStyle(i), c = document.createElement("canvas").getContext("2d")!; c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; return Math.max(0, Math.ceil(c.measureText(i.placeholder).width - (i.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)))); });
+    // Review r5-2: the placeholder fits its box (measured with the input's own font against its text area). QA-1290: the
+    // text area is the drawn box less its borders and padding; an <input>'s clientWidth already leaves out its padding in
+    // Chromium, so the old "clientWidth - padding" took the padding off twice (30, 30 and 6 px "cut" that the eye cannot see).
+    const clipAt = (shorter: number) => p.evaluate((less) => { const i = document.querySelector<HTMLInputElement>("[data-find-input]"); if (!i || i.getBoundingClientRect().width === 0) return 0; const keep = i.style.width; if (less) i.style.width = `${i.getBoundingClientRect().width - less}px`; const s = getComputedStyle(i), c = document.createElement("canvas").getContext("2d")!; c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; const area = i.getBoundingClientRect().width - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth) - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); i.style.width = keep; return Math.max(0, Math.ceil(c.measureText(i.placeholder).width - area)); }, shorter);
+    const clip = await clipAt(0);
     ok(`PF-30s F12 (review r5-2): at ${w} px the placeholder is not cut off`, clip === 0, clip);
+    // QA-1290 negative control: the same measure on a box 80 px narrower (shorter than its placeholder at 768-1024) for its placeholder reports the cut.
+    if (w >= 768) ok(`PF-30s F12 (QA-1290): at ${w} px the measure still finds a placeholder cut in a box made 80 px shorter`, (await clipAt(80)) > 0);
     const hidden = await p.evaluate(() => [...document.querySelectorAll("header button, header a, header input")].filter((el) => { const r = el.getBoundingClientRect(); if (r.width === 0 || r.height === 0) return false; const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !(at === el || el.contains(at)) || r.width < 24 || r.height < 24; }).map((el) => el.getAttribute("aria-label") ?? el.getAttribute("placeholder") ?? (el.textContent ?? "").trim()));
     ok(`PF-30s F12 (review r4-1): at ${w} px with a long name every top-bar control is whole and on top (help button, Find, Sign out)`, hidden.length === 0, hidden);
     const axe22 = await new AxeBuilder({ page: p }).include("header").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

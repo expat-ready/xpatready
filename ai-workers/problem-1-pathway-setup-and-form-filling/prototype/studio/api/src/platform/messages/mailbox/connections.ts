@@ -57,26 +57,29 @@ const hashOf = (key: string) => createHash("sha256").update(key, "utf8").digest(
 /** The browser key's hash by state, until the state would expire (the helper's 10 minutes). Per process, like the
  *  helper's used nonces (one API process, P-562); each entry is taken once, so a used or unknown state finds none. */
 class BrowserBinds {
-  private readonly m = new Map<string, { h: Buffer; x: number; who: string }>();
-  put(state: string, key: string, who: string, now: number) {
+  private readonly m = new Map<string, { h: Buffer; x: number; who: string; kind: MailboxKind }>();
+  put(state: string, key: string, who: string, now: number, kind: MailboxKind) {
     for (const [k, v] of this.m) if (v.x <= now) this.m.delete(k);
     // A person's own oldest consent goes first; the whole map is full only past BIND_MAX people's worth.
     const mine = [...this.m].filter(([, v]) => v.who === who).map(([k]) => k);
     for (const k of mine.slice(0, Math.max(0, mine.length - BIND_PER_PERSON + 1))) this.m.delete(k);
     while (this.m.size >= BIND_MAX) this.m.delete(this.m.keys().next().value!);
-    this.m.set(state, { h: hashOf(key), x: now + BIND_TTL_MS, who });
+    this.m.set(state, { h: hashOf(key), x: now + BIND_TTL_MS, who, kind });
   }
-  /** "missing": no live entry for the state; "other": the browser's key is absent or different; "same". */
-  take(state: string, key: string | undefined, now: number): "missing" | "other" | "same" {
+  /** "missing": no live entry for the state; "other": the browser's key is absent or different; else the role the
+   *  consent was started for (CONNECT-PARTIAL-GRANT: a cancel or an empty grant lands on that role's page, with Try again). */
+  take(state: string, key: string | undefined, now: number): "missing" | "other" | MailboxKind {
     const e = this.m.get(state);
     this.m.delete(state);
     if (!e || e.x <= now) return "missing";
-    return typeof key === "string" && key.length > 0 && timingSafeEqual(e.h, hashOf(key)) ? "same" : "other";
+    return typeof key === "string" && key.length > 0 && timingSafeEqual(e.h, hashOf(key)) ? e.kind : "other";
   }
 }
 
 /** How the callback ended, for the page the browser goes back to: never a token, an address or a provider's words. */
-export type CallbackOutcome = { outcome: "connected" | "not-connected"; kind: MailboxKind | null; reason: null | "cancelled" | "link-not-valid" | "other-browser" | "code-refused" | "not-allowed" | "check-failed" | "address-in-use" | "not-set-up" };
+export type CallbackOutcome = { outcome: "connected" | "not-connected"; kind: MailboxKind | null; reason: null | "cancelled" | "link-not-valid" | "other-browser" | "code-refused" | "not-allowed" | "check-failed" | "address-in-use" | "not-set-up"
+  /** CONNECT-PARTIAL-GRANT: nothing ticked on Google's page (access_denied), or some boxes left unticked (`missing` names them). */
+  | "no-permission" | "permissions-missing"; missing?: readonly string[] };
 export type MailboxView = { id: string; kind: MailboxKind; provider: string; address: string; isMain: boolean; status: string; lastCheckedAt: string | null; lastErrorCode: string | null };
 
 /** "info@firm.example" → "••••@firm.example" (the row's masked form). */
@@ -127,7 +130,7 @@ export class MailboxConnections {
     const state = new URL(url).searchParams.get("state");
     if (!state) problem(502, "Not available", "The email provider's page could not be prepared. Try again.", { code: "PROVIDER_ERROR" });
     const browserKey = randomBytes(32).toString("base64url");
-    this.binds.put(state!, browserKey, ctx.staffId, this.now().getTime());
+    this.binds.put(state!, browserKey, ctx.staffId, this.now().getTime(), kind);
     return { url, browserKey };
   }
 
@@ -145,7 +148,9 @@ export class MailboxConnections {
     try { grant = await this.d.port.exchange(typeof q.code === "string" && !q.error ? q.code : "", q.state); }
     catch (e) {
       if (e instanceof MailboxRefused && e.code === "STATE_INVALID") return no("link-not-valid");
-      if (typeof q.error === "string" || !q.code) return no("cancelled");
+      if (q.error === "access_denied") return no("no-permission", bound);
+      if (typeof q.error === "string" || !q.code) return no("cancelled", bound);
+      if (e instanceof MailboxRefused && e.code === "SCOPES_MISSING") return { ...no("permissions-missing", bound), missing: e.missing.filter((w) => /^[a-z]{1,20}$/.test(w)) };
       return no(e instanceof MailboxRefused && e.code === "CODE_REFUSED" ? "code-refused" : "check-failed");
     }
     try { return await withFirm(grant.firm_id, () => this.connectIn(grant)); }
@@ -245,7 +250,7 @@ export class MailboxConnections {
         if (p.address !== m.address) error = "wrong_mailbox";
       } catch (e) {
         refreshRefused = e instanceof MailboxRefused && e.code === "REVOKED";
-        error = e instanceof MailboxRefused ? ({ REVOKED: "revoked", TIMEOUT: "timeout", NOT_FOUND: "provider_error", PROVIDER_ERROR: "provider_error", STATE_INVALID: "provider_error", CODE_REFUSED: "provider_error" } as const)[e.code] : "provider_error";
+        error = e instanceof MailboxRefused ? ({ REVOKED: "revoked", TIMEOUT: "timeout", NOT_FOUND: "provider_error", PROVIDER_ERROR: "provider_error", STATE_INVALID: "provider_error", CODE_REFUSED: "provider_error", SCOPES_MISSING: "provider_error" } as const)[e.code] : "provider_error";
       }
     }
     const status = error ? "FAILED" as const : "CONNECTED" as const, at = this.now();

@@ -107,7 +107,9 @@ const walk = (dir, keep) => fs.readdirSync(dir, { withFileTypes: true }).flatMap
       await p.goto(`${BASE}/platform/settings`, { waitUntil: "networkidle" });
       await p.locator("[data-settings-hub]").waitFor({ timeout: 30_000 }); await p.waitForTimeout(400);
       const groups = await p.locator("nav[data-nav-group]:visible").evaluateAll((ns) => ns.map((n) => ({
-        label: (n.getAttribute("aria-label") || "").replace(/ sections$/, ""), entries: Array.from(n.querySelectorAll("a")).map((a) => a.innerText.trim()) })));
+        label: (n.getAttribute("aria-label") || "").replace(/ sections$/, ""), entries: Array.from(n.querySelectorAll("a:not([data-nav-group-home])")).map((a) => a.innerText.trim()) })));
+      // NAV-HOME-FIX (R1.80, the tech lead on #7525): the Work group's heading is itself the link to /home (data-nav-group-home);
+      // it is the group's name, not an entry under it, so it is not counted as one.
       const echo = groups.filter((g) => g.entries.includes(g.label));
       ok("QA-1315", `no side-menu group holds an entry of its own name @${w}`, groups.length > 0 && echo.length === 0, groups.map((g) => `${g.label}: ${g.entries.join(", ")}`).join(" / ").slice(0, 200));
       const heads = await p.locator("[data-settings-hub] h2").allInnerTexts();

@@ -122,9 +122,11 @@ export class GmailMailbox implements MailboxPort {
       await revokeToken(this.client, this.f, t.refreshToken, this.timeoutMs).catch(() => false);
       throw new MailboxRefused("PROVIDER_ERROR", "Google granted more access than we ask for: start again.");
     }
-    if (MAILBOX_SCOPES.GOOGLE.some((x) => !t.scopes.includes(x))) {
+    const missing = MAILBOX_SCOPES.GOOGLE.filter((x) => !t.scopes.includes(x));
+    if (missing.length) {
       await revokeToken(this.client, this.f, t.refreshToken, this.timeoutMs).catch(() => false);
-      throw new MailboxRefused("PROVIDER_ERROR", "Email access was not fully allowed: start again and allow every permission Google asks for.");
+      // CONNECT-PARTIAL-GRANT: named as its own refusal, with the unticked permissions' words, so the page says which.
+      throw new MailboxRefused("SCOPES_MISSING", "Email access was not fully allowed: start again and allow every permission Google asks for.", missing.map((x) => (x.endsWith("/gmail.send") ? "send" : "read")));
     }
     const g = MailboxGrant.safeParse({ provider: "GOOGLE", firm_id: claims.firmId, staff_id: claims.staffId, kind,
       tokens: { access_token: t.accessToken, refresh_token: t.refreshToken, expires_at: new Date(this.now() + t.expiresInS * 1000).toISOString() },
