@@ -3,7 +3,7 @@
 // so a check that cannot fail is caught. PF-8rc adds the backup checks (`backupFindings`, `vaultFindings`,
 // `bypassFindings`) and a whole-stack allowance for the ca-west-1 copy vault (`REGION_ALLOW`).
 import { BYPASS_ACTIONS, COPY_REGION, KEY_DESTROY_ACTIONS, RETENTION_DAYS } from "./backup.ts";
-import { SES_SEND_ACTIONS, SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
+import { SES_SEND_ACTIONS, SIGN_IN_ACTIONS, SOCIAL_SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
 import { MALWARE_SCAN_ACTIONS, MALWARE_SCAN_SERVICE } from "./malware-scan.ts";
 import { WAF_REGION, WAF_STACK_TYPES, webAclArnPattern, webAclName, type Stage as WafStage, type WafMode } from "./waf.ts";
 type Resource = { Type: string; Properties?: Record<string, unknown> };
@@ -56,12 +56,15 @@ const defaultsOf = (t: Template) => Object.fromEntries(Object.entries((t.Paramet
  *  imported value, and a dynamic reference other than this stack's own Secrets Manager secret (the database password). */
 /** PF-8b: a parameter that can hold only an image digest (sha256 + 64 hex) cannot name a region: PF-8c's deploy sets it. */
 const digestOnly = (p: unknown) => json(p) === json({ Type: "String", AllowedPattern: "^sha256:[a-f0-9]{64}$", Description: (p as { Description?: string })?.Description });
+export const SIGNIN_SECRET_REF = /^\{\{resolve:secretsmanager:xr\/(staging|production)\/PLATFORM_(GOOGLE|MICROSOFT)_SIGNIN_CLIENT_SECRET:SecretString:::\}\}$/;
 const opaque = (t: Template, v: unknown): string[] => {
   const out: string[] = [], params = (t.Parameters ?? {}) as Record<string, unknown>;
   const walk = (x: unknown): void => {
     if (Array.isArray(x)) return x.forEach(walk);
     if (typeof x === "string") {
-      if (x.includes("{{resolve:")) out.push(`a dynamic reference (${x.slice(0, 60)})`);
+      // SOCIAL-SIGN-IN: a sign-in provider's secret read by its bare name (never an ARN) resolves in the stack's own account and
+      // region, so it names no other region (service-checks.ts socialFindings holds it to the provider's client_secret)
+      if (x.includes("{{resolve:") && !SIGNIN_SECRET_REF.test(x)) out.push(`a dynamic reference (${x.slice(0, 60)})`);
       for (const [, n] of x.matchAll(/\$\{([A-Za-z0-9_]+)\}/g)) if (params[n]) out.push(`a parameter set at deploy time (${n})`); // Fn::Sub's ${Param} (round 3, R3-3)
       return;
     }
@@ -509,9 +512,10 @@ export const ECS_EXEC_ACTIONS = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGe
 // service's task role only, each statement exact (review M1)
 // PF-4bs: and calls the eight sign-in actions, held by service-checks.ts signInTaskFindings to the service's task role
 // and the staff pool's ARN only, exactly (and, on staging alone, two of them on the own-staff pool's ARN: SA7-AUTH-STG1)
+// SOCIAL-SIGN-IN: and links or deletes a provider user (SOCIAL_SIGN_IN_ACTIONS), held the same way
 // AUD-2c: and writes the audit archive with its own keep-until date, through the archive key (held by audit-archive.ts
 // archiveTaskFindings to the service's task role, the archive bucket and its key only, exactly)
-export const ECS_TASK_ACTIONS = ["ses:SendEmail", "ses:SendRawEmail", "s3:GetObject", "s3:PutObject", "s3:ListBucket", "kms:GenerateDataKey", "kms:Decrypt", "s3:GetObjectTagging", "s3:PutObjectRetention", "s3:GetObjectRetention", "kms:Encrypt", ...SIGN_IN_ACTIONS];
+export const ECS_TASK_ACTIONS = ["ses:SendEmail", "ses:SendRawEmail", "s3:GetObject", "s3:PutObject", "s3:ListBucket", "kms:GenerateDataKey", "kms:Decrypt", "s3:GetObjectTagging", "s3:PutObjectRetention", "s3:GetObjectRetention", "kms:Encrypt", ...SIGN_IN_ACTIONS, ...SOCIAL_SIGN_IN_ACTIONS];   // SOCIAL-SIGN-IN: held by signInTaskFindings to the staff pool, only beside its Social client
 // PF-F3g: GuardDuty's malware plan role, exactly its template's actions (held statement by statement to the documents
 // bucket and the data key by service-checks.ts malwareScanFindings)
 const SERVICE_ACTIONS: Record<string, string[]> = { "backup.amazonaws.com": ROLE_ACTIONS, "ecs-tasks.amazonaws.com": [], [MALWARE_SCAN_SERVICE]: MALWARE_SCAN_ACTIONS };
@@ -621,7 +625,7 @@ export const ESTATE_TYPES = ["AWS::Backup::BackupPlan", "AWS::Backup::BackupSele
   "AWS::RDS::DBParameterGroup", "AWS::RDS::DBSubnetGroup", "AWS::S3::Bucket", "AWS::S3::BucketPolicy", "AWS::SecretsManager::Secret", "AWS::SecretsManager::SecretTargetAttachment",
   // PF-8b: the service, its image, load balancer, firm addresses, mail and sign-in pools (each read by lib/service-checks.ts)
   "AWS::WAFv2::WebACL", "AWS::WAFv2::LoggingConfiguration", // AWS-WAF (lib/waf.ts; wafFindings)
-  "AWS::CertificateManager::Certificate", "AWS::Cognito::UserPool", "AWS::Cognito::UserPoolClient", "AWS::EC2::SecurityGroupEgress", "AWS::EC2::SecurityGroupIngress",
+  "AWS::CertificateManager::Certificate", "AWS::Cognito::UserPool", "AWS::Cognito::UserPoolClient", "AWS::Cognito::UserPoolDomain", "AWS::Cognito::UserPoolIdentityProvider", /* SOCIAL-SIGN-IN: socialFindings */ "AWS::EC2::SecurityGroupEgress", "AWS::EC2::SecurityGroupIngress",
   "AWS::ECR::Repository", "AWS::ECS::Cluster", "AWS::ECS::Service", "AWS::ECS::TaskDefinition", "AWS::ElasticLoadBalancingV2::Listener",
   "AWS::ElasticLoadBalancingV2::LoadBalancer", "AWS::ElasticLoadBalancingV2::TargetGroup", "AWS::Route53::HostedZone", "AWS::Route53::RecordSet", "AWS::SES::EmailIdentity",
   "AWS::Logs::LogGroup", "AWS::Logs::MetricFilter", "AWS::CloudWatch::Alarm", "AWS::SNS::Topic", "AWS::SNS::Subscription", // PF-23c: logs, alarms, the on-call topic

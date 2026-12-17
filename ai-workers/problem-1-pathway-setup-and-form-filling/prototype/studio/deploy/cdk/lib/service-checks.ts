@@ -1,13 +1,13 @@
 // PF-8b's checks over a synthesized template: pure functions returning plain-words findings (empty = pass), run on the
 // real stacks (must pass) and on broken copies (must fail) by test/service.test.ts, as PF-8a's checks.ts does.
 import type { Template } from "./checks.ts";
-import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, SYSTEM_IDENTITY_STAGES, SYSTEM_SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
+import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, SYSTEM_IDENTITY_STAGES, SYSTEM_SIGN_IN_ACTIONS, importedSecretName, templateStage, SOCIAL_SIGN_IN_ACTIONS, SOCIAL_CALLBACK_PATH, SOCIAL_SIGN_OUT_PATH, SOCIAL_SECRET, GOOGLE_SIGNIN_CLIENT_PATTERN, GUID_PATTERN, MICROSOFT_PROVIDER, socialDomainPrefix, googleSignInSecretName, microsoftSignInSecretName } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
 import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
 import { webAclArnPattern, webAclName } from "./waf.ts";
 import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
 import { ARCHIVE_WRITE_ONLY_ROLE, archiveIds } from "./audit-archive.ts";
-export { SIGN_IN_ACTIONS, SYSTEM_SIGN_IN_ACTIONS };
+export { SIGN_IN_ACTIONS, SYSTEM_SIGN_IN_ACTIONS, SOCIAL_SIGN_IN_ACTIONS };
 
 type Res = { Type: string; Properties?: Record<string, unknown> };
 /** A nested template value by path (unknown when any step is missing). */
@@ -96,7 +96,7 @@ export function taskSettingFindings(t: Template, settings: { name: string; secre
   for (const [id, r] of Object.entries(t.Resources ?? {})) {
     if (r.Type === "AWS::ECS::TaskDefinition") continue; // already read above
     // the one place a dynamic reference belongs: the database's master password, which RDS keeps and never shows
-    const { MasterUserPassword: _pw, ...rest } = (r.Type === "AWS::RDS::DBInstance" ? r.Properties : { all: r.Properties }) ?? {};
+    const { MasterUserPassword: _pw, ...rest } = (r.Type === "AWS::RDS::DBInstance" ? r.Properties : r.Type === "AWS::Cognito::UserPoolIdentityProvider" ? withoutProviderSecret(r.Properties, stage) : { all: r.Properties }) ?? {};
     if (/\{\{resolve:(secretsmanager|ssm-secure):/.test(json(rest))) out.push(`${id}: a dynamic secret reference puts a value into ${r.Type}`);
   }
   return out;
@@ -257,7 +257,7 @@ export function poolFindings(t: Template, stage: string, domain: string): string
   if (json([...names].sort()) !== json([...want].sort())) out.push(`pools are ${json(names)}, not the three separate ${json(want)}`);
   // PF-4bp part 2: a client with a secret is a staff pool's Passkey client (checked in passkeyFindings); every pool still has
   // exactly one App client, the public one, with no secret
-  const clients = all(t, "AWS::Cognito::UserPoolClient").filter(([, c]) => !isPasskeyClient(c)).map(([, c]) => refId(c.Properties?.UserPoolId));
+  const clients = all(t, "AWS::Cognito::UserPoolClient").filter(([, c]) => isAppClient(c)).map(([, c]) => refId(c.Properties?.UserPoolId));
   // review M2 (break B2): every client names its pool as a plain Ref to a pool of this stack, so the per-pool rules below see it
   for (const [id, c] of all(t, "AWS::Cognito::UserPoolClient")) {
     const u = c.Properties?.UserPoolId as { Ref?: unknown } | undefined;
@@ -272,7 +272,8 @@ export function poolFindings(t: Template, stage: string, domain: string): string
     else if (g(p.Properties, "Policies", "SignInPolicy") !== undefined || Object.keys(p.Properties ?? {}).some((k) => k.startsWith("WebAuthn"))) out.push(`${id}: sign-in factors or passkeys set on the clients' pool, which PF-4p has not decided`);
     if (!/-(own-)?staff$/.test(String(p.Properties?.UserPoolName)) && passkeyClients(t, id).length) out.push(`${id}: a Passkey client on the clients' pool, which PF-4p has not decided`);
   }
-  for (const [id, c] of all(t, "AWS::Cognito::UserPoolClient")) if (c.Properties?.AllowedOAuthFlowsUserPoolClient === true) out.push(`${id}: OAuth flows on with no hosted domain or real callback (break m3)`);
+  // break m3, kept by SOCIAL-SIGN-IN: OAuth flows only on the staff pool's one Social client, with its domain and our exact callback
+  out.push(...socialFindings(t, stage));
   const svc = taskDefinitions(t).service, poolEnv = svc && env(containers(svc[1])[0]).get("PLATFORM_COGNITO_USER_POOL_ID");
   const staffPool = pools.find(([, p]) => String(p.Properties?.UserPoolName) === `xr-${stage}-staff`)?.[0];
   if (!staffPool || refId(poolEnv) !== staffPool) out.push(`the service signs staff in against ${json(poolEnv)}, not the staff pool (break m2)`);
@@ -281,7 +282,7 @@ export function poolFindings(t: Template, stage: string, domain: string): string
   if (domain === NO_DOMAIN ? passkeyEnv !== undefined : !want2 || refId(passkeyEnv) !== want2) out.push(`the service's passkey client is ${json(passkeyEnv)}, not ${domain === NO_DOMAIN ? "unset (no domain: no passkeys)" : "the staff pool's own Passkey client"} (PF-4bp)`);
   // break m4: the service's public client id is the staff pool's App client (no secret), never its Passkey client
   const appEnv = svc ? env(containers(svc[1])[0]).get("PLATFORM_COGNITO_CLIENT_ID") : undefined;
-  const appClient = staffPool ? all(t, "AWS::Cognito::UserPoolClient").find(([, c]) => !isPasskeyClient(c) && refId(c.Properties?.UserPoolId) === staffPool)?.[0] : undefined;
+  const appClient = staffPool ? all(t, "AWS::Cognito::UserPoolClient").find(([, c]) => isAppClient(c) && refId(c.Properties?.UserPoolId) === staffPool)?.[0] : undefined;
   if (!appClient || json(appEnv) !== json({ Ref: appClient })) out.push(`the service's PLATFORM_COGNITO_CLIENT_ID is ${json(appEnv)}, not the staff pool's App client (PF-4bp break m4)`);
   // break M1: a client's secret (GetAtt ClientSecret) never appears in the template: not in a setting, an output or any
   // other property. It reaches the task only through Secrets Manager, so nobody who can read the stack can compute SECRET_HASH.
@@ -307,7 +308,11 @@ export function poolFindings(t: Template, stage: string, domain: string): string
 }
 
 /** PF-4bp part 2: a client with a secret (only our server can sign in with it: SECRET_HASH). */
-const isPasskeyClient = (c: Res) => c.Properties?.GenerateSecret === true;
+const isPasskeyClient = (c: Res) => c.Properties?.GenerateSecret === true && !isSocialClient(c);
+/** SOCIAL-SIGN-IN: the staff pool's Social client (a secret too, and the only client with OAuth flows), held by socialFindings. */
+const isSocialClient = (c: Res) => /-staff-social$/.test(String(c.Properties?.ClientName)) || c.Properties?.AllowedOAuthFlowsUserPoolClient === true;
+/** The public App client: no secret. */
+const isAppClient = (c: Res) => c.Properties?.GenerateSecret !== true;
 const passkeyClients = (t: Template, poolId: string) => all(t, "AWS::Cognito::UserPoolClient").filter(([, c]) => isPasskeyClient(c) && refId(c.Properties?.UserPoolId) === poolId);
 
 /** QA-643 (PF-4b): one staff pool's sign-in factors (break round 1: each list exact, not "contains").
@@ -321,7 +326,7 @@ const passkeyClients = (t: Template, poolId: string) => all(t, "AWS::Cognito::Us
 function passkeyFindings(t: Template, id: string, p: Res, domain: string): string[] {
   const out: string[] = [], P = p.Properties ?? {};
   const first = arr(g(P, "Policies", "SignInPolicy", "AllowedFirstAuthFactors")).map(String);
-  const client = all(t, "AWS::Cognito::UserPoolClient").find(([, c]) => !isPasskeyClient(c) && refId(c.Properties?.UserPoolId) === id)?.[1];
+  const client = all(t, "AWS::Cognito::UserPoolClient").find(([, c]) => isAppClient(c) && refId(c.Properties?.UserPoolId) === id)?.[1];
   const passkey = passkeyClients(t, id);
   const flows = arr(client?.Properties?.ExplicitAuthFlows).map(String).sort();
   if (json(arr(P.EnabledMfas)) !== json(["SOFTWARE_TOKEN_MFA"])) out.push(`${id}: second steps ${json(P.EnabledMfas)}, not the authenticator app only`);
@@ -562,7 +567,10 @@ export function signInTaskFindings(t: Template, stage: string, stages: readonly 
   if (stages.includes(stage) && !ownPool) out.push(`our own staff's pool on ${stage} is not one pool named xr-${stage}-own-staff that the service's PLATFORM_SYSTEM_COGNITO_USER_POOL_ID names (named: ${json(ownNamed)}, setting: ${json(ownRef)})`);
   const ownStaffGrant = stages.includes(stage) && ownPool;
   const wantOwn = ownStaffGrant ? json({ Action: [...SYSTEM_SIGN_IN_ACTIONS].sort(), Effect: "Allow", Resource: { "Fn::GetAtt": [ownPool, "Arn"] } }) : null;
-  let exact = 0, exactOwn = 0;
+  // SOCIAL-SIGN-IN: where the staff pool has its Social client, one more grant, exactly SOCIAL_SIGN_IN_ACTIONS on the staff pool's ARN, once; never without it
+  const social = pool !== null && pool !== undefined && all(t, "AWS::Cognito::UserPoolClient").some(([, c]) => isSocialClient(c) && refId(c.Properties?.UserPoolId) === pool);
+  const wantSocial = json({ Action: [...SOCIAL_SIGN_IN_ACTIONS].sort(), Effect: "Allow", Resource: { "Fn::GetAtt": [pool, "Arn"] } });
+  let exact = 0, exactOwn = 0, exactSocial = 0;
   for (const [where, rid, doc] of reaching) {
     // review M1 (break B1): a Statement written as one object is read as a list of one, as checks.ts statementsOf does;
     // anything else is a finding, never read as empty
@@ -575,10 +583,12 @@ export function signInTaskFindings(t: Template, stage: string, stages: readonly 
     const got = json({ ...st, Action: [...arr(Array.isArray(st.Action) ? st.Action : [st.Action]).map(String)].sort() });
     if (got === want) exact++;
     else if (wantOwn && got === wantOwn) exactOwn++;
+    else if (got === wantSocial) exactSocial++;   // counted with or without a Social client: none is allowed without one
     else out.push(`${where}: the task role's grant ${json(st).slice(0, 200)} is not the sign-in grant (exactly ${SIGN_IN_ACTIONS.length} actions on the staff pool's ARN)`);
     }
   }
   if (exact !== 1) out.push(`the task role lacks the sign-in grant (exactly ${SIGN_IN_ACTIONS.length} actions on the staff pool's ARN, once): found ${exact}`);
+  if (social ? exactSocial !== 1 : exactSocial !== 0) out.push(`the task role has ${exactSocial} social sign-in grants (exactly ${SOCIAL_SIGN_IN_ACTIONS.join(" and ")} on the staff pool's ARN), not ${social ? "one" : "none: the staff pool has no Social client"}`);
   if (ownStaffGrant && exactOwn !== 1) out.push(`the task role lacks our own staff's sign-in grant on ${stage} (exactly ${SYSTEM_SIGN_IN_ACTIONS.join(" and ")} on the own-staff pool's ARN, once): found ${exactOwn}`);
   return out;
 }
@@ -615,7 +625,7 @@ export function systemIdentityFindings(t: Template, stage: "staging" | "producti
   else if (own[0][1].Properties?.MfaConfiguration !== "ON") out.push(`${ownId}: our own staff's pool without required two-step sign-in (P-567)`);
   const pv = val("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID");
   if (!ownId || json(pv) !== json({ Ref: ownId })) out.push(`PLATFORM_SYSTEM_COGNITO_USER_POOL_ID is ${json(pv)}, not a plain Ref to xr-${stage}-own-staff (never the firm staff's pool)`);
-  const app = ownId ? all(t, "AWS::Cognito::UserPoolClient").filter(([, c]) => !isPasskeyClient(c) && refId(c.Properties?.UserPoolId) === ownId) : [];
+  const app = ownId ? all(t, "AWS::Cognito::UserPoolClient").filter(([, c]) => isAppClient(c) && refId(c.Properties?.UserPoolId) === ownId) : [];
   const cv = val("PLATFORM_SYSTEM_COGNITO_CLIENT_ID");
   if (app.length !== 1 || json(cv) !== json({ Ref: app[0][0] })) out.push(`PLATFORM_SYSTEM_COGNITO_CLIENT_ID is ${json(cv)}, not a plain Ref to xr-${stage}-own-staff's one App client (no secret)`);
   if (json(pv) === json(env(containers(service[1])[0]).get("PLATFORM_COGNITO_USER_POOL_ID"))) out.push("our own staff and the firm staff share one pool (SA-7-1)");
@@ -930,5 +940,83 @@ export function archiveCapFindings(t: Template, region = "ca-central-1"): string
     if (typeof dr?.Days === "number" && keep !== String(dr.Days)) out.push(`${tid}/${c.Name}: the archive is kept ${dr.Days} days but PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS is ${json(keep)}: the app would lock test lines for years`);
     if (typeof dr?.Years === "number" && keep !== undefined) out.push(`${tid}/${c.Name}: the archive is kept ${dr.Years} years but PLATFORM_AUDIT_ARCHIVE_KEEP_DAYS is ${json(keep)}: production keeps ARCHIVE_YEARS`);
   }
+  return out;
+}
+
+/** SOCIAL-SIGN-IN: a provider's ProviderDetails without its client_secret, when that secret is exactly the dynamic reference to
+ *  this stage's own Google or Microsoft sign-in secret by name (the one dynamic reference outside RDS's master password);
+ *  any other client_secret stays in and is a finding. */
+function withoutProviderSecret(p: Record<string, unknown> | undefined, stage: string | undefined): Record<string, unknown> {
+  const d = { ...((p?.ProviderDetails ?? {}) as Record<string, unknown>) }, ok = [googleSignInSecretName, microsoftSignInSecretName].map((f) => `{{resolve:secretsmanager:${f(stage as "staging")}:SecretString:::}}`);
+  if (stage && ok.includes(String(d.client_secret))) delete d.client_secret;
+  return { all: { ...p, ProviderDetails: d } };
+}
+
+/** SOCIAL-SIGN-IN (design product/screens/social-sign-in/concept.md §2): with no Social client, no domain, provider or OAuth
+ *  flow anywhere (break m3 as before). With one: it is the firm staff pool's only Social client, named xr-<stage>-staff-social,
+ *  with a secret, the code grant only, scopes exactly openid, email and profile, refresh as its only auth flow, no existence
+ *  errors, the 28-day refresh life, one callback `https://<this stack's CloudFront distribution>/api/platform/session/social/callback`
+ *  and one sign-out URL on the same address, Google first and never COGNITO (no password through it); the staff pool has one
+ *  prefix domain expatready-<stage>-staff; every provider is on the staff pool: Google with exactly `openid email profile`, the
+ *  email, email_verified and name mapping and its secret by reference; at most one OIDC provider named Microsoft, its issuer a
+ *  single tenant `https://login.microsoftonline.com/<tenant GUID>/v2.0`, email_verified from xms_edov; and the service gets the
+ *  client's id, the domain, the providers and the client's secret from Secrets Manager (xr/<stage>/PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET). */
+export function socialFindings(t: Template, stage: string): string[] {
+  const out: string[] = [];
+  const staff = all(t, "AWS::Cognito::UserPool").find(([, p]) => String(p.Properties?.UserPoolName) === `xr-${stage}-staff`)?.[0];
+  const socials = all(t, "AWS::Cognito::UserPoolClient").filter(([, c]) => isSocialClient(c));
+  const domains = all(t, "AWS::Cognito::UserPoolDomain"), idps = all(t, "AWS::Cognito::UserPoolIdentityProvider");
+  if (!socials.length) {
+    for (const [id] of [...domains, ...idps]) out.push(`${id}: a sign-in domain or provider with no Social client (break m3)`);
+    return out;
+  }
+  if (socials.length !== 1) out.push(`${socials.length} Social clients, not one`);
+  const dist = all(t, "AWS::CloudFront::Distribution").map(([id]) => id);
+  if (dist.length !== 1) out.push(`social sign-in with ${dist.length} CloudFront distributions: it is built in edge mode only, calling back to its own distribution`);
+  const at = (path: string) => json({ "Fn::Join": ["", ["https://", { "Fn::GetAtt": [dist[0], "DomainName"] }, path]] });
+  for (const [id, c] of socials) {
+    const P = c.Properties ?? {};
+    if (P.ClientName !== `xr-${stage}-staff-social`) { out.push(`${id}: OAuth flows on with no hosted domain or real callback (break m3): only the staff pool's Social client xr-${stage}-staff-social may have them`); continue; }
+    if (!staff || refId(P.UserPoolId) !== staff) out.push(`${id}: a Social client off the firm staff pool`);
+    if (P.GenerateSecret !== true) out.push(`${id}: the Social client has no secret (only our server may exchange its codes)`);
+    if (P.AllowedOAuthFlowsUserPoolClient !== true || json(arr(P.AllowedOAuthFlows)) !== json(["code"])) out.push(`${id}: OAuth flows ${json(P.AllowedOAuthFlows)}, not the code grant only`);
+    if (json(arr(P.AllowedOAuthScopes).map(String).sort()) !== json(["email", "openid", "profile"])) out.push(`${id}: scopes ${json(P.AllowedOAuthScopes)}, not exactly openid, email and profile`);
+    if (json(arr(P.ExplicitAuthFlows)) !== json(["ALLOW_REFRESH_TOKEN_AUTH"])) out.push(`${id}: the Social client allows ${json(P.ExplicitAuthFlows)}, not refresh only`);
+    if (P.PreventUserExistenceErrors !== "ENABLED") out.push(`${id}: the Social client tells whether a person exists`);
+    if (P.RefreshTokenValidity !== STAFF_REFRESH_MINUTES || g(P, "TokenValidityUnits", "RefreshToken") !== "minutes") out.push(`${id}: the Social client's refresh token lasts ${json(P.RefreshTokenValidity)}, not ${STAFF_REFRESH_MINUTES} minutes (PF-4br)`);
+    if (json(arr(P.CallbackURLs).map(json)) !== json([at(SOCIAL_CALLBACK_PATH)])) out.push(`${id}: callbacks ${json(P.CallbackURLs)}, not exactly https://<the distribution>${SOCIAL_CALLBACK_PATH}`);
+    if (json(arr(P.LogoutURLs).map(json)) !== json([at(SOCIAL_SIGN_OUT_PATH)])) out.push(`${id}: sign-out URLs ${json(P.LogoutURLs)}, not exactly https://<the distribution>${SOCIAL_SIGN_OUT_PATH}`);
+    const sip = arr(P.SupportedIdentityProviders).map(String);
+    if (sip[0] !== "Google" || sip.includes("COGNITO") || sip.some((x) => !["Google", MICROSOFT_PROVIDER].includes(x)) || new Set(sip).size !== sip.length) out.push(`${id}: providers ${json(sip)}, not Google (and Microsoft) only`);
+  }
+  if (domains.length !== 1 || refId(domains[0]?.[1].Properties?.UserPoolId) !== staff || domains[0]?.[1].Properties?.Domain !== socialDomainPrefix(stage as "staging") || domains[0]?.[1].Properties?.CustomDomainConfig !== undefined)
+    out.push(`sign-in domains ${json(domains.map(([, d]) => d.Properties))}, not the one prefix domain ${socialDomainPrefix(stage as "staging")} on the staff pool`);
+  const names = idps.map(([, p]) => String(p.Properties?.ProviderName));
+  if (!names.includes("Google")) out.push("social sign-in with no Google provider");
+  for (const [id, p] of idps) {
+    const P = p.Properties ?? {}, d = (P.ProviderDetails ?? {}) as Record<string, unknown>;
+    if (refId(P.UserPoolId) !== staff) out.push(`${id}: a provider off the firm staff pool`);
+    if (P.ProviderName === "Google" && P.ProviderType === "Google") {
+      if (!GOOGLE_SIGNIN_CLIENT_PATTERN.test(String(d.client_id))) out.push(`${id}: Google client id ${json(d.client_id)} is not a Google OAuth client id`);
+      if (d.authorize_scopes !== "openid email profile") out.push(`${id}: Google scopes ${json(d.authorize_scopes)}, not "openid email profile" (non-sensitive: no Google verification)`);
+      if (d.client_secret !== `{{resolve:secretsmanager:${googleSignInSecretName(stage as "staging")}:SecretString:::}}`) out.push(`${id}: the Google secret is not read by reference from ${googleSignInSecretName(stage as "staging")}`);
+      if (json(P.AttributeMapping) !== json({ email: "email", email_verified: "email_verified", given_name: "given_name", family_name: "family_name" })) out.push(`${id}: Google mapping ${json(P.AttributeMapping)}, not email, email_verified and the names`);
+    } else if (P.ProviderName === MICROSOFT_PROVIDER && P.ProviderType === "OIDC") {
+      const m = /^https:\/\/login\.microsoftonline\.com\/([0-9a-f-]+)\/v2\.0$/.exec(String(d.oidc_issuer));
+      if (!m || !GUID_PATTERN.test(m[1])) out.push(`${id}: Microsoft issuer ${json(d.oidc_issuer)} is not one tenant's (the tenant is the link's tid)`);
+      if (!GUID_PATTERN.test(String(d.client_id))) out.push(`${id}: Microsoft client id ${json(d.client_id)} is not a GUID`);
+      if (d.authorize_scopes !== "openid email profile") out.push(`${id}: Microsoft scopes ${json(d.authorize_scopes)}, not "openid email profile"`);
+      if (d.client_secret !== `{{resolve:secretsmanager:${microsoftSignInSecretName(stage as "staging")}:SecretString:::}}`) out.push(`${id}: the Microsoft secret is not read by reference from ${microsoftSignInSecretName(stage as "staging")}`);
+      if (json(P.AttributeMapping) !== json({ email: "email", email_verified: "xms_edov" })) out.push(`${id}: Microsoft mapping ${json(P.AttributeMapping)}, not email with email_verified from xms_edov`);
+    } else out.push(`${id}: provider ${json(P.ProviderName)} of type ${json(P.ProviderType)}: only Google and one Microsoft OIDC provider`);
+  }
+  if (new Set(names).size !== names.length) out.push(`providers ${json(names)} named twice`);
+  const { service } = taskDefinitions(t), c = service && containers(service[1])[0], e = c ? env(c) : new Map<string, unknown>();
+  if (socials[0] && json(e.get("PLATFORM_COGNITO_SOCIAL_CLIENT_ID")) !== json({ Ref: socials[0][0] })) out.push(`PLATFORM_COGNITO_SOCIAL_CLIENT_ID is ${json(e.get("PLATFORM_COGNITO_SOCIAL_CLIENT_ID"))}, not the Social client`);
+  const wantProviders = names.includes(MICROSOFT_PROVIDER) ? "google,microsoft" : "google";
+  if (e.get("PLATFORM_SOCIAL_PROVIDERS") !== wantProviders) out.push(`PLATFORM_SOCIAL_PROVIDERS is ${json(e.get("PLATFORM_SOCIAL_PROVIDERS"))}, not "${wantProviders}"`);
+  if (!/amazoncognito\.com/.test(json(e.get("PLATFORM_COGNITO_DOMAIN"))) || !json(e.get("PLATFORM_COGNITO_DOMAIN")).includes(domains[0]?.[0] ?? "\u0000")) out.push(`PLATFORM_COGNITO_DOMAIN is ${json(e.get("PLATFORM_COGNITO_DOMAIN"))}, not the staff pool's sign-in domain`);
+  const sec = c ? (c.Secrets ?? []).filter((x) => x.Name === SOCIAL_SECRET).map((x) => secretName(t, x.ValueFrom)) : [];
+  if (json(sec) !== json([`xr/${stage}/${SOCIAL_SECRET}`])) out.push(`the service's ${SOCIAL_SECRET} comes from ${json(sec)}, not [xr/${stage}/${SOCIAL_SECRET}]`);
   return out;
 }

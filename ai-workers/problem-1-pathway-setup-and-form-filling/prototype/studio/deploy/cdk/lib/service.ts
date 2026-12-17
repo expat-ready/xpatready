@@ -3,7 +3,7 @@
 // does and why (ECR by digest, 2 tasks over two zones, HTTPS-only ALB, secrets supplied at deploy, the migration task,
 // SES, the wildcard zone and certificate, three Cognito pools): ../README.md "The service". Log groups and alarms are
 // PF-23c's; deploy, rollback and smoke test PF-8c's. Sizes, timings, DMARC and password policy are Sample.
-import { ArnFormat, CfnOutput, CfnParameter, Duration, Fn, RemovalPolicy, Stack, Tags, aws_certificatemanager as acm, aws_cognito as cognito, aws_ec2 as ec2, aws_ecr as ecr, aws_ecs as ecs, aws_elasticloadbalancingv2 as elbv2, aws_iam as iam, aws_kms as kms, aws_logs as logs, aws_rds as rds, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_secretsmanager as sm, aws_ses as ses } from "aws-cdk-lib";
+import { ArnFormat, CfnOutput, CfnParameter, Duration, Fn, RemovalPolicy, Stack, Tags, aws_certificatemanager as acm, aws_cognito as cognito, aws_ec2 as ec2, aws_ecr as ecr, aws_ecs as ecs, aws_elasticloadbalancingv2 as elbv2, aws_iam as iam, aws_kms as kms, aws_logs as logs, aws_rds as rds, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_secretsmanager as sm, aws_ses as ses, SecretValue } from "aws-cdk-lib";
 import { Construct } from "constructs";
 import type { AuditArchive } from "./audit-archive.ts"; // AUD-2c
 import { webAclArnPattern, webAclName } from "./waf.ts";
@@ -123,6 +123,36 @@ export const SYSTEM_SIGN_IN_ACTIONS = ["cognito-idp:AdminInitiateAuth", "cognito
  *  10 years are valid" (validated as Duration.days(10 * 365)); the SDK's model (@aws-sdk/client-cognito-identity-provider
  *  3.1161.0): "If you don't specify otherwise in the configuration of your app client, your refresh tokens are valid for
  *  30 days." Unconfirmed against a real pool (the staging walk, the founder's). In minutes, as CDK writes it. */
+/** SOCIAL-SIGN-IN (design product/screens/social-sign-in/concept.md; the founder, 17 Dec 15:3x and 15:4x IST, typed: "use
+ *  Amazon Cognito's own built-in federation"): invited staff may sign in with Google (and, per firm, Microsoft) through the
+ *  staff pool's own built-ins: a prefix domain (AWS: "A user pool with an app client and a user pool domain" is a
+ *  prerequisite for an OIDC provider, cognito-user-pools-oidc-idp.html, read 17 Dec 2026), the Google provider with
+ *  `openid email profile` (AWS Google page: "For Authorized scopes, enter profile email openid"), and one confidential
+ *  `Social` client (code grant only, a secret, our exact callback). Built only where the stage has a Google sign-in client
+ *  and the stack has its own public address to call back to (edge mode today: staging on CloudFront). The Google client
+ *  id is public (Google shows it on its sign-in page); `-c xr:googleSignIn:<stage>=<id>` supplies or overrides it. Its
+ *  secret is never here: the founder's step puts it in Secrets Manager as xr/<stage>/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET
+ *  before the deploy, and CloudFormation reads it there by dynamic reference (the one place outside RDS a dynamic
+ *  reference is allowed, service-checks.ts). Not the Calendar/Gmail connector's client (GOOGLE_CLIENT_ID, R1.43). */
+export const GOOGLE_SIGNIN_CLIENT_ID: Record<Stage, string | null> = { staging: null, production: null };
+export const GOOGLE_SIGNIN_CLIENT_PATTERN = /^[0-9]{6,20}-[a-z0-9]{8,64}\.apps\.googleusercontent\.com$/;
+/** Microsoft (off unless named): one OIDC provider for one firm's own Entra tenant, `-c xr:entraTenant:<stage>=<tenant id>
+ *  -c xr:entraClientId:<stage>=<app id>`; the issuer fixes the tenant (the design's tid). Entra's `xms_edov` (email domain
+ *  owner verified) is mapped to email_verified, so the API keeps one rule. */
+export const GUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const SOCIAL_CALLBACK_PATH = "/api/platform/session/social/callback";
+export const SOCIAL_SIGN_OUT_PATH = "/sign-in";
+/** The two extra Cognito actions social sign-in needs, on the staff pool only: AdminDeleteUser (the new provider-only user
+ *  Cognito makes on a first sign-in, before linking or on a refusal; AWS: "To link a federated user who has previously
+ *  signed in, you must first delete their existing profile") and AdminLinkProviderForUser. IAM cannot narrow a delete to
+ *  provider users; the API deletes only a username that starts with its provider's prefix (api PR, tested). */
+export const SOCIAL_SIGN_IN_ACTIONS = ["cognito-idp:AdminDeleteUser", "cognito-idp:AdminLinkProviderForUser"] as const;
+export const SOCIAL_SECRET = "PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET";
+export const googleSignInSecretName = (stage: Stage) => `xr/${stage}/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET`;
+export const microsoftSignInSecretName = (stage: Stage) => `xr/${stage}/PLATFORM_MICROSOFT_SIGNIN_CLIENT_SECRET`;
+/** The prefix domain's name (AWS: "You can't use the text aws, amazon, or cognito in the name of an Amazon Cognito prefix domain"). */
+export const socialDomainPrefix = (stage: Stage) => `expatready-${stage}-staff`;
+export const MICROSOFT_PROVIDER = "Microsoft";
 export const STAFF_REFRESH_DAYS = 28;
 export const STAFF_REFRESH_MINUTES = STAFF_REFRESH_DAYS * 24 * 60;
 
@@ -457,6 +487,7 @@ export class AppService extends Construct {
       this.task.defaultContainer!.addEnvironment("STUDIO_PUBLIC_URL", `https://${distribution.distributionDomainName}`); // PF-8pu
       this.task.defaultContainer!.addEnvironment("PLATFORM_EDGE", EDGE);
       new CfnOutput(this, "EdgeAddress", { value: distribution.distributionDomainName, description: "Edge mode: the app at https://<this> (CloudFront's certificate)" });
+      this.socialSignIn(stage, pools.staff, `https://${distribution.distributionDomainName}`, secret);
       return;
     }
     const https = loadBalancer.addListener("Https", { port: 443, protocol: elbv2.ApplicationProtocol.HTTPS, certificates: [certificate!], sslPolicy: elbv2.SslPolicy.RECOMMENDED_TLS, open: false });
@@ -473,5 +504,44 @@ export class AppService extends Construct {
     new route53.ARecord(this, "Firms", { zone: zone, recordName: `*.${domain}`, target: route53.RecordTarget.fromAlias(new targets.LoadBalancerTarget(loadBalancer)) });
     // Delegation: these name servers go at the parent (the registrar for production, `base`'s zone for staging; README).
     new CfnOutput(this, "NameServers", { value: Fn.join(",", zone.hostedZoneNameServers!), description: `NS records for ${domain} at its parent` });
+  }
+
+  /** SOCIAL-SIGN-IN: the staff pool's domain, its Google (and named Microsoft) provider, and the Social client, with the
+   *  service's settings and the two extra actions. Nothing is built without a Google sign-in client id for the stage. */
+  private socialSignIn(stage: Stage, pool: cognito.UserPool, base: string, secret: (name: string) => sm.Secret) {
+    const googleId = (this.node.tryGetContext(`xr:googleSignIn:${stage}`) as string | undefined) ?? GOOGLE_SIGNIN_CLIENT_ID[stage];
+    if (googleId === null || googleId === undefined) return;
+    if (!GOOGLE_SIGNIN_CLIENT_PATTERN.test(googleId)) throw new Error(`xr:googleSignIn:${stage} must be a Google OAuth client id (<digits>-<letters and digits>.apps.googleusercontent.com)`);
+    const tenant = this.node.tryGetContext(`xr:entraTenant:${stage}`) as string | undefined, entraId = this.node.tryGetContext(`xr:entraClientId:${stage}`) as string | undefined;
+    if ((tenant === undefined) !== (entraId === undefined)) throw new Error(`Microsoft sign-in needs both -c xr:entraTenant:${stage} and -c xr:entraClientId:${stage}, or neither`);
+    if (tenant !== undefined && !(GUID_PATTERN.test(tenant) && GUID_PATTERN.test(entraId!))) throw new Error(`xr:entraTenant:${stage} and xr:entraClientId:${stage} must be lower-case GUIDs`);
+    const domain = pool.addDomain("SignInDomain", { cognitoDomain: { domainPrefix: socialDomainPrefix(stage) } });
+    const google = new cognito.UserPoolIdentityProviderGoogle(this, "GoogleSignIn", {
+      userPool: pool, clientId: googleId, clientSecretValue: SecretValue.secretsManager(googleSignInSecretName(stage)),
+      scopes: ["openid", "email", "profile"],
+      attributeMapping: { email: cognito.ProviderAttribute.GOOGLE_EMAIL, emailVerified: cognito.ProviderAttribute.GOOGLE_EMAIL_VERIFIED, givenName: cognito.ProviderAttribute.GOOGLE_GIVEN_NAME, familyName: cognito.ProviderAttribute.GOOGLE_FAMILY_NAME },
+    });
+    const microsoft = tenant === undefined ? null : new cognito.UserPoolIdentityProviderOidc(this, "MicrosoftSignIn", {
+      userPool: pool, name: MICROSOFT_PROVIDER, clientId: entraId!, clientSecret: SecretValue.secretsManager(microsoftSignInSecretName(stage)).unsafeUnwrap(), // OIDC takes a string in 2.278.0: still a dynamic reference, resolved by CloudFormation
+      issuerUrl: `https://login.microsoftonline.com/${tenant}/v2.0`, scopes: ["openid", "email", "profile"],
+      attributeRequestMethod: cognito.OidcAttributeRequestMethod.GET,
+      attributeMapping: { email: cognito.ProviderAttribute.other("email"), emailVerified: cognito.ProviderAttribute.other("xms_edov") },
+    });
+    const client = pool.addClient("Social", {
+      userPoolClientName: `xr-${stage}-staff-social`, generateSecret: true, preventUserExistenceErrors: true,
+      oAuth: { flows: { authorizationCodeGrant: true }, scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
+        callbackUrls: [`${base}${SOCIAL_CALLBACK_PATH}`], logoutUrls: [`${base}${SOCIAL_SIGN_OUT_PATH}`] },
+      supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.GOOGLE, ...(microsoft ? [cognito.UserPoolClientIdentityProvider.custom(MICROSOFT_PROVIDER)] : [])],
+      refreshTokenValidity: Duration.days(STAFF_REFRESH_DAYS), // PF-4br part 2: one refresh life on the firm staff pool
+    });
+    // CDK writes no ExplicitAuthFlows for an empty set, and Cognito then turns on SRP and custom sign-in: refresh only, written out
+    (client.node.defaultChild as cognito.CfnUserPoolClient).explicitAuthFlows = ["ALLOW_REFRESH_TOKEN_AUTH"];
+    client.node.addDependency(google); if (microsoft) client.node.addDependency(microsoft);
+    const c = this.task.defaultContainer!;
+    c.addEnvironment("PLATFORM_COGNITO_SOCIAL_CLIENT_ID", client.userPoolClientId);
+    c.addEnvironment("PLATFORM_COGNITO_DOMAIN", domain.baseUrl()); // https://<prefix>.auth.ca-central-1.amazoncognito.com: public, a plain setting
+    c.addEnvironment("PLATFORM_SOCIAL_PROVIDERS", microsoft ? "google,microsoft" : "google");
+    c.addSecret(SOCIAL_SECRET, ecs.Secret.fromSecretsManager(secret(SOCIAL_SECRET)));
+    this.task.taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: [...SOCIAL_SIGN_IN_ACTIONS], resources: [pool.userPoolArn] }));
   }
 }
