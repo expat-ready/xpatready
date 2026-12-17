@@ -15,6 +15,7 @@ import { PrismaClient } from "@prisma/client";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { freeSampleSeat } from "./lib/sample-seat.ts";   // SE-2: the Sample firm's fifth seat
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), API = join(STUDIO, "api", "src");
 const BIN = "/opt/homebrew/opt/postgresql@18/bin", PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
@@ -91,6 +92,7 @@ async function appWith(mailProviders: unknown[]) {
 
 try {
   await seedSampleFirms(db);
+  freeSampleSeat(sql);   // SE-2 (Lead 7 on #6896): the front office person's seat is freed, so this suite's seat and Admin counts stand
   const firmA = await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-firm" } });
   const idOf = async (actorId: string) => (await db.platformStaff.findFirstOrThrow({ where: { actorId } })).id;
   const R = await idOf("user-R"), T = await idOf("user-T");

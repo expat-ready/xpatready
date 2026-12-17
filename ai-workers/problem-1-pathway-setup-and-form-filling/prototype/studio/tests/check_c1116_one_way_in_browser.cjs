@@ -1,7 +1,7 @@
 // C11.16 "one way in" (P-125 amended by P-128 (5)): the acceptance walk of the whole capability in a real browser, as an
 // author at 1440 px. Names enter only on Program structure (no New combination page, no other endpoint makes a name);
-// each combination the structure defines is a card on Immigration programs; clicking a card never goes to Program
-// structure; "Add combination" on Immigration programs opens the same "Add to Program structure" pop-up in place (P-128
+// each combination the structure defines is a card on Content; clicking a card never goes to Program
+// structure; "Add combination" on Content opens the same "Add to Program structure" pop-up in place (P-128
 // (5) replaced the plain link of P-125 (4)); Start setup opens the workspace with its place read-only and either the
 // finder's saved answer (US$0, loaded by itself) or "Find forms with AI" with its price, run only on a click (never
 // clicked here); a set-up card opens its workspace; the menu is in setup order. No new build: this proves what is on main.
@@ -54,7 +54,7 @@ const saveFor = (key) => SAVED.forEach((f, i) => {
     await p.goto(`${BASE}/structure`); await ready();
     const menu = (await p.locator('nav[aria-label="Studio"] a').allInnerTexts()).map((t) => t.replace(/\s*\d+\s*$/, "").trim());
     const at = (w) => menu.indexOf(w);
-    step("C11.16: the menu reads Program structure · Immigration programs · To review, in that order, first", at("Program structure") === 0 && at("Immigration programs") === 1 && at("To review") === 2, menu.slice(0, 4));
+    step("C11.16: the menu reads Program structure · Content · To review, in that order, first", at("Program structure") === 0 && at("Content") === 1 && at("To review") === 2, menu.slice(0, 4));
     step("C11.16 fail: no menu item makes a combination outside Program structure (no New combination)", !menu.some((t) => /new combination/i.test(t)), menu);
 
     // ---------------------------------------------------------------- names enter only on Program structure
@@ -76,25 +76,25 @@ const saveFor = (key) => SAVED.forEach((f, i) => {
     await p.goto(`${BASE}/new`); await p.getByText("Page not found").first().waitFor({ timeout: 15000 });
     step("C11.16 fail: there is no New combination page (/new is Page not found)", /Page not found/.test(await p.locator("main").innerText()));
 
-    // ---------------------------------------------------------------- each combination is a card on Immigration programs
+    // ---------------------------------------------------------------- each combination is a card on Content
     await p.goto(`${BASE}/?pathway=INDIVIDUAL&filter=all`); await ready();
     await card(vvKey).waitFor({ timeout: 15000 });
     // The truth is Program structure's own tree (a last-level name: no child below it), not the page's feed.
     const nodes = ((await api("/structure?pathwayType=INDIVIDUAL")).body?.nodes ?? []).filter((n) => !n.retiredAt);
     const leaves = nodes.filter((n) => ["category", "subCategory", "sub_category"].includes(n.level) && !nodes.some((c) => String(c.key).startsWith(`${n.key}.`))).map((n) => n.key);
     const shown = await p.locator("article[data-node]").evaluateAll((els) => els.map((e) => e.getAttribute("data-node")));
-    step("C11.16: every combination Program structure defines is a card on Immigration programs, one each", leaves.length >= 2 && leaves.includes(vvKey) && leaves.includes(tvKey) && leaves.every((k) => shown.filter((s) => s === k).length === 1), { leaves: leaves.length, cards: shown.length });
+    step("C11.16: every combination Program structure defines is a card on Content, one each", leaves.length >= 2 && leaves.includes(vvKey) && leaves.includes(tvKey) && leaves.every((k) => shown.filter((s) => s === k).length === 1), { leaves: leaves.length, cards: shown.length });
     step("C11.16: a Not started card says 0 of 5 steps and offers Start setup", (await card(tvKey).getAttribute("data-state")) === "NOT_STARTED" && /0 of 5 steps/.test(await card(tvKey).innerText()) && await card(tvKey).locator("[data-start-setup]").count() === 1);
-    await shot("01-cards"); await axe("Immigration programs with two Not started cards");
+    await shot("01-cards"); await axe("Content with two Not started cards");
     await card(tvKey).locator("h3, [data-card-title], p").first().click({ force: true });
     await p.waitForURL(/[?&]sel=/, { timeout: 5000 }).catch(() => { throw new Error("C11.16: a Not started card's click did nothing"); });
     step("C11.16 fail: clicking a Not started card (not its button) never goes to Program structure and makes nothing", new URL(p.url()).pathname === "/content" && combos() === 0, p.url());
 
     // ---------------------------------------------------------------- Add combination: the same pop-up, in place (P-128 (5))
-    step("C11.16 (P-128 (5)): Add combination is the in-place way to add on Immigration programs (one button)", await p.locator("[data-add-combination]").count() === 1);
+    step("C11.16 (P-128 (5)): Add combination is the in-place way to add on Content (one button)", await p.locator("[data-add-combination]").count() === 1);
     await p.locator("[data-add-combination]").click(); await p.locator("[data-add-dialog]").waitFor();
     const title = await p.getByRole("dialog").getByRole("heading").first().innerText();
-    step("C11.16: Add combination opens the one 'Add to Program structure' pop-up here, on Immigration programs", title === "Add to Program structure" && new URL(p.url()).pathname === "/content", title);
+    step("C11.16: Add combination opens the one 'Add to Program structure' pop-up here, on Content", title === "Add to Program structure" && new URL(p.url()).pathname === "/content", title);
     await fld("pathway").fill("Temporary residence (C11.16)"); await p.waitForTimeout(300); await fld("pathway").press("Enter");
     await fld("program").fill("Visitors"); await p.waitForTimeout(300); await fld("program").press("Enter");
     await fld("category").fill("Super visa (C11.16)"); await p.waitForTimeout(500);
@@ -103,7 +103,7 @@ const saveFor = (key) => SAVED.forEach((f, i) => {
     await card(svKey).waitFor({ timeout: 15000 }).catch(() => undefined);
     step("C11.16: the name added there is saved in Program structure and its card shows in place, Not started", !!svKey && await card(svKey).count() === 1 && combos() === 0, svKey);
     await p.goto(`${BASE}/structure`); await ready();
-    step("C11.16: Program structure lists the name added from Immigration programs (one structure, one place)", (await p.locator("main").innerText()).includes("Super visa (C11.16)"));
+    step("C11.16: Program structure lists the name added from Content (one structure, one place)", (await p.locator("main").innerText()).includes("Super visa (C11.16)"));
 
     // ---------------------------------------------------------------- Start setup without a saved answer: the price, no run
     await p.goto(`${BASE}/?pathway=INDIVIDUAL&filter=all`); await ready();

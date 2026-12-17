@@ -64,6 +64,13 @@ export async function firmById(db: FirmReader, firmId: string): Promise<Firm | n
       ...(f.businessAddress && typeof f.businessAddress === "object" ? { office: f.businessAddress as Office } : {}), users };
   });
 }
+/** F-10 (QA-1306): only the firm's name, for words a client reads (null: no such firm, or another firm's scope). */
+export async function firmNameById(db: Pick<FirmReader, "platformFirm">, firmId: string): Promise<string | null> {
+  const now = currentFirm()?.toLowerCase();
+  if (now && now !== firmId.toLowerCase()) return null;
+  const read = async () => (await db.platformFirm.findUnique({ where: { id: firmId }, select: { operatingName: true } }))?.operatingName ?? null;
+  return now ? read() : withFirm(firmId, read);
+}
 /** IJ-2: a firm by its key (null: no platform firm for it). */
 export async function firmByKey(db: FirmReader, key: string): Promise<Firm | null> {
   const id = await firmIdByKey(db, key);

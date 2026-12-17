@@ -1,0 +1,52 @@
+== after save
+Client questionnaire
+Client questionnaire
+?
+
+Case C-2026-00002. You answer for everyone travelling on this application. Each answer is saved when you press Save; you can stop and come back at any time.
+
+1 of 51 parts done
+
+Continue where you left off
+About Sample Client A
+Personal details (1 of 11)
+Not started
+Personal details (2 of 11)
+Not started
+Personal details (3 of 11)
+Not started
+Personal details (4 of 11)
+Not started
+Personal details (5 of 11)
+Not started
+Personal details (6 of 11)
+Not started
+Personal details (7 of 11)
+Not started
+Personal details: list (1 of 2)
+Not started
+Personal d
+== kept value: "UCI-12"
+== after empty save
+Client questionnaire
+Back
+Some answers were not saved
+
+Part 10 of 51 · Personal details (8 of 11)
+
+There is a problem
+
+Your sex or gender marker: Answer this question, or leave it for now.
+Unique Client Identifier assigned by IRCC: An answer can be changed but not cleared here. Give an answer, or ask your officer to remove it.
+Have you taken a designated English or French language test? Answer this question, or leave it for now.
+Can you communicate in English, French, both or neither? Answer this question, or leave it for now.
+Official language in which you are most at ease: Answer this question, or leave it for now.
+
+Your other answers are saved. You can fix these now, or leave them for now and continue.
+
+Personal details (8 of 11)
+
+Answering for Sample Client A (you).
+
+Declared: the clie
+exit 0

@@ -59,7 +59,7 @@ const PEOPLE = ["user-A", "user-B", "user-C"];
   for (const actor of PEOPLE) {
     await as(actor); await openReview();
     const text = await p.locator("main").innerText();
-    step(`fail case (review M3, ${actor}): the empty Needs you says how many have nothing to release yet and where their next step is`, new RegExp(`Nothing waits for you, but ${all0.notSetUp} combinations? (has|have) nothing to release yet`).test(text) && /next step is on Immigration programs/.test(text) && !/^Nothing waits for you$/m.test(text), text.match(/Nothing waits for you[^\n]*/)?.[0]);
+    step(`fail case (review M3, ${actor}): the empty Needs you says how many have nothing to release yet and where their next step is`, new RegExp(`Nothing waits for you, but ${all0.notSetUp} combinations? (has|have) nothing to release yet`).test(text) && /next step is on Content/.test(text) && !/^Nothing waits for you$/m.test(text), text.match(/Nothing waits for you[^\n]*/)?.[0]);
   }
   await p.screenshot({ path: path.join(SHOTS, "uxa2-00-not-set-up-1440.png"), fullPage: false });
   await as("user-A");

@@ -24,7 +24,7 @@ import { seedFormsStory } from "./forms-demo.ts";
 import { noFreeAdd } from "./library-sources.ts";
 import { ChangeSets } from "./change-sets.ts";
 import type { ChangeItem } from "../../contracts/change-set.ts";
-import { actorOf, ACTORS, Audit, Db, fail, need, revise, SOLUTION, strip, Workspace, type Actor } from "./core.ts";
+import { actorOf, ACTORS, Audit, Db, fail, need, revise, sameActor, SOLUTION, strip, Workspace, type Actor } from "./core.ts";
 import { lockItem } from "./library-items.ts";
 import { problemFromZod } from "../../contracts/programs.ts";
 import { mergeScopeRefusal } from "../../engine/field-scope.ts"; // C3.16
@@ -431,7 +431,7 @@ export class Forms {
     const b = parse(DecideMerge, body);
     const m = await this.db.fieldMerge.findUniqueOrThrow({ where: { id } });
     if (m.status !== "PROPOSED") conflict(`This merge is already ${m.status.toLowerCase()}.`);
-    if (m.proposedBy === actor.id) fail("A different person approves a merge (P-15, P-65).", HttpStatus.FORBIDDEN);
+    if (sameActor(m.proposedBy, actor.id)) fail("A different person approves a merge (P-15, P-65).", HttpStatus.FORBIDDEN);   // IJ-5: our staff ids
     const ws = m.workspaceId, from = m.mergeKey, to = m.keepKey;
     // G-CORE B2 (BR-2): the fixed rules check runs again at approval; a change that fails is refused in words, and a
     // stale preview answers "look again"; nothing moves. (Run before the transaction: it reads every combination's draft.)
@@ -513,7 +513,7 @@ export class Forms {
     const b = parse(DecideMerge, body);
     const m = await this.db.fieldMerge.findUniqueOrThrow({ where: { id } });
     if (m.status !== "PROPOSED") conflict(`This merge is already ${m.status.toLowerCase()}.`);
-    if (m.proposedBy === actor.id) fail("A different person decides a merge.", HttpStatus.FORBIDDEN);
+    if (sameActor(m.proposedBy, actor.id)) fail("A different person decides a merge.", HttpStatus.FORBIDDEN);
     const u = await this.db.$transaction(async (tx) => {
       const u = await tx.fieldMerge.update({ where: { id }, data: { status: "REJECTED", decidedBy: actor.id, decidedAt: new Date(), decisionNote: b.note ?? null } });
       await tx.changeSet.updateMany({ where: { fieldMergeId: id, status: "waiting" }, data: { status: "undone" } }); // G-CORE B2 review M1: ended, not applied

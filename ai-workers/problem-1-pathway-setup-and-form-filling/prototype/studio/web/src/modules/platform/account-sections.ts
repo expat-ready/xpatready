@@ -1,7 +1,7 @@
 // PF-6 part 1: the staff menu's own entries, one per line (ADOPT-05: each names its group; nav-config.ts draws them). A later row adds its own entry here (FO-3st2's Availability,
 // PF-6 part 2's Team, Licences and Security, FO-3s5) and never edits PlatformFrame. No imports, so a test reads it in Node.
 /** ADOPT-05 (CR-870): the staff menu's four groups, in this order; nav-config.ts draws them. */
-export type NavGroupId = "work" | "clients" | "firm" | "account";
+export type NavGroupId = "work" | "clients" | "corporate" /* CORP-NAV (P-1040) */ | "firm" | "account";
 export type AccountSection = { label: string; path: string; /** ADOPT-05: the menu group the entry sits in. */ group: NavGroupId; /** The permission key a person needs to see the entry; null: everyone; a list (PF-11s): any one of them. */ key: string | readonly string[] | null;
   /** PF-29f p4 (BR-12): a count PlatformFrame draws beside the entry; "tasks-badge" is the unassigned work this person can reassign. */ count?: "tasks-badge" };
 
@@ -31,7 +31,7 @@ export const ACCOUNT_SECTIONS: AccountSection[] = [
   { label: "Automatic messages", path: "/platform/automatic-messages", key: "agent/template:configure", group: "firm" },   // PF-20s (R1.36): Owner and Admin (AG-16-50); after Import so PF-10s keeps Import right after Templates
   { label: "Custom fields", path: "/platform/custom-fields", key: "agent/custom-field:manage", group: "firm" },   // PF-22s part 4 (R1.95): Owner and Admin (P-570)
   { label: "Plan and billing", path: "/settings/billing", key: "agent/subscription-invoice:view", group: "firm" },   // PF-5s part 2: Owner, Admin, Billing / Finance
-  { label: "Security & your data", path: "/platform/your-data", key: ["agent/firm-data-export:list", "agent/firm-data-export:request", "agent/audit:read"], group: "firm" },   // PF-11s: Export and AUD-4s's Activity log (moved here, AUD-4s C5); Owner and Admin
+  { label: "Your data", path: "/platform/your-data", key: ["agent/firm-data-export:list", "agent/firm-data-export:request", "agent/audit:read"], group: "firm" },   // PF-11s: Export and AUD-4s's Activity log (moved here, AUD-4s C5); Owner and Admin
   { label: "Trust", path: "/platform/trust", key: null, group: "firm" },   // IR-8: how the firm's data is protected, every staff member (BR-9)
   { label: "Help & support", path: "/platform/support", key: "agent/support-ticket:list", group: "account" },   // PF-18s part 2: everyone's own tickets (AG-16-63)
 ];

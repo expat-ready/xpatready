@@ -135,7 +135,7 @@ const FIVE = /^(Retail|Corporate and employers) › [^›]+ › [^›]+ › [^�
   ];
   WAVE1.forEach((w, i) => ok(`C11.3 AT-9.${i + 1} Load sample has the wave 1 combination ${w}`, trails.includes(w), trails.filter((t) => t.split(" › ")[3] === w.split(" › ")[3] || t.split(" › ")[2] === w.split(" › ")[2]).slice(0, 4)));
   const vvLoaded = ((await call("GET", "/catalogue?pathway=INDIVIDUAL&filter=all")).body?.rows ?? []).find((x: any) => x.label === "Visitor visa"); // eslint-disable-line @typescript-eslint/no-explicit-any
-  ok("C11.3 AT-10 full trail on Immigration programs: every card names Pathway type › Pathway › Program › Category › Sub-category (or No sub-category)", trails.length > 0 && trails.every((t) => FIVE.test(t) && t.split(" › ").length === 5), trails.filter((t) => t.split(" › ").length !== 5));
+  ok("C11.3 AT-10 full trail on Content: every card names Pathway type › Pathway › Program › Category › Sub-category (or No sub-category)", trails.length > 0 && trails.every((t) => FIVE.test(t) && t.split(" › ").length === 5), trails.filter((t) => t.split(" › ").length !== 5));
   const usedBy = ((((await call("GET", "/library/forms/list")).body?.rows ?? []) as any[]).flatMap((x) => x.used_by ?? [])).map((u: any) => u.label as string); // eslint-disable-line @typescript-eslint/no-explicit-any
   ok("C11.3 AT-10 full trail on the Form library's Used by: each combination is named from its Pathway type down", usedBy.length > 0 && usedBy.every((l) => FIVE.test(l)), usedBy.slice(0, 3));
   const plan = (await call("POST", `/combinations/${vvLoaded?.combinationId}/forms/find/plan`, { mode: "rules" })).body;

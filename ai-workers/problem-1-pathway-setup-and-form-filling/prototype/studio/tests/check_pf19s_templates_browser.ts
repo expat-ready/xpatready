@@ -128,7 +128,8 @@ let failed = 0;
 try {
   // ---------------------------------------------------------------------------------------------- T1 open
   const p = await tab(TOWNER); await openList(p);
-  const rows = await p.locator("[data-template-row]").count(), whoseAll = await p.locator("[data-template-whose]").allInnerTexts();
+  // SA5-CASE-FIELDS: the case messages are listed apart, under their own heading; the lead messages stay three.
+  const rows = await p.locator('[data-templates-group="lead"] [data-template-row]').count(), whoseAll = await p.locator('[data-templates-group="lead"] [data-template-whose]').allInnerTexts();
   ok("R1.46 PF-19s T1: the Owner's My account menu has Templates; the list shows the three lead messages (Kind, Sent to) with ExpatReady's wording",
     await menuHas(p) === 1 && rows === 3 && whoseAll.every((w) => w === "ExpatReady's wording") && (await p.locator('[data-template-row="sales.lead.acknowledgement"]').innerText()).includes("Automatic"), { rows, whoseAll });
   await p.locator("[data-templates-search]").fill("cold");

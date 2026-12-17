@@ -48,7 +48,7 @@ export class FindingsService {
     const all = rows.map((x) => this.shape(c, x, labels));
     const counts = Object.fromEntries(STATE.map((s) => [s, all.filter((f) => f.state === s).length])) as Findings["counts"];
     return { case_id: c.id, findings: all.filter((f) => (!q.source || f.source === q.source) && (!q.state || f.state === q.state)), counts,
-      ai: { available: false, words: "Rules checks run on every form at every read (US$0). The independent AI review of a filled form runs from the Review page: Saved replays its checked run at US$0." },
+      ai: { available: false, words: "Rules checks run on every form each time the case is read. The independent AI review of a filled form runs from the Review page." } /* F-10 (QA-1304): no prices or modes on the case */,
       may_waive: (await this.representative(c.id)) === actor.id };
   }
 

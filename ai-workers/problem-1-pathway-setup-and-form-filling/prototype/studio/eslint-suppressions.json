@@ -6766,9 +6766,6 @@
     }
   },
   "web/src/runtime/milestones.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    },
     "react-hooks/refs": {
       "count": 1
     },

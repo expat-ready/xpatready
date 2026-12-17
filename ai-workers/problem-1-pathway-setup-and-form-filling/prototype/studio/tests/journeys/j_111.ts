@@ -125,6 +125,7 @@ try {
     accts === "INVOICES CAD, INVOICES USD, TRUST CAD" && cad?.closingMinor === 120000
       && st.accounts.find((a) => a.account === "INVOICES" && a.currency === "USD")?.closingMinor === 40000
       && st.accounts.find((a) => a.account === "TRUST")?.closingMinor === 20000, { accts, accounts: st?.accounts });
+  const shownDays = await p.locator('[data-statement-line="INVOICE"] [data-statement-day]').evaluateAll((els) => els.map((e) => e.getAttribute("data-statement-day")));   // QA-881: read against the list's day in W3
   ok("J-111 W1: the statement panel has 0 serious axe findings", (await serious("[data-statement-panel]")).length === 0, await serious("[data-statement-panel]"));
 
   // ----------------------------------------------------------------------------------------------------------- W2
@@ -135,7 +136,13 @@ try {
   ok("J-111 W2: Send says \"Statement sent to <client>\"", sent.includes(`Statement sent to ${NAME}`), sent.slice(0, 300));
 
   // ----------------------------------------------------------------------------------------------------------- W3
-  const today = new Date().toISOString().slice(0, 10);   // the copy and the export run in UTC (FO-7s5's utc-day marks)
+  // QA-881 (P-1026): Money uses the firm's local day everywhere, so the day typed is the firm's: the one the Invoices list
+  // itself gives for the client's invoices (issuedOn), the same in Exports, the statement and the list, at any hour of the
+  // nightly (it runs near 02:00 UTC, still yesterday in the Sample firm's zone)
+  const listedDays = ((await api(TBILL, "GET", `${M}/invoices?partyKind=PERSON&partyId=${PB}&pageSize=50`)).body?.items as { issuedOn: string | null }[] | undefined ?? []).map((x) => x.issuedOn);
+  const today = listedDays.length === 3 && listedDays.every((d) => d === listedDays[0]) && listedDays[0] ? listedDays[0] : "not known";
+  ok("J-111 W3: the client's three invoices share one firm's day (issuedOn), the day this walk types", today !== "not known", listedDays);
+  ok("J-111 W1 (QA-881): the statement on screen dates the three invoices on that same firm's day, never the UTC day", shownDays.length === 3 && shownDays.every((d) => d === today), { shownDays, today, utcDay: new Date().toISOString().slice(0, 10) });
   await p.goto(`${BASE}/money/invoices`);   // the Money area's home (MONEY_AREA.home); its menu shows Exports only with agent/billing:export
   const exportsLink = p.locator('[data-money-menu="Exports"]:visible').first();
   await exportsLink.waitFor({ timeout: 60_000 }); await exportsLink.click();
@@ -181,19 +188,14 @@ try {
   // ----------------------------------------------------------------------------------------------------------- W4
   await p.locator('[data-money-menu="Invoices"]:visible').first().click();
   await p.locator("[data-filter-from]").waitFor({ timeout: 60_000 });
-  // QA-N6: the Invoices list filters by the firm's own day (Lead 7), Exports and the statement by the UTC day (FO-7s5): the
-  // nightly runs near 02:00 UTC, still yesterday in the Sample firm's zone. The day typed is the one the list itself shows
-  // for the client's invoices (issuedOn, the firm's day), so the list and the export are compared on the same three invoices.
-  const listedDays = ((await api(TBILL, "GET", `${M}/invoices?partyKind=PERSON&partyId=${PB}&pageSize=50`)).body?.items as { issuedOn: string | null }[] | undefined ?? []).map((x) => x.issuedOn);
-  const firmDay = listedDays.length === 3 && listedDays.every((d) => d === listedDays[0]) && listedDays[0] ? listedDays[0] : today;
-  if (firmDay !== today) console.log(`NOTE  J-111 W4: the firm's day for the client's invoices is ${firmDay}, the UTC day ${today}; the list is filtered by the firm's day`);
-  await p.locator("[data-filter-from]").fill(firmDay); await p.locator("[data-filter-to]").fill(firmDay);
+  // the same firm's day as W3's export and statement (QA-881, P-1026): one date, one day, across Money
+  await p.locator("[data-filter-from]").fill(today); await p.locator("[data-filter-to]").fill(today);
   const rows = p.locator("[data-invoice-row]").filter({ hasText: NAME });
   await rows.nth(2).waitFor({ timeout: 30_000 });   // the third of the client's invoices; a timeout fails the walk loudly
   await shot("w4-invoices-1440");
   const listed = await rows.count(), exportedInv = mine("INVOICES", "CAD").length + mine("INVOICES", "USD").length;
   ok("J-111 W4 (the next capability's first step): Money › Invoices, issued today, lists the client's three invoices, as many as the export's Invoices file holds",
-    listed === 3 && exportedInv === 3 && p.url().includes("/money/invoices"), { listed, exportedInv, firmDay, utcDay: today, url: p.url() });
+    listed === 3 && exportedInv === 3 && p.url().includes("/money/invoices"), { listed, exportedInv, firmDay: today, utcDay: new Date().toISOString().slice(0, 10), url: p.url() });
   ok("J-111: no page error in any browser step", errors.length === 0, errors);
 } catch (e) {
   stopped++; console.log(`FAIL  J-111 walk stopped: ${(e as Error).message}`);

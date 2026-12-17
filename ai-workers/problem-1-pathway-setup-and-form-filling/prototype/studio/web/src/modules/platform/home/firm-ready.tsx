@@ -12,7 +12,7 @@ import { Button, Notice } from "@/components/ui/controls";
 import { staffApi } from "../session";
 import { isHoldError, noRetryOnHold, useHoldSeen } from "../trial-banner";
 
-export const FIRM_READY_KEYS = ["branding", "team", "hours", "web-form", "retainer", "billing"] as const;
+export const FIRM_READY_KEYS = ["branding", "team", "hours", "web-form", "retainer", "import", "billing"] as const;
 const FirmReady = z.object({
   /** Read loosely: an item key this page does not know yet is skipped, never a blank list. */
   items: z.array(z.object({ key: z.string(), done: z.boolean() })),
@@ -25,7 +25,9 @@ const ITEM: Record<(typeof FIRM_READY_KEYS)[number], { title: string; why: strin
   hours: { title: "Set your hours", why: "Clients can book you only inside your weekly hours.", to: "/account/availability" },
   "web-form": { title: "Turn on your web enquiry form", why: "Enquiries from your website arrive as new leads.", to: "/front-office/settings/web-form" },
   retainer: { title: "Upload your retainer template", why: "Each new client signs your own retainer.", to: "/front-office/settings/retainer-templates" },
-  billing: { title: "Set up billing", why: "Add a card so your plan carries on after the trial.", to: "/settings/billing" },
+  // PL-12 (CR-356): done once one import run has finished (people or open cases, through PF-10s's Import page).
+  import: { title: "Import your clients", why: "Bring your clients and open matters from a spreadsheet (CSV).", to: "/platform/import" },
+  billing: { title: "Set up billing", why: "Pay for your plan and finish what Plan and billing asks for, such as your business address.", to: "/settings/billing" },
 };
 const known = (k: string): k is keyof typeof ITEM => k in ITEM;
 

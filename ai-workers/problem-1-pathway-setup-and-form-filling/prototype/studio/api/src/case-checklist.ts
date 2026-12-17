@@ -23,11 +23,13 @@ import { readSpec } from "./routes-data.ts";
 import { lineKeys, pickMember, setMet, setStatus, type SetStatus } from "../../engine/document-sets.ts";
 import { checkValue, knownOf } from "../../engine/runtime/case.ts";
 import { actorOf, Audit, CaseRead, Db, fail, PY, STUDIO, type Actor } from "./core.ts";
-import { privateWords, Runtime, type Reached } from "./runtime.ts";
+import { familyAct, logClientAct } from "./front-office/activity/client-acts.ts";
+import { noCaseDutyWords, privateWords, Runtime, type Reached } from "./runtime.ts";
 import { caseName, releaseLabel } from "../../contracts/runtime.ts";
 import { LINK_FILE_WORDS, type LinkDocuments } from "../../contracts/person-link.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
-import { CaseFiles, readCaseFile, withStoredCaseFile } from "./documents/store.ts";
+import { CaseFiles, readCaseFile, withScannedCaseFile } from "./documents/store.ts";
+import { ScanJob } from "./platform/files/scan/scan-job.ts";
 import type { FilesPort } from "../../ports/files.ts";
 import { checkFile, KINDS, NOTHING_STORED, SCRIPTS_FLAG, type Checked, type FileKind, type RefusalReason } from "./platform/files/file-type.ts";
 import { flagsOf, translationLines, type DocFlags, type TranslationLine } from "./case-document-flags.ts"; // CS-D7
@@ -185,7 +187,9 @@ const neverWords = (doc: string, who: string, act: string) => `${doc} for ${who}
 @Injectable()
 export class CaseChecklists {
   constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db, @Inject(Audit) private readonly audit: Audit,
-    @Inject(CaseFiles) private readonly files: FilesPort, @Optional() @Inject(MESSAGE_PORT) private readonly msg?: MessagePort<Prisma.TransactionClient>) {}
+    @Inject(CaseFiles) private readonly files: FilesPort, @Optional() @Inject(MESSAGE_PORT) private readonly msg?: MessagePort<Prisma.TransactionClient>,
+    // SCAN-MULTIPART: the scan job, asked at once for a file this route stores (documents/store.ts withScannedCaseFile).
+    @Optional() @Inject(ScanJob) private readonly scan: ScanJob | null = null) {}
   /** P-607: today comes from the clock port (a suite sets a FakeClock here). */
   clock: ClockPort = systemClock;
   /** AG9-REQUEST: the due date asked for, checked against today in the case's firm's time zone. */
@@ -604,8 +608,9 @@ export class CaseChecklists {
     const bytes = f[0].buffer!, checked = await checkedCaseFile(f[0]);
     this.uploadable(t);
     // CS-D1 part 1: the bytes go to FilesPort before the row's transaction; a refused write deletes them (documents/store.ts).
-    const docId = await withStoredCaseFile(this.files, t.c.firmId, t.row.subjectId, checked.extension, bytes, checked.mediaType,
-      (stored) => this.db.$transaction((tx) => this.storeOnLine(tx, t, bytes, checked, actor, stored)));
+    // SCAN-MULTIPART: with its scan record in the row's transaction, then scanned at once (never served before its scan).
+    const docId = await withScannedCaseFile(this.db, this.scan, this.files, t.c.firmId, t.row.subjectId, checked.extension, bytes, checked.mediaType,
+      (tx, stored) => this.storeOnLine(tx, t, bytes, checked, actor, stored));
     const line = await this.moved(t.c, t.id);
     return { ...line, document: line?.documents.find((x) => x.id === docId) ?? null };
   }
@@ -633,7 +638,7 @@ export class CaseChecklists {
    *  meets is worked out again (recount), and the audit lines, all or nothing. `by` is who did it: `id` is kept as the
    *  uploader, `audit` (a signed-in staff member's `staff:<id>`) on the audit lines, else `id`. CS-D1 part 1: `stored` is
    *  the file's key, already in FilesPort: the rail's own for an upload door (PF-F3's gate judges its reads), else the one
-   *  withStoredCaseFile put (with its id). */
+   *  withScannedCaseFile put (with its id and its plat_file row, SCAN-MULTIPART). */
   async storeOnLine(tx: Prisma.TransactionClient, t: LineTarget, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, by: { id: string; name: string; audit?: string; duties?: readonly string[] }, stored: { key: string; docId?: string }) {
     const { c, row, shown, person, id, member } = t;
     const docId = stored.docId ?? randomUUID(), key = stored.key, sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -707,7 +712,7 @@ export class CaseActorGuard implements CanActivate {
     const h = ctx.switchToHttp().getRequest<{ headers: Record<string, string | string[] | undefined> }>().headers["x-actor"];
     const a = actorOf(Array.isArray(h) ? h[0] : h);
     const duties = a.duties as readonly string[];
-    if (!duties.includes("case") && !duties.includes("answer")) fail(`${a.name} (simulated) works on configuration, not on cases.`, HttpStatus.FORBIDDEN);
+    if (!duties.includes("case") && !duties.includes("answer")) fail(noCaseDutyWords(a), HttpStatus.FORBIDDEN);
     return true;
   }
 }
@@ -715,7 +720,14 @@ export class CaseActorGuard implements CanActivate {
 @CaseRead()
 @Controller("api/runtime")
 export class CaseChecklistsController {
-  constructor(@Inject(CaseChecklists) private readonly x: CaseChecklists) {}
+  constructor(@Inject(CaseChecklists) private readonly x: CaseChecklists, @Inject(Db) private readonly db: Db) {}
+  /** CP1-ACTIVITY: a client's upload on their family link that succeeded leaves one UPLOAD act (fire-and-forget; staff
+   *  and refused uploads leave none). */
+  private async acted<T>(a: H, at: { caseId: string } | { lineId: string }, kind: "UPLOAD", run: (who: Actor) => Promise<T>): Promise<T> {
+    const who = actorOf(a), out = await run(who), act = familyAct(this.db, who, at, kind);
+    if (act) logClientAct(this.db, act, kind, "family-link");
+    return out;
+  }
   @Get("cases/:id/checklist") list(@Headers("x-actor") a: H, @Param("id") id: string) { return this.x.list(actorOf(a), id); }
   @Post("checklist-lines/:id/request") @HttpCode(200) request(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.request(actorOf(a), id, b); }
   @Post("cases/:id/checklist/request-missing") @HttpCode(200) requestAll(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.requestAll(actorOf(a), id, b); }   // AG9-REQUEST
@@ -727,5 +739,5 @@ export class CaseChecklistsController {
   @Post("checklist-lines/:id/providers") @HttpCode(200) providers(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.x.providers(actorOf(a), id, b); }
   // multer >= 2.3 takes a file of exactly fileSize bytes and refuses one byte more (it was one byte under), so 20 MB is taken (break m5).
   @Post("checklist-lines/:id/documents") @UseGuards(CaseActorGuard) @UseInterceptors(AnyFilesInterceptor({ limits: { fileSize: MAX_DOCUMENT_BYTES, files: 1 } }))
-  upload(@Headers("x-actor") a: H, @Param("id") id: string, @UploadedFiles() files: Upload[], @Body() b: unknown) { return this.x.upload(actorOf(a), id, files, b); }
+  upload(@Headers("x-actor") a: H, @Param("id") id: string, @UploadedFiles() files: Upload[], @Body() b: unknown) { return this.acted(a, { lineId: id }, "UPLOAD", (who) => this.x.upload(who, id, files, b)); }
 }

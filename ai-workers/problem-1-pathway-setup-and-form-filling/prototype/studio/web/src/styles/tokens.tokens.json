@@ -505,6 +505,45 @@
         },
         "$description": "used for --color-text-ok"
       }
+    },
+    "ai": {
+      "300": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.7686,
+            0.7098,
+            0.9922
+          ],
+          "hex": "#c4b5fd"
+        },
+        "$description": "used for --color-text-ai in the dark sheet"
+      },
+      "600": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.4863,
+            0.2275,
+            0.9294
+          ],
+          "hex": "#7c3aed"
+        },
+        "$description": "fill/badge/accent: AI at work (icons, bars, tints)"
+      },
+      "700": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.4275,
+            0.1569,
+            0.851
+          ],
+          "hex": "#6d28d9"
+        },
+        "$description": "used for --color-text-ai"
+      },
+      "$description": "Layer 2e: AI ramp (violet). No brand anchor exists; the values are the ones the screens already drew for 'AI at work' (levels.css: violet AI), moved here unchanged (PL-22b)"
     }
   },
   "scale": {
@@ -757,6 +796,15 @@
         }
       }
     },
+    "danger-hover": {
+      "$value": "{erv2.danger.700}",
+      "$description": "Hover goes darker, never lighter: white text 8.31:1 (danger/90 fell to 4.32:1 on white, MAIN-R1C-REMOVE-CONTRAST).",
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": "{erv2.danger.700}"
+        }
+      }
+    },
     "text-danger": {
       "$value": "{erv2.danger.700}",
       "$extensions": {
@@ -818,6 +866,23 @@
             ],
             "hex": "#4ade80"
           }
+        }
+      }
+    },
+    "ai": {
+      "$value": "{erv2.ai.600}",
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": "{erv2.ai.600}"
+        }
+      },
+      "$description": "AI fill and accent (bar, icon, tint); words in AI colour use --color-text-ai"
+    },
+    "text-ai": {
+      "$value": "{erv2.ai.700}",
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": "{erv2.ai.300}"
         }
       }
     },

@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import type { FormFieldsView } from "../../../contracts/screen02";
 import { OwnQuestions } from "@/components/own-questions";
 import { useTabActive } from "@/components/workspace";
+import { recommendationWords } from "./job-words";
 
 export const PERSON: Record<string, string> = { form_subject: "the form's subject", subject_spouse_or_partner: "the subject's spouse or partner", subject_parent_1: "the subject's first parent", subject_parent_2: "the subject's second parent", subject_child: "the subject's child", subject_sibling: "the subject's sibling", representative: "the representative", none: "the application" };
 /** DV-d1-3 (QA-94): a role's system key written inside stored prose ("holding the role subject_spouse_or_partner") is
@@ -85,7 +86,7 @@ export function JobPage() {
       <JobTrail id={cid} combination={job.combination} here={isMap ? "AI field-map draft" : stepName} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold">{isMap ? <Sparkles className="size-5 shrink-0 text-[#7c3aed]" aria-hidden /> : null} {form ? `${form}: ${stepName}` : stepName}</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold">{isMap ? <Sparkles className="size-5 shrink-0 text-ai" aria-hidden /> : null} {form ? `${form}: ${stepName}` : stepName}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-1.5"><ModePill mode={job.mode} /><StatusPill status={job.status} />{job.costUsd !== null && job.costUsd !== undefined ? <Pill>US${Number(job.costUsd).toFixed(2)}</Pill> : null}<Pill>{job.elapsed_s}s</Pill></div>
           {form ? null : <p className="mt-1 text-sm text-text-muted">No form is linked to this step.</p>}
           {isMap ? <p className="mt-2 max-w-3xl text-xs text-text-muted">{job.mode === "REPLAY" ? "Saved: no model was called now. " : job.mode === "LOCAL" ? "No AI was called for this step." : ""}{job.mode !== "LOCAL" ? "The AI sees only the public list of the form's fields; it never sees the library, a family or an answer key." : ""}{items.length ? " Rules, not AI, compare each proposal with the library below." : ""}</p>
@@ -150,6 +151,10 @@ function boxFormatWords(f: BoxFormat): string | null {
   return null;
 }
 
+/** QA-190: the field names the page knows, by key: the proposal's own meaning and its candidates'. */
+const meaningsOf = (item: { proposedKey: string; proposedMeaning?: string | null; candidates?: { key: string; meaning: string }[] | null }): Record<string, string> =>
+  Object.fromEntries([[item.proposedKey, item.proposedMeaning ?? ""], ...(item.candidates ?? []).map((c) => [c.key, c.meaning])].filter(([, m]) => m));
+
 function ItemCard({ item, jobId, locked }: { item: any; jobId: string; locked: boolean }) {
   const [mode, setMode] = React.useState<null | "other" | "new" | "return" | "why">(null);
   // BR-7 (review Must 3): accepting makes a new shared field while a library field could fit, so it needs a reason.
@@ -177,18 +182,18 @@ function ItemCard({ item, jobId, locked }: { item: any; jobId: string; locked: b
       </div>
       <div className="mt-3 grid min-w-0 gap-3 lg:grid-cols-3 [&>*]:min-w-0">
         <div className="rounded-lg bg-surface p-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-text-muted">Whose value the form fields read ({item.boxes.length} form field{item.boxes.length > 1 ? "s" : ""})</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-text-muted">Whose value the form fields read ({item.boxes.length} form field{item.boxes.length > 1 ? "s" : ""})</p>
           <div className="mt-1 flex flex-wrap gap-1">{item.persons.map((p: string) => <Pill key={p} tone="info">{PERSON[p] ?? p}</Pill>)}</div>
           <ul className="mt-2 space-y-1 text-xs">{item.boxes.slice(0, 4).map((b: any) => <li key={b.data_path}><span className="font-medium">{b.caption || b.data_path.split(".").slice(-2).join(".")}</span> · {PERSON[b.person] ?? b.person}{b.row !== null ? ` · row ${b.row + 1}` : ""} · {b.confidence}{b.evidence ? <span className="block truncate text-text-muted" title={b.evidence}>"{b.evidence}"</span> : null}{boxFormatWords(b.format) ? <span className="block text-text-muted" data-box-format>{boxFormatWords(b.format)}</span> : null}</li>)}{item.boxes.length > 4 ? <li className="text-text-muted">and {item.boxes.length - 4} more</li> : null}</ul>
         </div>
         <div className="rounded-lg bg-surface p-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-text-muted">Library comparison</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-text-muted">Library comparison</p>
           {!item.candidates.length && item.outcome === "REUSE" ? <p className="mt-1 text-xs">Exact key in the library.</p> : null}
           {!item.candidates.length && item.outcome === "NEW" ? <p className="mt-1 text-xs text-text-muted">No similar definition.</p> : null}
           <ul className="mt-1 space-y-1.5 text-xs">{item.candidates.map((cd: any) => <li key={cd.key}><code className="mono">{cd.key}</code> <span className="text-text-muted">({cd.score})</span><span className="block text-text-muted">{cd.meaning} · {cd.valueType}</span><span className="block text-text-muted">{cd.why}</span></li>)}</ul>
         </div>
         <div className="rounded-lg bg-surface p-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-text-muted">What already depends on {item.matchedKey ? <code className="mono normal-case">{item.matchedKey}</code> : "the closest field"}</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-text-muted">What already depends on {item.matchedKey ? <code className="mono normal-case">{item.matchedKey}</code> : "the closest field"}</p>
           {(() => { const k = item.matchedKey ?? item.candidates?.[0]?.key; const x = k ? dep(k) : null; if (!x) return <p className="mt-1 text-xs text-text-muted">Nothing: a new definition starts unused.</p>; return (
             <div className="mt-1 space-y-1 text-xs">
               <p>{Object.entries(x.boxes_by_form).map(([f, n]) => `${f}: ${n} form field${Number(n) > 1 ? "s" : ""}`).join(" · ") || "no form fields"}</p>
@@ -200,7 +205,7 @@ function ItemCard({ item, jobId, locked }: { item: any; jobId: string; locked: b
       </div>
       {!decided && !locked ? (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          <Button size="sm" data-accept aria-expanded={near ? mode === "why" : undefined} onClick={() => near ? setMode(mode === "why" ? null : "why") : decide.mutate({ decision: "ACCEPTED" })} busy={decide.isPending && !mode}>{rec?.action === "reuse" ? <GitMerge /> : <Plus />} {rec?.text ?? "Accept"}</Button>
+          <Button size="sm" data-accept className="h-auto min-h-8 max-w-full shrink whitespace-normal text-left" aria-expanded={near ? mode === "why" : undefined} onClick={() => near ? setMode(mode === "why" ? null : "why") : decide.mutate({ decision: "ACCEPTED" })} busy={decide.isPending && !mode}>{rec?.action === "reuse" ? <GitMerge /> : <Plus />} {rec?.text ? recommendationWords(rec.text, meaningsOf(item)) : "Accept"}</Button>
           <Button size="sm" variant="secondary" onClick={() => setMode(mode === "other" ? null : "other")}>Use another library field</Button>
           <Button size="sm" variant="secondary" data-new onClick={() => setMode(mode === "new" ? null : "new")}>{rec?.action !== "create_new" ? "Create a new shared field" : "Name it as a new shared field"}</Button>
           <Button size="sm" variant="ghost" onClick={() => setMode(mode === "return" ? null : "return")}><CornerUpLeft /> Return</Button>
@@ -305,7 +310,7 @@ function ChecklistJob({ job, combinationId }: { job: ChecklistJobView; combinati
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <JobTrail id={combinationId} combination={job.combination} here="Checklist draft" />
-      <div><h1 className="flex items-center gap-2 text-xl font-semibold"><Sparkles className="size-5 shrink-0 text-[#7c3aed]" aria-hidden /> {formName(job.attachment) ? `${formName(job.attachment)}: proposed document requirements` : "Proposed document requirements"}</h1>
+      <div><h1 className="flex items-center gap-2 text-2xl font-semibold"><Sparkles className="size-5 shrink-0 text-ai" aria-hidden /> {formName(job.attachment) ? `${formName(job.attachment)}: proposed document requirements` : "Proposed document requirements"}</h1>
         <div className="mt-2 flex flex-wrap gap-1.5"><ModePill mode={job.mode} /><StatusPill status={job.status} /><Pill>US${Number(job.costUsd ?? 0).toFixed(2)}</Pill></div>
         <p className="mt-2 max-w-3xl text-sm text-text-muted">{job.message}</p></div>
       {items.length && job.status !== "APPLIED" ? (

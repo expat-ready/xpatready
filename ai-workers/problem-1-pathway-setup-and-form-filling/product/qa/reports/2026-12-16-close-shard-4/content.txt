@@ -1,0 +1,177 @@
+URL http://localhost:4474/content?recording
+TITLE Immigration programs · ExpatReady · Content
+
+Sample data · The people, firms, cases and prices here are made up, and nothing is a real application. Official values show their source.
+
+Content
+
+Prototype · demo workspace
+Demo
+Acting as
+Configuration author
+Content reviewer
+Approver
+Case officer
+Representative
+Second representative
+Front office
+Solo representative
+Client A
+Client B
+Sign-in page…
+Simulated
+Draft · 3 changes across 1 combination · 73 in the shared library
+Review and release (76)
+
+Configure
+
+Program structure
+Immigration programs
+To review
+10
+
+Shared library
+
+Fields
+Sections
+Document types
+Forms
+Checks
+Rules
+
+History
+
+AI work
+Releases
+Activity
+
+Elsewhere
+
+Staff home
+Simulated people; local PostgreSQL demo database. AI drafting uses the guarded prototype route (synthetic or public official inputs only). Not production.
+Immigration programs
+Cases (as Case officer)
+Immigration programs
+Program structure
+Add combination
+
+Every combination your firm can open, and where its setup stands.
+
+Retail
+5
+Corporate and employers
+1
+Cards
+List
+⌘K
+All
+5
+5
+need you
+Temporary residence
+3
+3
+need you
+Permanent residence
+2
+2
+need you
+Program: All
+Family sponsorship (1)
+Provincial nominees (1)
+Study permits (1)
+Visitors (1)
+Work permits (1)
+All
+5
+Not started
+0
+In progress
+0
+Live
+5
+Needs you
+5 combinations
+
+5 combinations · 5 live
+Names are Sample until the immigration expert confirms.
+
+Temporary residence
+3 of 3 live
+Visitors
+1 of 1 live
+Needs you
+Visitor visa
+
+Retail › Temporary residence › Visitors › Visitor visa
+
+✓ Live · Next release: 4 of 5 steps to do
+
+Filing: Mixed: online and PDF
+Mixed
+
+Online · APR Portal: IMM 5257
+PDF upload: IMM 5257 SCH1, IMM 5409, IMM 5475, IMM 5476, IMM 5645, IRM 0002
+Open
+Study permits
+1 of 1 live
+Needs you
+Outside Canada
+
+Retail › Temporary residence › Study permits › Study permit › Outside Canada
+
+✓ Live · Next release: 2 of 5 steps to do
+
+Filing: PDF only
+PDF only
+
+PDF upload: IMM 1294, IMM 1295, IMM 5257, IMM 5409, IMM 5475, IMM 5476, IMM 5646, IMM 5707
+Open
+Work permits
+1 of 1 live
+Needs you
+With an LMIA – inside Canada
+
+Retail › Temporary residence › Work permits › Employer-specific work permit › With an LMIA – inside Canada
+
+✓ Live · Next release: 4 of 5 steps to do
+
+Filing: PDF only
+PDF only
+
+PDF upload: IMM 5409, IMM 5475, IMM 5476, IMM 5707, IMM 5710
+Open
+Permanent residence
+2 of 2 live
+Provincial nominees
+1 of 1 live
+Needs you
+Express Entry stream
+
+Retail › Permanent residence › Provincial nominees › Express Entry stream
+
+✓ Live · Next release: 3 of 5 steps to do
+
+Filing: Mixed: online and PDF
+Mixed
+
+Online · IRCC account not set: IMM 5406, IMM 5669
+PDF upload: IMM 0008, IMM 0008 DEP, IMM 5476, IMM 5562
+Open
+Family sponsorship
+1 of 1 live
+Needs you
+Spouse or common-law partner
+
+Retail › Permanent residence › Family sponsorship › Spouse or common-law partner
+
+✓ Live · Next release: 3 of 5 steps to do
+
+Filing: Mixed: online and PDF
+Mixed
+
+Online · IRCC account not set: IMM 0008, IMM 5406, IMM 5669
+PDF upload: IMM 1344, IMM 5475, IMM 5476, IMM 5532, IMM 5604
+Open
+
+5 combinations shown

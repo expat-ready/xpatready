@@ -5,12 +5,15 @@
 // video (no sound: silent by nature) while it walks each scene of product/design/demo-script-2026-12.md in order.
 // PL-6 adds no scene: the scenes are read from the script, and a scene this capture has no step for fails the run.
 // At each scene: a screenshot, the page's visible words checked for IR-1's demo chrome strings (the CHROME list of
-// tests/check_ir1_recording_browser.ts, read from that file so the two cannot drift), and no page error.
-// Set-up that the golden copy lacks is done before filming, off the video, and said in capture.json: a retainer template
-// (Retainer templates › Download a starter template › Upload, by screens, as J-53/J-61 do). Nothing is written by SQL.
+// tests/check_ir1_recording_browser.ts, read from that file so the two cannot drift), no page error, and the scene's
+// expected screen shown (QA-1361, tests/demo/scene-screens.ts: a missing screen fails the scene; check_film_scene7.ts).
+// Scene 10 also checks the case's readiness reads "Not ready" and a percentage, as a pattern (check_film_scene10.ts).
+// No set-up is added before filming: the golden copy carries the firm's retainer template ("Standard retainer"), and
+// scene 4 picks it by name (QA-1360: a second template uploaded here left "Prepare retainer" with nothing chosen).
 // Out (git-ignored): studio/var/demo-capture/<stamp>/ video.webm, NN-<scene>.png, capture.json (per scene: PASS|FAIL, url,
 // chrome found, errors, notes; the main commit). Exit 0 only when every scene passes; 1 a scene failed; 2 usage; 3 the copy.
-//   from prototype/:  npx tsx --tsconfig studio/api/tsconfig.json studio/tests/demo/capture-demo.ts [name=pl6cap] [port=4486] [--keep] [--recording-off]
+//   from prototype/:  npx tsx --tsconfig studio/api/tsconfig.json studio/tests/demo/capture-demo.ts [name=pl6cap] [port=4486] [--keep] [--recording-off] [--print-args]
+//   (positional "pl6cap 4486" works too, QA-1117)
 //   --recording-off is the mutation: recording mode stays off, so the demo chrome shows and the run must exit 1, naming it.
 //   (it stops any copy of that name, starts a fresh one, resets it with demo-golden.sh, films, then stops the copy
 //   unless --keep)
@@ -19,12 +22,21 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { askedOnce, missingScreen, readinessFrame, sceneVerdict, scenesOf } from "./scene-screens.ts";
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const KEEP = process.argv.includes("--keep");
 const RECORDING_OFF = process.argv.includes("--recording-off");   // the mutation: film with the demo chrome showing; the run must fail
-const NAME = args[0] ?? "pl6cap", PORT = Number(args[1] ?? 4486);
+// QA-1117: the usage line's name=… port=… and the positional form both work (a key=value never read as a name or a port).
+const keyed = args.filter((a) => /^(name|port)=/.test(a)), positional = args.filter((a) => !/^(name|port)=/.test(a));
+if (keyed.length && positional.length) { console.log("usage: name=… port=… or two positional values, not both mixed"); process.exit(2); }   // review N1
+const named = Object.fromEntries(keyed.map((a) => [a.slice(0, a.indexOf("=")), a.slice(a.indexOf("=") + 1)]));
+const NAME = named.name ?? positional[0] ?? "pl6cap", PORT = Number(named.port ?? positional[1] ?? 4486);
+if (!NAME || !Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) { console.log(`usage: a name and a port 1024-65535 (got "${NAME}", ${PORT})`); process.exit(2); }   // review N1
 if (PORT === 4400 || !Number.isInteger(PORT)) { console.log("refused: a port of an isolated copy, never the demo on :4400"); process.exit(2); }
+// QA-1117's check: --print-args says what was read and stops (no copy, no film); main reads "name=x port=4476" as the
+// name "name=x" and the port NaN, and refuses with exit 2.
+if (process.argv.includes("--print-args")) { console.log(`name=${NAME} port=${PORT}`); process.exit(0); }
 const STUDIO = join(import.meta.dirname, "..", ".."), PRODUCT = join(STUDIO, "..", "..", "product");
 const BASE = `http://localhost:${PORT}`;
 const STAMP = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -33,20 +45,7 @@ const sh = (cmd: string, a: string[], timeout = 900_000) => execFileSync(cmd, a,
 const rev = (r: string) => { try { return sh("git", ["rev-parse", r]).trim(); } catch { return "unknown"; } };
 const head = rev("HEAD"), main = rev("origin/main");   // the copy runs this working tree (head); main is origin/main as fetched
 
-// ---- the scenes, from the script (PL-6 adds none)
-const cells = (l: string) => l.trimStart().startsWith("|") ? l.trim().replace(/^\||\|$/g, "").split("|").map((x) => x.trim()) : [];
-function scenesOf(text: string): { n: number; scene: string; url: string }[] {
-  let header: string[] | null = null, inScenes = false; const out: { n: number; scene: string; url: string }[] = [];
-  for (const line of text.split("\n")) {
-    if (line.startsWith("## ")) { inScenes = line.trim() === "## Scenes"; continue; }
-    const c = cells(line); if (!inScenes || !c.length) continue;
-    if (!header) { header = c; continue; }
-    if (/^[-:\s]*$/.test(c.join(""))) continue;
-    const r = Object.fromEntries(header.map((h, i) => [h, c[i] ?? ""]));
-    out.push({ n: Number(r["#"]), scene: r.Scene, url: r["URL on the golden copy"] });
-  }
-  return out;
-}
+// ---- the scenes, from the script (PL-6 adds none); what each must show: tests/demo/scene-screens.ts (QA-1361)
 const SCENES = scenesOf(readFileSync(join(PRODUCT, "design", "demo-script-2026-12.md"), "utf8"));
 
 // ---- IR-1's demo chrome strings, read from its own check (one list)
@@ -98,27 +97,14 @@ try {
 
   const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   const ctxOpts = { viewport: { width: 1440, height: 900 }, locale: "en-CA", colorScheme: "light" as const, reducedMotion: "reduce" as const, acceptDownloads: true };
-  const staffInit = (t: string) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); localStorage.setItem("xr-demo-recording", "on"); };
 
-  // ---- set-up off the film: one retainer template (the golden copy has none, so "Prepare retainer" would have nothing to use)
+  // ---- set-up off the film (QA-1360): the golden copy carries the firm's retainer template; none is added here, because
+  // "Prepare retainer" chooses by itself only when the firm has exactly one. Scene 4 picks this one by name.
+  const TEMPLATE = "Standard retainer";
   {
-    const ctx = await browser.newContext(ctxOpts); await ctx.addInitScript(staffInit, token); const p = await ctx.newPage();
-    try {
-      await p.goto(`${BASE}/front-office/settings/retainer-templates`);
-      await p.getByRole("heading", { name: "Retainer templates" }).waitFor({ timeout: 30_000 });
-      if (!(await p.getByText("Standard retainer (Sample)").count())) {
-        const dl = p.waitForEvent("download"); await p.getByRole("button", { name: "Download a starter template" }).click();
-        const file = await (await dl).path();
-        await p.getByRole("button", { name: "Upload template" }).click();
-        const d = p.getByRole("dialog", { name: "Upload template" });
-        await d.getByLabel("Name").fill("Standard retainer (Sample)"); await d.getByLabel("Template file (.docx)").setInputFiles(file);
-        await d.getByRole("button", { name: "Upload template" }).click();
-        await d.waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined);
-        await p.reload(); await p.getByText("Standard retainer (Sample)").first().waitFor({ timeout: 30_000 });
-      }
-      setupNotes.push("off the film: a retainer template uploaded by screens (Download a starter template › Upload), as J-53 does");
-    } catch (e) { setupNotes.push(`off the film: the retainer template upload failed: ${String(e).split("\n")[0]}`); }
-    await ctx.close();
+    const list = (await api("GET", "/api/front-office/retainer-templates", undefined, token)).body as unknown;
+    const names = (Array.isArray(list) ? list as { name?: string; active?: boolean; kind?: string }[] : []).filter((t) => t.active && t.kind === "RETAINER").map((t) => String(t.name));
+    setupNotes.push(`off the film: the golden copy's active retainer templates: ${names.map((n) => `"${n}"`).join(", ") || "none"}; scene 4 uses "${TEMPLATE}"`);
   }
 
   // ---- the film: one page, one video
@@ -162,7 +148,15 @@ try {
     4: async () => {
       await go(`/front-office/prospects/${prospectId}`);
       const card = p.locator("[data-retainer-card]"); await card.getByRole("button", { name: "Prepare retainer" }).click({ timeout: 30_000 });
-      const prep = p.getByRole("dialog", { name: "Prepare retainer" }); await prep.getByRole("button", { name: "Prepare retainer" }).click();
+      const prep = p.getByRole("dialog", { name: "Prepare retainer" });
+      // a person picks the representative once the list has loaded (14 Dec: a click before it loaded showed "Choose the representative")
+      const rep = prep.getByLabel("Representative"); await rep.locator("option:not([value=''])").first().waitFor({ state: "attached", timeout: 30_000 });
+      await rep.selectOption({ index: 1 }); await hold(800);
+      // QA-1360: a person picks the template by its name (the dialog chooses by itself only when the firm has exactly one)
+      const tpl = prep.getByLabel("Template"), option = tpl.locator("option").filter({ hasText: new RegExp(`^${TEMPLATE} \\(version \\d+\\)$`) });
+      await option.first().waitFor({ state: "attached", timeout: 30_000 });
+      const used = (await option.first().textContent())?.trim() ?? ""; await tpl.selectOption({ label: used }); await hold(800);
+      await prep.getByRole("button", { name: "Prepare retainer" }).click();
       await p.waitForURL(/\/front-office\/retainers\//, { timeout: 15_000 }); retainerId = p.url().match(/retainers\/([^/?#]+)/)?.[1] ?? "";
       await p.getByLabel("Fee 1: amount").waitFor({ timeout: 30_000 }); await hold(2_000);
       await p.getByLabel("Fee 1: amount").fill("4500.00");   // Sample: the prospect's value in the seed (demo-front-office.json)
@@ -170,7 +164,7 @@ try {
       await p.locator("[data-retainer-card], [data-check-before-sending], main").first().evaluate((e) => e.scrollIntoView({ block: "start" })).catch(() => undefined); await hold(3_000);
       await p.locator("[data-check-and-send]").click(); const s = p.getByRole("dialog", { name: /^Send to .* to sign$/ }); await s.waitFor(); await hold(2_000);
       await s.getByRole("button", { name: /^Send to / }).click(); await p.locator("[data-retainer-status]").filter({ hasText: "Sent" }).waitFor({ timeout: 15_000 }); await hold();
-      return [`retainer ${retainerId} prepared from the template, a Sample fee saved as version 2, sent`];
+      return [`retainer ${retainerId} prepared from the template "${used}", a Sample fee saved as version 2, sent`];
     },
     5: async () => {
       let mails: Mail[] = [];
@@ -190,13 +184,10 @@ try {
       await go(`/cases/${family}`, () => p.locator("[data-case-section]").first().waitFor({ timeout: 60_000 })); await hold(3_000);
       return [];
     },
-    7: async () => {
-      const hand = p.locator(`[data-handoff-to="user-P"] [data-handoff-button], [data-handoff-to="user-Q"] [data-handoff-button]`).first();
-      const byHandOff = (await hand.count()) > 0;   // read before the click: the click leaves the case page
-      if (byHandOff) { await hand.scrollIntoViewIfNeeded(); await hold(1_000); await hand.click(); }
-      else { await asActor("user-P"); await p.goto(`${BASE}/cases/${family}/questionnaire`); }
-      await p.waitForURL(/\/questionnaire/, { timeout: 30_000 }); await p.getByText(/parts done/).first().waitFor({ timeout: 60_000 }).catch(() => undefined); await hold(3_500);
-      return [byHandOff ? "reached by the officer's hand-off button" : "reached by address as the client (no hand-off button showed)"];
+    7: async () => {   // QA-1361: signed in, the officer sends an adult their own link; the frame is their questions
+      const address = `film.scene7.${STAMP.replace(/[^0-9]/g, "")}@example.com`;   // Sample
+      const caseInbox = async (a: string) => ((await api("GET", `/api/demo/inbox?address=${encodeURIComponent(a)}`)).body?.messages ?? []) as { kind?: string; link?: string; body?: string }[];
+      return askedOnce(p, { base: BASE, family, hold, inbox: caseInbox, address });
     },
     8: async () => {
       await asActor("user-O");
@@ -204,18 +195,12 @@ try {
       await p.locator("#forms").scrollIntoViewIfNeeded(); await hold(4_000);
       return [];
     },
-    9: async () => {
-      const docs = p.locator("[data-case-section]").filter({ hasText: "Documents" }).first();
-      if (await docs.count()) { await docs.scrollIntoViewIfNeeded(); await hold(2_500); }
-      await p.locator("#review").scrollIntoViewIfNeeded(); await hold(3_500);
-      const replayed = await p.getByText(/Replayed|replayed: US\$0/).count();
-      return [replayed ? `the replayed AI words show (${replayed})` : "no replayed AI review on the family case: the script's scene 9 fallback (Rules findings only) applies"];
+    9: async () => {   // the script (re-worded 12 Dec, QA-1080): Submission's "Prepared by · Reviewed by", by role
+      const who = p.locator("[data-prepared-reviewed]").first();
+      await who.waitFor({ timeout: 30_000 }); await who.evaluate((e) => e.scrollIntoView({ block: "center" })); await hold(4_000);
+      return [`Prepared by · Reviewed by: ${(await who.innerText()).trim()}`];
     },
-    10: async () => {
-      await p.locator("#review").scrollIntoViewIfNeeded(); await hold(2_000);
-      const sub = p.locator("[data-submission]"); await sub.first().waitFor({ timeout: 30_000 }); await sub.first().scrollIntoViewIfNeeded(); await hold(3_500);
-      return [];
-    },
+    10: async () => readinessFrame(p, hold),   // FILM-SCENE10-READINESS-ASSERT: "Not ready" and a percentage first, then Submission
     11: async () => {
       await go("/trust", () => p.getByRole("heading").first().waitFor({ timeout: 30_000 })); await hold(3_000);
       await go("/platform/trust", () => p.getByRole("button", { name: /Verify now/ }).first().waitFor({ timeout: 30_000 }));
@@ -244,10 +229,11 @@ try {
       const chrome = chromeIn(text);
       const shot = `${String(s.n).padStart(2, "0")}-${s.scene.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.png`;
       await p.screenshot({ path: join(OUT, shot) }).catch(() => undefined);
-      const verdict = !failed && !chrome.length && !errors.length ? "PASS" : "FAIL";
+      const missing = await missingScreen(p, s.n, failed ? 1_000 : 10_000);   // QA-1361: a scene whose screen is missing never passes
+      const verdict = sceneVerdict({ failed, chrome, errors, missing });
       if (verdict === "FAIL") code = 1;
-      results.push({ n: s.n, scene: s.scene, verdict, url: p.url(), chrome, errors: [...errors], notes: failed ? [`step failed: ${failed}`, ...notes] : notes, shot });
-      console.log(`${verdict}  scene ${s.n} ${s.scene}${chrome.length ? ` — demo chrome: ${chrome.join(", ")}` : ""}${errors.length ? ` — page errors: ${errors.length}` : ""}${failed ? ` — ${failed}` : ""}`);
+      results.push({ n: s.n, scene: s.scene, verdict, url: p.url(), chrome, errors: [...errors], notes: [...(failed ? [`step failed: ${failed}`] : []), ...(missing ? [missing] : []), ...notes], shot });
+      console.log(`${verdict}  scene ${s.n} ${s.scene}${chrome.length ? ` — demo chrome: ${chrome.join(", ")}` : ""}${errors.length ? ` — page errors: ${errors.length}` : ""}${failed ? ` — ${failed}` : ""}${missing ? ` — ${missing}` : ""}`);
     }
   }
   const video = p.video();

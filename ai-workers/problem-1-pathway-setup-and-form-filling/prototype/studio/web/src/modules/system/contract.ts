@@ -39,8 +39,13 @@ export const HEALTH_WORDS: Record<Health, { word: string; mark: string }> = {
 export const COPY = {
   demoTitle: "A demo firm: left out of every Business number.",
   signInTitle: "Sign in to ExpatReady · Console",
-  signInLead: "For ExpatReady's own staff. Local stand-in sign-in (second step taken) until our staff's sign-in pages are built.",
+  // SA7-AUTH-STG1: the stand-in's words only where the stand-in exists (the server's session/door says "stand-in"),
+  // and (QA-1301) only where the firm's card shows its stand-in block (`useDemoChrome`: a local copy, not recording).
+  signInLead: "For ExpatReady's own staff.",
+  standInLead: "Local stand-in sign-in (second step taken), Sample data only.",
+  cognitoLead: "Sign in with your work email and password, then the code from your authenticator app.",
   standInOff: "Sign-in for ExpatReady staff is not set up on this server.",
+  doorUnknown: "Could not check how to sign in here.",
   expired: "Your session expired. Sign in again.",
   revoked: "Your session was ended by a Platform Owner. Sign in again.",
   deactivated: "This ExpatReady staff account has been deactivated. Ask a Platform Owner.",

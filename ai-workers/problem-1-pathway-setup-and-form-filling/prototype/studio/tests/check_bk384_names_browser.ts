@@ -85,12 +85,17 @@ try {
     await p.screenshot({ path: join(SHOTS, `bk384-${a.area.toLowerCase()}@1440.png`) });
     await p.context().close();
   }
-  // The case area's other way back reads "Content" (it named "Product Studio"); the sign-in page has no subtitle.
+  // The case area's other way back reads "Content" (it named "Product Studio"), and only for a Studio person (QA-1303:
+  // the firm's pages never link firm staff to it); the sign-in page has no subtitle.
   {
-    const p = await tab({ actor: "user-O" });
+    const p = await tab({ actor: "user-B" });
     await p.goto(`${BASE}/cases`); await p.locator("[data-where-area]").waitFor({ timeout: 60_000 });
     const other = (await p.locator("[data-where-area]").innerText()).trim();
-    ok("BK-384 N2 pass: the case area's link to the set-up screens reads \"Content (as Configuration author)\"", other === "Content (as Configuration author)", other);
+    ok("BK-384 N2 pass: the case area's link to the set-up screens reads \"Content\" for a Studio person", other === "Content", other);
+    const o = await tab({ actor: "user-O" });
+    await o.goto(`${BASE}/cases`); await o.locator("main h1").first().waitFor({ timeout: 60_000 }); await o.waitForTimeout(300);
+    ok("QA-1303 pass: the case officer's case pages have no link to Content", await o.locator("[data-where-area]").count() === 0, await o.locator("[data-where-area]").count());
+    await o.context().close();
     await p.goto(`${BASE}/sign-in`); await p.locator("[data-sign-in]").waitFor({ timeout: 60_000 });
     const words = await allWords(p);
     ok("BK-384 N2 pass: the sign-in page shows no \"Pathway Configurator\" (nor the other old names)", !OLD.test(words), words.match(OLD)?.[0]);
@@ -129,7 +134,7 @@ try {
     const paths = (name: string) => p.getByRole("navigation", { name, exact: true }).locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     // ADOPT-13 (the tech lead's Q1 (A), Q3): the group is named "Settings"; Team, Licences, Security and Terms moved into the
     // settings hub its one "Settings" entry opens (check_adopt13_settings_hub_browser.ts proves where they are).
-    const firm = await paths("Settings"), mine = await paths("My account");
+    const firm = await paths("Firm"), mine = await paths("My account");   // QA-1315: the group is "Firm", its entry "Settings"
     ok("BK-384 N3 pass: the box's firm-settings entries are reached through Settings (its hub entry, none of Team, Licences, Security, Terms in the side menu) and its account entries in My account (Profile, Availability)",
       firm.includes("/platform/settings") && ["/platform/team", "/platform/licences", "/platform/security", "/platform/terms"].every((x) => !firm.includes(x)) && ["/account", "/account/availability"].every((x) => mine.includes(x)), { firm, mine });
     await p.screenshot({ path: join(SHOTS, "bk384-staff-home@1440.png") });
@@ -145,12 +150,14 @@ try {
   }
   // ---------------------------------------------------------------------------------------------- N4: leaving an area
   {
-    const p = await tab({ actor: "user-O", staff: await firmToken() });
+    // QA-1302: a signed-in browser works cases in the firm's own frame, so the case area's own frame (and its "· Cases" tab
+    // name) is the local copy's simulated one: walked with no one signed in, leaving for the staff pages (their sign-in card).
+    const p = await tab({ actor: "user-O" });
     await p.goto(`${BASE}/cases`); await p.locator("main h1").first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
     const inCases = await p.title();
     await p.locator('header a[aria-label="Cases home"]').waitFor({ timeout: 30_000 });
     await p.evaluate(() => { history.pushState({}, "", "/home"); dispatchEvent(new PopStateEvent("popstate")); });
-    await p.locator("[data-home]").waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
+    await p.locator("[data-sign-in-card]").waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
     const after = await p.title();
     ok("BK-384 N4 pass (review I1): Cases → the staff Home gives the tab back the app's name, never \"ExpatReady · Cases\"", inCases === "ExpatReady · Cases" && after === "ExpatReady", { inCases, after });
     await p.context().close();

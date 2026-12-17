@@ -129,7 +129,7 @@ try {
   ok("R1.90 IS7 pass (review/break M2): an unknown token's refused open leaves one firm-less line; a used link's refused open leaves one line on its firm's trail", o1 === o0 + 1 && f1 === f0 + 1, { o0, o1, f0, f1 });
   const lateForm = `form.r190i.${run}@example.com`, mk = await call("POST", "/api/system/signup-links", { token: tOwner, body: { ...ask, email: lateForm } }), t2 = tokenOf(mk.body?.link);
   const sent2 = t2 ? await signUp(t2) : null;
-  sql(`update platform_signup_link set expires_at = created_at + interval '1 second' where email = '${lateForm}' returning id`);   // expired between the form and Confirm
+  sql(`update platform_signup_link set expires_at = created_at + interval '1 millisecond' where email = '${lateForm}' returning id`);   // expired between the form and Confirm
   let v2: string | undefined;
   for (let i = 0; i < 75 && !v2; i++) { await new Promise((r) => setTimeout(r, 200)); const box = (await call("GET", `/api/demo/platform-inbox?address=${encodeURIComponent(lateForm)}`)).body?.messages ?? []; v2 = (box as { body: string }[]).map((m) => m.body.match(/token=([A-Za-z0-9_-]{43})&code=(\d{6})/)?.[0]).find(Boolean); }
   const gone2 = sql(`select count(*) from audit_event where action = 'platform.bypass' and detail->>'step' = 'signup.verify-link-gone'`);

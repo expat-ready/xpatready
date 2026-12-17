@@ -228,7 +228,10 @@ await main("C9.5", "Adopt a published update on an open case (Visitor visa)", as
   ok("C9.5-10b pass (break m2): a filing recorded as submitted carries no release warning", !!xRead && !(xRead.warns ?? []).some((w) => w.code === "release_update"), xRead?.warns.map((w) => w.code));
   const xv = (await ru(x.id)).body as View, xPins = pins(x.id);
   const xr = await move(x.id, { target_version: three.version, from_revision: 1, reason: "Adopting the current release" });
-  ok("C9.5-10 fail: a case with a filing recorded as submitted cannot move: 409 naming the person and the release it stays on; nothing changed", xv?.refused?.code === "recorded" && xr.status === 409 && /recorded as submitted/.test(words(xr)) && /Sample Client R/.test(words(xr)) && pins(x.id) === xPins && xPins === 1, words(xr));
+  // QA-1241 (P-1021): a recorded filing no longer refuses a move while another filing is open (only the open ones move:
+  // tests/check_c95_release_update_browser.ts on the golden family case). This case's only filing is recorded.
+  const xAudit = n(`select count(*) from audit_event where action='moved_release' and entity_key='${x.id}'`);
+  ok("C9.5-10 fail (QA-1241): a case whose every filing is recorded as submitted has nothing to move: 409 nothing_open in plain words; no new pin, no audit line", xv?.refused?.code === "nothing_open" && xr.status === 409 && xr.body?.code === "nothing_open" && words(xr) === "Every filing of this case is recorded as submitted, so there is nothing to move. Nothing was changed." && pins(x.id) === xPins && xPins === 1 && xAudit === 0, { words: words(xr), xAudit });
   const tm = await move(fam, { target_version: three.version, from_revision: 2, reason: "Adopting the current release" });
   ok("C9.5-11 fail: an answer that no longer fits its field's type refuses the move (409), naming the answer and the person; nothing changed", tm.status === 409 && tm.body?.code === "type_mismatch" && words(tm).includes(`"${typeLabel}"`) && [P, S].some((w) => words(tm).includes(`${w.label}'s answer`)) && pins(fam) === 2, { words: words(tm), typeField, typeLabel });
   // The officer changes the two answers to a value that fits both releases (Sample), then moves.

@@ -1,12 +1,13 @@
 // PF-8b's checks over a synthesized template: pure functions returning plain-words findings (empty = pass), run on the
 // real stacks (must pass) and on broken copies (must fail) by test/service.test.ts, as PF-8a's checks.ts does.
 import type { Template } from "./checks.ts";
-import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, importedSecretName, templateStage } from "./service.ts";
+import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SES_SENDER_PATTERN, SES_SEND_ACTIONS, SIGN_IN_ACTIONS, STAFF_REFRESH_MINUTES, SYSTEM_IDENTITY_STAGES, SYSTEM_SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
 import { edgeLogBuckets, lockedBuckets, scanRolesOf } from "./checks.ts";
+import { webAclArnPattern, webAclName } from "./waf.ts";
 import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
 import { ARCHIVE_WRITE_ONLY_ROLE, archiveIds } from "./audit-archive.ts";
-export { SIGN_IN_ACTIONS };
+export { SIGN_IN_ACTIONS, SYSTEM_SIGN_IN_ACTIONS };
 
 type Res = { Type: string; Properties?: Record<string, unknown> };
 /** A nested template value by path (unknown when any step is missing). */
@@ -246,13 +247,16 @@ export function wildcardFindings(t: Template, domain: string): string[] {
   return out;
 }
 
-/** SES: the identity signs with DKIM (its three CNAMEs published), SPF on the MAIL FROM domain, a DMARC record. */
+/** SES: the identity signs with DKIM (no key length other than 2048-bit, PL-4 and STAGING-DKIM-UNBLOCK: the template
+ * carries none, SES's Easy DKIM default is 2048; its three CNAMEs published), SPF on the MAIL FROM domain, a DMARC record. */
 export function mailFindings(t: Template, domain: string): string[] {
   const out: string[] = [];
   const ids = all(t, "AWS::SES::EmailIdentity").filter(([, r]) => r.Properties?.EmailIdentity === domain);
   if (!ids.length) return [`no SES identity for ${domain}`];
   const [id, r] = ids[0];
   if (g(r.Properties, "DkimAttributes", "SigningEnabled") !== true) out.push(`${id}: DKIM signing off`);
+  const keyLength = g(r.Properties, "DkimSigningAttributes", "NextSigningKeyLength");
+  if (keyLength !== undefined && keyLength !== "RSA_2048_BIT") out.push(`${id}: DKIM key length ${JSON.stringify(keyLength)}, not RSA_2048_BIT`);
   const recs = all(t, "AWS::Route53::RecordSet").map(([, x]) => x.Properties ?? {});
   if (recs.filter((x) => x.Type === "CNAME" && json(x.Name).includes(`"${id}"`) && json(x.Name).includes("DkimDNSTokenName")).length !== 3) out.push(`${id}: the three DKIM records are not published`);
   const from = g(r.Properties, "MailFromAttributes", "MailFromDomain");
@@ -547,8 +551,12 @@ export function filesTaskFindings(t: Template, region = "ca-central-1"): string[
  *  key (no condition, no NotAction or NotResource); and that grant is there once. A Statement written as one object is
  *  read; an unreadable one is a finding. No other task definition runs as that role, and the service's container names
  *  each setting once. Shapes this function does not read (Fn::If in Action, NotResource alone, managed policies by ARN)
- *  are refused by checks.ts bypassFindings, which runs beside it. */
-export function signInTaskFindings(t: Template, stage: string): string[] {
+ *  are refused by checks.ts bypassFindings, which runs beside it.
+ *  SA7-AUTH-STG1 (Lead 4 on #7282): where `stages` (SYSTEM_IDENTITY_STAGES) names the stage, the one other Cognito statement
+ *  allowed is our own staff's sign-in grant, there exactly once: Allow, exactly SYSTEM_SIGN_IN_ACTIONS, on `Fn::GetAtt [<the
+ *  pool the service's PLATFORM_SYSTEM_COGNITO_USER_POOL_ID names, which must be the only pool named xr-<stage>-own-staff>,
+ *  Arn]` alone; on any other stage (production) no statement may name that pool. */
+export function signInTaskFindings(t: Template, stage: string, stages: readonly string[] = SYSTEM_IDENTITY_STAGES): string[] {
   const out: string[] = [];
   const { service } = taskDefinitions(t);
   if (!service) return ["no task definition run by the service"];
@@ -565,7 +573,15 @@ export function signInTaskFindings(t: Template, stage: string): string[] {
   for (const [id, p] of [...all(t, "AWS::IAM::Policy"), ...all(t, "AWS::IAM::ManagedPolicy")]) for (const r of arr(p.Properties?.Roles)) { const rid = refId(r); if (rid && taskRoles.has(rid)) reaching.push([id, rid, g(p.Properties, "PolicyDocument")]); }
   for (const rid of taskRoles) for (const ip of arr(g(t.Resources?.[rid], "Properties", "Policies"))) reaching.push([`${rid} inline`, rid, g(ip, "PolicyDocument")]);
   const want = json({ Action: [...SIGN_IN_ACTIONS].sort(), Effect: "Allow", Resource: { "Fn::GetAtt": [pool, "Arn"] } });
-  let exact = 0;
+  // break m1 (deploy grant): the own-staff pool is the one the service's PLATFORM_SYSTEM_COGNITO_USER_POOL_ID names, and it
+  // must be the only pool named xr-<stage>-own-staff (never the first match by name in template order)
+  const ownNamed = all(t, "AWS::Cognito::UserPool").filter(([, r]) => String(r.Properties?.UserPoolName) === `xr-${stage}-own-staff`).map(([id]) => id);
+  const ownRef = refId(env(containers(service[1])[0]).get("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID"));
+  const ownPool = ownNamed.length === 1 && ownRef === ownNamed[0] ? ownRef : null;
+  if (stages.includes(stage) && !ownPool) out.push(`our own staff's pool on ${stage} is not one pool named xr-${stage}-own-staff that the service's PLATFORM_SYSTEM_COGNITO_USER_POOL_ID names (named: ${json(ownNamed)}, setting: ${json(ownRef)})`);
+  const ownStaffGrant = stages.includes(stage) && ownPool;
+  const wantOwn = ownStaffGrant ? json({ Action: [...SYSTEM_SIGN_IN_ACTIONS].sort(), Effect: "Allow", Resource: { "Fn::GetAtt": [ownPool, "Arn"] } }) : null;
+  let exact = 0, exactOwn = 0;
   for (const [where, rid, doc] of reaching) {
     // review M1 (break B1): a Statement written as one object is read as a list of one, as checks.ts statementsOf does;
     // anything else is a finding, never read as empty
@@ -577,10 +593,51 @@ export function signInTaskFindings(t: Template, stage: string): string[] {
     if (rid !== role) { out.push(`${where}: task role ${rid} is granted ${json(st.Action ?? st.NotAction)}: only the service's task role may call Cognito`); continue; }
     const got = json({ ...st, Action: [...arr(Array.isArray(st.Action) ? st.Action : [st.Action]).map(String)].sort() });
     if (got === want) exact++;
+    else if (wantOwn && got === wantOwn) exactOwn++;
     else out.push(`${where}: the task role's grant ${json(st).slice(0, 200)} is not the sign-in grant (exactly ${SIGN_IN_ACTIONS.length} actions on the staff pool's ARN)`);
     }
   }
   if (exact !== 1) out.push(`the task role lacks the sign-in grant (exactly ${SIGN_IN_ACTIONS.length} actions on the staff pool's ARN, once): found ${exact}`);
+  if (ownStaffGrant && exactOwn !== 1) out.push(`the task role lacks our own staff's sign-in grant on ${stage} (exactly ${SYSTEM_SIGN_IN_ACTIONS.join(" and ")} on the own-staff pool's ARN, once): found ${exactOwn}`);
+  return out;
+}
+
+/** STAGING-SYSTEM-POOL (Lead 2's ruling on #6529): where SYSTEM_IDENTITY_STAGES names the stage, the service's container
+ *  sets PLATFORM_SYSTEM_IDENTITY=cognito, PLATFORM_SYSTEM_COGNITO_USER_POOL_ID as a plain Ref to the pool named
+ *  xr-<stage>-own-staff (never the firm staff's pool: SA-7-1) and PLATFORM_SYSTEM_COGNITO_CLIENT_ID as a plain Ref to that
+ *  pool's one App client (no secret), each once, and that pool requires two-step sign-in (P-567). Elsewhere none of
+ *  PLATFORM_SYSTEM_* is set. Never the local stand-in or its key, on any stage or task definition (the loader refuses
+ *  them outside local; this keeps them out of the template too). */
+export function systemIdentityFindings(t: Template, stage: "staging" | "production", stages: readonly string[] = SYSTEM_IDENTITY_STAGES): string[] {
+  const out: string[] = [];
+  const { service } = taskDefinitions(t);
+  if (!service) return ["no task definition run by the service"];
+  const items = containers(service[1]).flatMap((c) => [...(c.Environment ?? []).map((x) => [x.Name, x.Value] as const), ...(c.Secrets ?? []).map((x) => [x.Name, x.ValueFrom] as const)]);
+  const sys = items.filter(([n]) => n.startsWith("PLATFORM_SYSTEM_"));
+  for (const [id, td] of all(t, "AWS::ECS::TaskDefinition")) for (const c of containers(td)) for (const x of [...(c.Environment ?? []), ...(c.Secrets ?? [])])
+    if (x.Name === "PLATFORM_SYSTEM_LOCAL_SECRET" || (x.Name === "PLATFORM_SYSTEM_IDENTITY" && json((x as { Value?: unknown }).Value) !== json("cognito"))) out.push(`${id}/${c.Name}: ${x.Name} names the local stand-in (never outside a local copy)`);
+  // break m4: only the service's task definition (which the staging reset also runs) signs our staff in; any other one
+  // (the migration task, a later one) carries none of these settings
+  for (const [id, td] of all(t, "AWS::ECS::TaskDefinition")) if (id !== service[0]) for (const c of containers(td)) for (const x of [...(c.Environment ?? []), ...(c.Secrets ?? [])])
+    if (x.Name.startsWith("PLATFORM_SYSTEM_")) out.push(`${id}/${c.Name}: ${x.Name} on a task definition the service does not run (only the service signs our own staff in)`);
+  if (!stages.includes(stage)) {
+    for (const [n] of sys) out.push(`the service sets ${n} on ${stage}, which signs no ExpatReady staff in yet (SYSTEM_IDENTITY_STAGES)`);
+    return out;
+  }
+  const want = ["PLATFORM_SYSTEM_COGNITO_CLIENT_ID", "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID", "PLATFORM_SYSTEM_IDENTITY"];
+  if (json(sys.map(([n]) => n).sort()) !== json(want)) out.push(`the service's settings for our own staff are ${json(sys.map(([n]) => n))}, not exactly ${json(want)}, each once`);
+  const val = (n: string) => sys.find(([x]) => x === n)?.[1];
+  if (json(val("PLATFORM_SYSTEM_IDENTITY")) !== json("cognito")) out.push(`PLATFORM_SYSTEM_IDENTITY is ${json(val("PLATFORM_SYSTEM_IDENTITY"))}, not "cognito"`);
+  const own = all(t, "AWS::Cognito::UserPool").filter(([, p]) => String(p.Properties?.UserPoolName) === `xr-${stage}-own-staff`);
+  const ownId = own.length === 1 ? own[0][0] : undefined;
+  if (!ownId) out.push(`${own.length} pools named xr-${stage}-own-staff, not one`);
+  else if (own[0][1].Properties?.MfaConfiguration !== "ON") out.push(`${ownId}: our own staff's pool without required two-step sign-in (P-567)`);
+  const pv = val("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID");
+  if (!ownId || json(pv) !== json({ Ref: ownId })) out.push(`PLATFORM_SYSTEM_COGNITO_USER_POOL_ID is ${json(pv)}, not a plain Ref to xr-${stage}-own-staff (never the firm staff's pool)`);
+  const app = ownId ? all(t, "AWS::Cognito::UserPoolClient").filter(([, c]) => !isPasskeyClient(c) && refId(c.Properties?.UserPoolId) === ownId) : [];
+  const cv = val("PLATFORM_SYSTEM_COGNITO_CLIENT_ID");
+  if (app.length !== 1 || json(cv) !== json({ Ref: app[0][0] })) out.push(`PLATFORM_SYSTEM_COGNITO_CLIENT_ID is ${json(cv)}, not a plain Ref to xr-${stage}-own-staff's one App client (no secret)`);
+  if (json(pv) === json(env(containers(service[1])[0]).get("PLATFORM_COGNITO_USER_POOL_ID"))) out.push("our own staff and the firm staff share one pool (SA-7-1)");
   return out;
 }
 
@@ -716,7 +773,9 @@ export function edgeFindings(t: Template, prefixList: string): string[] {
   if (c.DefaultRootObject !== undefined) out.push(`a default root object ${json(c.DefaultRootObject)}`);
   for (const k of ["ContinuousDeploymentPolicyId", "Staging", "TrustedKeyGroups"]) if (c[k] !== undefined && c[k] !== false) out.push(`${k} is set: not part of this row`);
   if (c.Restrictions !== undefined) out.push(`restrictions ${json(c.Restrictions).slice(0, 100)}: no geo restriction (expats apply from abroad)`); // break R2-m2: absent, not read through
-  if (c.WebACLId !== undefined) out.push("WebACLId is set: a paid feature this row does not add");
+  // AWS-WAF: the stage's own web ACL, by ARN (lib/waf.ts; wafFindings in checks.ts reads the ACL itself)
+  const st = templateStage(t);
+  if (!(typeof c.WebACLId === "string" && st !== undefined && webAclArnPattern(st).test(c.WebACLId))) out.push(`WebACLId ${json(c.WebACLId)} is not this stage's web ACL ARN (${st ? webAclName(st) : "no stage"}): AWS WAF must sit in front of the distribution`);
   const origins = arr(c.Origins);
   if (origins.length !== 1) out.push(`${origins.length} origins, not 1`);
   const o = origins[0], oc = (g(o, "CustomOriginConfig") ?? {}) as Record<string, unknown>;

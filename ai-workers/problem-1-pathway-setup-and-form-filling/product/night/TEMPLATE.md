@@ -15,7 +15,8 @@ Go given:
 <!-- One row per session to start. Kind is one of:
   fix           a builder lane; Target is its command, e.g. "/next runtime PIPE-247b"
   qa-poll       a qa lane that polls its PR; Target names the PR, e.g. "PR #6105"; its brief names the same PR and says "poll"
-  standby-lead  a standby Lead, "Lead N+1 · standby"; at least two rows of this kind on a night with any row
+  standby-lead  a standby Lead, "Lead N+1 · standby"; none by default since P-1043 (fresh daily Lead each morning).
+                A Started cell that begins with "void" drops its row: the desk starts nothing for it.
 Brief: briefs/<night date>-<#>.md, the start text the desk pastes as the session's first message; it passes
 `brief-check.sh --brief` (model and effort line, Done when with a stop rule, "Do it yourself").
 Started: left empty by the Lead; the desk records "<session id> HH:MM IST" in its night-started file, and the Lead

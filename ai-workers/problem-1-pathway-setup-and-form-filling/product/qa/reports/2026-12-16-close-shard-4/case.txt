@@ -1,0 +1,1456 @@
+URL http://localhost:4474/cases/f7e14dfd-bd51-4e5e-8ef0-7d16607f90e1
+TITLE ExpatReady
+
+Sample immigration firm
+
+Find a person, company or file
+/
+
+?
+Elena Marchetti
+Sign out
+
+Work
+
+Home
+Tasks
+Leads
+Prospects
+Bookings
+Reports
+Complaints
+
+Clients and cases
+
+Clients
+Cases
+Unmatched
+
+Firm
+
+Settings
+Web form
+
+My account
+
+Profile
+Licence
+Availability
+Video
+Calendar
+Email
+Notifications
+Help & support
+Back
+Cases
+›
+C-2026-00001
+Priya Raman family · Visitor visa
+Open
+New case from this case
+Details
+ · IDs, client, team, questions, portal
+Overview
+?
+Readiness
+77%
+Readiness: Not ready · 77% (lowest: Visitor visa: Kiran Raman)
+
+3 submitted · 1 not ready
+
+How this is worked out
+Next step
+
+Prepare the forms and send them for review.
+
+Prepare the forms
+Deadline
+
+No deadline set
+
+People
+Priya Raman
+Principal applicant
+Arjun Nair
+Spouse or partner
+Meera Raman
+Child
+Kiran Raman
+Child
+
+Client questionnaire
+
+Client A has answered every part and can still check the answers.
+
+Overview
+People
+Documents
+Forms
+Review
+Submission and fees
+Steps
+Notes
+People and filings
+4 filings
+Add spouse or partner (travelling)
+Add child (travelling)
+
+This case has an application recorded as submitted to IRCC, so its people and filings are not changed here. Taking back a submitted application is done in the case's lifecycle.
+
+Person	Role
+	Filing	Principal applicant
+	Status	
+Actions
+
+Priya Raman	Principal applicant	Own application	Priya Raman	Submitted
+To IRCC on 2026-12-16 · V300000001
+	
+Arjun Nair	Spouse or partner	Own application	Arjun Nair	Submitted
+To IRCC on 2026-12-16 · V300000002
+	
+Meera Raman	Child	Own application	Meera Raman	Submitted
+To IRCC on 2026-12-16 · V300000003
+	
+Kiran Raman	Child	Own application	Kiran Raman	Not started	
+Documents
+
+What each person must provide, from the case's release. Each line says why it is there.
+
+Request all missing for everyone (1)
+Priya Raman
+Principal applicant
+Age 36 on 2026-11-02 (the application date)
+3 of 3 received
+Request all missing
+Add other document…
+
+Fee payment receipt
+
+For each applicant
+
+Received
+
+Always needed for this application.
+
+Source
+
+File: transaction-approved-sample.pdf · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Passport information page copy
+
+For each applicant
+
+Received
+
+Always needed for this application.
+
+Source
+
+File: passport-page-sample.pdf · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Proof of financial support
+
+For each applicant
+
+Received
+
+Always needed for this application.
+
+Source
+
+File: proof-of-funds-sample.pdf · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Other documents (no checklist line)
+
+Add Letter of invitation (Sample) for Priya Raman…
+Not needed now (5)
+Arjun Nair
+Spouse or partner
+Age 35 on 2026-11-02 (the application date)
+3 of 4 received
+Request all missing (1)
+Add other document…
+
+Fee payment receipt
+
+For each applicant
+
+Received
+
+Always needed for this application.
+
+Source
+
+File: transaction-approved-sample.pdf · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Marriage certificate copy
+
+Once for the couple
+
+Shared · Provided by Priya Raman
+
+The principal applicant, as no one else can provide it
+
+Requested
+
+Due 30 Dec 2026
+
+Needed: the applicant is married.
+
+Source
+
+No file yet · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Passport information page copy
+
+For each applicant
+
+Received
+
+Always needed for this application.
+
+Source
+
+File: passport-page-sample.pdf · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Proof of financial support
+
+For each applicant
+
+Received
+
+Always needed for this application.
+
+Source
+
+File: proof-of-financial-support-sample.pdf · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Other documents (no checklist line)
+
+Add Letter of invitation (Sample) for Arjun Nair…
+Not needed now (5)
+Meera Raman
+Child
+Age 10 on 2026-11-02 (the application date)
+3 of 3 received
+Request all missing
+Add other document…
+
+Fee payment receipt
+
+For each applicant
+
+Received
+
+Always needed for this application.
+
+Source
+
+File: transaction-approved-sample.pdf · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Passport information page copy
+
+For each applicant
+
+Received
+
+Always needed for this application.
+
+Source
+
+File: passport-page-sample.pdf · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Proof of financial support
+
+For each applicant
+
+Received
+
+Always needed for this application.
+
+Source
+
+File: proof-of-financial-support-sample.pdf · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Other documents (no checklist line)
+
+Add Letter of invitation (Sample) for Meera Raman…
+Not needed now (5)
+Kiran Raman
+Child
+Age 19 on 2026-11-02 (the application date)
+3 of 3 received
+Request all missing
+Add other document…
+
+Fee payment receipt
+
+For each applicant
+
+Received
+
+Always needed for this application.
+
+Source
+
+File: transaction-approved-sample.pdf · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Passport information page copy
+
+For each applicant
+
+Received
+
+Always needed for this application.
+
+Source
+
+File: passport-page-sample.pdf · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Proof of financial support
+
+For each applicant
+
+Received
+
+Always needed for this application.
+
+Source
+
+File: proof-of-financial-support-sample.pdf · Last change 16 Dec, 11:53 by Jordan Reyes
+
+Other documents (no checklist line)
+
+Add Letter of invitation (Sample) for Kiran Raman…
+Not needed now (5)
+
+From the case's release; each line rechecked against the case's answers on every read (answers with problems are not used). Sample until the immigration expert confirms. Ages are worked out on the application date.
+
+How each form is filed
+
+Each form starts on its combination’s channel. Change one person’s form only to a way IRCC accepts; the combination stays as released.
+
+Filed through APR Portal: set by the combination, not on the case
+
+Priya Raman · Principal applicant
+IMM 5645
+Channel:
+PDF upload
+Signature:
+Typed name
+IRCC accepts: Online · PDF upload · Paper
+Change channel
+
+The combination’s default. Submitted to IRCC: how it is filed no longer changes.
+
+IMM 5257 SCH1
+Channel:
+PDF upload
+Signature:
+Typed name
+IRCC accepts: Online · PDF upload · Paper
+Change channel
+
+The combination’s default. Submitted to IRCC: how it is filed no longer changes.
+
+IMM 5476
+Channel:
+PDF upload
+Signature:
+Signed by hand and scanned
+IRCC accepts: PDF upload
+Change channel
+
+The combination’s default. Submitted to IRCC: how it is filed no longer changes.
+
+IMM 5257
+Channel:
+Online
+Signature:
+No signature
+IRCC accepts: Online · PDF upload · Paper
+Change channel
+
+The combination’s default. Submitted to IRCC: how it is filed no longer changes.
+
+Arjun Nair · Spouse or partner
+IMM 5257
+Channel:
+Online
+Signature:
+No signature
+IRCC accepts: Online · PDF upload · Paper
+Change channel
+
+The combination’s default. Submitted to IRCC: how it is filed no longer changes.
+
+IMM 5645
+Channel:
+PDF upload
+Signature:
+Typed name
+IRCC accepts: Online · PDF upload · Paper
+Change channel
+
+The combination’s default. Submitted to IRCC: how it is filed no longer changes.
+
+IMM 5476
+Channel:
+PDF upload
+Signature:
+Signed by hand and scanned
+IRCC accepts: PDF upload
+Change channel
+
+The combination’s default. Submitted to IRCC: how it is filed no longer changes.
+
+IMM 5257 SCH1
+Channel:
+PDF upload
+Signature:
+Typed name
+IRCC accepts: Online · PDF upload · Paper
+Change channel
+
+The combination’s default. Submitted to IRCC: how it is filed no longer changes.
+
+Meera Raman · Child
+IMM 5257
+Channel:
+Online
+Signature:
+No signature
+IRCC accepts: Online · PDF upload · Paper
+Change channel
+
+The combination’s default. Submitted to IRCC: how it is filed no longer changes.
+
+Kiran Raman · Child
+IMM 5476
+Channel:
+PDF upload
+Signature:
+Signed by hand and scanned
+IRCC accepts: PDF upload
+Change channel
+
+The combination’s default.
+
+IMM 5257
+Channel:
+Paper
+Signature:
+Signed in pen
+IRCC accepts: Online · PDF upload · Paper
+Change channel
+
+Changed from Online (the combination’s default) by Jordan Reyes on 16 Dec, 11:52: “Sample: the person asked to apply on paper (an accommodation)”.
+
+IMM 5645
+Channel:
+PDF upload
+Signature:
+Typed name
+IRCC accepts: Online · PDF upload · Paper
+Change channel
+
+The combination’s default.
+
+IMM 5257 SCH1
+Channel:
+PDF upload
+Signature:
+Typed name
+IRCC accepts: Online · PDF upload · Paper
+Change channel
+
+The combination’s default.
+
+Case check from confirmed facts (staff only)
+Open case check
+Priya Raman
+Not run
+Arjun Nair
+Not run
+Meera Raman
+Not run
+Kiran Raman
+Not run
+Prepare application
+?
+
+The forms to file, filled from declared and confirmed answers. A new copy is made only when you ask; a locked copy never changes.
+
+Moved to Release 7 on 16 Dec
+
+From Release 1 · reason: Adopting the current release (Sample finished story: release 2 files IMM 5257 Online). Nothing finished was changed. A form leaves this list once you make its copy on Release 7; the other lines stay as the record of what the move did.
+
+No longer required
+3
+
+IMM 5707 draft copy · Kiran Raman
+
+Release 7 no longer asks Kiran Raman for IMM 5707: it is kept and listed, never filed.
+
+IMM 5707 draft copy · Arjun Nair
+
+Release 7 no longer asks Arjun Nair for IMM 5707: it is kept and listed, never filed.
+
+IMM 5707 draft copy · Priya Raman
+
+Release 7 no longer asks Priya Raman for IMM 5707: it is kept and listed, never filed.
+
+IMM 5257 for Priya Raman
+Copy, not for filing
+·
+Facts confirmed
+Generate a new copy
+
+Declared or confirmed answers for 105 of 166 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:53 · 78 form fields written, 1 by hand · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Not yet: IMM 5257 is filed Online: this PDF is a copy, not for filing.
+
+To write by hand in Adobe: Province or state of an activity period ("DELHI" is not in the box's option list).
+
+Who signs: Priya Raman · how it is signed is not set on the release's line yet
+
+Earlier copies (1)
+IMM 5257 SCH1 for Priya Raman
+Checked copy, not for filing
+·
+Facts confirmed
+Generate a new copy
+
+Declared or confirmed answers for 11 of 42 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:52 · 12 form fields written · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Who signs: Priya Raman · Typed name
+
+Earlier copies (1)
+IMM 5475 for Priya Raman
+No longer applies
+
+This form no longer applies to Priya Raman: it is needed only when "Whether the applicant authorizes IRCC and the CBSA to release information from their case file to someone other than themselves (IMM 5484 p. 1; IMM 5475)" is Yes; the application's answer is not Yes. Its copies are kept as they were, never filed.
+
+Kept, never filed
+Copy of 16 Dec, 11:51 · 4 form fields written · read back and checked
+Download
+IMM 5476 for Priya Raman
+Checked copy, not for filing
+·
+Facts confirmed
+Generate a new copy
+
+Declared or confirmed answers for 23 of 34 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:53 · 23 form fields written · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Before filing, on the PDF: Sign: each signer signs "Signature of representative" and "Signature of applicant" and "Signature of spouse or common-law partner for sponsorship application" themselves, by hand on the printed form. The product never signs.
+
+Who signs: Priya Raman and the representative of record (Elena Marchetti) · Signed by hand and scanned
+
+Sign and scan
+Ready
+
+Signed by hand and scanned: print the copy, have it signed, upload the scan. Each step is recorded with who and when.
+
+The submission is recorded: this application is read-only. "Uploaded to IRCC" was not ticked for IMM 5476 before it was recorded.
+
+1. Printed
+: done
+Copy of 16 Dec, 11:53 · recorded by Jordan Reyes, 16 Dec, 11:53
+2. Signed by hand
+: done
+recorded by Jordan Reyes, 16 Dec, 11:53
+3. Signed scan received
+: done
+IMM5476-signed-sample.pdf · PDF · 2 KB · recorded by Jordan Reyes, 16 Dec, 11:53
+Checksum
+4. Uploaded to IRCC
+: not yet
+Earlier copies (1)
+IMM 5645 for Priya Raman
+Checked copy, not for filing
+·
+Facts confirmed
+Generate a new copy
+
+Declared or confirmed answers for 50 of 119 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:52 · 50 form fields written · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Before filing, on the PDF: Sign: each signer signs "Signature:" and "Signature:" and "Signature:" themselves, by hand on the printed form. The product never signs.
+
+Who signs: Priya Raman · Typed name
+
+IRM 0002 for Priya Raman
+No longer applies
+
+This form no longer applies to Priya Raman: it is needed only when "Whether the person chooses a gender identifier different from the one on their current or earlier Canadian temporary resident document or, with no Canadian document, from their passport or travel document (Guide 5256, Question 3; IRM 0002)" is Yes; their answer is not Yes. Its copies are kept as they were, never filed.
+
+Kept, never filed
+Copy of 16 Dec, 11:51 · 1 form fields written · read back and checked
+Download
+Add a form to Priya Raman's filing
+This application is recorded as submitted: read-only.
+IMM 5257 for Arjun Nair
+Copy, not for filing
+·
+Facts confirmed
+Generate a new copy
+
+Declared or confirmed answers for 105 of 166 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:53 · 78 form fields written, 1 by hand · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Not yet: IMM 5257 is filed Online: this PDF is a copy, not for filing.
+
+To write by hand in Adobe: Province or state of an activity period ("DELHI" is not in the box's option list).
+
+Who signs: Arjun Nair · how it is signed is not set on the release's line yet
+
+Earlier copies (1)
+IMM 5257 SCH1 for Arjun Nair
+Checked copy, not for filing
+·
+Facts confirmed
+Generate a new copy
+
+Declared or confirmed answers for 11 of 42 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:53 · 12 form fields written · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Who signs: Arjun Nair · Typed name
+
+Earlier copies (1)
+IMM 5475 for Arjun Nair
+No longer applies
+
+This form no longer applies to Arjun Nair: it is needed only when "Whether the applicant authorizes IRCC and the CBSA to release information from their case file to someone other than themselves (IMM 5484 p. 1; IMM 5475)" is Yes; the application's answer is not Yes. Its copies are kept as they were, never filed.
+
+Kept, never filed
+Copy of 16 Dec, 11:51 · 4 form fields written · read back and checked
+Download
+IMM 5476 for Arjun Nair
+Checked copy, not for filing
+·
+Facts confirmed
+Generate a new copy
+
+Declared or confirmed answers for 23 of 34 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:53 · 23 form fields written · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Before filing, on the PDF: Sign: each signer signs "Signature of representative" and "Signature of applicant" and "Signature of spouse or common-law partner for sponsorship application" themselves, by hand on the printed form. The product never signs.
+
+Who signs: Arjun Nair and the representative of record (Elena Marchetti) · Signed by hand and scanned
+
+Sign and scan
+Ready
+
+Signed by hand and scanned: print the copy, have it signed, upload the scan. Each step is recorded with who and when.
+
+The submission is recorded: this application is read-only. "Uploaded to IRCC" was not ticked for IMM 5476 before it was recorded.
+
+1. Printed
+: done
+Copy of 16 Dec, 11:53 · recorded by Jordan Reyes, 16 Dec, 11:53
+2. Signed by hand
+: done
+recorded by Jordan Reyes, 16 Dec, 11:53
+3. Signed scan received
+: done
+IMM5476-signed-sample.pdf · PDF · 2 KB · recorded by Jordan Reyes, 16 Dec, 11:53
+Checksum
+4. Uploaded to IRCC
+: not yet
+Earlier copies (1)
+IMM 5645 for Arjun Nair
+Checked copy, not for filing
+·
+Facts confirmed
+Generate a new copy
+
+Declared or confirmed answers for 50 of 119 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:52 · 50 form fields written · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Before filing, on the PDF: Sign: each signer signs "Signature:" and "Signature:" and "Signature:" themselves, by hand on the printed form. The product never signs.
+
+Who signs: Arjun Nair · Typed name
+
+IRM 0002 for Arjun Nair
+No longer applies
+
+This form no longer applies to Arjun Nair: it is needed only when "Whether the person chooses a gender identifier different from the one on their current or earlier Canadian temporary resident document or, with no Canadian document, from their passport or travel document (Guide 5256, Question 3; IRM 0002)" is Yes; their answer is not Yes. Its copies are kept as they were, never filed.
+
+Kept, never filed
+Copy of 16 Dec, 11:51 · 1 form fields written · read back and checked
+Download
+Add a form to Arjun Nair's filing
+This application is recorded as submitted: read-only.
+IMM 5257 for Meera Raman
+Copy, not for filing
+·
+Facts confirmed
+Generate a new copy
+
+Declared or confirmed answers for 102 of 166 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:53 · 75 form fields written, 1 by hand · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Not yet: IMM 5257 is filed Online: this PDF is a copy, not for filing.
+
+To write by hand in Adobe: Province or state of an activity period ("DELHI" is not in the box's option list).
+
+Who signs: a parent, for Meera Raman (under 18) · how it is signed is not set on the release's line yet
+
+Earlier copies (1)
+IMM 5475 for Meera Raman
+No longer applies
+
+This form no longer applies to Meera Raman: it is needed only when "Whether the applicant authorizes IRCC and the CBSA to release information from their case file to someone other than themselves (IMM 5484 p. 1; IMM 5475)" is Yes; the application's answer is not Yes. Its copies are kept as they were, never filed.
+
+Kept, never filed
+Copy of 16 Dec, 11:51 · 4 form fields written · read back and checked
+Download
+IRM 0002 for Meera Raman
+No longer applies
+
+This form no longer applies to Meera Raman: it is needed only when "Whether the person chooses a gender identifier different from the one on their current or earlier Canadian temporary resident document or, with no Canadian document, from their passport or travel document (Guide 5256, Question 3; IRM 0002)" is Yes; their answer is not Yes. Its copies are kept as they were, never filed.
+
+Kept, never filed
+Copy of 16 Dec, 11:51 · 1 form fields written · read back and checked
+Download
+Add a form to Meera Raman's filing
+This application is recorded as submitted: read-only.
+IMM 5257 for Kiran Raman
+Validate before filing
+Read back the validated copy
+Generate a new copy
+
+Declared or confirmed answers for 102 of 166 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:52 · 75 form fields written, 1 by hand · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Not yet: Validate IMM 5257 in Adobe, save it and read the validated copy back before it is filed.
+
+To write by hand in Adobe: Province or state of an activity period ("DELHI" is not in the box's option list).
+
+Who signs: Kiran Raman · Signed in pen
+
+Print and sign in pen
+To do
+Every fact it reads is confirmed. Make the copy, press Validate in Adobe (this adds the barcode page), save it and read the validated copy back here: IRCC returns a barcode form unprocessed without it.
+
+On Paper, signed in pen. Printed and Signed in pen are recorded here with who and when.
+
+1. Validated in Adobe
+: not yet
+Make the copy, press Validate in Adobe (this adds IMM 5257's barcode page), save it and read the validated copy back here. It is read back in the copy block above.
+2. Printed
+: next
+
+Print the validated copy with its barcode page, the barcode page on top.
+
+Cannot start yet: Printed comes after the validated copy of IMM 5257 is read back: make the copy, press Validate in Adobe (this adds its barcode page), save it and read it back first.
+
+3. Signed in pen
+: not yet
+Cannot start yet: Signed in pen comes after "Printed": print IMM 5257 first.
+4. Mailed to IRCC
+: not yet
+Mailed to IRCC once the filing is Ready to file. It is not recorded in the product yet.
+Earlier copies (1)
+IMM 5257 SCH1 for Kiran Raman
+Checked copy, not for filing
+·
+Facts confirmed
+Generate a new copy
+
+Declared or confirmed answers for 11 of 42 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:53 · 12 form fields written · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Who signs: Kiran Raman · Typed name
+
+Earlier copies (1)
+IMM 5475 for Kiran Raman
+No longer applies
+
+This form no longer applies to Kiran Raman: it is needed only when "Whether the applicant authorizes IRCC and the CBSA to release information from their case file to someone other than themselves (IMM 5484 p. 1; IMM 5475)" is Yes; the application's answer is not Yes. Its copies are kept as they were, never filed.
+
+Kept, never filed
+Copy of 16 Dec, 11:51 · 4 form fields written · read back and checked
+Download
+IMM 5476 for Kiran Raman
+Checked copy, not for filing
+·
+Facts confirmed
+Generate a new copy
+
+Declared or confirmed answers for 23 of 34 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:53 · 23 form fields written · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Before filing, on the PDF: Sign: each signer signs "Signature of representative" and "Signature of applicant" and "Signature of spouse or common-law partner for sponsorship application" themselves, by hand on the printed form. The product never signs.
+
+Who signs: Kiran Raman and the representative of record (Elena Marchetti) · Signed by hand and scanned
+
+Sign and scan
+Ready
+IMM 5476 is signed by hand and its signed scan is in: upload it to IRCC once the filing is Ready to file.
+
+Signed by hand and scanned: print the copy, have it signed, upload the scan. Each step is recorded with who and when.
+
+1. Printed
+: done
+Copy of 16 Dec, 11:53 · recorded by Jordan Reyes, 16 Dec, 11:53
+2. Signed by hand
+: done
+recorded by Jordan Reyes, 16 Dec, 11:53
+3. Signed scan received
+: done
+IMM5476-signed-sample.pdf · PDF · 2 KB · recorded by Jordan Reyes, 16 Dec, 11:53
+Checksum
+4. Uploaded to IRCC
+: next
+
+Cannot start yet: IMM 5476 is uploaded to IRCC only once its filing is Ready to file. Go to Ready to file
+
+Earlier copies (1)
+IMM 5645 for Kiran Raman
+Checked copy, not for filing
+·
+Facts confirmed
+Generate a new copy
+
+Declared or confirmed answers for 43 of 119 form fields. A copy also lists the form fields to write by hand.
+
+Evidence
+Generated
+Copy of 16 Dec, 11:53 · 43 form fields written · read back and checked
+Download
+Validated copy uploaded back
+Filed
+
+Before filing, on the PDF: Sign: each signer signs "Signature:" and "Signature:" and "Signature:" themselves, by hand on the printed form. The product never signs.
+
+Who signs: Kiran Raman · Typed name
+
+IRM 0002 for Kiran Raman
+No longer applies
+
+This form no longer applies to Kiran Raman: it is needed only when "Whether the person chooses a gender identifier different from the one on their current or earlier Canadian temporary resident document or, with no Canadian document, from their passport or travel document (Guide 5256, Question 3; IRM 0002)" is Yes; their answer is not Yes. Its copies are kept as they were, never filed.
+
+Kept, never filed
+Copy of 16 Dec, 11:51 · 1 form fields written · read back and checked
+Download
+Add a form to Kiran Raman's filing
+This application is recorded as submitted: read-only.
+IMM 5257 · filed Online (later wave) PDF copy, not for filing
+
+Application for visitor visa (temporary resident visa), for Priya Raman, Arjun Nair, Meera Raman. It is filed online: the case officer types it into the IRCC account from its answer sheet; a PDF copy, not for filing, is listed with the forms above.
+
+Open answer sheet: IMM 5257 for Priya Raman
+,
+· Done
+Open answer sheet: IMM 5257 for Arjun Nair
+,
+· Done
+Open answer sheet: IMM 5257 for Meera Raman
+,
+· Done
+
+Ready to file
+
+What stands before each filing is Ready to file, by who owes it. Only a barcode form without its validated copy read back, or a document its release says can never be waived, blocks; every other line is fixed, or passed with a written reason.
+
+Send for review
+Visitor visa: Priya Raman
+Submitted
+Approved
+Open the review
+
+Recorded as submitted: its review and warnings are closed (correct the record in Submission to IRCC).
+
+Prepared by · Reviewed by: Jordan Reyes · reviewed by Elena Marchetti (licence R000000), Dec 16, 2026, 11:53 a.m.
+
+Visitor visa: Arjun Nair
+Submitted
+Approved
+Open the review
+
+Recorded as submitted: its review and warnings are closed (correct the record in Submission to IRCC).
+
+Prepared by · Reviewed by: Jordan Reyes · reviewed by Elena Marchetti (licence R000000), Dec 16, 2026, 11:53 a.m.
+
+Passed with a reason (1)
+Visitor visa: Meera Raman
+Submitted
+Approved
+Open the review
+
+Recorded as submitted: its review and warnings are closed (correct the record in Submission to IRCC).
+
+Prepared by · Reviewed by: Jordan Reyes · reviewed by Elena Marchetti (licence R000000), Dec 16, 2026, 11:53 a.m.
+
+Visitor visa: Kiran Raman
+Not started
+Review the filing
+Ready to file
+Not ready
+Readiness
+77%
+7 of 9 done
+How this is worked out
+
+1 block and 3 open warnings stand before Ready to file.
+
+The case team · 2 lines
+Blocks: fix it
+IMM 5257 for Kiran Raman: no validated copy read back for today's facts. Validate it in Adobe and upload the validated copy; IRCC returns it unprocessed otherwise.
+Warning
+IMM 5257 for Kiran Raman: "Province or state of an activity period" (the form's box "Province/State") is still to be written by hand on the form before filing ("DELHI" is not in the box's option list).
+Pass with a reason…
+The representative of record · 1 line
+Must fix
+The representative of record has not reviewed this filing. Passing it needs a reason, which is kept in the history.
+Pass with a reason…
+The client · 1 line
+Must fix
+IMM 5257 for Kiran Raman must be signed in pen by the person.
+Pass with a reason…
+Review
+
+Checks across the facts and forms. Each finding is a warning: decide it here, or pass it with a reason on Ready to file.
+
+Open Review
+Add finding
+0 open · 0 acknowledged · 0 resolved
+
+Rules checks run on every form each time the case is read. The independent AI review of a filled form runs from the Review page.
+
+No findings: the facts and forms agree so far.
+
+Submission to IRCC
+?
+
+Record what IRCC acknowledged, once per submission. A recorded submission is read-only.
+
+One submission for 3 people applying
+Recorded · read-only
+Visitor visa: Priya Raman
+Submitted
+Application number
+V300000001
+Correct a number…
+Submitted on
+December 16, 2026 · through APR Portal
+Our reference
+SAMPLE-VV-FAMILY-1-1
+Fee receipt
+
+Transaction Approved page: transaction-approved-sample.pdf (PDF, 2 KB; uploaded by Case officer, Dec 16, 2026, 11:53 a.m.)
+
+Receipt number: SAMPLE-RECEIPT-1
+
+Upload a new page…
+UCI
+Priya Raman: 1000000001
+Correct…
+Prepared by · Reviewed by
+Case officer · Representative
+Visitor visa: Arjun Nair
+Submitted
+Application number
+V300000002
+Correct a number…
+Submitted on
+December 16, 2026 · through APR Portal
+Our reference
+SAMPLE-VV-FAMILY-1-2
+Fee receipt
+
+Transaction Approved page: transaction-approved-sample.pdf (PDF, 2 KB; uploaded by Case officer, Dec 16, 2026, 11:53 a.m.)
+
+Receipt number: SAMPLE-RECEIPT-1
+
+Upload a new page…
+UCI
+Arjun Nair: 1000000002
+Correct…
+Prepared by · Reviewed by
+Case officer · Representative
+Visitor visa: Meera Raman
+Submitted
+Application number
+V300000003
+Correct a number…
+Submitted on
+December 16, 2026 · through APR Portal
+Our reference
+SAMPLE-VV-FAMILY-1-3
+Fee receipt
+
+Transaction Approved page: transaction-approved-sample.pdf (PDF, 2 KB; uploaded by Case officer, Dec 16, 2026, 11:53 a.m.)
+
+Receipt number: SAMPLE-RECEIPT-1
+
+Upload a new page…
+UCI
+Meera Raman: 1000000003
+Correct…
+Prepared by · Reviewed by
+Case officer · Representative
+Fees
+
+Fees as recorded on December 16, 2026
+
+Fees for One submission for 3 people applying: Visitor visa: Priya Raman, Visitor visa: Arjun Nair, Visitor visa: Meera Raman
+Fee	Amount	Why
+Visitor visa: Priya Raman
+Visitor visa fee	CAD 100	CAD 100 for Priya Raman.
+Biometrics fee	CAD 85	CAD 85 for Priya Raman.
+Visitor visa: Arjun Nair
+Visitor visa fee	CAD 100	CAD 100 for Arjun Nair.
+Biometrics fee	CAD 85	CAD 85 for Arjun Nair.
+Visitor visa: Meera Raman
+Visitor visa fee	CAD 100	CAD 100 for Meera Raman.
+Biometrics fee	CAD 0	Under 14: no biometrics (When to give biometrics: temporary residents: "a child under the age of 14; an applicant over the age of 79").
+Visitor visa fee: CAD 300 · Per person, with a family maximum of CAD 500 from 5 people applying together · 3 × CAD 100 = CAD 300; the family maximum CAD 500 starts at 5 people applying together.
+Biometrics fee: CAD 170 · Per person, with a family maximum of CAD 170 from 2 people applying together · 2 × CAD 85 = CAD 170, not above the family maximum CAD 170.
+
+Total for this submission: CAD 470
+
+Sources: IRCC fee list
+(opens in a new tab)
+ (read 2026-11-02) · When to give biometrics: temporary residents
+(opens in a new tab)
+ (page date 2026-03-30)
+
+One submission
+Record the submission…
+
+Opens once every filing is Ready to file: Kiran Raman (Not started).
+
+Visitor visa: Kiran Raman
+Not started
+Fees
+Fees for One submission: Visitor visa: Kiran Raman
+Fee	Amount	Why
+Visitor visa: Kiran Raman
+Visitor visa fee	CAD 100	CAD 100 for Kiran Raman.
+Biometrics fee	CAD 85	CAD 85 for Kiran Raman.
+Visitor visa fee: CAD 100 · Per person, with a family maximum of CAD 500 from 5 people applying together · 1 × CAD 100 = CAD 100; the family maximum CAD 500 starts at 5 people applying together.
+Biometrics fee: CAD 85 · Per person, with a family maximum of CAD 170 from 2 people applying together · 1 × CAD 85 = CAD 85; the family maximum CAD 170 starts at 2 people applying together.
+
+Total for this submission: CAD 185
+
+Sources: IRCC fee list
+(opens in a new tab)
+ (read 2026-11-02)
+
+Total for the case: CAD 655 · 2 submissions, each priced on its own
+
+Fees from the IRCC fee list (fee table as of 2026-09-21, read 2026-11-02); Sample until the immigration expert confirms. Biometrics: none under 14 or over 79, age as at today.
+
+Tasks · 0 open
+Add a task
+
+No open task on this record. Add one for what needs doing next.
+
+Times in Toronto time.
+
+Decision and closing
+
+Record IRCC's decision on each submitted filing, then close the case. Before any decision, the case can be withdrawn.
+
+Signed in as Elena Marchetti (firm staff)
+Priya Raman · Visitor visa
+
+Submitted on 16 Dec 2026
+
+Record a decision…
+Arjun Nair · Visitor visa
+
+Submitted on 16 Dec 2026
+
+Record a decision…
+Meera Raman · Visitor visa
+
+Submitted on 16 Dec 2026
+
+Record a decision…
+Kiran Raman · Visitor visa
+
+Not submitted yet
+
+Close the case once every filing has a decision: 0 of 4 decided. Not submitted yet: Kiran Raman (Visitor visa).
+
+Withdraw the case…
+Government steps
+
+What IRCC asked for, with the due date on its letter. Reminders are planned 7 and 2 working days before, and on the last working day by the due date; a status expiry from a decision letter reminds 30, 15, 7 and 2 days before.
+
+Record a step…
+
+No government step recorded yet.
+
+Sample
+step names. The due date is the one on IRCC's letter; the app never works one out.
+The case officer and the lead representative are reminded on their Home, under Needs you, when in-app reminders are on.
+
+Notes and timeline
+
+Notes for your team, and everything that happened on this case, newest first.
+
+Signed in as Elena Marchetti (firm staff)
+Notes
+New note
+
+Typing "@Name" tells no one: use Mention to pick people.
+
+Mention
+For the client
+Add note
+
+No notes yet. Notes are for your team unless you mark one for the client.
+
+Timeline
+All
+Notes
+Documents
+Decisions
+Other
+Other
+
+Other change
+
+Someone at the firm · 16 Dec 2026, 11:57
+
+Details
+Other
+
+Other change
+
+Someone at the firm · 16 Dec 2026, 11:57
+
+Details
+Other
+
+Other change
+
+Someone at the firm · 16 Dec 2026, 11:57
+
+Details
+Other
+
+Other change
+
+Jordan Reyes · 16 Dec 2026, 11:57
+
+Details
+Documents
+
+Documents change
+
+Jordan Reyes · 16 Dec 2026, 11:53
+
+Details
+Other
+
+Document uploaded
+
+Jordan Reyes · 16 Dec 2026, 11:53
+
+Details
+Other
+
+Document uploaded
+
+Jordan Reyes · 16 Dec 2026, 11:53
+
+Details
+Other
+
+Document uploaded
+
+Jordan Reyes · 16 Dec 2026, 11:53
+
+Details
+Other
+
+Other change
+
+Jordan Reyes · 16 Dec 2026, 11:53
+
+Details
+Other
+
+Other change
+
+Jordan Reyes · 16 Dec 2026, 11:53
+
+Details
+Show older
+Own links and privacy
+
+Staff always see and edit every answer. An adult who answers on their own link is kept private from Client A, who then sees their progress only.
+
+Person	Answers	Progress	
+Priya Raman
+principal · the client: their own family link
+	
+Answers for the family
+	—	
+
+Arjun Nair
+spouse or partner
+	
+Private from Client A
+Since 16 Dec · the person on their own link: Switched on when the person first entered the right code on their own link.
+With Arjun Nair since 16 Dec · private from Client A · answered on the link sent to q•••@example.com (address given by Case officer)
+	58 of 58 parts done (1 optional) · last saved 16 Dec, 11:52	
+Resend
+Send to a new address…
+Take back…
+
+Meera Raman
+child
+	
+Answered by Client A
+Meera Raman is under 18: a child's answers stay with the family, so there is no own link and no privacy tick (the age is Sample; Unconfirmed: no counsel).
+	—	
+
+Kiran Raman
+child
+	
+Answers by Client A
+	—	
+Send…
+Keep private…
+Agent view
+The representative
+The application
+Priya Raman
+Priya Raman's mother
+Priya Raman's father
+Priya Raman's brothers and sisters
+Arjun Nair
+Arjun Nair's mother
+Arjun Nair's father
+Arjun Nair's brothers and sisters
+Meera Raman
+Kiran Raman
+Kiran Raman's mother
+Kiran Raman's father
+Kiran Raman's brothers and sisters
+Section B: appointment of representative
+Contact information
+Personal details
+
+Click Edit on any answer to change it. A change updates every form that uses it, with a message, and needs the section confirmed again.
+
+Section B: appointment of representative
+for the representative
+12 answered · 0 to confirm
+Fill this from documents
+Nothing to confirm: every answer here is confirmed already
+Confirm section
+Regulatory body the representative is a member of (values: cicc, law_society, chambre_notaires_quebec)
+Cicc
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+Representative's membership ID number with their regulatory body
+R000000
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+City or town of a contact address
+Toronto
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+Country or territory of a contact address
+Canada
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+No fixed list for this answer yet: check it before confirming the section.
+
+Change it in the firm record
+
+Name of the firm or organization the representative works for
+Sample immigration firm
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+International dialling country code of a telephone number
+1
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+Area code and telephone number
+4165550100
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+Postal code or ZIP of a contact address
+M5V 1A1
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+Province, state or territory of a contact address
+ON
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+Street name of a contact address
+Example Street
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+Street number of a contact address
+100
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+Apartment or unit of a contact address
+200
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+Contact information
+for the representative
+1 answered · 0 to confirm
+Fill this from documents
+Nothing to confirm: every answer here is confirmed already
+Confirm section
+E-mail address
+representative@sample-firm.example.com
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+Personal details
+for the representative
+2 answered · 0 to confirm
+Fill this from documents
+Nothing to confirm: every answer here is confirmed already
+Confirm section
+Family name as shown on passport or travel document
+Representative
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record
+
+Given name(s) as shown on passport or travel document
+Sample
+From the firm record
+
+firm record · Representative · 16 Dec, 11:51 · fills IMM 5476 for 3 people
+
+Change it in the firm record

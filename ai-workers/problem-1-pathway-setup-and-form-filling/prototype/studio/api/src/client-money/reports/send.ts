@@ -46,7 +46,8 @@ import { mailIn, mailReady } from "../../platform/messages/send/mail.ts";
 import { forbidden, type StaffContext } from "../../platform/identity/keys.ts";
 import { addressOf } from "../invoices/money.ts";
 import { UUID, badField, notFound } from "../invoices/drafts.ts";
-import { firmDay } from "../invoices/facts.ts";
+import { firmZone } from "../invoices/facts.ts";
+import { localDate } from "../../platform/calendar/working-days.ts";
 import { Day, trustShows } from "../reads/common.ts";
 import { failClosed, type MoneyScope, type ScopeOf } from "../reads/visibility.ts";
 import { partyOf } from "../trust/service.ts";
@@ -120,7 +121,7 @@ export class StatementSend {
   private async build(ctx: StaffContext, kindRaw: string, id: string, input: unknown, whole = false) {
     const q = parseInput(Period, input ?? {}), kind = kindOf(kindRaw);
     if (q.from && q.to && q.from > q.to) badField("to", "to is before from.");
-    const f = firmScope(ctx.firmId).firmId, scope = await this.scopeOf(ctx), issuedOn = await firmDay(this.db, f, this.clock.now()), caseId = q.caseId?.toLowerCase();
+    const f = firmScope(ctx.firmId).firmId, scope = await this.scopeOf(ctx), zone = await firmZone(this.db, f), issuedOn = localDate(zone, this.clock.now()), caseId = q.caseId?.toLowerCase();
     return this.db.$transaction(async (tx) => {
       await sortMemory(tx);
       const party = await partyFor(tx, f, kind, id, scope), showTrust = await trustShows(tx, f);
@@ -129,7 +130,7 @@ export class StatementSend {
         + "To read one case's statement, view it on screen or download its PDF. Nothing was sent.", "STATEMENT_NOT_WHOLE");
       if (whole && await this.hiddenCases(tx, f, party, scope) > 0) forbidden(`You cannot see every case of ${party.name ?? "this client"}, so this statement would not cover their whole account. `
         + "A statement sent to a client always covers everything: ask someone who sees all their cases to send it. Nothing was sent.", "STATEMENT_NOT_WHOLE");
-      const st = await allLines(tx, f, party, scope, caseId, showTrust, q.from, q.to, STATEMENT_LINE_MAX);
+      const st = await allLines(tx, f, party, scope, caseId, showTrust, zone, q.from, q.to, STATEMENT_LINE_MAX);
       if (st.items.length > STATEMENT_LINE_MAX) badField("to", `This statement has more than ${STATEMENT_LINE_MAX.toLocaleString("en-CA")} lines: choose a shorter period. Nothing was printed or sent.`);
       const sum = await summaryIn(tx, f, party, scope, issuedOn, showTrust);
       const firm = await tx.platformFirm.findFirst({ where: ownFirm(f), select: { operatingName: true, businessAddress: true } });

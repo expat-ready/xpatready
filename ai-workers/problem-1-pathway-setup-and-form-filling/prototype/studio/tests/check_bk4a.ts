@@ -35,7 +35,7 @@ const differ = (a: Row[], b: Row[]) => {
   const A = new Set(a.map(key)), B = new Set(b.map(key));
   return [...a.filter((r) => !B.has(key(r))).map((r) => `web only: ${key(r)}`), ...b.filter((r) => !A.has(key(r))).map((r) => `server only: ${key(r)}`)];
 };
-ok("BK-4a (1): the server's people are found in core.ts (3 Studio + 6 case people)", server.length === 9, server.map((r) => r.id));
+ok("BK-4a (1): the server's people are found in core.ts (3 Studio + 7 case people; SE-2 added the front office)", server.length === 10, server.map((r) => r.id));
 ok("BK-4a (1): the web's list of simulated people is the server's (ids, names, roles, duties)", differ(web, server).length === 0, differ(web, server));
 const drifted = web.map((r) => (r.id === "user-B" ? { ...r, name: "Second approver" } : r));
 ok("BK-4a (1) fail side: a list whose name drifted from the server's is caught", differ(drifted, server).length === 2, differ(drifted, server));
@@ -48,7 +48,7 @@ const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d
 walk(WEB);
 const pickers = files.filter((f) => /aria-label="Simulated person"/.test(readFileSync(f, "utf8"))).map((f) => relative(WEB, f));
 ok("BK-4a (2): one person picker, in the frame (both areas use it)", JSON.stringify(pickers) === JSON.stringify(["components/frame.tsx"]), pickers);
-ok("BK-4a (2): the Studio and the case area both render the frame's PersonPicker", /<PersonPicker area="studio" \/>/.test(read("App.tsx")) && /<PersonPicker area=\{client \? "client" : "cases"\} \/>/.test(read("runtime/cases.tsx")));
+ok("BK-4a (2): the Studio and the case area both render the frame's PersonPicker", /<PersonPicker \/>/.test(read("App.tsx")) && /<PersonPicker \/>/.test(read("runtime/cases.tsx")));   // ADOPT-04: the picker reads the area from the address (no area prop)
 ok("BK-4a (2): the Studio's old PersonaSwitch is gone", !/function PersonaSwitch/.test(read("App.tsx")));
 
 // (3) Every place a person changes, with its reason (BR-1).
@@ -57,7 +57,7 @@ const ALLOWED: Record<string, number> = {
   "runtime/cases.tsx": 2, // the first person of a browser with none (BR-6/BR-8); BR-8's "Continue as Case officer"
   "runtime/hand-off.tsx": 1, // BK-4c: the case area's hand-off button (to the case's client, back to the firm, to the representative)
   "pages/sign-in.tsx": 1, // signing in
-  "runtime/clients.tsx": 1, // CS-K1s (breaker M1): before landing on a client's case, act as the signed-in staff member's own case-side person (said by PersonNotice)
+  // runtime/clients.tsx: none since QA-1302 (the firm's frame acts as the signed-in person; CS-K1s breaker M1's actAs is gone).
   // pages/start.tsx: none since BK-5 PR 2 (its "Sign in as the Configuration author" is a link to the sign-in page).
   "components/hand-off.tsx": 2, // BK-4b's HandOff button (#1582, reviewed): its one call, plus its doc comment "default setActor(to.id)"
   "lib/api.ts": 0, // defines setActor
@@ -97,7 +97,8 @@ for (const f of ["App.tsx", "components/frame.tsx", "pages/sign-in.tsx", "runtim
 const w = whereFromAddress("outside", "/sign-in");
 ok("BK-4a (5): the sign-in page names itself and is a first page (no Back)", w.crumbs.map((c) => c.label).join(" › ") === "Sign in" && backOf(w) === null, w);
 ok("BK-4a (5): /sign-in is a route of the app, outside both areas", /<Route path="\/sign-in" element=\{<SignInPage \/>\} \/>/.test(read("App.tsx")) && /<Frame area="outside"/.test(read("pages/sign-in.tsx")));
-ok("BR-6: a chosen person this workspace does not know is sent to the sign-in page; Studio and case routes are guarded", /personChosen\(\) && !personOf\(id\) \? <Navigate to="\/sign-in\?unknown=1"/.test(read("App.tsx")) && (read("App.tsx").match(/<KnownPerson>/g) ?? []).length === 3);   // Studio, case area, CS-K1s's /clients
+// QA-1302 (breaker B1): the signed-in staff member the firm's frame acts as is known even with no simulated id (an invited person).
+ok("BR-6: a chosen person this workspace does not know is sent to the sign-in page; Studio and case routes are guarded", /personChosen\(\) && !personOf\(id\) && !isSessionPerson\(id\) \? <Navigate to="\/sign-in\?unknown=1"/.test(read("App.tsx")) && (read("App.tsx").match(/<KnownPerson>/g) ?? []).length === 3);   // Studio, case area, CS-K1s's /clients
 ok("BR-6: a browser with no stored person is the Configuration author, as before (a page, not a gate, P-484 (3))", /let actor = stored \?\? "user-A";/.test(read("lib/api.ts")) && /let chosen = stored !== null;/.test(read("lib/api.ts")));
 ok("BR-8: the case area switches silently only a browser with no person chosen; a chosen Studio person gets the notice and one named button", /!casesLeaving\(\) && !personChosen\(\) && !isCasePerson\(getActor\(\)\)/.test(read("runtime/cases.tsx")) && /<NotACasePerson \/>/.test(read("runtime/cases.tsx")) && /Continue as \{officer\.name\}/.test(read("runtime/cases.tsx")));
 

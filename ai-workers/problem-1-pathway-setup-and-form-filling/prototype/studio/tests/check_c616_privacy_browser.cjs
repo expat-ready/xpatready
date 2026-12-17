@@ -107,7 +107,7 @@ const run = Date.now().toString(36), ADDRESS = `partner.${run}@example.com`;
     await b.getByLabel("Code (required)").fill(`${code.slice(0, 3)} ${code.slice(3)}`);
     await b.getByRole("button", { name: "Continue" }).click();
     await b.getByRole("heading", { name: "Before you start" }).waitFor(T);
-    ok("C6.16 adult: the consent card says who sees what, marked Unconfirmed: no counsel", await b.getByText("Your answers go to the firm handling this application. The person who started it will see how far you have got, not your answers. The firm can change this.").isVisible() && await b.getByText("Unconfirmed: no counsel").isVisible());
+    ok("C6.16 adult: the consent card says who sees what and names the firm (F-10), marked Unconfirmed: no counsel (recording off, a local copy)", await b.getByText("Your answers go to Sample immigration firm, the firm handling this application. The person who started it will see how far you have got, not your answers. The firm can change this.").isVisible() && await b.getByText("Unconfirmed: no counsel").isVisible());
     await shot(b, "07-consent-390"); await axe(b, "the consent card");
     await b.getByRole("button", { name: "Continue to my questions" }).click();
     await b.getByRole("heading", { name: "Your questions" }).waitFor(T);
@@ -138,6 +138,18 @@ const run = Date.now().toString(36), ADDRESS = `partner.${run}@example.com`;
     const prog = await about.innerText();
     ok("C6.16 principal: Sample Partner shows progress only (parts done of parts asked), never the answers", /Sample Partner is answering on their own link/.test(prog) && /\d+ of \d+ parts? done/.test(prog) && /private to them and the firm/.test(prog) && !(await a.locator("main").innerText()).includes("SAMPLE-BY-CLIENT-A"), prog);
     await shot(a, "10-principal-progress-390"); await axe(a, "the principal's progress-only card");
+    // QA-368 (bulk Minor E): once Sample Partner uses their link, Resend first says it ends that link, and asks; Keep the
+    // link sends nothing. On main one press sent a new link at once and the line never said the old one stops working.
+    const links = () => call("GET", `/demo/inbox?address=${encodeURIComponent(ADDRESS)}`, undefined, null).then((r) => (r.body?.messages ?? []).filter((m) => m.kind !== "code").length);
+    const linksBefore = await links();
+    const endsWords = await about.locator("[data-resend-ends]").innerText({ timeout: 10_000 }).catch(() => "");
+    await about.locator("[data-resend]").click();
+    const asked = await a.getByRole("dialog").filter({ hasText: "a new link?" }).waitFor(T).then(() => true, () => false);
+    await shot(a, "10b-principal-resend-asks-390"); if (asked) await axe(a, "the Resend question");
+    await a.getByRole("dialog").getByRole("button", { name: "Keep the link" }).click().catch(() => undefined);
+    const closed = await a.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 }).then(() => true, () => false);
+    ok("C6.16 principal (QA-368): Resend says first that it ends the link Sample Partner uses, and asks; Keep the link sends nothing",
+      /is using their link\. Resend sends a new link to .*the one .* uses stops working/.test(endsWords) && asked && closed && (await links()) === linksBefore, { endsWords, asked, closed });
 
     // ---- Case officer, 1440 px: Own links and privacy; take back with a reason.
     const staff = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });

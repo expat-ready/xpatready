@@ -23,7 +23,7 @@ export class CaseFinder implements OnModuleInit {
   async find(ctx: StaffContext, q: FindQuery): Promise<FindHit[]> {
     if (!ctx.keys.includes("agent/case:show")) return [];
     // An email or a phone is no name; anything else that holds a name (the door's own reading) is searched as typed.
-    const r = await this.search.find(ctx, { name: q.email || q.phone || !q.nameKey ? null : q.text, email: q.email, phone: q.phone, caseNumber: q.number });
+    const r = await this.search.find(ctx, { name: q.email || q.phone || !q.nameKey ? null : q.text, email: q.email, phone: q.phone, caseNumber: q.number, oldNumber: q.text });   // AG18-CASE: an Old system number as typed
     const out: (FindHit & { rank: number })[] = r.cases.map((c) => ({
       kind: "case", id: c.caseId, title: (c.clientName ? `${c.caseNumber} · ${c.clientName}` : c.caseNumber).slice(0, 200), subtitle: statusWord(c.status),
       matched_on: ["NUMBER"], url: `/cases/${c.caseId}`, rank: c.exact ? 1000 : 800,

@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LAB — Expat Ready Lab (build pipeline): Business Review</title>
+<style>
+  :root{
+    --bg:#faf9f7; --panel:#ffffff; --ink:#1c1a17; --sub:#5b564d; --line:#e6e1d8;
+    --accent:#8a5a2b; --accent-ink:#5c3c1c;
+    --must-bg:#fbe9e5; --must-ink:#8a2a12; --must-line:#e8b8a8;
+    --should-bg:#fdf3d8; --should-ink:#7a5b06; --should-line:#e8cf8a;
+    --defer-bg:#e8eef2; --defer-ink:#33546b; --defer-line:#b9cdd8;
+    --chip-bg:#f1ede4;
+    --code-bg:#f3efe6;
+    --done-bg:#e3f1e6; --done-ink:#1f6b35; --done-line:#a9d5b4;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#181613; --panel:#211e1a; --ink:#efe9df; --sub:#b6ada0; --line:#3a352c;
+      --accent:#d9a35c; --accent-ink:#f0c98c;
+      --must-bg:#3a1c14; --must-ink:#ff9b7d; --must-line:#6b3222;
+      --should-bg:#3a2f0c; --should-ink:#f3d571; --should-line:#6e5716;
+      --defer-bg:#182a34; --defer-ink:#9fc7de; --defer-line:#2c4a5c;
+      --chip-bg:#2a251e;
+      --code-bg:#2a251e;
+      --done-bg:#16301d; --done-ink:#8fd6a3; --done-line:#2b5a37;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#181613; --panel:#211e1a; --ink:#efe9df; --sub:#b6ada0; --line:#3a352c;
+    --accent:#d9a35c; --accent-ink:#f0c98c;
+    --must-bg:#3a1c14; --must-ink:#ff9b7d; --must-line:#6b3222;
+    --should-bg:#3a2f0c; --should-ink:#f3d571; --should-line:#6e5716;
+    --defer-bg:#182a34; --defer-ink:#9fc7de; --defer-line:#2c4a5c;
+    --chip-bg:#2a251e;
+    --code-bg:#2a251e;
+    --done-bg:#16301d; --done-ink:#8fd6a3; --done-line:#2b5a37;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    line-height:1.55; padding:0 16px 64px;
+  }
+  .wrap{max-width:920px; margin:0 auto;}
+  header{padding:40px 0 24px; border-bottom:1px solid var(--line);}
+  .kicker{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--accent-ink); font-weight:600; margin:0 0 10px;}
+  h1{font-size:32px; margin:0 0 8px; line-height:1.2;}
+  .meta{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-size:13px; color:var(--sub);}
+  .meta span{display:inline-block; margin-right:18px;}
+
+  .assumption{
+    margin:28px 0; padding:16px 18px; background:var(--chip-bg); border-left:3px solid var(--accent);
+    border-radius:4px; font-size:14.5px;
+  }
+  .assumption b{color:var(--accent-ink);}
+
+  h2{font-size:21px; margin:44px 0 6px; padding-top:2px;}
+  h2 .num{color:var(--sub); font-weight:400; font-size:16px;}
+  .lede{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--sub); font-size:14px; margin:0 0 18px; max-width:70ch;}
+
+  .conflict-grid{display:grid; grid-template-columns:minmax(0,1fr); gap:12px; margin:18px 0 8px;}
+  .conflict .why .badge{white-space:normal;}
+  .conflict{
+    background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--must-ink);
+    border-radius:6px; padding:16px 18px;
+  }
+  .conflict .n{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-weight:700; font-size:12px;
+    color:#fff; background:var(--must-ink); display:inline-flex; align-items:center; justify-content:center;
+    width:22px; height:22px; border-radius:50%; margin-right:10px; vertical-align:middle;
+  }
+  .conflict .title{font-weight:600; font-size:15.5px;}
+  .conflict .why{margin:8px 0 0 32px; color:var(--sub); font-size:14px;}
+
+  table{width:100%; border-collapse:collapse; margin:18px 0 8px; font-size:14px; background:var(--panel);}
+  caption{text-align:left; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-size:12px; color:var(--sub); margin-bottom:8px;}
+  th,td{text-align:left; padding:12px 14px; border-bottom:1px solid var(--line); vertical-align:top;}
+  th{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--sub); font-weight:600; border-bottom:2px solid var(--line);}
+  tr:last-child td{border-bottom:none;}
+  td.slice{font-family:"SFMono-Regular",Menlo,Consolas,monospace; font-size:13px; font-weight:600; white-space:nowrap; color:var(--accent-ink);}
+
+  .badge{
+    display:inline-block; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    font-size:11.5px; font-weight:700; letter-spacing:.02em; padding:4px 10px; border-radius:999px;
+    border:1px solid transparent; white-space:nowrap;
+  }
+  .badge.must{background:var(--must-bg); color:var(--must-ink); border-color:var(--must-line);}
+  .badge.should{background:var(--should-bg); color:var(--should-ink); border-color:var(--should-line);}
+  .badge.defer{background:var(--defer-bg); color:var(--defer-ink); border-color:var(--defer-line);}
+  .badge.done{background:var(--done-bg); color:var(--done-ink); border-color:var(--done-line);}
+  .badge.open{background:var(--chip-bg); color:var(--sub); border-color:var(--line);}
+  td.did{font-family:"SFMono-Regular",Menlo,Consolas,monospace; font-size:13px; font-weight:600; white-space:nowrap;}
+
+  .legend{display:flex; gap:18px; flex-wrap:wrap; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-size:12.5px; color:var(--sub); margin:12px 0 28px;}
+  .legend span{display:inline-flex; align-items:center; gap:6px;}
+  .dot{width:9px; height:9px; border-radius:50%; display:inline-block;}
+  .dot.must{background:var(--must-ink);} .dot.should{background:var(--should-ink);} .dot.defer{background:var(--defer-ink);}
+
+  ul.register{margin:10px 0; padding-left:20px;}
+  ul.register li{margin-bottom:8px; font-size:14.5px;}
+  ul.register b{color:var(--accent-ink);}
+
+  .decisions{background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:20px 22px; margin:18px 0;}
+  .decisions ol{margin:8px 0 0; padding-left:20px;}
+  .decisions li{margin-bottom:10px; font-size:14.5px;}
+  .decisions li.new{font-weight:600;}
+
+  code{background:var(--code-bg); padding:1px 5px; border-radius:3px; font-size:12.5px; font-family:"SFMono-Regular",Menlo,Consolas,monospace;}
+
+  footer{margin-top:56px; padding-top:20px; border-top:1px solid var(--line); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-size:12px; color:var(--sub);}
+  footer p{margin:4px 0;}
+
+  @media (max-width:640px){
+    h1{font-size:26px;}
+    table, thead, tbody, th, td, tr, caption{display:block;}
+    caption{width:100%;}
+    thead{display:none;}
+    tr{border:1px solid var(--line); border-radius:8px; margin-bottom:14px; padding:12px; background:var(--panel);}
+    td{border:none; padding:6px 0;}
+    td:before{content:attr(data-label); display:block; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--sub); margin-bottom:2px;}
+  }
+  @media print{
+    body{background:#fff; color:#000;}
+    .badge{border-width:1.5px;}
+  }
+
+  .flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 6px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;}
+  .flow .st{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-weight:600;}
+  .flow .st.hold{border-color:var(--should-line);background:var(--should-bg);color:var(--should-ink);}
+  .flow .st.end{border-color:var(--must-line);background:var(--must-bg);color:var(--must-ink);}
+  .flow .st.lock{border-color:var(--defer-line);background:var(--defer-bg);color:var(--defer-ink);}
+  .flow .arr{color:var(--sub);}
+  .timeline{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0 8px;}
+  .timeline div{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:6px;padding:10px 12px;font-size:13.5px;}
+  .timeline b{display:block;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:12px;color:var(--accent-ink);margin-bottom:2px;}
+  @media (max-width:640px){.timeline{grid-template-columns:repeat(2,minmax(0,1fr));}}
+</style>
+<body>
+<div class="wrap">
+
+<header>
+    <p class="kicker">Business Review · Spec Kit method, plain language · Review record — the masters are the files on <code>main</code> named below</p>
+    <h1>LAB — Expat Ready Lab: the build pipeline</h1>
+    <div class="meta">
+      <span>Prepared for the founder · 16 Dec 2026</span>
+      <span>Masters: <code>product/WAY-OF-WORKING.md</code> · <code>.mergify.yml</code> · <code>.claude/approvals.yml</code> · <code>DECISIONS.md</code></span>
+      <span>Verified against code: <code>expat-ready/xpatready</code> <code>origin/main</code> @ <code>236fd5dd13</code> (16 Dec)</span>
+    </div>
+  </header>
+
+  <div class="assumption">
+    <b>Why this module exists.</b> "Lab" means only the build pipeline — CI, the merge queue, hooks, scripts and agents — never the product (P-984). The product is the Expat Ready Platform: Pathway Configurator, Case workspace and Client link. The lab is a pilot to prove that a small AI-run setup can build that product faster and better than a full team (P-976). It is judged on one thing: how many Release 1 rows reach <b>Works</b> each day, at the quality bar, without waiting on the founder.
+  </div>
+
+  <div class="assumption" style="border-left-color:var(--done-ink);">
+    <b>The one idea to hold on to.</b> Every change travels <b>one path, one small PR at a time</b>: a ready row → a builder on its own branch → an independent review → GitHub's checks → the Mergify queue → <code>main</code> → a qa proof. Nothing counts on merge alone (P-1009); the founder makes product decisions and merges only the gate files.
+  </div>
+
+  <h2><span class="num">01</span> · Six things that were wrong, and what replaced them</h2>
+  <p class="lede">Each was found in the 3 Dec lab audit (<code>history/lab-2026-12-06/lab-audit-2026-12-03.md</code>) or by later measurement, and checked again on <code>main</code> on 16 Dec.</p>
+  <div class="conflict-grid">
+    <div class="conflict">
+      <span class="n">1</span><span class="title">An agent approved its own work under the founder's name</span>
+      <p class="why">A builder posted "Reviewer: Approve &lt;sha&gt;" from the owner's account, a script turned it into a label, and Mergify merged on the label. GitHub never counts an author's own approval, and Claude's safety check refused it as undermining oversight — so merges stalled for about 12 hours on 2–3 December.</p>
+      <p class="why"><span class="badge done">Resolved by P-849, P-964</span> Claude Approvals is the approver GitHub records (enforcing since 3 Dec). Mergify queues a PR only on <code>Claude Approvals</code> plus a green <code>ci</code>, <code>pr-suites</code>, <code>pr-rules</code> and <code>gates</code>. No founder Approve lines.</p>
+    </div>
+    <div class="conflict">
+      <span class="n">2</span><span class="title">Cloud builders could not open their own pull requests</span>
+      <p class="why">GitHub's GraphQL is closed to cloud sessions and our own deny list blocks POST calls, so only qa branches got PRs; builder work sat on branches until someone opened it by hand.</p>
+      <p class="why"><span class="badge done">Resolved by P-915, P-917, P-1018</span> Lanes only push a <code>claude/**</code> branch with a PR-body file; the PR opener App opens it (draft for app code, ready for records), and the ready opener marks a draft ready on the reviewer's Approve for the exact head, overnight too.</p>
+    </div>
+    <div class="conflict">
+      <span class="n">3</span><span class="title">The pipeline grew faster than the product</span>
+      <p class="why">On 28–29 November there were 260 pipeline commits against 48 app commits; the lab reached 640 files and about 75,000 lines, and one guard script had been patched 503 times.</p>
+      <p class="why"><span class="badge done">Resolved by lab freeze (6 Dec), P-981</span> Tagged <code>history/lab-2026-12</code>, then cleaned: <code>product/tools/</code> is 271 files and about 40,000 lines today (was 572). New pipeline pieces use GitHub, Mergify and Claude Code built-ins, each with a short decision record.</p>
+    </div>
+    <div class="conflict">
+      <span class="n">4</span><span class="title">Wording rules failed PRs that had nothing wrong in them</span>
+      <p class="why">Of <code>pr-rules</code>' last 100 runs on 2 December, 22 failed — all 22 on PR-text rules ("Done when" line, mutation line, explainer, size cap), none on a protection rule. The same PRs failed up to six times each.</p>
+      <p class="why"><span class="badge should">Partly resolved — audit step 1</span> The text rules became warnings; <code>pr-rules</code> is still a required check, so a wording failure can still hold a PR.</p>
+    </div>
+    <div class="conflict">
+      <span class="n">5</span><span class="title">Merges and fixes waited on people being awake</span>
+      <p class="why">Builders needed a typed turn in the desktop app, a flaky job waited for someone to re-run it, and hand merges reset whole queue batches.</p>
+      <p class="why"><span class="badge done">Resolved by P-973, P-980, P-1013, P-1015</span> Builders can run in GitHub Actions (<code>claude-builder</code>); <code>flaky-rerun</code> re-runs a listed job once; <code>queue-only-merge</code> flags merges Mergify did not make; a title carrying "[Major QA-NNN]" goes to the <code>urgent</code> queue by itself.</p>
+    </div>
+    <div class="conflict">
+      <span class="n">6</span><span class="title">A row counted as done when it merged</span>
+      <p class="why">Merged rows were reported as finished before anyone walked them, so counts ran ahead of what a firm could actually use.</p>
+      <p class="why"><span class="badge done">Resolved by P-277, P-728, P-1009</span> An item's last PR carries <code>Completes: R1.n</code>; at merge <code>item-proof</code> runs its journey on GitHub's runners and records the video; only qa moves a row to Works.</p>
+    </div>
+  </div>
+
+  <h2><span class="num">02</span> · How a row is built, end to end</h2>
+  <div class="flow">
+    <span class="st">Founder ask · via the desk</span><span class="arr">→</span>
+    <span class="st">Row ready · test, "Done when", no open question</span><span class="arr">→</span>
+    <span class="st">Builder · /next on its own branch</span><span class="arr">→</span>
+    <span class="st">Reviewer agent · Approve or Block</span><span class="arr">→</span>
+    <span class="st">PR opener App · opens the PR</span><span class="arr">→</span>
+    <span class="st hold">Checks · ci, pr-suites, pr-rules, gates, Claude Approvals</span><span class="arr">→</span>
+    <span class="st hold">Mergify · tested with latest main</span><span class="arr">→</span>
+    <span class="st end">main · demo updates</span><span class="arr">→</span>
+    <span class="st lock">item-proof + qa · Works</span>
+  </div>
+  <p class="lede">Who does what — one job each, nobody checks their own work.</p>
+  <div class="timeline">
+    <div><b>Founder</b>Product direction and money only. Merges gate files by hand. Never asked to click, sign in for a proof, or approve a line.</div>
+    <div><b>Founder desk · tech lead</b>The desk is his one contact and does his browser steps. The Lead shapes rows, answers questions in batches, reads money, migration and permission diffs, keeps the records.</div>
+    <div><b>Builders · reviewer</b>One row each, end to end, on a fresh branch. A fresh <code>screen-reviewer</code> (and <code>screen-breaker</code> for screens, money, permissions, schema) approves once, on the exact commit.</div>
+    <div><b>qa · Enforcer</b>qa tests <code>main</code> like a person after each merge batch and alone moves Works. The Enforcer runs 21 read-only PASS/FAIL checks every 15 minutes.</div>
+  </div>
+  <p class="lede">Example — a Major bug: qa logs QA-NNN; the fix PR's title carries "[Major QA-NNN]", Mergify labels it <code>urgent</code>, and it merges alone, ahead of the product batches. Example — a change to <code>.mergify.yml</code>: Claude Approvals blocks every gate file with no override, so the PR joins no queue and the founder merges it by hand.</p>
+
+  <h2><span class="num">03</span> · Slice-by-slice verdict</h2>
+  <div class="legend">
+    <span><i class="dot must"></i> Must now — keeps Release 1 flowing</span>
+    <span><i class="dot should"></i> Should now — real value, not blocking</span>
+    <span><i class="dot defer"></i> Defer</span>
+  </div>
+  <table>
+    <caption>Every "reality" claim below was read on <code>origin/main</code> @ <code>236fd5dd13</code> on 16 December, unless it names an earlier measurement and its date.</caption>
+    <thead><tr><th>Slice</th><th>What it's asking for</th><th>Reality, verified in code</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr><td class="slice" data-label="Slice">LAB.01</td><td data-label="Asking for">Rows: each one ready before build — acceptance test, "Done when", no open founder question, a duplicate check, and what it touches and waits on</td><td data-label="Reality">Written in <code>WAY-OF-WORKING.md</code> (the loop, step 1) and <code>BACKLOG.md</code>. Order lives in <code>focus-list.md</code>. Overlapping rows never run at once (the baton).</td><td data-label="Priority"><span class="badge must">Must now</span></td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.02</td><td data-label="Asking for">Builders: one fresh session per row, by area (screens, forms, runtime, evidence), with no typed turn needed</td><td data-label="Reality">The <code>next</code> skill drives cloud sessions. <code>claude-builder.yml</code> runs the same <code>/next &lt;area&gt;</code> in GitHub Actions through <code>anthropics/claude-code-action</code> (LAB-AUT-6, ADR-1). Lane caps that protected nothing were removed on 16 Dec (P-1035).</td><td data-label="Priority"><span class="badge must">Must now</span></td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.03</td><td data-label="Asking for">Independent review of every change, by someone who did not build it</td><td data-label="Reality">Agents <code>screen-reviewer</code> and <code>screen-breaker</code>; <code>reviewer-gate.yml</code> posts one <code>reviewer-gate</code> check per <code>claude/**</code> head. Copilot code review comments as an outside reader (P-983). Paid Claude Code Review is on request only (about US$5 a change, US$185 in one day).</td><td data-label="Priority"><span class="badge must">Must now</span></td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.04</td><td data-label="Asking for">PRs opened from GitHub's side for every lane</td><td data-label="Reality"><code>qa-pr-opener.yml</code> + <code>qa-pr-trigger.yml</code> open the PR as the App; <code>ready-opener.yml</code> marks drafts ready, never for gate files, and for money, migration and permission paths only after a "Lead read the diff" line. A draft a person opened by hand still needs the founder's Ready click.</td><td data-label="Priority"><span class="badge must">Must now</span></td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.05</td><td data-label="Asking for">Checks: build and test the app on every PR, only the suites a change affects, fast</td><td data-label="Reality"><code>ci.yml</code> is 942 lines; <code>pr-suites</code> runs the affected suites. The full suite set measured 46,835 s over 24 parts on 16 Dec (about 37 minutes a part; 22,600 s on 21 Nov); machine wait about 3 s. CI-SPEED-3 is in flight. The test harness is bespoke (1,016 <code>check_*</code> scripts on 3 Dec).</td><td data-label="Priority"><span class="badge must">Must now</span> — speed is the bottleneck</td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.06</td><td data-label="Asking for">Approval GitHub records, tied to the exact commit, never from the author</td><td data-label="Reality"><code>.claude/approvals.yml</code>: a catch-all rule, "Claude approves with no review", <code>seats: 0</code>; gate files (<code>.github/</code>, <code>.mergify.yml</code>, <code>.githooks/</code>, <code>CLAUDE.md</code>, <code>AGENTS.md</code>, <code>.claude/</code>, the guard scripts) are <code>claude: blocks</code> with no override. Enforcing since 3 Dec.</td><td data-label="Priority"><span class="badge must">Must now</span></td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.07</td><td data-label="Asking for">Merge queue: test each batch against the latest main, keep risky changes apart, let urgent fixes jump</td><td data-label="Reality"><code>.mergify.yml</code> is 669 lines, parallel mode with scopes. Queues: <code>urgent</code> (batch 1), <code>verdicts</code> (6), <code>product</code> (4), <code>product-alone</code> (1, money and permission paths), <code>pipeline</code> (4), <code>records</code> (6). Runs of closed batches are not cancelled: about 22% of batch job time, accepted (P-1014).</td><td data-label="Priority"><span class="badge must">Must now</span></td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.08</td><td data-label="Asking for">Rules held on GitHub's side, which no agent can get round</td><td data-label="Reality">Rulesets read on 3 Dec: "main: PR + ci required" and "main: no force push or delete", both active. Not re-read today (no network from this copy). <code>queue-only-merge.yml</code> flags any merge Mergify did not make.</td><td data-label="Priority"><span class="badge must">Must now</span></td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.09</td><td data-label="Asking for">Proof: a row counts only when a person-like walk shows it working on main</td><td data-label="Reality"><code>item-proof.yml</code> runs the item's pack and <code>tests/journeys/j_&lt;n&gt;.ts</code> at the last merge and records the video; qa scores <code>main</code> after each batch. Release 1 Works 110/110 on 16 Dec; golden journeys 6/15 (13 Dec count); UI proven 26/28.</td><td data-label="Priority"><span class="badge must">Must now</span></td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.10</td><td data-label="Asking for">Staging and deploy: proofs and films on a real, signed-in environment</td><td data-label="Reality">Staging runs at <code>staging.lab.expatready.com</code> (P-979). Workflows <code>deploy</code>, <code>deploy-synth</code>, <code>staging-reset</code>, <code>staging-walk</code>, <code>staging-wall-user</code>, <code>staging-content-staff</code>. The demo at :4400 updates from the Mac (<code>demo-update</code>). Production waits for funding (P-1006).</td><td data-label="Priority"><span class="badge must">Must now</span> — Film 1 runs on it</td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.11</td><td data-label="Asking for">Watchers: something notices a stall, at any hour</td><td data-label="Reality">Three watchers check the same queue and lanes: the Enforcer (a Mac scheduled task, every 15 min), <code>lead-watch</code> and the desk. The audit recommended one cloud scheduled task; not done. When the Mac sleeps, the Enforcer and the demo stop; merging does not.</td><td data-label="Priority"><span class="badge should">Should now</span></td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.12</td><td data-label="Asking for">Guards and hooks: a few hard blocks for real damage</td><td data-label="Reality"><code>.claude/settings.json</code> has 25 hook commands (17 before a tool runs, 3 at stop) and 103 deny rules. The audit's value check called 11 guards must-keep (secrets, read-only folders, names, force push, bulk delete, live AI off, migration slots…) and 17 low value.</td><td data-label="Priority"><span class="badge should">Should now</span> — trim to the must-keep set</td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.13</td><td data-label="Asking for">Records: one page says what is true, in flight and next, so anyone can resume</td><td data-label="Reality"><code>STATE.md</code>, <code>DECISIONS.md</code> (append-only), <code>qa/CAPABILITIES.md</code>; records merge through their own queue. The private split (P-1022, PS-1a) moving the Lead's records to the private repository is still owed.</td><td data-label="Priority"><span class="badge should">Should now</span></td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.14</td><td data-label="Asking for">Nightly full run and security scans that block when they find something</td><td data-label="Reality"><code>nightly</code>, <code>codeql</code>, <code>zap-baseline</code>, <code>safety</code>, <code>load-sec3</code> exist. On 3 Dec four gates could not fail (every step <code>continue-on-error</code>) and the nightly was green 10 of 27 runs. 66 open code-scanning alerts, 16 in app code (row SEC-CODEQL-TRIAGE).</td><td data-label="Priority"><span class="badge should">Should now</span></td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.15</td><td data-label="Asking for">A standard test runner — Playwright Test and Vitest — with reports, sharding and coverage (QA-AUTO, P-974)</td><td data-label="Reality">Not started. 216 browser suites would move; the biggest saving and the biggest job.</td><td data-label="Priority"><span class="badge defer">Defer</span> — after Release 1's films</td></tr>
+      <tr><td class="slice" data-label="Slice">LAB.16</td><td data-label="Asking for">One status board in place of private dashboards</td><td data-label="Reality"><code>product/cockpit/</code> still exists; counts come from <code>qa/CAPABILITIES.md</code>. No GitHub Projects board.</td><td data-label="Priority"><span class="badge defer">Defer</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2><span class="num">04</span> · Decision log</h2>
+  <p class="lede">The decisions that shape the lab today, from <code>DECISIONS.md</code> (rows are never deleted). One was reversed by the founder within hours; it is marked.</p>
+  <table>
+    <thead><tr><th>ID</th><th>Question</th><th>Answer</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td class="did" data-label="ID">P-82</td><td data-label="Question">Where does the truth live?</td><td data-label="Answer">GitHub. Every copy pulls at start and pushes at end; nothing lives only in a session.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-224</td><td data-label="Question">What shape is the team?</td><td data-label="Answer">The lean model: one Lead, builders one row each, a reviewer that never builds, qa that never fixes.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-259</td><td data-label="Question">What does a builder do while its PR waits?</td><td data-label="Answer">Starts its next row at once; holds a queue of at least two ready rows.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-277</td><td data-label="Question">When does qa test?</td><td data-label="Answer">After each merge batch, on main; before merge only for money, schema, permissions or a new screen.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-557</td><td data-label="Question">How is work kept safe between sessions?</td><td data-label="Answer">Committed and pushed at every step; <code>STATE.md</code> says what is true, in flight and next.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-849</td><td data-label="Question">Who approves a PR in GitHub's eyes?</td><td data-label="Answer">Claude Approvals; no bot account; no seat for a person while one account writes every PR.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-915 / P-917</td><td data-label="Question">How do lanes get PRs opened and made ready?</td><td data-label="Answer">The PR opener App opens them; the ready opener marks a draft ready on the reviewer's Approve for the exact head.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-964</td><td data-label="Question">Does a merge need the founder's Approve line?</td><td data-label="Answer">No. "You have my approval to stop needing my approval lines."</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-973</td><td data-label="Question">How does the lab keep fixing itself overnight?</td><td data-label="Answer">Five 24/7 fixes as pipeline PRs: night go list, one GitHub-side re-run for named flaky jobs, and three more.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-975</td><td data-label="Question">What still depends on the founder?</td><td data-label="Answer">Nothing that a desk, a GitHub setting or Mergify can do. "Remove all dependencies on me."</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-980 / P-981</td><td data-label="Question">How autonomous is the lab, and how is it built?</td><td data-label="Answer">Autonomous at any time. Built-ins used the way their makers intend; custom pieces deleted, each with a short decision record.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-983</td><td data-label="Question">Keep GitHub Enterprise and Copilot review?</td><td data-label="Answer">Yes; Copilot review stays as the independent reader that only comments.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-984</td><td data-label="Question">What does "lab" mean?</td><td data-label="Answer">Only the build pipeline. The product is the Expat Ready Platform.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-985</td><td data-label="Question">May agents merge gate files on green checks?</td><td data-label="Answer">Yes, with an independent Claude review. <b>Reversed the same evening by P-986.</b></td><td data-label="Status"><span class="badge open">Superseded</span></td></tr>
+      <tr><td class="did" data-label="ID">P-986</td><td data-label="Question">Who merges gate files, then?</td><td data-label="Answer">The founder, by hand, after our own free reviewer; no paid Code Review.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-1009</td><td data-label="Question">When does a row count?</td><td data-label="Answer">Only with a qa proof. Nothing counts on merge alone.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-1013 / P-1014</td><td data-label="Question">What about hand merges and cancelled batches?</td><td data-label="Answer">Hand merges stop (they reset batches); the ~22% of batch job time spent on closed batches is accepted.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-1015</td><td data-label="Question">How does a serious fix jump the queue?</td><td data-label="Answer">Automatically: "[Major QA-NNN]" or "[Blocker QA-NNN]" in the title puts it in the <code>urgent</code> queue.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+      <tr><td class="did" data-label="ID">P-1035 / P-1036</td><td data-label="Question">Which caps stay?</td><td data-label="Answer">Only limits that protect quality or money, each with a one-line reason. Delivered with the start-gate fix as one change.</td><td data-label="Status"><span class="badge done">Decided</span></td></tr>
+    </tbody>
+  </table>
+  <p class="lede">Applied here from outside the lab: live AI is off on every copy and a paid run needs the founder's Go with the cost stated first; immigration values come only from official sources; no personal names in files.</p>
+
+  <h2><span class="num">05</span> · Still owed, and by whom</h2>
+  <ul class="register">
+    <li><b>CI-SPEED-3</b> — cap the suite parts to the 180-job limit, put records in their own Mergify scope, skip intermediate results (P-1011 (3)). In flight.</li>
+    <li><b>MERGIFY-QUEUE-SET · DEPLOY-HOLD</b> — owed by the Lead; carry the content of the closed PRs #6908, #7009, #7320.</li>
+    <li><b>PS-1a, PS-1c, PS-2</b> — the private split: the Lead's records move to the private repository; CI must stay green while the requirements tracer's reader changes (P-1022).</li>
+    <li><b>SEC-CODEQL-TRIAGE</b> — 66 open code-scanning alerts, 16 in app code.</li>
+    <li><b>qa</b> — re-count the golden journeys from qa reports (6/15 is the 13 Dec figure); left on UI proof: PL-22c, PL-11b.</li>
+    <li><b>The founder</b> — merges the gate-file PRs on his list; nothing else.</li>
+  </ul>
+
+  <h2><span class="num">06</span> · For the deferral register</h2>
+  <ul class="register">
+    <li><b>Standard test runner (QA-AUTO)</b> — Playwright Test and Vitest with built-in sharding, reports and coverage; reopen after the Release 1 films, as a planned migration, not a same-day change.</li>
+    <li><b>One status board</b> — a GitHub Projects board in place of the cockpit; reopen when a second reader needs the counts.</li>
+    <li><b>Paid Code Review on all app code</b> — about US$200 a day at the measured average; reopen if a bug that review would have caught reaches main.</li>
+    <li><b>Private repository</b> — the repository stays public until demo-ready or investment (P-1000).</li>
+  </ul>
+
+  <h2><span class="num">07</span> · Open: three placeholders</h2>
+  <p class="lede">Agreed as needed, not yet decided. Each has a recommendation in the 3 Dec audit.</p>
+  <table>
+    <thead><tr><th>ID</th><th>Question</th><th>Decide before</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td class="did" data-label="ID">P1</td><td data-label="Question">Do the three watchers (Enforcer on the Mac, lead-watch, desk) become one cloud scheduled task, so nothing stops when the Mac sleeps?</td><td data-label="Decide before">The next Mac-down night</td><td data-label="Status"><span class="badge open">Open</span></td></tr>
+      <tr><td class="did" data-label="ID">P2</td><td data-label="Question">Which of the 25 hook commands and 103 deny rules go, keeping the 11 must-keep guards?</td><td data-label="Decide before">The next pipeline window</td><td data-label="Status"><span class="badge open">Open</span></td></tr>
+      <tr><td class="did" data-label="ID">P3</td><td data-label="Question">Does <code>pr-rules</code> stay a required check now that its text rules are warnings, or fold into <code>ci</code>?</td><td data-label="Decide before">CI-SPEED-3 lands</td><td data-label="Status"><span class="badge open">Open</span></td></tr>
+    </tbody>
+  </table>
+
+  <footer>
+    <p>Method: Spec Kit's understand → clarify → prioritise → defer, in business language, the same shape as the SA-1B review of 22 Sep 2026.</p>
+    <p>Every "reality" claim was read on <code>origin/main</code> @ <code>236fd5dd13</code> (16 Dec): <code>.mergify.yml</code>, <code>.claude/approvals.yml</code>, <code>.claude/settings.json</code>, <code>.github/workflows/</code> (34 files), <code>product/tools/</code>, <code>WAY-OF-WORKING.md</code>, <code>STATE.md</code>, <code>DECISIONS.md</code>; earlier measurements from <code>history/lab-2026-12-06/lab-audit-2026-12-03.md</code>. GitHub rulesets were not re-read today.</p>
+  </footer>
+
+</div>
+</body>
+</html>

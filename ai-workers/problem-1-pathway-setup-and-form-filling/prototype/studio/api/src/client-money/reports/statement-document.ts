@@ -24,7 +24,7 @@ const WORDS: Record<string, string> = {
   INVOICE: "Invoice", PAYMENT: "Payment received", REFUND: "Refund to you", PAID_FROM_TRUST: "Paid from your trust balance",
   PAID_FROM_TRUST_CORRECTED: "Trust payment corrected", RETURNED_FROM_TRUST: "Returned to you from trust", CREDIT_APPLIED: "Your credit used",
   CREDIT_APPLIED_REVERSED: "Credit use reversed", KEPT_AS_CREDIT: "Kept as credit for you", KEPT_AS_CREDIT_REVERSED: "Kept credit reversed",
-  CREDIT_NOTE: "Credit note", WRITE_OFF: "Written off",
+  CREDIT_NOTE: "Credit note", WRITE_OFF: "Written off", REFUND_FAILED: "Refund to you did not go through", CARD_DISPUTE: "Card payment disputed or taken back by your bank",
   DEPOSIT: "Received into trust", WITHDRAWAL_TO_INVOICE: "Paid from trust to an invoice", REFUND_TO_CLIENT: "Refunded to you from trust",
   CORRECTION: "Trust correction", MOVE_TO_CASE: "Moved between your cases",
 };
@@ -32,7 +32,8 @@ export const lineWords = (kind: string) => WORDS[kind] ?? kind;
 
 export type StatementHead = { firmName: string; firmAddress: string; billTo: string };
 
-/** The statement's names, every figure printed from the reads' digits. `lines` is every line of the period (all pages). */
+/** The statement's names, every figure printed from the reads' digits. `lines` is every line of the period (all pages);
+ *  each is printed on its `day`, the firm's (platform.time_zone: P-1026), the day its period was cut by. */
 export function statementData(st: Pick<Statement, "accounts" | "period" | "trustShows">, lines: StatementLine[], sum: Summary, head: StatementHead, issuedOn: string,
   forCase: { caseId: string; label: string | null } | null = null): RenderData {
   const period = (st.period.from || st.period.to ? `${st.period.from ?? "the first entry"} to ${st.period.to ?? issuedOn}` : "Everything")
@@ -40,7 +41,7 @@ export function statementData(st: Pick<Statement, "accounts" | "period" | "trust
   const accounts = st.accounts.map((a) => {
     const title = a.account === "INVOICES" ? `Invoices and payments (${a.currency})` : `Trust (${a.currency})`;
     const rows = lines.filter((l) => l.account === a.account && l.currency === a.currency)
-      .map((l) => `${l.at.slice(0, 10)}  ${lineWords(l.kind)}${l.reference ? ` ${l.reference}` : ""}  ${a.currency} ${SIGNED(l.amountMinor)}  balance ${a.currency} ${SIGNED(l.balanceAfterMinor)}`);
+      .map((l) => `${l.day}  ${lineWords(l.kind)}${l.reference ? ` ${l.reference}` : ""}  ${a.currency} ${SIGNED(l.amountMinor)}  balance ${a.currency} ${SIGNED(l.balanceAfterMinor)}`);
     return [title, `Opening balance: ${a.currency} ${SIGNED(a.openingMinor)}`, ...(rows.length ? rows : ["No entries in this period"]), `Closing balance: ${a.currency} ${SIGNED(a.closingMinor)}`, ""].join("\n");
   }).join("\n");
   // AG-6-28 rule 3: each case's trust balance in plain words. The case is named by its number: the case's program name

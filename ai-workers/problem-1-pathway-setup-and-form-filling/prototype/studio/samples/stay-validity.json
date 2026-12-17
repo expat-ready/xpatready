@@ -1,0 +1,19 @@
+{
+ "about": "SA1B-VALIDITY (SA-1B-156; CR-580): the filings whose passport is checked against the requested end of stay, each with the fact its pack already asks for that end (the row: \"a filing fact the pack already asks where it exists\"). Data, not code (P-319): api/src/document-validity.ts names no combination or fact. A `person.` fact is read from the filing's own owner (wp.family's end of intended work, IMM 1295 \"Details of intended work: To\"), a `case.` fact from the application (wp.lmia_inside asks the end of intended work once per case; the study permit's end of study). Each fact is the one its pack asks (review round 2, finding 6): tests/check_sa1b_validity.ts checks it against saved releases. sp.student is not listed: its sample setup asks no end of study. Reading these as the requested end of stay is the builder's Sample reading, for the immigration expert. A visitor record filing is named by its words: the sample library has no visitor record combination yet, so none is listed; a configured one is added here by its key and its fact.",
+ "status": "Sample, Unconfirmed: expert. The IRCC rule behind the warning (a permit is not normally given past the passport's expiry) is not cited yet: canada.ca was not reachable from the cloud lane on 13 Dec 2026 and no saved official page states it (official-sources/ircc/instructions/guide-5553.html read: it does not). Until `citation` holds the page, quote and date, every warning carries \"Sample\" (P-170, AGENTS rule 4); the compliance-trace and ASSUMPTIONS rows are proposed to the tech lead on the PR.",
+ "filings": {
+  "wp.family": {
+   "kind": "work permit",
+   "fact": "person.intended_employment_end_date"
+  },
+  "wp.lmia_inside": {
+   "kind": "work permit",
+   "fact": "case.intended_employment_end_date"
+  },
+  "sp.outside": {
+   "kind": "study permit",
+   "fact": "case.study_end_date"
+  }
+ },
+ "citation": null
+}

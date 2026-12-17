@@ -77,7 +77,7 @@ export function PreviewTab({ id, p, empty, fetching, hasRelease }: { id: string;
             {mine.map((t) => (
               <label key={t.key} className="flex items-center gap-2 text-sm">
                 <span>{t.label}{t.subjectId === "case" ? <span className="text-text-muted"> (the application)</span> : null}</span>
-                <select className="h-8 rounded-md border border-border-strong bg-surface-raised px-2 text-sm" value={t.value === null ? "" : String(t.value)} onChange={(e) => setTweak(t.key, e.target.value === "" ? null : e.target.value === "true")} aria-label={`${t.label} for ${t.about}`}>
+                <select className="h-8 rounded-lg border border-border-strong bg-surface-raised px-2 text-sm" value={t.value === null ? "" : String(t.value)} onChange={(e) => setTweak(t.key, e.target.value === "" ? null : e.target.value === "true")} aria-label={`${t.label} for ${t.about}`}>
                   <option value="">Not answered</option><option value="true">Yes</option><option value="false">No</option>
                 </select>
               </label>
@@ -118,10 +118,10 @@ export function PreviewTab({ id, p, empty, fetching, hasRelease }: { id: string;
               {p.sets.sqr.missing.map((m) => (
                 <label key={m.key} className="flex items-center gap-2"><input type="checkbox" checked={m.marked} onChange={(e) => setTweak(m.key, e.target.checked ? true : null)} data-missing-toggle={m.key} /><span>{m.document} is missing or cannot be read</span></label>
               ))}
-              {p.sets.sqr.missing.some((m) => m.marked) ? <p className="mt-1 text-xs text-text-muted" data-missing-note>Tried as missing: its answers are asked instead. At a case this comes with the document reader (M3); until then a case asks them.</p> : null}
+              {p.sets.sqr.missing.some((m) => m.marked) ? <p className="mt-1 text-xs text-text-muted" data-missing-note>Tried as missing: its answers are asked instead. At a case this comes with the document reader; until then a case asks them.</p> : null}
             </fieldset>
           ) : null}
-          <div className="rounded-[1.75rem] border-8 border-text/80 bg-surface p-3"><PreviewQuestions view={p.questionnaire} person={who.subjectId} /></div>
+          <div className="rounded-xl border-8 border-text/80 bg-surface p-3"><PreviewQuestions view={p.questionnaire} person={who.subjectId} /></div>
         </section>
         <section aria-labelledby="pv-agent" className={cn("rounded-xl border border-border bg-surface-raised p-4", shown !== "agent" && "hidden xl:block")} data-set="agent">
           <h2 id="pv-agent" className="font-semibold">{SETS[2].title(p)}</h2>

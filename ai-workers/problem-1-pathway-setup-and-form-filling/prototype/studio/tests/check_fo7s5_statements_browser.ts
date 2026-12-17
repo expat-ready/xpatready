@@ -237,7 +237,7 @@ try {
     notes.length === 7 && notes.every(([, t]) => t === NO_RECORDS) && csvText.trim().split(/\r?\n/).length === 1 && csvText.startsWith("date,") && csv.suggestedFilename() === "payments-2001-01-01-to-2001-01-31.csv", { notes, csvText: csvText.slice(0, 200), name: csv.suggestedFilename() });
   axeAll.push(...(await serious(p)).map((x) => `exports ready: ${x}`)); await shot(p, "exports-empty-1440");
   await p.locator("[data-export-again]").click(); await p.locator("[data-export-start]").waitFor({ timeout: 30_000 });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = await p.locator("[data-export-to]").inputValue();   // QA-881 (P-1026): the form opens on the firm's today (GET exports/period), the day the export cuts
   await p.locator("[data-export-from]").fill(`${today.slice(0, 8)}01`); await p.locator("[data-export-to]").fill(today);
   // break m1: five clicks in one task (faster than any person) still start one export
   // PF-14's jobs live in pg-boss's own schema (platform_jobs), one row per key, never deleted (pgboss-jobs.ts)
@@ -285,6 +285,29 @@ try {
     await partyPage(q); await q.locator("[data-send-statement]").click(); await q.locator("[data-statement-panel]").waitFor({ timeout: 30_000 }); await preview(q);
     if (await sideways(q)) wide.push(`panel@${w}`);
     if (w !== 1440) { axeAll.push(...(await serious(q, "[role=dialog]")).map((x) => `panel@${w}: ${x}`)); await shot(q, `statement-panel-${w}`); }
+    await q.context().close();
+  }
+  // QA-813 (MINOR-BATCH-S7): at 400 px every statement line's Balance is inside its table's visible box (no sideways scroll
+  // inside the table to read it), and the Entry words wrap at spaces, never inside a word.
+  {
+    // Breaker M2 (round 1): one trust deposit with a 100-character unbroken reference (the API takes it) must not widen Entry.
+    const longRef = await api(TOWNER, "POST", `${M}/trust/deposits`, { personId: PB, amountMinor: 1, currency: "CAD", method: "E_TRANSFER", reference: `LONG${run}`.padEnd(100, "X"), idempotencyKey: `s5-${run}-long` });
+    ok("FO-7s5 QA-813 setup (breaker M2): a CAD 0.01 trust deposit with a 100-character reference", longRef.status === 201, longRef.status);
+    const q = await tab(TBILL, 400);
+    await partyPage(q); await q.locator("[data-send-statement]").click(); await q.locator("[data-statement-panel]").waitFor({ timeout: 30_000 }); await preview(q);
+    const lines = await q.locator("[data-statement-panel] [data-statement-line]").evaluateAll((rows) => rows.map((tr) => {
+      const box = tr.closest('[role="region"]')!.getBoundingClientRect(), cells = [...tr.querySelectorAll("td")].filter((c) => c.getClientRects().length);
+      const last = cells[cells.length - 1].getBoundingClientRect(), entry = cells[cells.length - 3];   // Entry, Amount, Balance are the last three
+      return { balance: cells[cells.length - 1].innerText, inside: last.right <= box.right + 1, wrap: entry ? getComputedStyle(entry).overflowWrap : "none" };
+    }));
+    ok("FO-7s5 QA-813 pass: at 400 px each line's Balance is in view inside its table, and Entry's words never break inside (only a reference may)",
+      lines.length > 0 && lines.every((l) => l.inside && l.wrap !== "anywhere"), lines.slice(0, 4));
+    await q.setViewportSize({ width: 1024, height: 900 }); await q.waitForTimeout(400);
+    const out1024 = await q.locator("[data-statement-panel] [data-statement-line]").evaluateAll((rows) => rows.filter((tr) => {
+      const box = tr.closest('[role="region"]')!.getBoundingClientRect(), cells = [...tr.querySelectorAll("td")].filter((c) => c.getClientRects().length);
+      return cells[cells.length - 1].getBoundingClientRect().right > box.right + 1; }).length);
+    ok("FO-7s5 QA-813 breaker M2: the 100-character reference is on the statement and every Balance is still in view at 400 and 1024 px",
+      (await q.locator("[data-statement-panel]").innerText()).replace(/\s+/g, "").includes(`LONG${run}`.padEnd(100, "X")) && lines.every((l) => l.inside) && out1024 === 0, { at400: lines.filter((l) => !l.inside).slice(0, 3), out1024 });
     await q.context().close();
   }
   ok("FO-7s5 K: no sideways scroll at 375, 1024 and 1440 px on Exports and the Send statement panel", !wide.length, wide);

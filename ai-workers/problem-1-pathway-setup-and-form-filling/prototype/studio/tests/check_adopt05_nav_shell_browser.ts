@@ -3,7 +3,7 @@
 // isolated copy (never :4400), with a pass and a fail per rule:
 //   N0  the check's own group table (fixed here, never read from the config: challenge M6) covers every entry of today's two
 //       lists (ACCOUNT_SECTIONS, WORK_MENU) exactly once; ADOPT-13: the 16 firm entries the settings hub holds are in its own
-//       HUB row (not in the side menu; one "Settings" entry stands for them), and the Firm settings group is named "Settings";
+//       HUB row (not in the side menu; one "Settings" entry stands for them), and the Firm settings group is named "Firm" (QA-1315; was "Settings");
 //   BR-1 every entry the person may see appears exactly once, in the nav landmark of its group, in both menus (the wide side
 //       column at 1440 and 1024, the narrow rows at 375), and nothing else is there; fail: the counter catches a planted duplicate;
 //   BR-2 the Case officer sees exactly visibleSections' entries (unchanged); fail: Team (agent/staff:manage, not held) is absent;
@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import { ACCOUNT_SECTIONS, visibleSections, type AccountSection } from "../web/src/modules/platform/account-sections.ts";
-import { WORK_MENU } from "../web/src/modules/platform/home/release-one-menu.ts";
+import { CORPORATE_MENU, WORK_MENU } from "../web/src/modules/platform/home/release-one-menu.ts";
 import { groupOf, navSections, placeCrumb } from "../web/src/modules/platform/nav-config.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -33,11 +33,12 @@ const SHOTS = join(STUDIO, "..", "..", "product", "screens", "adopt-05-nav-shell
 const { ok, summary } = recorder();
 
 // ------------------------------------------------------------------------------------------------ the fixed group table
-const LABEL = { work: "Work", clients: "Clients and cases", firm: "Settings", account: "My account" } as const;   // ADOPT-13 Q3: one name
+const LABEL = { work: "Work", clients: "Clients and cases", corporate: "Corporate", firm: "Firm", account: "My account" } as const;   // QA-1315 (amends ADOPT-13 Q3): the group is "Firm", its entry "Settings"
 type G = keyof typeof LABEL;
 const TABLE: Record<G, string[]> = {
   work: ["/home", "/tasks", "/front-office/leads", "/front-office/pipeline", "/front-office/bookings", "/platform/reports", "/platform/complaints"],
   clients: ["/clients", "/cases", "/platform/unmatched"],
+  corporate: ["/corporate/employers"],   // CORP-NAV (P-1040): drawn only when the firm's plan allows corporate cases
   firm: ["/platform/settings", "/front-office/settings/web-form"],   // ADOPT-13: the hub's entry and Web form (Q3)
   account: ["/account", "/account/licence", "/account/availability", "/account/video", "/account/calendar", "/account/email", "/account/notifications", "/platform/support"],
 };
@@ -48,7 +49,7 @@ const groupIn = (to: string) => (Object.keys(TABLE) as G[]).find((g) => TABLE[g]
 /** Addresses that appear more than once (the BR-1 counter). */
 const dupes = (list: readonly string[]) => [...new Set(list.filter((x, i) => list.indexOf(x) !== i))];
 
-const lists = [...ACCOUNT_SECTIONS.map((s) => s.path), ...WORK_MENU.map((l) => l.to)], tabled = [...Object.values(TABLE).flat(), ...HUB];
+const lists = [...ACCOUNT_SECTIONS.map((s) => s.path), ...WORK_MENU.map((l) => l.to), ...CORPORATE_MENU.map((l) => l.to)], tabled = [...Object.values(TABLE).flat(), ...HUB];
 ok("ADOPT-05 N0: the check's group table holds every entry of today's two lists exactly once, and nothing else", dupes(tabled).length === 0 && dupes(lists).length === 0
   && lists.length === tabled.length && lists.every((x) => tabled.includes(x)), { notTabled: lists.filter((x) => !tabled.includes(x)), extra: tabled.filter((x) => !lists.includes(x)) });
 ok("ADOPT-05 BR-1 fail: the counter catches an entry planted twice", JSON.stringify(dupes(["/a", "/b", "/a"])) === JSON.stringify(["/a"]) && dupes(["/a", "/b"]).length === 0);
@@ -61,8 +62,9 @@ const planted: AccountSection[] = [
 const groupsWith = (keys: string[]) => navSections(keys, planted, []).map((s) => s.group.id);
 ok("ADOPT-05 BR-3 pass: a group whose every entry needs a key the person lacks is not drawn (no empty Firm settings heading)", JSON.stringify(groupsWith([])) === JSON.stringify(["account"]), groupsWith([]));
 ok("ADOPT-05 BR-3 fail: holding that key draws the group", JSON.stringify(groupsWith(["agent/test:firm"])) === JSON.stringify(["firm", "account"]), groupsWith(["agent/test:firm"]));
-ok("ADOPT-05 Q2 pass: an address under an entry takes its group (/platform/offices/x is Settings; /clients/x Clients and cases); ADOPT-13: the Settings crumb links to the hub",
-  groupOf("/platform/offices/abc")?.label === "Settings" && groupOf("/clients/abc")?.label === "Clients and cases" && placeCrumb("/platform/team").label === "Settings" && placeCrumb("/platform/team").to === "/platform/settings");
+ok("ADOPT-05 Q2 pass: an address under an entry takes its group (/platform/offices/x is Firm; /clients/x Clients and cases); ADOPT-13: the Settings crumb links to the hub; QA-1315: Web form's crumb is \"Settings\" too",
+  groupOf("/platform/offices/abc")?.label === "Firm" && groupOf("/clients/abc")?.label === "Clients and cases" && placeCrumb("/platform/team").label === "Settings" && placeCrumb("/platform/team").to === "/platform/settings"
+  && JSON.stringify(placeCrumb("/front-office/settings/web-form")) === JSON.stringify({ label: "Settings", to: "/platform/settings" }));
 ok("ADOPT-05 Q2 fail: an address under no entry keeps \"My account\" (as before)", JSON.stringify(placeCrumb("/platform/no-such")) === JSON.stringify({ label: "My account", to: "/account" }));
 
 // ------------------------------------------------------------------------------------------------ the browser
@@ -81,6 +83,8 @@ const signIn = async (actorId: string): Promise<{ token: string; keys: string[] 
 
 await api(null, "GET", "/platform/me");   // the app seeds the Sample firms at start; this only waits for it
 const OWNER = await signIn("user-R"), OFFICER = await signIn("user-O");
+// CORP-NAV (P-1040): the Corporate group shows only when the firm's plan allows corporate cases; the server answers.
+const CORPORATE = (await api(OWNER.token, "GET", "/runtime/corporate")).body?.on === true ? CORPORATE_MENU.map((l) => l.to) : [];
 ok("ADOPT-05 setup: the Owner (user-R) and the Case officer (user-O) of the Sample firm signed in; the officer holds fewer keys", OWNER.keys.length > OFFICER.keys.length && OFFICER.keys.length > 0, { owner: OWNER.keys.length, officer: OFFICER.keys.length });
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
@@ -101,11 +105,13 @@ const serious = async (p: Page, include: string[]) => {
 
 try {
   for (const [who, person] of [["Owner", OWNER], ["Case officer", OFFICER]] as const) {
-    const shown = [...visibleSections(ACCOUNT_SECTIONS, person.keys).map((s) => s.path).filter((x) => !HUB.includes(x)), ...WORK_MENU.map((l) => l.to)];
+    const shown = [...visibleSections(ACCOUNT_SECTIONS, person.keys).map((s) => s.path).filter((x) => !HUB.includes(x)), ...WORK_MENU.map((l) => l.to), ...CORPORATE];
     for (const width of [1440, 1024, 375]) {
       const narrow = width < 768, box = narrow ? "[data-staff-menu-small]" : "[data-staff-menu]";
       const p = await tab(person.token, width);
-      await p.goto(`${BASE}/platform/team`); await p.locator(`${box} nav[data-nav-group]`).first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
+      await p.goto(`${BASE}/platform/team`); await p.locator(`${box} nav[data-nav-group]`).first().waitFor({ timeout: 60_000 });
+      if (CORPORATE.length) await p.locator(`${box} nav[data-nav-group="corporate"]`).waitFor({ timeout: 30_000 });   // CORP-NAV: the section arrives with the server's answer
+      await p.waitForTimeout(300);
       const menu = await readMenu(p, box), all = menu.flatMap((m) => m.hrefs);
       const misplaced = menu.flatMap((m) => m.hrefs.filter((h) => groupIn(h) !== m.group).map((h) => `${h} in ${m.group}`));
       const names = menu.every((m) => m.name === (narrow ? `${LABEL[m.group as G]} sections` : LABEL[m.group as G]));
@@ -113,7 +119,7 @@ try {
         dupes(all).length === 0 && misplaced.length === 0 && all.length === shown.length && shown.every((x) => all.includes(x)) && names,
         { dupes: dupes(all), misplaced, missing: shown.filter((x) => !all.includes(x)), extra: all.filter((x) => !shown.includes(x)), groups: menu.map((m) => m.name) });
       ok(`ADOPT-05 BR-1 pass (${who}, ${width} px): the groups come in order Work, Clients and cases, Settings, My account`,
-        JSON.stringify(menu.map((m) => m.group)) === JSON.stringify((["work", "clients", "firm", "account"] as G[]).filter((g) => menu.some((m) => m.group === g))) && menu.length >= 3, menu.map((m) => m.group));
+        JSON.stringify(menu.map((m) => m.group)) === JSON.stringify((["work", "clients", "corporate", "firm", "account"] as G[]).filter((g) => menu.some((m) => m.group === g))) && menu.length >= 3, menu.map((m) => m.group));
       if (who === "Case officer") {
         const hidden = ACCOUNT_SECTIONS.filter((s) => !visibleSections([s], person.keys).length).map((s) => s.path);
         ok(`ADOPT-05 BR-2 pass (${width} px): the Case officer sees none of the ${hidden.length} entries visibleSections drops`, hidden.length > 0 && hidden.every((h) => !all.includes(h)), { hidden, shownToo: hidden.filter((h) => all.includes(h)) });

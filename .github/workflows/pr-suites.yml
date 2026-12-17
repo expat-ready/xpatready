@@ -53,8 +53,12 @@ on:
 concurrency:
   # SPD-2 item 5 (Lead 4, 22 Nov 15:10 IST; P-802): a newer push to the same PR supersedes its older run here; a merge-queue
   # batch (head mergify/...) and a run by hand are never cancelled. P-371's "never cancel" is about cancelling runs by hand.
-  # A push has its own group per commit (PIPE-MAIN-SMOKE): one shared group would let GitHub drop a waiting main run.
-  group: pr-suites-${{ github.event.pull_request.number || inputs.head && format('dispatch-{0}', inputs.head) || format('push-{0}', github.sha) }}
+  # MAIN-SMOKE-COALESCE (Lead 2, 14 Dec 15:1x IST; was: a group per commit, PIPE-MAIN-SMOKE): push runs share one group per
+  # branch, never cancelled in progress, so at most one runs and one waits; a newer push replaces the waiting one (shown
+  # cancelled, which queue-blocked.py leaves out). Nothing goes untested: a push run tests main's last GREEN smoke..its
+  # commit (header), so the next run covers every commit a replaced run would have. 19 merges in 6 h had meant 19 full
+  # runs queued for machines (runs-waiting.py 14:4x: 73 waiting). Undo: format('push-{0}', github.sha) below.
+  group: pr-suites-${{ github.event.pull_request.number || inputs.head && format('dispatch-{0}', inputs.head) || format('push-{0}', github.ref) }}
   cancel-in-progress: "${{ github.event_name == 'pull_request' && !startsWith(github.event.pull_request.head.ref, 'mergify/') }}"
 permissions: {}
 jobs:
@@ -130,7 +134,7 @@ jobs:
     needs: plan
     if: ${{ needs.plan.outputs.shards != '' && needs.plan.outputs.shards != '[]' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 95  # PIPE-PART-LIMIT (Lead 4, 16 Dec): was 75; the step below went 50 -> 70
     permissions: { contents: read }
     strategy:
       fail-fast: false
@@ -169,7 +173,8 @@ jobs:
         name: the change's suites, part ${{ matrix.shard }} of ${{ needs.plan.outputs.n }} (run-suites.sh --changed; US$0)
         if: steps.setup.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 50
+        # PIPE-PART-LIMIT (Lead 4, 16 Dec 03:4x IST): 50 cut parts whose suites all passed (7282 part 17 twice, last suite starts ~2,990 s; main part 13, run 49626897396).
+        timeout-minutes: 70
         run: |
           # SPD-2 item 2 (P-802): the suites of the modules the change touches plus the always-run set (--modules)
           # P-822: the quarantined suites, each with its owner and date; each keeps a "quarantined" row in the summary

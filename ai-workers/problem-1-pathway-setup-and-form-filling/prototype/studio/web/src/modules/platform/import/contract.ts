@@ -99,7 +99,11 @@ export function runBlocked(b: Batch, columns: Columns, declared: boolean, progra
   return null;
 }
 /** The primary button's words: "Import 3 people" (create + merge). */
-export const importWords = (b: Batch) => { const n = b.totals.CREATE + b.totals.MERGE; return `Import ${n} ${n === 1 ? "person" : "people"}`; };
+/** QA-1251: an open-cases import counts cases ("Import 1 case"), the People target people. */
+export const importWords = (b: Pick<Batch, "target" | "totals">) => { const n = b.totals.CREATE + b.totals.MERGE, cases = b.target === "case";
+  return `Import ${n} ${cases ? (n === 1 ? "case" : "cases") : n === 1 ? "person" : "people"}`; };
+/** QA-1251: the merge note is the People target's; a case row never merges, so an open-cases import shows none. */
+export const mergeNoteOf = (b: Pick<Batch, "target">) => (b.target === "case" ? null : COPY.mergeNote);
 /** "Done: 2 created, 1 merged, 1 skipped, 1 not imported." */
 export const doneWords = (c: { created: number; merged: number; skipped: number; errors: number }) => `Done: ${c.created} created, ${c.merged} merged, ${c.skipped} skipped, ${c.errors} not imported.`;
 /** PF-10b part 2: "Undone: 1 removed, 1 put back as before, 1 kept (worked on since the import)." */

@@ -1,4 +1,4 @@
-// C11.10 (P-115): the Cards / List choice on Immigration programs is remembered per person on the server
+// C11.10 (P-115): the Cards / List choice on Content is remembered per person on the server
 // (PATCH /session/preferences, GET /session `preferences`), so it follows the person to another browser, never to another
 // person, and survives a demo Reset (it is the person's, not configuration). Unknown views and keys are refused in words;
 // nobody (no known person) cannot save. The address's `v` still wins for a shared link. No model call (US$0).

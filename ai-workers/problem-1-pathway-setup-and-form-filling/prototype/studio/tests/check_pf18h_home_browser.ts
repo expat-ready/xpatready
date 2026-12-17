@@ -137,7 +137,7 @@ try {
   // ---------------------------------------------------------------------------------------------- BR-7
   const nc = await needs(TC);
   ok("PF-18h BR-7: times are in my office's zone: the officer (no office) gets the firm's America/Toronto, named on the page; the London colleague gets Europe/London",
-    n1.body?.zone === ZONE && (await section(p).innerText()).includes("Times in America/Toronto") && nc.body?.zone === "Europe/London", { officer: n1.body?.zone, colleague: nc.body?.zone });
+    n1.body?.zone === ZONE && (await section(p).innerText()).includes("Times in Toronto time") && nc.body?.zone === "Europe/London", { officer: n1.body?.zone, colleague: nc.body?.zone });
 
   // ---------------------------------------------------------------------------------------------- re-review R1: the loading and load-error states
   const pe = await tab(TO);

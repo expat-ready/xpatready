@@ -242,7 +242,13 @@ export const formatWords = (f: FieldFormat) => (f.rules.length ? [...new Set(f.r
 /** Every format problem of a value, in plain words (empty when it is fine). A value that is an object (an address, a
  *  phone) is checked part by part; an empty value is left to the "required" check. */
 export function checkFormat(format: FieldFormat, value: unknown, ctx: FormatContext = {}): string[] {
-  const out: string[] = [];
+  return formatProblems(format, value, ctx).map((x) => x.message);
+}
+
+/** QA-1127: each format problem with the answer part it is about (null for a whole value), so a page that shows an
+ *  address in pieces puts each problem on the piece that holds its part. */
+export function formatProblems(format: FieldFormat, value: unknown, ctx: FormatContext = {}): { message: string; part: string | null }[] {
+  const out: { message: string; part: string | null }[] = [];
   for (const r of format.rules) {
     let v: unknown = value, c = ctx;
     if (r.part) {
@@ -258,7 +264,7 @@ export function checkFormat(format: FieldFormat, value: unknown, ctx: FormatCont
     if (s && PHONE_PARTS.has(r.part ?? "")) s = s.replace(/[\s\-.()]/g, "");
     if (!s) continue;
     const m = FORMAT_CHECKS[r.check].test(s, r.params, c);
-    if (m && !out.includes(m)) out.push(m);
+    if (m && !out.some((x) => x.message === m)) out.push({ message: m, part: r.part });
   }
   return out;
 }

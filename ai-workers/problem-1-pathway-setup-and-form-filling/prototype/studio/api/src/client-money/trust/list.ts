@@ -14,7 +14,7 @@ import { parseInput, query as queryOf } from "../../platform/http/input.ts";
 import type { StaffContext } from "../../platform/identity/keys.ts";
 import { UUID, notFound } from "../invoices/drafts.ts";
 import { bad, cursorOf, cursorText, Stamp, trustShows } from "../reads/common.ts";
-import { seen, type ScopeOf } from "./reads.ts";
+import { netPaid, seen, type ScopeOf } from "./reads.ts";
 import { partyOf } from "./service.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -59,7 +59,7 @@ export class TrustRequestList {
       const rows = await tx.$queryRaw<{ id: string; t: string; number: string | null; status: string; amount: number; tax: number | null; paid: string; currency: string; purpose: string; version: string | null; caseId: string | null }[]>`
         with r as (
           select q.id, q.created_at, q.number, q.amount_minor, q.estimated_tax_minor, q.currency, q.purpose, q.retainer_version_id, q.case_id,
-            (select coalesce(sum(p.amount_minor), 0) from money_payment p where p.firm_id = q.firm_id and p.trust_request_id = q.id) as paid,
+            ${netPaid("q")} as paid,
             q.cancelled_at is not null as cancelled, q.sent_at is not null as sent, q.prepared_at is not null as prepared
           from money_trust_request q where ${Prisma.join(where, " and ")}),
         s as (select r.*, case when r.cancelled then 'Cancelled' when not r.sent then (case when r.prepared then 'Prepared' else 'Waiting' end)
