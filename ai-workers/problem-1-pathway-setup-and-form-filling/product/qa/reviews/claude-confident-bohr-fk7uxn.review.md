@@ -127,3 +127,38 @@ The whole diff this time: `git diff origin/main...d74c3b8e59` (10 files: the rec
 * Rehearsal's 2.2 and 2.3 branches return before any click. Nothing is seeded, and a missing item is a `missing:` FAIL. I found no personal names, no real firm names and no immigration values.
 
 Reviewer: Changes d74c3b8e595a3ff69f45f6a61a9c563b48c67f48
+
+# Review round 4 (head 250b60821bc975486f4e92c93d6bba9f164c53e6)
+
+Diff only: `git diff d74c3b8e59..250b60821b` (the recorder, its check, the PR body and this file). Journey test: still **not applicable, no score**.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+## Evidence I ran
+* `check_capture_staging.ts`: **exit 0**, every line PASS. New lines cover:
+  * the redirect fault and the stop (faults 1, stopped 1);
+  * rehearsal with `--person` refused (exit 2);
+  * "Maple&Harbour" refused;
+  * no click before `needPerson`;
+  * the secret test placed before the keep decision.
+* `check_demo_script.ts`: 7 passed, 0 failed.
+* The workflow patch still passes `git apply --check` on main.
+
+## Round-3 findings
+* **I1: fixed.**
+  * `rehearsalGuard` (`capture-staging.ts:179-183`) adds a `ctx.on("request")` listener. It fires on each redirect hop (`redirectedFrom()`) to accounts.google.com, so a direct request is not counted twice: the route aborts that one.
+  * The stop callback (`:255`) sets `saw = "google"` synchronously and closes the context. The scene's throw then meets `if (saw …) break`. `saveAs` is skipped, and `keepRun` says "google", so nothing is kept and the exit is 1.
+  * The check proves this with a real 302. Google's host is mapped to 127.0.0.1:9, so nothing leaves the machine.
+  * Rehearsal with `--person` is refused before stdin and before the address (`:206-207`). That removes scene 3.2's path to calendar.google.com.
+* **Nit 1: fixed.** `needPerson` (`:285`) comes before the Calendar Connect (`:367`) and the Gmail provider click (`:390`). The one click before it is "Connect your email" (`:387`), which only opens the provider list and does not leave staging.
+* **Nit 2: fixed.** The firm name is compared with all spaces removed (`:171`).
+* **Nit 3: fixed.**
+  * `holdsSecret(reportOf([]))` (`:567-569`) runs before `keepRun`. A hit increments `withheld`, so nothing is kept.
+  * The kept file names are fixed, so the second `reportOf(kept)` adds no value worth testing.
+  * `totpKey`'s text is now in `typed` (`:231`).
+  * A false positive (for example, an id that happens to contain a used 6-digit code) only discards the run, which is the safe direction.
+
+## Nits
+1. **A redirect hop is counted and ends the recording, but it is not stopped** (`:182`). The listener is passive, so the one GET to accounts.google.com has left the browser by the time the context closes. That request carries no credential or code, and no Connect exists on that path. I accept this. The doc comment at `:174-176` already says "looked at", not "stopped". No action needed.
+
+Reviewer: Approve 250b60821bc975486f4e92c93d6bba9f164c53e6
