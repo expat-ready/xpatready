@@ -89,7 +89,7 @@ try {
   await help(p).click(); await dialog(p).waitFor();
   const onLicence = await p.locator("[data-raise-page]").getAttribute("data-raise-page"), panelText = await dialog(p).innerText();
   ok("PF-18s DW1: the \"?\" opens Ask for help on Home and on Licence, each noting its own path; Escape returns focus to the \"?\"", onHome === "/home" && onLicence === "/account/licence" && backOnHelp, { onHome, onLicence, backOnHelp });
-  ok("PF-18s DW1 fail: the query and fragment never reach the panel", !/secret-token|frag/.test(panelText), panelText.slice(0, 200));
+  ok("PF-18s DW1 fail: the query and fragment never reach the panel", !/secret-token|frag/.test(`${panelText} ${onLicence ?? ""}`), { onLicence, panel: panelText.slice(0, 200) });
   await p.locator("[data-raise-body]").fill("half a thought");
   await dialog(p).getByRole("button", { name: "Close", exact: true }).last().click();
   const asked = (await answerConfirm(p, false)) === "Discard your message?"; await p.waitForTimeout(300);   // IR-15: the app's own dialog

@@ -36,6 +36,8 @@ Title: screens: R1.80 UI-SHELL-POLISH copy batch C-1 — shell and menu words (C
 * `journeys/j_102.ts`
 * `qa/check_qa_r152_walk.ts`
 
+Review round 1 added six more tests: `check_screen01_browser.cjs`, `check_w1_start_setup_browser.cjs`, `qa/check_qa_am_1027.cjs`, `journeys/j_97.ts`, `journeys/j_98.ts` (comment only) and `check_pl11_a11y.ts`.
+
 **Checks and results** (this cloud copy, 17 Dec; live AI off; :4400 never used):
 * `npx tsx tests/check_copy_c1_shell_words.ts`: 17/17, exit 0. The same test against main's web files (`git stash` of the diff): 17 FAIL of 17, exit 1.
 * `npx tsx tests/check_demo_link.ts`: 10/10, exit 0. Its "Staff home" line fails on main's App.tsx after the test change.
@@ -51,9 +53,16 @@ Mutation: none: words only, no rule changed; `check_copy_c1_shell_words.ts` fail
 
 **Cost:** US$0; live AI off.
 
-**Risk:** low. A test outside this list that names an old word by text would fail in `pr-suites`. The grep over `tests/` found only the eight updated here.
+**Risk:** low. A test outside this list that names an old word by text would fail in `pr-suites`. The grep over `tests/` found the eight updated first. The reviewer found six more: three that count "Page not found" and three that look for "Something went wrong". All six are updated in round 1.
 
 **How to revert:** revert this PR.
+
+**Review round 1** (fresh reviewer, head `e33cba20`, `screens/UI-SHELL-POLISH/review-c1.md`): **Block**, with 2 Important, 3 Nit and 0 Pre-existing. All 15 built rows match the audit's words. The two Importants were tests this PR had not updated:
+* **I1, fixed.** The not-found page now names "Page not found" in its where-line too. Three suites counted that text once on the whole page: `check_screen01_browser.cjs:362`, `check_w1_start_setup_browser.cjs:191` and `qa/check_qa_am_1027.cjs:205`. Each now counts the heading (`getByRole("heading", { name: "Page not found" })`), as `check_ir12` does.
+* **I2, fixed.** Three "no error on the page" checks looked for the words "Something went wrong", which rows 26 and 27 remove, so they would always pass: `journeys/j_97.ts:127`, `check_pl11_a11y.ts:140` and `qa/check_qa_r152_walk.ts:109`. Each now checks that the error markers `[data-route-error], [data-error-page]` are absent.
+* **N1:** listed under C-1b below.
+* **N2, fixed.** `check_pf18s_help_browser.ts:91` also reads the `data-raise-page` attribute, so the "query and fragment never reach" line can still fail.
+* **N3, fixed.** Stale comments and labels updated in `j_102.ts:19`, `j_98.ts:89` and `j_93.ts:200, 223`.
 
 **Questions and the tech lead's answers** (Lead 9, 17 Dec 20:40 IST, on this PR):
 1. **Row 10, Trust → Data protection:** yes, renamed in one PR everywhere it shows. C-3 owns `trust/*`, so C-3 does the whole rename, `account-sections.ts` included. Row 10 is out of C-1.
@@ -65,6 +74,8 @@ Mutation: none: words only, no rule changed; `check_copy_c1_shell_words.ts` fail
 * Held files: `support-page.tsx:50, 139, 143` (rows 2-4); `platform/frame.tsx:225` (rows 13-16); `components/frame.tsx:156` (rows 17, 20-22); `workspace.tsx`, `title={t.path}` (rows 23-24).
 * Files C-1 does not list: `where.ts` (8 "No such page" crumbs), `runtime/case-address.tsx:47, 50`, `runtime/form-view.tsx:108`, `runtime/employer-page.tsx:59, 85` ("Back to Home"), `ui/no-access.tsx:39`, `ui/feature-off.tsx:28`, `sign-in-gate.tsx:56`, `portal/frame.tsx:44` ("Go to your home"), and the comments `front-door/target.ts:2` and `questionnaires.tsx:424`.
 * Row 7, plus the one word for a non-staff home.
+* Page names that now differ from their menu entries (review round 1, N1; rule C7): the Unmatched page says "Unmatched" (`mailbox/contract.ts:66`), and the licence crumb and heading say "Licence" (`account/licence-page.tsx:50-51`).
+* The reviewer's question: row 25 reverses the "the where-line does not repeat Page not found" rule (BK-3) on the outside not-found page only. `where.ts` and `check_bk3_frame_browser.cjs:97` still use "No such page". Should C-1b align them?
 
 **Done when:**
 * Every built row reads its proposed words, and the old words are gone from its file: `tests/check_copy_c1_shell_words.ts` passes (17/17) and fails on main (17/17 red).

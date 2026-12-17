@@ -16,7 +16,7 @@
 //      (People on cases); none of firm B's.
 //   W2 by email: the lead's email lists the lead, "Matched: Email", and the case principal by the same email; firm B's
 //      lead with the same email is never listed to firm A, and firm B's own search finds it.
-//   W3 by file number: firm A's case number (typed in lower case) lists the case, "Matched: File number"; Enter opens the
+//   W3 by file number: firm A's case number (typed in lower case) lists the case, "Matched: Case number"; Enter opens the
 //      case page (/cases/<id>), which shows that number: the next capability's first step. Firm B's first case has the same number
 //      (numbers are per firm): firm A's search names only firm A's case, firm B's only firm B's.
 //   W4 within the person's rights: user-O never finds Hidden<tag> (user-T's lead; each person sees their own), and the
