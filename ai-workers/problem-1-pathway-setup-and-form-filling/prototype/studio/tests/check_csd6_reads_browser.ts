@@ -51,6 +51,15 @@ const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEA
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: BASE, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, c.officer);
+  // CSD6_FORCE_W3_SLOW_MENU=1 (CS-D6-W3K's forcing test): a timer set while an arrow key is handled waits 150 ms. Radix
+  // moves a menu's focus on such a timer (react-roving-focus: setTimeout(() => focusFirst(…)) after ArrowDown), so this
+  // widens the window a loaded CI runner opened on 7 Dec. W3's keyboard lines must stay green under it.
+  if (process.env.CSD6_FORCE_W3_SLOW_MENU === "1") await ctx.addInitScript(`(() => {
+    let inArrow = false; const later = window.setTimeout;
+    addEventListener("keydown", (e) => { if (e.key.startsWith("Arrow")) { inArrow = true; later(() => { inArrow = false; }); } }, true);
+    addEventListener("keydown", () => { inArrow = false; });
+    window.setTimeout = function (fn, ms, ...rest) { return later.call(this, fn, inArrow && !ms ? 150 : ms, ...rest); };
+  })()`);
   const page = await ctx.newPage();
   const row = page.locator(`[data-line="${first!.id}"]`), dialog = page.getByRole("dialog");
   const open = async () => { await page.goto(`/cases/${c.id}`); await row.waitFor({ timeout: 30_000 }); };
