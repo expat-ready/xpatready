@@ -35,7 +35,7 @@ export const FO_TABLES: readonly TableSpec[] = [
   ["consultation-records", "Consultation records", "FoConsultRecord"], ["conflict-checks", "Conflict checks", "FoConflictCheck"], ["identity-checks", "Identity checks", "FoIdentityCheck"],
   ["duplicate-reviews", "Duplicate reviews", "FoDupReview"], ["duplicate-merges", "Duplicate merges", "FoDupMerge"],
   ["retainer-templates", "Retainer templates", "FoRetainerTemplate"], ["retainers", "Retainers", "FoRetainer"], ["retainer-versions", "Retainer versions", "FoRetainerVersion"],
-  ["retainer-fee-rows", "Retainer fee rows", "FoRetainerFeeRow"], ["signature-requests", "Signature requests", "FoSignatureRequest"], ["signers", "Signers", "FoSigner", undefined, ["code_sha256", "session_sha256"]],
+  ["retainer-fee-rows", "Retainer fee rows", "FoRetainerFeeRow"], ["signature-requests", "Signature requests", "FoSignatureRequest"], ["signers", "Signers", "FoSigner", undefined, ["code_sha256", "session_sha256", "portal_link_sha256"]],
   ["signing-documents", "Documents sent for signing", "FoSigningDocument"], ["signing-evidence", "Signing evidence (sealed documents and audit trails)", "FoSigningEvidence"],
   ["client-updates", "Updates sent to clients", "FoClientUpdate"], ["portal-activity", "Client portal activity", "FoPortalActivityEvent"],
   ["whatsapp-messages", "WhatsApp messages people sent to the firm", "FoWaMessage"],   // FO-11 (d)

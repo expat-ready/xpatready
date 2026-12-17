@@ -62,7 +62,7 @@ function OfficesBody() {
   const opener = React.useRef<HTMLElement | null>(null), heading = React.useRef<HTMLHeadingElement>(null);
   const open = (o: "new") => (e: React.MouseEvent<HTMLElement>) => { opener.current = e.currentTarget; setEditing(o); };
   const header = <PageScaffold title="Offices" headingRef={heading}   // ADOPT-05: the page scaffold
-    intro={<p className="mt-1 text-sm text-text-muted">In Settings: Advanced → Offices. Each office keeps its own time zone once you have more than one.</p>}
+    intro={<p className="mt-1 text-sm text-text-muted">Each office keeps its own time zone once you have more than one.</p>}
     actions={allowed && list.data && provinces.data ? <Button onClick={open("new")} data-office-add>Add an office</Button> : null} />;
   if (!allowed) return <div className="mx-auto flex max-w-5xl flex-col gap-4">{header}<Notice tone="info" title="Not available"><span data-offices-refused>Only an Owner or Admin can manage the firm's offices.</span></Notice></div>;
   const failed = list.error ?? provinces.error;

@@ -32,13 +32,13 @@ const fromAccount = (s: AccountSection): NavEntry => ({ label: s.label, to: s.pa
 const fromWork = (l: WorkLink): NavEntry => ({ label: l.label, to: l.to, group: l.group, source: "work", hint: l.hint });
 
 /** The groups this person sees, in order: My account's entries filtered by visibleSections (BR-2, unchanged), the Work
- *  list's entries for every signed-in staff member (as before; each page checks its own keys); a group with no entry is
- *  left out (BR-3). The lists are parameters so a check can plant its own. */
+ *  list's entries for every signed-in staff member but one that names a key the person lacks (BASICS-SWEEP-ROLES R-1; each
+ *  page still checks its own keys); a group with no entry is left out (BR-3). The lists are parameters so a check can plant its own. */
 export function navSections(keys: readonly string[], account: readonly AccountSection[] = ACCOUNT_SECTIONS, work: readonly WorkLink[] = WORK_MENU): NavSection[] {
   // ADOPT-13 BR-4: a firm entry that sits in the settings hub is not in the side menu (the one "Settings" entry opens the hub);
   // My account's own entries (Notifications, Help & support) are in My account only, never also in the hub (QA-1315).
   const inHub = new Set(hubPaths());
-  const a = visibleSections(account, keys).filter((s) => !(s.group === "firm" && inHub.has(s.path))).map(fromAccount), w = work.map(fromWork);
+  const a = visibleSections(account, keys).filter((s) => !(s.group === "firm" && inHub.has(s.path))).map(fromAccount), w = work.filter((l) => !l.key || keys.includes(l.key)).map(fromWork);
   return NAV_GROUPS.map((group) => {
     const mine = (list: NavEntry[]) => list.filter((e) => e.group === group.id);
     return { group, entries: group.first === "account" ? [...mine(a), ...mine(w)] : [...mine(w), ...mine(a)] };
@@ -64,4 +64,15 @@ export function placeCrumb(pathname: string): { label: string; to?: string } {
   if (!g) return { label: "My account", to: "/account" };
   if (g.id === "firm") return { label: "Settings", to: SETTINGS_PATH };   // QA-1315: the crumb keeps "Settings" (Web form too), the hub's one name
   return g.home ? { label: g.label, to: g.home } : { label: g.label };
+}
+
+/** BASICS-SWEEP-NAV (qa basics sweep, 17 Dec): the crumb that names the page itself when the page gives none of its own and
+ *  its address is a menu entry whose words differ from the group's first crumb (/clients: "Clients and cases › Clients",
+ *  /cases: "Clients and cases › Cases"). Without it both pages' trails, and so their workspace tabs, read "Clients and
+ *  cases", and the trail's last item did not match the page's heading (ADOPT-05 BR-5). null: no crumb to add (an address
+ *  no entry names exactly, or an entry named as its group's crumb, as the Settings hub is). */
+export function pageCrumb(pathname: string, account: readonly AccountSection[] = ACCOUNT_SECTIONS, work: readonly WorkLink[] = [...WORK_MENU, ...CORPORATE_MENU]): { label: string } | null {
+  const p = normPath(pathname);
+  const hit = [...account.map(fromAccount), ...work.map(fromWork)].find((e) => e.to === p);
+  return hit && hit.label !== placeCrumb(p).label ? { label: hit.label } : null;
 }

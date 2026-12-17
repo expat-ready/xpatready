@@ -63,7 +63,7 @@ export function EmployersPage() {
       <div className="mx-auto flex max-w-6xl flex-col gap-4" data-employers-page>
         <PageScaffold title="Employers" intro={<p className="mt-1 text-sm text-text-muted">Your firm's company clients, with their filings and their workers' cases.</p>} />
         {q.isError ? <Failed error={q.error} retry={() => void q.refetch()} /> : !v ? <Loading />
-          : !v.employers.length ? <p className={EMPTY} data-empty>No employers yet. A company becomes an employer here when it is added as a client.</p>
+          : !v.employers.length ? <p className={EMPTY} data-empty>No employers yet. A company becomes an employer here when it is added as a client. <Link className="text-text-link underline" to="/front-office/pipeline?type=corporate" data-empty-next>Open corporate prospects</Link></p>
           : <>
               <Table label="Employers" head={["Employer", "Client code", "Filings", "Workers' cases"]}>
                 {v.employers.map((e) => <tr key={e.id} data-employer-row={e.id}>

@@ -17,7 +17,7 @@ import { can, Prospect } from "../sales/contract";
 import { Loading } from "../sales/loading";
 import { SalesFrame, useStaff } from "../sales/sales-frame";
 import { staffApi, StaffApiError, staffToken } from "../sales/session";
-import { cad, centsIn, isNoFee, NO_FEE, EDITABLE, R_KEY, Representatives, Retainer, STATUS, TemplateChecklist, Templates, VALUE_LABELS, WHEN } from "./contract";
+import { cad, centsIn, isNoFee, NO_FEE, EDITABLE, R_KEY, showsPrepareLink, Representatives, Retainer, STATUS, TemplateChecklist, Templates, VALUE_LABELS, WHEN } from "./contract";
 import { DeclinedNotice } from "./declined";
 import { OFFLINE_FROM, SignedOfflinePanel, WITHDRAWABLE, WithdrawPanel } from "./end-panels";
 import { FirmSignCard, SignedFiles } from "./firm-sign";
@@ -154,7 +154,8 @@ function RetainerBody({ id }: { id: string }) {
       {r.status === "SENT" || r.status === "VIEWED" ? <Notice tone="info" title={`Waiting for ${client} to sign version ${r.version.n}.`}>{mayEdit ? "Edit makes a new version; the sent one stays as it was and the new one is sent again." : null}</Notice> : null}
       {r.status === "DECLINED" ? <DeclinedNotice retainerId={r.id} client={client} version={r.version.n} mayEdit={mayEdit} /> : null}   {/* FO-5sd */}
       {!EDITABLE.includes(r.status) ? <Notice tone="info" title={r.status === "WITHDRAWN" ? "This retainer is withdrawn. Prepare a new one from the prospect." : `${client} has already signed. This retainer can no longer change.`}
-        action={r.status === "SIGNED" ? <SignedFiles retainerId={r.id} client={client} /> : undefined} /> : null}
+        action={r.status === "SIGNED" ? <SignedFiles retainerId={r.id} client={client} />
+          : r.prospect && showsPrepareLink(r.status, r.mayChange, can(me, R_KEY.draft)) ? <Link to={`/front-office/prospects/${r.prospect.id}`} className="text-sm text-text-link hover:underline" data-withdrawn-prospect>Open prospect {r.prospect.number} to prepare a new retainer</Link> : undefined} /> : null}   {/* QA-854 */}
       {r.status === "CLIENT_SIGNED" || r.status === "SIGNED" ? <FirmSignCard r={r} client={client} repName={repName(r.representativeStaffId)} onChanged={reread} /> : null}
       {warnings.map((w) => <Notice key={w} tone="warn" title={w} />)}
       {error && !error.field && error.code !== "SEND_BLOCKED" ? <Notice tone="danger" title={error.text} action={noDisclosure && form ? (options[0].prints && !templateId ? <Button variant="link" size="sm" busy={save.isPending} onClick={resave}>Save version {next} with the disclosure</Button>
@@ -202,7 +203,7 @@ function RetainerBody({ id }: { id: string }) {
               {form ? <div className="flex flex-wrap items-center gap-2">
                 <Button type="submit" variant={draft ? "outline" : "default"} busy={save.isPending} disabled={!changed} aria-describedby={emailNow ? "fo-record-email" : undefined}>Save as version {next}</Button>
                 {!draft ? <Button type="button" variant="ghost" onClick={() => { setEditing(false); reset(r); setError(null); }}>Cancel</Button> : null}
-                <span className="text-xs text-text-muted">{draft ? "Each save is a new version." : `Saving stops the link ${client} has for version ${r.version.n} (it stays as it was sent); version ${next} is then a draft you send again.`}</span>
+                <span className="text-xs text-text-muted">{!changed ? <span data-save-hint>Change something above to save version {next}. </span> : null}{draft ? "Each save is a new version." : `Saving stops the link ${client} has for version ${r.version.n} (it stays as it was sent); version ${next} is then a draft you send again.`}</span>
               </div> : null}
             </form>
           </section>

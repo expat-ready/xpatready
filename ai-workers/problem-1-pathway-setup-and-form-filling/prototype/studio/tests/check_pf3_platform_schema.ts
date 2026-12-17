@@ -80,11 +80,12 @@ try {
   ok("PF-3 pass: the migration applies to a demo-data copy and leaves its rows as they were", sql(DEMO, `select (select count(*) from runtime_case) || ':' || (select count(*) from audit_event) || ':' || (select string_agg(firm_key || '/' || case_number, ',' order by id) from runtime_case)`) === before, before);
   // The demo copy stops before CS-W1 part 2, so a later migration's own tables and types are absent here by design (PF-26
   // part 2's platform_person_export, re-stamped after it): left out of this diff by name. The empty database above gets
-  // every migration and its diff still names them all.
+  // every migration and its diff still names them all. SALES-ROLE: so is a type a later migration alters (PlatformRole's
+  // SALES_INTAKE value, 20261217100000).
   // PRICING-APPLY (review r1 N1): a later migration's added COLUMNS are absent here too; only those columns are left out:
   // a "Changed the `t` table" line is dropped only when every change under it adds one of them.
   const later = all.filter((x) => x >= CSW1_PART2).map((d) => readFileSync(join(MIG, d, "migration.sql"), "utf8"));
-  const notOnDemo = later.flatMap((t) => [...t.matchAll(/CREATE\s+(?:TABLE|TYPE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?/gi)].map((m) => m[1]));
+  const notOnDemo = later.flatMap((t) => [...t.matchAll(/(?:CREATE\s+(?:TABLE|TYPE)\s+(?:IF\s+NOT\s+EXISTS\s+)?|ALTER\s+TYPE\s+)"?(\w+)"?/gi)].map((m) => m[1]));
   const laterCols = new Set(later.flatMap((t) => [...t.matchAll(/ALTER\s+TABLE\s+"?(\w+)"?\s+ADD\s+COLUMN\s+"?(\w+)"?/gi)].map((m) => `${m[1]}.${m[2]}`)));
   const raw = platformDiff(DEMO, true), onlyLaterCols = new Set<string>();
   raw.forEach((l, i) => { const t = /^\[\*\] Changed the `(\w+)` table/.exec(l.trim()); if (!t) return;
@@ -98,7 +99,7 @@ try {
   // each adding row asserts its own rows exactly. A row that adds keys extends this list (never a wider filter).
   const ADDED_BY_LATER_ROWS = ["agent/complaint:", "agent/identity-check:", "agent/conflict:", "agent/custom-field:", "agent/firm-data-export:list"];   // PF-21: agent/complaint:record, agent/complaint:read; FO-13i: agent/identity-check:record; FO-13c: agent/conflict:check; PF-22a: agent/custom-field:manage; PF-11: agent/firm-data-export:list (its :request is SA-06's)
   const laterKeys = ADDED_BY_LATER_ROWS.map((p) => `permission_key not like '${p}%'`).join(" and ");
-  const perRole = sql(DEMO, `select string_agg(role || ':' || n, ',' order by role) from (select role::text, count(*) n from platform_role_permission where ${laterKeys} group by role) x`);
+  const perRole = sql(DEMO, `select string_agg(role || ':' || n, ',' order by role) from (select role::text, count(*) n from platform_role_permission where ${laterKeys} and role::text <> 'SALES_INTAKE' group by role) x`);   // SALES-ROLE (SA6-D12) adds the seventh role later; tests/check_sales_role.ts asserts its rows exactly
   ok("PF-3 pass: the starter roles' keys per role equal SA-06 v3.15 Appendix C (Owner 231, Admin 213, Case Manager 145, Case Officer 99, Billing / Finance 46, Read-only 40)",
     perRole === "ADMIN:213,BILLING_FINANCE:46,CASE_MANAGER:145,CASE_OFFICER:99,OWNER:231,READ_ONLY:40", perRole);
   ok("PF-3 pass: every seeded key is a firm (agent/*) key; Owner-only keys are on Owner alone (SA6-D5)",

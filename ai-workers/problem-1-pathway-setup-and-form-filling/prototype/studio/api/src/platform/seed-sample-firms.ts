@@ -42,7 +42,8 @@ export function readSampleFirms(file = join(STUDIO, "samples", "firms.json")): S
 /** IJ-2: the Sample firms' keys (the demo reset and its golden check act on these firms only, Local). */
 export const sampleFirmKeys = (): string[] => readSampleFirms().map((f) => f.key);
 
-/** The roles a Sample user's duties give (see the header). */
+/** The roles a Sample user's duties give (see the header). SALES-ROLE (P-1049): no Sample duty gives SALES_INTAKE (user-F's
+ *  front office stays Admin), so the seed and its people are unchanged; tests/check_sales_role.ts grants the role itself. */
 export function rolesOf(u: SampleUser): PlatformRole[] {
   const roles: PlatformRole[] = [];
   if (u.duties.includes("firm_admin")) roles.push("OWNER");
