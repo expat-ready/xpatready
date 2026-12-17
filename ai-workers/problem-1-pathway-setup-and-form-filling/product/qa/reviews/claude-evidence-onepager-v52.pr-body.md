@@ -61,10 +61,3 @@ For the tech lead, with my recommendation:
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJrvsDDoFYtFBP7oc8a
-
-## Review round 1 (reviewer verdict: Changes on efd5cf6c53), answered
-* Important 1, the legend's "Today's code cannot do this" line: now "A requirement on the team's design; the card says what it needs."
-* Important 2, the build-gap clause in card 8.5: removed.
-* Important 3, card 8.2: a "Refines the description below" line now says Declared answers and confirmed document values both fill the form.
-* Nits: card 4.3's failure wording now says a failing test blocks that release; 4.3's "publishing runs no test set" line is corrected; 10.1 and 10.4 got Refines lines; the 21 bare "proposed" tags and the footer's "Screens marked proposed" are gone.
-* Re-checks: the whole-word grep finds 0 hits (exit 1); names 0; check-docs exit 0; 360 and 1280 px show 17 sections, no sideways scroll, 0 errors.
