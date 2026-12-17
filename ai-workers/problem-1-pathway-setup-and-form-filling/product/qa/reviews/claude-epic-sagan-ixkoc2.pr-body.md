@@ -2,7 +2,7 @@ Title: screens: bulk Minor fixes, group J (narrow screens and layout) — QA-133
 
 No migration, no schema, no shared contract, no money or permission change. Bulk Minor lane J (narrow screens and layout), started by Founder desk 2 on the founder's ask (16 Dec, and again 17 Dec 06:2x IST: bulk PRs so the open-bug count moves). Item: none (lead). Film-first queue hold: this PR stays a draft and out of the merge queue until the tech lead says the Film 1 path has merged.
 
-Touches: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/frame.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_qa1331_phone_name_browser.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf30s_find_box_browser.ts ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-epic-sagan-ixkoc2.pr-body.md
+Touches: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/MODULE.rows/QA-1331.md ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/frame.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_qa1331_phone_name_browser.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf30s_find_box_browser.ts ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-epic-sagan-ixkoc2.pr-body.md
 
 `python3 -I tools/touch-overlap.py` on that list: exit 0 (GraphQL is refused in cloud sessions, so the 50 open PRs' files were read over REST into TOUCH_PRS, 498 files; the same run on `team-page.tsx` exits 1 naming #7449, so the file list is live).
 
@@ -34,7 +34,20 @@ Plan:
 Docs read: none (no new library API).
 
 ## Done when
-* (in progress)
-* Stop after 3 tries on any one bug, then drop it and say why here.
+* **QA-1331** (commit 39bfa7ec9f): `tests/check_qa1331_phone_name_browser.ts` (new). On main 9787a65dd2 it FAILS 11/30 (at 375 px the name is 0 px wide, at 360-600 px it sits beside Sign out, no tip); on this branch 30/30. It checks 360, 375, 390, 414 and 600 px (name shows at least its first word, above Sign out, in the viewport; Sign out whole; tip = whole name; no sideways scroll), 320 px (name gives way as before), 640, 1024 and 1440 px (unchanged: one row, whole name at 1024 and 1440), and axe (WCAG 2.2 AA) on the header at 390 and 1440: 0 violations. At 390 the header now reads "Sample immi…" and the first word and a half of the Owner's Sample name over "Sign out" (was "Sample im…" and "E").
+* **QA-1290** (commit 26abfdbbef): `tests/check_pf30s_find_box_browser.ts` F12 "the placeholder is not cut off" measured 30, 30 and 6 px at 768/850/1024 on main (the same formula in a probe on the golden copy: input 192 px drawn, `clientWidth` 146 = already without its 44 px padding, then less the padding again); now it measures the drawn width less borders and padding (146 and 190 px of room for a 132 px placeholder: 0), and a new negative control per width (768, 850, 1024) shrinks the box by 80 px and must report a cut. The whole check: 101/101 on this branch (it also walks the header with a long name at 320-1024 px, so it covers QA-1331's change).
+* Module card: `web/src/MODULE.rows/QA-1331.md` names the new check (P-712). `module-cards.py pr` still prints `api/src/MODULE.cases.md: 41 lines, over 40`: that card is 41 lines on main 9787a65dd2 and this PR does not touch it.
+* `run-suites.sh --only` for the touched areas: (running)
+* Stop after 3 tries on any one bug, then drop it and say why here: no bug needed more than 2 tries; QA-505, QA-426 and QA-1115 were dropped before any edit (open PRs change their files, see the map).
+
+Mutation: QA-1331's wrapper `grid shrink-0 justify-items-end sm:contents` set to `contents` at every width (name back beside Sign out) -> `check_qa1331_phone_name_browser.ts` FAILS 15/30 (N1 at 360-600 px: name not above Sign out, Sign out pushed off screen, no tip); restored -> 30/30.
+
+## Checks
+* Walk like a person at 1440 and 390 px on an isolated golden copy (:4441, recording on): sign in as the Owner › Home › Cases › a case › Sign out: exit 0; the 1440 header is unchanged ("Sample immigration firm", find box, bell, ?, the Owner's Sample name, Sign out).
+* `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = 413.
+* Contrast/axe on the shared part touched (the firm's staff header): axe WCAG 2.2 AA on the header at 390 and 1440 px, 0 violations (in the new check), and PF-30s F12's axe on the top bar at 320, 375, 768, 850 and 1024 px with a long name: PASS. No colour or token changed.
+
+## On the demo
+:4400 › Your firm › sign in as the Owner › Home at a phone width (390 px): the name reads above Sign out.
 
 US/bin/bash, live AI off.
