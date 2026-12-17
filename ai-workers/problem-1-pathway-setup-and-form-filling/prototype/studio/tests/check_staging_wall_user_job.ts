@@ -12,6 +12,10 @@
 //     that writes nothing;
 //   * nothing printed holds the wall password, the key, a token or the smoke user's password;
 //   * R15-C4: WALL_KIND=leaver makes the staging walk's leaver on the smoke user's own firm (section 5).
+//   * B3 STAGING-FIRM-BY-HAND (Lead 9, option (b)): WALL_KIND=film1 makes only the Film 1 firm's Owner login, named by
+//     WALL_FIRM and WALL_EMAIL (required, no default, never printed), never adding a firm (section 6); the workflow's
+//     own guard steps for kind film1 (inputs firm_key and owner_email: in no env: block, read from the event, masked
+//     first, validated, then kept in $GITHUB_ENV; REVIEW-7614) (section 7).
 // No server, no database, no AWS call, no model call (US$0). A later dispatch is modelled by the door forgetting its used step, never by waiting for the clock.
 //   tsx studio/tests/check_staging_wall_user_job.ts
 import { spawn } from "node:child_process";
@@ -20,6 +24,7 @@ import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, wr
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 import { base32, totp } from "../api/src/platform/identity/session/sign-in.ts";
 import { recorder } from "./runtime/api.ts";
 
@@ -127,7 +132,7 @@ esac
 `); chmodSync(join(fakeBin, "aws"), 0o755);
 
 type Run = { code: number | null; out: string; calls: string; dir: string; st: State };
-async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object; late?: number; lateRead?: boolean; kind?: "leaver"; firm?: string }): Promise<Run> {
+async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object; late?: number; lateRead?: boolean; kind?: "leaver" | "film1"; firm?: string; name?: string }): Promise<Run> {
   const dir = join(work, name); mkdirSync(dir);
   writeFileSync(join(dir, "secret.json"), JSON.stringify(o.secret ?? SMOKE)); writeFileSync(join(dir, "exit"), String(o.exit ?? 0)); if (o.putFails) writeFileSync(join(dir, "put-fails"), ""); if (o.race) writeFileSync(join(dir, "race"), JSON.stringify(o.race)); if (o.late) writeFileSync(join(dir, "late"), String(o.late)); if (o.lateRead) writeFileSync(join(dir, "lateread"), "");
   const st: State = o.st ?? { password: null, key: null, lastStep: -1, terms: [randomUUID()], tokens: [], keys32: [] };
@@ -137,6 +142,7 @@ async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; sec
   if (o.email) env.WALL_EMAIL = o.email;
   if (o.kind) env.WALL_KIND = o.kind;
   if (o.firm) env.WALL_FIRM = o.firm;
+  if (o.name) env.WALL_NAME = o.name;
   const r = await new Promise<{ code: number | null; out: string }>((resolve) => {
     const p = spawn("bash", [script], { env }); let out = "";
     p.stdout.on("data", (c) => (out += c)); p.stderr.on("data", (c) => (out += c));
@@ -316,7 +322,7 @@ const WALLED = { ...SMOKE, wall: { email: WALL, password: `W-${randomBytes(9).to
   const r = await run("leaver-firm", { kind: "leaver", firm: "sample-demo" });
   ok("R15-C4 leaver: WALL_FIRM is refused with WALL_KIND=leaver (exit 2; the firm is the smoke user's own), before any call", r.code === 2 && /WALL_FIRM is not taken/.test(r.out) && r.calls === "", r.out);
   const k = await run("leaver-kind", { kind: "bogus" as "leaver" });
-  ok("R15-C4: WALL_KIND other than wall or leaver is refused (exit 2) before any call", k.code === 2 && /WALL_KIND must be wall or leaver/.test(k.out) && k.calls === "", k.out);
+  ok("R15-C4, B3: WALL_KIND other than wall, leaver or film1 is refused (exit 2) before any call", k.code === 2 && /WALL_KIND must be wall, leaver or film1/.test(k.out) && k.calls === "", k.out);
   const same = await run("leaver-is-wall", { kind: "leaver", email: WALL, secret: WALLED, door: { smoke: { keys: MANAGE } } });
   ok("R15-C4 leaver fail: WALL_EMAIL the secret's wall user is refused (the wall and the leaver are two people), nothing written",
     same.code === 1 && /is the secret's wall user/.test(same.out) && !writes(same) && !/ecs run-task/.test(same.calls), same.out);
@@ -331,6 +337,102 @@ const WALLED = { ...SMOKE, wall: { email: WALL, password: `W-${randomBytes(9).to
       && /PASS {2}leaver: the "leaver" field was written/.test(r.out) && /the next staging-walk run's deactivation step \(R15-C4\) uses it/.test(r.out), r.out);
   ok("R15-C4 leaver pass: the task ran staging-member.ts without --dry-run, as the smoke user", cmd.includes("tools/staging-member.ts") && !cmd.includes("--dry-run") && cmd.includes(SMOKE_ID), cmd);
   ok("R15-C4 leaver pass: prints no password, key, token or smoke secret", clean(r, [WALLED.wall.password, WALLED.wall.totpKey]), r.out);
+}
+
+// 6. B3 STAGING-FIRM-BY-HAND (Lead 9, 17 Dec 19:4x IST, option (b)): WALL_KIND=film1, the Film 1 firm's Owner login
+//    only, merged as {"film1": {...}} into the same secret; the firm is never added by this kind
+const FILM_FIRM = "film-firm", FILM_OWNER = "owner@film-firm.example.com";
+const BOTH = { ...WALLED, leaver: { email: LEAVER, password: `L-${randomBytes(9).toString("base64url")}!`, totpKey: base32(randomBytes(20)) } };
+{
+  const noFirm = await run("film1-no-firm", { kind: "film1", email: FILM_OWNER });
+  ok("B3 film1: no WALL_FIRM is refused (exit 2) before any call", noFirm.code === 2 && /WALL_FIRM is required with WALL_KIND=film1/.test(noFirm.out) && noFirm.calls === "", noFirm.out);
+  const noEmail = await run("film1-no-email", { kind: "film1", firm: FILM_FIRM });
+  ok("B3 film1: no WALL_EMAIL is refused (exit 2) before any call (no Sample default address)", noEmail.code === 2 && /WALL_EMAIL is required with WALL_KIND=film1/.test(noEmail.out) && noEmail.calls === "", noEmail.out);
+  const demo = await run("film1-demo", { kind: "film1", firm: "sample-demo", email: FILM_OWNER });
+  ok("B3 film1: WALL_FIRM sample-demo is refused (exit 2) before any call (this kind never seeds a firm)", demo.code === 2 && /sample-demo is refused with WALL_KIND=film1/.test(demo.out) && demo.calls === "", demo.out);
+  const named = await run("film1-named", { kind: "film1", firm: FILM_FIRM, email: FILM_OWNER, name: "Film Owner" });
+  ok("B3 film1: WALL_NAME is refused (exit 2) before any call (the walk sets the Owner's name on screen)", named.code === 2 && /WALL_NAME is not taken with WALL_KIND=film1/.test(named.out) && named.calls === "", named.out);
+  const isWall = await run("film1-is-wall", { kind: "film1", firm: FILM_FIRM, email: WALL, secret: BOTH });
+  const isLeaver = await run("film1-is-leaver", { kind: "film1", firm: FILM_FIRM, email: LEAVER, secret: BOTH });
+  ok("B3 film1: WALL_EMAIL the secret's wall or leaver is refused before any task, nothing written",
+    isWall.code === 1 && /is the secret's wall user/.test(isWall.out) && isLeaver.code === 1 && /is the secret's leaver user/.test(isLeaver.out)
+      && !/ecs run-task/.test(isWall.calls + isLeaver.calls) && !writes(isWall) && !writes(isLeaver), isWall.out + isLeaver.out);
+}
+{
+  const r = await run("film1-dry", { kind: "film1", firm: FILM_FIRM, email: FILM_OWNER, secret: BOTH, door: { member: FILM_OWNER, firm: FILM_FIRM } });
+  const cmd = overridesOf(r)?.containerOverrides[0].command ?? [];
+  ok("B3 film1 dry run (the default): exit 0; the task ran first-owner.ts --accept-in-task --dry-run on WALL_FIRM with WALL_EMAIL and the stack's staff pool, no --name; nothing written",
+    r.code === 0 && /PASS {2}film1: DRY RUN: the Film 1 firm is on staging/.test(r.out) && /write the "film1" field/.test(r.out)
+      && JSON.stringify(cmd.slice(3)) === JSON.stringify(["tools/first-owner.ts", "--accept-in-task", "--firm", FILM_FIRM, "--email", FILM_OWNER, "--expect-pool", POOL, "--dry-run"])
+      && !writes(r) && JSON.stringify(secretOf(r)) === JSON.stringify(BOTH), { out: r.out, cmd });
+  ok("B3 film1 dry run: prints no secret, and neither the firm key nor the Owner's email", clean(r, [BOTH.wall.password, BOTH.wall.totpKey, BOTH.leaver.password, BOTH.leaver.totpKey, FILM_FIRM, FILM_OWNER]), r.out);
+}
+{
+  const gone = await run("film1-gone", { kind: "film1", firm: FILM_FIRM, email: FILM_OWNER, exit: 3 });
+  ok("B3 film1: the Film 1 firm not on staging (task exit 3): the job ends 3, says this kind adds no firm and to ask the tech lead, nothing written, the key not printed",
+    gone.code === 3 && /the Film 1 firm is not on staging, and the film1 kind adds no firm/.test(gone.out) && !gone.out.includes(FILM_FIRM) && /ask the tech lead/.test(gone.out) && !writes(gone), gone.out);
+  const five = await run("film1-five", { kind: "film1", firm: FILM_FIRM, email: FILM_OWNER, exit: 5 });
+  ok("B3 film1: a task exit 5 (sample-demo's seeding answer) is a failure for this kind, never a pass, nothing written", five.code === 1 && !/PASS/.test(five.out) && !writes(five), five.out);
+  const refused = await run("film1-refused", { kind: "film1", firm: FILM_FIRM, email: FILM_OWNER, exit: 2 });
+  ok("B3 film1: the task refused (exit 2, e.g. a staff member has signed in): the job fails (1), names the stream, nothing written",
+    refused.code === 1 && /first-Owner task refused \(exit 2; its words: CloudWatch/.test(refused.out) && !writes(refused), refused.out);
+}
+{
+  const r = await run("film1-real", { kind: "film1", dry: "0", firm: FILM_FIRM, email: FILM_OWNER, secret: BOTH, door: { member: FILM_OWNER, firm: FILM_FIRM } });
+  const sec = secretOf(r) as Record<string, unknown> & { film1?: { email: string; password: string; totpKey: string } };
+  ok("B3 film1 pass: a real run exits 0; the \"film1\" field holds the door's key and the set password; the smoke fields, the wall and the leaver are kept",
+    r.code === 0 && sec.film1?.email === FILM_OWNER && sec.film1?.password === r.st.password && sec.film1?.totpKey === r.st.keys32.at(-1)
+      && sec.email === SMOKE.email && sec.password === SMOKE.password && sec.totpKey === SMOKE.totpKey
+      && JSON.stringify(sec.wall) === JSON.stringify(BOTH.wall) && JSON.stringify(sec.leaver) === JSON.stringify(BOTH.leaver)
+      && /PASS {2}film1: the "film1" field was written/.test(r.out) && /the B3 walk \(tests\/staging\/firm_by_hand.ts\) signs in with it/.test(r.out), r.out);
+  ok("B3 film1 pass: the task ran first-owner.ts without --dry-run", (overridesOf(r)?.containerOverrides[0].command ?? []).includes("tools/first-owner.ts") && !(overridesOf(r)?.containerOverrides[0].command ?? ["--dry-run"]).includes("--dry-run"));
+  ok("B3 film1 pass: prints no password, key, token or other secret, and neither the firm key nor the Owner's email", clean(r, [BOTH.wall.password, BOTH.wall.totpKey, BOTH.leaver.password, BOTH.leaver.totpKey, FILM_FIRM, FILM_OWNER]), r.out);
+  r.st.lastStep = -1;   // a later dispatch (as above)
+  const again = await run("film1-again", { kind: "film1", dry: "0", firm: FILM_FIRM, email: FILM_OWNER, secret: sec, st: r.st, door: { member: FILM_OWNER, firm: FILM_FIRM } });
+  ok("B3 film1: a second run changes nothing (no task, no password, no write)", again.code === 0 && /nothing changed/.test(again.out) && !/run-task/.test(again.calls) && !writes(again), again.out);
+  const elsewhere = await run("film1-other-firm", { kind: "film1", dry: "0", firm: FILM_FIRM, email: FILM_OWNER, secret: sec, st: { ...r.st, lastStep: -1 }, door: { member: FILM_OWNER, firm: "some-other-firm" } });
+  ok("B3 film1: a film1 login that signs in on another firm is a FAIL that names neither firm key", elsewhere.code === 1 && /not on the Film 1 firm \(GET me names another firm\)/.test(elsewhere.out) && !elsewhere.out.includes(FILM_FIRM) && !elsewhere.out.includes("some-other-firm"), elsewhere.out);
+}
+
+// 7. B3 (Lead 9, 20:1x IST): the workflow's own guard steps for kind film1, run as GitHub runs them (bash -e, the
+//    inputs in env), with a fake gh that reports no busy run: firm_key and owner_email required, validated, masked first
+{
+  const wf = readFileSync(join(studio, "../../../../.github/workflows/staging-wall-user.yml"), "utf8");
+  const steps = [...wf.matchAll(/^ {6}- name: (.+)\n {8}run: \|\n((?: {10}.*\n|\n)+)/gm)].map((m) => ({ name: m[1]!, body: m[2]!.replace(/^ {10}/gm, "") }));
+  const guard = steps.filter((x) => /^main only|^no staging deploy/.test(x.name)).map((x) => x.body).join("\n");
+  ok("B3 workflow: kind film1 is offered, with the inputs firm_key and owner_email (no default) and no name input",
+    /options: \[wall, leaver, film1\]/.test(wf) && /^ {6}firm_key:\n/m.test(wf) && /^ {6}owner_email:\n/m.test(wf) && !/^ {6}(firm|email|name|owner_name):\n/m.test(wf)
+      && !/firm_key:\n(?: {8}.*\n)*? {8}default:/.test(wf) && !/owner_email:\n(?: {8}.*\n)*? {8}default:/.test(wf) && steps.length >= 3, wf.slice(0, 400));
+  // REVIEW-7614 item 2: GitHub prints a step's env: block in its log header before the step runs, so no env: block
+  // (workflow, job or step) may name the two inputs; nor may any expression ${{ inputs.firm_key / owner_email }}
+  const envBlocks = [...wf.matchAll(/^( *)env:\n((?:\1 {2}.*\n)+)/gm)].map((m) => m[2]!);
+  ok("REVIEW-7614: no env: block names firm_key, owner_email or FILM_FIRM / FILM_EMAIL, and no ${{ }} expression reads those inputs",
+    envBlocks.length >= 1 && envBlocks.every((b) => !/firm_key|owner_email|FILM_FIRM|FILM_EMAIL/.test(b)) && !/\$\{\{[^}]*inputs\.(firm_key|owner_email)/.test(wf)
+      && /jq -r '\.inputs\.firm_key \/\/ ""' "\$GITHUB_EVENT_PATH"/.test(wf) && /jq -r '\.inputs\.owner_email \/\/ ""' "\$GITHUB_EVENT_PATH"/.test(wf), envBlocks);
+  const gh = join(work, "ghbin"); mkdirSync(gh); writeFileSync(join(gh, "gh"), "#!/usr/bin/env bash\necho 0\n"); chmodSync(join(gh, "gh"), 0o755);
+  let gi = 0;
+  const guardRun = (kind: string, firm: string, email: string) => {
+    const ev = join(work, `event-${++gi}.json`), genv = join(work, `github-env-${gi}`);
+    writeFileSync(ev, JSON.stringify({ inputs: { dry_run: "true", kind, ...(firm ? { firm_key: firm } : {}), ...(email ? { owner_email: email } : {}) } })); writeFileSync(genv, "");
+    const env = { PATH: `${gh}:${process.env.PATH}`, GITHUB_REF: "refs/heads/main", GITHUB_REPOSITORY: "expat-ready/xpatready", STAGING_URL: "https://staging.example", ROLE_ARN: "arn:aws:iam::1:role/r", WALL_KIND: kind, GITHUB_EVENT_PATH: ev, GITHUB_ENV: genv };
+    try { return { code: 0, out: execFileSync("bash", ["-e", "-c", guard], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }), kept: readFileSync(genv, "utf8") }; }
+    catch (e) { const x = e as { status: number; stdout: string; stderr: string }; return { code: x.status, out: `${x.stdout}${x.stderr}`, kept: readFileSync(genv, "utf8") }; }
+  };
+  const shown = (out: string, ...v: string[]) => out.split("\n").filter((l) => !l.startsWith("::add-mask::")).some((l) => v.some((s) => l.includes(s)));
+  const good = guardRun("film1", FILM_FIRM, FILM_OWNER);
+  ok("B3 workflow guard: film1 with a valid firm_key and owner_email (read from the event) passes, masking both first, printing neither elsewhere, and only then keeps them in $GITHUB_ENV",
+    good.code === 0 && good.out.startsWith(`::add-mask::${FILM_FIRM}\n::add-mask::${FILM_OWNER}\n`) && !shown(good.out, FILM_FIRM, FILM_OWNER)
+      && good.kept === `FILM_FIRM=${FILM_FIRM}\nFILM_EMAIL=${FILM_OWNER}\n`, good);
+  const plain = guardRun("wall", "", "");
+  ok("B3 workflow guard: kind wall without the film1 inputs passes and keeps nothing in $GITHUB_ENV", plain.code === 0 && plain.kept === "", plain);
+  const cases: [string, string, string, RegExp][] = [
+    ["film1", "", FILM_OWNER, /needs the inputs firm_key and owner_email/], ["film1", FILM_FIRM, "", /needs the inputs firm_key and owner_email/],
+    ["film1", "Bad Key!", FILM_OWNER, /firm_key must be a firm key/], ["film1", "sample-demo", FILM_OWNER, /may not be the Sample firm/],
+    ["film1", FILM_FIRM, "not-an-email", /owner_email must be a plain email address/], ["wall", FILM_FIRM, "", /for kind film1 only/], ["leaver", "", FILM_OWNER, /for kind film1 only/],
+  ];
+  const bad = cases.map(([k, f, e, re]) => ({ k, f, e, r: guardRun(k, f, e), re }));
+  ok("B3 workflow guard: missing, malformed or Sample firm_key, a malformed owner_email, and film1 inputs on another kind are each refused (exit 1) with their own words, printing no value",
+    bad.every((b) => b.r.code === 1 && b.re.test(b.r.out) && !shown(b.r.out, ...[b.f, b.e].filter((v) => v.length > 3)) && b.r.kept === ""), bad.map((b) => `${b.k} ${b.r.code} ${b.r.out}`).join(" | "));
 }
 
 rmSync(work, { recursive: true, force: true });
