@@ -112,9 +112,13 @@ export class MyCalendar {
    *  cookie holds (the browser that started it). */
   async callback(query: unknown, bound = ""): Promise<string> {
     const q = parseInput(CallbackQuery, query ?? {});
-    const back = (w: "connected" | "not-connected" | "failed" | "partial") => `/account/calendar?calendar=${w}`;
+    const back = (w: "connected" | "not-connected" | "failed" | "partial" | "no-permission", missing: readonly string[] = []) =>
+      `/account/calendar?calendar=${w}${missing.length ? `&missing=${missing.join(",")}` : ""}`;
     const { port, connections } = this.s;
     const code = typeof q.code === "string" ? q.code : "", state = typeof q.state === "string" ? q.state : "";
+    // CONNECT-PARTIAL-GRANT: Google's granular consent with no box ticked, and its Cancel, both answer access_denied:
+    // the page says to tick every box, with Try again (nothing stored either way).
+    if (port && connections && q.error === "access_denied") return back("no-permission");
     if (!port || !connections || q.error !== undefined || !code || !state || code.length > 2048 || state.length > 4096) return back("not-connected");
     if (!sameText(signinMark(this.s.signinKey, state), bound)) return back("failed");   // not the browser that started this sign-in: nothing stored
     try {
@@ -124,7 +128,7 @@ export class MyCalendar {
       return back("connected");
     } catch (e) {
       // FO-3s6 BR-4: a permission unticked on the provider's page is named (connect again, every permission allowed); nothing stored.
-      if (e instanceof CalendarRefused && e.code === "SCOPES_MISSING") return back("partial");
+      if (e instanceof CalendarRefused && e.code === "SCOPES_MISSING") return back("partial", e.missing.filter((w) => /^[a-z]{1,20}$/.test(w)));
       return back("failed");   // a forged, used or expired state, or a refused exchange: nothing stored
     }
   }
