@@ -136,7 +136,7 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
     <div className="flex min-h-full flex-col" data-frame={area} data-workspace={workspace || undefined}>
       <header className="sticky top-0 z-30 flex h-14 min-w-0 items-center gap-3 border-b border-border bg-surface-raised px-4" data-app-name={appName(title)}>
         {/* Team BrandLogo convention: the "-dark" artwork is brand blue for light surfaces; the plain one is white. */}
-        {home ? <Link to={home} className="flex shrink-0 items-center gap-3" aria-label={`${title} home`}>{brand}</Link> : <span className="flex shrink-0 items-center">{brand}</span>}
+        {home ? <Link to={home} className="flex shrink-0 items-center gap-3" aria-label={home === "/home" ? "ExpatReady home" : `${title} home`}>{brand}</Link> : <span className="flex shrink-0 items-center">{brand}</span>}
         <span className="hidden h-6 w-px bg-border sm:block" />
         {logo ? <FirmLogo key={logo} src={logo} /> : null}
         {/* IR-3: a firm's name can be long; below 1280 px it gives way (cut, whole in its tip) so Find and its placeholder stay whole (PF-30s F12). */}
