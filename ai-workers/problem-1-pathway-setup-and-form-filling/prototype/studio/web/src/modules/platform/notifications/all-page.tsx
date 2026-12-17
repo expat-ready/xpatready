@@ -14,7 +14,7 @@ import { COPY, NotificationList, PAGE_SIZE, zoneLine } from "./contract";
 
 /** "Settings | All" over My account → Notifications (one line on PF-18s's page and on this one). */
 export function NotificationTabs() {
-  const tab = ({ isActive }: { isActive: boolean }) => cn("rounded-md px-3 py-1.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
+  const tab = ({ isActive }: { isActive: boolean }) => cn("rounded-lg px-3 py-1.5 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
   return (
     <nav aria-label="Notifications pages" className="mb-4 flex gap-1" data-notifications-tabs>
       <NavLink to="/account/notifications" end className={tab}>Settings</NavLink>

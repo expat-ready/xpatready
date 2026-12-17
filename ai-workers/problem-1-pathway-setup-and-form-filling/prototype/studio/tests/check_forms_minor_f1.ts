@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { addFormLine } from "../api/src/form-lines.ts";
 import { formCan } from "../api/src/form-uses.ts";
+import { rowActionOf } from "../api/src/form-row-action.ts";
 import { batchCostWords } from "../contracts/ai-work.ts";
 
 const STUDIO = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -51,6 +52,19 @@ const plain = formCan({ pending: null, approved: false, wasReleased: false, reti
 ok("C3.7 QA-109 fail: a form with nothing to keep, used by a draft: Delete still says remove it there first", plain.delete === "Still used: Study permit › Outside Canada (draft). Remove it there first." && /delete it instead/.test(plain.retire ?? ""), plain);
 const retiredLine = formCan({ pending: null, approved: false, wasReleased: false, retiredAt: false, retiredOnlyOn: "Visitor visa", blocking: draftUse });
 ok("C3.7 QA-109 pass: a retired line points to it and a draft uses it: remove it, then retire it", /Remove it there first, then retire it: a retired line on Visitor visa still points to it\./.test(retiredLine.delete ?? ""), retiredLine);
+
+// ── FORM-RETIRE-RELEASED (C3.7, P-116; as QA-109): a released form a draft still uses never gets "it is retired" on
+// Delete while Retire is refused; once nothing uses it the row offers Retire.
+const row = (can: ReturnType<typeof formCan>, released: boolean) => rowActionOf(false, { key: "IMM 1294", label: "IMM 1294", trail: [], retired: false, released, uses: [], can, pending: null, history: [] } as never, null);
+const relUsed = formCan({ pending: null, approved: false, wasReleased: true, retiredAt: false, retiredOnlyOn: null, blocking: draftUse });
+ok("C3.7 FORM-RETIRE-RELEASED pass: released and used by a draft: Delete names the draft and says to remove it there first", relUsed.delete === "Still used: Study permit › Outside Canada (draft). Remove it there first, then retire it: it was released, so it is retired, never deleted (released versions and cases point to its exact edition).", relUsed);
+ok("C3.7 FORM-RETIRE-RELEASED fail: never 'it is retired' on Delete while Retire is refused", !(relUsed.retire && /^It was released, so it is retired/.test(relUsed.delete ?? "")) && relUsed.retire === "Still used: Study permit › Outside Canada (draft).", relUsed);
+const relUsedRow = row(relUsed, true);
+ok("C3.7 FORM-RETIRE-RELEASED pass (row): the Form library row shows Retire, greyed with what still uses it", relUsedRow.kind === "RETIRE" && relUsedRow.why === "Still used: Study permit › Outside Canada (draft).", relUsedRow);
+const relFree = formCan({ pending: null, approved: false, wasReleased: true, retiredAt: false, retiredOnlyOn: null, blocking: [] });
+const relFreeRow = row(relFree, true);
+ok("C3.7 FORM-RETIRE-RELEASED pass: released and unused: Retire is open; Delete still says it is retired, never deleted", relFree.retire === null && relFree.delete === "It was released, so it is retired, never deleted (released versions and cases point to its exact edition).", relFree);
+ok("C3.7 FORM-RETIRE-RELEASED pass (row): once nothing uses it the row offers Retire, not greyed", relFreeRow.kind === "RETIRE" && relFreeRow.why === null, relFreeRow);
 
 // ── QA-106 (C11.8, P-110, P-123 cost line): the AI work list says its cost in the run card's words.
 const ended = batchCostWords({ spent_usd: 0.27, worstCaseUsd: 5.58, mode: "LIVE" }, false);

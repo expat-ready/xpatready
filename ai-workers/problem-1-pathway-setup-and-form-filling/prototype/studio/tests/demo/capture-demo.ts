@@ -46,7 +46,8 @@ const rev = (r: string) => { try { return sh("git", ["rev-parse", r]).trim(); } 
 const head = rev("HEAD"), main = rev("origin/main");   // the copy runs this working tree (head); main is origin/main as fetched
 
 // ---- the scenes, from the script (PL-6 adds none); what each must show: tests/demo/scene-screens.ts (QA-1361)
-const SCENES = scenesOf(readFileSync(join(PRODUCT, "design", "demo-script-2026-12.md"), "utf8"));
+// RECORDER-ON-STAGING line 29: the staging-only scenes (live Google, SES, Stripe test mode) are capture-staging.ts's
+const SCENES = scenesOf(readFileSync(join(PRODUCT, "design", "demo-script-2026-12.md"), "utf8")).filter((s) => !s.stagingOnly);
 
 // ---- IR-1's demo chrome strings, read from its own check (one list)
 function chromeList(): [string, RegExp][] {

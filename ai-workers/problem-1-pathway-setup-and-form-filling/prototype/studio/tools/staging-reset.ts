@@ -15,8 +15,9 @@
 //   a. the Sample firms, staff and grants (PF-3's seedSampleFirms; idempotent);
 //   b. their front office (seedSampleFirmsFrontOffice: pipeline stages, booking types, sales setup; idempotent);
 //   c. their seed settings (resetSampleFirmSettings: each change audited, actor "system", reason "demo reset");
-//   d. the five provincial streams through the app's own endpoints and people (loadStream, as tools/demo-provincial-
-//      streams.ts does on the Mac): the service's own server is started inside this task on 127.0.0.1 only (a free
+//   d. the five provincial streams through the app's own endpoints (loadStream, as tools/demo-provincial-streams.ts does on
+//      the Mac), as staging's three Sample content staff (their sessions; STAGING-RESET-PROVINCIAL below), never a
+//      simulated person: the service's own server is started inside this task on 127.0.0.1 only (a free
 //      port; never reachable from outside the task), the streams are loaded, and it is stopped. A stream already
 //      released is left as it is. That server is the whole service, so while it runs it also works staging's background
 //      jobs (its pg-boss worker and schedules), as a second service task would (review N1; unlike first-owner.ts, which
@@ -99,7 +100,7 @@ export async function stagingReset(facts: TaskFacts, a: ResetArgs, steps: () => 
   const why = stagingResetRefusal(facts, a);
   if (why) return { code: 2, lines: [why] };
   const s = steps(), lines: string[] = [];
-  if (a.dryRun) return { code: 0, lines: [...await s.survey(), "Dry run: a real run would seed the Sample firms, their front office and settings, and load the five provincial streams. Nothing was written."] };
+  if (a.dryRun) return { code: 0, lines: [...await s.survey(), "Dry run: a real run would seed the Sample firms, their front office and settings, and load the five provincial streams as the three Sample content staff (their sessions, never a simulated person). Nothing was written."] };
   for (const [name, step] of [["Sample firms", s.firms], ["front office", s.frontOffice], ["settings", s.settings]] as const) {
     try { lines.push(`${name}: ${await step()}`); }
     catch (e) { lines.push(`FAIL ${name}: ${e instanceof Error ? e.message.slice(0, 300) : "error"} (the steps after it did not run)`); return { code: 1, lines }; }
@@ -133,10 +134,11 @@ function syncSql(url: string) {
 
 const freePort = () => new Promise<number>((resolve, reject) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const p = (s.address() as { port: number }).port; s.close(() => resolve(p)); }); s.on("error", reject); });
 
+const withoutSessions = (env: NodeJS.ProcessEnv) => { const e = { ...env }; delete e[SESSIONS_ENV]; return e; };
 /** The service's own server, inside this task on 127.0.0.1 only, until the streams are loaded. */
 async function loopbackServer(): Promise<{ port: number; child: ChildProcess }> {
   const port = await freePort();
-  const child = spawn(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", "api/tsconfig.json", "api/src/main.ts"], { cwd: STUDIO, env: { ...process.env, STUDIO_PORT: String(port) }, stdio: ["ignore", "ignore", "inherit"] });
+  const child = spawn(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", "api/tsconfig.json", "api/src/main.ts"], { cwd: STUDIO, env: { ...withoutSessions(process.env), STUDIO_PORT: String(port) }, stdio: ["ignore", "ignore", "inherit"] });
   for (let i = 0; i < 120; i++) {
     if (child.exitCode !== null) throw new Error(`the service's server stopped while starting (exit ${child.exitCode})`);
     const up = await new Promise<boolean>((r) => { const q = request({ host: "127.0.0.1", port, path: "/api/health", timeout: 2_000 }, (res) => { res.resume(); r((res.statusCode ?? 0) > 0); }); q.on("error", () => r(false)); q.on("timeout", () => { q.destroy(); r(false); }); q.end(); });
@@ -147,11 +149,47 @@ async function loopbackServer(): Promise<{ port: number; child: ChildProcess }> 
   throw new Error("the service's server did not answer on its loopback port within 2 minutes");
 }
 
-function loopbackCall(port: number) {
+// STAGING-RESET-PROVINCIAL (R1.1; run 49305975887 failed all five streams with ACTOR_HEADER_REFUSED, core.ts
+// refuseActorHeader): off a local copy a simulated person (`x-actor`) is refused on every Studio route, and it stays so.
+// The streams are therefore loaded as staging's three real Sample content staff (IJ-4's author, reviewer, approver, made
+// by tools/staging-content-staff.sh): the job signs each in with Cognito (password, then authenticator code) and hands
+// their access tokens to this task in its environment (SESSIONS_ENV, never its command line); each call carries one of
+// them as `x-system-session`, the Studio door's header (features/studio-staff-door.ts), and never `x-actor`. The task
+// ends those sessions when the streams are done (sessionsEndedAt, which the guard checks on every call), so a token
+// seen in the task's description is refused from then on.
+export const SESSIONS_ENV = "STAGING_RESET_CONTENT_SESSIONS";
+export type ContentSessions = { author: string; reviewer: string; approver: string };
+/** The simulated people loadStream names (provincial-streams-load.ts AUTHOR, REVIEWER, APPROVER) → whose session acts. */
+export const CONTENT_ROLE_OF: Readonly<Record<string, keyof ContentSessions>> = Object.freeze({ "user-A": "author", "user-C": "reviewer", "user-B": "approver" });
+/** The three Sample content staff's emails, by role (sample-staff.ts; the job signs in these three only). */
+export const CONTENT_EMAIL_OF: Readonly<Record<keyof ContentSessions, string>> = Object.freeze({ author: "content.author.sample@expatready.example.com", reviewer: "content.reviewer.sample@expatready.example.com", approver: "content.approver.sample@expatready.example.com" });
+const TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+/** The three sessions from the job's JSON, or why not (never echoing a value). */
+export function contentSessionsOf(raw: string | undefined): ContentSessions | string {
+  if (!raw) return `no content staff sessions were given (${SESSIONS_ENV} is empty): the job signs the three Sample content staff in first (tools/staging-reset-task.sh)`;
+  let j: unknown; try { j = JSON.parse(raw); } catch { return `${SESSIONS_ENV} is not JSON`; }
+  const o = (j ?? {}) as Record<string, unknown>, out: Partial<ContentSessions> = {};
+  for (const k of ["author", "reviewer", "approver"] as const) {
+    const t = o[k];
+    if (typeof t !== "string" || t.length > 8192 || !TOKEN.test(t)) return `${SESSIONS_ENV} has no ${k}'s session (a signed-in token)`;
+    out[k] = t;
+  }
+  if (new Set(Object.values(out)).size !== 3) return `${SESSIONS_ENV} gives one session to two people`;
+  return out as ContentSessions;
+}
+/** One call's headers: the session of the content staff member who acts, never `x-actor` (refused off a local copy). */
+export function callHeaders(actor: string | null | undefined, sessions: ContentSessions, length?: number): Record<string, string | number> {
+  const role = CONTENT_ROLE_OF[actor ?? "user-A"];
+  if (!role) throw new Error(`the stream loader asked to act as ${String(actor)}, who is none of the three Sample content staff`);
+  return { "content-type": "application/json", ...(length !== undefined ? { "content-length": length } : {}), "x-system-session": sessions[role] };
+}
+
+/** The app's own routes on host:port, each call as the content staff member whose step it is. */
+export function sessionCall(port: number, sessions: ContentSessions, host = "127.0.0.1") {
   return (method: string, path: string, body?: unknown, actor: string | null = "user-A"): Promise<Res> => new Promise((resolve, reject) => {
     const data = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
-    const headers: Record<string, string | number> = { "content-type": "application/json", ...(data ? { "content-length": data.length } : {}), ...(actor !== null ? { "x-actor": actor } : {}) };
-    const req = request({ host: "127.0.0.1", port, path: `/api${path}`, method, headers, agent: false }, (res) => {
+    const headers = callHeaders(actor, sessions, data?.length);
+    const req = request({ host, port, path: `/api${path}`, method, headers, agent: false }, (res) => {
       const c: Buffer[] = []; res.on("data", (x: Buffer) => c.push(x));
       res.on("end", () => { const t = Buffer.concat(c).toString("utf8"); let j: unknown = t; try { j = JSON.parse(t); } catch { /* not JSON */ } resolve({ status: res.statusCode ?? 0, body: j }); });
     });
@@ -159,7 +197,14 @@ function loopbackCall(port: number) {
   });
 }
 
-export function realSteps(db: PrismaClient, url: string): ResetSteps {
+type SessionsDb = { platSystemStaff: Pick<PrismaClient["platSystemStaff"], "updateMany"> };
+/** Ends the three Sample content staff's sessions now (the guard refuses a session that started at or before this). */
+export async function endContentSessions(db: SessionsDb, now = new Date()): Promise<number> {
+  const r = await db.platSystemStaff.updateMany({ where: { email: { in: Object.values(CONTENT_EMAIL_OF) } }, data: { sessionsEndedAt: now } });
+  return r.count;
+}
+
+export function realSteps(db: PrismaClient, url: string, sessions: ContentSessions | string): ResetSteps {
   const sql = syncSql(url);
   return {
     firms: async () => { const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts"); const r = await seedSampleFirms(db); return `${r.firmsAdded} firms, ${r.staffAdded} staff, ${r.grantsAdded} role grants added (the rest were there)`; },
@@ -171,8 +216,10 @@ export function realSteps(db: PrismaClient, url: string): ResetSteps {
     },
     settings: async () => { const { resetSampleFirmSettings } = await import("../api/src/platform/identity/demo-reset.ts"); const r = await resetSampleFirmSettings(db); return `${r.changed.length} settings put back to their seed values (each audited)`; },
     streams: async () => {
+      // STAGING-RESET-PROVINCIAL: no sessions → the step fails in words before the server starts (never a simulated person)
+      if (typeof sessions === "string") throw new Error(sessions);
       const { port, child } = await loopbackServer();
-      const call = loopbackCall(port), lines: string[] = [];
+      const call = sessionCall(port, sessions), lines: string[] = [];
       let bad = 0;
       try {
         for (const { name, file } of streamFiles()) {
@@ -205,10 +252,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (why) { console.error(why); process.exit(2); }
   const { Db } = await import("../api/src/core.ts");
   const db = new Db(), url = process.env.DATABASE_URL ?? "";
+  // STAGING-RESET-PROVINCIAL: the sessions are read once and taken out of this process's environment (no child sees them)
+  const sessions = contentSessionsOf(process.env[SESSIONS_ENV]);
+  delete process.env[SESSIONS_ENV];
   try {
-    const r = await stagingReset(facts, args, () => realSteps(db, url));
+    const r = await stagingReset(facts, args, () => realSteps(db, url, sessions));
     for (const l of r.lines) (r.code ? console.error : console.log)(l);
     process.exitCode = r.code;
   } catch (e) { console.error(`staging reset failed (${e instanceof Error ? e.name : "error"})`); process.exitCode = 1; }
-  finally { await db.$disconnect(); }
+  finally {
+    // STAGING-RESET-PROVINCIAL: whatever happened above, sessions handed to this task end with it (a failed step too)
+    if (typeof sessions !== "string") {
+      try { console.log(`content staff sessions: ${await endContentSessions(db)} of 3 ended (their tokens are refused from now on)`); }
+      catch { console.error("FAIL content staff sessions: they could not be ended (they lapse within the hour)"); process.exitCode = process.exitCode || 1; }
+    }
+    await db.$disconnect();
+  }
 }
