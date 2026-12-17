@@ -1,0 +1,19 @@
+PASS  QA-1140: the adult principal is not asked the required 'If under 18' questions
+PASS  QA-1142: a residence status that ends (2001) before it starts (2015) is flagged
+PASS  QA-1143: province choices are names (Ontario), not codes (ON)
+FAIL  QA-1144 (a): the messages for -500 do not say the amount is 0  ["Enter a number of 0 or more.","The money available for the stay is 0. Enter the amount you will have."]
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+locator.focus: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: 'Remove' }).first()[22m
+
+    at <anonymous> (ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/qa/check_qa_client_link_explore_1213.ts:52:57) {
+  log: [ "  - waiting for getByRole('button', { name: 'Remove' }).first()" ],
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.5
+qa1213 exit 1

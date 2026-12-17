@@ -7,6 +7,7 @@
 // At each scene: a screenshot, the page's visible words checked for IR-1's demo chrome strings (the CHROME list of
 // tests/check_ir1_recording_browser.ts, read from that file so the two cannot drift), no page error, and the scene's
 // expected screen shown (QA-1361, tests/demo/scene-screens.ts: a missing screen fails the scene; check_film_scene7.ts).
+// Scene 10 also checks the case's readiness reads "Not ready" and a percentage, as a pattern (check_film_scene10.ts).
 // No set-up is added before filming: the golden copy carries the firm's retainer template ("Standard retainer"), and
 // scene 4 picks it by name (QA-1360: a second template uploaded here left "Prepare retainer" with nothing chosen).
 // Out (git-ignored): studio/var/demo-capture/<stamp>/ video.webm, NN-<scene>.png, capture.json (per scene: PASS|FAIL, url,
@@ -21,7 +22,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
-import { askedOnce, missingScreen, sceneVerdict, scenesOf } from "./scene-screens.ts";
+import { askedOnce, missingScreen, readinessFrame, sceneVerdict, scenesOf } from "./scene-screens.ts";
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const KEEP = process.argv.includes("--keep");
@@ -45,7 +46,8 @@ const rev = (r: string) => { try { return sh("git", ["rev-parse", r]).trim(); } 
 const head = rev("HEAD"), main = rev("origin/main");   // the copy runs this working tree (head); main is origin/main as fetched
 
 // ---- the scenes, from the script (PL-6 adds none); what each must show: tests/demo/scene-screens.ts (QA-1361)
-const SCENES = scenesOf(readFileSync(join(PRODUCT, "design", "demo-script-2026-12.md"), "utf8"));
+// RECORDER-ON-STAGING line 29: the staging-only scenes (live Google, SES, Stripe test mode) are capture-staging.ts's
+const SCENES = scenesOf(readFileSync(join(PRODUCT, "design", "demo-script-2026-12.md"), "utf8")).filter((s) => !s.stagingOnly);
 
 // ---- IR-1's demo chrome strings, read from its own check (one list)
 function chromeList(): [string, RegExp][] {
@@ -199,11 +201,7 @@ try {
       await who.waitFor({ timeout: 30_000 }); await who.evaluate((e) => e.scrollIntoView({ block: "center" })); await hold(4_000);
       return [`Prepared by · Reviewed by: ${(await who.innerText()).trim()}`];
     },
-    10: async () => {
-      await p.locator("#review").scrollIntoViewIfNeeded(); await hold(2_000);
-      const sub = p.locator("[data-submission]"); await sub.first().waitFor({ timeout: 30_000 }); await sub.first().scrollIntoViewIfNeeded(); await hold(3_500);
-      return [];
-    },
+    10: async () => readinessFrame(p, hold),   // FILM-SCENE10-READINESS-ASSERT: "Not ready" and a percentage first, then Submission
     11: async () => {
       await go("/trust", () => p.getByRole("heading").first().waitFor({ timeout: 30_000 })); await hold(3_000);
       await go("/platform/trust", () => p.getByRole("button", { name: /Verify now/ }).first().waitFor({ timeout: 30_000 }));

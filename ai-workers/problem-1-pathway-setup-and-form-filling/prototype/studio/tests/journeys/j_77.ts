@@ -11,7 +11,8 @@
 //         the simulated person (x-actor only) is 401 and writes no line.
 //     DW3 the firm is the session's: firm A's session reads firm B's case as 404; NR: the simulated-person read, whose
 //         firm comes from its header, answers 200 on that case, so the same judge fails on it. A break check: firm A's
-//         session with firm B's person in the header is still 404.
+//         session with firm B's person in the header is still 404. On screen, firm B's case page is the area's Page not
+//         found (QA-896; QA-1343 since #7410), never the case.
 //     DW4 the active-case count moves (CS-C1b: active = open and not every filing decided since the last reopen): the
 //         decision or a withdrawal takes the case off, the close keeps it off, the reopen puts it back; NR: the refused
 //         forced close of DW1, on an active case, would have moved it, and moves nothing.
@@ -269,9 +270,16 @@ try {
   ok("J-77 DW3 break: firm A's session with firm B's person in the header is still 404, never B's rows", dw3(bHeader) && !JSON.stringify(bHeader.body).includes(bCase.body.id), bHeader.status);
   await p.evaluate((x) => localStorage.setItem("xr-actor", x), "user-S");
   // QA-896: signed in at firm A, firm B's simulated person no longer opens firm B's case page (the case door's 404).
-  await p.goto(`${BASE}/cases/${bCase.body.id}`);
-  await p.getByText("No such case.").waitFor({ timeout: 30_000 });
-  ok("J-77 DW3 pass (screen): signed in at firm A, firm B's case page says \"No such case.\" (QA-896); no panel, no act", (await p.locator("[data-case-decision]").count()) === 0 && (await p.locator("[data-act]").count()) === 0);
+  // J77-DW3-AFTER-GATE: since STRAY-CASE-NOTFOUND (#7410, QA-1343, IR-12 BR-6) a case the server answers 404 for is the
+  // area's one Page not found ("Back to cases"), no longer the case page's notice with the server's "No such case.": the
+  // person of another firm is still told there is nothing there, and is never shown the case.
+  const bAt = `/cases/${bCase.body.id}`;
+  await p.goto(`${BASE}${bAt}`);
+  const nf = await p.locator("[data-not-found]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  const nfText = await p.locator("body").innerText().catch(() => "");
+  const nfSeen = { nf, heading: await p.locator("#nf-h").innerText().catch(() => ""), address: await p.locator("[data-not-found-address]").innerText().catch(() => ""), back: await p.locator("[data-not-found-back]").getAttribute("href").catch(() => null), panel: await p.locator("[data-case-decision]").count(), acts: await p.locator("[data-act]").count(), number: !!bCase.body.case_number && nfText.includes(bCase.body.case_number), client: nfText.includes("Sample Client J77 B") };
+  ok("J-77 DW3 pass (screen): signed in at firm A, firm B's case page is Page not found at its address, Back to cases (QA-896, QA-1343); no panel, no act, not its number or client",
+    nfSeen.nf && nfSeen.heading === "Page not found" && nfSeen.address === bAt && nfSeen.back === "/cases" && nfSeen.panel === 0 && nfSeen.acts === 0 && !nfSeen.number && !nfSeen.client, nfSeen);
   await look("firm B's case refused as not found", "body");
   await p.evaluate((x) => localStorage.setItem("xr-actor", x), officer);
 

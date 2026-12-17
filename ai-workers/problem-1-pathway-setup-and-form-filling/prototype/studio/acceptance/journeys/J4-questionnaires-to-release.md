@@ -38,8 +38,8 @@ Each step: what the person does → what they must see (and what the data must h
 17. **As the author, Send for review.** → Review lists every change in words: the PQR tick ("…: Prospect questionnaire (PQR)", P-271), the section order, alongside forms and documents. There is no separate *Approve PQR* or *Release questionnaire* button anywhere.
 18. **As the content reviewer (expert duty), sign every line; as the approver, Release.** → One release; the country PQR now shows the tick under this combination.
 
-## G. Back on Immigration programs (C11.10)
-19. **Open Immigration programs.** → The released combination's card says ✓ Live and Open (whether a Live combination may still show steps 1–2 as open is QA-129, the founder's open question: not checked); each card in setup says "n of 5 steps", one button (Start setup · Resume setup) and the same next step as its own header.
+## G. Back on Content (C11.10)
+19. **Open Content.** → The released combination's card says ✓ Live and Open (whether a Live combination may still show steps 1–2 as open is QA-129, the founder's open question: not checked); each card in setup says "n of 5 steps", one button (Start setup · Resume setup) and the same next step as its own header.
 20. **Switch to List, sign in as the approver.** → The approver still sees Cards, and Open on every card; back as the author, List is kept.
 
 ## H. Wrong person, same pages

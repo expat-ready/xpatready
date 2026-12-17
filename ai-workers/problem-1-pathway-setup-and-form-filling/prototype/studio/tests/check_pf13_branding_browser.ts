@@ -29,7 +29,7 @@ import { join } from "node:path";
 import { crc32 } from "node:zlib";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
-import { contrastOnWhite as serverContrast, ratioWords as serverRatio } from "../api/src/platform/branding/branding.ts";
+import { contrastOnWhite as serverContrast, NEUTRAL_COLOUR, ratioWords as serverRatio } from "../api/src/platform/branding/branding.ts";
 import { IMAGE_LIMITS as SERVER_LIMITS } from "../api/src/platform/branding/image-setting.ts";
 import { walkImage } from "../api/src/platform/branding/image-walk.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
@@ -94,12 +94,13 @@ const first = await read();
 ok("PF-13 setup: the Sample firms, the Owner (user-R) and the Case Officer (user-O) signed in; firm A's branding is not set (neutral colour, no images, no audit line)",
   !!A && !!B && !!FIRM && first?.colour === null && first?.senderName === null && first?.images?.logo === null && typeof first?.neutral?.colour === "string", { FIRM, first });
 const NEUTRAL = first.neutral.colour as string;
-const LOW = colourProblem("#ffcc00") ?? "";   // "Contrast 1.5:1 on white; at least 4.5:1 is needed."
+const LOW = colourProblem("#ffcc00", NEUTRAL_COLOUR) ?? "";   // "Contrast 1.5:1 on white; at least 4.5:1 is needed."
 
 // ------------------------------------------------------------------------------------------------ pure parity (no browser)
 const COLOURS = ["#000000", "#1f4e79", "#767676", "#777777", "#ffcc00", "#ffffff", "#0b6e4f", "#e63946", "#959595", "#595959"];
 ok("R1.23 PF-13 DW6b: the page's contrast ratio and its words are the server's for ten colours (4.47:1 is never shown as 4.5)",
-  COLOURS.every((c) => contrastOnWhite(c) === serverContrast(c) && ratioWords(contrastOnWhite(c)) === serverRatio(serverContrast(c))) && ratioWords(contrastOnWhite("#777777")) === "4.47:1" && colourProblem("#777777") === "Contrast 4.47:1 on white; at least 4.5:1 is needed." && colourProblem("#767676") === null);
+  COLOURS.every((c) => contrastOnWhite(c) === serverContrast(c) && ratioWords(contrastOnWhite(c)) === serverRatio(serverContrast(c))) && ratioWords(contrastOnWhite("#777777")) === "4.47:1" && colourProblem("#777777", NEUTRAL_COLOUR) === "Contrast 4.47:1 on white; at least 4.5:1 is needed." && colourProblem("#767676", NEUTRAL_COLOUR) === null);
+ok("PL-22c: a colour typed in the wrong form is refused in the server's words, its example the neutral colour the server reads out (no colour written in the page)", colourProblem("blue", NEUTRAL_COLOUR) === `Brand colour: a colour as #rrggbb, for example ${NEUTRAL_COLOUR}.` && NEUTRAL_COLOUR === "#1f4e79", colourProblem("blue", NEUTRAL_COLOUR));
 ok("R1.23 PF-13 DW6d: the page's size limits are the server's (logo 2 MB, favicon 256 KB, banner 2 MB)", JSON.stringify(IMAGE_LIMITS) === JSON.stringify(SERVER_LIMITS), IMAGE_LIMITS);
 const FILES: [string, Uint8Array][] = [["a good PNG", PNG], ["a good JPEG", JPG], ["a PNG cut short", PNG.subarray(0, PNG.length - 20)], ["a JPEG cut short", JPG.subarray(0, JPG.length - 40)],
   ["a PNG declaring 20,000 × 20,000", pngDeclaring(20000, 20000)], ["a PNG declaring 70,000 wide", pngDeclaring(70000, 10)], ["an arithmetic-coded JPEG", jpgArithmetic()], ["an SVG with a script", SVG], ["text", enc("hello")]];

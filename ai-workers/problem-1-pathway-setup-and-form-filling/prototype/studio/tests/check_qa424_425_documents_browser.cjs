@@ -1,5 +1,5 @@
 // MINOR-BATCH-S4 (screens): QA-424 and QA-425 walked in a real browser, as the Configuration author, on the configured
-// checkpoint. Immigration programs › Visitor visa › Documents, the list on the principal applicant:
+// checkpoint. Content › Visitor visa › Documents, the list on the principal applicant:
 //   QA-425: "Add a document" offers each library document type with how many combinations use it ("· used in N
 //     combinations" or "· not used yet"), so near-twins such as "Marriage certificate copy" can be told apart;
 //   QA-424: saving a marriage certificate line for the spouse or partner shows a toast naming the line and the person,

@@ -218,3 +218,5 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | R1.80 | GOLDEN-PRIYA-WON | Lead 2 | QA-1362: the filmed family is a won client everywhere |
 | R1.80 | CONFLICT-PLAIN-WORDS | Lead 2 | QA-1363: conflict panel in plain words |
 | R1.80 | CORP-LINK-UI | Lead 2 | link a worker case to an employer position (P-1040) |
+| R1.80 | PL-22c | Lead 8 | PL-22c part 4 of 4 (https://github.com/expat-ready/xpatready/pull/7443): fresh review done, then merge; PRICING-APPLY waits on it (17 Dec) |
+| R1.1 | PF-5cog, STAGING-FIRM-BY-HAND, STAGING-HUMAN-REPLAY | Lead 8 | P-1051 (17 Dec): staging firms made like a human; sign-up on Cognito first, then the hand walk, then its replay |

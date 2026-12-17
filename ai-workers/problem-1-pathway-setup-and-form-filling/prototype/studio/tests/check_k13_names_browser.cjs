@@ -84,7 +84,7 @@ const oldIn = (t) => OLD.filter(([re]) => re.test(t)).map(([re, why]) => `${why}
 
   // ── Configuration, library, review and history pages (author), every combination tab.
   await visit("Program structure", "/structure", "user-A", { scroll: false });
-  for (const [name, url] of [["Immigration programs", "/"], ["To review", "/review"], ["Fields", "/library/fields"], ["Sections", "/library/sections"], ["Document types", "/library/documents"], ["Forms library", "/library/forms"], ["Checks", "/library/checks"], ["Rules", "/library/rules"], ["AI work", "/ai"], ["Releases", "/releases"]]) await visit(name, url);
+  for (const [name, url] of [["Content", "/"], ["To review", "/review"], ["Fields", "/library/fields"], ["Sections", "/library/sections"], ["Document types", "/library/documents"], ["Forms library", "/library/forms"], ["Checks", "/library/checks"], ["Rules", "/library/rules"], ["AI work", "/ai"], ["Releases", "/releases"]]) await visit(name, url);
   // Break M2: a PQR draft (rules, US$0) writes its audit row, so the Activity page shows a PQR item to read.
   const plan = await api(`/combinations/${vv}/pqr-picks/plan`, { method: "POST", actor: "user-A", data: { mode: "rules" } });
   const draft = plan.status < 300 ? await api(`/combinations/${vv}/pqr-picks/draft`, { method: "POST", actor: "user-A", data: { mode: "rules", planSha256: plan.body?.plan_sha256 } }) : plan;

@@ -32,8 +32,8 @@ let leavingCases = false;
 export function leaveCasesAsStudio(e?: React.MouseEvent) {
   if (e && !plainClick(e)) return; // a new tab or window: this page stays
   leavingCases = true;
-  // Break M1 (BR-1): a Studio person stays who they are (the link then says only "Content"); only a case person
-  // becomes the Configuration author, and the link names that.
+  // Break M1 (BR-1): a Studio person stays who they are; only a case person (from the case's release pill, which names
+  // it) becomes the Configuration author. QA-1303: the frame's "Content" link shows only to a Studio person.
   if (!isStudioPerson(getActor())) setActor(STUDIO_AUTHOR);
 }
 /** BK-4a: "Cases (as Case officer) →" from the Studio acts as the case officer (it names the person, so it is the
@@ -65,9 +65,10 @@ function WhereLine({ area, where, staff }: { area: Area; where: Where; staff: bo
   // BK-4a (concept §5): the link names who it acts as when it changes the person (P-484 (4): it counts as the picker);
   // below 640 px it may wrap to two lines, so the line never scrolls sideways.
   const me = useActorId();
-  const recording = useRecording();   // IR-1: plain "Cases" and "Content" while recording (the link still acts as before)
+  const recording = useRecording();   // IR-1: plain "Cases" while recording (the link still acts as before)
   const other = !staff ? null : area === "studio" ? { to: "/cases", label: isFirmStaff(me) || recording ? "Cases" : `Cases (as ${personOf(CASE_OFFICER)!.name})`, title: "The firm's cases: open one on a released combination" }
-    : area === "cases" ? { to: "/content", label: isStudioPerson(me) || recording ? "Content" : `Content (as ${personOf(STUDIO_AUTHOR)!.name})`, title: "Set up and release the combinations firms open cases on" } : null;
+    // QA-1303: the firm's pages never link to Content (our own staff's area); only a Studio person sees the way back.
+    : area === "cases" && isStudioPerson(me) ? { to: "/content", label: "Content", title: "Set up and release the combinations firms open cases on" } : null;
   return (
     <div className="-mx-4 -mt-5 mb-5 flex items-center gap-x-3 border-b border-border bg-surface-raised px-4 py-1.5 text-sm text-text-muted md:-mx-6 md:px-6" data-where={area}>
       {/* The name says where Back goes ("Back: To review"); the menu is hidden below 768 px, so Back is the way out there. */}

@@ -421,7 +421,7 @@ export const ONLINE_LATER_WAVE = "Online (later wave)";
 /** V3 B1 (runtime side, P-297 (3)): each not retired combination's newest release as the "Open a case" dialog offers it,
  *  read with the same startable check that opening a case runs (api/src/runtime.ts), so the dialog never offers a release
  *  the server then refuses. `why` is the case officer's plain sentence (no field keys, no author's steps); the items
- *  themselves are the authors' to fix in Immigration programs. */
+ *  themselves are the authors' to fix in Content. */
 export type OpenableRelease = { combination_id: string; combination: string; version: number;
   /** QA-140: "Release N", the studio's own words for this release (releaseLabel). QA-158: a Demo release (C5.5). */
   label: string; demo: boolean; startable: boolean; items: number; why: string | null;
@@ -429,7 +429,7 @@ export type OpenableRelease = { combination_id: string; combination: string; ver
    *  details it may record (Sample). Absent for a combination on no route or the first stage of one. */
   stage?: { route: string; route_label: string; key: string; name: string; earlier: { key: string; name: string; key_details: { field: string; label: string; type: "STRING" | "DATE"; same_every_stage: boolean }[] }[] } };
 /** The one sentence a case officer reads when a release is not ready for cases (the dialog and the 409 say the same). */
-export const notReadyForCases = (label: string, items: number) => `"${label}" is not ready for new cases: ${items === 1 ? "1 item" : `${items} items`} to fix in Immigration programs, by the people who set it up. Cases already open are not affected.`;
+export const notReadyForCases = (label: string, items: number) => `"${label}" is not ready for new cases: ${items === 1 ? "1 item" : `${items} items`} to fix in Content, by the people who set it up. Cases already open are not affected.`;
 /** QA-38 (P-67): a new case opens on its combination's newest release (api/src/runtime.ts takes the highest version),
  *  so the New case list names that one per combination, whatever order the release list comes in. */
 export function newestReleases<T extends { combination_id: string; version: number }>(rows: T[]): T[] {
