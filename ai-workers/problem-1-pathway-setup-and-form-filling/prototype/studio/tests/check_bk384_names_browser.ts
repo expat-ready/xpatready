@@ -85,12 +85,17 @@ try {
     await p.screenshot({ path: join(SHOTS, `bk384-${a.area.toLowerCase()}@1440.png`) });
     await p.context().close();
   }
-  // The case area's other way back reads "Content" (it named "Product Studio"); the sign-in page has no subtitle.
+  // The case area's other way back reads "Content" (it named "Product Studio"), and only for a Studio person (QA-1303:
+  // the firm's pages never link firm staff to it); the sign-in page has no subtitle.
   {
-    const p = await tab({ actor: "user-O" });
+    const p = await tab({ actor: "user-B" });
     await p.goto(`${BASE}/cases`); await p.locator("[data-where-area]").waitFor({ timeout: 60_000 });
     const other = (await p.locator("[data-where-area]").innerText()).trim();
-    ok("BK-384 N2 pass: the case area's link to the set-up screens reads \"Content (as Configuration author)\"", other === "Content (as Configuration author)", other);
+    ok("BK-384 N2 pass: the case area's link to the set-up screens reads \"Content\" for a Studio person", other === "Content", other);
+    const o = await tab({ actor: "user-O" });
+    await o.goto(`${BASE}/cases`); await o.locator("main h1").first().waitFor({ timeout: 60_000 }); await o.waitForTimeout(300);
+    ok("QA-1303 pass: the case officer's case pages have no link to Content", await o.locator("[data-where-area]").count() === 0, await o.locator("[data-where-area]").count());
+    await o.context().close();
     await p.goto(`${BASE}/sign-in`); await p.locator("[data-sign-in]").waitFor({ timeout: 60_000 });
     const words = await allWords(p);
     ok("BK-384 N2 pass: the sign-in page shows no \"Pathway Configurator\" (nor the other old names)", !OLD.test(words), words.match(OLD)?.[0]);

@@ -55,7 +55,7 @@ const step = (name, ok, detail) => { if (!ok) fail++; console.log(`${ok ? "PASS"
       const text = (await q.innerText("body")).replace(/\s+/g, " "); await c.close().catch(() => {}); return text;
     };
     let tx = await sessionAs(() => { /* never answers */ }, 9000);
-    step("C1.1 break m1: a session that never answers does not hide Immigration programs (the empty page shows within 9 s)", /Nothing set up in Retail yet/.test(tx), tx.slice(0, 160));
+    step("C1.1 break m1: a session that never answers does not hide Content (the empty page shows within 9 s)", /Nothing set up in Retail yet/.test(tx), tx.slice(0, 160));
     for (const [what, status, body, notice] of [["refused (401)", 401, JSON.stringify({ detail: "Unknown person" }), /did not accept the simulated person/], ["failed (500)", 500, "{}", /server is not answering/], ["an answer with no person (200, not JSON)", 200, "<html>proxy</html>", /answered without a person/]]) {
       tx = await sessionAs((r) => r.fulfill({ status, contentType: status === 200 ? "text/html" : "application/json", body }));
       step(`C1.1 break m3: a session ${what} shows its own notice and neutral words, not the non-author's`, notice.test(tx) && !/A configuration author adds the pathways, programs and categories/.test(tx) && /could not tell who you are/.test(tx), tx.slice(0, 200));

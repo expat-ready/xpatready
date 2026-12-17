@@ -26,14 +26,14 @@ export function ProvidersSection({ typeKey, typeName, who, canAuthor }: { typeKe
   const [busy, setBusy] = React.useState(false);
   const said = React.useRef<HTMLDivElement>(null);
   const editor = React.useRef<HTMLDivElement>(null);
-  const whyBox = React.useRef<HTMLTextAreaElement>(null);
   const [moved, setMoved] = React.useState<string | null>(null);
-  const reasonError = msg?.tone === "danger" && /reason|Say why/i.test(msg.text) ? msg.text : null;
   // Review minors: the answer is seen and focused (the Change button it came from is disabled now); after Up or Down,
   // focus stays on the moved role's buttons, never on one that just became disabled.
-  // QA-334: a refused reason is said once, on its box, which takes focus; any other answer goes to the box below.
-  React.useEffect(() => { if (!msg) return; if (reasonError) whyBox.current?.focus(); else { said.current?.scrollIntoView({ block: "nearest" }); said.current?.focus(); } }, [msg, reasonError]);
+  // QA-334: a refused reason is said once, under its field (not again in the box below), and focus goes to the field.
+  const why = React.useRef<HTMLTextAreaElement>(null);
+  React.useEffect(() => { if (!msg) return; if (msg.tone === "danger" && /reason|Say why/i.test(msg.text)) { why.current?.focus(); return; } said.current?.scrollIntoView({ block: "nearest" }); said.current?.focus(); }, [msg]);
   React.useEffect(() => { if (moved) editor.current?.querySelector<HTMLButtonElement>(`[data-providers-editor-role="${moved}"] button:not([disabled])`)?.focus(); }, [moved, edit]);
+  const reasonError = msg?.tone === "danger" && /reason|Say why/i.test(msg.text) ? msg.text : null;
   const v = q.data;
   const label = (k: string) => v?.choices.find((c) => c.key === k)?.label ?? k;
   const move = (i: number, d: -1 | 1) => { setMoved(edit![i]); setEdit((e) => { const x = [...e!]; [x[i], x[i + d]] = [x[i + d], x[i]]; return x; }); };
@@ -69,7 +69,7 @@ export function ProvidersSection({ typeKey, typeName, who, canAuthor }: { typeKe
               </label>
               <Button size="sm" variant="secondary" disabled={!add} onClick={() => { setMoved(null); setEdit((e) => [...e!, add]); setAdd(""); }} data-providers-add>Add</Button></div> : null}
             <label className="block text-xs">Why it changes, for every combination
-              <Textarea ref={whyBox} aria-label="Why who provides it changes" value={reason} onChange={(e) => { setReason(e.target.value); if (reasonError) setMsg(null); }} rows={2} className="mt-1" data-providers-why
+              <Textarea ref={why} aria-label="Why who provides it changes" value={reason} onChange={(e) => { setReason(e.target.value); if (reasonError) setMsg(null); /* QA-334: typing clears the refusal */ }} rows={2} className="mt-1" data-providers-why
                 aria-invalid={reasonError ? true : undefined} aria-describedby={reasonError ? "providers-why-error" : undefined} />
             </label>
             {reasonError ? <p id="providers-why-error" className="text-xs text-text-danger" data-providers-why-error>{reasonError}</p> : null}

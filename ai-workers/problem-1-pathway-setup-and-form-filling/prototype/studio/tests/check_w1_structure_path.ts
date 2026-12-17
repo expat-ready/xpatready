@@ -20,7 +20,10 @@ const call = async (method: string, path: string, body?: unknown, actor = "user-
 };
 const sql = (q: string) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const names = () => Number(sql("select count(*) from program_def"));
-const lines = () => Number(sql("select count(*) from audit_event"));
+// The request's own Activity lines only: a background job (the prospect-won catch-up, PROSPECT_WON_POLL_MS) writes a SYSTEM
+// line a few seconds after the sample load, which on a slow machine fell inside a refusal's before/after count (queue run
+// 49959602489, #7485). A refusal must still write no line of its own.
+const lines = () => Number(sql("select count(*) from audit_event where actor_type <> 'SYSTEM'"));
 const add = (body: Record<string, unknown>, actor = "user-A") => call("POST", "/structure/path", { pathwayType: "INDIVIDUAL", ...body }, actor);
 /** A refusal: the status and code expected, and nothing written (no name, no Activity line). */
 const refused = async (name: string, body: Record<string, unknown>, status: number, check: (b: any) => boolean = () => true, actor = "user-A") => {

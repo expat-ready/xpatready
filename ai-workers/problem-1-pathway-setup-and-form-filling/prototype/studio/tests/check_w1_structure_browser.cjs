@@ -64,7 +64,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   // ======================================================== empty after Reset; the first Pathway through the pop-up
   await p.goto(BASE); await as("user-A"); await open();
   const navText = (await p.getByRole("navigation", { name: "Studio" }).textContent()).replace(/\s+/g, " ");
-  step("C11.3 P-125: the menu is in setup order: Program structure · Immigration programs · To review", /Configure\s*Program structure\s*Immigration programs\s*To review\s*Shared library/.test(navText), navText.slice(0, 90));
+  step("C11.3 P-125: the menu is in setup order: Program structure · Content · To review", /Configure\s*Program structure\s*Content\s*To review\s*Shared library/.test(navText), navText.slice(0, 90));
   step("C11.3 P-127: the page is called Program structure", (await p.getByRole("heading", { level: 1 }).textContent()) === "Program structure");
   step("C11.3 empty: no structure yet, with Add pathway (both tabs empty after Reset)", await p.getByRole("heading", { name: "No structure yet" }).count() === 1 && await p.getByRole("button", { name: "Add pathway" }).count() === 1);
   await state("empty-after-reset");
@@ -94,7 +94,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await typeIn("program", "Visitors"); await typeIn("category", "Visitor visa");
   await p.getByRole("radiogroup", { name: "Cases may be opened from" }).getByRole("radio", { name: "Outside" }).click();
   const summary = (await p.locator("[data-adding-summary]").textContent()).trim();
-  step("C11.3 AD-2/AD-6: Sub-category starts at None; the preview says 2 new names, 1 combination, Not started, no setup", await p.locator("[data-none]").isChecked() && summary === "2 new names · 1 combination, listed on Immigration programs as Not started; no setup starts." && (await p.locator("[data-add-submit]").textContent()) === "Add 2 names", summary);
+  step("C11.3 AD-2/AD-6: Sub-category starts at None; the preview says 2 new names, 1 combination, Not started, no setup", await p.locator("[data-none]").isChecked() && summary === "2 new names · 1 combination, listed on Content as Not started; no setup starts." && (await p.locator("[data-add-submit]").textContent()) === "Add 2 names", summary);
   await state("pop-up-branch", { dialog: true });
   const saved = p.waitForResponse((r) => /\/structure\/path$/.test(r.url()) && r.request().method() === "POST");
   await p.locator("[data-add-again]").click(); await saved;
@@ -148,7 +148,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   // PL-22-K4 (Lead 17, A630): the intro line and the level legend are in the title's info tip, word for word, and not above the tree.
   const aboutTip = await tipOf(p.locator("[aria-label='About the Program structure']").locator(".."));
   const mainText = await p.locator("main").innerText();
-  step("PL-22-K4 D3: the intro and the legend are not above the tree; the title's info tip holds them word for word", !/Where every combination sits/.test(mainText) && !/not IRCC codes/.test(mainText) && /Where every combination sits: Pathway › Program › Category › Sub-category\. The order here is the order on Immigration programs\./.test(aboutTip) && /Pathway\s*Program\s*Category\s*Sub-category\s*Numbers show the order on this page, not IRCC codes\./.test(aboutTip), aboutTip.slice(0, 200));
+  step("PL-22-K4 D3: the intro and the legend are not above the tree; the title's info tip holds them word for word", !/Where every combination sits/.test(mainText) && !/not IRCC codes/.test(mainText) && /Where every combination sits: Pathway › Program › Category › Sub-category\. The order here is the order on Content\./.test(aboutTip) && /Pathway\s*Program\s*Category\s*Sub-category\s*Numbers show the order on this page, not IRCC codes\./.test(aboutTip), aboutTip.slice(0, 200));
   await state("tree");
   await p.setViewportSize({ width: 1024, height: 768 }); await p.waitForTimeout(250);
   const words1024 = [await shownWord(row("Visitor visa").locator("[data-edit]")), await shownWord(row("Visitor visa").locator("[data-action]"))];
@@ -385,7 +385,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await p.waitForFunction(() => { const t = [...document.querySelectorAll("[data-row] [data-name]")].map((x) => x.textContent); return t.indexOf("Super visa") < t.indexOf("Visitor visa"); });
   step("C11.9 R3-2: Move up sits in the Edit panel; it reorders at once with an audit line; the numbers follow", sql("select count(*) from audit_event where action='reordered'") === "1" && await numOf("Super visa") === "1.1.1" && await numOf("Visitor visa") === "1.1.2");
   const cat = (await api("/catalogue?pathway=INDIVIDUAL&filter=all")).body.rows.map((r) => r.label);
-  step("QA-49: Immigration programs follows: Super visa before Visitor visa", cat.indexOf("Super visa") < cat.indexOf("Visitor visa"), cat.join(", "));
+  step("QA-49: Content follows: Super visa before Visitor visa", cat.indexOf("Super visa") < cat.indexOf("Visitor visa"), cat.join(", "));
   await panel().getByRole("button", { name: "Close the details" }).click();
   await edit("Visitors");
   await panel().getByLabel("Name Required").fill("Visitor programs");
@@ -508,7 +508,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   await p.locator("[data-tree]").waitFor();
   step("error: Retry loads the page", await p.locator("[data-tree]").count() === 1);
 
-  // Nightly 41365074483 (Mac, check_c1116): on Immigration programs the Add pop-up loads the structure when it opens;
+  // Nightly 41365074483 (Mac, check_c1116): on Content the Add pop-up loads the structure when it opens;
   // a name typed before that list arrived was wiped when the pop-up filled itself in, so Program stayed greyed. The
   // list is held back 1.5 s here (as on a slow machine): what was typed stays, and the next level opens.
   await p.goto(`${BASE}/`); await p.waitForLoadState("networkidle");

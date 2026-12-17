@@ -77,7 +77,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("C11.3 QA-54: Open your cases leads to the officer's Cases", new URL(p.url()).pathname === "/cases" && /Cases/.test(await p.locator("header").innerText()), p.url());
   await as("user-A"); await p.goto(`${BASE}/`); await p.waitForSelector("[data-view]", { timeout: 30000 });
   const a = await main();
-  step("C11.10 QA-54 fail: a configuration person on / sees Immigration programs, not the notice", !/This page is for the configuration people/.test(a) && (await p.locator("[data-menu-column]").isVisible()), a.slice(0, 120));
+  step("C11.10 QA-54 fail: a configuration person on / sees Content, not the notice", !/This page is for the configuration people/.test(a) && (await p.locator("[data-menu-column]").isVisible()), a.slice(0, 120));
 
   step("no page errors", errs.length === 0, errs.join(" | ") || "none");
   console.log(`${pass}/${pass + fail} passed`);

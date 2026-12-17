@@ -10,6 +10,7 @@ import { Button, Notice, Panel, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tip, TipProvider } from "@/components/status";
 import { StandIn } from "@/components/stand-in";
+import { countryWords } from "./minor-batch-l"; // QA-243
 
 export type Linked = { from_case: string; to_case: string; label: string; kind: string; status: string; created_by: string; created_at: string; facts: string[] };
 export type EmployerLink = { offered: boolean; reason: string; facts: string[]; linked?: Linked | null };
@@ -27,7 +28,7 @@ export function valueWords(v: unknown): string {
   if (typeof v !== "object") return String(v);
   const a = v as Record<string, unknown>;
   const street = [a.apt_unit, a.street_number, a.street_name].filter(Boolean).join(" ");
-  const parts = [street, a.city, [a.province, a.postal_code].filter(Boolean).join(" "), typeof a.country === "string" ? a.country.charAt(0).toUpperCase() + a.country.slice(1) : null].filter((x) => typeof x === "string" && x.trim());
+  const parts = [street, a.city, [a.province, a.postal_code].filter(Boolean).join(" "), countryWords(a.country)] /* QA-243: one rule with the Agent view */.filter((x) => typeof x === "string" && x.trim());
   return parts.length ? parts.join(", ") : JSON.stringify(v);
 }
 

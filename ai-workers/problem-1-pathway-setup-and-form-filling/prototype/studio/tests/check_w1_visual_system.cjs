@@ -1,4 +1,4 @@
-// W1-visual-system on Immigration programs (agreed 27 Oct; concept VS-1…VS-9, board design/draft-visual-system.html):
+// W1-visual-system on Content (agreed 27 Oct; concept VS-1…VS-9, board design/draft-visual-system.html):
 // level colours and marks, the Trail (context in level colours, identity navy, wrapping whole), the Pathway accent
 // stripe on bands; card v4 (P-180): the name in navy, the trail one grey line, one button in the brand blue on every
 // card and Needs you exactly when it counts in "need you"; the sticky Pathway band in the List, the dark theme, 390 px. Sample inputs plus one saved AI replay (US$0) and one released-but-Not-ready

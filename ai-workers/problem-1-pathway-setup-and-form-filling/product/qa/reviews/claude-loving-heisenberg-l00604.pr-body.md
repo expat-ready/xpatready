@@ -1,8 +1,8 @@
-Title: screens: bulk Minor fixes, group I (validation and limits) — QA-365, QA-232, QA-334, QA-279
+Title: screens: bulk Minor fixes, group I (validation and limits) — QA-365, QA-232, QA-279
 
 No migration. Shared contracts changed: `contracts/findings.ts` (FindingReason: a reason also needs a letter or digit; additive refusal) and `contracts/document-supplies.ts` (the source rule exported as `SupplySource`, unchanged, so the panel reuses it). Live AI off, US$0.
 
-Touches: prototype/studio/contracts/findings.ts, prototype/studio/contracts/document-supplies.ts (added in review round 1; touch-overlap.py again: exit 0), prototype/studio/web/src/pages/supplies-panel.tsx, prototype/studio/web/src/pages/supplies-source.ts, prototype/studio/web/src/pages/providers-panel.tsx, prototype/studio/web/src/runtime/cases.tsx, prototype/studio/tests/check_qa365_reason_words.ts, prototype/studio/tests/check_qa232_supplies_source.ts, prototype/studio/tests/check_qa334_providers_reason.ts, prototype/studio/tests/check_qa279_open_case_errors.ts
+Touches: prototype/studio/contracts/findings.ts, prototype/studio/contracts/document-supplies.ts (added in review round 1; touch-overlap.py again: exit 0), prototype/studio/web/src/pages/supplies-panel.tsx, prototype/studio/web/src/pages/supplies-source.ts, prototype/studio/web/src/runtime/cases.tsx, prototype/studio/tests/check_qa365_reason_words.ts, prototype/studio/tests/check_qa232_supplies_source.ts, prototype/studio/tests/check_qa279_open_case_errors.ts
 
 **Bulk Minor lane I (validation and limits).** Item: none (lead). The founder asked on 16 Dec for bulk PRs so the open-bug count moves; this lane takes one kind: input validation and limits (missing or wrong length, format and range checks, unworded validation errors, limits the server does not enforce). Started by Founder desk 2 from night list 17 Dec (#7475) row 4. Each bug is fixed in its own commit with a check that fails before and passes after. Builders never edit qa/BUGS.md (P-314): qa closes the rows on its retest.
 
@@ -15,10 +15,11 @@ The file list above was checked with `touch-overlap.py` (open PRs' files read ov
 |---|---|---|---|
 | QA-365 | yes: `contracts/findings.ts` FindingReason counts 3 characters only ("..." and "---" pass) | a finding's reason (acknowledge, waive, dismiss) also needs a letter or digit, refused on the reason field: "Give the reason in words: it is kept with the finding." (the minimum stays 3, so "x y z" and the suites' reasons still pass) | `tests/check_qa365_reason_words.ts` (new, pure): 4/8 on main, 8/8 here |
 | QA-232 | yes: the prefill "IMM 5484, page " is refused only after Send, at the panel's foot | each official line's Source is checked before Send by the contract's own schema, `SupplySource` (`web/src/pages/supplies-source.ts`: the same cleaning, length and page rule and words); the refusal sits on that card's Source box (aria-invalid, aria-describedby), which takes focus; typing clears it | `tests/check_qa232_supplies_source.ts` (new; the panel's rule against `SuppliesBody` on 9 sources, soft hyphen, zero-width and over 120 characters among them, and the panel's wiring): 7/9 on 9160c5b0f4's first form, 14/14 here |
-| QA-334 (reason part) | yes: `providers-panel.tsx` shows the reason refusal twice and typing never clears it | the refusal shows once, on the reason box, which takes focus; typing clears it; other answers still go to the box below | `tests/check_qa334_providers_reason.ts` (new, static): 1/4 on main, 4/4 here |
 | QA-279 (part 1) | yes: `cases.tsx` Open a case clears the reference's refusal on typing, not the principal's name or the client login's | the name and the client login clear their own refusal on change, as the reference does | `tests/check_qa279_open_case_errors.ts` (new, static): 1/3 on main, 3/3 here |
 
-Partly fixed rows stay open for qa: **QA-365** (its "one reason rule" part: a finding's reason still needs 3 characters, Ready to file's pass 5 (`readiness.ts:308`); raising the finding's to 5 changes what staff may type today, a call for the tech lead, so the words rule alone is fixed here; qa's own `tests/qa/check_qa365_finding_reason_words.ts` was recorded on 15 Dec as not compiling and needs mending before it can prove the close), **QA-334** ("Provided by" against "Who provides it when shared" in one drawer, and the release line cut off: words and layout, not this kind) and **QA-279** (release picker without the program name, "Sign 359" beside another count, the file name's UTC minute: not this kind).
+**QA-334 left this PR at the merge of main (17 Dec ~11:3x IST):** bulk lane H's #7485 fixed the same reason part on main first (6e961c69bc, check `tests/check_minor_batch_h_browser.cjs`, QA-334 lines). The merge took main's `providers-panel.tsx` as it is and removed this PR's `check_qa334_providers_reason.ts` (it read this PR's form of the file); this PR no longer changes `providers-panel.tsx`.
+
+Partly fixed rows stay open for qa: **QA-365** (its "one reason rule" part: a finding's reason still needs 3 characters, Ready to file's pass 5 (`readiness.ts:308`); raising the finding's to 5 changes what staff may type today, a call for the tech lead, so the words rule alone is fixed here; qa's own `tests/qa/check_qa365_finding_reason_words.ts` was recorded on 15 Dec as not compiling and needs mending before it can prove the close) and **QA-279** (release picker without the program name, "Sign 359" beside another count, the file name's UTC minute: not this kind).
 
 **Already fixed on main (qa can close them on retest):**
 * **QA-832:** `session/sign-in.ts` answers `endedByCodes()`, "Too many wrong codes. Start again.", after the fifth wrong code (`SIGN_IN_WORDS.wrongCodes`).
@@ -50,9 +51,9 @@ Docs read: none (no new library API)
 Card unchanged: web-pages, web-runtime and api-cases cards: no entry point, invariant, table or test line changes (the new checks are pure or static and named here).
 
 ## Explainer
-What changed: a finding's reason must have words; the supplies panel says on the Source box that it needs a page number, before sending; the providers editor's missing reason is said once, on its box, and goes when you type; Open a case's name and client login errors go when you change them.
+What changed: a finding's reason must have words; the supplies panel says on the Source box that it needs a page number, before sending; Open a case's name and client login errors go when you change them.
 Why: open Minor rows of one kind (validation people meet on a form), the founder's ask of 16 Dec.
-What could break: acknowledging, waiving or dismissing a finding with a reason of only punctuation (now refused, by design); Send on "Change the facts it supplies…"; Send on "Who provides it when shared"; Open a case's errors.
+What could break: acknowledging, waiving or dismissing a finding with a reason of only punctuation (now refused, by design); Send on "Change the facts it supplies…"; Open a case's errors.
 
 ## Checks and results
 All on this cloud lane's own copies (never :4400), live AI off, 17 Dec.

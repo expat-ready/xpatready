@@ -9,6 +9,10 @@
 //    adult on the case, then the family member opens the emailed link (/link#t=…), asks for a code, enters it, and sees
 //    "Your questions": one part at a time, "Why we ask" beside a question, the part's saved state. Nothing is answered
 //    (the golden copy's answers stay as they are); the link and code mails are read from the demo inbox (SI-20).
+//  * readinessFrame (FILM-SCENE10-READINESS-ASSERT, R1.80): scene 10 first shows the case's readiness, "Not ready" and
+//    then a percentage, in the window (the script's "Not ready · 77%"), then the Submission section. The figure is
+//    matched as a pattern (READINESS), never as today's number, so a change in the Sample data does not break the film;
+//    a frame without it fails the step with a worded line (readinessMissing). Check: tests/check_film_scene10.ts.
 import type { Page } from "playwright";
 
 /** The script's scenes table: number, scene, URL (product/design/demo-script-2026-12.md, "## Scenes"; moved here from
@@ -63,6 +67,31 @@ export async function missingScreen(p: Page, n: number, ms = 10_000): Promise<st
   const s = SCREENS[n]?.(ms);
   if (!s) return `scene ${n} has no expected screen in tests/demo/scene-screens.ts`;
   return (await s.seen(p).catch(() => false)) ? null : `expected screen missing: ${s.what} (at ${p.url()})`;
+}
+
+/** Scene 10's readiness: "Not ready", then a percentage (FigureRow's pill and figure, web/src/runtime/readiness-figure.tsx,
+ *  read "Not ready\nReadiness\n77%"; the case header's pill "Not ready · 77%"). Any figure from 0 to 100 matches. */
+export const READINESS = /\bNot ready\s*(?:·\s*)?(?:Readiness\s*)?(?:100|\d{1,2})%/;
+/** null when a readiness figure reading "Not ready" and a percentage is in the window; else what the frame lacks. */
+export async function readinessMissing(p: Page, ms = 10_000): Promise<string | null> {
+  const fig = p.locator("[data-figure]").filter({ hasText: READINESS }).first();
+  if (await fig.waitFor({ state: "visible", timeout: ms }).then(() => true, () => false)) {
+    const inWindow = await fig.evaluate((e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; }).catch(() => false);
+    if (inWindow) return null;
+  }
+  const seen = (await p.locator("[data-figure]").allInnerTexts().catch(() => [] as string[])).map((t) => t.split("\n").slice(0, 3).join(" ").trim());
+  return `scene 10: the case's readiness "Not ready" with a percentage is not in the window (readiness figures on the page: ${seen.length ? seen.map((t) => `"${t}"`).join(", ") : "none"}; at ${p.url()})`;
+}
+/** Scene 10's step: the readiness figure in the window and checked, then the Submission section (as the script says). */
+export async function readinessFrame(p: Page, hold: (ms?: number) => Promise<void>): Promise<string[]> {
+  const fig = p.locator("[data-figure]").filter({ hasText: READINESS }).first();
+  await fig.waitFor({ timeout: 30_000 }).catch(() => undefined);   // readinessMissing words a figure that never came
+  await fig.evaluate((e) => e.scrollIntoView({ block: "center" })).catch(() => undefined);
+  const off = await readinessMissing(p, 5_000); if (off) throw new Error(off);
+  const shown = (await fig.innerText()).split("\n").slice(0, 3).join(" ").trim(); await hold(3_500);
+  await p.locator("#review").scrollIntoViewIfNeeded(); await hold(2_000);
+  const sub = p.locator("[data-submission]"); await sub.first().waitFor({ timeout: 30_000 }); await sub.first().scrollIntoViewIfNeeded(); await hold(3_500);
+  return [`readiness shown: ${shown}`];
 }
 
 /** The recorder's verdict for one scene: PASS only with no failed step, no demo chrome, no page error and its screen shown. */

@@ -1,7 +1,7 @@
 // qa explore on main a9fe60c0, 29 Oct evening: what had no qa evidence yet. (1) The run card's cost words after the
 // QA-97 fix (statedUsd: the about and at most its plan stated), against the finder dialog's words and the other pages that
 // show a cost (C11.8, P-110, P-123). (2) Shared library › Forms and the form finder in plain words (C11.11, C3.12, C11.15,
-// PRODUCT §4). (3) Program structure and Immigration programs at 1024 and 1440 px (C11.10, C11.17): no sideways scroll,
+// PRODUCT §4). (3) Program structure and Content at 1024 and 1440 px (C11.10, C11.17): no sideways scroll,
 // no cut words, axe clean, no system values. Finder runs only in Replay or Rules; the live plan is read, never started
 // (plans are free). Isolated copy only, US$0. Loads its own sample (reset first).
 // NEVER click "Find forms with AI (about … · at most …)": it starts a LIVE run in one click (P-125) on any copy, with no
@@ -68,7 +68,7 @@ async function look(page, name, w, { axeOn = true } = {}) {
     const ctx = await browser.newContext({ viewport: { width: w, height: 900 } });
     await ctx.addInitScript(() => { try { localStorage.setItem("studio.actor", "user-A"); } catch {} });
     const page = await ctx.newPage();
-    // ---------------------------------------------------------------- Immigration programs and Program structure
+    // ---------------------------------------------------------------- Content and Program structure
     await page.goto(`${BASE}/content`); await page.getByText("Retail ›").first().waitFor({ timeout: 30000 });
     await look(page, "programs-cards", w);
     await page.getByRole("button", { name: "List" }).first().click();

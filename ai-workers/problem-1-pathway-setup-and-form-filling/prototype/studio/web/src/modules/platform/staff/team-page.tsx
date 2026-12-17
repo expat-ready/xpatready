@@ -10,13 +10,12 @@ import { cn } from "@/lib/utils";
 import { PageScaffold } from "@/components/frame";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
-import { Invitations, roleLabel, Roles, shownName, StaffList, STATUS_WORDS } from "./contract";
+import { Invitations, roleLabel, Roles, shownName, StaffList, STATUS_WORDS, whenWords, zoneWords } from "./contract";
 import { InvitePanel } from "./invite-panel";
 import { PersonPanel } from "./person-panel";
 
 type View = "active" | "invited" | "inactive";
 const CHIPS: { view: View; label: string }[] = [{ view: "active", label: "Active" }, { view: "invited", label: "Invited" }, { view: "inactive", label: "Inactive" }];
-const when = (s: string | null) => (s ? new Date(s).toLocaleString() : "Never");
 
 function TeamBody() {
   const me = usePlatformStaff(), token = useStaffToken();
@@ -37,7 +36,7 @@ function TeamBody() {
   const invited = invs.data.filter((i) => (i.status === "PENDING" || i.status === "EXPIRED") && hit(i.email));
   const person = list.data.staff.find((s) => s.id === params.get("person")) ?? null, invitation = invs.data.find((i) => i.id === params.get("invitation") && (i.status === "PENDING" || i.status === "EXPIRED")) ?? null;   // only a pending or expired one (break m4)
   const open = (k: string, id: string) => (e: React.MouseEvent<HTMLElement>) => { opener.current = e.currentTarget; put(k, id); };
-  const s = list.data.seats;
+  const s = list.data.seats, zone = list.data.zone, when = (iso: string | null) => whenWords(iso, zone);
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4">
       {/* ADOPT-05: the page scaffold (h1, intro, actions slot). */}
@@ -64,8 +63,9 @@ function TeamBody() {
           </tr>)}
         </Table>
       )}
+      <p className="text-xs text-text-muted" data-team-zone>Times in {zoneWords(zone)}.</p>
       <InvitePanel open={inviting} onOpenChange={setInviting} roles={roles.data} me={me} seats={s} returnFocus={() => inviteButton.current} />
-      <PersonPanel open={!!person || !!invitation} onClose={() => put("person", null)} staff={person} invitation={person ? null : invitation} roles={roles.data} me={me} returnFocus={() => opener.current} />
+      <PersonPanel zone={zone} open={!!person || !!invitation} onClose={() => put("person", null)} staff={person} invitation={person ? null : invitation} roles={roles.data} me={me} returnFocus={() => opener.current} />
     </div>
   );
 }
