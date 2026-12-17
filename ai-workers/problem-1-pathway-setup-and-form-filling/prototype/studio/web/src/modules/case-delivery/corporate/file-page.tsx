@@ -118,7 +118,8 @@ function Channels({ caseId, r, edits, reread }: { caseId: string; r: Record_; ed
   const clockOf = (kind: string) => r.clock.channels.find((c) => c.kinds.includes(kind));
   const kinds = r.lists.channelKinds;
   const form = useForm({ kind: kinds[0]?.code ?? "", wherePosted: "", link: "", startOn: r.today, endOn: "", activeUntilDecision: false });
-  const opener = React.useRef<HTMLButtonElement>(null);
+  const opener = React.useRef<HTMLButtonElement>(null), first = React.useRef<HTMLSelectElement>(null);
+  React.useEffect(() => { if (adding) first.current?.focus(); }, [adding]);   // keyboard: the form opens on its first field
   const save = () => form.send(() => staffApi(`/runtime/cases/${encodeURIComponent(caseId)}/corporate/recruitment/channels`, { method: "POST", json: { kind: form.v.kind, wherePosted: form.v.wherePosted, ...(form.v.link.trim() ? { link: form.v.link.trim() } : {}), startOn: form.v.startOn, ...(form.v.endOn ? { endOn: form.v.endOn } : {}), ...(form.v.activeUntilDecision ? { activeUntilDecision: true } : {}) } }),
     () => { setAdding(false); form.setV({ kind: kinds[0]?.code ?? "", wherePosted: "", link: "", startOn: r.today, endOn: "", activeUntilDecision: false }); reread(); requestAnimationFrame(() => opener.current?.focus()); });
   return (
@@ -133,7 +134,7 @@ function Channels({ caseId, r, edits, reread }: { caseId: string; r: Record_; ed
         {form.problem ? <Notice tone="danger" title="The channel was not logged">{form.problem}</Notice> : null}
         {!kinds.length ? <Notice tone="warn" title="The release lists no channel kind for this stream">Nothing can be logged until the release lists them.</Notice> : null}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Channel" error={form.errors.kind}><Select value={form.v.kind} onChange={form.set("kind")} data-channel-kind>{kinds.map((k) => <option key={k.code} value={k.code}>{k.label}{k.sample ? " (Sample)" : ""}</option>)}</Select></Field>
+          <Field label="Channel" error={form.errors.kind}><Select ref={first} value={form.v.kind} onChange={form.set("kind")} data-channel-kind>{kinds.map((k) => <option key={k.code} value={k.code}>{k.label}{k.sample ? " (Sample)" : ""}</option>)}</Select></Field>
           <Field label="Where it is posted" error={form.errors.wherePosted}><Input value={form.v.wherePosted} onChange={form.set("wherePosted")} maxLength={300} data-channel-where /></Field>
         </div>
         <Field label="Web address (optional)" error={form.errors.link}><Input type="url" value={form.v.link} onChange={form.set("link")} maxLength={500} /></Field>
@@ -155,7 +156,8 @@ function Candidates({ caseId, r, edits, reread }: { caseId: string; r: Record_; 
   const blank = { name: "", receivedOn: r.today, channelId: r.channels[0]?.id ?? "", outcomeRef: "", rejectionReasonRef: "" };
   const form = useForm(blank);
   const [same, setSame] = React.useState<string | null>(null);
-  const opener = React.useRef<HTMLButtonElement>(null);
+  const opener = React.useRef<HTMLButtonElement>(null), first = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => { if (adding) first.current?.focus(); }, [adding]);   // keyboard: the form opens on its first field
   const save = (differentPerson = false) => form.send(() => staffApi(`/runtime/cases/${encodeURIComponent(caseId)}/corporate/recruitment/candidates`, { method: "POST", json: { candidates: [{ name: form.v.name, receivedOn: form.v.receivedOn, channelId: form.v.channelId || null, outcomeRef: form.v.outcomeRef || null, rejectionReasonRef: form.v.rejectionReasonRef || null }], ...(differentPerson ? { differentPerson: true } : {}) } }),
     () => { setSame(null); setAdding(false); form.setV(blank); reread(); requestAnimationFrame(() => opener.current?.focus()); },
     (e) => { if (e.problem.code === "SAME_NAME") { setSame(e.message); return true; } return false; });
@@ -166,14 +168,14 @@ function Candidates({ caseId, r, edits, reread }: { caseId: string; r: Record_; 
         {edits && !adding ? <Button ref={opener} size="sm" variant="secondary" onClick={() => setAdding(true)} data-record-candidate>Record a candidate</Button> : null}</div>
       <p className="text-xs text-text-muted">Staff only: the employer and the worker never see this list.</p>
       {r.candidates.length ? <div className="overflow-x-auto"><Table dense label="Candidates" head={["Name", "Received", "Channel", "Outcome", "Rejection reason"]}>{r.candidates.map((c) => (
-        <tr key={c.id} data-candidate={c.id}><td className="[overflow-wrap:anywhere]">{c.name}</td><td className="tabular-nums">{c.receivedOn}</td><td className="[overflow-wrap:anywhere]">{channel(c.channelId)}</td><td>{c.outcome ?? labelOf(outcomes, c.outcomeRef) ?? "not recorded"}</td><td className="[overflow-wrap:anywhere]">{c.rejectionReason ? labelOf(reasons, c.rejectionReasonRef) ?? c.rejectionReason : "none"}</td></tr>))}</Table></div>
+        <tr key={c.id} data-candidate={c.id}><td className="[overflow-wrap:anywhere]">{c.name}</td><td className="tabular-nums">{c.receivedOn}</td><td className="[overflow-wrap:anywhere]">{channel(c.channelId)}</td><td>{labelOf(outcomes, c.outcomeRef) ?? c.outcome ?? "not recorded"}</td><td className="[overflow-wrap:anywhere]">{labelOf(reasons, c.rejectionReasonRef) ?? c.rejectionReason ?? "none"}</td></tr>))}</Table></div>
         : <p className="text-sm text-text-muted" data-no-candidates>No candidate recorded yet: one line per applicant.</p>}
       {adding ? <form className="space-y-3 rounded-lg border border-border p-3" data-candidate-form onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
         {form.problem ? <Notice tone="danger" title="The candidate was not recorded">{form.problem}</Notice> : null}
         {same ? <Notice tone="warn" title="Same person?" action={<span className="flex gap-2"><Button size="sm" type="button" onClick={() => void save(true)} busy={form.busy}>Different person</Button><Button size="sm" type="button" variant="secondary" onClick={() => setSame(null)}>Same person: don't add</Button></span>}>{same}</Notice> : null}
         {sampleLists ? <p className="text-xs text-text-muted"><Pill tone="warn" title={SAMPLE_TIP}>Sample</Pill> The release has no outcome or rejection-reason list yet: these are Sample words.</p> : null}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Applicant's name" error={form.errors.name}><Input value={form.v.name} onChange={form.set("name")} maxLength={200} data-candidate-name /></Field>
+          <Field label="Applicant's name" error={form.errors.name}><Input ref={first} value={form.v.name} onChange={form.set("name")} maxLength={200} data-candidate-name /></Field>
           <Field label="Date received" error={form.errors.receivedOn}><Input type="date" value={form.v.receivedOn} onChange={form.set("receivedOn")} /></Field>
         </div>
         <Field label="Channel" error={form.errors.channelId}><Select value={form.v.channelId} onChange={form.set("channelId")} data-candidate-channel><option value="">No channel</option>{r.channels.map((c) => <option key={c.id} value={c.id}>{c.wherePosted}</option>)}</Select></Field>
