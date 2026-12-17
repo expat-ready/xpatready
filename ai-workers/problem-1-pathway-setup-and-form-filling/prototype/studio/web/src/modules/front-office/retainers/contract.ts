@@ -39,11 +39,14 @@ export const STATUS: Record<string, { label: string; tone: string; tip: string }
   CLIENT_SIGNED: { label: "Client signed", tone: "warn", tip: "The client signed. The representative signs for the firm." },
   SIGNED: { label: "Signed", tone: "ok", tip: "Signed by the client and the firm. It can no longer change." },
   SIGNED_OFFLINE: { label: "Signed on paper", tone: "ok", tip: "Recorded as signed on paper. It can no longer change." },
-  DECLINED: { label: "Declined", tone: "warn", tip: "The client declined. Edit and resend makes a new version." },
+  DECLINED: { label: "Declined", tone: "warn", tip: "The client declined. Edit makes a new version to send again." },
   WITHDRAWN: { label: "Withdrawn", tone: "neutral", tip: "Withdrawn. Prepare a new retainer if needed." },
-  EXPIRED: { label: "Expired", tone: "neutral", tip: "Not signed in time. Edit and resend makes a new version." },
+  EXPIRED: { label: "Expired", tone: "neutral", tip: "Not signed in time. Edit makes a new version to send again." },
 };
 /** FO-5's EDITABLE list (service.ts): Edit is offered on these (BR-9); once the client signed it is gone. */
+/** QA-854 (review I1): a withdrawn retainer's way on, "Open prospect … to prepare a new retainer", only for someone who
+ *  may change this retainer and may prepare one (the prospect card's own Prepare asks R_KEY.draft too). */
+export const showsPrepareLink = (status: string, mayChange: boolean, mayDraft: boolean) => status === "WITHDRAWN" && mayChange && mayDraft;
 export const EDITABLE = ["DRAFT", "SENT", "VIEWED", "DECLINED", "EXPIRED"];
 /** A new retainer can be prepared when the prospect has none open (FO-5's one-live rule; BR-10 M2). */
 export const CLOSED = ["WITHDRAWN", "EXPIRED"];
