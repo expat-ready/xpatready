@@ -127,7 +127,7 @@ esac
 `); chmodSync(join(fakeBin, "aws"), 0o755);
 
 type Run = { code: number | null; out: string; calls: string; dir: string; st: State };
-async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object; late?: number; lateRead?: boolean; kind?: "leaver"; firm?: string }): Promise<Run> {
+async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; secret?: object; door?: Door; st?: State; email?: string; putFails?: boolean; race?: object; late?: number; lateRead?: boolean; kind?: "leaver" | "owner-name"; firm?: string; like?: string }): Promise<Run> {
   const dir = join(work, name); mkdirSync(dir);
   writeFileSync(join(dir, "secret.json"), JSON.stringify(o.secret ?? SMOKE)); writeFileSync(join(dir, "exit"), String(o.exit ?? 0)); if (o.putFails) writeFileSync(join(dir, "put-fails"), ""); if (o.race) writeFileSync(join(dir, "race"), JSON.stringify(o.race)); if (o.late) writeFileSync(join(dir, "late"), String(o.late)); if (o.lateRead) writeFileSync(join(dir, "lateread"), "");
   const st: State = o.st ?? { password: null, key: null, lastStep: -1, terms: [randomUUID()], tokens: [], keys32: [] };
@@ -137,6 +137,7 @@ async function run(name: string, o: { dry?: "0" | "1" | null; exit?: number; sec
   if (o.email) env.WALL_EMAIL = o.email;
   if (o.kind) env.WALL_KIND = o.kind;
   if (o.firm) env.WALL_FIRM = o.firm;
+  if (o.like) env.WALL_LIKE = o.like;
   const r = await new Promise<{ code: number | null; out: string }>((resolve) => {
     const p = spawn("bash", [script], { env }); let out = "";
     p.stdout.on("data", (c) => (out += c)); p.stderr.on("data", (c) => (out += c));
@@ -316,7 +317,7 @@ const WALLED = { ...SMOKE, wall: { email: WALL, password: `W-${randomBytes(9).to
   const r = await run("leaver-firm", { kind: "leaver", firm: "sample-demo" });
   ok("R15-C4 leaver: WALL_FIRM is refused with WALL_KIND=leaver (exit 2; the firm is the smoke user's own), before any call", r.code === 2 && /WALL_FIRM is not taken/.test(r.out) && r.calls === "", r.out);
   const k = await run("leaver-kind", { kind: "bogus" as "leaver" });
-  ok("R15-C4: WALL_KIND other than wall or leaver is refused (exit 2) before any call", k.code === 2 && /WALL_KIND must be wall or leaver/.test(k.out) && k.calls === "", k.out);
+  ok("R15-C4: WALL_KIND other than wall, leaver or owner-name is refused (exit 2) before any call", k.code === 2 && /WALL_KIND must be wall, leaver or owner-name/.test(k.out) && k.calls === "", k.out);
   const same = await run("leaver-is-wall", { kind: "leaver", email: WALL, secret: WALLED, door: { smoke: { keys: MANAGE } } });
   ok("R15-C4 leaver fail: WALL_EMAIL the secret's wall user is refused (the wall and the leaver are two people), nothing written",
     same.code === 1 && /is the secret's wall user/.test(same.out) && !writes(same) && !/ecs run-task/.test(same.calls), same.out);
@@ -331,6 +332,33 @@ const WALLED = { ...SMOKE, wall: { email: WALL, password: `W-${randomBytes(9).to
       && /PASS {2}leaver: the "leaver" field was written/.test(r.out) && /the next staging-walk run's deactivation step \(R15-C4\) uses it/.test(r.out), r.out);
   ok("R15-C4 leaver pass: the task ran staging-member.ts without --dry-run, as the smoke user", cmd.includes("tools/staging-member.ts") && !cmd.includes("--dry-run") && cmd.includes(SMOKE_ID), cmd);
   ok("R15-C4 leaver pass: prints no password, key, token or smoke secret", clean(r, [WALLED.wall.password, WALLED.wall.totpKey]), r.out);
+}
+
+// 6. STAGING-OWNER-NAME (R1.80; Lead 7, 17 Dec): WALL_KIND=owner-name renames the smoke user through
+//    tools/staging-member.ts --rename-in-task; it makes no user, sets no password and never writes the secret
+{
+  const NO_MANAGE = ["agent/case:read"];
+  const cmdOf = (r: Run) => overridesOf(r)?.containerOverrides[0].command ?? [];
+  const dry = await run("owner-name-dry", { kind: "owner-name", secret: WALLED, door: { smoke: { keys: NO_MANAGE }, firm: "sample-firm" } });
+  ok("STAGING-OWNER-NAME dry run: exit 0; the smoke user signed in once (agent/staff:manage is not needed); the task ran staging-member.ts --rename-in-task --dry-run for the smoke user's own staff id on its firm, like user-R, with the stack's staff pool; no email on the command; nothing written",
+    dry.code === 0 && /PASS {2}owner-name: DRY RUN: the smoke user is an active staff member/.test(dry.out) && /INFO {2}owner-name: the smoke user signs in, is on its firm, and was signed out/.test(dry.out)
+      && JSON.stringify(cmdOf(dry).slice(3)) === JSON.stringify(["tools/staging-member.ts", "--rename-in-task", "--firm", "sample-firm", "--staff", SMOKE_ID, "--like", "user-R", "--expect-pool", POOL, "--dry-run"])
+      && !cmdOf(dry).some((c) => c.includes("@")) && !writes(dry) && JSON.stringify(secretOf(dry)) === JSON.stringify(WALLED), { out: dry.out, cmd: cmdOf(dry) });
+  const real = await run("owner-name-real", { kind: "owner-name", dry: "0", secret: WALLED, like: "user-T", door: { smoke: { keys: NO_MANAGE }, firm: "sample-firm" } });
+  ok("STAGING-OWNER-NAME pass: a real run exits 0 right after the task (no --dry-run, WALL_LIKE passed on); no password set, the secret never written and unchanged, no secret printed",
+    real.code === 0 && /PASS {2}owner-name: the smoke user's display name is now user-T's name/.test(real.out) && !cmdOf(real).includes("--dry-run") && cmdOf(real).includes("user-T")
+      && !writes(real) && JSON.stringify(secretOf(real)) === JSON.stringify(WALLED) && clean(real, [WALLED.wall.password, WALLED.wall.totpKey]), { out: real.out, calls: real.calls });
+  const again = await run("owner-name-again", { kind: "owner-name", dry: "0", exit: 4, door: { smoke: { keys: NO_MANAGE }, firm: "sample-firm" } });
+  ok("STAGING-OWNER-NAME rerun: the task's exit 4 (already that name) is a pass that changed nothing", again.code === 0 && /PASS {2}owner-name: the smoke user already carries user-R's name; nothing changed/.test(again.out) && !writes(again), again.out);
+  const refused = await run("owner-name-refused", { kind: "owner-name", dry: "0", exit: 2, door: { smoke: { keys: NO_MANAGE }, firm: "sample-firm" } });
+  const gone = await run("owner-name-gone", { kind: "owner-name", dry: "0", exit: 3, door: { smoke: { keys: NO_MANAGE }, firm: "sample-firm" } });
+  ok("STAGING-OWNER-NAME fail: the task's refusal (exit 2) fails the job (exit 1) and a missing firm or person (exit 3) exits 3; nothing written either time",
+    refused.code === 1 && /FAIL {2}owner-name: the staging-member task refused/.test(refused.out) && gone.code === 3 && /FAIL {2}owner-name: the smoke user's firm or its staff record is not found/.test(gone.out) && !writes(refused) && !writes(gone), [refused.out, gone.out]);
+  const nodoor = await run("owner-name-no-signin", { kind: "owner-name", dry: "0" });
+  ok("STAGING-OWNER-NAME fail: a smoke user that does not sign in stops the job (exit 1) before any task", nodoor.code === 1 && /FAIL {2}owner-name: the smoke user does not sign in/.test(nodoor.out) && !/ecs run-task/.test(nodoor.calls) && !writes(nodoor), nodoor.out);
+  const firm = await run("owner-name-firm", { kind: "owner-name", firm: "sample-demo" }), email = await run("owner-name-email", { kind: "owner-name", email: LEAVER }), like = await run("owner-name-like", { kind: "owner-name", like: "user R; x" });
+  ok("STAGING-OWNER-NAME: WALL_FIRM, WALL_EMAIL and a WALL_LIKE that is not an actor id are each refused (exit 2) before any call",
+    [firm, email].every((r) => r.code === 2 && /WALL_FIRM and WALL_EMAIL are not taken/.test(r.out) && r.calls === "") && like.code === 2 && /WALL_LIKE must be an actor id/.test(like.out) && like.calls === "", [firm.out, email.out, like.out]);
 }
 
 rmSync(work, { recursive: true, force: true });

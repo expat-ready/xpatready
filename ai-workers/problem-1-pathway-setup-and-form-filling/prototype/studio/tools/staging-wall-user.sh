@@ -38,14 +38,25 @@
 # task runs tools/staging-member.ts --accept-in-task (the app's own invite as the smoke user, Case officer only, and its
 # accept; exits 0 made, 2 refused, 3 no such firm, 4 already its active Case officer) in the same task family; steps 3-5
 # as for the wall. WALL_EMAIL defaults to leaver-r15c4@staging-walk.example.com (a Sample address; no mail goes to it).
+# STAGING-OWNER-NAME (R1.80; Lead 7, 17 Dec): WALL_KIND=owner-name makes no user and writes no secret. It signs the smoke
+# user in once (as the leaver kind does), reads its firm and staff id from GET /api/platform/me, signs it out, and runs
+# tools/staging-member.ts --rename-in-task in the same task family: the smoke user's display name becomes the name of
+# the Sample person WALL_LIKE (default user-R, the Sample Owner of samples/firms.json; the film copy's Owner). The email,
+# the password, the authenticator and the secret stay as they are. The task's exit says: 0 renamed (dry: would rename),
+# 2 refused, 3 no such firm or staff member, 4 already that name. WALL_FIRM and WALL_EMAIL are refused with this kind.
 # bash 3.2 compatible. Needs aws, curl, jq, openssl. Never calls a model; US$0.
 set -uo pipefail
 BASE="${STAGING_URL:-}"; BASE="${BASE%/}"
 [ -n "$BASE" ] || { echo "STAGING_URL is required" >&2; exit 2; }
 DRY="${WALL_DRY_RUN:-1}"; case "$DRY" in 0|1) ;; *) echo "WALL_DRY_RUN must be 1 or 0" >&2; exit 2;; esac
-KIND="${WALL_KIND:-wall}"; case "$KIND" in wall|leaver) ;; *) echo "WALL_KIND must be wall or leaver" >&2; exit 2;; esac
+KIND="${WALL_KIND:-wall}"; case "$KIND" in wall|leaver|owner-name) ;; *) echo "WALL_KIND must be wall, leaver or owner-name" >&2; exit 2;; esac
 FIELD="$KIND"   # the secret's field this job writes: "wall" (check 8's second firm) or "leaver" (R15-C4)
-if [ "$KIND" = leaver ]; then
+LIKE="${WALL_LIKE:-user-R}"
+if [ "$KIND" = owner-name ]; then
+  [ -z "${WALL_FIRM:-}" ] && [ -z "${WALL_EMAIL:-}" ] || { echo "WALL_FIRM and WALL_EMAIL are not taken with WALL_KIND=owner-name: the firm and the person are the smoke user's own, read from GET /api/platform/me" >&2; exit 2; }
+  printf '%s' "$LIKE" | grep -qE '^[A-Za-z0-9_-]{1,40}$' || { echo "WALL_LIKE must be an actor id of samples/firms.json (letters, digits, _ and -)" >&2; exit 2; }
+  FIRM="smoke-firm-unread"; EMAIL="no-new-person@staging-walk.example.com"   # no person is made: EMAIL only passes the shape check below
+elif [ "$KIND" = leaver ]; then
   [ -z "${WALL_FIRM:-}" ] || { echo "WALL_FIRM is not taken with WALL_KIND=leaver: the leaver's firm is the smoke user's own, read from GET /api/platform/me" >&2; exit 2; }
   FIRM="smoke-firm-unread"; EMAIL="${WALL_EMAIL:-leaver-r15c4@staging-walk.example.com}"
 else
@@ -179,7 +190,7 @@ printf '%s' "$secret" | jq -e --arg e "$EMAIL" --arg o "$other" '((.[$o].email? 
 # R15-C4: the leaver's firm is the smoke user's own; the smoke user must hold agent/staff:manage (it invites here and
 # deactivates in the walk). One sign-in through our doors, GET me, then signed out (no deploy runs: the workflow checks).
 INVITER=""
-if [ "$KIND" = leaver ]; then
+if [ "$KIND" != wall ]; then
   printf '%s' "$secret" | jq -c '{email, password}' >"$TMP/s-signin.json"
   skey=$(b32hex "$(printf '%s' "$secret" | jq -r '.totpKey')") || skey=""
   [ -n "$skey" ] || { secret=""; rm -f "$TMP/s-signin.json"; die "the smoke user's totpKey is not a base32 key; nothing was changed"; }
@@ -189,8 +200,9 @@ if [ "$KIND" = leaver ]; then
   FIRM=$(field firmKey "$TMP/sme.json"); INVITER=$(field staffId "$TMP/sme.json")
   manage=$(jq -r '(.keys // []) | index("agent/staff:manage") != null' "$TMP/sme.json" 2>/dev/null); rm -f "$TMP/sme.json"
   [ "$mc" = 200 ] && printf '%s' "$FIRM" | grep -qE '^[a-z0-9-]{1,40}$' && printf '%s' "$INVITER" | grep -qE '^[0-9a-f-]{36}$' || { secret=""; die "the smoke user's GET /api/platform/me answered $mc without its firm and staff id; nothing was changed"; }
-  [ "$manage" = true ] || { secret=""; die "the smoke user does not hold agent/staff:manage on its firm, so it can neither invite the leaver nor deactivate it in the walk: the tech lead decides who manages there (R15-C4); nothing was changed"; }
-  info "the smoke user signs in, is on its firm with agent/staff:manage, and was signed out again (the leaver goes on that firm)"
+  [ "$KIND" != leaver ] || [ "$manage" = true ] || { secret=""; die "the smoke user does not hold agent/staff:manage on its firm, so it can neither invite the leaver nor deactivate it in the walk: the tech lead decides who manages there (R15-C4); nothing was changed"; }
+  if [ "$KIND" = leaver ]; then info "the smoke user signs in, is on its firm with agent/staff:manage, and was signed out again (the leaver goes on that firm)"
+  else info "the smoke user signs in, is on its firm, and was signed out again (its own staff record is the one renamed)"; fi
 fi
 if printf '%s' "$secret" | jq -e --arg f "$FIELD" 'has($f)' >/dev/null 2>&1; then
   printf '%s' "$secret" | jq -ce --arg f "$FIELD" '.[$f] | {email, password} | select((.email | type) == "string" and (.password | type) == "string")' >"$TMP/w-signin.json" 2>/dev/null || { secret=""; die "the secret's \"$FIELD\" field is not {email, password, totpKey}; nothing was changed (the tech lead decides)"; }
@@ -211,7 +223,7 @@ fi
 # Break B1: a real run proves it may write the secret before it changes anything (the same value written back: a new
 # version, the content unchanged), so a missing SmokeStaffWrite stops here, never after the authenticator is set up.
 # A write that landed since step 1 read it is put back at once (put_checked; break R2-3, Copilot on #6561).
-if [ "$DRY" = 0 ]; then
+if [ "$DRY" = 0 ] && [ "$KIND" != owner-name ]; then
   printf '%s' "$secret" >"$TMP/same.json"
   put_checked "$TMP/same.json" "$ver"; pc=$?; rm -f "$TMP/same.json"
   [ "$pc" = 1 ] && { secret=""; die "PutSecretValue was refused before any change ($(grep -oE '\(([A-Za-z]+Exception)\)' "$TMP/aws.err" | head -1)); is the SmokeStaffWrite grant deployed?"; }
@@ -219,7 +231,7 @@ if [ "$DRY" = 0 ]; then
   [ "$pc" = 3 ] && { secret=""; die "another write reached $SECRET_ID just after this run's check and was left as it is; nothing else changed: run again"; }
 fi
 secret=""
-info "$SECRET_ID holds no $FIELD user yet"
+[ "$KIND" = owner-name ] || info "$SECRET_ID holds no $FIELD user yet"
 
 # 2. the stack's own resources, then the first-Owner task
 res=$(aws cloudformation list-stack-resources --stack-name "$STACK" --output text \
@@ -239,7 +251,9 @@ name=$(jq -r '.containerDefinitions | if length == 1 then .[0].name else empty e
 [ -n "$name" ] || die "the service's task definition does not hold exactly one container"
 COPY=$(aws ecs register-task-definition --cli-input-json "file://$TMP/copy.json" --query taskDefinition.taskDefinitionArn --output text) && [ -n "$COPY" ] || die "could not register the task definition copy under $FAMILY"
 info "task definition copy ${COPY##*/} registered (it stays registered: no grant narrower than every task definition may deregister it)"
-if [ "$KIND" = leaver ]; then
+if [ "$KIND" = owner-name ]; then
+  cmd=$(jq -nc --arg f "$FIRM" --arg i "$INVITER" --arg l "$LIKE" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/staging-member.ts","--rename-in-task","--firm",$f,"--staff",$i,"--like",$l,"--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
+elif [ "$KIND" = leaver ]; then
   cmd=$(jq -nc --arg f "$FIRM" --arg e "$EMAIL" --arg i "$INVITER" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/staging-member.ts","--accept-in-task","--firm",$f,"--email",$e,"--inviter",$i,"--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
 else
   cmd=$(jq -nc --arg f "$FIRM" --arg e "$EMAIL" --arg p "$pool" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/first-owner.ts","--accept-in-task","--firm",$f,"--email",$e,"--name","Sample Wall Owner","--expect-pool",$p] + (if $dry == 1 then ["--dry-run"] else [] end)')
@@ -248,7 +262,7 @@ jq -nc --arg n "$name" --argjson c "$cmd" '{containerOverrides: [{name: $n, comm
 task=$(aws ecs run-task --cluster "$cluster" --task-definition "$COPY" --launch-type FARGATE --count 1 --started-by "$FIELD-${GITHUB_RUN_ID:-local}" \
   --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --overrides "file://$TMP/overrides.json" --query 'tasks[0].taskArn' --output text)
 [ "$task" != None ] || task=""
-[ -n "$task" ] || die "the $( [ "$KIND" = leaver ] && echo staging-member || echo first-Owner) task did not start"
+[ -n "$task" ] || die "the $( [ "$KIND" = wall ] && echo first-Owner || echo staging-member) task did not start"
 status=""; fails=0
 for _ in $(seq 1 90); do
   if status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text); then fails=0
@@ -259,6 +273,15 @@ done
 [ "$status" = STOPPED ] || die "the task still runs after 15 minutes; watch it in the ECS console"
 code=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --output text --query 'tasks[0].containers[0].exitCode')
 logs="CloudWatch /xr/staging/app, stream studio/$name/${task##*/}"
+# STAGING-OWNER-NAME: the rename is the whole job; nothing below it (password, authenticator, secret) runs
+if [ "$KIND" = owner-name ]; then case "$code" in
+  0) [ "$DRY" = 1 ] && { pass "DRY RUN: the smoke user is an active staff member of its firm who signs in. A real run (dry_run false) would set its display name to $LIKE's name from samples/firms.json, with one audit line; its email, password, authenticator and the secret stay. No app data and no secret were written (only the task definition copy and its one task)."; exit 0; }
+     pass "the smoke user's display name is now $LIKE's name from samples/firms.json (one audit line); its email, password, authenticator and the secret are unchanged: the next staging-walk film run shows it on Home"; exit 0;;
+  4) pass "the smoke user already carries $LIKE's name; nothing changed$( [ "$DRY" = 1 ] && printf ' (dry run)')"; exit 0;;
+  3) die "the smoke user's firm or its staff record is not found by the task: ask the tech lead. No app data was written, and the secret was not written." 3;;
+  2) die "the staging-member task refused (exit 2; its words: $logs). No app data was written, and the secret was not written$( [ "$DRY" = 1 ] && printf ' (dry run)')";;
+  *) die "the staging-member task failed (exit ${code:-none}; $logs)";;
+esac; fi
 if [ "$KIND" = leaver ]; then case "$code" in
   0) [ "$DRY" = 1 ] && { pass "DRY RUN: the smoke user's firm is on staging and the smoke user may invite there. A real run (dry_run false) would: invite one Case officer as the smoke user and accept it in the task (no email), set its password (Cognito admin, the staff pool), set up its authenticator and accept its pending terms (our own routes), prove a fresh sign-in, and write the \"leaver\" field. No app data and no secret were written (only the task definition copy and its one task)."; exit 0; }
      pass "the leaver was invited as the smoke user and accepted in the task (Case officer, no email)";;

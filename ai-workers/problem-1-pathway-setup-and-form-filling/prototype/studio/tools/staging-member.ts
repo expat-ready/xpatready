@@ -184,14 +184,84 @@ export async function attachInTask(d: MemberDeps, a: AttachArgs, firms = readSam
   }));
 }
 
+// STAGING-OWNER-NAME (R1.80; Lead 7, 17 Dec, after FILM-STAGING-SIGNIN's hand run: the film's Home said "Smoke staff",
+// the film copy's Owner is the Sample Owner of samples/firms.json): the staging smoke user's display name becomes a
+// Sample person's name from the file. Only the name: the email, the sign-in, the roles and the secret stay.
+//   tsx --tsconfig api/tsconfig.json tools/staging-member.ts --rename-in-task --firm <Sample firm key> --staff <staff id> \
+//     --like <actor id> --expect-pool <pool id> [--dry-run]
+// One task (staging-wall-user.sh WALL_KIND=owner-name runs it; --staff is the smoke user's own id, read by the job from
+// GET /api/platform/me after signing in as it, so no email reaches a command line). Refused unless this process's own
+// settings say test, cognito and --expect-pool (inTaskSettingsRefusal). It renames only when all hold: the firm is a
+// Sample firm of the file, not locked or closed; --like is that firm's user in the file, with a name; the staff row is
+// on that firm, ACTIVE, signs in (has an identitySubject) and is not itself a person the seed made (the reset owns
+// their names: demo-reset.ts). Under the firm's lock it checks the row again, sets displayName and writes exactly one
+// audit line (platform.staff.renamed, actor system:staging-owner-name, before and after). It adds no person, role,
+// grant or seat. Exit codes: 0 renamed (dry: would rename), 2 refused, 3 no such firm or staff member here, 4 already
+// that name (nothing changed), 1 an error. Prints no email, token or code. Sample people only, staging only. US$0.
+export const RENAME_ACTOR = "system:staging-owner-name";
+export const RENAMED = "platform.staff.renamed";
+export type RenameArgs = { firm: string; staff: string; like: string; expectPool: string; dryRun: boolean };
+export function renameArgsOf(argv: string[]): RenameArgs | string {
+  const value = (flag: string) => { const i = argv.indexOf(flag); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("-") ? argv[i + 1] : undefined; };
+  const known = new Set(["--rename-in-task", "--firm", "--staff", "--like", "--expect-pool", "--dry-run"]), unknown = argv.filter((a) => a.startsWith("-") && !known.has(a));
+  const firm = value("--firm"), staff = value("--staff"), like = value("--like"), expectPool = value("--expect-pool");
+  const name = /^[A-Za-z0-9_-]{1,40}$/;
+  if (!argv.includes("--rename-in-task") || unknown.length || !firm || !name.test(firm) || !staff || !UUID.test(staff) || !like || !name.test(like) || !expectPool)
+    return "usage: staging-member.ts --rename-in-task --firm <Sample firm key> --staff <staff id> --like <actor id> --expect-pool <pool id> [--dry-run]";
+  return { firm, staff: staff.toLowerCase(), like, expectPool, dryRun: argv.includes("--dry-run") };
+}
+
+export async function renameInTask(d: Pick<MemberDeps, "db" | "identity">, a: RenameArgs, firms = readSampleFirms()): Promise<MemberResult> {
+  const settings = inTaskSettingsRefusal(d.identity, a.expectPool);
+  if (settings) return { code: 2, words: settings.replaceAll("--accept-in-task", "--rename-in-task") };
+  const file = firms.find((f) => f.key === a.firm);
+  if (!file) return { code: 2, words: `Refused: ${a.firm} is not a Sample firm of samples/firms.json; nothing changed.` };
+  const name = String((file.users.find((u) => u.id === a.like) as { name?: unknown } | undefined)?.name ?? "").trim();
+  if (!name) return { code: 2, words: `Refused: ${a.like} is not a user of ${a.firm} with a name in samples/firms.json; nothing changed.` };
+  const seeded = new Set(file.users.map((u) => u.id));
+  const firmId = (await d.db.$queryRaw<{ f: string | null }[]>`select platform_firm_of_key(${a.firm}) as f`)[0]?.f ?? null;
+  if (!firmId) return { code: 3, words: `${a.firm} is not here; nothing changed.` };
+  const db = d.db as unknown as PrismaClient;
+  const select = { id: true, status: true, displayName: true, actorId: true, identitySubject: true } as const;
+  /** Why this row is not renamed, or null. */
+  const refusal = (firm: { status: unknown } | null, row: { status: unknown; actorId: string | null; identitySubject: string | null } | null): MemberResult | null => {
+    if (!firm || CLOSED.includes(String(firm.status))) return { code: 2, words: `Refused: ${a.firm} is ${String(firm?.status ?? "missing").toLowerCase()}, so its staff cannot sign in; nothing changed.` };
+    if (!row) return { code: 3, words: `That staff member is not on ${a.firm} here; nothing changed.` };
+    if (String(row.status) !== "ACTIVE") return { code: 2, words: `Refused: that staff member of ${a.firm} is ${String(row.status).toLowerCase()}; nothing changed.` };
+    if (row.actorId && seeded.has(row.actorId)) return { code: 2, words: `Refused: that staff member is ${row.actorId}, a person the Sample seed made (the reset owns their names); nothing changed.` };
+    if (!row.identitySubject) return { code: 2, words: `Refused: that staff member of ${a.firm} has no sign-in (never the smoke user); nothing changed.` };
+    return null;
+  };
+  const s = await withFirm(firmId, () => db.$transaction(async (tx) => ({
+    firm: await tx.platformFirm.findFirst({ where: { id: firmId }, select: { status: true } }),
+    row: await tx.platformStaff.findFirst({ where: firmScope(firmId, { id: a.staff }), select }),
+  })));
+  const no = refusal(s.firm, s.row);
+  if (no) return no;
+  if (s.row!.displayName === name) return { code: 4, words: `${a.firm}: that staff member is already named as ${a.like} is in samples/firms.json; nothing changed.` };
+  if (a.dryRun) return { code: 0, words: `Dry run: ${a.firm}: that staff member is active and signs in; a real run would give it ${a.like}'s name from samples/firms.json (one audit line; the email, sign-in and roles stay). Nothing was written.` };
+  return withFirm(firmId, () => db.$transaction(async (tx) => {
+    await lockFirm(tx, firmId);
+    const row = await tx.platformStaff.findFirst({ where: firmScope(firmId, { id: a.staff }), select });
+    const again = refusal(await tx.platformFirm.findFirst({ where: { id: firmId }, select: { status: true } }), row);
+    if (again) return again;
+    if (row!.displayName === name) return { code: 4 as const, words: `${a.firm}: renamed meanwhile by another run; nothing changed.` };
+    await tx.platformStaff.update({ where: { id: row!.id }, data: { displayName: name } });
+    await auditEvent.record(tx, { firmId, actor: RENAME_ACTOR, action: RENAMED, entity: "platform_staff", entityKey: row!.id,
+      summary: "the staging smoke user's display name was set to a Sample person's name from samples/firms.json (STAGING-OWNER-NAME)", detail: { staffId: row!.id, like: a.like },
+      before: { displayName: row!.displayName }, after: { displayName: name } });
+    return { code: 0 as const, words: `${a.firm}: that staff member now carries ${a.like}'s name from samples/firms.json (one audit line; the email, sign-in and roles are unchanged).` };
+  }));
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const argv = process.argv.slice(2), attach = argv.includes("--attach-in-task");
-  const args = attach ? attachArgsOf(argv) : memberArgsOf(argv);
+  const argv = process.argv.slice(2), attach = argv.includes("--attach-in-task"), rename = argv.includes("--rename-in-task");
+  const args = rename ? renameArgsOf(argv) : attach ? attachArgsOf(argv) : memberArgsOf(argv);
   if (typeof args === "string") { console.error(args); process.exit(2); }
   const config = platformConfig(), id = identityConfig(), db = new Db();
   try {
     const admin = id.identity === "cognito" ? new CognitoIdentityAdmin(id.cognito, { box: config.secretBox ? aesGcmSecretBox(config.secretBox) : null }) : new LocalIdentityAdmin(Date.now);
-    const r = attach ? await attachInTask({ db, admin, identity: id }, args as AttachArgs) : await memberInTask({ db, admin, identity: id }, args as MemberArgs);
+    const r = rename ? await renameInTask({ db, identity: id }, args as RenameArgs) : attach ? await attachInTask({ db, admin, identity: id }, args as AttachArgs) : await memberInTask({ db, admin, identity: id }, args as MemberArgs);
     (r.code === 0 || r.code === 4 ? console.log : console.error)(r.words); process.exitCode = r.code;
   } catch (e) {
     console.error(`staging-member failed (${e instanceof Error ? e.name : "error"})`);
