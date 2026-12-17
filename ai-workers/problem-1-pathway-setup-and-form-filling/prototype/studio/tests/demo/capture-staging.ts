@@ -42,11 +42,18 @@
 //    and a password field that stops being one (it does not know the password). Without --person (the staging-walk
 //    job, headless) a step that needs the person is FAIL "missing: a person on …". The caption for Google's
 //    unverified-app notice is the founder's (the script's caption slot): nothing here writes it.
+//  * Rehearsal (Lead 8, 11:07 IST 17 Dec; FILM_REHEARSAL=true): Friday's dry run films the staging demo firm Desk 4
+//    already connected (FILM_FIRM names it; Maple & Harbour is refused, it stays unconnected for Saturday's on-camera
+//    connect). Scenes 2.2 and 2.3 then film the connected state and never press Connect: every request to Google's
+//    sign-in (accounts.google.com) is stopped and the scene FAILs. The Owner is the secret's `rehearsal` person when it
+//    has one, else its top-level person (never the `film` person, Maple & Harbour's). Each such scene's notes say
+//    "REHEARSAL" and what was not filmed (the connect itself; the before/after of busy times; the Owner's Google Calendar
+//    without a person).
 // Out: FILM_OUT (default studio/var/film-scenes/<stamp>): video.webm, NN-<scene>.png, capture.json. Exit 0 every scene
 // PASS; 1 a scene FAIL; 2 usage or a refused target.
 //   ... | tsx --tsconfig api/tsconfig.json tests/demo/capture-staging.ts https://staging.lab.expatready.com
 //   tsx --tsconfig api/tsconfig.json tests/demo/capture-staging.ts https://staging.lab.expatready.com --person   (a person at the screen)
-// Inputs (environment; each missing one is named by the scene that needs it): FILM_PROSPECT, FILM_CASE, FILM_LEAD (names),
+// Inputs (environment; each missing one is named by the scene that needs it): FILM_FIRM, FILM_REHEARSAL, FILM_PROSPECT, FILM_CASE, FILM_LEAD (names),
 // FILM_BOOKING (the booking page's path, /book/<firm>/<type>), FILM_SIGNUP_FIRM (the new fictional firm's name: never
 // invented here), FILM_MAILBOX and FILM_MAIL_DOMAIN (the film mailbox, Question 1), FILM_CLIENT_ADDRESS.
 // Test: tests/check_capture_staging.ts.
@@ -152,6 +159,20 @@ export function settle(tmp: string, out: string, keep: boolean): string[] {
   rmSync(tmp, { recursive: true, force: true });
   return moved;
 }
+/** Rehearsal (Lead 8, 17 Dec): why this rehearsal may not run, or null. A rehearsal names its firm, and never the film's. */
+export const FILM_FIRM_DEFAULT = "Maple & Harbour";
+export function refusedRehearsal(rehearsal: boolean, firm: string | undefined): string | null {
+  if (!rehearsal) return null;
+  const f = String(firm ?? "").trim();
+  if (!f) return "a rehearsal names the connected demo firm (FILM_FIRM)";
+  if (f.toLowerCase().replace(/\s+/g, " ") === FILM_FIRM_DEFAULT.toLowerCase()) return `a rehearsal never films ${FILM_FIRM_DEFAULT}: it stays unconnected for Saturday's on-camera connect`;
+  return null;
+}
+/** Google's sign-in, which a rehearsal never opens: any request to it is stopped and remembered as a fault. */
+export const GOOGLE_SIGN_IN = /^https:\/\/accounts\.google\.com\//i;
+export async function rehearsalGuard(ctx: BrowserContext, faults: string[]) {
+  await ctx.route(GOOGLE_SIGN_IN, (route) => { faults.push("a rehearsal opened Google's sign-in (it never presses Connect)"); return route.abort("blockedbyclient"); });
+}
 /** A scene whose data is not on staging: listed, never seeded. */
 export class Missing extends Error {}
 const missing = (what: string): never => { throw new Missing(`missing: ${what}`); };
@@ -162,12 +183,16 @@ if (isMain) process.exit(await run());
 
 async function run(): Promise<number> {
   const args = process.argv.slice(2), PERSON = args.includes("--person"), plain = args.filter((a) => a !== "--person");
+  // the rehearsal's firm first: an environment rule, no network
+  const REHEARSAL = /^(1|true)$/i.test(process.env.FILM_REHEARSAL?.trim() ?? "");
+  const rehearsalWhy = refusedRehearsal(REHEARSAL, process.env.FILM_FIRM);
+  if (rehearsalWhy) { console.log(`refused: ${rehearsalWhy}`); return 2; }
   const target = plain[0], usage = plain.length !== 1 || plain[0].startsWith("--");
   const why = refusedTarget(target) ?? (usage ? null : await refusedResolved(target!));
   if (usage || why) { console.log(`refused: ${why ?? "usage: capture-staging.ts <https staging address> [--person]   (without --person: the secret's JSON on stdin)"}`); return 2; }
   const BASE = new URL(target!).origin;
   const STUDIO = join(import.meta.dirname, "..", ".."), PRODUCT = join(STUDIO, "..", "..", "product");
-  const FIRM = process.env.FILM_FIRM?.trim() || "Maple & Harbour";
+  const FIRM = process.env.FILM_FIRM?.trim() || FILM_FIRM_DEFAULT;
   const PROSPECT = process.env.FILM_PROSPECT?.trim() || "", CASE = process.env.FILM_CASE?.trim() || "";
   const MAILBOX = process.env.FILM_MAILBOX?.trim() || "", CLIENT_ADDRESS = process.env.FILM_CLIENT_ADDRESS?.trim() || "";
   const MAIL_DOMAIN = process.env.FILM_MAIL_DOMAIN?.trim() || "", LEAD = process.env.FILM_LEAD?.trim() || "";
@@ -178,8 +203,10 @@ async function run(): Promise<number> {
   // ---- the person, from stdin (P-1003): `film` if present, else the top level
   const raw = PERSON ? "{}" : await new Promise<string>((res) => { const c: Buffer[] = []; process.stdin.on("data", (d) => c.push(d)); process.stdin.on("end", () => res(Buffer.concat(c).toString("utf8"))); });
   const parsed = (() => { try { return JSON.parse(raw) as Record<string, unknown>; } catch { return null; } })();
-  const who = (parsed && typeof parsed.film === "object" && parsed.film ? parsed.film : parsed) as { email?: unknown; password?: unknown; totpKey?: unknown } | null;
-  const from = PERSON ? "the person at the screen" : parsed && typeof parsed.film === "object" && parsed.film ? "the secret's film person" : "the secret's top-level person";
+  // a rehearsal signs in as the secret's `rehearsal` person (else the top level), never the `film` person (Maple & Harbour's)
+  const pick = REHEARSAL ? "rehearsal" : "film", own = parsed && typeof parsed[pick] === "object" && parsed[pick] ? parsed[pick] : null;
+  const who = (own ?? parsed) as { email?: unknown; password?: unknown; totpKey?: unknown } | null;
+  const from = PERSON ? "the person at the screen" : own ? `the secret's ${pick} person` : "the secret's top-level person";
   const EMAIL = typeof who?.email === "string" ? who.email : "", PASSWORD = typeof who?.password === "string" ? who.password : "";
   const KEY = typeof who?.totpKey === "string" ? unbase32(who.totpKey) : null;
   if (!PERSON && (EMAIL.length < 6 || PASSWORD.length < 6 || !KEY || KEY.length > 64)) { console.log("FAIL  set-up: the secret on stdin is not a JSON object with text fields email and password (6 characters or more) and a base32 totpKey: nothing was opened"); return 1; }
@@ -202,6 +229,7 @@ async function run(): Promise<number> {
   const ctx = await browser.newContext({ viewport: SIZE, locale: "en-CA", colorScheme: "light", reducedMotion: "reduce", recordVideo: { dir: TMP, size: SIZE } });
   const faults: string[] = [], probes: string[] = [];
   await guard(ctx, faults, probes);
+  if (REHEARSAL) await rehearsalGuard(ctx, faults);   // registered last, so Playwright asks it first
   await ctx.addInitScript({ content: WATCH_INIT });
   const p = await ctx.newPage(), video = p.video();
   /** What the watch saw ("" nothing): looked at every 150 ms for the whole film; anything ends the recording at once. */
@@ -234,7 +262,7 @@ async function run(): Promise<number> {
   /** Line 29: a step only a person does (Google's sign-in and Allow screens, Google Calendar): in person mode the recording
    *  waits until `done` (our own page is back), up to 10 minutes; in the job it is the scene's missing data. */
   const forPerson = async (what: string, done: () => Promise<boolean>) => {
-    if (!PERSON) missing(`a person on ${what} (recorded live with --person; nobody connects Maple & Harbour before Sat 19)`);
+    if (!PERSON) missing(`a person on ${what} (recorded live with --person; nobody connects ${FILM_FIRM_DEFAULT} before Sat 19)`);
     say(`PAUSE  ${what}: the recording waits for the person (up to 10 minutes)`);
     for (const end = Date.now() + 600_000; Date.now() < end;) { if (await done().catch(() => false)) return; await p.waitForTimeout(1_000); }
     throw new Error(`the person did not finish ${what} within 10 minutes`);
@@ -302,6 +330,12 @@ async function run(): Promise<number> {
       await hold(2_500);
       await go("/account/calendar", () => p.locator("[data-calendar-state]").first().waitFor({ timeout: 30_000 }));
       const state = await p.locator("[data-calendar-state]").first().getAttribute("data-calendar-state");
+      if (REHEARSAL) {
+        if (state !== "connected") missing(`${FIRM}'s Google Calendar connected (it reads "${state}"; Desk 4 connects the rehearsal firm)`);
+        await hold(3_000);
+        await go(BOOKING, () => p.locator("[data-slot]").first().waitFor({ timeout: 30_000 })); await hold(2_500);
+        return [`REHEARSAL on ${FIRM}: the calendar was connected already, so its connected state is filmed; not filmed: Connect and Google's screens, and the before/after of busy times (${slotsBefore.length} time(s) offered while connected)`];
+      }
       if (state !== "not-connected") missing(`Calendar not yet connected (it reads "${state}": nobody connects before Sat 19)`);
       await hold(2_000);
       await p.locator("[data-calendar-connect]").first().click();
@@ -316,6 +350,11 @@ async function run(): Promise<number> {
     },
     "2.3": async () => {
       await go("/platform/connections", () => p.locator("[data-mailbox-connect]").first().waitFor({ timeout: 30_000 }));
+      if (REHEARSAL) {
+        if (!(await p.locator('[data-mailbox-status="CONNECTED"]').count())) missing(`${FIRM}'s Gmail mailbox connected (Desk 4 connects the rehearsal firm)`);
+        await hold(3_500);
+        return [`REHEARSAL on ${FIRM}: the mailbox was connected already, so its connected state is filmed; not filmed: Connect and Google's screens`];
+      }
       if (await p.locator('[data-mailbox-status="CONNECTED"]').count()) missing("a firm with no mailbox connected yet (nobody connects before Sat 19)");
       await hold(2_000);
       await p.locator("[data-mailbox-connect]").first().click(); await hold(1_000);
@@ -346,6 +385,7 @@ async function run(): Promise<number> {
       await p.locator('[data-public-state="booked"]').waitFor({ timeout: 30_000 });
       if (!(await p.getByText(/meet\.google\.com\//).first().waitFor({ timeout: 30_000 }).then(() => true, () => false))) missing("a Google Meet link on the booking (a booking type whose video is \"Meet or Teams (from your calendar)\")");
       await hold(3_500);
+      if (REHEARSAL && !PERSON) return [`REHEARSAL on ${FIRM}: booked through the firm's page; the confirmation shows the Google Meet link; not filmed: the Owner's Google Calendar (a person shows it live on Sat 19)`];
       const back = p.url();
       await forPerson("the Owner's Google Calendar showing the booking", async () => { if (!/^https:\/\/calendar\.google\.com\//.test(p.url())) await p.goto("https://calendar.google.com/calendar/r"); return /^https:\/\/calendar\.google\.com\//.test(p.url()) && (await p.waitForTimeout(6_000).then(() => true)); });
       await p.goto(back); await p.locator('[data-public-state="booked"]').waitFor({ timeout: 30_000 }).catch(() => undefined); await hold(1_500);
@@ -498,7 +538,7 @@ async function run(): Promise<number> {
     const why = verdictOfKeep;
     say(`FAIL  nothing recorded is kept (no video, no screenshot): ${why}`);
   }
-  const report = JSON.stringify({ row: "RECORDER-ON-STAGING", target: BASE, firm: FIRM, signedInAs: from, at: new Date().toISOString(), viewport: "1440x900", recordingMode: "on", narration: "none (dry recording)", mailbox: MAILBOX ? "set" : "not set (Question 1)", kept, blocked: faults, probes: probes.length, scenes: results, verdict: code ? "FAIL" : "PASS" }, null, 2);
+  const report = JSON.stringify({ row: "RECORDER-ON-STAGING", target: BASE, firm: FIRM, rehearsal: REHEARSAL, signedInAs: from, at: new Date().toISOString(), viewport: "1440x900", recordingMode: "on", narration: "none (dry recording)", mailbox: MAILBOX ? "set" : "not set (Question 1)", kept, blocked: faults, probes: probes.length, scenes: results, verdict: code ? "FAIL" : "PASS" }, null, 2);
   // review r1 N1: capture.json is an artifact, so it passes the same test as a printed line
   const clean = !typed.some((v) => report.includes(v) || report.includes(encodeURIComponent(v)) || report.includes(JSON.stringify(v).slice(1, -1)));
   if (!clean) { code = 1; say("FAIL  capture.json held a secret value: only its verdict is written"); }

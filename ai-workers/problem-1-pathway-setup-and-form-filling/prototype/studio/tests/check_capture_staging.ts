@@ -11,7 +11,10 @@
 //     still passes; (review r1 N2) a public name resolving to a loopback or private address is refused;
 //  5. (review r1 I2) film mode's watch, in a real Chromium: an authenticator set-up step shown late, the password in the
 //     page, a password field that stops being one are each seen, and a run that is not kept leaves no .webm or .png in
-//     the output folder (and its private folder is gone); a kept run moves only video.webm and the scene screenshots.
+//     the output folder (and its private folder is gone); a kept run moves only video.webm and the scene screenshots;
+//  6. (Lead 8, 11:07 IST 17 Dec) a rehearsal names its firm and never Maple & Harbour (refused as a program too, exit 2),
+//     its connect scenes film the connected state and press no Connect, and its guard stops any request to Google's
+//     sign-in in a real Chromium (no network: the request never leaves the browser).
 // No staging, no secret, no network beyond 127.0.0.1. Run from studio/:
 //   ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_capture_staging.ts
 import { spawnSync } from "node:child_process";
@@ -21,7 +24,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { guard, isProbe, keepRun, LOCAL_ONLY, look, refusedResolved, refusedTarget, requestFault, settle, WATCH_INIT } from "./demo/capture-staging.ts";
+import { GOOGLE_SIGN_IN, guard, isProbe, keepRun, LOCAL_ONLY, look, refusedRehearsal, refusedResolved, refusedTarget, rehearsalGuard, requestFault, settle, WATCH_INIT } from "./demo/capture-staging.ts";
 import { scenesOf } from "./demo/scene-screens.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), FILE = join(STUDIO, "tests", "demo", "capture-staging.ts");
@@ -37,6 +40,14 @@ for (const t of ["http://localhost:4400", "https://127.0.0.1:4486", "https://loc
   check(r.status === 2 && /^refused: /m.test(r.stdout), `run as a program on ${t}: exit ${r.status}, "${r.stdout.trim().split("\n")[0]}"`);
 }
 
+// ---- 6a. the rehearsal's firm (Lead 8, 17 Dec): named, never Maple & Harbour; checked before the address, no network
+for (const [r, f, ok] of [[false, undefined, true], [false, "Maple & Harbour", true], [true, undefined, false], [true, "  ", false], [true, "Maple & Harbour", false], [true, " maple  &  harbour ", false], [true, "MAPLE & HARBOUR", false], [true, "Demo Firm", true]] as [boolean, string | undefined, boolean][])
+  check((refusedRehearsal(r, f) === null) === ok, `rehearsal ${r ? "on" : "off"}, firm ${JSON.stringify(f ?? null)}: ${ok ? "runs" : `refused (${refusedRehearsal(r, f)})`}`);
+for (const [firm, why] of [["", /names the connected demo firm/], ["Maple & Harbour", /never films Maple & Harbour/]] as [string, RegExp][]) {
+  const r = spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", "api/tsconfig.json", FILE, "https://staging.lab.expatready.com"], { cwd: STUDIO, input: "{}", encoding: "utf8", timeout: 60_000, env: { ...process.env, FILM_REHEARSAL: "true", FILM_FIRM: firm } });
+  check(r.status === 2 && why.test(r.stdout), `run as a program, rehearsal with firm ${JSON.stringify(firm)}: exit ${r.status}, "${r.stdout.trim().split("\n")[0]}"`);
+}
+
 // ---- 2a. the source: no header, no request, no simulated person, nothing local
 // (only the probe's own path text on isProbe's line is taken out, review r2 Nit 3: the rest of that line is scanned)
 const code = readFileSync(FILE, "utf8").split("\n").filter((l) => !l.trimStart().startsWith("//")).map((l) => l.startsWith("export const isProbe = ") ? l.replace('=== "/api/demo/status"', "=== PROBE_PATH") : l).join("\n");
@@ -49,6 +60,12 @@ const forbidden: [RegExp, string][] = [
   [/isolated\.sh|demo-golden|platform-inbox|demo\/inbox|asActor/, "uses a local copy's tool or inbox"],
 ];
 for (const [re, what] of forbidden) check(!re.test(code), `its source never ${what.replace(/^(\w+)/, (w) => w)}`);
+// 6b. a rehearsal's connect scenes (2.2, 2.3) film the connected state and return before any Connect is pressed
+const rehearsalBranches = [...code.matchAll(/if \(REHEARSAL\) \{([\s\S]*?)\n {6}\}/g)].map((m) => m[1]);
+check(rehearsalBranches.length === 2 && rehearsalBranches.every((b) => /\breturn \[`REHEARSAL on /.test(b) && !/connect"?\]|\.click\(|forPerson/.test(b)) && rehearsalBranches.every((b) => /missing\(/.test(b)),
+  `a rehearsal's scenes 2.2 and 2.3 press no Connect, wait for no person and need the firm connected (${rehearsalBranches.length} branch(es))`);
+check(/if \(REHEARSAL\) await rehearsalGuard\(ctx, faults\);/.test(code) && code.indexOf("await rehearsalGuard(") > code.indexOf("await guard(ctx"), "a rehearsal's guard is registered after the request guard (Playwright asks the last one first)");
+check(/const pick = REHEARSAL \? "rehearsal" : "film"/.test(code), "a rehearsal signs in as the secret's rehearsal person (else top level), never the film person");
 // line 29: a person's step (Google's screens) never runs in the job: without --person it is the scene's missing data
 check(/if \(!PERSON\) missing\(`a person on /.test(code) && (code.match(/await forPerson\(/g) ?? []).length >= 4, "a step for a person (Google's sign-in and Allow, Google Calendar) is missing data in the job, a pause only with --person");
 const actorLines = code.split("\n").filter((l) => /x-actor/i.test(l));
@@ -116,6 +133,18 @@ try {
   check(faults.length === 4, `the guard remembered 4 faults (${faults.length})`);
   check(tried[6] === 0 && probes.length === 1 && !seen.some((s) => s.startsWith("/api/demo/status")), `the app's probe GET /api/demo/status was stopped, counted once (${probes.length}) and is no fault (review r1 I1)`);
   await ctx.close();
+
+  // ---- 6c. a rehearsal never reaches Google's sign-in (stopped in the browser; nothing leaves it)
+  {
+    const rc = await browser.newContext(), rf: string[] = [];
+    await guard(rc, rf); await rehearsalGuard(rc, rf);
+    const rp = await rc.newPage();
+    const plain = await rp.goto(`http://127.0.0.1:${port}/plain-before`).then((r) => r?.status() ?? 0, () => 0);   // our own page first: a stopped navigation leaves the page on an error page
+    const google = await rp.goto("https://accounts.google.com/o/oauth2/v2/auth?client_id=x&scope=calendar").then(() => "opened", (e: Error) => (/ERR_BLOCKED_BY_CLIENT/.test(e.message) ? "stopped" : `other: ${e.message.split("\n")[0]}`));
+    check(google === "stopped" && rf.length === 1 && /never presses Connect/.test(rf[0]) && plain === 200 && GOOGLE_SIGN_IN.test("https://accounts.google.com/x") && !GOOGLE_SIGN_IN.test("https://calendar.google.com/x"),
+      `a rehearsal's guard stops Google's sign-in as a fault (${google}, faults ${rf.length}) and lets our own page through (${plain})`);
+    await rc.close();
+  }
 
   // ---- 5. the watch and what is kept (review r1 I2)
   const NO_VIDEO = launchLib.videoGap();
