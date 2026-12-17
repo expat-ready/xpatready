@@ -104,8 +104,8 @@ await main("C6.14", "One document for the whole application: one item, default p
   // ------------------------------------------------------------------ BR-4, BR-5: under 18 and unknown age are skipped
   const C = await marriedCase([{ role: "principal", name: "Sample Client C", dob: null }, { role: "spouse_or_partner", name: "Sample Spouse C", dob: yearsAgo(17) }]);
   m = linesOf(await list(C.id, C.officer), MARRIAGE);
-  ok("C6.14-17 fail → fallback (BR-4, BR-5; P-1025, QA-332): a principal of unknown age and a spouse of 17 are both skipped by the roles, so the principal applicant provides it, never the 17-year-old, and the words say why",
-    m.length === 1 && names(m[0].providers) === "Sample Client C" && !m[0].providers.some((p) => p.label === "Sample Spouse C") && m[0].providers_rule === "principal" && /Sample Client C, the principal applicant, provides it/.test(m[0].providers_words ?? "") && /cannot be checked/.test(m[0].providers_words ?? "") && /is 17 on/.test(m[0].providers_words ?? ""), m.map((x) => x.providers_words));
+  ok("C6.14-17 fail → fallback (BR-4, BR-5; P-1025, QA-332): a principal of unknown age and a spouse of 17 are both skipped by the roles, so the principal applicant provides it, never the 17-year-old, and the words say why (QA-1212: named by the condition, once their birth date shows 18)",
+    m.length === 1 && names(m[0].providers) === "Sample Client C" && !m[0].providers.some((p) => p.label === "Sample Spouse C") && m[0].providers_rule === "principal" && /the principal applicant provides it once their birth date shows 18 or older/.test(m[0].providers_words ?? "") && /cannot be checked/.test(m[0].providers_words ?? "") && /is 17 on/.test(m[0].providers_words ?? ""), m.map((x) => x.providers_words));
   await answer(C.id, C.subjects["Sample Client C"], "person.date_of_birth", yearsAgo(18), C.officer);
   m = linesOf(await list(C.id, C.officer), MARRIAGE);
   ok("C6.14-18 pass (BR-4): once the principal's birth date shows 18 today, the principal is named and the spouse of 17 still is not", names(m[0]?.providers) === "Sample Client C" && m[0]?.providers_rule === "type_roles", names(m[0]?.providers));
