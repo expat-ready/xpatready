@@ -10,7 +10,10 @@
 //   S2 (390) the same entries from the phone's menu rows: the page shows and no tab is made;
 //   S3 records still make tabs: a Ctrl-click on a lead in the list and on a case in the case list each add that record's tab;
 //   S4 fail case (the counter can see a tab): a Ctrl-click on Calendar in the menu, the person's explicit ask for a second
-//      tab, does add one; no page error anywhere.
+//      tab, does add one;
+//   S5 (review I1) Back through settings pages shown in the one view tab never moves a lead's tab onto a settings page;
+//   S6 (review I2) plain clicks: the menu's Leads, from Home and from a settings page, makes its own tab (the settings page
+//      stays in the hidden view tab), and a lead opened from that list keeps a tab; no page error anywhere.
 // Sample firm only, fresh copy. US$0, no model call. Arguments: the isolated copy's port and database:
 //   zsh studio/tools/isolated.sh ui10_tabs 4796 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_tab_row.ts 4796 xr_studio_ui10_tabs
 import { randomUUID } from "node:crypto";
@@ -147,6 +150,48 @@ try {
     const caseHref = (await p.locator("a[data-case-number]").first().getAttribute("href")) ?? "";
     await p.locator("a[data-case-number]").first().click({ modifiers: ["Control"] });
     ok("S3 a case's page still makes a tab (Ctrl-click in the case list)", /^\/cases\/./.test(caseHref) && await until(async () => (await rowPaths(p)).includes(caseHref), 15_000), { row: await rowPaths(p), caseHref });
+    await p.context().close();
+  }
+  // ---------------------------------------------------------------------------------------------- S5: Back (review I1)
+  {
+    const p = await page(1440);
+    await p.goto(`${BASE}${LEAD_PATH}`); await leadShown(p);
+    const menu = (to: string) => p.locator(`[data-workspace-open='menu'] a[href="${to}"]`).first();
+    const go = async (to: string) => { await menu(to).click(); await until(async () => at(p) === to, 15_000); await p.waitForTimeout(250); };
+    const leadTab = async () => { await p.locator(`[data-workspace]:visible [data-ws-strip] [data-ws-tab][data-ws-path="${LEAD_PATH}"]`).click(); await until(async () => at(p) === LEAD_PATH, 15_000); await p.waitForTimeout(250); };
+    await go("/front-office/settings/web-form"); await go("/front-office/settings/assignment"); await leadTab();
+    await go("/front-office/settings/web-form"); await leadTab();
+    const seen: unknown[] = [];
+    for (let i = 1; i <= 4; i++) {
+      await p.goBack(); await p.waitForTimeout(600);
+      const k = await kept(p), row = await rowPaths(p);
+      seen.push({ back: i, at: at(p), row, kept: k.map((t) => `${t.path}${t.view ? " (view)" : ""}`) });
+      if (!k.some((t) => t.path === LEAD_PATH) || row.some(isSettingsPage)) { ok(`S5 Back ${i}: the lead keeps its tab and no settings page is in the row`, false, seen); break; }
+    }
+    ok("S5 four Backs through the view tab's settings pages: the lead's tab stays the lead's, and no settings page is drawn as a tab", seen.length === 4, seen);
+    await p.context().close();
+  }
+
+  // ---------------------------------------------------------------------------------------------- S6: plain clicks (review I2)
+  {
+    const p = await page(1440);
+    await p.goto(`${BASE}${START}`); await p.locator("[data-staff-menu] [data-account-section]").first().waitFor({ timeout: 60_000 });
+    await p.locator("[data-staff-menu] [data-work-link='/front-office/leads']").click();
+    ok("S6 a plain click on the menu's Leads from Home makes its own tab", await until(async () => (await rowPaths(p)).includes("/front-office/leads") && (await rowPaths(p)).includes(START), 15_000), await rowPaths(p));
+    await p.locator(`[data-workspace]:visible [data-ws-strip] [data-ws-tab][data-ws-path="${START}"]`).click(); await until(async () => at(p) === START, 15_000);
+    await p.locator("[data-staff-menu] [data-account-section='/account/calendar']").click(); await until(async () => at(p) === "/account/calendar", 15_000); await p.waitForTimeout(300);
+    await p.locator(`[data-workspace]:visible [data-ws-strip] [data-ws-tab][data-ws-path="/front-office/leads"] [data-ws-close]`).click(); await p.waitForTimeout(300);
+    await p.locator("[data-account-section='/account/calendar']").first().waitFor({ timeout: 15_000 });
+    await p.locator("[data-staff-menu] [data-work-link='/front-office/leads']").click();
+    await until(async () => at(p) === "/front-office/leads", 15_000); await p.waitForTimeout(300);
+    const k = await kept(p), row = await rowPaths(p);
+    ok("S6 from a settings page, a plain click on Leads makes its own tab; Calendar stays in the hidden view tab (fails if a menu click on any page took the view tab)",
+      row.includes("/front-office/leads") && !row.some(isSettingsPage) && k.some((t) => t.view && t.path === "/account/calendar") && k.some((t) => !t.view && t.path === "/front-office/leads"), { row, kept: k });
+    await p.goto(`${BASE}/front-office/leads?view=all`); const link = p.locator(`main a[href^="/front-office/leads/"]`).first(); await link.waitFor({ timeout: 60_000 });
+    const href = (await link.getAttribute("href")) ?? ""; await link.click(); await until(async () => at(p) === href, 15_000); await p.waitForTimeout(300);
+    await p.locator("[data-staff-menu-small], [data-workspace-open='menu']").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+    const after = await kept(p);
+    ok("S6 a lead opened by a plain click from the list is shown in an ordinary tab (never the view tab)", after.some((t) => !t.view && t.path === href), after);
     await p.context().close();
   }
   ok("no page error in any tab", errors.length === 0, errors);

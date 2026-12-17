@@ -34,16 +34,25 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
   * `check_x1_tabs_focus_browser.cjs` 48/48
 * `tsc -p web --noEmit` clean; eslint clean on the four files.
 
+## Review round 1 (fresh reviewer, head 4da963c673): Changes, 2 Important, 2 Nit; all four fixed
+* **I1, Back could put a settings page into a lead's tab.** When no tab shows the address, Back now uses the tab named in the history entry (`history.state.ws`) before falling back to the active tab.
+* **I2, the test did not prove records still make tabs.** New S6 plain-clicks the menu's Leads from Home and from Calendar (each makes its own tab, and Calendar stays in the hidden view tab), then opens a lead from the list. New S5 replays the reviewer's Back sequence (four Backs).
+* **Proof the new lines catch the faults:** with the Back fix and the `isSettingsPage` check both removed, the check went **17/20**: S5 "Back 3", S5's summary line and S6's "from a settings page" line fail. With them restored it is **19/19**.
+* **N1:** reusing the view tab now asks first when it holds unsaved changes. The ask is shared with close (`mayDiscard`).
+* **N2:** Alt+PageUp/PageDown cycle only the row's tabs, and the view tab respects the 12-tab limit.
+* **Rerun on the fixed head, each suite on a fresh isolated copy:** `check_tab_row.ts` 19/19, `check_pf6a_frame_browser.ts` 52/52, `check_pf31_multitab_browser.ts` 76/76, `check_qa1078_typed_address_tabs_browser.ts` 10/10, `check_adopt13_settings_hub_browser.ts` 45/45, `check_ir12_front_door_browser.ts` 55/55, `check_x1_tabs_focus_browser.cjs` 48/48. tsc and eslint clean.
+
 ## Risk
 Low to medium: it touches the workspace's open path.
 * A hidden view tab with unsaved changes shows no dot, because it is not drawn. Closing it with Alt+Shift+W still asks first, and a full page leave still warns.
 * At most one extra (view) tab sits beyond the 12-tab cap.
 
-## Hand-over (14:20 IST, 17 Dec; account switch 15:00 IST)
-* **State:** built and tested; every suite above green. Branch `claude/settings-no-tab`, from origin/main `c7f66fcfb5`.
-* **PR:** this one, opened by the qa PR opener from this body file (lanes never open PRs).
-* **Next step:** a fresh `screen-reviewer` reviews this head and posts its own `Reviewer: Approve <full sha>` line, or its findings. Then ready-opener marks the PR ready and Mergify takes it on green. If the reviewer asks for changes, the next session fixes them on this branch, reruns `check_tab_row.ts` with the suites above, and asks for a fresh review.
-* Not done here: the rest of UI-10 (see "Unchanged on purpose").
+## Hand-over (14:4x IST, 17 Dec; account switch 15:00 IST)
+* **State:** round-1 findings fixed and every suite above green. Branch `claude/settings-no-tab`, from origin/main `c7f66fcfb5`.
+* **PR:** https://github.com/expat-ready/xpatready/pull/7572 (draft), opened by the qa PR opener.
+* **Review:** round 1 asked for changes (comment 7800591453; its file `screens/UI-SHELL-POLISH/review-settings-no-tab.md` is committed here). Round 2 is diff-only against `4da963c673` and is asked of the same reviewer.
+* **Next step:** once that reviewer's `Reviewer: Approve <head sha>` line names the head, ready-opener marks the PR ready and Mergify takes it on green. If it blocks, the next session reads its comment, fixes the findings on this branch, and reruns `check_tab_row.ts` and the suites above.
+* Not done here: the rest of UI-10. Menu clicks on Leads, Home and Tasks still open tabs; tab labels, pinning, the right-click menu, the 12-tab limit and "+N" are unchanged.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

@@ -164,6 +164,16 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     if (next !== here() || path) window.history[how === "push" && next !== here() ? "pushState" : "replaceState"]({ ws: id, usr: (path ? state : to.state) ?? null }, "", next);
     if (id !== a) requestAnimationFrame(() => window.scrollTo(0, to.scroll));
   }, []);
+  /** A tab may leave what it shows: nothing unsaved, or the person agrees to discard it (then it is discarded). Break M2: a
+   *  tab not mounted since a reload still has its stored draft. */
+  const mayDiscard = React.useCallback((tab: Tab, ask: string) => {
+    const owners = dirtyOwners.current.get(tab.id), kept = draftsAt(itemOf(tab.path));
+    if (!owners?.size && !kept.length) return true;
+    if (!window.confirm(ask)) return false;
+    for (const discard of owners?.values() ?? []) discard();
+    for (const k of kept) discardDraft(k);
+    return true;
+  }, []);
   const open = React.useCallback((path: string, focus: boolean, menu = false) => {
     const ts = now.current.tabs, has = ts.find((t) => itemOf(t.path) === itemOf(path));
     if (has) { if (focus) show(has.id, path); return; }
@@ -174,9 +184,11 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
       const a = ts.find((t) => t.id === now.current.active);
       const view = ts.find(offRow) ?? (a && isSettingsPage(a.path) && !draftsAt(itemOf(a.path)).length && !dirtyOwners.current.get(a.id)?.size ? a : undefined);
       if (view) {
+        if (view.view && !mayDiscard(view, "This page has unsaved changes. Leave it and discard them?")) return;   // review N1
         if (!view.view) { const vs = ts.map((t) => (t.id === view.id ? { ...t, view: true } : t)); now.current = { ...now.current, tabs: vs }; setWs((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === view.id ? { ...t, view: true } : t)) })); }
         show(view.id, path); return;
       }
+      if (ts.length >= TAB_CAP) { setNotice(`${TAB_CAP} items are open, the most at once. Close one to open another.`); return; }   // review N2
       const v: Tab = { id: newId(), path, title: guess(path), nav: 0, type: NavigationType.Push, scroll: 0, view: true };
       setWs((s) => ({ ...s, tabs: [...s.tabs, v] }));
       setMounted((m) => new Set(m).add(v.id));
@@ -187,21 +199,17 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     setWs((s) => ({ ...s, tabs: [...s.tabs, t] }));
     setMounted((m) => new Set(m).add(t.id));
     if (focus) { now.current = { ...now.current, tabs: [...ts, t] }; show(t.id); }
-  }, [show]);
+  }, [show, mayDiscard]);
   const close = React.useCallback((id: string) => {
     const { tabs: ts, active: a } = now.current;
     if (ts.length < 2) return;
-    const owners = dirtyOwners.current.get(id), tab = ts.find((t) => t.id === id), kept = tab ? draftsAt(itemOf(tab.path)) : [];
-    if (owners?.size || kept.length) {   // break M2: a tab not mounted since a reload still has its stored draft
-      if (!window.confirm("This tab has unsaved changes. Close it and discard them?")) return;
-      for (const discard of owners?.values() ?? []) discard();
-      for (const k of kept) discardDraft(k);
-    }
+    const tab = ts.find((t) => t.id === id);
+    if (tab && !mayDiscard(tab, "This tab has unsaved changes. Close it and discard them?")) return;
     const i = ts.findIndex((t) => t.id === id), rest = ts.filter((t) => t.id !== id);
     if (id === a) { const n = rest[Math.min(i, rest.length - 1)]; now.current = { tabs: rest, active: n.id }; setWs({ tabs: rest, active: n.id }); window.history.pushState({ ws: n.id, usr: n.state ?? null }, "", n.path); requestAnimationFrame(() => window.scrollTo(0, n.scroll)); focusTab(n.id); }
     else { setWs((s) => ({ ...s, tabs: s.tabs.filter((t) => t.id !== id) })); focusTab(a); }   // round 2 Should 2: focus stays on the strip
     setMounted((m) => { const c = new Set(m); c.delete(id); return c; });
-  }, []);
+  }, [mayDiscard]);
   /** A move inside a tab: another tab that shows the item is focused instead (the same record never opens twice). */
   const move = React.useCallback((id: string, to: To, how: "push" | "replace", state?: unknown) => {
     const path = typeof to === "string" ? to : createPath(to), { tabs: ts } = now.current;
@@ -228,10 +236,13 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     focusTab(other.id);   // round 2 Should 1: the closed panel's focus goes to the tab that comes forward, not to <body>
   }, [move]);
 
-  // Back and Forward: the tab that shows the address comes forward, else the active tab follows it.
+  // Back and Forward: the tab that shows the address comes forward, else the tab the entry was made in (review I1: one view
+  // tab holds every settings page, so an older settings entry has no tab of its own and must not move a record's tab),
+  // else the active tab follows it.
   React.useEffect(() => {
     const pop = () => {
-      const cur = here(), { tabs: ts, active: a } = now.current, t = ts.find((x) => itemOf(x.path) === itemOf(cur)) ?? ts.find((x) => x.id === a)!;
+      const cur = here(), { tabs: ts, active: a } = now.current, made = (window.history.state as { ws?: unknown } | null)?.ws;
+      const t = ts.find((x) => itemOf(x.path) === itemOf(cur)) ?? ts.find((x) => x.id === made) ?? ts.find((x) => x.id === a)!;
       setWs((s) => ({ active: t.id, tabs: s.tabs.map((x) => (x.id === t.id ? { ...x, path: cur, state: (window.history.state as { usr?: unknown } | null)?.usr ?? null, nav: x.nav + 1, type: NavigationType.Pop } : x)) }));
     };
     window.addEventListener("popstate", pop);
@@ -252,7 +263,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     };
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.ctrlKey || e.metaKey || !document.querySelector("[data-workspace]")) return;
-      const { tabs: ts, active: a } = now.current, i = ts.findIndex((t) => t.id === a);
+      const { tabs: all, active: a } = now.current, ts = all.filter((t) => !offRow(t) || t.id === a), i = ts.findIndex((t) => t.id === a);   // review N2: the row's tabs only
       if (e.key === "PageDown" || e.key === "PageUp") { e.preventDefault(); const n = ts[(i + (e.key === "PageDown" ? 1 : ts.length - 1)) % ts.length].id; show(n); focusTab(n); }
       else if (e.shiftKey && e.code === "KeyW") { e.preventDefault(); close(a); }
     };
