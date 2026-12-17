@@ -1,0 +1,1 @@
+Tests: tests/check_basics_nav_tab_title_browser.ts
