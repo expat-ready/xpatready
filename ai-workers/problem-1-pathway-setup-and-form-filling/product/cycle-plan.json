@@ -1,140 +1,124 @@
 {
-  "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Rewritten by Lead 11 at 23:1x IST 17 Dec for the FULL POWER night (P-1082): Release 1 is 110/110 Works, so the rows are the PRs that move an investor figure (FILM-1-READY 6/30, golden journeys 13/15, UI proven 26/28). r1 holds the BACKLOG row, judged by its PRs. The 19:00 group is the rows that missed this cycle's evening; 07:00 is tonight's.",
-  "cycle_start": "2026-12-17",
+  "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Written by Lead 3 at 17:4x IST 16 Dec: Release 1 is 110/110 Works, so the cycle's rows are Film 1's ready list (FILM-1-READY, P-1041): its Blocker and Majors and the rows the gate names. r1 holds the BACKLOG row (not an R1 item), so each row is judged by its PRs. By 19:00: rows one merge away. By 07:00: rows still building or after a merge.",
+  "cycle_start": "2026-12-16",
   "proof_minutes": 60,
   "rows": [
     {
-      "r1": "PRICING-APPLY",
-      "name": "Option B prices on /pricing (Film 1 lines 14, 28)",
+      "r1": "NIGHTLY-J10-IDS",
+      "name": "Main's nightly red: a malformed id answers 404",
       "by": "19:00",
       "prs": [
-        7610
+        7409
       ],
-      "step": "round-4 Approve; queue"
+      "step": "Approve carried to df48654e79 (Lead 3, 16:5x); queue"
     },
     {
-      "r1": "SIGNIN-LANDING",
-      "name": "Sign-in landing page (Film 1 line 30)",
+      "r1": "CORP-NAV",
+      "name": "Corporate menu section and employer page",
       "by": "19:00",
       "prs": [
-        7604
+        7387
       ],
-      "step": "queued"
+      "step": "fresh Approve 946b28e75b; ci and pr-suites, then the queue"
     },
     {
-      "r1": "FILM-1-READY-COUNT",
-      "name": "FILM-1-READY true count 6/30, line by line",
+      "r1": "CORP-FILTERS",
+      "name": "All / Individuals / Corporate filters on Clients and Cases",
       "by": "19:00",
       "prs": [
-        7626
+        7383
       ],
-      "step": "queued"
+      "step": "Approve carried to 87f1aed641 (Lead 3); queue"
     },
     {
-      "r1": "FILM-MAJORS-FIX",
-      "name": "QA-1340..1343 stray addresses on filmed screens (Film 1 lines 1, 3, 9)",
+      "r1": "STRAY-CASE-NOTFOUND",
+      "name": "A case address naming no case shows Page not found",
       "by": "07:00",
       "prs": [
-        7627,
-        7630
+        7410
       ],
-      "step": "drafts #7627 (QA-1343) and #7630 (QA-1342, QA-1341 signed-in); fresh reviewers; local demo stays open (Lead 11); 03:00 retest after merge"
+      "step": "CaseRoutes wiring allowed (Lead 3, 17:0x); tests, reviewer, queue"
     },
     {
-      "r1": "J64-DONE-ATTACHED",
-      "name": "Nightly j_64 waits on a hidden done span after QA-847 (QA-1396; Film 1 line 6)",
-      "by": "07:00",
-      "prs": [
-        7636
-      ],
-      "step": "PR #7636 queued (Claude Approvals); nightly proves Film 1 line 6"
-    },
-    {
-      "r1": "STAGING-NO-PICKER",
-      "name": "Staging /sign-in shows the pretend-person picker (QA-1395; P-1045)",
+      "r1": "FILM-RECORDER-RETAINER",
+      "name": "QA-1360 Blocker: the recorder stops at scene 4",
       "by": "07:00",
       "prs": [],
-      "step": "lane qABLui building on claude/staging-no-picker-qa1395 (active 23:5x IST)"
+      "step": "lane started 16:29; PR to come"
     },
     {
-      "r1": "QA-UI-PL22C",
-      "name": "PL-22c pages on tokens, qa proof (UI proven 27/28)",
+      "r1": "GOLDEN-PRIYA-WON",
+      "name": "QA-1362: the filmed family is a signed client",
       "by": "07:00",
-      "prs": [
-        7625
-      ],
-      "step": "walk script PR; verdict owed"
+      "prs": [],
+      "step": "lane started ~16:58 from lead3-brief-golden-priya-won.md"
     },
     {
-      "r1": "STAGING-FIRM-BY-HAND",
-      "name": "B3 step 1: the firm built by hand on staging (Film 1 lines 5, 19)",
+      "r1": "CONFLICT-PLAIN-WORDS",
+      "name": "QA-1363: the conflict check's scope in plain words",
       "by": "07:00",
-      "prs": [
-        7614
-      ],
-      "step": "merged by the founder ~23:3x IST; next the desk dry-runs kind film1 with values it types; Lead 11 found a newline gap after the merge (row STAGING-WALL-USER-ONE-LINE)"
+      "prs": [],
+      "step": "lane started ~16:58 from lead3-brief-conflict-plain-words.md"
     },
     {
-      "r1": "UI-SHELL-GAPS",
-      "name": "UI-SHELL gap round (P-1079)",
+      "r1": "FILM-SCENE7-HANDOFF",
+      "name": "QA-1361: scene 7 films the client's questions",
       "by": "07:00",
-      "prs": [
-        7623
-      ],
-      "step": "Lead read 8625b2fc27; REVIEW-7623"
+      "prs": [],
+      "step": "starts after FILM-RECORDER-RETAINER's PR merges (both change capture-demo.ts)"
     },
     {
-      "r1": "SETTINGS-NO-TAB",
-      "name": "Settings with no tab (Film 1 line 23)",
+      "r1": "STRAY-SIGNIN-GATE",
+      "name": "QA-1340/1341: signed-out Cases and Content addresses",
       "by": "07:00",
-      "prs": [
-        7572
-      ],
-      "step": "REVIEW-7572 running"
+      "prs": [],
+      "step": "on the recommendation (the founder's answer, else it stands); start after a lane frees"
     },
     {
-      "r1": "STAGING-WALL-USER-ONE-LINE",
-      "name": "staging-wall-user: refuse a newline in firm_key/owner_email (GITHUB_ENV injection found in Lead 11's read of #7614)",
+      "r1": "STRAY-PICKER-SESSION",
+      "name": "QA-1342: sign-in picker vs firm pages",
       "by": "07:00",
-      "prs": [
-        7635
-      ],
-      "step": "PR #7635: Lead 12 read at 6fe20d9e, no issue; diff reviewer, then the founder merges (pipeline file)"
+      "prs": [],
+      "step": "after STRAY-SIGNIN-GATE"
+    },
+    {
+      "r1": "NIGHTLY-J22-BRANDING",
+      "name": "Owner's menu branding red on the nightly",
+      "by": "07:00",
+      "prs": [],
+      "step": "after #7387 merges"
     }
   ],
   "reserve": [
     {
-      "r1": "OPEN-CASE-REAL",
-      "name": "A case opens for real on camera (Film 1 line 23)",
+      "r1": "CORP-GOLDEN",
+      "name": "Corporate golden data",
       "by": "07:00",
       "prs": [],
-      "step": "W2-2: start when #7484 merges"
-    },
-    {
-      "r1": "CS-98s1a",
-      "name": "Demo clock fixture for GJ7's waiting steps (CLOCK_FIXTURE, 404 when off; staging/production refuse it)",
-      "by": "07:00",
-      "prs": [],
-      "step": "start when a slot frees after J64-DONE-ATTACHED; breaker + Lead read"
+      "step": "after GOLDEN-PRIYA-WON (same golden files)"
     }
   ],
   "outside": [
     {
-      "what": "Founder (morning): merge the gate-file patches `scenes` (claude-confident-bohr-fk7uxn.workflow.patch) and #7577's `gmail_filing`, and STAGING-WALL-USER-ONE-LINE once it has its Approve and Lead read (Film 1 lines 7, 18, 20, 24)",
+      "what": "Founder: close #6721, #6855, #7238 (stale drafts holding qa/BUGS.md; block every qa retest start, incl. QA-1240)",
       "prs": [
-        7577
+        6721,
+        6855,
+        7238
       ]
     },
     {
-      "what": "Founder (morning): staging sign-up as himself, SES-verified (Film 1 lines 15, 27, 19)",
+      "what": "Founder: merge #7384 (staging-walk film tick box, FILM-STAGING-SIGNIN hand run follows)",
+      "prs": [
+        7384
+      ]
+    },
+    {
+      "what": "Founder: pick the narration voice (NARRATION-VOICE-OPTIONS; desk brings three options with prices by 18:00 IST)",
       "prs": []
     },
     {
-      "what": "Founder (morning): pick the narration voice (W2-3 NARRATION-VOICE-OPTIONS; Film 1 line 8)",
-      "prs": []
-    },
-    {
-      "what": "Desk 5: ~03:00 IST retest (QA-1340..1343 after #7627 merges, QA-1363, staging sweep, investor-eyes sweep, 390 px moments)",
+      "what": "Lead: dispatch nightly.yml by hand after the last Film 1 fix merges (FILM-1-READY line 6)",
       "prs": []
     }
   ]
