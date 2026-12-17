@@ -130,7 +130,9 @@ jobs:
     # one retry). The nightly adds the 5 quarantined suites and never retries; 8-part work of ~400 min / 18 = ~22 min a
     # part, floor the longest suite (check_b78, ~20 min), so the limit stays 59 (about 1.5x the longest measured part).
     # 22 Nov (merge of main, P-270): ci.yml's default is now 24 parts, so the nightly follows it at 24 (about 17 min a part).
-    # Keep N and the matrix equal to ci.yml's default.
+    # Keep N and the matrix equal to each other. (Until 16 Dec: equal to ci.yml's default.)
+    # 16 Dec (the speed change): ci.yml's default is 48 now; the nightly stays at 24 on purpose (once a night, and its floor is
+    # the longest suite, check_b78, ~20 min, so more parts would not shorten it).
     timeout-minutes: 59
     permissions: { contents: read }
     concurrency: { group: "nightly-${{ matrix.shard }}", cancel-in-progress: false }
