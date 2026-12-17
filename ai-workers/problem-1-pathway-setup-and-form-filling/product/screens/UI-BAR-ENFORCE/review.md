@@ -61,3 +61,31 @@ Fix: a `UI-` row with no BACKLOG area is not enough on its own. Fall through to 
 **Verdict: Changes** (REVIEW.md §4: open Important findings with clear fixes; the screen skill's word for this is Block). The list to fix is Important 1 to 5.
 
 Reviewer: Changes 910e1c596769ae1232d69ae13437e8270f7954db
+
+---
+
+# Round 2 (diff only): `910e1c596769ae1232d69ae13437e8270f7954db..0c55f8b8bffeb355c331bd826b47611509db0366`
+
+**0 Important, 0 Nit, 0 Pre-existing (new).** I read only the diff and ran the checks on a detached worktree of `0c55f8b`. I then ran the patch on a worktree of main `79ec80a4a0`, as the builder asked, and removed both worktrees afterwards.
+
+## Runs
+* `tests/check_copy_lint.ts`: 21 passed, 0 failed, exit 0. `node tools/copy-lint.mjs`: PASS (235 listed).
+* `tests/check_pl10_tokens.ts`: 81 passed, 0 failed, exit 0. `type-scale.mjs --space`: PASS 612 (at most 612).
+* The patch on main: `git apply` is clean (`lane-preflight.sh` modified, 2 files added). `check-ui-brief.sh`: 20 passed, 0 failed.
+* `module-cards.py tree`: the same output on main and on the head (its FAIL lines are all pre-existing; the four new row files add none).
+
+## Round-1 findings
+1. **Important 1 (checks not selected): fixed.** The four `MODULE.rows/UI-BAR-ENFORCE.md` row files make `module-suites.py` pick `check_copy_lint.ts` and `check_pl10_tokens.ts` for `runtime/cases.tsx`, `pages/library-forms.tsx`, `components/stand-in.tsx`, `App.tsx`, `modules/platform/saas/billing-page.tsx`, `modules/front-office/sales/person-email.tsx`, `lib/demo-chrome.ts` and `styles/index.css`. Root cause fixed: the root `web/src` row covers every folder under it.
+2. **Important 2 (comment counted as code): fixed.** `readsRecording` now walks the AST for identifiers only. The round-1 probe (`// not a recording page` plus `<p>Sample</p>`) now gives `sample:Sample`. The new test (`check_copy_lint.ts:35`) plants the word in a comment and in a string. The 11 parent-gated lines this exposes are allow-listed (`App.tsx` 1→10, `frame.tsx` 2). Root cause fixed.
+3. **Important 3 (fail-open classifier): fixed.** Props are now words unless they are on `CODE_ATTR`, and the console names count as code only on `console.`. Every round-1 probe now reports: `body=`, `value=`, `content=`/`detail=`, `sub=` (in the test) and `toast.error("Sign in again…")` on billing. `console.error`, `variant=` and `data-x=` stay code (the test at `:38`). The inversion added only 2 lines on main (`record-page.tsx` 2→3, `findings.tsx` 1→2). Root cause fixed.
+4. **Important 4 (`var()` paren stripped): fixed.** `onGrid` now unwraps only a whole `[…]` and reads `(--x)` as `var(--x)`. Probes: `p-(--er-space-sm)` and a style `paddingTop: "var(--er-space-sm)"` give `[]`. The new test (`check_pl10_tokens.ts:156-157`) covers `p-(--x)`, `[var(--x)]`, style and CSS `var()`. The baseline is unchanged at 612.
+5. **Important 5 (UI- row refused on real data): resolved in this PR, fixed in the patch.** The branch no longer carries `ui-brief-check.py`, `check-ui-brief.sh` or the hook line. The runtime copy's Stop hook refused `product/tools/` (P-314), and the PR body quotes that refusal word for word (P-892). In the patch, the `UI-` prefix rule is gone, and a new case runs `/next runtime UI-FAST-LANE` against the real BACKLOG (I reproduced the pass: exit 0). `/next screens UI-SHELL-POLISH` and a `Touches:` naming `web/src/pages/review.tsx` are still refused. The PR body's title, plan line 4 and Done when now say "as a patch", and a Question asks the tech lead to apply it.
+* **Nit 1 (template head): fixed** (`copy-lint.mjs:230`; ``fetch(`/api/R1.2/${id}`)`` gives `[]`, in the test at `:38`). **Nit 2 (`Touches:` only): fixed in the patch** (the context-only case passes; a `Touches:` bullet list on the next line is still read). **Nit 3 (quarter steps): fixed** (`p-0.75` and `gap-1.25` are flagged; `p-0.75` is in the test).
+
+## Notes (not findings)
+* Item 4 (the brief check) and 4b now depend on the tech lead applying the patch. Until then the founder's "enforced in upcoming sessions" holds for copy and spacing only. This is already a Question in the PR body, so the Lead decides it; I raise it once here and do not repeat it.
+* The builder committed round 1's `review.md` into the branch at `0c55f8b`. This round-2 section is only in the working copy, as asked (not committed).
+
+**Verdict: Approve** (no open Important; risky-path rule, REVIEW.md §5: this PR is a pipeline-file PR the founder merges, and every round-1 Important is fixed).
+
+Reviewer: Approve 0c55f8b8bffeb355c331bd826b47611509db0366

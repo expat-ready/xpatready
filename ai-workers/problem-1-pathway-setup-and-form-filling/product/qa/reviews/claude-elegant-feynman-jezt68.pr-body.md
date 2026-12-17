@@ -34,6 +34,7 @@ Stop after 3 tries a step: 1 try used for the copy lint test (a planted copy hol
 * `tsx --tsconfig api/tsconfig.json tests/check_copy_lint.ts`: **21 passed, 0 failed, exit 0**.
 * `bash product/tools/check-ui-brief.sh` on main with the patch applied (a scratch worktree): **20 passed, 0 failed, exit 0**.
 * `tsx --tsconfig api/tsconfig.json tests/check_pl10_tokens.ts`: **81 passed, 0 failed** (5 new spacing cases).
+* `bash product/tools/run-suites.sh --changed origin/main..HEAD` (started at 910e1c5): **exit 0**, 22 suites PASS, 0 FAIL (among them check_copy_lint 17/0 at that head, check_pl10_tokens 80/0, check_pl22_tokens_guard 21/0, check_contract_seams 140/0, check_csw4_walls 65/0, check_staging_content_staff_job 50/50). The round-1 fixes change only the two tools and their two suites, re-run above at 0c55f8b.
 * `node studio/tools/copy-lint.mjs`: PASS (235 listed). `node studio/tools/type-scale.mjs`: PASS. `node studio/tools/type-scale.mjs --space`: PASS 612 (at most 612).
 
 ## Stop check refusal (P-892, quoted word for word)
@@ -52,11 +53,12 @@ The brief named `product/tools/ui-brief-check.py` and `check-ui-brief.sh` in Tou
 
 ## Review
 * Round 1 (screen-reviewer, `910e1c596769ae1232d69ae13437e8270f7954db`): **Changes**, 5 Important, each fixed in the next commit: I1 the new suites were not picked by pr-suites (module rows added); I2 a comment could switch the "Sample" rule off (identifiers only now); I3 words in props outside a short list and in `toast.*` calls were skipped (props are words unless on a code list; console only); I4 the space token itself was counted off-grid (arbitrary values unwrapped correctly); I5 the brief check refused UI-FAST-LANE against the real BACKLOG (a row's name decides nothing now). Nits 1-3 fixed too. The review file is `screens/UI-BAR-ENFORCE/review.md`.
+* Round 2 (same reviewer, the diff since 910e1c5, `0c55f8b8bffeb355c331bd826b47611509db0366`): **Approve**, no open Important; all five fixed at the root (I5 inside the patch); the patch applies cleanly to main and `check-ui-brief.sh` gives 20/0 there. The commit after it adds only this body and the review file's Round 2 section.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md, the 51 open PRs (titles and changed files: none touches copy-lint, type-scale, check_pl10_tokens, lane-preflight, focus-check or ui-brief), main's code (`tests/check_pl20_new_tab_guard.ts` keeps same-tab links, P-993 (1); `type-scale.mjs`, `count-hex.mjs`, `check_pl22_tokens_guard.ts` keep sizes, colours and radii; none reads copy or spacing) and qa/BUGS.md; none. #7007 (WORDING-RUNTIME-FORMS) fixes words by hand; this adds the check.
 Docs read: none for code (no new library API; the TypeScript parser is used as `type-scale.mjs` uses it).
 Docs read: Mergify priority_rules and conditions (files, negation, Python regex) for item 5's answer (https://docs.mergify.com/merge-queue/priority/, https://docs.mergify.com/configuration/conditions/, https://docs.mergify.com/configuration/data-types/, read 17 Dec).
-Context share: about 55% of this session.
+Context share: about 65% of this session.
 
 ## Questions
 * **Question for the tech lead (the brief check):** please apply `qa/reviews/claude-elegant-feynman-jezt68.ui-brief-check.patch` from your copy (`git apply`, then `bash product/tools/check-ui-brief.sh`), or name a tooling copy that may. Recommendation: apply it with this PR's merge; the founder merges both (pipeline files).
