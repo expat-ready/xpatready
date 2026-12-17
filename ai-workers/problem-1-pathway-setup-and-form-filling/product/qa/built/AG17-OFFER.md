@@ -1,1 +1,0 @@
-AG17-OFFER (GJ7's job offer; branch claude/runtime-ag17-offer-build): staff upload a firm job offer template (kind JOB_OFFER, the job placeholders), generate the offer on an LMIA file from its job (Word and PDF kept on the file) and send it for signature to the company's signatory; API only, the two buttons ride AG17-12's action bar.
