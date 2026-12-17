@@ -491,9 +491,11 @@ try {
       kept.get("action") === "audit.exported" && kept.get("person") === R && note === 0 && await q.locator('[data-audit-chip="person"]').count() === 1, { search: q.url(), note });
     // R2-M1: firm A's Owner leaves the filtered page for Team, signs out there; firm B's Owner signs in on the same tab and presses Back.
     await goSection(q, "/platform/team"); await q.waitForURL(/\/platform\/team/);   // ADOPT-13: by the hub's menu
-    await q.getByRole("button", { name: "Sign out" }).click(); await signInHere(q, "sample-solo", B_EMAIL);
+    // SIGNIN-LANDING (R1.80): Sign out opens the front door in Team's place; firm B signs in from its "Sign in" (→ /home),
+    // so Back passes the front door on its way to A's filtered page.
+    await q.getByRole("button", { name: "Sign out" }).click(); await q.locator("[data-door-sign-in]").first().click(); await signInHere(q, "sample-solo", B_EMAIL);
     await q.locator('[data-staff-menu]').waitFor({ timeout: 30_000 });
-    await q.goBack(); await q.locator("[data-audit-filters-cleared]").waitFor({ timeout: 30_000 }); await settled(q);
+    for (let i = 0; i < 4 && !/\/platform\/activity-log/.test(q.url()); i++) { await q.goBack(); await q.waitForTimeout(500); } await q.locator("[data-audit-filters-cleared]").waitFor({ timeout: 30_000 }); await settled(q);
     const domBack = await q.locator("body").innerText() + q.url(), chipsBack = await q.locator("[data-audit-chip]").count();
     ok("AUD-4s break R2-M1 (BR-13): after firm A signs out on another page and firm B signs in on the same tab, Back to A's filtered Activity log opens it without A's filters (address, chips, fields, sentence) and says the filters were cleared; fail: the same judge on A's own filtered page",
       chipsBack === 0 && new URL(q.url()).search === "" && noFirmText(domBack, [R, RNAME, "audit.exported", "Exported the activity log"]) && domBack.includes("FIRM-B-ONLY")

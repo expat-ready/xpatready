@@ -335,11 +335,11 @@ async function film(): Promise<number> {
     at = "signing out";
     if (!inBudget()) throw new Error("budget");
     await q.getByRole("button", { name: "Sign out" }).click({ timeout: 15_000 });
-    await card();
+    await q.locator("[data-door-sign-in]").first().waitFor({ timeout: 30_000 });   // SIGNIN-LANDING (R1.80): Sign out opens the front door
     inSession = false;
     await hold(1_000);
     if (await seen(true)) throw new Error("watch");
-    ok("Home held 3 seconds, then Sign out: the sign-in card");
+    ok("Home held 3 seconds, then Sign out: the front door");
   } catch (e) {
     // never an error's own words (Playwright's call log can quote what was typed): the step, the kind, a known state
     const kind = e instanceof Error && e.message === "budget" ? `past the walk's ${BUDGET_MS / 1000}-second budget` : e instanceof Error && (e.name === "TimeoutError" || e.message === "timeout") ? "timed out" : "stopped";
@@ -398,10 +398,11 @@ try {
   // 3. Sign out
   if (!inBudget()) { warn(`Sign out: past the walk's ${BUDGET_MS / 1000}-second budget, so the passkey steps were not tried`); throw new Error("stop"); }
   await p.getByRole("button", { name: "Sign out" }).click();
-  const out = await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  // SIGNIN-LANDING (R1.80): Sign out opens the front door; its "Sign in" opens the card on /home.
+  const out = await p.locator("[data-door-sign-in]").first().waitFor({ timeout: 30_000 }).then(async () => { await p.locator("[data-door-sign-in]").first().click(); return p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 }).then(() => true, () => false); }, () => false);
   await snap(p, "signed-out");
-  if (!out || (await p.locator("[data-account]").count())) { warn("Sign out: the sign-in card did not come back"); throw new Error("stop"); }
-  pass("signed out: the sign-in card");
+  if (!out || (await p.locator("[data-account]").count())) { warn("Sign out: the front door and its sign-in card did not come"); throw new Error("stop"); }
+  pass("signed out: the front door, then the sign-in card");
 
   // 4. Sign in with a passkey. Its session's sign-in time is whole seconds and the sign-out's revocation milliseconds, so a
   //    sign-in in the same second as the sign-out would be refused (identity/service.ts; #6442 review r1): wait past it.

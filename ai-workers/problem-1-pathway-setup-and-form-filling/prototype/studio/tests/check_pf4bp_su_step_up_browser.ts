@@ -222,6 +222,7 @@ try {
   const signOut = async () => {   // the person panel is a modal: closed first, so the header's Sign out takes the click
     if (await q.locator("[data-person-roles]").count()) { await q.keyboard.press("Escape"); await q.locator("[data-person-roles]").waitFor({ state: "detached", timeout: 10_000 }); }
     await q.getByRole("button", { name: "Sign out" }).click();
+    await q.locator("[data-door-sign-in]").first().click();   // SIGNIN-LANDING (R1.80): Sign out opens the front door; its Sign in opens the card on /home
   };
   const cardSignIn = async (email: string, key: Buffer, last: number) => {
     await q.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
@@ -231,6 +232,8 @@ try {
   };
   await signOut();
   a1Last = await cardSignIn(a1, a1key, a1Last);
+  await q.locator("[data-home]").waitFor({ timeout: 30_000 });   // SIGNIN-LANDING: a sign-in lands on /home; Team by the address (the cookie restores the session)
+  await q.goto(`${BASE}/platform/team`);
   await q.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
   if (!(await q.locator("[data-person-roles]").count())) { await q.locator(`[data-team-row="${tgt}"]`).getByRole("button").click(); await q.locator("[data-person-roles]").waitFor({ timeout: 15_000 }); }
   await stepUpOnce();
