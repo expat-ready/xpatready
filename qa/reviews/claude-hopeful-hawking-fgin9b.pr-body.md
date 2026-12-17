@@ -11,7 +11,7 @@ What could break: nothing (records only). The founder's look per screen comes ne
 * `screens/UI-SHELL-POLISH/concept.md` — the concept (start here)
 * `screens/UI-SHELL-POLISH/copy-audit.md` — item 5's table
 * `screens/UI-SHELL-POLISH/challenge.md` — the fresh challenger's verdict
-* `screens/UI-SHELL-POLISH/before/*.png`, `mockups/*.png`, `mockups/shell.html` — shots and mockup source
+* `screens/UI-SHELL-POLISH/design/before/*.png`, `design/mockups/*.png` (1440, 390, 375), `design/mockups/shell.html` (under `design/` so the shots are tracked: `.gitignore` keeps only design boards) — shots and mockup source
 
 ## Questions for the tech lead
 Q1 and Q3 in concept §9 (Home counts as a follow-up row; crumbs in the page header and TEAM-PATTERNS amended). Q2 and Q4 are for the founder at the look.
