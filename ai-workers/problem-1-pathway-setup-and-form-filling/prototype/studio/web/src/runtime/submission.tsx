@@ -9,6 +9,7 @@
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, useApi, useToast } from "@/lib/api";
+import { uciBoxes, type FilingRecordRead } from "./minor-batch-l"; // QA-429
 import { Button, Dialog, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { CaseTaskView } from "../../../contracts/submission-record";
@@ -199,7 +200,10 @@ function RecordDialog({ caseId, view, group, close, recorded }: { caseId: string
   const fs = group.filings.map((id) => view.filings.find((f) => f.id === id)).filter((f): f is Filing => !!f);
   const people = fs.flatMap((f) => f.applicants.filter((a) => a.mode === "applying"));
   const [lines, setLines] = React.useState<Record<string, Line>>(() => Object.fromEntries(fs.map((f, i) => [f.id, { our_reference: fs.length > 1 ? `${view.reference}-${i + 1}` : view.reference, submitted_on: todayHere(), application_number: "", fee_receipt: "" }])));
-  const [ucis, setUcis] = React.useState<Record<string, string>>({});
+  // QA-429 (BIC-01): each person's box starts from their own UCI answer (the filing record's read), still editable.
+  const [typed, setUcis] = React.useState<Record<string, string>>({});
+  const answers = useApi<FilingRecordRead>(["runtime", "filing-record", caseId], `/runtime/cases/${caseId}/filing-record`, { retry: false });
+  const ucis = uciBoxes(people, answers.data, typed);
   // B149: IRCC's "Transaction Approved" page per filing (optional), sent once the record is saved.
   const [receipts, setReceipts] = React.useState<Record<string, File | null>>({});
   // Review M2: a chosen page is checked at once, its refusal shown on its own field; nothing is sent while one is refused.
@@ -257,8 +261,8 @@ function RecordDialog({ caseId, view, group, close, recorded }: { caseId: string
         ))}
         <fieldset className="space-y-3 rounded-lg border border-border p-3">
           <legend className="px-1 text-sm font-semibold">UCI per person (optional)</legend>
-          {people.map((p) => <Field key={p.subject} label={`${p.label}’s UCI`} hint="The client identifier IRCC gave this person" error={errors[`uci.${p.subject}`] ?? null}>
-            <Input value={ucis[p.subject] ?? ""} maxLength={40} autoComplete="off" spellCheck={false} onChange={(e) => { setUcis({ ...ucis, [p.subject]: e.target.value }); setErrors({}); }} /></Field>)}
+          {people.map((p) => <Field key={p.subject} label={`${p.label}’s UCI`} hint={!(p.subject in typed) && ucis[p.subject] ? "From this person’s answers; change it if IRCC gave another" : "The client identifier IRCC gave this person"} error={errors[`uci.${p.subject}`] ?? null}>
+            <Input value={ucis[p.subject] ?? ""} maxLength={40} autoComplete="off" spellCheck={false} onChange={(e) => { setUcis({ ...typed, [p.subject]: e.target.value }); setErrors({}); }} /></Field>)}
         </fieldset>
         <button type="submit" hidden />
       </form>

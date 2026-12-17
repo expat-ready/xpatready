@@ -21,4 +21,18 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   ok("QA-243 WIRED: the Agent view's address and the employer drawer's address both use countryWords", /p\.postal_code, countryWords\(p\.country\)\]/.test(q) && /countryWords\(a\.country\)\]/.test(e));
 }
 
+// ---- QA-429
+{
+  const people = [{ subject: "s-principal" }, { subject: "s-spouse" }, { subject: "s-child" }];
+  const record: L.FilingRecordRead = { filings: [{ applicants: [{ subject: "s-principal", uci: "1122334455" }, { subject: "s-spouse", uci: " 1122334455 " }, { subject: "s-child", uci: null }] }] };
+  const mainBoxes = (typed: Record<string, string>) => Object.fromEntries(people.map((p) => [p.subject, typed[p.subject] ?? ""])); // main: useState({}), no read
+  const boxes = L.uciBoxes(people, record, {});
+  ok("QA-429 FIX: each applying person's UCI box starts from their own UCI answer (BIC-01, asked once)", boxes["s-principal"] === "1122334455" && boxes["s-spouse"] === "1122334455", boxes);
+  ok("QA-429 fail side: a person with no answer starts empty; a box the officer typed in (or cleared) keeps what they typed; no read yet is all empty",
+    boxes["s-child"] === "" && L.uciBoxes(people, record, { "s-principal": "" })["s-principal"] === "" && L.uciBoxes(people, record, { "s-spouse": "99" })["s-spouse"] === "99" && Object.values(L.uciBoxes(people, undefined, {})).every((v) => v === ""));
+  ok("QA-429 main: the dialog's boxes started empty for all three people, so the FIX line fails on main", mainBoxes({})["s-principal"] === "");
+  const sub = at("web/src/runtime/submission.tsx");
+  ok("QA-429 WIRED: Record the submission reads the filing record and shows uciBoxes in each UCI box", /\/runtime\/cases\/\$\{caseId\}\/filing-record/.test(sub) && /const ucis = uciBoxes\(people, answers\.data, typed\)/.test(sub) && /<Input value=\{ucis\[p\.subject\]/.test(sub));
+}
+
 summary();
