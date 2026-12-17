@@ -7,8 +7,12 @@
 | this branch | 4acfa756b | 250/250 passed, exit 0 | 0 | 0 |
 
 The journey prints a `note … (minor/moderate, listed, not failing)` line for every minor or moderate axe finding on a page at a
-width. Neither run printed one: on main, after PL-22c, every page the journey opens (25 pages, each at 1440 and 375 px, light and
-dark) has 0 axe findings of any impact. PL-11a's run (12 Dec, `journey-test-reviewer-2026-12-12.md`) is the comparison.
+width in the light theme; its dark-theme pass fails on serious or critical only and prints nothing below that
+(`tests/check_pl11_a11y.ts:146-147` against `:154-155`). Neither run printed a note, and neither failed: on every page the journey
+opens (25 pages, each at 1440 and 375 px) the light theme has 0 axe findings of any impact and the dark theme 0 serious or critical.
+For the dark theme's minor and moderate findings the evidence is the round 1 reviewer's own run with a temporary copy of the
+journey that prints them too: 0 (`journey-test-reviewer-2026-12-17.md`). PL-11a's run (12 Dec, `journey-test-reviewer-2026-12-12.md`)
+is the comparison.
 
 ## Source mutation (A6, by hand)
 The portal sign-in's email `<label>` removed from `web/src/modules/portal/sign-in-page.tsx`, the copy rebuilt, the journey run with

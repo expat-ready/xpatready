@@ -84,3 +84,52 @@ Important to fix: none.
 **Verdict: Approve** (no open Important; this PR is not risky under REVIEW.md §5: no money, permissions, schema or CI)
 
 Reviewer: Approve 404b01ecc141cc1a28ef2dcef15722e110d30246
+
+---
+
+# PL-11b part 1, round 1 (reviewer; fresh context, did not build it)
+
+Row PL-11b (fix what the accessibility journey still names after the visual sweep; R1.80, CR-355). Branch `claude/screens-pl11b1`, exact head `d732e0152145df296c0c5628c5db4b93699b34a5`, base `55b80eefb`. Read: `git diff 55b80eefb..HEAD` (7 files), the draft PR body (`qa/reviews/claude-screens-pl11b1.pr-body.md`), the row, root `REVIEW.md` and its 18 judgement rules. Not risky under REVIEW.md §5 (no money, permissions, schema or CI).
+
+**1 Important, 1 Nit, 1 Pre-existing.** Journey score (reviewer, the one score for this check): **9.5/10**, pass (`journey-test-reviewer-2026-12-17.md`).
+
+## My runs (isolated copy `rev_pl11b` on :4461, AI_LIVE=off, US$0, never :4400)
+* `check_pl11_a11y.ts 4461 xr_studio_rev_pl11b` → **250/250, exit 0, no `note` line**; A5 `{"asOf":"As of 17 December 2026","exceptions":3}`; A6 `critical label (1)`. My KEYS file matches the PR's `keyboard-walk-2026-12-17.md` apart from the run's Sample-name suffixes.
+* Dark-theme probe: a temporary copy of the journey that also prints minor/moderate findings of its dark pass (deleted after): 250/250, **0 notes**. The "light and dark, 0 of any impact" claim is true (see Nit 2 for how it is shown).
+* `run-suites.sh --only`: `check_pf13_branding_browser.ts` 41/41, `check_pf13_branding.ts` 30/0, `check_pl10_tokens.ts` 76/0, `check_pl22_tokens_guard.ts` 28/0.
+* Mutation of the new check: the server's example changed to `#123456` in `branding.ts:100` → `check_pf13_branding_browser.ts` FAIL on exactly the PL-22c line; file restored.
+
+## Done-when lines
+| Done when | Proved? | Evidence |
+|---|---|---|
+| Journey exit 0, 0 serious/critical, 0 moderate, both widths, against main | Yes | My run above; the PR's `journey-run-2026-12-17.md` has both runs, every line |
+| Keyboard walk (KEYS) quoted | Yes | Pricing quoted in the body; whole file committed; mine matches |
+| A6 still fails as designed | Yes | In-run A6 passes; by-hand source mutation quoted (exit 4, 30/34) |
+| Statement exceptions match, "As of" moved | **Partly** | Date moved (`statement.ts:5`). `toast` true (`components/frame.tsx:185-188` unchanged). `dark-focus` wording no longer matches the code (Important 1) |
+| Golden journeys pass | Not yet | Body still reads `GJ_RESULTS` (being run by the builder) |
+
+## The two code changes
+* **API message** (`api/src/platform/branding/branding.ts:100`): `#1f4e79` → `${NEUTRAL_COLOUR}` (`:22` is `"#1f4e79"`). Same words; I read them back for both fields: `Brand colour: a colour as #rrggbb, for example #1f4e79.` and `Accent colour: …` (422). Correct.
+* **Test** (`tests/check_pf13_branding_browser.ts:191-194`): stronger, not weaker. The old line compared the page's function with a string built from the same constant; the new one sends `PUT {colour:"blue"}` and compares the server's 422 `detail` with `colourProblem("blue", NEUTRAL)` (NEUTRAL read from the server, `:96`), and checks the stored colour is unchanged. The dropped pin `NEUTRAL_COLOUR === "#1f4e79"` is still held by other suites (`check_pf13_branding.ts`, `check_ir4_firm_ready_browser.ts`). My mutation fails it.
+* **Token description** (`tokens.tokens.json:1442`, `tokens.css:203-205`): true. The `--color-*` names missing from the `[data-theme='dark']` block are exactly `client-card/-mark/-muted/-page/-rule/-text` and `pw-accent-1/-2/-4`.
+
+## Findings
+1. **Important. Bug class: stale public claim. `web/src/modules/platform/accessibility/statement.ts:26`.** The PR moves the date to 17 Dec and says the exceptions are "still true" (body, "What and why"). But the `dark-focus` text lists only "the section links at the top of a case, two links on the case page, and Back links". The same `focus-visible:ring-primary/40` ring is also on the case page's **Details** fold-out (`runtime/case-overview.tsx:114`, stop 7 on the Case page in the KEYS file) and on the case's **Client portal** switch (`client-access/portal-switch.tsx:30`, drawn on the case page by `runtime/cases.tsx:528`, added 14 Dec). I focused Details in dark theme on my copy: box-shadow `oklab(… / 0.088) 0 0 0 3px`, identical to the Back link, and the ring is barely visible. The PR's own count ("still on 9 controls") includes them. A public statement dated 17 Dec therefore leaves out barriers on a page it lists as checked. **Fix:** widen the `what` text, for example "On a few links and controls (the section links at the top of a case, the case page's Details fold-out, its Client portal switch and two of its links, and Back links) …". Then update the body line. The ring itself stays with PL11-FOLLOW.
+2. **Nit. Bug class: claim wider than the printed run. `screens/pl-11/journey-run-2026-12-17.md:9-10` and the body's Explainer.** "light and dark … 0 axe findings of any impact". The journey prints minor/moderate `note` lines only for the light pass (`tests/check_pl11_a11y.ts:146-147`); its dark pass reports serious/critical only (`:154-155`). My probe shows the claim is true. **Fix:** say "0 notes (light); dark: 0 serious or critical", or add the probe's evidence.
+3. **Pre-existing. Bug class: check silent on part of its bar. `tests/check_pl11_a11y.ts:154`.** The dark-theme axe pass drops minor/moderate findings, so the row's "0 moderate" is never shown for dark theme. For a later row (for example with PL11-FOLLOW): print `fmt(rd, ["minor","moderate"])` like `:146`.
+
+## Scorecard
+D1 requirement fit: met except Important 1 · D2 data: the stored colour is unchanged after the refusal (checked) · D6 freshness: date moved, list stale (I1) · D10 words: same words, plain · D11 feedback: field `aria-invalid=true` with the server's words · D12/D14 look: unchanged · D13 a11y: axe clean on `/accessibility` at 1440/1024/400, no sideways scroll at 200% (1024) · D15: footer to statement about 1.0 s · D16 testability: the new check bites (mutation) · D17, D20: simulated only · D3–D5, D7–D9, D18, D19: N/A (no flow change). BIC-01–BIC-20: N/A except BIC-13 Met (wrong-form error on the field, says how to fix) and BIC-20 Met (journey A2/A3), since no case-side screen changes. Graph: `graph.mjs` lists no PL-11 page or route without a test.
+
+## Questions / left out (P-582)
+* The body still holds `GJ_RESULTS` and `REVIEW_FINDINGS`; fill both before pushing.
+* The body's "Next parts" (1.4.11 contrast, 375/390 wraps, Branding fieldset focus) are named; the Lead decides whether they are PL-11b parts or their own rows.
+
+## Not checked
+No real screen reader, no intended user's unaided walk (D17/D20 stay with the founder). Golden journeys not run (the builder runs them). The Client portal switch's dark ring is judged from its class, not a screenshot (the sample owner's copy did not draw it).
+
+Important to fix: 1 (statement `dark-focus` wording).
+
+**Verdict: Changes** (one open Important with a one-line fix)
+
+Reviewer: Changes d732e0152145df296c0c5628c5db4b93699b34a5
