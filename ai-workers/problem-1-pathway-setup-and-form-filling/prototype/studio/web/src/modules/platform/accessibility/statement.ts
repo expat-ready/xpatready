@@ -2,7 +2,7 @@
 // whenever the checked pages, the method or the exceptions change. Exceptions are what tests/check_pl11_a11y.ts leaves
 // open (minor or moderate axe findings, or what no automatic check can prove).
 
-export const A11Y_AS_OF = "12 December 2026";
+export const A11Y_AS_OF = "17 December 2026";
 export const NO_COUNSEL = "Unconfirmed: no counsel";
 
 export const STANDARD =

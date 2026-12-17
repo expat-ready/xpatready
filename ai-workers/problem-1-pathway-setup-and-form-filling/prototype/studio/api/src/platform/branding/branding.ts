@@ -97,7 +97,7 @@ function refusal(f: Field, v: unknown): string | null {
   if (v === null) return null;
   if (typeof v !== "string") return `${NAMES[f]}: text, or null to clear it.`;
   if (f === "colour" || f === "accentColour") {
-    if (!/^#[0-9a-fA-F]{6}$/.test(v)) return `${NAMES[f]}: a colour as #rrggbb, for example #1f4e79.`;
+    if (!/^#[0-9a-fA-F]{6}$/.test(v)) return `${NAMES[f]}: a colour as #rrggbb, for example ${NEUTRAL_COLOUR}.`;
     const r = contrastOnWhite(v.toLowerCase()), words = `Contrast ${ratioWords(r)} on white; at least ${MIN_CONTRAST}:1 is needed.`;
     return r >= MIN_CONTRAST ? null : f === "colour" ? words : `${NAMES[f]}: ${words}`;
   }

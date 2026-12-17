@@ -1439,7 +1439,7 @@
   "$extensions": {
     "com.expatready.modes": {
       "dark": {
-        "$description": "Dark sheet: set by applyThemeToDocument (src/lib/theme.ts) as [data-theme='dark'] on <html>; Tailwind's dark: variant is keyed on the same attribute. Every light-sheet colour has a value here (each --color-* token's com.expatready.modes dark value)."
+        "$description": "Dark sheet: set by applyThemeToDocument (src/lib/theme.ts) as [data-theme='dark'] on <html>; Tailwind's dark: variant is keyed on the same attribute. Each --color-* token's com.expatready.modes dark value is set here; a colour without one keeps its light value in dark theme: the client-* colours (the client's email and the branding preview stay light, as the email does) and pw-accent-1, -2 and -4 (the pathway stripes read on both sheets)."
       }
     }
   }

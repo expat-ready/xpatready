@@ -100,7 +100,6 @@ const LOW = colourProblem("#ffcc00", NEUTRAL_COLOUR) ?? "";   // "Contrast 1.5:1
 const COLOURS = ["#000000", "#1f4e79", "#767676", "#777777", "#ffcc00", "#ffffff", "#0b6e4f", "#e63946", "#959595", "#595959"];
 ok("R1.23 PF-13 DW6b: the page's contrast ratio and its words are the server's for ten colours (4.47:1 is never shown as 4.5)",
   COLOURS.every((c) => contrastOnWhite(c) === serverContrast(c) && ratioWords(contrastOnWhite(c)) === serverRatio(serverContrast(c))) && ratioWords(contrastOnWhite("#777777")) === "4.47:1" && colourProblem("#777777", NEUTRAL_COLOUR) === "Contrast 4.47:1 on white; at least 4.5:1 is needed." && colourProblem("#767676", NEUTRAL_COLOUR) === null);
-ok("PL-22c: a colour typed in the wrong form is refused in the server's words, its example the neutral colour the server reads out (no colour written in the page)", colourProblem("blue", NEUTRAL_COLOUR) === `Brand colour: a colour as #rrggbb, for example ${NEUTRAL_COLOUR}.` && NEUTRAL_COLOUR === "#1f4e79", colourProblem("blue", NEUTRAL_COLOUR));
 ok("R1.23 PF-13 DW6d: the page's size limits are the server's (logo 2 MB, favicon 256 KB, banner 2 MB)", JSON.stringify(IMAGE_LIMITS) === JSON.stringify(SERVER_LIMITS), IMAGE_LIMITS);
 const FILES: [string, Uint8Array][] = [["a good PNG", PNG], ["a good JPEG", JPG], ["a PNG cut short", PNG.subarray(0, PNG.length - 20)], ["a JPEG cut short", JPG.subarray(0, JPG.length - 40)],
   ["a PNG declaring 20,000 × 20,000", pngDeclaring(20000, 20000)], ["a PNG declaring 70,000 wide", pngDeclaring(70000, 10)], ["an arithmetic-coded JPEG", jpgArithmetic()], ["an SVG with a script", SVG], ["text", enc("hello")]];
@@ -189,6 +188,10 @@ try {
   const byApi = await api(TOWNER, "PUT", "/platform/branding", { colour: "#ffcc00" });
   ok(`R1.23 PF-13 DW6b: #ffcc00 is refused on the field with its ratio (${JSON.stringify(LOW)}), the preview keeps #0b6e4f, Save sends nothing and puts focus on the field; the API refuses it in the same words (422); the stored colour is unchanged`,
     invalid === "true" && kept === "#0b6e4f" && writes.length === 0 && onColour && byApi.status === 422 && /^Contrast \d+(\.\d+)?:1 on white; at least 4\.5:1 is needed\.$/.test(LOW) && byApi.body?.detail === LOW && (await read()).colour === "#0b6e4f", { invalid, kept, writes, onColour, api: byApi.text.slice(0, 160) });
+  // PL-11b (PL-22c fresh review Nit 1): the page's wrong-form words are compared with the server's own refusal, not rebuilt.
+  const wrongForm = await api(TOWNER, "PUT", "/platform/branding", { colour: "blue" });
+  ok("PL-22c: a colour typed in the wrong form is refused in the server's words (422), its example the neutral colour the page reads from the server (no colour written in the page)",
+    wrongForm.status === 422 && wrongForm.body?.detail === colourProblem("blue", NEUTRAL) && colourProblem("blue", NEUTRAL)?.endsWith(`for example ${NEUTRAL_COLOUR}.`) === true && (await read()).colour === "#0b6e4f", { status: wrongForm.status, server: wrongForm.body?.detail, page: colourProblem("blue", NEUTRAL) });
   const vErr = await axe(p); ok("R1.23 PF-13 DW7: the form with a refused colour has no WCAG 2.2 A/AA violation", vErr.length === 0, ids(vErr));
   await shot(p, "5-contrast-refused-1440");
   await p.locator("[data-colour-text]").fill("#777777"); await p.getByText("Contrast 4.47:1 on white; at least 4.5:1 is needed.").waitFor({ timeout: 15_000 });
