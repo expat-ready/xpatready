@@ -8,6 +8,7 @@
 //   GET  /api/platform/session/social/providers               → {providers}: what the sign-in page offers (no firm, no person)
 //   GET  /api/platform/session/social/step                    → {step, provider, key?, otpauth?}  (the cookie is the proof)
 //   POST /api/platform/session/social/code {code}             → {next}: one more round at Cognito, which signs in
+//   POST /api/platform/session/social/link {provider}         → {next}: a signed-in person (fresh sign-in) links a provider
 //   GET|PUT /api/platform/settings/sign-in-providers          → the firm's setting (agent/staff:manage; PUT needs step-up)
 // The rules:
 // * Tokens never reach the browser in a URL or a body from this door: the callback holds Cognito's answer on the server;
@@ -16,7 +17,12 @@
 //   and reaches the code step; the code passed, the door seals "code passed for this person and this provider subject" (2
 //   minutes) into a fresh start, and that second round (the provider's own session, usually no page) issues the session
 //   through signedInAtDoor. A Social token our door did not finish this way is refused on its first call (doorlessRefused).
-// * Linking (§3.3): a sign-in whose pool user is a provider's own new user (`<Provider>_<subject>`) is always removed from
+// * Linking (§3.3; #7588 review I4): a first link starts only from the person's own signed-in session (password and their
+//   two-step code, signed in in the last 5 minutes: POST social/link), so a provider account alone never sets up the code
+//   that guards the person's sign-in (P-567); a provider sign-in that is not linked yet is refused (not_linked) and told to
+//   link on their Profile page (web: account-page.tsx, social-sign-in.tsx SocialLinks). The set-up key is shown only while the person has no provider linked at all; a second
+//   provider's link asks for the code the person already has.
+//   A sign-in whose pool user is a provider's own new user (`<Provider>_<subject>`) is always removed from
 //   the pool at once; it is linked to the invited person's pool user, after the code, only when the provider said
 //   email_verified, the address is an invited, active staff member's whose invitation is accepted, the firm allows the
 //   provider and (when set, always for Microsoft) the address is on the firm's domain, and the person has no other
@@ -62,6 +68,8 @@ export const SOCIAL_WORDS = {
   firm_closed: FIRM_CLOSED,
   provider_off: "Your firm signs in with email and password.",
   other_account: "Your staff account is already linked to another account with this provider. Sign in with that account, or with your email and password.",
+  not_linked: "This account isn't linked yet. Sign in with your email and password, then link it on your Profile page.",
+  link_mismatch: "This account's email isn't the one you're signed in with. Choose the account with your work email.",
   expired: "That took too long. Start again.",
   cancelled: "Sign-in was cancelled. Start again, or sign in with your email and password.",
   refused: "That didn't work. Start again, or sign in with your email and password.",
@@ -72,14 +80,25 @@ export const SOCIAL_WORDS = {
 } as const;
 export type SocialRefusal = keyof typeof SOCIAL_WORDS;
 
-type Start = { k: "start"; st: string; no: string; v: string; p: SocialProvider; x: number; ok?: { s: string; ps: string; x: number } };
+/** `l`: the staff id whose own signed-in session started this round to link the provider (POST social/link). */
+type Start = { k: "start"; st: string; no: string; v: string; p: SocialProvider; x: number; ok?: { s: string; ps: string; x: number }; l?: string };
 type CodeStep = { k: "code"; s: string; p: SocialProvider; ps: string; step: "set-up" | "code"; d: string | null; x: number; n: string };
 type Staff = { staffId: string; firmId: string; firmKey: string; status: string; firmStatus: string; subject: string | null };
 export type CookieOut = { append(name: string, value: string): unknown };
 export type CookieIn = { headers?: Record<string, string | string[] | undefined>; query?: Record<string, unknown> };
 export const SocialCodeInput = strict({ code: z.string().max(20) });
+export const SocialLinkInput = strict({ provider: z.enum(["google", "microsoft"]) });
 export const SignInProvidersInput = strict({ google: z.boolean(), microsoft: z.boolean(), domain: z.string().max(253).nullable() });
 
+type SignInProviders = { google: boolean; microsoft: boolean; domain: string | null };
+/** The firm's setting for one provider: off → provider_off; for a first link (an email given), the address must be on the
+ *  firm's domain when one is set, and always for Microsoft (never linked on an email alone, even if a stored value somehow
+ *  has no domain: the settings schema refuses that, this is the door's own backstop, tested directly). */
+export function settingRefuses(s: SignInProviders, p: SocialProvider, email: string | null): "provider_off" | null {
+  if (!s[p]) return "provider_off";
+  if (email !== null && (s.domain !== null || p === "microsoft") && email.split("@")[1] !== s.domain) return "provider_off";
+  return null;
+}
 const attrs = `Path=${SOCIAL_COOKIE_PATH}; HttpOnly; Secure; SameSite=Lax`;
 const kept = <T extends object>(answer: T, k: KeptSession): T => { KEPT.set(answer, k); return answer; };
 const b64url = (b: Buffer) => b.toString("base64url");
@@ -90,6 +109,8 @@ export class SocialDoor {
   private readonly wrong = new Map<string, { n: number; x: number }>();   // attempt nonce → wrong codes
   private readonly used = new Map<string, number>();                     // attempt nonce → expiry (one success each)
   private readonly lastStep = new Map<string, number>();                 // staff id → last code step accepted (replay)
+  private readonly spent = new Map<string, number>();                    // start state → expiry: each start answers one callback
+  private readonly linking = new Set<string>();                          // staff ids with a link in flight (one at a time)
   constructor(@Inject(SOCIAL_PORT) private readonly port: SocialPort, @Inject(SIGN_IN_BOX) private readonly box: SecretBoxPort | null,
     @Inject(Db) private readonly db: Db, @Inject(PlatformClock) private readonly clock: PlatformClock, @Inject(PlatformIdentity) private readonly id: PlatformIdentity,
     @Inject(SignInDoor) private readonly signIn: SignInDoor,
@@ -111,14 +132,27 @@ export class SocialDoor {
     try { return JSON.parse(this.box.open(OWNER, raw[0].slice(SOCIAL_COOKIE.length + 1))); } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return null; throw e; }
   }
   /** A fresh start: state, nonce and the PKCE verifier sealed in the cookie; Cognito's authorize address to go to. */
-  private begin(res: CookieOut, p: SocialProvider, ok?: Start["ok"]) {
+  private begin(res: CookieOut, p: SocialProvider, ok?: Start["ok"], l?: string) {
     const st = b64url(randomBytes(24)), no = b64url(randomBytes(24)), v = b64url(randomBytes(48));
-    this.setCookie(res, { k: "start", st, no, v, p, x: this.clock.now() + ATTEMPT_MS, ...(ok ? { ok } : {}) });
+    this.setCookie(res, { k: "start", st, no, v, p, x: this.clock.now() + ATTEMPT_MS, ...(ok ? { ok } : {}), ...(l ? { l } : {}) });
     return this.port.authorizeUrl({ provider: p, redirectUri: this.redirectUri, state: st, nonce: no, challenge: b64url(createHash("sha256").update(v).digest()) });
   }
 
   /** GET social/providers: the providers this server offers (the page's buttons); none while it is not set up. */
   providers() { return { providers: this.ready ? [...this.port.providers] : [] }; }
+
+  /** POST social/link: the signed-in person (a sign-in in the last 5 minutes) starts linking a provider this server offers
+   *  and their firm allows; the round comes back to the same callback, which links only to this person (#7588 review I4). */
+  async link(actor: StaffContext, input: unknown, res: CookieOut) {
+    if (!this.ready) return problem(503, "Sign-in not set up", SOCIAL_WORDS.off, { code: "SOCIAL_NOT_SET_UP" });
+    requireStepUp(actor, this.clock.now(), "linking a sign-in account");
+    const { provider: p } = parseInput(SocialLinkInput, input);
+    if (!this.port.providers.includes(p)) return problem(409, "Not offered", SOCIAL_WORDS.off, { code: "SOCIAL_NOT_SET_UP" });
+    const who = await this.staffBy({ id: actor.staffId });
+    const no = who ? await this.allowed(who, p, null) : "not_invited";
+    if (no) return problem(409, "Not allowed", SOCIAL_WORDS[no], { code: no.toUpperCase() });
+    return { next: this.begin(res, p, undefined, actor.staffId) };
+  }
 
   /** GET social/start: a provider this server offers → Cognito; otherwise back to the page in words. */
   start(provider: unknown, res: CookieOut): string {
@@ -147,10 +181,8 @@ export class SocialDoor {
     if (who.firmStatus === "DELETED") return "firm_closed";
     if (who.firmStatus === "SECURITY_LOCK") return "firm_locked";
     if (who.status !== "ACTIVE") return "not_active";
-    const s = await withFirm(who.firmId, () => readSetting<{ google: boolean; microsoft: boolean; domain: string | null }>(this.db, who.firmId, SIGN_IN_PROVIDERS.key));
-    if (!s[p]) return "provider_off";
-    if (email !== null && (s.domain !== null || p === "microsoft") && email.split("@")[1] !== s.domain) return "provider_off";
-    return null;
+    const s = await withFirm(who.firmId, () => readSetting<SignInProviders>(this.db, who.firmId, SIGN_IN_PROVIDERS.key));
+    return settingRefuses(s, p, email);
   }
 
   /** GET social/callback: the page's address to go to next (never a token in it), and on the last round the signed-in
@@ -160,14 +192,16 @@ export class SocialDoor {
     if (!this.ready) return to(this.refusedAt("off"));
     const a = this.opened(req), q = req.query ?? {}, now = this.clock.now();
     this.clear(res);   // one use: the start is spent whatever happens next
-    if (!a || a.k !== "start" || typeof a.st !== "string" || a.x <= now || typeof q.state !== "string" || !sameText(q.state, a.st)) return to(this.refusedAt("expired"));
+    for (const [k, x] of this.spent) if (x <= now) this.spent.delete(k);
+    if (!a || a.k !== "start" || typeof a.st !== "string" || a.x <= now || this.spent.has(a.st) || typeof q.state !== "string" || !sameText(q.state, a.st)) return to(this.refusedAt("expired"));
+    this.spent.set(a.st, a.x);   // one use on the server too: a copy of the cookie replayed after this callback is refused
     if (typeof q.error === "string") return to(this.refusedAt("cancelled"));
     if (typeof q.code !== "string" || !q.code || q.code.length > 2048) return to(this.refusedAt("refused"));
     const t = await this.port.exchange(q.code, a.v, this.redirectUri);
     if (!t) return to(this.refusedAt("expired"));
     const i = await this.port.identity(t.idToken);
     if (!i || i.nonce === null || !sameText(i.nonce, a.no) || i.provider !== a.p || !i.providerSubject) return to(this.refusedAt("refused"));
-    return isProviderUsername(i.username, i.provider, i.providerSubject) ? to(await this.firstTime(i, a.p, res)) : this.linked(i, a, t, res);
+    return isProviderUsername(i.username, i.provider, i.providerSubject) ? to(await this.firstTime(i, a, res)) : this.linked(i, a, t, res);
   }
 
   /** Already linked: the pool user is the invited person's own (the token's sub is theirs). */
@@ -187,7 +221,8 @@ export class SocialDoor {
   }
 
   /** Not linked yet: Cognito made a new user for this provider sign-in. It is removed now, whatever follows. */
-  private async firstTime(i: SocialIdentity, p: SocialProvider, res: CookieOut): Promise<string> {
+  private async firstTime(i: SocialIdentity, a: Start, res: CookieOut): Promise<string> {
+    const p = a.p;
     await this.port.removeProviderUser(i.username, p, i.providerSubject!);
     const email = i.email ? emailOf(i.email) : null;
     const person = email ? await this.signIn.person(email) : null;
@@ -199,8 +234,13 @@ export class SocialDoor {
     const u = who.subject ? await this.port.user(who.subject) : null;
     if (!u) return this.refuse(who, "not_invited", p);   // invited, but the invitation is not accepted yet
     if (u.linked.some((l) => l.provider === p && l.subject !== i.providerSubject)) return this.refuse(who, "other_account", p);
-    this.setCookie(res, { k: "code", s: who.staffId, p, ps: i.providerSubject!, step: "set-up", d: u.username, x: this.clock.now() + ATTEMPT_MS, n: b64url(randomBytes(16)) });
-    return this.page("social=set-up");
+    // #7588 review I4: a first link only from the person's own signed-in session (the start names them), never on a provider alone
+    if (!a.l) return this.refuse(who, "not_linked", p);
+    if (a.l !== who.staffId) return this.refuse(who, "link_mismatch", p);
+    // the key only while nothing is linked: a person with a provider already linked proves the code they already have
+    const step = u.linked.length === 0 ? "set-up" : "code";
+    this.setCookie(res, { k: "code", s: who.staffId, p, ps: i.providerSubject!, step, d: u.username, x: this.clock.now() + ATTEMPT_MS, n: b64url(randomBytes(16)) });
+    return this.page(`social=${step}`);
   }
 
   private secretOf(staffId: string) { return createHmac("sha256", this.codeKey!).update(`social-sign-in code ${staffId}`).digest().subarray(0, 20); }
@@ -243,8 +283,21 @@ export class SocialDoor {
     if (this.used.has(c.n)) return problem(401, "Start again", SOCIAL_WORDS.expired, { code: "ATTEMPT_EXPIRED" });   // a parallel try won
     this.used.set(c.n, c.x); this.lastStep.set(c.s, hit); this.codesByPerson.give(c.s);
     if (c.d !== null) {   // first time: the provider's subject linked to the invited person's pool user, after the code
-      await this.port.link(c.d, c.p, c.ps);
-      await this.line(who, "platform.staff.sign_in_linked", `a staff member linked ${PROVIDER_NAME[c.p]} sign-in to their account`, { method: c.p });
+      // #7588 review I5: one link at a time per person, and the person's links read again now (the callback's read may be 15
+      // minutes old): another subject of this provider linked since → refused, never a second link
+      if (this.linking.has(c.s)) { this.clear(res); return problem(409, "Start again", SOCIAL_WORDS.expired, { code: "ATTEMPT_EXPIRED" }); }
+      this.linking.add(c.s);
+      try {
+        const u = who.subject ? await this.port.user(who.subject) : null;
+        if (!u || u.username !== c.d || u.linked.some((l) => l.provider === c.p && l.subject !== c.ps)) {
+          this.clear(res); await this.refuse(who, "other_account", c.p);
+          return problem(409, "Sign-in refused", SOCIAL_WORDS.other_account, { code: "OTHER_ACCOUNT" });
+        }
+        if (!u.linked.some((l) => l.provider === c.p && l.subject === c.ps)) {
+          await this.port.link(c.d, c.p, c.ps);
+          await this.line(who, "platform.staff.sign_in_linked", `a staff member linked ${PROVIDER_NAME[c.p]} sign-in to their account`, { method: c.p });
+        }
+      } finally { this.linking.delete(c.s); }
     }
     return { next: this.begin(res, c.p, { s: c.s, ps: c.ps, x: now + PASSED_MS }) };
   }

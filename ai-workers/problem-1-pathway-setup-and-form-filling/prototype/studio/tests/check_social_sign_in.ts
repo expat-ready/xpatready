@@ -110,7 +110,13 @@ class FakeSocial implements SocialPort {
     return { idToken: Buffer.from(JSON.stringify(id)).toString("base64url"), accessToken: access(u.sub, at), refreshToken: `refresh.${u.sub}.${at}`, expiresIn: 3600 };
   }
   async identity(idToken: string) { try { return SO.identityOf(JSON.parse(Buffer.from(idToken, "base64url").toString("utf8"))); } catch { return null; } }
-  async user(sub: string) { const u = [...this.users.values()].find((x) => x.sub === sub && !x.provider); return u ? { username: u.username, linked: [...u.linked] } : null; }
+  /** ms the next Admin reads take to answer what they saw when asked (the I5 race test: one slow, stale read). */
+  userDelays: number[] = [];
+  async user(sub: string) {
+    const u = [...this.users.values()].find((x) => x.sub === sub && !x.provider), seen = u ? { username: u.username, linked: [...u.linked] } : null;
+    const d = this.userDelays.shift(); if (d) await new Promise((r) => setTimeout(r, d));
+    return seen;
+  }
   async removeProviderUser(username: string, provider: SocialProvider, subject: string) {
     if (!SO.isProviderUsername(username, provider, subject)) { this.refused.push(username); throw new Error("refused"); }
     this.users.delete(username); this.deleted.push(username);
@@ -165,11 +171,17 @@ try {
     const cb = await call("GET", fake.login(url, account), { cookie });
     return { cb, social: cookieOf(cb, SD.SOCIAL_COOKIE), refresh: cookieOf(cb, RF.STAFF_REFRESH_COOKIE) };
   };
+  /** The person's own password session (App client, recorded at the door as the password door does): the only place a
+   *  first link may start (#7588 review I4). */
+  const pwSession = async (who: { sub: string | null }) => { const t = access(who.sub!, Math.floor(clock.now() / 1000), APP); await app.get(PlatformIdentity).signedInAtDoor(t); return t; };
+  /** POST social/link with the person's session → Cognito's address and the start cookie. */
+  const linkStart = async (token: string, provider: SocialProvider = "google") => { const r = await call("POST", `${SD.SOCIAL_COOKIE_PATH}/link`, { token, body: { provider } }); return { r, cookie: cookieOf(r, SD.SOCIAL_COOKIE), next: r.body.next as string | undefined }; };
   const errOf = (r: Res) => r.location ? new URL(r.location).searchParams.get("social_error") : null;
   const stepOf = (r: Res) => r.location ? new URL(r.location).searchParams.get("social") : null;
-  /** The whole first-time or returning sign-in: round, code, silent round, refresh → an access token. */
-  const signIn = async (who: { id: string }, account: Account) => {
-    const r1 = await round(account);
+  /** The whole first-time (from the person's own session) or returning sign-in: round, code, silent round, refresh → an access token. */
+  const signIn = async (who: { id: string; sub?: string | null }, account: Account, o: { link?: boolean } = {}) => {
+    const ls = o.link ? await linkStart(await pwSession(who as { sub: string }), account.provider) : null;
+    const r1 = ls ? await round(account, account.provider, ls.cookie, ls.next) : await round(account);
     const step = stepOf(r1.cb);
     clock.t += 31_000;
     const c = await call("POST", `${SD.SOCIAL_COOKIE_PATH}/code`, { cookie: r1.social, body: { code: SI.totp(secretOf(who.id), Math.floor(clock.now() / 30_000)) } });
@@ -187,8 +199,23 @@ try {
   const owner = person("Owner", { role: "OWNER" });
   await setting(owner.id, { google: true, microsoft: false, domain: null });
 
-  // ============================================================== first time: set-up, code, link, silent round, session
-  const r1 = await round(gA);
+  // ============================================================== first time: never on the provider alone (#7588 review I4)
+  const bare = await round(gA);
+  ok("I4: a first Google sign-in with no signed-in session is refused (not_linked), one line, the new pool user removed, no set-up step, nothing linked",
+    errOf(bare.cb) === "not_linked" && lines("platform.staff.sign_in_refused", A.id, "not_linked") === 1 && !fake.users.has("Google_g-A-1") && fake.links.length === 0 && !bare.social, bare.cb.location);
+  ok("I4: linking needs a signed-in session (401 without one)", (await call("POST", `${SD.SOCIAL_COOKIE_PATH}/link`, { body: { provider: "google" } })).status === 401);
+  const aPw = await pwSession(A);
+  clock.t += 6 * 60_000;
+  const staleLink = await linkStart(aPw);
+  ok("I4: linking needs a sign-in in the last 5 minutes (STEP_UP_REQUIRED)", staleLink.r.status === 401 && staleLink.r.body.code === "STEP_UP_REQUIRED", staleLink.r.body);
+  const Bx = person("Bx"), bxPw = await pwSession(Bx), mism = await linkStart(bxPw);
+  const mm = await round(gA, "google", mism.cookie, mism.next);
+  ok("I4: a link started by one person with another person's Google account is refused (link_mismatch), nothing linked", errOf(mm.cb) === "link_mismatch" && fake.links.length === 0, mm.cb.location);
+
+  // ============================================================== first time from A's session: set-up, code, link, silent round, session
+  const aLink = await linkStart(await pwSession(A));
+  ok("I4: the signed-in person starts the link: only where to go next (Cognito), the start cookie set", aLink.r.status === 200 && typeof aLink.next === "string" && !!aLink.cookie, aLink.r.body);
+  const r1 = await round(gA, "google", aLink.cookie, aLink.next);
   ok("first time: verified, invited, accepted, allowed → the set-up step (no token in the address)", stepOf(r1.cb) === "set-up" && !/eyJ|token|code=/.test(r1.cb.location ?? ""), r1.cb.location);
   ok("first time: the start cookie is HttpOnly, Secure, SameSite=Lax, on the social path only", (await call("GET", `${SD.SOCIAL_COOKIE_PATH}/start?provider=google`)).cookies.some((c) => /HttpOnly/.test(c) && /Secure/.test(c) && /SameSite=Lax/.test(c) && /Path=\/api\/platform\/session\/social/.test(c)));
   const st = await call("GET", `${SD.SOCIAL_COOKIE_PATH}/step`, { cookie: r1.social });
@@ -196,17 +223,19 @@ try {
   ok("not linked before the code", fake.links.length === 0);
   const wrong = await call("POST", `${SD.SOCIAL_COOKIE_PATH}/code`, { cookie: r1.social, body: { code: "000000" } });
   ok("a wrong code: 401 CODE_REFUSED in our words, one line, still not linked", wrong.status === 401 && wrong.body.code === "CODE_REFUSED" && lines("platform.staff.sign_in_refused", A.id, "wrong_code") === 1 && fake.links.length === 0, wrong.body);
+  clock.t += 31_000;   // a person types the code a little after the password sign-in that started the link
   const good = await call("POST", `${SD.SOCIAL_COOKIE_PATH}/code`, { cookie: r1.social, body: { code: SI.totp(secretOf(A.id), Math.floor(clock.now() / 30_000)) } });
   ok("the right code: linked to the invited person's own pool user (Cognito_Subject), one sign_in_linked line", good.status === 200 && fake.links.includes(`${A.email}:google`) && lines("platform.staff.sign_in_linked", A.id) === 1, good.body);
   ok("the code answers only where to go next (Cognito, PKCE S256), no token", typeof good.body.next === "string" && /code_challenge_method=S256/.test(String(good.body.next)) && !("token" in good.body));
   const again = await call("POST", `${SD.SOCIAL_COOKIE_PATH}/code`, { cookie: r1.social, body: { code: SI.totp(secretOf(A.id), Math.floor(clock.now() / 30_000)) } });
   ok("the same attempt cannot be used twice", again.status === 401 && again.body.code === "ATTEMPT_EXPIRED", again.body);
+  const aSignInsBefore = lines("platform.staff.sign_in", A.id);   // A's password sessions (pwSession) wrote their own lines
   const r2 = await round(gA, "google", cookieOf(good, SD.SOCIAL_COOKIE), String(good.body.next));
   ok("the silent second round signs in: to the page, the refresh cookie set (HttpOnly), no token in the address", stepOf(r2.cb) === "signed-in" && !!r2.refresh && r2.cb.cookies.some((c) => c.startsWith(`${RF.STAFF_REFRESH_COOKIE}=`) && /HttpOnly/.test(c)) && !/eyJ/.test(r2.cb.location ?? ""), r2.cb);
   const rf = await call("POST", "/api/platform/session/refresh", { cookie: r2.refresh, xrw: true });
   const me = await call("GET", "/api/platform/me", { token: String(rf.body.token) });
   ok("the page turns the cookie into an access token, which the guard accepts as this person", rf.status === 200 && me.status === 200 && JSON.stringify(me.body).includes(A.id), { rf: rf.status, me: me.body });
-  ok("audit: social_sign_in with method google, and the platform sign-in line", lines("platform.staff.social_sign_in", A.id) === 1 && Number(sql(`select count(*) from audit_event where action = 'platform.staff.social_sign_in' and detail->>'method' = 'google' and detail->>'staffId' = '${A.id}'`)) === 1 && lines("platform.staff.sign_in", A.id) === 1);
+  ok("audit: social_sign_in with method google, and the platform sign-in line", lines("platform.staff.social_sign_in", A.id) === 1 && Number(sql(`select count(*) from audit_event where action = 'platform.staff.social_sign_in' and detail->>'method' = 'google' and detail->>'staffId' = '${A.id}'`)) === 1 && lines("platform.staff.sign_in", A.id) === aSignInsBefore + 1);
   const rf2 = await call("POST", "/api/platform/session/refresh", { cookie: cookieOf(rf, RF.STAFF_REFRESH_COOKIE) || r2.refresh, xrw: true });
   ok("a refresh of a social session goes through the Social client (stays signed in)", rf2.status === 200 && typeof rf2.body.token === "string", rf2.body);
 
@@ -221,6 +250,67 @@ try {
   const back2 = await round(gA);
   const replay = await call("POST", `${SD.SOCIAL_COOKIE_PATH}/code`, { cookie: back2.social, body: { code: SI.totp(secretOf(A.id), usedStep) } });
   ok("a code already used is refused (replay)", replay.status === 401 && replay.body.code === "CODE_REFUSED", replay.body);
+
+  // ============================================================== #7588 review I2: the code passed binds person, subject and 2 minutes
+  const F = person("F"), gF: Account = { provider: "google", subject: "g-F-1", email: F.email, verified: true };
+  ok("F signs in (first time, linked)", (await signIn(F, gF, { link: true })).token !== null);
+  clock.t += 60_000;
+  /** A passes their own code; the start that carries "code passed for A" is then used for `account`'s round. */
+  const passedByA = async () => { const b = await round(gA); clock.t += 31_000; const c = await call("POST", `${SD.SOCIAL_COOKIE_PATH}/code`, { cookie: b.social, body: { code: SI.totp(secretOf(A.id), Math.floor(clock.now() / 30_000)) } }); return { cookie: cookieOf(c, SD.SOCIAL_COOKIE), next: String(c.body.next), status: c.status }; };
+  const pa1 = await passedByA(), asF = await round(gF, "google", pa1.cookie, pa1.next);
+  ok("I2: A's passed code, then the second round as F: F gets the code step, no session (never F's session on A's code)", pa1.status === 200 && stepOf(asF.cb) === "code" && !asF.refresh, asF.cb.location);
+  // planted: within the 2 minutes, A's Google subject is moved to F's pool user (only F has it now), so the token's subject
+  // matches the passed code's and only the person bind can refuse
+  const pa0 = await passedByA(), aUser = fake.users.get(A.email)!, fUser = fake.users.get(F.email)!, fLinks = [...fUser.linked];
+  aUser.linked = aUser.linked.filter((l) => l.subject !== "g-A-1"); fUser.linked = [{ provider: "google", subject: "g-A-1" }];
+  const moved = await round(gA, "google", pa0.cookie, pa0.next);
+  aUser.linked.push({ provider: "google", subject: "g-A-1" }); fUser.linked = fLinks;
+  ok("I2: A's passed code, then a round whose token is F's (same provider subject, moved): the code step, no session", pa0.status === 200 && stepOf(moved.cb) === "code" && !moved.refresh, moved.cb.location);
+  fake.users.get(A.email)!.linked.push({ provider: "google", subject: "g-A-2" });   // a second subject on A (planted), to test the subject bind
+  const pa2 = await passedByA(), asA2 = await round({ ...gA, subject: "g-A-2" }, "google", pa2.cookie, pa2.next);
+  ok("I2: A's passed code, then the second round with another provider subject: the code step, no session", pa2.status === 200 && stepOf(asA2.cb) === "code" && !asA2.refresh, asA2.cb.location);
+  fake.users.get(A.email)!.linked = fake.users.get(A.email)!.linked.filter((l) => l.subject !== "g-A-2");
+  const pa3 = await passedByA(); clock.t += 121_000;
+  const late = await round(gA, "google", pa3.cookie, pa3.next);
+  ok("I2: A's passed code older than 2 minutes: the code step, no session", pa3.status === 200 && stepOf(late.cb) === "code" && !late.refresh, late.cb.location);
+
+  // ============================================================== #7588 review I1: state, provider and one use at the callback
+  const sx = await call("GET", `${SD.SOCIAL_COOKIE_PATH}/start?provider=google`);
+  const realCb = fake.login(sx.location!, gA), realCode = new URL(`https://x${realCb}`).searchParams.get("code")!;
+  const wrongState = await call("GET", realCb.replace(/state=[^&]+/, "state=other"), { cookie: cookieOf(sx, SD.SOCIAL_COOKIE) });
+  ok("I1: a real code with a state that is not ours: refused (expired), Cognito's code never exchanged", errOf(wrongState) === "expired" && fake.codes.has(realCode), errOf(wrongState));
+  const sg = await call("GET", `${SD.SOCIAL_COOKIE_PATH}/start?provider=google`);
+  const viaMs = await call("GET", fake.login(sg.location!, { provider: "microsoft", subject: "m-A", email: A.email, verified: true }), { cookie: cookieOf(sg, SD.SOCIAL_COOKIE) });
+  ok("I1: a Google start answered with a Microsoft identity: refused (refused)", errOf(viaMs) === "refused", viaMs.location);
+  const so = await call("GET", `${SD.SOCIAL_COOKIE_PATH}/start?provider=google`), soCookie = cookieOf(so, SD.SOCIAL_COOKIE);
+  const firstUse = await call("GET", fake.login(so.location!, gA), { cookie: soCookie });
+  ok("I1: the callback clears the start cookie (Max-Age=0)", firstUse.cookies.some((c) => c.startsWith(`${SD.SOCIAL_COOKIE}=;`) && /Max-Age=0/.test(c)), firstUse.cookies);
+  const replayed = await call("GET", fake.login(so.location!, gA), { cookie: soCookie });
+  ok("I1: the same start cookie replayed after its callback: refused (expired) on the server", errOf(replayed) === "expired", replayed.location);
+
+  // ============================================================== #7588 review I5: two first-time links for one person
+  const G = person("G"), gPw = await pwSession(G);
+  const l1 = await linkStart(gPw), l2 = await linkStart(gPw);
+  const g1 = await round({ provider: "google", subject: "g-G-1", email: G.email, verified: true }, "google", l1.cookie, l1.next);
+  const g2 = await round({ provider: "google", subject: "g-G-2", email: G.email, verified: true }, "google", l2.cookie, l2.next);
+  ok("I5: two attempts with different Google subjects both reach set-up (nothing linked yet)", stepOf(g1.cb) === "set-up" && stepOf(g2.cb) === "set-up", [g1.cb.location, g2.cb.location]);
+  clock.t += 31_000;
+  const gc1 = await call("POST", `${SD.SOCIAL_COOKIE_PATH}/code`, { cookie: g1.social, body: { code: SI.totp(secretOf(G.id), Math.floor(clock.now() / 30_000)) } });
+  clock.t += 31_000;
+  const gc2 = await call("POST", `${SD.SOCIAL_COOKIE_PATH}/code`, { cookie: g2.social, body: { code: SI.totp(secretOf(G.id), Math.floor(clock.now() / 30_000)) } });
+  ok("I5: the first links; the second, read again at its code, is refused (OTHER_ACCOUNT): one Google subject only", gc1.status === 200 && gc2.status === 409 && gc2.body.code === "OTHER_ACCOUNT" && fake.links.filter((l) => l === `${G.email}:google`).length === 1 && lines("platform.staff.sign_in_refused", G.id, "other_account") === 1, [gc1.status, gc2.body]);
+  const H = person("H"), hPw = await pwSession(H), h1 = await linkStart(hPw), h2 = await linkStart(hPw);
+  const hr1 = await round({ provider: "google", subject: "g-H-1", email: H.email, verified: true }, "google", h1.cookie, h1.next);
+  const hr2 = await round({ provider: "google", subject: "g-H-2", email: H.email, verified: true }, "google", h2.cookie, h2.next);
+  clock.t += 31_000;
+  const at = Math.floor(clock.now() / 30_000);
+  fake.userDelays = [700];
+  // the first is inside its slow Admin read when the second arrives (staggered, so the replay rule takes the codes in order)
+  const p1 = call("POST", `${SD.SOCIAL_COOKIE_PATH}/code`, { cookie: hr1.social, body: { code: SI.totp(secretOf(H.id), at - 1) } });
+  await new Promise((r) => setTimeout(r, 150));
+  const [hc1, hc2] = await Promise.all([p1, call("POST", `${SD.SOCIAL_COOKIE_PATH}/code`, { cookie: hr2.social, body: { code: SI.totp(secretOf(H.id), at) } })]);
+  fake.userDelays = [];
+  ok("I5: the same two links in parallel: one 200, never two links", [hc1.status, hc2.status].filter((x) => x === 200).length === 1 && fake.links.filter((l) => l === `${H.email}:google`).length === 1, [hc1.status, hc1.body.code, hc2.status, hc2.body.code]);
 
   // ============================================================== code kept: a Social token that skipped our code
   clock.t += 60_000;
@@ -239,7 +329,7 @@ try {
   const P = person("Pending", { accepted: false }), pending = await round({ provider: "google", subject: "g-P", email: P.email, verified: true });
   ok("invited but the invitation not accepted yet: refused (not_invited), one line", errOf(pending.cb) === "not_invited" && lines("platform.staff.sign_in_refused", P.id, "not_invited") === 1);
   const C = person("C"), gC: Account = { provider: "google", subject: "g-C", email: C.email, verified: true };
-  const cOk = await signIn(C, gC);
+  const cOk = await signIn(C, gC, { link: true });
   ok("C signs in (first time, linked)", cOk.token !== null, cOk);
   sql(`update platform_staff set status = 'DEACTIVATED' where id = '${C.id}'`);
   const deact = await round(gC);
@@ -262,7 +352,7 @@ try {
   // ============================================================== Microsoft: the firm's domain, the subject is the key
   await setting(owner.id, { google: true, microsoft: true, domain: "firm.example" });
   const D = person("D", { domain: "firm.example" }), mD: Account = { provider: "microsoft", subject: "m-D-1", email: D.email, verified: true };
-  const dOk = await signIn(D, mD);
+  const dOk = await signIn(D, mD, { link: true });
   ok("Microsoft, on the firm's domain, verified: links and signs in", dOk.token !== null && fake.links.includes(`${D.email}:microsoft`), dOk);
   clock.t += 60_000;
   const changed = await signIn(D, { ...mD, email: `renamed.${randomBytes(2).toString("hex")}@elsewhere.example` });
@@ -273,6 +363,11 @@ try {
   ok("Microsoft, an address not on the firm's domain: refused (provider_off), never linked on the email", errOf(off2.cb) === "provider_off" && !fake.links.some((l) => l.startsWith(E.email)));
   const gE = await round({ provider: "google", subject: "g-E", email: E.email, verified: true });
   ok("Google too keeps to the firm's domain once it is set (provider_off)", errOf(gE.cb) === "provider_off");
+  clock.t += 60_000;
+  const dLink = await linkStart(await pwSession(D), "google");
+  const dG = await round({ provider: "google", subject: "g-D", email: D.email, verified: true }, "google", dLink.cookie, dLink.next);
+  const dStep = await call("GET", `${SD.SOCIAL_COOKIE_PATH}/step`, { cookie: dG.social });
+  ok("I4: a person with Microsoft linked who links Google gets the code step, never the key again", stepOf(dG.cb) === "code" && dStep.body.step === "code" && !("key" in dStep.body), [dG.cb.location, dStep.body]);
 
   // ============================================================== state, nonce, cancel, a cookie from elsewhere
   const s1 = await call("GET", `${SD.SOCIAL_COOKIE_PATH}/start?provider=google`);
@@ -292,7 +387,7 @@ try {
   clock.t += 60_000;
   const ownerAcc: Account = { provider: "google", subject: "g-owner", email: owner.email, verified: true };
   await setting(owner.id, { google: true, microsoft: false, domain: null });
-  const os = await signIn(owner, ownerAcc);
+  const os = await signIn(owner, ownerAcc, { link: true });
   const get = await call("GET", "/api/platform/settings/sign-in-providers", { token: String(os.token) });
   ok("settings: the Owner reads the firm's setting and the providers this server offers", get.status === 200 && get.body.google === true && JSON.stringify(get.body.offered) === JSON.stringify(["google", "microsoft"]), get.body);
   const noDomain = await call("PUT", "/api/platform/settings/sign-in-providers", { token: String(os.token), body: { google: true, microsoft: true, domain: null } });
@@ -304,12 +399,16 @@ try {
   clock.t += 6 * 60_000;
   const stale = await call("PUT", "/api/platform/settings/sign-in-providers", { token: String(os.token), body: { google: true, microsoft: false, domain: null } });
   ok("settings: a change needs a sign-in in the last 5 minutes (STEP_UP_REQUIRED)", stale.status === 401 && stale.body.code === "STEP_UP_REQUIRED", stale.body);
-  const cOfficer = await call("GET", "/api/platform/settings/sign-in-providers", { token: String(changed.token) });
+  const cOfficer = await call("GET", "/api/platform/settings/sign-in-providers", { token: await pwSession(E) });
   ok("settings: a case officer may not read or change it (403)", cOfficer.status === 403, cOfficer.status);
 
   const offered = await call("GET", `${SD.SOCIAL_COOKIE_PATH}/providers`);
   ok("the page's buttons: the providers this server offers, nothing about a firm or a person", offered.status === 200 && JSON.stringify(offered.body) === JSON.stringify({ providers: ["google", "microsoft"] }), offered.body);
-  ok("every page address the door writes is the web's /sign-in/social page", locations.filter((x) => x.startsWith(ORIGIN)).every((x) => x.startsWith(`${ORIGIN}/sign-in/social?`)));
+  const own = locations.map((x) => new URL(x)).filter((u) => u.hostname !== "fake.auth.ca-central-1.amazoncognito.com");
+  ok("every page address the door writes is the web's /sign-in/social page on our origin", own.length > 0 && own.every((u) => u.origin === ORIGIN && u.pathname === "/sign-in/social"), own.map(String).filter((u) => !u.startsWith(`${ORIGIN}/sign-in/social?`)));
+  ok("N2: the door's own backstop: Microsoft is never linked on an email without the firm's domain, even if a stored setting had none",
+    SD.settingRefuses({ google: true, microsoft: true, domain: null }, "microsoft", "a@firm.example") === "provider_off" && SD.settingRefuses({ google: true, microsoft: true, domain: null }, "microsoft", null) === null
+    && SD.settingRefuses({ google: true, microsoft: false, domain: null }, "google", "a@any.example") === null && SD.settingRefuses({ google: true, microsoft: true, domain: "firm.example" }, "microsoft", "a@firm.example") === null);
 
   // ============================================================== the Cognito adapter (no network)
   const sent: { name: string; input: Record<string, unknown> }[] = [], fetched: { url: string; init: RequestInit }[] = [];
@@ -329,12 +428,25 @@ try {
   await adapter.link("person@example.com", "google", "123");
   const l = sent.find((s) => s.name === "AdminLinkProviderForUserCommand")?.input as { DestinationUser?: Record<string, string>; SourceUser?: Record<string, string> } | undefined;
   ok("adapter: links on Cognito_Subject = the provider's subject, to the person's own pool user", l?.SourceUser?.ProviderAttributeName === "Cognito_Subject" && l?.SourceUser?.ProviderAttributeValue === "123" && l?.SourceUser?.ProviderName === "Google" && l?.DestinationUser?.ProviderName === "Cognito", l);
+  // #7588 review I3: the adapter's own ID token check (aws-jwt-verify, tokenUse "id", the Social client), no network
+  const idAdapter = new SO.CognitoSocial({ userPoolId: POOL, clientId: SOCIAL, clientSecret: new Secret("t", "made-up-social-secret-000000"), domain: "https://expatready-staging-staff.auth.ca-central-1.amazoncognito.com", providers: ["google"] }, { send: { send: (async () => ({})) as never } });
+  idAdapter.cacheJwks({ keys: [jwk] } as never);
+  const nowS = Math.floor(Date.now() / 1000);
+  const idClaims = (o: Record<string, unknown> = {}) => ({ sub: "s-1", iss: ISS, aud: SOCIAL, token_use: "id", "cognito:username": "Google_123", auth_time: nowS, iat: nowS, exp: nowS + 3600, nonce: "no", email: "a@example.com", email_verified: "true", identities: JSON.stringify([{ userId: "123", providerName: "Google" }]), ...o });
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
+  const signedBy = (k: typeof privateKey, p: Record<string, unknown>) => { const h = Buffer.from(JSON.stringify({ alg: "RS256", kid: KID })).toString("base64url"), b = Buffer.from(JSON.stringify(p)).toString("base64url"); return `${h}.${b}.${sign("RSA-SHA256", Buffer.from(`${h}.${b}`), k).toString("base64url")}`; };
+  const good1 = await idAdapter.identity(jwt(idClaims()));
+  ok("I3: adapter: a good ID token of the Social client gives the identity", good1?.sub === "s-1" && good1?.provider === "google" && good1?.providerSubject === "123" && good1?.nonce === "no", good1);
+  const bad = { "a wrong-key signature": signedBy(other, idClaims()), "another issuer": jwt(idClaims({ iss: "https://cognito-idp.ca-central-1.amazonaws.com/ca-central-1_Other" })), "another client (aud)": jwt(idClaims({ aud: APP })),
+    "an expired token": jwt(idClaims({ iat: nowS - 7200, exp: nowS - 3600 })), "an access token": access("s-1", nowS), "a plain base64 body": Buffer.from(JSON.stringify(idClaims())).toString("base64url") };
+  for (const [why, tok] of Object.entries(bad)) ok(`I3: adapter: ${why} is refused (null)`, (await idAdapter.identity(tok)) === null);
   ok("identities claim: one provider only, else nobody", SO.providerOf(JSON.stringify([{ userId: "1", providerName: "Google" }]))?.subject === "1" && SO.providerOf(JSON.stringify([{ userId: "1", providerName: "Google" }, { userId: "2", providerName: "Microsoft" }])) === null && SO.providerOf("[{\"userId\":\"1\",\"providerName\":\"Facebook\"}]") === null);
   ok("email_verified: only true or \"true\" count", SO.identityOf({ sub: "s", "cognito:username": "u", auth_time: 1, email_verified: "false" })?.emailVerified === false && SO.identityOf({ sub: "s", "cognito:username": "u", auth_time: 1, email_verified: "true" })?.emailVerified === true && SO.identityOf({ sub: "s", "cognito:username": "u", auth_time: 1, email_verified: 1 })?.emailVerified === false);
 
   // ============================================================== nothing leaks
   ok("no address we wrote carries a token, a code verifier or an email", locations.every((x) => !/eyJ|code_verifier|%40|@/.test(x.replace(/^https:\/\/fake[^?]+\?/, "").replace(/redirect_uri=[^&]+/, ""))), locations.filter((x) => /eyJ|@/.test(x)));
   ok("nothing printed carries a token, an email or a subject", !/eyJ|social\.[a-z]+\.[0-9a-f]{6}@|g-A-1|m-D-1/.test(printed));
+  ok("N1: nothing printed carries the code key or a person's derived code secret", ![CODE_KEY.toString("hex"), CODE_KEY.toString("base64"), CODE_KEY.toString("base64url")].some((k) => printed.includes(k)) && ![A, C, D, F, G, owner].some((p) => printed.includes(SI.base32(secretOf(p.id)))));
 } catch (e) {
   ok("the check ran to the end", false, String((e as Error)?.stack ?? e));
 } finally {

@@ -118,6 +118,8 @@ export class PlatformSocialController {
   step(@Req() r: CookieIn) { return this.door.step(r); }
   @Post("session/social/code") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the sealed social attempt cookie and the authenticator code are the proof")
   code(@Req() r: CookieIn, @Body() b: unknown, @Res({ passthrough: true }) res: CookieRes) { return this.door.code(r, b, res); }
+  @Post("session/social/link") @HttpCode(200) @Header("Cache-Control", "no-store") @AnyStaff("a signed-in person links Google or Microsoft to their own account (step-up inside; #7588 review I4)")
+  link(@Req() r: R, @Body() b: unknown, @Res({ passthrough: true }) res: CookieRes) { return this.door.link(staffOf(r), b, res); }
   @Get("settings/sign-in-providers") @Header("Cache-Control", "no-store") @PermissionKeys("agent/staff:manage")
   settings(@Req() r: R) { return this.door.settings(staffOf(r)); }
   @Put("settings/sign-in-providers") @HttpCode(200) @Header("Cache-Control", "no-store") @PermissionKeys("agent/staff:manage")
