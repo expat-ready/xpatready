@@ -1021,6 +1021,9 @@ export function socialFindings(t: Template, stage: string): string[] {
   const codeKey = c ? (c.Secrets ?? []).filter((x) => x.Name === SOCIAL_CODE_KEY) : [];
   if (json(codeKey.map((x) => secretName(t, x.ValueFrom))) !== json([`xr/${stage}/${SOCIAL_CODE_KEY}`])) out.push(`the service's ${SOCIAL_CODE_KEY} is not the stack's own xr/${stage}/${SOCIAL_CODE_KEY}`);
   else { const id = (codeKey[0].ValueFrom as { Ref?: string }).Ref, r = id ? t.Resources?.[id] : undefined;
-    if (!r || g(r.Properties, "GenerateSecretString", "SecretStringTemplate") !== undefined) out.push(`${SOCIAL_CODE_KEY} is not random (made from a template, or not made by this stack)`); }
+    const gen = g(r?.Properties, "GenerateSecretString") as Record<string, unknown> | undefined;
+    if (!r || gen?.SecretStringTemplate !== undefined) out.push(`${SOCIAL_CODE_KEY} is not random (made from a template, or not made by this stack)`);
+    // #7585 review nit 2: every person's code secret is derived from this key, so its strength is pinned (as PLATFORM_FILES_LINK_KEY's)
+    else if (gen?.PasswordLength !== 48 || gen?.ExcludePunctuation !== true) out.push(`${SOCIAL_CODE_KEY} is ${json(gen?.PasswordLength)} characters (punctuation excluded: ${json(gen?.ExcludePunctuation)}), not 48 letters and digits`); }
   return out;
 }

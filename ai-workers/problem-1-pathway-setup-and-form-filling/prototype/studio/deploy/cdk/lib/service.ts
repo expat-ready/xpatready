@@ -134,7 +134,9 @@ export const SYSTEM_SIGN_IN_ACTIONS = ["cognito-idp:AdminInitiateAuth", "cognito
  *  secret is never here: the founder's step puts it in Secrets Manager as xr/<stage>/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET
  *  before the deploy, and CloudFormation reads it there by dynamic reference (the one place outside RDS a dynamic
  *  reference is allowed, service-checks.ts). Not the Calendar/Gmail connector's client (GOOGLE_CLIENT_ID, R1.43). */
-export const GOOGLE_SIGNIN_CLIENT_ID: Record<Stage, string | null> = { staging: null, production: null };
+// staging: the founder's "Expat Ready staging sign-in" client in Google project expatready-staging (tech lead, #7585, 17 Dec
+// 22:26 IST); public by design. Production stays separate and unset.
+export const GOOGLE_SIGNIN_CLIENT_ID: Record<Stage, string | null> = { staging: "944392513043-3a5v8lobet22bgq76alb0mlqvafup2vl.apps.googleusercontent.com", production: null };
 export const GOOGLE_SIGNIN_CLIENT_PATTERN = /^[0-9]{6,20}-[a-z0-9]{8,64}\.apps\.googleusercontent\.com$/;
 /** Microsoft (off unless named): one OIDC provider for one firm's own Entra tenant, `-c xr:entraTenant:<stage>=<tenant id>
  *  -c xr:entraClientId:<stage>=<app id>`; the issuer fixes the tenant (the design's tid). Entra's `xms_edov` (email domain
@@ -516,7 +518,7 @@ export class AppService extends Construct {
    *  service's settings and the two extra actions. Nothing is built without a Google sign-in client id for the stage. */
   private socialSignIn(stage: Stage, pool: cognito.UserPool, base: string, secret: (name: string) => sm.Secret, random: (name: string) => sm.Secret) {
     const googleId = (this.node.tryGetContext(`xr:googleSignIn:${stage}`) as string | undefined) ?? GOOGLE_SIGNIN_CLIENT_ID[stage];
-    if (googleId === null || googleId === undefined) return;
+    if (googleId === null || googleId === undefined || googleId === "off") return; // "off": the rollback, `-c xr:googleSignIn:<stage>=off`
     if (!GOOGLE_SIGNIN_CLIENT_PATTERN.test(googleId)) throw new Error(`xr:googleSignIn:${stage} must be a Google OAuth client id (<digits>-<letters and digits>.apps.googleusercontent.com)`);
     const tenant = this.node.tryGetContext(`xr:entraTenant:${stage}`) as string | undefined, entraId = this.node.tryGetContext(`xr:entraClientId:${stage}`) as string | undefined;
     if ((tenant === undefined) !== (entraId === undefined)) throw new Error(`Microsoft sign-in needs both -c xr:entraTenant:${stage} and -c xr:entraClientId:${stage}, or neither`);

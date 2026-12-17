@@ -3,7 +3,7 @@
 // so a check that cannot fail is caught. PF-8rc adds the backup checks (`backupFindings`, `vaultFindings`,
 // `bypassFindings`) and a whole-stack allowance for the ca-west-1 copy vault (`REGION_ALLOW`).
 import { BYPASS_ACTIONS, COPY_REGION, KEY_DESTROY_ACTIONS, RETENTION_DAYS } from "./backup.ts";
-import { SES_SEND_ACTIONS, SIGN_IN_ACTIONS, SOCIAL_SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
+import { SES_SEND_ACTIONS, SIGN_IN_ACTIONS, SOCIAL_SIGN_IN_ACTIONS, googleSignInSecretName, importedSecretName, microsoftSignInSecretName, templateStage } from "./service.ts";
 import { MALWARE_SCAN_ACTIONS, MALWARE_SCAN_SERVICE } from "./malware-scan.ts";
 import { WAF_REGION, WAF_STACK_TYPES, webAclArnPattern, webAclName, type Stage as WafStage, type WafMode } from "./waf.ts";
 type Resource = { Type: string; Properties?: Record<string, unknown> };
@@ -56,15 +56,12 @@ const defaultsOf = (t: Template) => Object.fromEntries(Object.entries((t.Paramet
  *  imported value, and a dynamic reference other than this stack's own Secrets Manager secret (the database password). */
 /** PF-8b: a parameter that can hold only an image digest (sha256 + 64 hex) cannot name a region: PF-8c's deploy sets it. */
 const digestOnly = (p: unknown) => json(p) === json({ Type: "String", AllowedPattern: "^sha256:[a-f0-9]{64}$", Description: (p as { Description?: string })?.Description });
-export const SIGNIN_SECRET_REF = /^\{\{resolve:secretsmanager:xr\/(staging|production)\/PLATFORM_(GOOGLE|MICROSOFT)_SIGNIN_CLIENT_SECRET:SecretString:::\}\}$/;
 const opaque = (t: Template, v: unknown): string[] => {
   const out: string[] = [], params = (t.Parameters ?? {}) as Record<string, unknown>;
   const walk = (x: unknown): void => {
     if (Array.isArray(x)) return x.forEach(walk);
     if (typeof x === "string") {
-      // SOCIAL-SIGN-IN: a sign-in provider's secret read by its bare name (never an ARN) resolves in the stack's own account and
-      // region, so it names no other region (service-checks.ts socialFindings holds it to the provider's client_secret)
-      if (x.includes("{{resolve:") && !SIGNIN_SECRET_REF.test(x)) out.push(`a dynamic reference (${x.slice(0, 60)})`);
+      if (x.includes("{{resolve:")) out.push(`a dynamic reference (${x.slice(0, 60)})`);
       for (const [, n] of x.matchAll(/\$\{([A-Za-z0-9_]+)\}/g)) if (params[n]) out.push(`a parameter set at deploy time (${n})`); // Fn::Sub's ${Param} (round 3, R3-3)
       return;
     }
@@ -102,6 +99,18 @@ const withoutOnCallEmail = (t: Template, r: Resource): Resource => {
   if (!ok) return r;
   const { Endpoint: _, ...rest } = p;
   return { ...r, Properties: rest };
+};
+/** SOCIAL-SIGN-IN (#7585 review, Important 1): the one dynamic reference outside RDS. An AWS::Cognito::UserPoolIdentityProvider
+ *  with its ProviderDetails.client_secret left out, when that value is exactly the reference, by bare name (never an ARN),
+ *  to this template's own stage's Google or Microsoft sign-in secret: it resolves in the stack's own account and region.
+ *  Every other place (Outputs, Parameters, another resource or property, another stage's name) is scanned as before. */
+const withoutSignInSecret = (t: Template, r: Resource): Resource => {
+  const stage = templateStage(t), d = r.Properties?.ProviderDetails as Record<string, unknown> | undefined;
+  if (r.Type !== "AWS::Cognito::UserPoolIdentityProvider" || !stage || !d) return r;
+  const ok = [googleSignInSecretName(stage), microsoftSignInSecretName(stage)].map((n) => `{{resolve:secretsmanager:${n}:SecretString:::}}`);
+  if (!ok.includes(d.client_secret as string)) return r;
+  const { client_secret: _, ...rest } = d;
+  return { ...r, Properties: { ...r.Properties, ProviderDetails: rest } };
 };
 /** AWS-WAF (break A2): a distribution with its WebACLId removed when that value is a stage's own web ACL ARN (in us-east-1
  *  by AWS's rule); every other setting of the distribution is scanned as before. */
@@ -149,7 +158,7 @@ export function regionFindings(stacks: SynthStack[], allow: RegionAllowance[] = 
       if (section !== "Rules") for (const why of opaque(s.template, s.template[section])) out.push(`${s.name} ${section}: ${why}, whose region the guard cannot read`);
     }
     for (const [id, r] of Object.entries(s.template.Resources ?? {})) {
-      const bare = withoutOnCallEmail(s.template, r); // PF-23c: both checks below read the same resource (review R2-M1)
+      const bare = withoutSignInSecret(s.template, withoutOnCallEmail(s.template, r)); // PF-23c (and SOCIAL-SIGN-IN): both checks below read the same resource (review R2-M1)
       for (const why of opaque(s.template, bare)) out.push(`${s.name}/${id} (${r.Type}): ${why}, whose region the guard cannot read`);
       // a dynamic reference split across Fn::Join parts is seen once the parts are joined (round 2, R2-3)
       if (!opaque(s.template, bare).length && /\{\{resolve:(?!secretsmanager:)/.test(json(flatten(r, d)))) out.push(`${s.name}/${id} (${r.Type}): a dynamic reference (joined from parts), whose region the guard cannot read`);

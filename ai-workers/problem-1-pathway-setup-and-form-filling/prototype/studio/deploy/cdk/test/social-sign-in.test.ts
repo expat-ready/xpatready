@@ -21,7 +21,7 @@ const TENANT = "0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b", ENTRA = "11111111-2222-43
 const EDGE = { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:edge": "cloudfront", "xr:cfPrefixList": PL, ...WEB_ACL_CONTEXT };
 const app = (extra: Record<string, unknown> = {}): SynthStack[] => allStacks(buildApp({ context: { ...EDGE, ...extra } }).app);
 const staging = (all: SynthStack[]) => all.find((s) => s.name === "xr-staging")!.template;
-const off = app(), google = app({ "xr:googleSignIn:staging": GOOGLE }), both = app({ "xr:googleSignIn:staging": GOOGLE, "xr:entraTenant:staging": TENANT, "xr:entraClientId:staging": ENTRA });
+const off = app({ "xr:googleSignIn:staging": "off" }), inCode = app(), google = app({ "xr:googleSignIn:staging": GOOGLE }), both = app({ "xr:googleSignIn:staging": GOOGLE, "xr:entraTenant:staging": TENANT, "xr:entraClientId:staging": ENTRA });
 const clone = (t: Template): Template => JSON.parse(JSON.stringify(t));
 type R = { Type: string; Properties?: Record<string, any> };
 const of = (t: Template, type: string) => Object.entries(t.Resources ?? {}).filter(([, r]) => r.Type === type) as [string, R][];
@@ -36,11 +36,17 @@ const caught = (word: string, plant: (t: Template) => void, base = staging(googl
   assert.ok(f.some((l) => l.includes(word)), `${word}\n${f.join("\n")}`);
 };
 
-test("SOCIAL-SIGN-IN: no stage has a Google sign-in client in code yet: it comes with the founder's step (xr:googleSignIn:<stage>)", () => {
-  assert.deepEqual(GOOGLE_SIGNIN_CLIENT_ID, { staging: null, production: null });
+test("SOCIAL-SIGN-IN: staging's Google sign-in client is the founder's (public id, #7585 tech lead 22:26 IST); production has none; the code's id builds exactly what the context's does", () => {
+  assert.deepEqual(GOOGLE_SIGNIN_CLIENT_ID, { staging: "944392513043-3a5v8lobet22bgq76alb0mlqvafup2vl.apps.googleusercontent.com", production: null });
+  const t = staging(inCode);
+  assert.equal(idp(t, "Google")[1].Properties!.ProviderDetails.client_id, GOOGLE_SIGNIN_CLIENT_ID.staging);
+  assert.deepEqual([...all(t), ...socialFindings(t, "staging")], []);
+  assert.deepEqual(regionFindings(inCode, REGION_ALLOW), []);
+  assert.equal(JSON.stringify(t).replaceAll(GOOGLE_SIGNIN_CLIENT_ID.staging!, GOOGLE), JSON.stringify(staging(google)));
+  assert.equal(of(inCode.find((s) => s.name === "xr-production")!.template, "AWS::Cognito::UserPoolIdentityProvider").length, 0);
 });
 
-test("SOCIAL-SIGN-IN off: with no Google sign-in client, no domain, provider, Social client, setting or grant is built", () => {
+test("SOCIAL-SIGN-IN off (`-c xr:googleSignIn:staging=off`, the rollback): with no Google sign-in client, no domain, provider, Social client, setting or grant is built", () => {
   const t = staging(off);
   for (const type of ["AWS::Cognito::UserPoolDomain", "AWS::Cognito::UserPoolIdentityProvider"]) assert.equal(of(t, type).length, 0, type);
   assert.ok(!of(t, "AWS::Cognito::UserPoolClient").some(([, c]) => c.Properties!.AllowedOAuthFlowsUserPoolClient === true));
@@ -107,6 +113,9 @@ test("SOCIAL-SIGN-IN fail, the service: another client id, the providers list, t
   caught("PLATFORM_COGNITO_DOMAIN", (t) => setEnv(t, "PLATFORM_COGNITO_DOMAIN", "https://evil.example"));
   caught("PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET comes from", (t) => { env(t).Secrets = env(t).Secrets.filter((s) => s.Name !== "PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET"); });
   caught("PLATFORM_SOCIAL_CODE_KEY is not the stack's own", (t) => { env(t).Secrets = env(t).Secrets.filter((s) => s.Name !== "PLATFORM_SOCIAL_CODE_KEY"); });
+  const gen = (t: Template) => t.Resources![(env(t).Secrets.find((x) => x.Name === "PLATFORM_SOCIAL_CODE_KEY")!.ValueFrom as { Ref: string }).Ref].Properties!.GenerateSecretString as Record<string, unknown>;
+  caught("not 48 letters and digits", (t) => { gen(t).PasswordLength = 8; });
+  caught("not 48 letters and digits", (t) => { delete gen(t).ExcludePunctuation; });
   caught("PLATFORM_SOCIAL_CODE_KEY is not random", (t) => { const id = (env(t).Secrets.find((x) => x.Name === "PLATFORM_SOCIAL_CODE_KEY")!.ValueFrom as { Ref: string }).Ref; (t.Resources![id].Properties!.GenerateSecretString as Record<string, unknown>).SecretStringTemplate = '{"placeholder":"supplied at deploy"}'; });
   const grant = (t: Template) => of(t, "AWS::IAM::Policy").flatMap(([, p]) => p.Properties!.PolicyDocument.Statement as Record<string, any>[]).find((st) => [st.Action].flat().includes("cognito-idp:AdminLinkProviderForUser"))!;
   caught("social sign-in grants", (t) => { grant(t).Action = ["cognito-idp:AdminLinkProviderForUser"]; });
@@ -124,4 +133,19 @@ test("SOCIAL-SIGN-IN fail, region guard: the provider secret read by an ARN in a
     const a = google.map((s) => (s.name === "xr-staging" ? { ...s, template: (() => { const t = clone(s.template); idp(t, "Google")[1].Properties!.ProviderDetails.client_secret = ref; return t; })() } : s));
     assert.ok(regionFindings(a, REGION_ALLOW).some((l) => l.includes("whose region the guard cannot read")), ref);
   }
+});
+
+test("SOCIAL-SIGN-IN fail, region guard (#7585 review, Important 1): a sign-in secret reference anywhere but this stage's own provider client_secret is refused", () => {
+  const PROD = "{{resolve:secretsmanager:xr/production/PLATFORM_MICROSOFT_SIGNIN_CLIENT_SECRET:SecretString:::}}", OWN = "{{resolve:secretsmanager:xr/staging/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET:SecretString:::}}";
+  const planted = (plant: (t: Template) => void) => google.map((s) => (s.name === "xr-staging" ? { ...s, template: (() => { const t = clone(s.template); plant(t); return t; })() } : s));
+  const refused = (why: string, plant: (t: Template) => void) => assert.ok(regionFindings(planted(plant), REGION_ALLOW).some((l) => l.includes("whose region the guard cannot read")), why);
+  for (const ref of [OWN, PROD]) {
+    refused(`an Output ${ref}`, (t) => { t.Outputs = { ...(t.Outputs ?? {}), Planted: { Value: ref } }; });
+    refused(`a Parameter default ${ref}`, (t) => { t.Parameters = { ...(t.Parameters ?? {}), Planted: { Type: "String", Default: ref } }; });
+    refused(`a log group's name ${ref}`, (t) => { of(t, "AWS::Logs::LogGroup")[0][1].Properties!.LogGroupName = ref; });
+    refused(`the provider's mapping ${ref}`, (t) => { idp(t, "Google")[1].Properties!.AttributeMapping.email = ref; });
+  }
+  refused("another stage's secret as the provider's client_secret", (t) => { idp(t, "Google")[1].Properties!.ProviderDetails.client_secret = PROD; });
+  refused("the secret on another resource type's client_secret", (t) => { of(t, "AWS::Logs::LogGroup")[0][1].Properties!.ProviderDetails = { client_secret: OWN }; });
+  assert.deepEqual(regionFindings(google, REGION_ALLOW), [], "the real provider passes");
 });
