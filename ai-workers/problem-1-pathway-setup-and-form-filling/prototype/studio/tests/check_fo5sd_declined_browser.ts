@@ -109,7 +109,7 @@ try {
   ok("R1.55 J-55 W3 / FO-5sd pass: after the client's decline the retainer page reads Declined with the client's reason word for word and the date",
     (await status(r).innerText()) === "Declined" && (await r.locator("[data-decline-reason]").innerText({ timeout: 2_000 }).catch(() => "(none shown)")) === REASON && panel.includes(`${D.name} declined version 1 on ${date}`), panel.slice(0, 260));
   ok("R1.55 FO-5sd: the panel's sentence ends with one full stop (never \"a.m..\")", !/\.\.(\s|$)/.test(panel), panel.slice(0, 120));
-  ok("R1.55 FO-5sd pass: Edit and resend stays the next step (Edit offered; the panel says version 2 comes next)", (await r.getByRole("button", { name: "Edit", exact: true }).count()) === 1 && panel.includes("Edit and resend makes version 2"));
+  ok("R1.55 FO-5sd pass: Edit and resend stays the next step (Edit offered; the panel says version 2 comes next)", (await r.getByRole("button", { name: "Edit", exact: true }).count()) === 1 && panel.includes("Edit makes version 2"));
   await r.screenshot({ path: join(SHOTS, "declined-page-1440.png"), fullPage: true });
   await axe(r, "the declined retainer page at 1440");
   await openRetainer(r, Q.id); await r.locator("[data-declined-panel] [data-no-reason]").waitFor({ timeout: 15_000 }).catch(() => undefined);
