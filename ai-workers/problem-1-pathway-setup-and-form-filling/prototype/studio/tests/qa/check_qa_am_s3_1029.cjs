@@ -80,7 +80,7 @@ const TECH = /\b(P|D)-\d+\b|nodeKey|undefined|null\b|\[object/;
     await ctx.addInitScript(() => { try { localStorage.setItem("xr-actor", "user-A"); } catch {} });
     const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
     await p.goto(`${BASE}/new`); await p.waitForLoadState("networkidle");
-    step(`C11.15 M2 (${w}): /new shows Page not found with a way back`, await p.getByText("Page not found").isVisible() && await p.getByRole("link", { name: "Back to Immigration programs" }).isVisible());
+    step(`C11.15 M2 (${w}): /new shows Page not found with a way back`, await p.getByText("Page not found").isVisible() && await p.getByRole("link", { name: "Back to Content" }).isVisible());
     await p.goto(`${BASE}/?pathway=INDIVIDUAL&filter=all`); await p.waitForLoadState("networkidle");
     const btn = p.locator(`[data-start-setup][aria-label="Start setup: ${NAME[w]}"]`).first();
     const n0 = combos();
@@ -101,7 +101,7 @@ const TECH = /\b(P|D)-\d+\b|nodeKey|undefined|null\b|\[object/;
     step(`C11.15 axe (${w}): the landing is clean`, ax.violations.length === 0, ax.violations.map((v) => v.id));
     await p.screenshot({ path: path.join(SHOTS, `landing-${w}.png`), fullPage: true });
     await p.goBack(); await p.waitForLoadState("networkidle");
-    step(`C11.15 (${w}): Back returns to Immigration programs; the card now says Set up / opens the setup, not Start setup`, !/\/c\//.test(p.url()) && !(await p.locator(`[data-start-setup][aria-label="Start setup: ${NAME[w]}"]`).count()), p.url().replace(BASE, ""));
+    step(`C11.15 (${w}): Back returns to Content; the card now says Set up / opens the setup, not Start setup`, !/\/c\//.test(p.url()) && !(await p.locator(`[data-start-setup][aria-label="Start setup: ${NAME[w]}"]`).count()), p.url().replace(BASE, ""));
     // QA-70: a sidebar link reached by Tab shows where the focus is (WCAG 2.4.7); the app sets :focus-visible { outline: none }
     await p.locator("nav a", { hasText: "Program structure" }).first().focus(); await p.keyboard.press("Shift+Tab"); await p.keyboard.press("Tab");
     const ring = await p.evaluate(() => { const a = document.activeElement; const cs = getComputedStyle(a); return { ok: cs.boxShadow !== "none" || cs.outlineStyle !== "none", what: `${a?.tagName} ${a?.textContent?.trim().slice(0, 30)}` }; });

@@ -16,6 +16,9 @@ export const StaffBanner = z.object({
   createdByName: z.string(), createdAt: z.string(), endedAt: z.string().nullable(), endedByName: z.string().nullable(),
 });
 export type StaffBanner = z.infer<typeof StaffBanner>;
+/** QA-873: a scheduled banner cancelled before its start (End now on a scheduled one ends it at its start, so it never
+ *  showed): ended before its start (the server counts it started at its start). History says so, not a window that reads as if it ran. */
+export const cancelledBeforeStart = (b: Pick<StaffBanner, "startAt" | "endedAt">) => b.endedAt !== null && Date.parse(b.endedAt) < Date.parse(b.startAt);
 export const BannerList = z.object({ current: StaffBanner.nullable(), scheduled: z.array(StaffBanner), history: z.array(StaffBanner), canChange: z.boolean() });
 export type BannerList = z.infer<typeof BannerList>;
 

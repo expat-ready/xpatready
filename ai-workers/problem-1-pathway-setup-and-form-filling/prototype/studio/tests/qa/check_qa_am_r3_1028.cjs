@@ -1,6 +1,6 @@
 // qa lane, /qa after-merge on main dccd87e (28 Oct, PR #66): Program structure round 3 (P-128) and the shared lifecycle
 // pattern (P-116 amended), walked like a configuration author and a second person at 1440 and 1024 px (desktop only in
-// wave 1), then Immigration programs' filter bar and Add combination (P-128 (4)(5)). Resets the copy and loads the
+// wave 1), then Content' filter bar and Add combination (P-128 (4)(5)). Resets the copy and loads the
 // sample itself (Load sample is not under test here, P-33). Findings fail here today and pass when fixed (QA-55 onwards);
 // the rest guard what works. Every name and person is Sample. No model call (US$0).
 //   zsh studio/tools/isolated.sh qa_r3 4473 start
@@ -231,7 +231,7 @@ const keyOf = (label, prefix = "individual.") => sql(`select program_node_key fr
   step("P-128 (3): a retired row is hidden until Show retired, then shows '—' for its number and offers Restore", hidden === 0 && await rrow.locator("[data-num]").innerText() === "—" && await rrow.locator("[data-action]").getAttribute("data-action") === "RESTORE");
   await a.goto(`${BASE}/`); await a.waitForLoadState("networkidle");
   const prog = await text(a);
-  step("QA-48: Immigration programs shows a Retired status or count for the retired combination", /Retired/.test(prog), prog.match(/Status[^]{0,120}/)?.[0]);
+  step("QA-48: Content shows a Retired status or count for the retired combination", /Retired/.test(prog), prog.match(/Status[^]{0,120}/)?.[0]);
   await openStructure(a, "?r=1");
   await row(a, lmia).locator("[data-action]").click();
   const p5 = a.locator("aside").filter({ hasText: /Restore "With an LMIA"/ }); await p5.waitFor();
@@ -267,12 +267,12 @@ const keyOf = (label, prefix = "individual.") => sql(`select program_node_key fr
   await axe(s, "Program structure Tree at 1024 px");
   await shot(s, "r3-tree-1024");
 
-  // ═════════════ 10. Immigration programs: filter bar, Add combination in place (P-128 (4)(5))
+  // ═════════════ 10. Content: filter bar, Add combination in place (P-128 (4)(5))
   for (const w of [1440, 1024]) {
     const pg = await page("user-A", w);
     await pg.goto(`${BASE}/`); await pg.locator("[data-filter-bar]").waitFor({ timeout: 30000 });
-    step(`P-128 (4) at ${w} px: Immigration programs has the filter bar (no Pathway cards), no sideways scroll`, await pg.locator("[data-pathway-chips]").count() === 1 && await pg.locator("[data-pathway-cards]").count() === 0 && await sideways(pg) <= 0, `${await sideways(pg)} px`);
-    await axe(pg, `Immigration programs at ${w} px`);
+    step(`P-128 (4) at ${w} px: Content has the filter bar (no Pathway cards), no sideways scroll`, await pg.locator("[data-pathway-chips]").count() === 1 && await pg.locator("[data-pathway-cards]").count() === 0 && await sideways(pg) <= 0, `${await sideways(pg)} px`);
+    await axe(pg, `Content at ${w} px`);
     await pg.context().close();
   }
   const pg = await page("user-A");

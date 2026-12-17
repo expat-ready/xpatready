@@ -617,7 +617,7 @@
     },
     "radius": {
       "$type": "dimension",
-      "$description": "Corner radius; md is index.css's --radius (0.5rem)",
+      "$description": "Corner radius: Tailwind's rounded-sm, rounded-lg and rounded-xl (4, 8 and 12 px); rounded-md (6 px) is off the scale (PL-22b)",
       "sm": {
         "$value": {
           "value": 4,
@@ -951,6 +951,278 @@
           }
         }
       }
+    },
+    "lv0": {
+      "$value": "{erv2.neutral.700}",
+      "$description": "Studio level colours (W1-visual-system, founder 27 Oct, VS-1…VS-9; moved from levels.css, PL-22c): Pathway type grey, Pathway slate, Program teal, Category and Sub-category navy. They never reuse a status colour (green Live, red Not ready, orange need you, violet AI, blue links and selection); shape and word carry the meaning (■ ● ◆ ◇), colour only helps (WCAG 1.4.1). Each text value is at least 4.5:1 on white, the light surface and its own tint, and on the dark surfaces (studio/tests/check_w1_level_tokens.ts).",
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": {
+            "colorSpace": "srgb",
+            "components": [
+              0.6627,
+              0.7176,
+              0.7686
+            ],
+            "hex": "#a9b7c4"
+          }
+        }
+      }
+    },
+    "lv1": {
+      "$value": "{erv2.palette.slate}",
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": {
+            "colorSpace": "srgb",
+            "components": [
+              0.6627,
+              0.7529,
+              0.8627
+            ],
+            "hex": "#a9c0dc"
+          }
+        }
+      }
+    },
+    "lv2": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0431,
+          0.3922,
+          0.4667
+        ],
+        "hex": "#0b6477"
+      },
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": {
+            "colorSpace": "srgb",
+            "components": [
+              0.3725,
+              0.8157,
+              0.8706
+            ],
+            "hex": "#5fd0de"
+          }
+        }
+      }
+    },
+    "lv3": {
+      "$value": "{erv2.primary.800}",
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": {
+            "colorSpace": "srgb",
+            "components": [
+              0.6118,
+              0.7961,
+              1
+            ],
+            "hex": "#9ccbff"
+          }
+        }
+      }
+    },
+    "lv1-t": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9373,
+          0.9451,
+          0.9529
+        ],
+        "hex": "#eff1f3"
+      },
+      "$description": "Level tints (-t) sit behind a band or a mark, never behind a status chip (VS-4); -b is a band's border.",
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": {
+            "colorSpace": "srgb",
+            "components": [
+              0.149,
+              0.2078,
+              0.2706
+            ],
+            "hex": "#263545"
+          }
+        }
+      }
+    },
+    "lv2-t": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9216,
+          0.9529,
+          0.9569
+        ],
+        "hex": "#ebf3f4"
+      },
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": {
+            "colorSpace": "srgb",
+            "components": [
+              0.1216,
+              0.2157,
+              0.2706
+            ],
+            "hex": "#1f3745"
+          }
+        }
+      }
+    },
+    "lv3-t": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9412,
+          0.9529,
+          0.9686
+        ],
+        "hex": "#f0f3f7"
+      },
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": {
+            "colorSpace": "srgb",
+            "components": [
+              0.1373,
+              0.2,
+              0.2667
+            ],
+            "hex": "#233344"
+          }
+        }
+      }
+    },
+    "lv1-b": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9216,
+          0.9333,
+          0.9412
+        ],
+        "hex": "#ebeef0"
+      },
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": {
+            "colorSpace": "srgb",
+            "components": [
+              0.1608,
+              0.2196,
+              0.2824
+            ],
+            "hex": "#293848"
+          }
+        }
+      }
+    },
+    "lv2-b": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9059,
+          0.9412,
+          0.9451
+        ],
+        "hex": "#e7f0f1"
+      },
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": {
+            "colorSpace": "srgb",
+            "components": [
+              0.1294,
+              0.2275,
+              0.2824
+            ],
+            "hex": "#213a48"
+          }
+        }
+      }
+    },
+    "lv3-b": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9216,
+          0.9373,
+          0.9569
+        ],
+        "hex": "#ebeff4"
+      },
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": {
+            "colorSpace": "srgb",
+            "components": [
+              0.1451,
+              0.2157,
+              0.2824
+            ],
+            "hex": "#253748"
+          }
+        }
+      }
+    },
+    "pw-accent-1": {
+      "$value": "{erv2.palette.sky}",
+      "$description": "Pathway accents (VS-9, Sample until the founder names them): a 4 px stripe on a Pathway's card, band and section, from the team palette; never text, never a status hue."
+    },
+    "pw-accent-2": {
+      "$value": "{erv2.palette.electric-blue}"
+    },
+    "pw-accent-3": {
+      "$value": "{erv2.palette.iron}",
+      "$extensions": {
+        "com.expatready.modes": {
+          "dark": {
+            "colorSpace": "srgb",
+            "components": [
+              0.5412,
+              0.6,
+              0.6588
+            ],
+            "hex": "#8a99a8"
+          }
+        }
+      }
+    },
+    "pw-accent-4": {
+      "$value": "{erv2.palette.slate}"
+    },
+    "client-text": {
+      "$value": "{email.color.text}",
+      "$description": "What clients see (PL-22c): the firm's emails and pages stay light in either theme, so the Branding page's previews and image boxes draw them with the email layout's own colours (the email group below) and never take a dark value."
+    },
+    "client-muted": {
+      "$value": "{email.color.muted}"
+    },
+    "client-page": {
+      "$value": "{email.color.page}"
+    },
+    "client-card": {
+      "$value": "{email.color.card}"
+    },
+    "client-rule": {
+      "$value": "{email.color.rule}"
+    },
+    "client-mark": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7961,
+          0.8235,
+          0.851
+        ],
+        "hex": "#cbd2d9"
+      },
+      "$description": "The empty favicon square in the client page preview, a step darker than the rule so it shows on the page colour."
     }
   },
   "shadow": {

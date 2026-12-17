@@ -1,0 +1,13 @@
+PASS  scene 1 The problem, the front door
+PASS  scene 2 A firm signs up and gets ready
+PASS  scene 3 A lead becomes a prospect
+PASS  scene 4 Retainer out
+PASS  scene 5 The client signs
+PASS  scene 6 The case opens itself
+PASS  scene 7 Asked once
+PASS  scene 8 Forms fill themselves
+PASS  scene 9 A person decides: the guardrail
+PASS  scene 10 Readiness, then submitted
+PASS  scene 11 Trust
+PASS  scene 12 Next: AI workers (Concept: not built)
+PASS  12 of 12 scenes; out: /home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/demo-capture/2026-12-17T04-08-45

@@ -110,6 +110,7 @@ export function useApi<T = any>(key: unknown[], path: string | null, opts: Parti
 // resetQueries (QA-401) dropped it on every change of person, so the picker and the stand-in sign-in it now gates
 // vanished until it was asked again (a page that read them at once saw none).
 let demoOnAnswer: boolean | undefined;
+let demoStatusLocal: boolean | undefined;   // STRAY-SIGNIN-GATE (review I1): the gate's reading of the same answer (useLocalCopy)
 let demoOnAsking = false;
 const demoOnSubs = new Set<() => void>();
 const demoOnSubscribe = (f: () => void) => { demoOnSubs.add(f); return () => { demoOnSubs.delete(f); }; };
@@ -117,10 +118,20 @@ export function useDemoOn(): boolean {
   React.useEffect(() => {
     if (demoOnAnswer !== undefined || demoOnAsking) return;
     demoOnAsking = true;
-    void fetch("/api/demo/status", { headers: { "x-actor": actor } }).then((r) => r.status !== 404, () => false)
-      .then((on) => { demoOnAnswer = on; demoOnSubs.forEach((f) => f()); });
+    void fetch("/api/demo/status", { headers: { "x-actor": actor } }).then((r) => [r.status !== 404, r.status !== 404 && r.status < 500 && r.status !== 204 && /json/i.test(r.headers.get("content-type") ?? "")], () => [false, false])
+      .then(([on, local]) => { demoStatusLocal = local; demoOnAnswer = on; demoOnSubs.forEach((f) => f()); });
   }, []);
   return React.useSyncExternalStore(demoOnSubscribe, () => demoOnAnswer === true, () => false);
+}
+/** STRAY-SIGNIN-GATE (QA-1340, QA-1341): is this a local copy, for a gate? False for a 404 (off a local copy every /api/demo
+ *  path is a bare 404, mounted before any guard: DEMO-OFF), for any 5xx and for a failed request (review I1: a 503 while the
+ *  server warms up or is in maintenance, a 502 from a proxy: the safe side), and for an answer that is not our API's JSON
+ *  (break m1, review N3: a firewall's 403 or a rate limiter's 429 in front of the server, an HTML page, an empty answer);
+ *  true for our API's own JSON answer (200, or a local copy's own guard refusing the stored person, e.g. a case officer:
+ *  G5); undefined while it is asked: a gate draws nothing. */
+export function useLocalCopy(): boolean | undefined {
+  useDemoOn();   // asks, once per page load
+  return React.useSyncExternalStore(demoOnSubscribe, () => demoStatusLocal, () => undefined);
 }
 /** Who the simulated person is, for pages that show author-only things (QA-22; break m1, m3): `known` once the session
  *  answered or failed, or after 4 s without an answer, so a hung request never hides the page; `failed` when it is known
@@ -150,12 +161,23 @@ export function useAction<V = any, R = any>(fn: (v: V) => Promise<R>, opts: { su
 }
 
 // ------------------------------------------------------------------ toasts
-type Toast = { id: number; tone: "ok" | "danger" | "info"; text: string };
-const ToastCtx = React.createContext<{ push: (t: Omit<Toast, "id">) => void; list: Toast[]; drop: (id: number) => void } | null>(null);
+type Toast = { id: number; tone: "ok" | "danger" | "info"; text: string; path: string };
+const ToastCtx = React.createContext<{ push: (t: Omit<Toast, "id" | "path">) => void; list: Toast[]; drop: (id: number) => void } | null>(null);
+const here = () => (typeof window === "undefined" ? "" : window.location.pathname);
+/** QA-385 (WCAG 2.4.11): a refusal toast belongs to the page it was said on and to the try it refused. It closes when a
+ *  success follows on that page (the corrected try), and it is not shown on another page, where it would cover that
+ *  page's buttons for its 9 s with words about something else. `list` is read at render, against the page shown then. */
+export const toastsShown = (all: Toast[], path: string) => all.filter((t) => t.tone !== "danger" || t.path === path);
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [list, setList] = React.useState<Toast[]>([]);
-  const drop = React.useCallback((id: number) => setList((l) => l.filter((t) => t.id !== id)), []);
-  const push = React.useCallback((t: Omit<Toast, "id">) => { const id = Date.now() + Math.random(); setList((l) => [...l.slice(-3), { ...t, id }]); setTimeout(() => drop(id), t.tone === "danger" ? 9000 : 4500); }, [drop]);
-  return React.createElement(ToastCtx.Provider, { value: { push, list, drop } }, children);
+  const [all, setAll] = React.useState<Toast[]>([]);
+  const drop = React.useCallback((id: number) => setAll((l) => l.filter((t) => t.id !== id)), []);
+  const push = React.useCallback((t: Omit<Toast, "id" | "path">) => {
+    const id = Date.now() + Math.random(), path = here();
+    // Review N3: a refusal said on another page is no longer shown, so it is dropped here and never takes a place in the four.
+    setAll((l) => [...l.filter((x) => x.tone !== "danger" || (x.path === path && t.tone !== "ok")).slice(-3), { ...t, id, path }]);
+    setTimeout(() => drop(id), t.tone === "danger" ? 9000 : 4500);
+  }, [drop]);
+  const value = React.useMemo(() => ({ push, drop, get list() { return toastsShown(all, here()); } }), [push, drop, all]);
+  return React.createElement(ToastCtx.Provider, { value }, children);
 }
 export const useToast = () => React.useContext(ToastCtx)!;

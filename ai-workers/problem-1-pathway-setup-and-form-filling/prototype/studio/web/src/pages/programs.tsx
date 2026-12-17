@@ -1,4 +1,4 @@
-// Immigration programs (W1-04, S2; concept §2, §5, §7, §8; board design/draft-programs-v2.html design D; P-104, P-112,
+// Content (W1-04, S2; concept §2, §5, §7, §8; board design/draft-programs-v2.html design D; P-104, P-112,
 // P-113, P-115; founder 27 Oct; round 3 P-128 (4)(5)); card v4 (W1 setup checklist concept v4 §6–§7, board
 // W1-setup-checklist/design/draft-board-v4.html; R-144, P-180): every combination of one Pathway type (Retail ·
 // Corporate and employers), under the same filter bar as Program structure (Pathway chips, Program, status chips
@@ -258,7 +258,7 @@ export function ProgramsPage() {
     <TipProvider>
       <div className="mx-auto flex max-w-[1240px] flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight">Immigration programs</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Content</h1>
           <Tip tip="Each card is one application a firm can open: Pathway type › Pathway › Program › Category › Sub-category. Its setup has five steps, worked out from what is set up now: Live means firms can open cases on it.">
             <button type="button" className="inline-flex cursor-help rounded-full text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label="About this page"><Info className="size-4" aria-hidden /></button>
           </Tip>

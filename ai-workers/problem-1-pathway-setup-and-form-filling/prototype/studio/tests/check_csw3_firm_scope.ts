@@ -923,8 +923,13 @@ async function reset(c: Ctx) {
   const refused = await call("POST", "/demo/reset", { confirm: "RESET" }, "user-A"), after = counts();
   ok("CS-W3 DW7 fail (Lead 19's (A)): with another firm's case in the demo workspace, the reset answers 409 in plain words and every case, person, release and combination is still there",
     refused.status === 409 && /not a Sample firm/.test(JSON.stringify(refused.body)) && after === held && Number(held.split("|")[1]) > 0 && Number(held.split("|")[2]) > 0, { status: refused.status, body: JSON.stringify(refused.body).slice(0, 300), held, after });
+  // QA-1086: the lookup's answer is every non-Sample case in the workspace, read here by the owner past the walls, so a
+  // suite run before this one on the same copy (check_ij2_firm_from_platform.ts's sign-up firms hold cases here too)
+  // changes both sides alike; it is at least 1 (the fixture case).
+  const othersByOwner = sql(`select count(*) from runtime_case where workspace_id = '${W}' and firm_id <> all(array(${sampleIds}))`);
+  const othersByLookup = sql(`select case_lookup.case_other_firms_in_workspace('${W}'::uuid, '{${sql(`select string_agg(id::text, ',') from platform_firm where key in ('sample-firm', 'sample-solo')`)}}'::uuid[])`, "xr_app");
   ok("CS-W3 DW7 fail: the count reads past the walls only as a count: the lookup is the one definer function, and xr_app alone sees no fixture case",
-    sql(`select case_lookup.case_other_firms_in_workspace('${W}'::uuid, '{${sql(`select string_agg(id::text, ',') from platform_firm where key in ('sample-firm', 'sample-solo')`)}}'::uuid[])`, "xr_app") === "1" && sql(`select count(*) from runtime_case where id = '${KW}'`, "xr_app") === "0");
+    othersByLookup === othersByOwner && Number(othersByOwner) >= 1 && sql(`select count(*) from runtime_case where id = '${KW}'`) === "1" && sql(`select count(*) from runtime_case where id = '${KW}'`, "xr_app") === "0", { othersByLookup, othersByOwner });
   sql(`set session_replication_role = replica; delete from runtime_case where id = '${KW}';`);
   const before = Number(sql(`select count(*) from runtime_case where firm_id in (${sampleIds})`));
   // CS-W4 part party (review r1 Important 1, breaker r1 M1): a person with no firm in the demo workspace (a party, its

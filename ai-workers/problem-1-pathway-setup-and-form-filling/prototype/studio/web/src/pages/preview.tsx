@@ -58,7 +58,7 @@ function Rendered({ v, tab, setTab, answer, id, mode, profile }: { v: any; tab: 
         <Stat label="Deciding questions" value={s.deciding_questions} sub="answers that change what applies" tone={s.deciding_questions ? "warn" : undefined} />
         <Stat label="Checks triggered" value={s.triggered_checks} sub="by the known facts" tone={s.triggered_checks ? "warn" : undefined} />
       </div>
-      <div className="flex gap-1 border-b border-border">{TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={cn("border-b-2 px-3 py-2 text-sm", tab === k ? "border-primary font-medium" : "border-transparent text-text-muted hover:text-text")}>{l}</button>)}</div>
+      <div className="flex flex-wrap gap-1 border-b border-border">{/* QA-1350: the four tabs wrap at 375 px, never push the page sideways */}{TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={cn("border-b-2 px-3 py-2 text-sm", tab === k ? "border-primary font-medium" : "border-transparent text-text-muted hover:text-text")}>{l}</button>)}</div>
       {tab === "questions" ? <Questions v={v} answer={answer} /> : tab === "documents" ? <Checklist v={v} answer={answer} /> : tab === "forms" ? <Forms v={v} id={id} mode={mode} profile={profile} /> : <RulesChecks v={v} />}
     </>
   );

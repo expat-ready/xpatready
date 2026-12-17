@@ -279,7 +279,7 @@ export function AddToStructure({ open, onClose, type: initialType, prefill, onAd
               {path.map((lv) => <span key={lv}><span className="text-text-muted"> › </span><span className={cn(lv === "pathway" ? "text-lv1" : lv === "program" ? "text-lv2" : "text-lv3", lv === "category" && "font-semibold")}>{text[lv].trim()}</span>{isNew(lv) ? <span className="ml-1 rounded bg-primary/10 px-1 text-xs font-semibold text-text-link">New</span> : null}</span>)}
               {last === "category" && useNone ? <span className="text-text-muted"> › No sub-category</span> : null}
               <p className="mt-1 text-xs text-text-muted" data-adding-summary>
-                {short ? `Now choose or type the ${WORD[aim].toLowerCase()}.` : exists ? "All of it is already in the Program structure." : `${fresh.length} new ${fresh.length === 1 ? "name" : "names"}${makesCombination ? " · 1 combination, listed on Immigration programs as Not started; no setup starts." : "."}`}
+                {short ? `Now choose or type the ${WORD[aim].toLowerCase()}.` : exists ? "All of it is already in the Program structure." : `${fresh.length} new ${fresh.length === 1 ? "name" : "names"}${makesCombination ? " · 1 combination, listed on Content as Not started; no setup starts." : "."}`}
               </p>
             </>
           ) : <span className="text-text-muted">nothing yet: choose the Pathway first.</span>}

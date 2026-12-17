@@ -8,13 +8,16 @@ import { AS_OF, CLAIMS } from "./claims";
 import { Banner, CardShell, Lines, SecurityCard, SubprocessorsCard } from "./parts";
 import { WORDS } from "./contract";
 import { ProofNumbers } from "./proof-numbers";
+import { homePageHref } from "@/modules/front-door/root";
 
 function Place() { useWhere([{ label: "Trust" }], null); return null; }
 
 export function PublicTrustPage() {
   React.useEffect(() => { document.title = "Trust · ExpatReady"; }, []);
+  // QA-1130: the logo leads to the home page and the header offers Sign in, as the front door's does (a visitor who
+  // reached /trust from a link has a way on, by keyboard too, other than Back).
   return (
-    <Frame area="outside" title="Trust">
+    <Frame area="outside" title="Trust" home={homePageHref()} controls={<nav aria-label="Trust page" className="flex items-center gap-3 text-sm"><Link to="/home" className="text-text-link hover:underline" data-trust-sign-in>Sign in</Link></nav>}>
       <Place />
       <section aria-labelledby="trust-h" className="mx-auto mt-6 max-w-5xl" data-public-trust>
         <h1 id="trust-h" className="text-2xl font-semibold">{WORDS.title}</h1>

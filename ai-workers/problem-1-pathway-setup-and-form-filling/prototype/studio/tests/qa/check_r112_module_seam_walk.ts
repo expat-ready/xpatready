@@ -87,7 +87,7 @@ for (const round of [1, 2]) for (const width of [400, 1024, 1440]) {
     await p.screenshot({ path: join(SHOTS, `r112-module-leads-${width}.png`), fullPage: true });
   }
   // 4 the app's own pages beside the module
-  for (const [path, want] of [["/", "Immigration programs"], ["/sign-in", "Who are you today?"], ["/cases", "Cases"]] as const) {
+  for (const [path, want] of [["/", "Content"], ["/sign-in", "Who are you today?"], ["/cases", "Cases"]] as const) {
     await p.goto(`${BASE}${path}`);
     const got = await h1(p);
     ok(`R1.12 ${tag}: ${path} still opens with "${want}" beside the module`, got === want, got);
