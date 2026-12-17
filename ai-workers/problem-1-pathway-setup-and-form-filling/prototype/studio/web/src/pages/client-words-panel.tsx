@@ -8,6 +8,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, isMaintenanceError, useToast } from "@/lib/api";
 import { Button, Field, Input, Notice, Pill } from "@/components/ui/controls";
 import { useCanAuthor } from "@/pages/library-item-actions";
+import { acceptedDay, clientReads } from "./client-words-copy";
 
 type Placement = { status: string; clientQuestionText?: string | null; clientWordsStatus?: "DRAFTED" | "ACCEPTED" | null; clientWordsBy?: string | null; clientWordsAt?: string | null };
 const SLOT: Record<string, string> = { you: "you", them: "you", your: "your", yourself: "yourself" };
@@ -34,15 +35,17 @@ export function ClientWordsPanel({ fieldKey, place, retired, nameOfActor, invali
   if (!place) return null;
   const state = place.clientWordsStatus ?? null;
   const changed = text.trim() !== (place.clientQuestionText ?? "");
+  const reads = clientReads(place.clientQuestionText ?? "", text);
   return (
     <div data-client-words={state ?? "none"} className="space-y-2 border-t border-border pt-3">
       <div className="flex items-center gap-2"><h3 className="text-sm font-semibold">Client wording</h3>
         {state === "ACCEPTED" ? <Pill>Accepted{place.status === "DRAFT" ? ": in the next release" : ""}</Pill> : state === "DRAFTED" ? <Pill>Drafted · Sample: not shown to clients</Pill> : <Pill>None</Pill>}
       </div>
-      {state === "ACCEPTED" ? <p className="text-xs text-text-muted">Accepted by {nameOfActor(place.clientWordsBy ?? "")}{place.clientWordsAt ? ` on ${new Date(place.clientWordsAt).toLocaleDateString()}` : ""}. Cases read it from the release they are on.</p>
+      {state === "ACCEPTED" ? <p className="text-xs text-text-muted">Accepted by {nameOfActor(place.clientWordsBy ?? "")}{place.clientWordsAt ? ` on ${acceptedDay(place.clientWordsAt)}` : ""}. Cases read it from the release they are on.</p>
         : state === "DRAFTED" ? <p className="text-xs text-text-muted">Drafted, not yet accepted: clients read the question made from the meaning until a person accepts it.</p>
         : <p className="text-xs text-text-muted">Clients read the question made from the meaning. Write one to put it more plainly.</p>}
-      {state ? <p className="text-sm [overflow-wrap:anywhere]">The client reads: <span className="font-medium">{asRead(text.trim() || place.clientQuestionText || "")}</span></p> : null}
+      {state ? <p className="text-sm [overflow-wrap:anywhere]" data-client-reads>The client reads: <span className="font-medium">{asRead(reads.reads)}</span></p> : null}
+      {reads.preview ? <p className="text-sm text-text-muted [overflow-wrap:anywhere]" data-client-preview>Preview of your change, not yet accepted: <span className="font-medium">{asRead(reads.preview)}</span></p> : null}
       <Field label="The question as the client reads it" error={error} hint="At most 20 words. {you}, {your}, {them} and {yourself} read “they”, “their”, “them” and “themselves” when the client answers for someone else; the form's own words stay under “Why we ask”."><Input ref={box} value={text} onChange={(e) => { setText(e.target.value); setError(null); }} maxLength={300} disabled={retired || !canAuthor} /></Field>
       {!canAuthor ? <Notice tone="info" title="Read only">The configuration author accepts client wording; you can see it here.</Notice> : null}
       <div className="flex justify-end"><Button variant="secondary" onClick={() => accept.mutate()} busy={accept.isPending} disabled={retired || !canAuthor || !text.trim() || (state === "ACCEPTED" && !changed)}><Check /> {state === "DRAFTED" && !changed ? "Accept drafted wording" : "Accept this wording"}</Button></div>
