@@ -221,7 +221,9 @@ try {
   // platform.bypass lines on its two uses (the catch-up and the client-link listing) and the client.created or
   // client.subject_changed lines it writes as PROSPECT_WON_ACTOR. They are not the reset's: counted apart (pollLines), as
   // the job lines are. A line of any other kind still counts (the DW3 fail steps below).
-  const notPoll = `not ((action = 'platform.bypass' and coalesce(detail->>'use', '') in ('${CATCH_UP_USE}', '${LINK_WAITING_USE}')) or (actor = '${PROSPECT_WON_ACTOR}' and action in ('${CASE_EVENT.CLIENT_CREATED}', 'client.subject_changed')))`;
+  // (LINK_WAITING_USE is a BypassUse object: its use name is .name, review r1 I1.) The reset itself never runs on either
+  // use (api/src/demo.ts; review r1 Nit 1): if it ever does, DW3 must count those lines and this exclusion narrows.
+  const notPoll = `not ((action = 'platform.bypass' and coalesce(detail->>'use', '') in ('${CATCH_UP_USE}', '${LINK_WAITING_USE.name}')) or (actor = '${PROSPECT_WON_ACTOR}' and action in ('${CASE_EVENT.CLIENT_CREATED}', 'client.subject_changed')))`;
   // The poll's tick is made certain inside the window: wait for the catch-up's line the reset's deleted clients call for
   // (the copy runs the poll every PROSPECT_WON_POLL_MS, 500 ms in the usage line). Loud on time-out, never a quiet pass.
   const since = (known: string) => `workspace_id = '${P_WS}' and not (id::text = any(string_to_array('${known}', ',')))`;
@@ -247,6 +249,18 @@ try {
   const real = dw3(platIds);
   ok("AUD-1a DW3 pass (PF-12b): the reset adds only its own platform.bypass lines to the platform-audit lines: two for each Sample firm it touches (its settings reset and its Sample seed, each in that firm's own transaction), and two firm-less lines, one for its step that deletes the people with no firm (CS-W4 part party) and one for its read of the sign-up firms (QA-1077), nothing else (the won-prospect poll's lines in the window counted apart)",
     real.good, real.detail);
+  // AUD1A-DW3-WINDOW pass steps (review r1 I1): one more line of each kind the poll writes, put in the window, leaves DW3
+  // passing: its bypass line on each of its two uses, and its client.created line. (These lines are left out by kind,
+  // so the fail steps below need not leave them out by id.)
+  for (const [what, extra] of [
+    [`the poll's platform.bypass line on ${CATCH_UP_USE}`, { action: "'platform.bypass'", actor: `'system:${CATCH_UP_USE}'`, entity: "'platform_firm'", detail: `'{"use": "${CATCH_UP_USE}", "firmId": "${FIRM_REAL}"}'` }],
+    [`the poll's platform.bypass line on ${LINK_WAITING_USE.name}`, { action: "'platform.bypass'", actor: `'system:${LINK_WAITING_USE.name}'`, entity: "'platform_firm'", detail: `'{"use": "${LINK_WAITING_USE.name}", "firmId": "${FIRM_REAL}"}'` }],
+    [`the poll's ${CASE_EVENT.CLIENT_CREATED} line`, { action: `'${CASE_EVENT.CLIENT_CREATED}'`, actor: `'${PROSPECT_WON_ACTOR}'`, entity: "'fo_prospect'" }],
+  ] as [string, Record<string, string>][]) {
+    sql(COPY, line(P_WS, "user-A", extra));
+    const v = dw3(platIds);
+    ok(`AUD1A-DW3-WINDOW pass: ${what} in the window is counted apart, and DW3 still passes`, v.good, v.detail);
+  }
   // AUD1A-DW3-WINDOW fail steps: a stray line of any other kind in the window still fails DW3, each judged alone (lines are
   // insert-only, so each later step leaves the earlier strays out by id): a plain line, a bypass line on another use, and a
   // client.created line from anyone but the poll.
