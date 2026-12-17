@@ -86,7 +86,7 @@ try {
   let PROSPECT = "", opened = false;
   if (await corpBtn.count()) {
     await corpBtn.click();
-    // The field's label starts with "Company": the shell's search box ("Find a person, company or file") also says company (FO-4c).
+    // The field's label starts with "Company": the shell's search box ("Find a person, company or case") also says company (FO-4c).
     const company = owner.getByLabel(/^Company/i).first();
     if (await company.count()) { await company.fill(COMPANY); await owner.getByRole("button", { name: /^(Engage|Create|Save)/ }).last().click(); }
     await owner.waitForURL(/\/front-office\/prospects\//, { timeout: 15_000 }).catch(() => undefined);

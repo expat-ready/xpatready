@@ -34,9 +34,9 @@ function wrongLeadIns(text: string): string[] {
 }
 
 ok("R-4/R-5/R-6 fail: the check catches each lead-in the walk found (the words main had on 17 Dec)",
-  wrongLeadIns("In My account: Advanced.").length === 1 && wrongLeadIns("In Settings: Help & support.").length === 1 && wrongLeadIns("In Settings: Advanced → Offices.").length === 1);
+  wrongLeadIns("In My account: Advanced.").length === 1 && wrongLeadIns("In Settings: Help and support.").length === 1 && wrongLeadIns("In Settings: Advanced → Offices.").length === 1);   // copy audit C-1 row 1: the menu label is "Help and support"
 ok("R-4/R-5/R-6 pass: the check accepts a lead-in that names the real place",
-  wrongLeadIns("In Settings: Advanced.").length === 0 && wrongLeadIns("In My account: Help & support.").length === 0 && wrongLeadIns("In Settings: Firm details → Offices.").length === 0);
+  wrongLeadIns("In Settings: Advanced.").length === 0 && wrongLeadIns("In My account: Help and support.").length === 0 && wrongLeadIns("In Settings: Firm details → Offices.").length === 0);
 
 const found = walk(PLATFORM).flatMap((f) => wrongLeadIns(readFileSync(f, "utf8")).map((w) => `${f.slice(PLATFORM.length + 1)}: ${w}`));
 ok("R-4, R-5, R-6: no staff page under modules/platform names the wrong place in its lead-in", found.length === 0, found);

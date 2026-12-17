@@ -51,7 +51,7 @@ export const HOLD_COPY = {
   // Right for both hold reasons (a payment, or the business address the invoice's tax needs; break m2): Plan and billing
   // says which.
   payer: "Most of the app is paused until billing is up to date. Plan and billing says what is needed.",
-  other: "Most of the app is paused until billing is up to date. Your firm's Owner or an Admin can sort it out in Plan and billing.",
+  other: "Most of the app is paused until billing is up to date. Your firm's Owner or an Admin can fix this in Plan and billing.",
   link: "Go to Plan and billing",
   paused: "Paused while your firm's subscription is on hold.",
 } as const;

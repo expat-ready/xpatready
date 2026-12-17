@@ -137,7 +137,7 @@ async function page(p: Page, name: string, ready: (p: Page) => Promise<unknown>)
     // Review r1 nit: the page drew its own content, not the app's Not found or an error (only the portal's own Not found
     // page is meant to show one).
     if (w === WIDTHS[0]) {
-      const wrong = await p.evaluate(() => !!document.querySelector("[data-not-found]") || /Something went wrong/.test(document.body.innerText));
+      const wrong = await p.evaluate(() => !!document.querySelector("[data-not-found], [data-route-error], [data-error-page]"));
       ok(`PL-11 setup: ${name} shows its own content, not Not found or an error`, !wrong || /not found/i.test(name));
     }
     const r = await new AxeBuilder({ page: p }).withTags(TAGS).analyze();

@@ -124,7 +124,7 @@ try {
   // ---------------------------------------------------------------------------------------------- W5 the Activity log
   await p.locator('[data-trust-link="activity-log"]').click();
   await p.waitForURL(/\/platform\/activity-log/, { timeout: 15_000 }); await p.waitForLoadState("networkidle").catch(() => undefined);
-  ok("J-97 W5: the chain card's \"Open the activity log\" opens the firm's Activity log", (await p.locator("main").count()) === 1 && !(await p.locator("main").innerText()).includes("Something went wrong"));
+  ok("J-97 W5: the chain card's \"Open the activity log\" opens the firm's Activity log", (await p.locator("main").count()) === 1 && (await p.locator("[data-route-error], [data-error-page]").count()) === 0);   // copy audit C-1 rows 26-27: the error states by their markers, not their words
   await shot(p, "W5-activity-log");
   console.log("NOTE  J-97 clause 3 (the daily export lands in S3 Object Lock in ca-central-1) needs AWS, not reachable from a local copy (US$0): proven by check_qa844_chain_anchor.ts (anchor on the fake write-once archive) and qa's evidence qa/evidence/2026-12-07-R1.97-staging-archive-proof.md, qa/evidence/2026-12-05-R1.97-object-lock-live-proof.md");
   ok("J-97: no page error during the walk", errors.length === 0, errors.slice(0, 5));
