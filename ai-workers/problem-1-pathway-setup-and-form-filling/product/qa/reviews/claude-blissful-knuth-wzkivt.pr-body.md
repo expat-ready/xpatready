@@ -41,6 +41,8 @@ Rows in scope: the rows each PR body lists as fixed. Rows listed as dropped, lef
 * QA-357's committed check needs its QA-358 step updated before it can run to its end. That belongs to QA-358's row.
 * Seen in passing (not a verdict, not logged as a row): on the golden family case at 1440 px, the viewport screenshot shows a blank band above the tabs (`02-…png`). This is probably a capture of a sticky header region; a person walk should confirm it before anyone logs it.
 
+Branch brought up to date with origin/main 9787a65dd2 after the run (records only; the verdicts stand on 16935cc55d).
+
 Duplicate check: per the brief, no other lane retests these rows; bulk C and bulk E have their own shards.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
