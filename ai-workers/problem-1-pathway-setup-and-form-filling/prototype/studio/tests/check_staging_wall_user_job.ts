@@ -17,7 +17,7 @@
 //     GET me without a firm id, keys as a string, the end line after a partial run;
 //   * nothing printed holds a password, a key, a token or an address.
 // No server, no database, no AWS call, no model call (US$0).
-// Mutation: skip the check of a staged person (check ".people.$SFX" → true) → 15 cases fail (the 4 cases among them).
+// Mutation: skip the check of a staged person (check ".people.$SFX" → true) → 20 of 36 fail (the 4 cases among them).
 //   tsx --tsconfig api/tsconfig.json studio/tests/check_staging_wall_user_job.ts
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -242,6 +242,9 @@ const clean = (r: Run) => [SMOKE, OLD_LEAVER, OLD_WALL, ...Object.values(NEW)].e
   // keys nit: keys as a string is not an array holding the Owner's key
   const kstr = await run("keys-string", { dry: "0", st: newState({ [NEW.owner.email]: { me: { keys: "agent/staff:manage-NOT" } } }) });
   ok("5 keys given as a string: the Owner is refused (no substring match)", kstr.code === 1 && same(secretOf(kstr), STAGED), kstr.out);
+  // review nit 2: a Case officer who manages staff is never the walk's leaver
+  const mgr = await run("nit2-co-manager", { dry: "0", st: newState({ [NEW.caseofficer.email]: { manager: true } }) });
+  ok("5 review nit 2: a Case officer holding agent/staff:manage: exit 1, \"leaver\" unchanged", mgr.code === 1 && same(secretOf(mgr).leaver, OLD_LEAVER) && /must not/.test(mgr.out), mgr.out);
   // S3: the end line says how many fields hold their person
   const part = await run("s3-partial", { dry: "0", secret: { ...START, people: { owner: NEW.owner } } });
   ok("5 S3 only the Owner staged: the end line says 1 of 3, never that the people are Film 1's", /1 of 3 fields hold their Film 1 person/.test(part.out) && !/three fields hold/.test(part.out), part.out);

@@ -200,7 +200,9 @@ check() {
   [ -n "$firm" ] && [ -n "$sid" ] || { echo "FAIL  $SFX: GET me names no firm or staff id"; return 1; }
   case "$SFX" in
     owner) [ "$mgr" = 1 ] || { echo "FAIL  $SFX: $NAME does not hold agent/staff:manage (the Owner's role)"; return 1; }; OWNER_FIRM="$firm";;
-    caseofficer) [ "$firm" = "$OWNER_FIRM" ] || { echo "FAIL  $SFX: $NAME is not on the Owner's firm (the walk's deactivation step needs one firm)"; return 1; };;
+    caseofficer) [ "$firm" = "$OWNER_FIRM" ] || { echo "FAIL  $SFX: $NAME is not on the Owner's firm (the walk's deactivation step needs one firm)"; return 1; }
+      # review nit 2: the walk deactivates the leaver and refuses one who manages staff (check_r15c4_deactivation_walk.ts)
+      [ "$mgr" = 0 ] || { echo "FAIL  $SFX: $NAME holds agent/staff:manage; the Case officer the walk deactivates must not (the hand walk invites a Case officer)"; return 1; };;
     firm2) [ "$firm" != "$OWNER_FIRM" ] || { echo "FAIL  $SFX: $NAME is on the Owner's firm, not a second firm"; return 1; };;
   esac
   return 0
@@ -235,7 +237,9 @@ for p in $PEOPLE; do
   else prog='. as $o | ($o | del(.people[$s])) + {($f): $n[0]}'; fi
   had=$(jq -r "${path:-.} | objects | .email // empty | strings" "$TMP/s.json" 2>/dev/null); case "$had" in *[!A-Za-z0-9._%+@-]*) had="?";; esac; mask "$had"
   write_secret "select((.people[\$s] | objects | {email, password, totpKey}) == \$n[0]) | $prog | if (.people // {}) == {} then del(.people) else . end" --arg s "$SFX" --arg f "$F" --slurpfile n "$TMP/new.json" \
-    || { rm -f "$TMP/new.json"; die "the secret's $where could not be replaced (3 tries, or people.$SFX changed since it was checked); the person there stays in place: run again"; }
+    || { read_secret >/dev/null && mv "$TMP/cur.json" "$TMP/s.json" && jq -e --slurpfile n "$TMP/new.json" "${path:-.} | {email, password, totpKey} == \$n[0]" "$TMP/s.json" >/dev/null 2>&1 \
+         || { rm -f "$TMP/new.json"; die "the secret's $where could not be replaced (3 tries, or people.$SFX changed since it was checked); the person there stays in place: run again"; }
+         info "a write was not confirmed, but the secret's $where holds $NAME (the write landed; review nit 1)"; }
   read_secret >/dev/null && mv "$TMP/cur.json" "$TMP/s.json" || die "$SECRET_ID could not be read again"
   jq -e --slurpfile n "$TMP/new.json" "${path:-.} | {email, password, totpKey} == \$n[0]" "$TMP/s.json" >/dev/null 2>&1 \
     || { rm -f "$TMP/new.json"; die "the write was made, but the secret's $where does not hold $NAME now (another write landed): the tech lead decides"; }

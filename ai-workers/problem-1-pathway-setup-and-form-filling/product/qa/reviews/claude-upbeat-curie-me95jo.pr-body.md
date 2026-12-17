@@ -44,7 +44,7 @@ Duplicate check: BACKLOG.md and history/BACKLOG-done-*.md (STAGING-PRODUCTION-RE
 
 ## Done when
 * `tests/check_staging_people_names.ts` fails on main (7 passed, 18 failed, exit 1) and exits 0 on this head (27 passed).
-* `tests/check_staging_wall_user_job.ts` 36/36 (with the break pass's seven cases, `screens/STAGING-PRODUCTION-READY/break-report.md`: all fixed) and `tests/check_staging_content_staff_job.ts` 51/51 (fake `aws`, fake doors).
+* `tests/check_staging_wall_user_job.ts` 37/37 (with the break pass's seven cases and the review's Case-officer case, `screens/STAGING-PRODUCTION-READY/break-report.md`: all fixed) and `tests/check_staging_content_staff_job.ts` 51/51 (fake `aws`, fake doors).
 * After the founder's steps: one staging-walk run id whose Home shows Elena Marchetti.
 Stop after 3 tries a step; a refused step is quoted to the tech lead word for word (P-892).
 
