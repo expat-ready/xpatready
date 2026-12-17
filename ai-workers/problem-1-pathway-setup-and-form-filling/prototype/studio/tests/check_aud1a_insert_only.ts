@@ -5,7 +5,7 @@
 // right after its own migration (rows rev 16.7); "empty" gets every migration; "forced" gets those before AUD-1a's and a
 // line with an actor word the mapping does not know. Part B, the isolated copy: the real demo reset (POST /demo/reset),
 // its orphan sweep, two simultaneous form-role proposals. No browser, no model call (US$0). Scratch databases dropped.
-//   zsh studio/tools/isolated.sh runtime_aud1a 4606 start && tsx studio/tests/check_aud1a_insert_only.ts 4606 xr_studio_runtime_aud1a
+//   zsh studio/tools/isolated.sh runtime_aud1a 4606 start PROSPECT_WON_POLL_MS=500 && tsx studio/tests/check_aud1a_insert_only.ts 4606 xr_studio_runtime_aud1a
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -14,6 +14,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { Audit } from "../api/src/core.ts";
 import { CSW1_PART2, SAMPLE_FIRMS_SQL } from "./runtime/sample-firms.ts";
+import { CATCH_UP_USE, PROSPECT_WON_ACTOR } from "../api/src/case-clients/prospect-won.ts";
+import { LINK_WAITING_USE } from "../api/src/case-clients/client-link.bypass.ts";
+import { CASE_EVENT } from "../ports/events/cases.ts";
 
 const PORT = Number(process.argv[2] ?? 4606), COPY = process.argv[3] ?? "xr_studio_runtime_aud1a";
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), SCHEMA = join(STUDIO, "prisma", "schema");
@@ -213,18 +216,65 @@ try {
   // */30 cron) can land in this window: nightly 48763529940 reset at 10:30:25 UTC as the chain check ran. It is not the
   // reset's, so it is counted apart (jobLines) and left out of "the reset adds only its own lines".
   const notJob = `coalesce(detail->>'use', '') not like 'job:%'`;
-  const jobLines = sql(COPY, `select coalesce(string_agg(detail->>'use', ','), '') from audit_event where workspace_id = '${P_WS}' and not ${notJob} and not (id::text = any(string_to_array('${platIds}', ',')))`);
-  const platAdded = sql(COPY, `select coalesce(string_agg(k || '=' || c, ',' order by k), '') from (select action || '/' || coalesce(detail->>'use', '') || '/' || coalesce(detail->>'firmId', '') as k, count(*) as c from audit_event where workspace_id = '${P_WS}' and ${notJob} and not (id::text = any(string_to_array('${platIds}', ','))) group by 1) x`);
-  const addedLines = platAdded.split(",").filter(Boolean).map((x) => x.split("="));
-  // CS-W4 part party (Lead 88's ruling 2 on #6158): one more, firm-less line: the reset's own transaction that deletes the
-  // demo workspace's people with no firm (party is walled, so the app role cannot see them), step demo.reset.no-firm-people.
-  const firmed = addedLines.filter(([k]) => !k.endsWith("/")), firmLess = addedLines.filter(([k]) => k.endsWith("/"));
-  // QA-1077 (Lead 3 on #6501): and one more firm-less line, step demo.reset.signup-firms: the reset's read of the firms made by
-  // the public sign-up that hold cases in the demo workspace (none on this copy, so no firm's line follows it).
-  const noFirmStep = sql(COPY, `select coalesce(string_agg(coalesce(detail->>'step', '-'), ',' order by detail->>'step'), '') from audit_event where workspace_id = '${P_WS}' and action = 'platform.bypass' and coalesce(detail->>'firmId', '') = '' and ${notJob} and not (id::text = any(string_to_array('${platIds}', ',')))`);
-  ok("AUD-1a DW3 pass (PF-12b): the reset adds only its own platform.bypass lines to the platform-audit lines: two for each Sample firm it touches (its settings reset and its Sample seed, each in that firm's own transaction), and two firm-less lines, one for its step that deletes the people with no firm (CS-W4 part party) and one for its read of the sign-up firms (QA-1077), nothing else",
-    sampleFirms > 0 && firmed.length === sampleFirms && firmed.every(([k, c]) => /^platform\.bypass\/platform\.demo\.reset\/[0-9a-f-]{36}$/.test(k) && c === "2")
-      && firmLess.length === 1 && firmLess[0][0] === "platform.bypass/platform.demo.reset/" && firmLess[0][1] === "2" && noFirmStep === "demo.reset.no-firm-people,demo.reset.signup-firms", { platAdded, noFirmStep, jobLines });
+  // AUD1A-DW3-WINDOW (Lead 4, comment 7785343943 on #7442): FO-8's won-prospect poll (case-clients/live.ts, every
+  // PROSPECT_WON_POLL_MS) remakes the won leads' clients the reset deleted, so its own lines land in this window too: its
+  // platform.bypass lines on its two uses (the catch-up and the client-link listing) and the client.created or
+  // client.subject_changed lines it writes as PROSPECT_WON_ACTOR. They are not the reset's: counted apart (pollLines), as
+  // the job lines are. A line of any other kind still counts (the DW3 fail steps below).
+  // (LINK_WAITING_USE is a BypassUse object: its use name is .name, review r1 I1.) The reset itself never runs on either
+  // use (api/src/demo.ts; review r1 Nit 1): if it ever does, DW3 must count those lines and this exclusion narrows.
+  const notPoll = `not ((action = 'platform.bypass' and coalesce(detail->>'use', '') in ('${CATCH_UP_USE}', '${LINK_WAITING_USE.name}')) or (actor = '${PROSPECT_WON_ACTOR}' and action in ('${CASE_EVENT.CLIENT_CREATED}', 'client.subject_changed')))`;
+  // The poll's tick is made certain inside the window: wait for the catch-up's line the reset's deleted clients call for
+  // (the copy runs the poll every PROSPECT_WON_POLL_MS, 500 ms in the usage line). Loud on time-out, never a quiet pass.
+  const since = (known: string) => `workspace_id = '${P_WS}' and not (id::text = any(string_to_array('${known}', ',')))`;
+  const tickBy = Date.now() + 30_000;
+  while (n(COPY, `select count(*) from audit_event where ${since(platIds)} and detail->>'use' = '${CATCH_UP_USE}'`) === 0 && Date.now() < tickBy) await new Promise((r) => setTimeout(r, 200));
+  const pollLines = sql(COPY, `select coalesce(string_agg(action || '/' || coalesce(detail->>'use', actor), ',' order by action), '') from audit_event where ${since(platIds)} and not ${notPoll}`);
+  ok(`AUD1A-DW3-WINDOW setup: the won-prospect poll ran inside the DW3 window (its catch-up line is there: ${pollLines})`, pollLines.includes(`platform.bypass/${CATCH_UP_USE}`), { pollLines });
+  /** DW3's verdict on the platform-audit lines added since `known` (comma-separated ids), the job's and the poll's apart. */
+  const dw3 = (known: string) => {
+    const jobLines = sql(COPY, `select coalesce(string_agg(detail->>'use', ','), '') from audit_event where ${since(known)} and not ${notJob}`);
+    const platAdded = sql(COPY, `select coalesce(string_agg(k || '=' || c, ',' order by k), '') from (select action || '/' || coalesce(detail->>'use', '') || '/' || coalesce(detail->>'firmId', '') as k, count(*) as c from audit_event where ${since(known)} and ${notJob} and ${notPoll} group by 1) x`);
+    const addedLines = platAdded.split(",").filter(Boolean).map((x) => x.split("="));
+    // CS-W4 part party (Lead 88's ruling 2 on #6158): one more, firm-less line: the reset's own transaction that deletes the
+    // demo workspace's people with no firm (party is walled, so the app role cannot see them), step demo.reset.no-firm-people.
+    const firmed = addedLines.filter(([k]) => !k.endsWith("/")), firmLess = addedLines.filter(([k]) => k.endsWith("/"));
+    // QA-1077 (Lead 3 on #6501): and one more firm-less line, step demo.reset.signup-firms: the reset's read of the firms made by
+    // the public sign-up that hold cases in the demo workspace (none on this copy, so no firm's line follows it).
+    const noFirmStep = sql(COPY, `select coalesce(string_agg(coalesce(detail->>'step', '-'), ',' order by detail->>'step'), '') from audit_event where ${since(known)} and action = 'platform.bypass' and coalesce(detail->>'firmId', '') = '' and ${notJob} and ${notPoll}`);
+    const good = sampleFirms > 0 && firmed.length === sampleFirms && firmed.every(([k, c]) => /^platform\.bypass\/platform\.demo\.reset\/[0-9a-f-]{36}$/.test(k) && c === "2")
+      && firmLess.length === 1 && firmLess[0][0] === "platform.bypass/platform.demo.reset/" && firmLess[0][1] === "2" && noFirmStep === "demo.reset.no-firm-people,demo.reset.signup-firms";
+    return { good, detail: { platAdded, noFirmStep, jobLines, pollLines } };
+  };
+  const real = dw3(platIds);
+  ok("AUD-1a DW3 pass (PF-12b): the reset adds only its own platform.bypass lines to the platform-audit lines: two for each Sample firm it touches (its settings reset and its Sample seed, each in that firm's own transaction), and two firm-less lines, one for its step that deletes the people with no firm (CS-W4 part party) and one for its read of the sign-up firms (QA-1077), nothing else (the won-prospect poll's lines in the window counted apart)",
+    real.good, real.detail);
+  // AUD1A-DW3-WINDOW pass steps (review r1 I1): one more line of each kind the poll writes, put in the window, leaves DW3
+  // passing: its bypass line on each of its two uses, and its client.created line. (These lines are left out by kind,
+  // so the fail steps below need not leave them out by id.)
+  for (const [what, extra] of [
+    [`the poll's platform.bypass line on ${CATCH_UP_USE}`, { action: "'platform.bypass'", actor: `'system:${CATCH_UP_USE}'`, entity: "'platform_firm'", detail: `'{"use": "${CATCH_UP_USE}", "firmId": "${FIRM_REAL}"}'` }],
+    [`the poll's platform.bypass line on ${LINK_WAITING_USE.name}`, { action: "'platform.bypass'", actor: `'system:${LINK_WAITING_USE.name}'`, entity: "'platform_firm'", detail: `'{"use": "${LINK_WAITING_USE.name}", "firmId": "${FIRM_REAL}"}'` }],
+    [`the poll's ${CASE_EVENT.CLIENT_CREATED} line`, { action: `'${CASE_EVENT.CLIENT_CREATED}'`, actor: `'${PROSPECT_WON_ACTOR}'`, entity: "'fo_prospect'" }],
+  ] as [string, Record<string, string>][]) {
+    sql(COPY, line(P_WS, "user-A", extra));
+    const v = dw3(platIds);
+    ok(`AUD1A-DW3-WINDOW pass: ${what} in the window is counted apart, and DW3 still passes`, v.good, v.detail);
+  }
+  // AUD1A-DW3-WINDOW fail steps: a stray line of any other kind in the window still fails DW3, each judged alone (lines are
+  // insert-only, so each later step leaves the earlier strays out by id): a plain line, a bypass line on another use, and a
+  // client.created line from anyone but the poll.
+  let known = platIds;
+  for (const [what, extra] of [
+    ["a plain line", { actor: "'user-A'" }],
+    ["a platform.bypass line on another use", { action: "'platform.bypass'", actor: "'system:platform.demo.reset'", detail: `'{"use": "platform.demo.reset.other", "firmId": "${FIRM_REAL}"}'` }],
+    [`a ${CASE_EVENT.CLIENT_CREATED} line from someone other than the poll`, { action: `'${CASE_EVENT.CLIENT_CREATED}'`, actor: "'user-A'", entity: "'fo_prospect'" }],
+  ] as [string, Record<string, string>][]) {
+    const id = randomUUID();
+    sql(COPY, line(P_WS, "user-A", { ...extra, id: `'${id}'` }));
+    ok(`AUD1A-DW3-WINDOW fail: ${what} in the window fails DW3`, !dw3(known).good);
+    known = `${known},${id}`;
+  }
   ok("AUD-1a DW3 pass: after the reset the new demo workspace has only the reset's own line", n(COPY, `select count(*) from audit_event where workspace_id = '${newWs}'`) === 1 && sql(COPY, `select action || ':' || actor_type from audit_event where workspace_id = '${newWs}'`) === "reset:FIRM_STAFF");
   // Review M1: a firm's platform line (the firm in detail.firmId only, as the adapter writes it until AUD-1b) under a
   // workspace row that is deleted first still cannot be deleted, even with the setting on.

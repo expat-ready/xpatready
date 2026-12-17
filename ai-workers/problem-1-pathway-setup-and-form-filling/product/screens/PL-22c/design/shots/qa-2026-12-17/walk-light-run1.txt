@@ -1,0 +1,86 @@
+PASS  S-A@375 Immigration programs [Content] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  S-B@375 Program structure [Program structure] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+FAIL  S-C@375 Cases [Cases] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  S-D@375 The family case [Priya Raman family · Visitor visa Open] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  S-E@375 Client questionnaire [Client questionnaire · ExpatReady · Cases] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+PASS  P-content@375 Immigration programs (/content) [Content] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-ai@375 AI work (/ai) [AI work] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-combination@375 Combination, Overview [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-forms@375 Combination, Forms [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-questionnaires@375 Combination, Smart questionnaire [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-documents@375 Combination, Documents [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-preview@375 Combination, Preview by person [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-preview-studio@375 Combination, Preview (studio view) [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-review@375 Combination, Review and release [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  R-inbox@375 Inbox [Demo inbox] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  F-leads@375 Leads [Leads] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  F-pipeline@375 Pipeline [Pipeline] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  F-bookings@375 Bookings [Bookings] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  F-webform@375 Web form settings [Web form] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  D-coverage@375 Coverage (front door) [What ExpatReady covers today] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  L-signin@375 Sign in [Who are you today?] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  L-pricing@375 Pricing [Plans for immigration firms] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+FAIL  L-activity@375 Activity log [Activity log] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-branding@375 Branding [Branding] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-notifications@375 Notifications [Notifications] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-billing@375 Plan and billing [Plan and billing] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-tasks@375 Tasks [Tasks] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-export@375 Firm export [Export your firm's data] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+PASS  S-A@1024 Immigration programs [Content] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  S-B@1024 Program structure [Program structure] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+FAIL  S-C@1024 Cases [Cases] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  S-D@1024 The family case [Priya Raman family · Visitor visa Open] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  S-E@1024 Client questionnaire [Client questionnaire · ExpatReady · Cases] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+PASS  P-content@1024 Immigration programs (/content) [Content] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-ai@1024 AI work (/ai) [AI work] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-combination@1024 Combination, Overview [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-forms@1024 Combination, Forms [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-questionnaires@1024 Combination, Smart questionnaire [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-documents@1024 Combination, Documents [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-preview@1024 Combination, Preview by person [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-preview-studio@1024 Combination, Preview (studio view) [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-review@1024 Combination, Review and release [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  R-inbox@1024 Inbox [Demo inbox] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  F-leads@1024 Leads [Leads] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  F-pipeline@1024 Pipeline [Pipeline] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  F-bookings@1024 Bookings [Bookings] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  F-webform@1024 Web form settings [Web form] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  D-coverage@1024 Coverage (front door) [What ExpatReady covers today] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  L-signin@1024 Sign in [Who are you today?] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  L-pricing@1024 Pricing [Plans for immigration firms] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+FAIL  L-activity@1024 Activity log [Activity log] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-branding@1024 Branding [Branding] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-notifications@1024 Notifications [Notifications] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-billing@1024 Plan and billing [Plan and billing] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-tasks@1024 Tasks [Tasks] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-export@1024 Firm export [Export your firm's data] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+PASS  S-A@1440 Immigration programs [Content] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  S-B@1440 Program structure [Program structure] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+FAIL  S-C@1440 Cases [Cases] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  S-D@1440 The family case [Priya Raman family · Visitor visa Open] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  S-E@1440 Client questionnaire [Client questionnaire · ExpatReady · Cases] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+PASS  P-content@1440 Immigration programs (/content) [Content] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-ai@1440 AI work (/ai) [AI work] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-combination@1440 Combination, Overview [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-forms@1440 Combination, Forms [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-questionnaires@1440 Combination, Smart questionnaire [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-documents@1440 Combination, Documents [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-preview@1440 Combination, Preview by person [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-preview-studio@1440 Combination, Preview (studio view) [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  P-review@1440 Combination, Review and release [Visitor visa] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  R-inbox@1440 Inbox [Demo inbox] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  F-leads@1440 Leads [Leads] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  F-pipeline@1440 Pipeline [Pipeline] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  F-bookings@1440 Bookings [Bookings] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  F-webform@1440 Web form settings [Web form] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  D-coverage@1440 Coverage (front door) [What ExpatReady covers today] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  L-signin@1440 Sign in [Who are you today?] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+PASS  L-pricing@1440 Pricing [Plans for immigration firms] serious 0 critical 0 contrast 0 sideways no off-token radii 0
+FAIL  L-activity@1440 Activity log [Activity log] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-branding@1440 Branding [Branding] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-notifications@1440 Notifications [Notifications] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-billing@1440 Plan and billing [Plan and billing] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-tasks@1440 Tasks [Tasks] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+FAIL  L-export@1440 Firm export [Export your firm's data] serious 0 critical 0 contrast 0 sideways no off-token radii 0 console errors 1
+
+57 passed, 27 failed (28 pages x 3 widths, light)
