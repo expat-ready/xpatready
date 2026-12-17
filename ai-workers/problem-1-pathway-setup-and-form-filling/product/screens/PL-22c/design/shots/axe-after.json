@@ -1,0 +1,152 @@
+{
+ "S-A@375": {
+  "path": "/",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Immigration programs",
+  "pageErrors": []
+ },
+ "S-B@375": {
+  "path": "/structure",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Program structure",
+  "pageErrors": []
+ },
+ "S-C@375": {
+  "path": "/cases",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Cases",
+  "pageErrors": []
+ },
+ "S-D@375": {
+  "path": "/cases/<family>",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Priya Raman family · Visitor visaOpen",
+  "pageErrors": []
+ },
+ "S-E@375": {
+  "path": "/cases/<family>/questionnaire",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Client questionnaire",
+  "pageErrors": []
+ },
+ "S-A@1024": {
+  "path": "/",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Immigration programs",
+  "pageErrors": []
+ },
+ "S-B@1024": {
+  "path": "/structure",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Program structure",
+  "pageErrors": []
+ },
+ "S-C@1024": {
+  "path": "/cases",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Cases",
+  "pageErrors": []
+ },
+ "S-D@1024": {
+  "path": "/cases/<family>",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Priya Raman family · Visitor visaOpen",
+  "pageErrors": []
+ },
+ "S-E@1024": {
+  "path": "/cases/<family>/questionnaire",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Client questionnaire",
+  "pageErrors": []
+ },
+ "S-A@1440": {
+  "path": "/",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Immigration programs",
+  "pageErrors": []
+ },
+ "S-B@1440": {
+  "path": "/structure",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Program structure",
+  "pageErrors": []
+ },
+ "S-C@1440": {
+  "path": "/cases",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Cases",
+  "pageErrors": []
+ },
+ "S-D@1440": {
+  "path": "/cases/<family>",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Priya Raman family · Visitor visaOpen",
+  "pageErrors": []
+ },
+ "S-E@1440": {
+  "path": "/cases/<family>/questionnaire",
+  "serious": 0,
+  "critical": 0,
+  "contrast": 0,
+  "rules": [],
+  "sideways": false,
+  "title": "Client questionnaire",
+  "pageErrors": []
+ }
+}

@@ -117,3 +117,107 @@ guard is 21/0, the "delete its LEFT line" message, the look-alike fail case, the
 breaker round is reported as `break-report.md` gives it (m1 fixed, m2 carried to PL-11b).
 
 Reviewer: Approve 31e267da2fd71d3cdfce34099da0753be8021716
+
+## Part 4, round 1
+
+0 Important, 1 Nit, 1 Pre-existing
+
+Full review of head `09b2bd7ff2fc42b5a4f220dcb2a296737f42217a` against base `ea3ec0153b`. I read main's files with `git show`, and
+nothing in the shared tree was edited. Isolated copy `rv22c4` on :4447, AI_LIVE=off, US$0, stopped afterwards. Not a risky PR: no
+money, permissions, schema or CI change.
+
+**Checks I ran.** `check_pl22_tokens_guard.ts` 23/0 · `check_w1_level_tokens.ts` 31/0 · `check_pl10_tokens.ts` 76/0 ·
+`check_pl22b_components.ts` 20/0 · `tokens.mjs --check` PASS · `count-hex.mjs` 14 ≤ 14 · `type-scale.mjs` PASS · `tsc -p web` exit 0 ·
+`graph.mjs` exit 0. Browser suites on fresh copies: `check_w1_visual_system.cjs` 24/24 · `check_w1_structure_browser.cjs` 154/154 ·
+`check_qa1313…` 21/21 · `check_pf13_branding_browser.ts` 41/41. Journey: `journey-test-reviewer-2026-12-16-part4.md`.
+
+**Judgements asked for.**
+1. **levels.css into the token file: right.** Since PL-10 the token file is the one colour source, and `tokens.css` is generated from
+   it, never edited by hand. PL-22b moved the AI violet the same way. The PR names the supersession of the design note's B3 line
+   (`design/production-look-patterns-2026-12.md` §6) instead of making it silently. Question for the Lead: record it in the
+   ledger (`screens/PL-22a/ui-decision-ledger.md` PC-09 still reads "current").
+2. **`client-*` tokens: right shape.** They alias `email.color.*` and carry no dark value, so the previews stay light in both themes,
+   as `bg-white` and the raw hex did on main. In dark, all three previews and the image boxes compute to white with `#1f2933` text,
+   and axe finds 0 contrast issues. `client-mark` is raw, with a stated reason.
+3. **Tailwind emission.** In `web/src` there is no other theme colour named at run time: the only template-built `var(--…)` names are
+   `--color-primary` and layout variables, and no `var(--lv…)` or `var(--pw-accent…)` reader is left. Computed colours against
+   main's `levels.css` in light and dark: all 4 level colours, `lv1-t`, `lv1-b` and the 4 accents (iron `#8a99a8` in dark) match.
+   The stripes draw. The only differences are Nit 1.
+4. **`colourProblem(typed, neutral)`: fine.** All 4 callers (`branding-page.tsx:93,94,105,133`) pass `d.neutral.colour`. The tests
+   pass the server's `NEUTRAL_COLOUR`, and `check_pf13_branding_browser.ts:103` pins the words. The words on screen are unchanged
+   (J1).
+5. **Guard cases: sound.** The part-4 planted file each fails as a swept finding (`check_pl22_tokens_guard.ts:90-91`), and the
+   `LEFT`-is-only-the-embed case (`:92`) would fail if an area line came back. Round 2 Nit 1 from part 3 (rise cases with a file key)
+   holds through `grow` (`:77`): the rise cases now run against the embed and pass.
+
+**Findings.**
+1. **Nit**, `web/src/styles/tokens.css:170-174` (from `tokens.tokens.json` `color.lv2-t`, `lv3-t`, `lv2-b`, `lv3-b`). Bug class:
+   theme variable dropped when unused. No page uses these four, so in the light theme they do not exist at run time
+   (`var(--color-lv2-t)` computes to the inherited colour), while the dark block (`:233-237`) does define them. On main, `--lv2-t`
+   and the others were always on `:root`, so the PR body's "as before" is not quite right. Nothing on screen changes today, but a
+   later inline `style` reading one of them would draw in dark and silently fail in light: the same trap as the stripe. Fix: drop
+   the four until a page needs them, or name them once in a source; and correct the PR body's line.
+2. **Pre-existing**, `web/src/modules/platform/branding/branding-page.tsx:189`. Bug class: focus lost on save. The
+   `<fieldset disabled={busy}>` disables the focused field during a save, so a keyboard user ends on `<body>` (WCAG 2.4.3). The
+   line is not in this diff. Log it for PL-11b (accessibility fixes).
+
+**PR body.** Its checks match my runs, with two small differences: qa1313 reads 21/21 here, not 22/22, and Nit 1's "as before".
+
+**Questions (left-out work).** Record B3's supersession in the PL-22a ledger, as in judgement 1.
+
+**Journey score: 9.5 / 10** (pass). Not checked: a real screen reader, and an intended user's walk (D17 and D20 stay with the
+founder).
+
+Reviewer: Approve 09b2bd7ff2fc42b5a4f220dcb2a296737f42217a
+
+## Part 4, round 2
+
+1 Important, 0 Nit, 0 Pre-existing
+
+Diff-only review (P-277): `git diff 09b2bd7ff2...dee92a232fb51cc0a680ce787f7af3e16f2377b6`, read on a detached scratch worktree; the
+shared tree was not checked out or edited beyond this section and the journey report. AI_LIVE=off, US$0, no app started. Not a risky
+PR (tests and one CSS line).
+
+**Checks I ran at the head.** `check_pl22_tokens_guard.ts` 27/0 (509 files read; `swept`, `rose`, `fell`, `strayed` all empty, so no
+existing `web/src` file is flagged by the wider reader) · `check_pl22b_components.ts` 20/0 (same shared scan) · `check_pl10_tokens.ts`
+76/0 · `check_w1_level_tokens.ts` 31/0 · `count-hex.mjs` 14 ≤ 14 · `tsc -p web --noEmit` exit 0. These match the PR body.
+
+**Earlier findings.**
+* Round 1 Nit 1 (four level tints and borders dark-only): **fixed**. `vite build` of base and head into scratch outDirs: the head's CSS
+  differs only by the four light values and their four utilities; in Chromium an inline `var(--color-lv2-t)` now draws `#ebf3f4` in
+  light (base: inherited colour). Journey: `journey-test-reviewer-2026-12-16-part4-r2.md`.
+* Breaker m1 (.pcss, JSON, SVG not read): **fixed**. `.pcss/.postcss` take the CSS path, `.scss/.sass/.less` the `//`-comment path,
+  any other text is scanned whole (`tests/lib/token-scan.ts:70-72`); probes: an `.html` with `color:#123456;border-radius:6px` and
+  `rounded-md`, an `.svg`, a `.less` and an indented `.sass` are each found. Today the only such file in `web/src` is
+  `tokens.tokens.json`, correctly skipped (`check_pl22_tokens_guard.ts:19`), so the count stays 509.
+* Breaker m2 (`%23` hex): **fixed** (`token-scan.ts:43,101`), found in a `.tsx` string and in a `.css` data URI.
+* Breaker m3 (embed values changed behind the count): **partly fixed**; see Important 1.
+* `Dirent.parentPath` (`check_pl22_tokens_guard.ts:60`): safe. CI's setup-node reads `.nvmrc` = 24.21.0; `parentPath` is stable
+  since Node 20.12/21.4. Local Node 22.23 gives the same 509 files.
+* `keep` normalisation: `#FFF` for `#fff` is accepted (same colour, fine); `border-radius:12px !important` and `#ffff` are refused
+  as strays (strict, fine).
+
+**Findings.**
+1. **Important**, `tests/check_pl22_tokens_guard.ts:32-33,53` (and the test name at `:104`, PR body "so a value cannot change behind
+   the same count"). Bug class: a claim the tests do not prove (set compared where a multiset is needed). `keep` is checked as a
+   set of allowed values, not a tally, so a value can still change behind the same count when the new value is another one on the
+   list. Probes on the real file, each passing with `rose`, `strayed` and `fell` all empty: the card's `border-radius:12px` changed to
+   `border-radius:8px`, and the error red `#b42318` changed to the accent `#1d4ed8`. That is exactly "a corner cannot change behind
+   the same count", which the comment, the check name and the PR body state. Impact is small (values stay in the reviewed palette and
+   on the 4/8/12 scale), but the stated guarantee is false. Fix, either: (a) make `keep` a tally and compare it exactly, e.g.
+   `{ "#fff": 3, "#b42318": 3, "#1d4ed8": 2, "#d5dae1": 2, "#4a5563": 2, "#1c2430": 1, "#8a94a3": 1, "border-radius:12px": 1,
+   "border-radius:8px": 3 }` (it sums to the 14 and 4 already recorded), with a planted 12→8 swap as the fail case; or (b) narrow
+   the comment, the check name and the PR body to "holds only values from its recorded set", with a one-line reason the tech lead
+   accepts (in-set swaps allowed). Symptom-level, not root cause: the root cause is comparing values without their counts.
+
+Not raised (exotic, none in `web/src`): double-encoded `%2523…` and the HTML entity `&#35;…` are not counted; a URL fragment
+written `%23abc` would count as a colour; SVG `rx` attributes are not read as corners.
+
+**PR body.** Numbers match my runs (27/0, 20/0, 76/0, 31/0, 14, 7 colours with 12 px and 8 px corners in `keep`). One claim is
+wrong: "so a value cannot change behind the same count" (Important 1).
+
+**Journey score: 9.5 / 10** (pass), `journey-test-reviewer-2026-12-16-part4-r2.md`.
+
+**Verdict: Block** (round 2; the tech lead decides). To fix: Important 1, by (a) or (b).
+
+Reviewer: Request changes dee92a232fb51cc0a680ce787f7af3e16f2377b6

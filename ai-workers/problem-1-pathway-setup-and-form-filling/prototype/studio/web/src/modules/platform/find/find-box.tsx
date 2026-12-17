@@ -163,7 +163,7 @@ export function FindBox() {
                     return (
                       <div key={`${h.kind}${h.id}`} id={optionId(h)} role="option" aria-selected={n === mark} data-find-hit={h.kind}
                         onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setActive(n)} onClick={() => go(h)}
-                        className={cn("flex cursor-pointer flex-col rounded-md px-3 py-1.5 text-sm", n === mark ? "bg-primary/10" : "hover:bg-text/5")}>
+                        className={cn("flex cursor-pointer flex-col rounded-lg px-3 py-1.5 text-sm", n === mark ? "bg-primary/10" : "hover:bg-text/5")}>
                         <span className="[overflow-wrap:anywhere] font-medium">{m ? <>{m.before}<mark className="rounded-sm bg-primary/15 text-inherit">{m.match}</mark>{m.after}</> : h.title}</span>
                         <span className="text-xs text-text-muted">{[h.subtitle, `Matched: ${h.matched_on.map((x) => MATCHED_WORDS[x]).join(", ")}`].filter(Boolean).join(" · ")}</span>
                       </div>

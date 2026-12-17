@@ -35,7 +35,7 @@ export function PricingPage() {
         <fieldset className="mt-4 inline-flex rounded-lg border border-border p-1" data-period>
           <legend className="sr-only">Billing period</legend>
           {(["MONTHLY", "YEARLY"] as const).map((p) => (
-            <label key={p} className={cn("flex min-h-9 cursor-pointer items-center rounded-md px-4 text-sm has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50", period === p ? "bg-primary text-primary-foreground" : "text-text")}>
+            <label key={p} className={cn("flex min-h-9 cursor-pointer items-center rounded-lg px-4 text-sm has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50", period === p ? "bg-primary text-primary-foreground" : "text-text")}>
               <input type="radio" name="period" value={p} checked={period === p} onChange={() => setPeriod(p)} className="sr-only" />{p === "MONTHLY" ? "Monthly" : "Yearly"}
             </label>
           ))}
