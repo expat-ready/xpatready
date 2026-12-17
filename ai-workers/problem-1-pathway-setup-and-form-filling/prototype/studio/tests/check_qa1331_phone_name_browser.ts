@@ -9,7 +9,7 @@
 //   N4 axe (WCAG 2.2 AA) on the header at 390 and 1440 px: no violation
 // Mutation: the wrapper `contents` at every width (`grid shrink-0 justify-items-end sm:contents` -> `contents`, the name back
 //   beside Sign out) -> N1 fails at 360-600 px (15 of 30 FAIL: name not above Sign out, Sign out pushed off screen, no tip).
-//   zsh studio/tools/isolated.sh screens_qa1331 4442 start --ttl 30 PLATFORM_IDENTITY=local && tsx studio/tests/check_qa1331_phone_name_browser.ts 4442 xr_studio_screens_qa1331
+//   zsh studio/tools/isolated.sh screens_qa1331 4442 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa1331_phone_name_browser.ts 4442 xr_studio_screens_qa1331
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";

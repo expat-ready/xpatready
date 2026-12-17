@@ -37,10 +37,13 @@ Docs read: none (no new library API).
 * **QA-1331** (commit 39bfa7ec9f): `tests/check_qa1331_phone_name_browser.ts` (new). On main 9787a65dd2 it FAILS 11/30 (at 375 px the name is 0 px wide, at 360-600 px it sits beside Sign out, no tip); on this branch 30/30. It checks 360, 375, 390, 414 and 600 px (name shows at least its first word, above Sign out, in the viewport; Sign out whole; tip = whole name; no sideways scroll), 320 px (name gives way as before), 640, 1024 and 1440 px (unchanged: one row, whole name at 1024 and 1440), and axe (WCAG 2.2 AA) on the header at 390 and 1440: 0 violations. At 390 the header now reads "Sample immi…" and the first word and a half of the Owner's Sample name over "Sign out" (was "Sample im…" and "E").
 * **QA-1290** (commit 26abfdbbef): `tests/check_pf30s_find_box_browser.ts` F12 "the placeholder is not cut off" measured 30, 30 and 6 px at 768/850/1024 on main (the same formula in a probe on the golden copy: input 192 px drawn, `clientWidth` 146 = already without its 44 px padding, then less the padding again); now it measures the drawn width less borders and padding (146 and 190 px of room for a 132 px placeholder: 0), and a new negative control per width (768, 850, 1024) shrinks the box by 80 px and must report a cut. The whole check: 101/101 on this branch (it also walks the header with a long name at 320-1024 px, so it covers QA-1331's change).
 * Module card: `web/src/MODULE.rows/QA-1331.md` names the new check (P-712). `module-cards.py pr` still prints `api/src/MODULE.cases.md: 41 lines, over 40`: that card is 41 lines on main 9787a65dd2 and this PR does not touch it.
-* `run-suites.sh --only` for the touched areas: (running)
+* `run-suites.sh --only` for the touched areas (every suite that reads the firm's staff header or its find box), on fresh isolated copies: on 574a0ced4d, 11 suites PASS (adopt03 88/88, adopt05 43/43, aud4s 63/63, fo4 47/47, ir3 19/19, pf30s 101/101, pf31 76/76, pf5t 35/35, pf6 93/93, pf6a 52/52, qa1302_firm_frame 32/32) and the new check was refused by the runner (its usage line had `--ttl 30` between `start` and the settings); usage line fixed, then on the head `run-suites.sh --only "check_qa1331_phone_name_browser.ts check_pf30s_find_box_browser.ts check_ir3_header_browser.ts"`: exit 0 (30/30, 101/101, 19/19).
 * Stop after 3 tries on any one bug, then drop it and say why here: no bug needed more than 2 tries; QA-505, QA-426 and QA-1115 were dropped before any edit (open PRs change their files, see the map).
 
 Mutation: QA-1331's wrapper `grid shrink-0 justify-items-end sm:contents` set to `contents` at every width (name back beside Sign out) -> `check_qa1331_phone_name_browser.ts` FAILS 15/30 (N1 at 360-600 px: name not above Sign out, Sign out pushed off screen, no tip); restored -> 30/30.
+
+## Review
+* Round 1 (screen-reviewer, head 574a0ced4d): **Approve**, 0 Important, 3 Nit, journey 9.5/10. Nit 1 (`sm:leading-normal` made the name's line 21 px from 640 px, 1 px off the old row): fixed with `sm:leading-5` in the next commit. Nit 2 ("US$0" mangled by the shell in this body): fixed. Nit 3 (the run-suites line still "(running)"): filled in above. The reviewer's question (on phones the whole name is only in the hover tip, as the firm name already is) is left to the tech lead: a row only if the whole name must be reachable on phones.
 
 ## Checks
 * Walk like a person at 1440 and 390 px on an isolated golden copy (:4441, recording on): sign in as the Owner › Home › Cases › a case › Sign out: exit 0; the 1440 header is unchanged ("Sample immigration firm", find box, bell, ?, the Owner's Sample name, Sign out).
@@ -50,4 +53,4 @@ Mutation: QA-1331's wrapper `grid shrink-0 justify-items-end sm:contents` set to
 ## On the demo
 :4400 › Your firm › sign in as the Owner › Home at a phone width (390 px): the name reads above Sign out.
 
-US/bin/bash, live AI off.
+US$0, live AI off.
