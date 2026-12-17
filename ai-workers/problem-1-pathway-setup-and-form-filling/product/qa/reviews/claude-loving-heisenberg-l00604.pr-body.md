@@ -1,0 +1,68 @@
+Title: screens: bulk Minor fixes, group I (validation and limits) — QA-365, QA-232, QA-334, QA-279
+
+No migration. Shared contract changed: `contracts/findings.ts` (FindingReason: a reason also needs a letter or digit; additive refusal). Live AI off, US$0.
+
+Touches: prototype/studio/contracts/findings.ts, prototype/studio/web/src/pages/supplies-panel.tsx, prototype/studio/web/src/pages/supplies-source.ts, prototype/studio/web/src/pages/providers-panel.tsx, prototype/studio/web/src/runtime/cases.tsx, prototype/studio/tests/check_qa365_reason_words.ts, prototype/studio/tests/check_qa232_supplies_source.ts, prototype/studio/tests/check_qa334_providers_reason.ts, prototype/studio/tests/check_qa279_open_case_errors.ts
+
+**Bulk Minor lane I (validation and limits).** Item: none (lead). The founder asked on 16 Dec for bulk PRs so the open-bug count moves; this lane takes one kind: input validation and limits (missing or wrong length, format and range checks, unworded validation errors, limits the server does not enforce). Started by Founder desk 2 from night list 17 Dec (#7475) row 4. Each bug is fixed in its own commit with a check that fails before and passes after. Builders never edit qa/BUGS.md (P-314): qa closes the rows on its retest.
+
+Duplicate check: searched open PRs' bodies (47 open PRs, REST, 17 Dec ~06:1x IST), the own `qa/reviews/<branch>.pr-body.md` of every origin `claude/` branch with a commit since 14 Dec (42 branches; bulk lanes D, F and G found, E and H have none), `qa/BUGS.md` (main 7f7b7946ff) and main's code; no open PR is bulk Minor lane I or of this kind. Found and skipped below.
+
+## Plan (step 1 map, on origin/main 492972bc0c)
+The file list above was checked with `touch-overlap.py` (open PRs' files read over REST into `TOUCH_PRS`: a cloud session cannot use GraphQL): exit 0, no open PR changes any of them.
+
+| Row | Still on main 492972bc0c? | Fix | Check (fails on main, passes here) |
+|---|---|---|---|
+| QA-365 | yes: `contracts/findings.ts` FindingReason counts 3 characters only ("..." and "---" pass) | a finding's reason (acknowledge, waive, dismiss) also needs a letter or digit, refused on the reason field: "Give the reason in words: it is kept with the finding." (the minimum stays 3, so "x y z" and the suites' reasons still pass) | `tests/check_qa365_reason_words.ts` (new, pure): 4/8 on main, 8/8 here |
+| QA-232 | yes: the prefill "IMM 5484, page " is refused only after Send, at the panel's foot | each official line's Source is checked before Send by the contract's own rule and words (`web/src/pages/supplies-source.ts`); the refusal sits on that card's Source box (aria-invalid, aria-describedby), which takes focus; typing clears it | `tests/check_qa232_supplies_source.ts` (new; the panel's rule against `SuppliesBody` on 6 sources, and the panel's wiring): 7/9 on main, 9/9 here |
+| QA-334 (reason part) | yes: `providers-panel.tsx` shows the reason refusal twice and typing never clears it | the refusal shows once, on the reason box, which takes focus; typing clears it; other answers still go to the box below | `tests/check_qa334_providers_reason.ts` (new, static): 1/4 on main, 4/4 here |
+| QA-279 (part 1) | yes: `cases.tsx` Open a case clears the reference's refusal on typing, not the principal's name or the client login's | the name and the client login clear their own refusal on change, as the reference does | `tests/check_qa279_open_case_errors.ts` (new, static): 1/3 on main, 3/3 here |
+
+Partly fixed rows stay open for qa: **QA-334** ("Provided by" against "Who provides it when shared" in one drawer, and the release line cut off: words and layout, not this kind) and **QA-279** (release picker without the program name, "Sign 359" beside another count, the file name's UTC minute: not this kind).
+
+**Already fixed on main (qa can close them on retest):**
+* **QA-832:** `session/sign-in.ts` answers `endedByCodes()`, "Too many wrong codes. Start again.", after the fifth wrong code (`SIGN_IN_WORDS.wrongCodes`).
+* **QA-840:** `session/sign-in.ts` strips spaces from the code before `/^\d{6}$/` ("123 456" and "123456 " are a code).
+* **QA-284** and **QA-433:** `runtime/filing-changes.tsx` `addRoleOffer`: a role the case already holds in full has its Add button disabled with the reason beside it (sponsor and spouse alike).
+* **QA-1320:** `runtime/questionnaire.tsx` + `minor-batch-b.ts` `invalidBoxes`: a bad postal code marks only the postal code box (MINOR-BATCH-B).
+
+Skipped or dropped (for qa and the tech lead):
+* **Named by an open PR or a lane branch's body:** QA-187, QA-541 (lane G, #7453); QA-759 (lanes D #7449 and F #7450); QA-1144 (open #7007, and the bulk C retest branch); QA-1142 (the bulk C retest branch `claude/dazzling-franklin-xvejt7`); QA-1129 (`claude/runtime-one-formatter`).
+* **QA-387** (a wrong UCI is kept and the client cannot clear it): keeping what was typed is the rule (QA-36, "never lost"); clearing needs a new door to remove an answer, with its audit line and who may do it: its own row, not a Minor. Recommendation: the tech lead writes the row.
+* **QA-521** (a PNG or JPEG judged by its header only): a structure walk (PNG chunks to IEND, JPEG segments to the scan) refuses the header-only PNGs several suites upload as fixtures (`check_c64_storage_api.ts`, `check_csd5_preview.ts` and others); a fix with those fixtures is its own row.
+* **QA-389** ("No" to a Yes/No still asks its list): which Yes/No governs which list is configuration data the questionnaire does not hold; its own row.
+* **QA-292** (focus to the Reason in error): a focus fix, left to bulk lane H (accessibility), which starts alongside.
+* **QA-419** (seven rehearsal Minors, M1 to M7, three lanes): M1's "Save with nothing chosen" is one of seven; not closable by this lane.
+* **QA-755:** not a code fault on main (403 before 422 is the safe order); needs the Mac's demo database.
+* QA-443, QA-406, QA-248: need a cited list (provinces, P-170) or a founder decision, not a check.
+* Pool: 10 to 15 was the aim; after lanes A to G and the open PRs' files, 4 rows of this kind were free, still failing and fixable in a Minor's size (2 of them in part), and 5 more are already fixed on main for qa's retest.
+
+## Done when; stop after 3 tries
+* Each row's check above exits 0 here and fails on main's code.
+* `run-suites.sh --only` on the touched areas' suites exits 0.
+* The reviewer agent's normal round says Approve on the head.
+* Stop after 3 tries on any one bug, then drop it and say why here.
+
+Mutation: QA-365 — remove the `.refine((x) => /[\p{L}\p{N}]/u.test(x), …)` line from `contracts/findings.ts` FindingReason → `check_qa365_reason_words.ts` fails (4/8: "...", "---" and "- - - -" accepted).
+
+Docs read: none (no new library API)
+
+Card unchanged: web-pages, web-runtime and api-cases cards: no entry point, invariant, table or test line changes (the new checks are pure or static and named here).
+
+## Explainer
+What changed: a finding's reason must have words; the supplies panel says on the Source box that it needs a page number, before sending; the providers editor's missing reason is said once, on its box, and goes when you type; Open a case's name and client login errors go when you change them.
+Why: open Minor rows of one kind (validation people meet on a form), the founder's ask of 16 Dec.
+What could break: acknowledging, waiving or dismissing a finding with a reason of only punctuation (now refused, by design); Send on "Change the facts it supplies…"; Send on "Who provides it when shared"; Open a case's errors.
+
+## Checks and results
+In progress.
+
+## Review
+Not yet.
+
+## Questions
+None.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_018BSQJs4HhhKDNjqf4BN9nj
