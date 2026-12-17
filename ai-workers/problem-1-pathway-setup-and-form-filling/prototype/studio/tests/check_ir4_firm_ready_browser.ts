@@ -106,7 +106,7 @@ try {
     a0.total === 7 && a0.done === 0 && a0.items.map((i) => i.key).join() === ORDER.join() && a0.items.every((i) => !i.done), a0);
   ok("IR-4 FR1 pass: Home shows \"Get your firm ready\", \"0 of 7 done\" and the seven items, none done, above Needs you",
     s0.count === "0 of 7 done" && s0.items.join() === ORDER.map((k) => `${k}:no`).join()
-      && (await po.locator("[data-home] > section").first().getAttribute("data-firm-ready")) !== null
+      && (await po.locator("[data-home] > section:not([data-home-role])").first().getAttribute("data-firm-ready")) !== null   // SIGNIN-LANDING (R1.80): after the role's own first section
       && (await po.getByRole("heading", { name: "Get your firm ready" }).count()) === 1, s0);
   await po.screenshot({ path: join(SHOTS, "ir4-new-firm-owner-1440.png"), fullPage: true });
   await axe("IR-4 FR4 Home, new firm's Owner (1440)", po); await noSideways("IR-4 FR4 Home, new firm's Owner (1440)", po);

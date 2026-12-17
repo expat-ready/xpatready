@@ -78,6 +78,15 @@ export async function staffCaseWhere(db: Reader, a: Actor): Promise<Prisma.CaseW
   if (!isStaffActor(a)) return {};
   return caseScopeWhere(await caseScope(db, { firmId: a.staff.firmId, staffId: a.staff.staffId, keys: a.staff.keys }));
 }
+/** SIGNIN-LANDING (R1.80): "my cases", whatever else the person may see: the open cases where they are the client's file
+ *  owner or hold an open team row, by the same own rule as `caseScope` (its view.own branch, asked as if view.all were not
+ *  held). A simulated person: their own team rows by actor id. Used by GET /api/runtime/cases?mine=1 (Home's My cases). */
+export async function staffOwnCaseWhere(db: Reader, a: Actor): Promise<Prisma.CaseWhereInput> {
+  const own = isStaffActor(a)
+    ? caseScopeWhere(await caseScope(db, { firmId: a.staff.firmId, staffId: a.staff.staffId, keys: [CASE_VIEW_OWN] }))
+    : { team: { some: { endedAt: null, userId: a.id } } };
+  return { AND: [own, { status: "OPEN" }] };
+}
 /** May this person see this case? Always for a simulated person (the firm rule decides, as today); for a staff member,
  *  their scope, in one read. */
 export async function staffMaySee(db: Reader, a: Actor, caseId: string): Promise<boolean> {

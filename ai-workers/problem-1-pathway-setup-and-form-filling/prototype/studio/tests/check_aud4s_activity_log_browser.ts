@@ -491,9 +491,11 @@ try {
       kept.get("action") === "audit.exported" && kept.get("person") === R && note === 0 && await q.locator('[data-audit-chip="person"]').count() === 1, { search: q.url(), note });
     // R2-M1: firm A's Owner leaves the filtered page for Team, signs out there; firm B's Owner signs in on the same tab and presses Back.
     await goSection(q, "/platform/team"); await q.waitForURL(/\/platform\/team/);   // ADOPT-13: by the hub's menu
-    await q.getByRole("button", { name: "Sign out" }).click(); await signInHere(q, "sample-solo", B_EMAIL);
+    // SIGNIN-LANDING (R1.80): Sign out opens the front door in Team's place; firm B signs in from its "Sign in" (→ /home),
+    // so Back passes the front door on its way to A's filtered page.
+    await q.getByRole("button", { name: "Sign out" }).click(); await q.locator("[data-door-sign-in]").first().click(); await signInHere(q, "sample-solo", B_EMAIL);
     await q.locator('[data-staff-menu]').waitFor({ timeout: 30_000 });
-    await q.goBack(); await q.locator("[data-audit-filters-cleared]").waitFor({ timeout: 30_000 }); await settled(q);
+    for (let i = 0; i < 4 && !/\/platform\/activity-log/.test(q.url()); i++) { await q.goBack(); await q.waitForTimeout(500); } await q.locator("[data-audit-filters-cleared]").waitFor({ timeout: 30_000 }); await settled(q);
     const domBack = await q.locator("body").innerText() + q.url(), chipsBack = await q.locator("[data-audit-chip]").count();
     ok("AUD-4s break R2-M1 (BR-13): after firm A signs out on another page and firm B signs in on the same tab, Back to A's filtered Activity log opens it without A's filters (address, chips, fields, sentence) and says the filters were cleared; fail: the same judge on A's own filtered page",
       chipsBack === 0 && new URL(q.url()).search === "" && noFirmText(domBack, [R, RNAME, "audit.exported", "Exported the activity log"]) && domBack.includes("FIRM-B-ONLY")
@@ -512,20 +514,25 @@ try {
   // ---------------------------------------------------------------------------------------------- DW1b (last: it ends the Owner's session)
   await log(p, `?person=${R}&area=team&actorType=FIRM_STAFF`); await p.locator(`[data-audit-when="${ROLE}"]`).click(); await p.locator(`#audit-open-${ROLE}`).waitFor();
   const A_WORDS = [RNAME, R, "Case officer B (Sample)", "Gave the Admin role", "hard bounce", "Activity log exported:"], domA = await p.locator("body").innerText() + p.url();
-  await p.getByRole("button", { name: "Sign out" }).click(); await p.locator("[data-sign-in-card]").waitFor({ timeout: 30_000 });
+  // SIGNIN-LANDING (R1.80, P-1073; amends DW1b): Sign out opens the front door, and firm B's Owner signs in from it to
+  // their Home (never A's page), then opens the Activity log from there.
+  await p.getByRole("button", { name: "Sign out" }).click(); await p.locator("[data-door-sign-in]").first().waitFor({ timeout: 30_000 });
   const domOut = await p.locator("body").innerText(), urlOut = new URL(p.url());
+  await p.locator("[data-door-sign-in]").first().click(); await p.locator("[data-sign-in-card]").waitFor({ timeout: 30_000 });
   let release: () => void = () => undefined; const held = new Promise<void>((r) => { release = r; }); let bAsked = 0;
   await p.route("**/api/platform/audit?*", async (r) => { bAsked++; await held; await r.continue(); });
   await p.getByLabel("Firm key").fill("sample-solo"); await p.getByLabel("Work email").fill(B_EMAIL); await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await p.locator("[data-home]").waitFor({ timeout: 30_000 }); const domHome = await p.locator("body").innerText(), homePath = new URL(p.url()).pathname;
+  await p.goto(`${BASE}/platform/activity-log`);
   await p.locator("[data-audit-loading], [data-audit-list]").first().waitFor({ timeout: 30_000 });
   for (let i = 0; i < 50 && !bAsked; i++) await p.waitForTimeout(100);
   const domWaiting = await p.locator("body").innerText(), loadingB = await p.locator("[data-audit-loading]").count();
   const vl = await axe(p); await shot(p, "14-loading-1440");
   release(); await p.locator("[data-audit-line]").first().waitFor({ timeout: 30_000 });
-  const clearedB = await p.locator("[data-audit-filters-cleared]").isVisible();
+  const clearedB = await p.locator("[data-audit-filters-cleared]").count() === 0;   // B opened the page afresh: nothing of A's to clear
   const domB = await p.locator("body").innerText() + p.url(), chipsB = await p.locator("[data-audit-chip]").count(), personB = await p.locator('[data-audit-filter="person"]').inputValue();
-  ok("AUD-4s DW1b (BR-13): firm A's Owner signs out on the page and firm B's Owner signs in in the same tab: no firm A text in the DOM at the sign-in card, nor while B's first answer is awaited (the loading state, no WCAG violation), nor after it (B's own lines, FIRM-B-ONLY among them); fail: the same judge on firm A's own page",
-    noFirmText(domOut, A_WORDS) && urlOut.pathname === "/platform/activity-log" && new URL(p.url()).search === "" && chipsB === 0 && personB === "" && clearedB && bAsked >= 1 && loadingB === 1 && noFirmText(domWaiting, A_WORDS) && domWaiting.includes("Activity log") && vl.length === 0 && noFirmText(domB, A_WORDS) && domB.includes("FIRM-B-ONLY") && !noFirmText(domA, A_WORDS), { bAsked, loadingB, search: urlOut.search, chipsB, v: ids(vl) });
+  ok("AUD-4s DW1b (BR-13): firm A's Owner signs out on the page (the front door, SIGNIN-LANDING) and firm B's Owner signs in in the same tab (their Home) and opens the Activity log: no firm A text in the DOM at the front door or on B's Home, nor while B's first answer is awaited (the loading state, no WCAG violation), nor after it (B's own lines, FIRM-B-ONLY among them); fail: the same judge on firm A's own page",
+    noFirmText(domOut, A_WORDS) && urlOut.pathname === "/" && noFirmText(domHome, A_WORDS) && homePath === "/home" && new URL(p.url()).search === "" && chipsB === 0 && personB === "" && clearedB && bAsked >= 1 && loadingB === 1 && noFirmText(domWaiting, A_WORDS) && domWaiting.includes("Activity log") && vl.length === 0 && noFirmText(domB, A_WORDS) && domB.includes("FIRM-B-ONLY") && !noFirmText(domA, A_WORDS), { bAsked, loadingB, search: urlOut.search, chipsB, v: ids(vl) });
   await p.context().close();
   ok("AUD-4s: no page error in any tab", errs.length === 0, errs);
 } catch (e) {

@@ -209,7 +209,10 @@ const shared = await pageAs(tokens.T);
 await shared.goto(`${BASE}/front-office/leads?view=all`);
 await shared.locator("tr[data-lead-row]", { hasText: `${lena} Park` }).first().waitFor({ timeout: 20_000 });
 await shared.evaluate(() => { (window as unknown as { seen: string[] }).seen = []; new MutationObserver(() => { for (const r of document.querySelectorAll("tr[data-lead-row]")) (window as unknown as { seen: string[] }).seen.push(r.textContent ?? ""); }).observe(document.body, { subtree: true, childList: true }); });
-await shared.getByRole("button", { name: "Sign out" }).click(); await shared.getByLabel("Firm key").fill("sample-firm"); await shared.getByLabel("Work email").fill(O.email); await shared.getByRole("button", { name: "Sign in", exact: true }).click();
+// SIGNIN-LANDING (R1.80): Sign out opens the front door and the next person lands on /home; they reach Leads by the menu
+// (in the page, so the watch above keeps running).
+await shared.getByRole("button", { name: "Sign out" }).click(); await shared.locator("[data-door-sign-in]").first().click(); await shared.getByLabel("Firm key").fill("sample-firm"); await shared.getByLabel("Work email").fill(O.email); await shared.getByRole("button", { name: "Sign in", exact: true }).click();
+await shared.locator('[data-staff-menu] [data-work-link="/front-office/leads"]').first().click(); await shared.locator('[data-chip="all"]').click();
 await shared.locator("tr[data-lead-row]").first().waitFor({ timeout: 20_000 }); await shared.waitForTimeout(800);
 const seenRows = await shared.evaluate(() => (window as unknown as { seen: string[] }).seen);
 ok("FO-4 break S2: the Case Officer never sees the Case Manager's lead after the switch", seenRows.length > 0 && !seenRows.some((t) => t.includes(`${lena} Park`) && !t.includes(`${lena}b`)), seenRows.length);

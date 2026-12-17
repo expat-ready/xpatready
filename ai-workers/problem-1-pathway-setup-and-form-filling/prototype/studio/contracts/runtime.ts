@@ -769,7 +769,10 @@ export const CaseListQuery = z.strictObject({
   /** CORP-FILTERS (breaker M2): keep only these cases (1 to 100 case ids, comma-separated), inside every other filter:
    *  the At-risk list asks which of its cases match a search or a kind in one request, however many cases the firm has. */
   ids: z.string({ error: "Give ids once: 1 to 100 case ids, comma-separated." }).regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,99}$/i, "Give ids as 1 to 100 case ids, comma-separated.").optional(),
-}, onlyFilters("take, after, client, q, kind, ids"));
+  /** SIGNIN-LANDING (R1.80): mine=1 keeps only the person's own open cases (client's file owner or an open team row),
+   *  inside every other filter, whatever else their keys let them see (Home's My cases; case-access.ts staffOwnCaseWhere). */
+  mine: z.literal("1", { error: "Give mine once: mine=1." }).optional(),
+}, onlyFilters("take, after, client, q, kind, ids, mine"));
 /** GET /runtime/cases/:id/questionnaire (runtime.ts): agent is the Agent view, pqr the people's questions, sqr (or
  *  client, or none) the Client questionnaire, as the route reads them. */
 export const QUESTIONNAIRE_MODES = ["agent", "pqr", "sqr", "client"] as const;
