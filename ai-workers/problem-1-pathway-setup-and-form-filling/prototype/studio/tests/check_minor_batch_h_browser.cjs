@@ -2,7 +2,8 @@
 // real browser on a copy with the configured checkpoint, with the line that fails on main 492972bc0c and passes with the
 // fix. Rows: QA-394 (edition review: a scrollable panel keyboard users can reach),
 // QA-1130 (/trust: the logo is a link home, Sign in offered), QA-292 (a refused Reason takes the focus to its field),
-// QA-334 (the providers editor's refused reason is said once and cleared by typing), QA-1350 (the preview fits 375 px). Each row's section says what it proves.
+// QA-334 (the providers editor's refused reason is said once and cleared by typing), QA-1350 (the preview fits 375 px),
+// QA-1111 and QA-1122 (filled buttons 44 px tall at phone width). Each row's section says what it proves.
 // The check loads the configured checkpoint itself when its copy has none. Sample data, no live AI, US$0; never :4400.
 //   zsh studio/tools/isolated.sh scr_mbh 4441 start && node studio/tests/check_minor_batch_h_browser.cjs 4441
 "use strict";
@@ -160,6 +161,29 @@ const post = (path, body, actor = "user-A") => new Promise((done, fail) => {
       const side = await x.p.evaluate(() => { const d = document.getElementById("pv-d")?.closest("section")?.getBoundingClientRect(), f = document.getElementById("pv-f")?.closest("section")?.getBoundingClientRect(); return { sameRow: !!d && !!f && Math.abs(d.top - f.top) < 2, docs: d?.width }; });
       ok("QA-1350 fail side: at 1440 px Documents and Forms still sit side by side", side.sameRow, side);
       await x.ctx.close();
+    }
+
+    // ───────── QA-1111, QA-1122: at 375 px every visible filled (primary) button is at least 44 px tall (the founder's
+    // 44 px). Fail on main: Programs "Add combination" 36 and card "Open" 32; Configuration › Documents 32; case page 32-36.
+    {
+      const id = ((await api("/catalogue?pathway=INDIVIDUAL&filter=all&q=Visitor&program=&under=&sort=path&pathwayKey=")).body?.rows ?? []).find((r) => r.label === "Visitor visa")?.combinationId;
+      const fam = ((await api("/runtime/cases", "user-O")).body?.cases ?? []).find((c) => c.reference === "SAMPLE-VV-FAMILY-1");
+      const filled = (p) => p.evaluate(() => [...document.querySelectorAll("[data-slot=button]")].filter((b) => /(^|\s)bg-primary(\s|$)/.test(b.className) && b.getBoundingClientRect().height > 0)
+        .map((b) => ({ words: (b.textContent ?? "").trim().slice(0, 30), h: Math.round(b.getBoundingClientRect().height) })));
+      for (const [actor, path, ready] of [["user-A", "/", "main"], ["user-A", `/c/${id}/configuration?area=documents`, "main"], ["user-O", `/cases/${fam.id}`, "[data-line-menu]"]]) {
+        const x = await open(actor, path, 375, 812);
+        await x.p.locator(ready).first().waitFor({ timeout: 60000 }); await x.p.waitForTimeout(800);
+        const b = await filled(x.p);
+        ok(`QA-1111 pass: at 375 px every filled button on ${path} is at least 44 px tall`, b.length > 0 && b.every((y) => y.h >= 44), b.filter((y) => y.h < 44).slice(0, 6).concat(b.length ? [] : [{ none: true }]));
+        await x.ctx.close();
+        if (path === "/") {
+          const y = await open(actor, path, 1440);
+          await y.p.locator(ready).first().waitFor(T); await y.p.waitForTimeout(500);
+          const big = await filled(y.p);
+          ok("QA-1111 fail side: at 1440 px a filled button keeps its own size (36 px for the default size, 32 for sm)", big.length > 0 && big.every((z) => z.h < 44), big.slice(0, 6));
+          await y.ctx.close();
+        }
+      }
     }
   } catch (e) { ok(`no step stopped: ${e.message}`, false); }
   await browser.close();
