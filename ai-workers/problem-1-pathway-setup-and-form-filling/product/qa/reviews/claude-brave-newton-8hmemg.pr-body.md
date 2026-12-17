@@ -1,6 +1,6 @@
 Title: screens: SIGNUP-SOON, a calm "Sign-ups open soon" note in place of the sign-up error (R1.1)
 
-Touches: `prototype/studio/web/src/modules/platform/signup/signup-page.tsx`, its words file `signup/api.ts` (two constants), new `prototype/studio/tests/check_signup_soon.ts`. No API change, no migration. Live AI off, US$0.
+Touches: `prototype/studio/web/src/modules/platform/signup/signup-page.tsx`, its words in a new import-free `signup/soon.ts` (two constants), new `prototype/studio/tests/check_signup_soon.ts`. No API change, no migration. Live AI off, US$0.
 
 ## Explainer
 On staging, pressing "Start free trial" answered with an error: "Sign-up is not set up on this server yet." That is the server's 503 `SIGNUP_NOT_SET_UP` (`api/src/platform/firms/signup.ts:167`), because staging has no Cognito sign-up yet (`runtime-ports.ts`; PF-5cog builds it later). The founder asked (17 Dec, desk 3, 07:5x IST; Lead 7's answer to question C: yes) for a calm message instead, before an important viewer opens the staging link today.
@@ -30,6 +30,8 @@ Proof on an isolated copy of this branch (`isolated.sh screens_soon 4594 start -
 Suites (`run-suites.sh --changed` chose 438 suites because they all mention a file named `api.ts`, which in practice is all of them. So, as the skill says, I ran the suites that really use the touched files, each on its own copy, and the PR's GitHub check runs the rest): `check_adopt04_chunks` exit 0; `check_ir9_plain_words` 21/21 exit 0 (it failed 19/21 on "Expat Ready" before the fix); `check_pf5s_invited_browser` 40/40; `check_pl9_help` 164/164; `check_pl11_a11y` 250/250; `check_ir12_front_door_browser` 55/55; all exit 0.
 
 Review round 1 (screen-reviewer on 316e42fa31, `Reviewer: Changes`): Important 1, the brand spelling, was fixed in the next commit. Nit 1, the note was never cleared, was also fixed: a later send clears it, and SS1 has a new line that checks this. Journey score 8.5/10.
+
+CI `types` on dbba4e9c29 failed with one new error: the test imported `signup/api.ts` into the API's type-check, and line 44 of that file is a relative import with no file extension (TS2835). The fix moves the two words into `signup/soon.ts`, which has no imports, so `api.ts` is back to main's text. Before the fix, `npm run typecheck` reproduced the failure; after it, it passes ("no new type errors"). check_signup_soon 17/17, check_pf5s1 54/54 and check_ir9 21/21 pass again on the rebuilt app.
 
 ## Mutation
 Removing the `SIGNUP_NOT_SET_UP` branch in `send` brings back the red "Not sent" summary with the door's words and no note: SS1 stops at the note's wait and the check exits 1. Showing the note always: SS2's "no note shows on an open server" fails.

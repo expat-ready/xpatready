@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { chromium, type Browser, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { SIGNUP_SOON_TITLE, SIGNUP_SOON_WORDS } from "../web/src/modules/platform/signup/api.ts";
+import { SIGNUP_SOON_TITLE, SIGNUP_SOON_WORDS } from "../web/src/modules/platform/signup/soon.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4594), BASE = `http://localhost:${PORT}`;
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];

@@ -12,7 +12,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Frame, useWhere } from "@/components/frame";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { versionWords } from "../terms/contract";
-import { byField, call, KIND_LABEL, PASSWORD_RULE, periodWord, Plans, SIGNUP_SOON_TITLE, SIGNUP_SOON_WORDS, safeUrl, TERMS_REQUIRED, termsInOrder, type Period, type Problem } from "./api";
+import { byField, call, KIND_LABEL, PASSWORD_RULE, periodWord, Plans, safeUrl, TERMS_REQUIRED, termsInOrder, type Period, type Problem } from "./api";
+import { SIGNUP_SOON_TITLE, SIGNUP_SOON_WORDS } from "./soon";
 import { NewTabLink } from "@/components/new-tab-link";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 

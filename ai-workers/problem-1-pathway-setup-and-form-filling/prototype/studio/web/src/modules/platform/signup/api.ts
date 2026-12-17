@@ -51,9 +51,3 @@ export const periodWord = (p: Period) => (p === "YEARLY" ? "yearly" : "monthly")
 /** Concept BR-3 and §5: the tick's refusal, on the field. */
 export const TERMS_REQUIRED = "Please accept the terms to continue.";
 export const PASSWORD_RULE = "At least 12 characters.";
-
-/** SIGNUP-SOON (founder, 17 Dec): a server whose sign-up door is not set up yet (503 SIGNUP_NOT_SET_UP; staging until
- *  PF-5cog builds the Cognito sign-up) gets a calm note in place of an error; the typed values stay. GET plans carries no
- *  readiness, so the note shows on the first refusal. No public contact address exists yet: none is invented. */
-export const SIGNUP_SOON_TITLE = "Sign-ups open soon";
-export const SIGNUP_SOON_WORDS = "To see ExpatReady now, ask us for a demo account.";
