@@ -67,6 +67,11 @@ Mutation: `tests/check_minor_batch_k.ts` with main 9787a65dd2's two screen files
 * The commit after it holds records only (this body, the review file and `pr-comments.md` under `product/qa/reviews/`); no code or test changed after the Approve.
 * **Held as a draft (film-first, founder 17 Dec 06:2x IST):** not readied, labelled or queued until the tech lead says the Film 1 path has merged.
 
+## Fresh reviewer 2 (whole head bb9abee666a4cda1ccbc14deff391d1ceb53442b): Approve
+* At the tech lead's ask (Lead 8 on this PR, 17 Dec 09:4x IST: a fresh reviewer's Approve on the exact head). 0 Important, 0 Nit, 0 Pre-existing. The reviewer re-ran the check (8/8, exit 0) and the Mutation line (5/8, exit 1).
+* The commit after it holds records only (this body, the review file and `pr-comments.md` under `product/qa/reviews/`).
+* The tech lead's answers (Lead 7, 17 Dec 07:5x IST): question 1, this PR goes as it is, and a second lane-K PR takes the seven rows once #7443, #7355, #7485 and #7484 merge (QA-744 and QA-1348 wait for PRICING-APPLY). Question 2, an open read may tell an unknown firm key apart from a firm that is not public now; a later lane-K item. Film-first stands: this PR stays a draft until the Film 1 path has merged.
+
 ## Questions
 * Question for the tech lead (QA-1347 part (b), review round 1): may the open branding read (or another open read) tell "no firm has this key" apart from "this firm is not public now" (on hold, provisioning, closed), so a made-up firm's portal shows Page not found while a firm on hold keeps its Sign in and a closed one its "Portal closed"? It tells anyone whether a firm key exists; firm keys are already in the portal's and booking's public addresses. Recommendation: yes, with its own problem code for the unknown key only; a later lane-K item, with checks that a firm on hold still shows Sign in.
 * Question for the tech lead: this lane found only 2 open navigation-and-links Minor rows in files no open PR changes (the brief asks 10 to 15). Seven more (QA-744, 1348, 1345, 1344, 509, 393, 1314) are dropped for #6103, #7443, #7355, #7484 and #7485. Recommendation: ship these 2 now; a second lane-K PR takes the seven once those PRs merge (#6103 has been open since early December; is it still alive?).

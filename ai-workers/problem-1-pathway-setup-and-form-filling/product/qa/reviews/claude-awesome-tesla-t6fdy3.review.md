@@ -226,3 +226,54 @@ No change from my round 1. The diff changes no screen.
 **Verdict: Approve.** No open Important.
 
 Fresh reviewer: Approve ee17eff6b2cec96d432d48f90b7ca19917f9360c
+
+# Fresh reviewer 2 (whole head bb9abee666)
+
+Head reviewed: bb9abee666a4cda1ccbc14deff391d1ceb53442b · whole PR `git diff 9787a65dd2..bb9abee666` (9 files: 6 code and test files, 3 records). I formed my view from the diff and the code before I read the earlier rounds. Since the last Approve (ee17eff6b2), only records changed (`pr-body.md`, `pr-comments.md`, this file).
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+## What I ran (no port 4400, no app copy)
+* On the head, from `prototype/`: `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_minor_batch_k.ts`: **8/8, exit 0**.
+* The Mutation line, in a throwaway `git worktree` of bb9abee666 (scratchpad, removed afterwards) with main 9787a65dd2's `web/src/main.tsx` and `booking-public/frame.tsx` put back: **5/8, exit 1**. The 3 FAIL lines are QA-1347 WIRED, QA-1347 fail side and QA-1291 WIRED, as the body says.
+
+## QA-1291 (a double click on a link opens it once): root cause, no legitimate use broken
+* Root cause, not symptom: the 2nd click of a quick run (`MouseEvent.detail > 1`) on any `a[href]` is dropped at the document in the capture phase, before React's root listener and the workspace's listener see it. That is the click that lands on the next page's link.
+* Order holds: `guardRepeatLinkClicks(document)` runs at module evaluation in `main.tsx:12`. The only other document click listener, `components/workspace.tsx:244`, is added in a `useEffect`, so after the guard. `stopImmediatePropagation` therefore also stops it (the body's first-try evidence shows why `stopPropagation` alone was not enough).
+* What I checked for legitimate breakage:
+  * No `onDoubleClick` or `dblclick` handler in `web/src`. The `dblclick` event itself is not stopped, only `click`.
+  * Every paging and month control I found is a `<Button>`, not a link: `form-view.tsx:84-85`, `document-preview.tsx:160-162` and `type-page.tsx:131` "Next month". A fast double press there is untouched.
+  * Keyboard Enter and `element.click()` (detail 0), middle click (`auxclick`, not guarded) and a single click are untouched.
+  * Ctrl or Cmd double click on a link now opens one background tab, not two. That is the intended behaviour.
+  * Word selection by double click is done on mousedown, not on click's default, so it is unaffected.
+* Proved by `check_minor_batch_k.ts:28-40`: the pure rule, the guard with a fake document (capture, default prevented, immediate propagation stopped, first click and off-link double click untouched) and the wiring. The browser replay (`probe-a4-dblclick.cjs` 4/4 on Leads) is the builder's run. I did not re-run it here.
+
+## QA-1347 part (a) (`/book` not-found gets a why line and a way on); BR-2 rule kept
+* Every not-found path reaches the same branch, `frame.tsx:45-46` (`p.status === 404`):
+  * `site.tsx:30`, a constant `NOT_FOUND` with status 404.
+  * The list and type pages' 404 through `Gate`.
+* The new words are static constants (`not-available.ts:5-6`), and the link is a constant `/` (`front-door/root.ts:17`). So nothing firm-specific can leak, and a hidden, retired, unknown or UUID address reads the same as one that never existed. The h1 sentence, the tab title and `data-public-state="not-found"` are unchanged. 429 and other errors keep their own sentence and get no link.
+* The manage page is not affected: its 404 returns `<BadLink />` (`manage-page.tsx:70`) before `Gate`, so "Ask the firm for its booking link" never shows on a manage link.
+* The BR-2 line (`check_fo3w_booking_browser.ts:123`) is stronger than before. It now checks both that all six not-found texts are identical (`nf.every(t => t === nf[0])`) and the exact text. So BR-2 (every not-found identical) is still enforced, not weakened.
+* The `min-h-11` link meets the 44 px target. Part (b) (portal) is openly left out and named under Questions, which meets P-582 (left-out work named).
+
+## Judgement rules (REVIEW.md §9)
+* 12 (staged paths): every file in the diff belongs to the row.
+* 80 (no new account, key or purchase): nothing is signed up for or bought.
+* 99 (business language): the words are plain.
+* No breach found.
+
+## Journey test (reviewer role): 7.5/10, limited
+* Based on code reading and the two check runs only. No browser walk, because no app copy was started.
+* J1 is `/book/no-such-firm`: a sentence, a why line and a link home. Before, it was a dead end.
+* J4 is a double click on Home's "Leads". By the code path it opens Leads once.
+* Points held back:
+  * Visual and accessibility quality was not seen in a browser.
+  * QA-1347 part (b) remains open by design.
+
+## Questions
+* None new. Round 1's question on QA-1347 part (b) and the builder's question on the lane's size stand in the PR body.
+
+**Verdict: Approve.** No open Important.
+
+Fresh reviewer: Approve bb9abee666a4cda1ccbc14deff391d1ceb53442b
