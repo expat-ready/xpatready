@@ -6,7 +6,7 @@
 // worked out from the firm's saved address by the billing stand-in (the fake BillingPort on a local copy); the tax shows
 // on the invoice, its read and the Plan and billing list, and the invoice opens and downloads; no Stripe call, US$0.
 //   W1 (by screens): a new firm's Owner (signed up by the public door) signs in and opens Plan and billing: prices are
-//       said to be plus applicable taxes; the business address is "needed before your first invoice: we use it to
+//       said to be plus tax (copy batch C-2); the business address is "needed before your first invoice: we use it to
 //       work out tax"; Invoices says "No invoices yet."
 //   W2 (the address the tax is worked out from): Add a card with no address opens the address first (never a card
 //       before the address); an empty address is refused on its fields; an Ontario address saves, is shown on the
@@ -76,7 +76,7 @@ try {
   await openFromHub(p, "/settings/billing");   // ADOPT-13: Settings in the side menu, then Plan and billing on the hub
   await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });
   const page1 = (await p.locator("main").innerText()).replace(/\s+/g, " ");
-  ok("R1.21 W1: Plan and billing (reached from the menu) says prices are plus applicable taxes and why the address is needed", /plus applicable taxes/i.test(page1) && /work out tax/i.test(page1), page1.slice(0, 200));
+  ok("R1.21 W1: Plan and billing (reached from the menu) says prices are in Canadian dollars, plus tax (copy batch C-2, row 41), and why the address is needed", /Prices are in Canadian dollars, plus tax\./.test(page1) && !/applicable taxes/.test(page1) && /work out tax/i.test(page1), page1.slice(0, 200));
   ok("R1.21 W1 fail (before the address, P-606): the address is missing, no address audit line, and Invoices says 'No invoices yet.'", (await p.locator("[data-address-missing]").count()) === 1 && (await p.locator("[data-invoices-empty]").count()) === 1 && sql(`select count(*) from audit_event where firm_id = ${F} and action = 'platform.firm.address_changed'`) === "0");
   await shot(p, "w1-billing-no-address-1440");
 
