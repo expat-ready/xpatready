@@ -9,7 +9,7 @@ The staff sign-in card gets "Continue with Google" (and "Continue with Microsoft
 * Tokens: none ever on the page, in its address, or in storage (the founder: "tokens only in httpOnly cookies, never in URLs or localStorage"); tested.
 * Accessibility: real links and buttons, the refusal and code errors are `role="alert"` (Notice), focus follows the step (the heading on set-up, the field on the code step), the key read character by character to a screen reader (as the password set-up).
 
-## Screenshots (deviceScaleFactor 2; made by the check)
+## Screenshots (deviceScaleFactor 2; the check writes them; `screens/**/*.png` is git-ignored, so run it to see them)
 `product/screens/social-sign-in/screenshots/card-google-microsoft.png`, `set-up-step.png`, `refused-not-invited.png`.
 
 ## Checks and results
