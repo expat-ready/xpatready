@@ -17,7 +17,7 @@ import { slug } from "../../engine/import.ts";
 import { FORM_LINE_WORDS, formLineProblem, isFormLine, releaseLineProblems } from "../../engine/programs.ts";
 import { identityKeyOf, insertProposals } from "./proposals.ts";
 import { nameKey, namedDocumentType, waitingDocumentType } from "./document-type-names.ts";
-import { checkCondition, diff, ordinal, validate, isDemoSnapshot, sampleContentProblems, withdrawnFieldLines, withoutWithdrawnKeys } from "../../engine/validate.ts";
+import { checkCondition, diff, ordinal, validate, isDemoSnapshot, releaseBasisWords, sampleContentProblems, withdrawnFieldLines, withoutWithdrawnKeys } from "../../engine/validate.ts";
 import { ACTORS, actorKey, actorNameOf, Audit, ourStaffLineWords, Db, fail, isDemoWorkspace, need, revise, sameActor, strip, Workspace, WORKSPACE_KEY, type Actor } from "./core.ts";
 import { ourStaffNames } from "./platform/system-identity/content-staff.ts";
 import { itemsOf, mergeItems, publishLibraryChanges, unapprovedWhy, unapprovedOf } from "./library-changes.ts";
@@ -1240,7 +1240,7 @@ export class Studio {
     const version = (last?.version ?? 0) + 1;
     if (last) await tx.configRelease.update({ where: { id: last.id }, data: { status: "SUPERSEDED" } });
     // BK-11 (P-448): each form's fill trial, frozen with the release (api/src/fill-trials.ts releaseFillTrials).
-    const r = await tx.configRelease.create({ data: { workspaceId: ws, combinationId: id, version, status: "RELEASED", snapshot: snapshot as any, sha256, summary: { ...m.summary, fill_trials: releaseFillTrials(snapshot) } as any, authorId: m.authors.join(","), submitterId: m.submitter, approverId: m.approver, packVersionId: m.packVersionId, basis: c.sourceBasis === "ILLUSTRATIVE" ? "Illustrative combination: not source-verified for this program; prototype only" : "Source-backed configuration; prototype only, not specialist-confirmed for production" } });
+    const r = await tx.configRelease.create({ data: { workspaceId: ws, combinationId: id, version, status: "RELEASED", snapshot: snapshot as any, sha256, summary: { ...m.summary, fill_trials: releaseFillTrials(snapshot) } as any, authorId: m.authors.join(","), submitterId: m.submitter, approverId: m.approver, packVersionId: m.packVersionId, basis: releaseBasisWords(c.sourceBasis, snapshot) } }); // QA-213
     const publish = async (delegate: any, where: any) => {
       const drafts = await delegate.findMany({ where: { ...where, status: "DRAFT" } });
       for (const d of drafts) { if (d.supersedesId) await delegate.update({ where: { id: d.supersedesId }, data: { status: "SUPERSEDED" } }); await delegate.update({ where: { id: d.id }, data: { status: "PUBLISHED" } }); }
