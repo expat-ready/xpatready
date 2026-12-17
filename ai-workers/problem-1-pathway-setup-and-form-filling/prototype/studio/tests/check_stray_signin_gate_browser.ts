@@ -17,6 +17,13 @@
 //   G6  (break M1) staging: Sign out on a case page, the server slow to answer, never shows the simulated case area or
 //       stores a simulated person; the card follows at the same address.
 //   G7  (break M2) staging: a session ended by a sign-in elsewhere keeps the open case area (no gate card in its place).
+//   G8  (Lead 8 on #7491: desk 3 saw "Simulated people work only on a local copy" in the Open a case dialog on staging)
+//       staging, with the browser's API answering as the server does off a local copy (core.ts refuseActorHeader: a
+//       call naming a simulated person, x-actor, with no staff session is 401 ACTOR_HEADER_REFUSED with that text):
+//       signed out, /cases, /cases?open=<id> (the dialog's own address), /cases/clients/<key>, /clients and
+//       /clients/<id> show the firm's sign-in card and never that text; signed in (G2's tab), /cases › Open a case and
+//       /cases/clients/<key> › Open a case for … open their dialogs, and /clients (› a client's New case panel, when the
+//       copy holds a client) shows no such text. G1 and G4 also never show it.
 //   G5  the Local copy is unchanged: signed out, /cases is the simulated case area (the person picker) and /content the
 //       Content area ("Content home"), with no sign-in card.
 // US$0, no model call, never :4400. Starts and stops its own copy:
@@ -60,6 +67,23 @@ const CASES = ["/cases", "/cases/", "/Cases", "/cases/clients", `/cases/${CASE}`
 const CONTENT_ROUTES = ["/content", "/review", "/release", "/releases", "/structure", "/start", "/library/fields", "/library/sections", "/library/documents", "/library/forms", "/library/checks", "/library/rules", "/ai", "/activity", "/review/proposals"];
 const CONTENT = CONTENT_ROUTES.flatMap((a) => [a, `${a}/`]);
 
+/** G8: the server's own refusal off a local copy (api/src/core.ts ConfigReadGuard + refuseActorHeader), answered in the
+ *  browser so "run as staging" also refuses a simulated person's calls, as staging's API does. */
+const REFUSAL = "Simulated people work only on a local copy. Sign in as yourself, then try again.";
+const CASE_SIDE = /^\/api\/(runtime(\/|$)|releases\/?$|activity\/?$)/i;
+const NOT_STUDIO = /^\/api\/(platform|front-office|system|portal|link|health|public|hooks|demo)(\/|$)/i;
+const OWN_GUARD = /^\/api\/(platform|front-office|system|portal)(\/|$)/i;
+// Review N1: three edges differ from core.ts, none weakening a check: a /api/runtime/* route declaring permission keys
+// (the platform guard's, core.ts) and a Bearer call (403 link-only there) are refused here too, and the own-guard paths
+// match in any letter case.
+function refusedOffLocal(path: string, h: Record<string, string>): boolean {
+  if (!/^\/api(\/|$)/i.test(path) || OWN_GUARD.test(path) || h["x-actor"] === undefined || /^\/api\/(link|health)(\/|$)/i.test(path)) return false;
+  if (CASE_SIDE.test(path) && h["x-staff-session"] !== undefined) return false;
+  const studio = !NOT_STUDIO.test(path) && !CASE_SIDE.test(path);
+  if ((h["x-system-session"] !== undefined || h["x-staff-session"] !== undefined) && studio) return false;
+  return true;
+}
+const refusedText = (t: string) => /Simulated people work only on a local copy/.test(t);
 const words = (p: Page) => p.locator("body").innerText().catch(() => "");
 /** An element's text, or "" at once when it is not there (innerText alone would wait for it). */
 const textOf = async (p: Page, sel: string) => ((await p.locator(sel).count()) ? (await p.locator(sel).first().innerText().catch(() => "")).trim() : "");
@@ -73,6 +97,7 @@ async function look(p: Page, address: string) {
   return {
     address, drawn, path: new URL(p.url()).pathname, card: await p.locator("[data-sign-in-card]").count(),
     goal: await textOf(p, "[data-sign-in-goal]"),
+    refused: refusedText(text),
     picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text), simulated: /\(simulated\)|Simulated/.test(text),
     stored: await p.evaluate(() => localStorage.getItem("xr-actor")), staffName: await textOf(p, "[data-staff-name]"),
     gateContent: await p.locator("[data-gate-content]").count(), contentHome: await p.getByRole("link", { name: "Content home" }).count(),
@@ -90,7 +115,19 @@ try {
   browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   const fresh = () => browser!.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-CA", deviceScaleFactor: 1 });
   /** "Run as staging": the browser sees /api/demo/status answer 404, as off a local copy. */
-  const staging = async () => { const c = await fresh(); await c.route("**/api/demo/status", (r) => r.fulfill({ status: 404, body: "" })); return c; };
+  // G8: every other /api call answered as staging's server would (a refused one never reaches this copy's local API).
+  const refusedCalls: string[] = [];
+  const staging = async () => {
+    const c = await fresh();
+    await c.route("**/api/**", (r) => {
+      const u = new URL(r.request().url());
+      if (!refusedOffLocal(u.pathname, r.request().headers())) return r.fallback();
+      refusedCalls.push(`${r.request().method()} ${u.pathname}`);
+      return r.fulfill({ status: 401, contentType: "application/problem+json", body: JSON.stringify({ type: "https://expatready.local/problems/actor-header-refused", title: "Sign in first", status: 401, code: "ACTOR_HEADER_REFUSED", detail: REFUSAL }) });
+    });
+    await c.route("**/api/demo/status", (r) => r.fulfill({ status: 404, body: "" }));
+    return c;
+  };
   const signIn = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: "user-R", secondStep: true }) }).then((r) => r.json() as Promise<{ token?: string }>, () => ({} as { token?: string }));
   const me = signIn.token ? await fetch(`${BASE}/api/platform/me`, { headers: { authorization: `Bearer ${signIn.token}` } }).then((r) => r.json() as Promise<{ email?: string; roles?: string[] }>) : {};
   const OWNER = me.email ?? "";
@@ -103,9 +140,15 @@ try {
       for (const a of list) {
         const r = await look(p, a);
         ok(`G1 (staging, signed out) ${a}: the firm's sign-in card at the same address, "Sign in to open ${goal}", no simulated person`,
-          r.drawn && r.card === 1 && r.goal === `Sign in to open ${goal}` && r.path === a && r.picker === 0 && !r.acting && !r.simulated && r.stored === null && r.contentHome === 0, r);
+          r.drawn && r.card === 1 && r.goal === `Sign in to open ${goal}` && r.path === a && !r.refused && r.picker === 0 && !r.acting && !r.simulated && r.stored === null && r.contentHome === 0, r);
         if (a === "/cases" || a === "/content") await p.screenshot({ path: join(SHOTS, `g1-${goal.toLowerCase()}-signed-out-1440.png`), fullPage: true });
       }
+    }
+    // G8 signed out: the Open a case dialog's own address, and the clients tab beside the cases.
+    for (const a of ["/cases?open=" + randomUUID(), "/cases/clients/user-P", "/clients", `/clients/${randomUUID()}`]) {
+      const r = await look(p, a);
+      ok(`G8 (staging, signed out) ${a}: the firm's sign-in card, never "Simulated people work only on a local copy", no simulated person`,
+        r.drawn && r.card === 1 && !r.refused && r.picker === 0 && !r.acting && !r.simulated && r.stored === null, { ...r, refusedCalls: refusedCalls.slice(-5) });
     }
     await ctx.close();
     // Review I1: a server error on the status (a 503 while it warms up or is in maintenance, a 502 from a proxy) is not a
@@ -145,6 +188,50 @@ try {
     const r = { drawn, path: new URL(p.url()).pathname, card: await p.locator("[data-sign-in-card]").count(), name: await textOf(p, "[data-staff-name]"), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text) };
     ok(`G2 (staging) signed in on the card at ${at}: the same address opens in the firm's frame (the person's name, no picker, no card)`, r.drawn && r.path === at && r.card === 0 && !!r.name && r.picker === 0 && !r.acting, r);
     await p.screenshot({ path: join(SHOTS, "g2-case-after-sign-in-1440.png"), fullPage: true });
+    // G8 signed in: /cases › Open a case, and /clients › a client › Open a case for …: the dialogs load, no refusal text.
+    {
+      await p.goto(`${BASE}/cases`);
+      const listed = await p.getByRole("button", { name: "Open a case", exact: true }).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      if (listed) await p.getByRole("button", { name: "Open a case", exact: true }).first().click();
+      const dialog = await p.getByRole("dialog", { name: "Open a case" }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
+      await p.waitForTimeout(2_500);
+      const text = await words(p);
+      // The dialog's "Client login that answers" still lists "Client A (simulated)" (demo scaffolding, reported to the Lead,
+      // not this gate): the simulated *staff* person (the picker, "Acting as") is what must not show.
+      const r = { listed, dialog, refused: refusedText(text), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text), couldNot: /Could not load the released combinations/.test(text), clientLogins: /Client A \(simulated\)/.test(text) };
+      ok("G8 (staging, signed in) /cases › Open a case: the dialog opens with its released combinations, never \"Simulated people work only on a local copy\"", r.listed && r.dialog && !r.refused && !r.couldNot && r.picker === 0 && !r.acting, { ...r, refusedCalls: refusedCalls.slice(-5) });
+      await p.screenshot({ path: join(SHOTS, "g8-open-a-case-signed-in-1440.png"), fullPage: true });
+      await p.keyboard.press("Escape");
+      // /cases/clients/<key> › Open a case for … (the case area's client page; review I1: /cases/clients alone redirects to /cases).
+      await p.goto(`${BASE}/cases/clients/user-P`);
+      const frame2 = await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      const forBtn = p.locator("[data-client-open-case]");
+      const offered = await forBtn.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      if (offered) await forBtn.click();
+      const dialog2 = offered ? await p.getByRole("dialog", { name: "Open a case" }).waitFor({ timeout: 15_000 }).then(() => true, () => false) : null;
+      await p.waitForTimeout(2_500);
+      const t2 = await words(p);
+      const r2 = { frame2, offered, dialog2, path: new URL(p.url()).pathname, refused: refusedText(t2), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(t2) };
+      ok("G8 (staging, signed in) /cases/clients/user-P › Open a case for …: the dialog opens, never \"Simulated people work only on a local copy\"", r2.frame2 && r2.offered && r2.dialog2 === true && r2.path === "/cases/clients/user-P" && !r2.refused && r2.picker === 0 && !r2.acting, { ...r2, refusedCalls: refusedCalls.slice(-5) });
+      await p.keyboard.press("Escape");
+      // /clients (the firm's clients) › a client › New case, when the copy holds a client.
+      await p.goto(`${BASE}/clients`);
+      const frame3 = await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      await p.waitForTimeout(2_000);
+      const row = p.locator("[data-client-row] a").first(), hasClient = (await row.count()) > 0;
+      let panel: boolean | null = null;
+      if (hasClient) { await row.click(); const nb = p.locator("[data-new-case]"); panel = await nb.waitFor({ timeout: 30_000 }).then(() => true, () => false); if (panel) await nb.click(); await p.waitForTimeout(2_500); }
+      const t3 = await words(p);
+      const r3 = { frame3, hasClient, panel, path: new URL(p.url()).pathname, refused: refusedText(t3), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(t3) };
+      ok("G8 (staging, signed in) /clients (and a client's New case, when the copy holds a client): never \"Simulated people work only on a local copy\"", r3.frame3 && panel !== false && !r3.refused && r3.picker === 0 && !r3.acting, { ...r3, refusedCalls: refusedCalls.slice(-5) });
+      console.log(`      G8 detail: ${JSON.stringify({ casesClients: r2, clients: r3 })}`);
+      console.log(`      G8: calls refused as staging would (signed out and signed in so far): ${JSON.stringify(refusedCalls.slice(0, 20))}`);
+      // Back to the case address G2 signed in at, so G7 still moves on from inside the case area.
+      await p.goto(`${BASE}${at}`);
+      const back = await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      // Review I2: a wait fails loudly; G7 must start from inside the case area.
+      ok(`G8 (staging, signed in) back at ${at} in the firm's frame before G7`, back && new URL(p.url()).pathname === at, { back, path: new URL(p.url()).pathname });
+    }
     g2 = { close: () => ctx.close(), p };   // kept open: G7 needs this tab's session ended by G3's sign-in elsewhere
   }
 
@@ -165,7 +252,7 @@ try {
     for (const addr of CONTENT) {
       const r = await look(p, addr);
       ok(`G4 (staging, the Owner signed in) ${addr}: the firm's frame (their name), Content not offered, no simulated Configuration author`,
-        r.drawn && r.gateContent === 1 && !!r.staffName && r.card === 0 && r.picker === 0 && !r.acting && !r.simulated && r.contentHome === 0 && r.path === addr, r);
+        r.drawn && r.gateContent === 1 && !!r.staffName && !r.refused && r.card === 0 && r.picker === 0 && !r.acting && !r.simulated && r.contentHome === 0 && r.path === addr, r);
     }
     // G6 (break M1): Sign out on a case page never shows the simulated case area, even while the server's sign-out is slow,
     // and stores no simulated person; the card follows at the same address.

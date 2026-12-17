@@ -46,6 +46,7 @@ function scenesOf(text: string): { n: number; scene: string; url: string; slot: 
     if (!header) { header = c; continue; }
     if (/^[-:\s]*$/.test(c.join(""))) continue;
     const r = Object.fromEntries(header.map((h, i) => [h, c[i] ?? ""]));
+    if (/^staging only/.test(r.Recorded ?? "")) continue;   // RECORDER-ON-STAGING line 29: live connections, staging only
     out.push({ n: Number(r["#"]), scene: r.Scene, url: r["URL on the golden copy"], slot: r.Time });
   }
   return out;

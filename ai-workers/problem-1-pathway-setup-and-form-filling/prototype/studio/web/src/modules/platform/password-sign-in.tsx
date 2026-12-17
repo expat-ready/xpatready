@@ -153,7 +153,7 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fix
               <li>In your authenticator app, choose to add an account by typing a key.</li>
               <li>Type this key (spaces don't matter):
                 <span className="mt-1 flex flex-wrap items-center gap-2">
-                  <code className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm tracking-wider" data-set-up-key><span aria-hidden>{grouped(stage.key)}</span><span className="sr-only">{stage.key.split("").join(" ")}</span></code>
+                  <code className="rounded-lg border border-border bg-surface px-2 py-1 font-mono text-sm tracking-wider" data-set-up-key><span aria-hidden>{grouped(stage.key)}</span><span className="sr-only">{stage.key.split("").join(" ")}</span></code>
                   <Button type="button" variant="secondary" size="sm" onClick={() => void copyKey(stage.key!)}>Copy key</Button>
                   {/* Break r2 m-d: the result is said, and announced, either way. */}
                   <span role="status" className="text-xs text-text-muted" data-copy-status>{copied === "yes" ? "Key copied." : copied === "no" ? "Could not copy: type the key instead." : ""}</span>
