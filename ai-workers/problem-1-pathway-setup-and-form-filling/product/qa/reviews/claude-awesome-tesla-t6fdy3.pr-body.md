@@ -91,6 +91,11 @@ Mutation: `tests/check_minor_batch_k.ts` with main 9787a65dd2's two screen files
   * Nit 2 (the guard also drops a second quick Ctrl/Cmd click on a link): harmless; left as is.
 * `Fresh reviewer: Approve 85c716e24073c6ec92233e2152e8a94b5e29f012` (REVIEW.md §6); commits after it are this PR's records only.
 
+## Lint fix after the fresh reviewer's Approve (Desk 4 for Lead 9, 17 Dec): 383ab19e2d3e1203b027661cc429230d80f57614
+* `gates` was red on 7eae1cd38a: eslint, 5 findings beyond the baseline, all in `tests/check_minor_batch_k.ts` (line 30 `'_sel' is defined but never used`; lines 35 and 36, 4 × `Unexpected any`). Fixed in 383ab19e2d: the fake click and the fake document get a type (`FakeClick`, `Pick<Document, "addEventListener">` through `unknown`), the unused parameter is dropped. Test file only; no app code, no behaviour change.
+* After the fix: `npx eslint . --pass-on-unpruned-suppressions` + `eslint-report.py`: PASS, no finding beyond the baseline. `tests/check_minor_batch_k.ts` 8/8, exit 0; the Mutation line still 5/8, exit 1 (main's `main.tsx` and `booking-public/frame.tsx` put back, then restored). `npm run typecheck`: PASS, no new type errors (15 known).
+* Review: a diff-only round 2 on `git diff 85c716e24073c6ec92233e2152e8a94b5e29f012..383ab19e2d3e1203b027661cc429230d80f57614` is asked of the tech lead (a push after Approve counts as a round, REVIEW.md §6).
+
 ## Hand-over (finisher F5, founder full-power run, 17 Dec 15:45 IST)
 * State: main 00f07e28a8 merged in at cc61939305 (clean, no conflict; main changed none of this PR's files). Every check under "Checks and results" re-run on that merged head. Fresh reviewer 2's Approve (bb9abee666) predates the merge, so a fresh reviewer (no earlier round on this PR) reviews the whole head; its line is under "Fresh reviewer (finisher F5)".
 * Next step: the ready opener (P-1018) and the tech lead's gate lines (`claude-awesome-tesla-t6fdy3.pr-comments.md`, P-911); nothing is marked ready by hand. Later lane-K items as before: the seven rows in open PRs' files, and QA-1347 part (b) (Lead 7's ruling).
