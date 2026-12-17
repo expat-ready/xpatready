@@ -17,7 +17,7 @@ import { TaxNumbersSection } from "./tax-numbers-section";
 import { PlanChangePanel } from "./plan-change-panel";
 import { DownloadYourData } from "./export/download-panel";
 import { bookedLine, CHANGE_KEY, ChangeState, offReason, plainName, Withdrawn } from "./plan-change-contract";
-import { addressLines, addressOf, Billing, cardLabel, confirmed, datesLine, day, HandOff, invoiceUrl, Invoices, KEY, money, seatsLine, STATUS, stripeUrl, taxWords, trialLine, WORDS } from "./billing-contract";
+import { addressLines, addressOf, Billing, cardLabel, confirmed, notBilledOnStripe, datesLine, day, HandOff, invoiceUrl, Invoices, KEY, money, seatsLine, STATUS, stripeUrl, taxWords, trialLine, WORDS } from "./billing-contract";
 import { HOLD_KEY } from "../trial-banner";   // PF-5s-p3
 import { NewTabLink } from "@/components/new-tab-link";
 
@@ -61,11 +61,12 @@ function Summary() {
   const first = React.useRef<Billing | null>(null);
   const q = useQuery({ queryKey: ["pf", "billing", token], enabled: !!token, retry: false,
     queryFn: async () => { const r = Billing.parse(await staffApi("/platform/billing")); if (returning && !first.current) first.current = r; return r; },
-    refetchInterval: (query) => returning && !(query.state.data && first.current && confirmed(first.current, query.state.data)) && Date.now() - since < SLOW_MS ? 3_000 : false });
+    refetchInterval: (query) => returning && !notBilledOnStripe(query.state.data) && !(query.state.data && first.current && confirmed(first.current, query.state.data)) && Date.now() - since < SLOW_MS ? 3_000 : false });
   const b = q.data, done = returning && !!b && !!first.current && confirmed(first.current, b);
+  const noSub = returning && notBilledOnStripe(b);   // break M1: no Stripe subscription, nothing to wait for
   React.useEffect(() => { if (!returning) return; const t = window.setTimeout(() => setSlow(true), SLOW_MS); return () => window.clearTimeout(t); }, [returning]);
   // The record moved: the return marker leaves the address, so a reload never shows "Checking…" again.
-  React.useEffect(() => { if (done && params.has("card")) setParams((p) => { p.delete("card"); return p; }, { replace: true }); }, [done, params, setParams]);
+  React.useEffect(() => { if ((done || noSub) && params.has("card")) setParams((p) => { p.delete("card"); return p; }, { replace: true }); }, [done, noSub, params, setParams]);
 
   const canStripe = q.data?.cardPayments !== false;   // BILLING-NO-CUSTOMER: no button to Stripe where card payments are not set up
   const canCard = canStripe && me.keys.includes(KEY.card), canPortal = canStripe && me.keys.includes(KEY.portal);
@@ -170,7 +171,8 @@ function Summary() {
 
   return (
     <TooltipProvider delayDuration={250}>
-      {returning ? (done ? <Notice tone="ok" title="Card saved" className="mb-4">Stripe confirmed your card.</Notice>
+      {noSub ? <Notice tone="info" className="mb-4"><span data-card-no-subscription>{WORDS.cardNoSubscription}</span></Notice>
+        : returning ? (done ? <Notice tone="ok" title="Card saved" className="mb-4">Stripe confirmed your card.</Notice>
         : <Notice tone={slow ? "warn" : "info"} className="mb-4"><span data-billing-checking>{slow ? WORDS.slow : WORDS.checking}</span></Notice>) : null}
       {!b.billingAvailable ? <Notice tone="warn" title="Stripe didn't answer" className="mb-4">Card and cancel details may be out of date. Try again in a few minutes.</Notice> : null}
       <section aria-labelledby="pf5s-plan" className="rounded-xl border border-border bg-surface-raised p-5 shadow-sm" data-billing-summary>
@@ -191,7 +193,7 @@ function Summary() {
           <div className="mt-4 flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">{portalButton}{changeOpen}{cardButton}</div>
             {changeOpen && off ? <p ref={offLine} tabIndex={-1} className="rounded-lg text-xs text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-ring" data-change-off>{off}</p> : null}
-            <p className="text-xs text-text-muted">{WORDS.hint}</p>
+            {portalButton || cardButton ? <p className="text-xs text-text-muted" data-stripe-hint>{WORDS.hint}</p> : null}{/* review I-2: no Stripe button, no Stripe hint */}
             {canCard && !canPortal ? <p className="text-xs text-text-muted" data-admin-only>{WORDS.adminOnly}</p> : null}
           </div>
         ) : null}

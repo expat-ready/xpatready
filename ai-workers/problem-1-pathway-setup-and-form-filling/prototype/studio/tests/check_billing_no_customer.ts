@@ -108,6 +108,39 @@ try {
   const races = await Promise.all([twin.card(owner), twin.card(owner), twin.portal(owner), new BillingAccount(db, { ...base, billing: fresh } as never).view(owner)].map((p) => p.then(() => "ok", (e) => String(e))));
   ok("breaker: a double press plus a second tab at once all go on, with one customer and one link line", races.every((r) => r === "ok") && fresh.customers.length === 1 && linkLines() === before + 1 && customerOf() === fresh.customers[0].customerId, { races, customers: fresh.customers.length, lines: linkLines() - before });
 
+  // ------------------------------------------- breaker M1: no Stripe subscription, so the card return does not wait
+  {
+    const v = await twin.view(owner) as Record<string, unknown>;
+    const page = readFileSync(join(STUDIO, "web", "src", "modules", "platform", "saas", "billing-page.tsx"), "utf8");
+    ok("breaker M1: the read says the plan is not billed through a Stripe subscription, and the page stops waiting and says so on a card return",
+      v.onStripe === false && /!notBilledOnStripe\(query\.state\.data\)/.test(page) && /data-card-no-subscription/.test(page), { onStripe: v.onStripe });
+    sql(`update platform_subscription set stripe_subscription_id = 'sub_bnc1' where id = '${SUB}'`);
+    ok("breaker M1 fail: a plan billed through Stripe still waits for Stripe's confirmation (onStripe true)", (await twin.view(owner).catch(() => ({ onStripe: "error" })) as Record<string, unknown>).onStripe !== false);
+    sql(`update platform_subscription set stripe_subscription_id = null where id = '${SUB}'`);
+  }
+
+  // ------------------------------------------- breaker m6: a customer on an older subscription row is used again
+  {
+    sql(`update platform_subscription set stripe_customer_id = null where id = '${SUB}'`);
+    const plan = sql(`select plan_id from platform_subscription where id = '${SUB}'`);
+    sql(`insert into platform_subscription (id, firm_id, plan_id, status, stripe_customer_id, created_at, updated_at) values (gen_random_uuid(), '${FIRM}', '${plan}', 'ENDED', 'cus_EARLIER0001', now() - interval '400 days', now())`);
+    const again = fakeBilling(), n = linkLines();
+    await new BillingAccount(db, { ...base, billing: again } as never).card(owner);
+    ok("breaker m6: the firm's earlier customer is linked again; no new Stripe customer is made", customerOf() === "cus_EARLIER0001" && again.customers.length === 0 && linkLines() === n + 1, { cus: customerOf(), made: again.customers.length });
+  }
+
+  // ------------------------------------------- breaker m2: an Ended plan on a server with Stripe hears the truth
+  {
+    sql(`update platform_subscription set stripe_customer_id = null where firm_id = '${FIRM}'`);
+    sql(`update platform_subscription set status = 'ENDED' where id = '${SUB}'`);
+    const ended = new BillingAccount(db, { ...base, billing: fakeBilling() } as never);
+    const p = await problemOf(() => ended.card(owner)), v = await ended.view(owner) as Record<string, unknown>;
+    ok("breaker m2: an Ended plan with Stripe set up shows no Stripe button and says the plan has ended, never \"not set up\"",
+      p?.status === 409 && p.body.detail === "This firm's plan has ended, so it has no card payments to manage." && v.cardPayments === false && v.cardPaymentsNote === p.body.detail, { p, v: { c: v.cardPayments, n: v.cardPaymentsNote } });
+    ok("breaker m2 fail: no customer is made for an Ended plan", customerOf() === "");
+    sql(`update platform_subscription set status = 'ACTIVE' where id = '${SUB}'`);
+  }
+
   // ---------------------------------------------------------------- 3. the change-plan route's no-subscription words
   const changes = new PlanChanges({ db, billing: fakeBilling(), plans: fakePlanChange({ prices: [] }), bookings: new PlanBookings({ db, now: () => clock.now().getTime(), files: { usedBytes: async () => 0 }, cases: () => fakeCaseCount() }), audit: auditEvent, clock, emails: null } as never);
   const pc = await problemOf(() => changes.preview(owner, { plan: "firm", period: "month" }));
@@ -120,7 +153,7 @@ try {
   ok("audit: no NO_BILLING_ACCOUNT caller in billing says \"Sign in again\" or \"trial has not started\"", files.every((f) => !OLD_WORDS.test(readFileSync(f, "utf8"))), files.filter((f) => OLD_WORDS.test(readFileSync(f, "utf8"))));
   const page = readFileSync(join(STUDIO, "web", "src", "modules", "platform", "saas", "billing-page.tsx"), "utf8");
   ok("page: Update card and Manage plan and billing are hidden where the read says card payments are off, and the truth is shown",
-    /cardPayments !== false/.test(page) && /canCard = canStripe &&/.test(page) && /canPortal = canStripe &&/.test(page) && /data-card-payments-off/.test(page), null);
+    /cardPayments !== false/.test(page) && /canCard = canStripe &&/.test(page) && /canPortal = canStripe &&/.test(page) && /data-card-payments-off/.test(page) && /\{portalButton \|\| cardButton \? <p[^>]*data-stripe-hint>\{WORDS\.hint\}/.test(page), null);
 } finally {
   await db.$disconnect();
   execFileSync(bin("dropdb"), [...PG, "--if-exists", DB]);

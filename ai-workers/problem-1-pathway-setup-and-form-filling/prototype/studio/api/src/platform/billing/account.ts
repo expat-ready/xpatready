@@ -40,6 +40,7 @@ const unavailable = () => problem(503, "BILLING_UNAVAILABLE", "Billing is unavai
 const STAYS: Record<string, string> = { ACTIVE: "Your plan stays active.", OVERDUE: "Your plan stays active.", TRIAL: "Your free trial goes on." };
 export const notConnectedWords = (status: string) => `Card payments are not set up for this firm yet. ${STAYS[status] ?? "Nothing on your plan was changed."}`;
 const notConnected = (status: string) => problem(409, "NO_BILLING_ACCOUNT", "Card payments are not set up yet", notConnectedWords(status));
+export const ENDED_WORDS = "This firm's plan has ended, so it has no card payments to manage.";   // break m2
 type SubRow = { id: string; firmId: string; status: string; stripeCustomerId: string | null };
 
 export class BillingAccount {
@@ -55,9 +56,12 @@ export class BillingAccount {
   private async customerOf(s: StaffContext, sub: SubRow): Promise<string | null> {
     if (sub.stripeCustomerId) return sub.stripeCustomerId;
     if (!this.cardPayments || sub.status === "ENDED") return null;
+    // Break m6: a customer the firm already has (an older subscription row) is used again, never a second one.
+    const earlier = (await this.db.platformSubscription.findFirst({ where: firmScope(s.firmId, { stripeCustomerId: { not: null } }), orderBy: { createdAt: "desc" }, select: { stripeCustomerId: true } }))?.stripeCustomerId;
     const firm = await this.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId }, select: { id: true, operatingName: true, contactEmail: true, countryCode: true, businessAddress: true } });
     // The same request sign-up sends (the same idempotency key must carry the same parameters); the address follows.
-    const { customerId } = await this.ports.billing.ensureCustomer({ firmId: firm.id, email: firm.contactEmail, name: firm.operatingName });
+    // Break m7: only Stripe's own failure is "could not reach our billing provider"; our database's is not.
+    const customerId = earlier ?? (await this.ports.billing.ensureCustomer({ firmId: firm.id, email: firm.contactEmail, name: firm.operatingName }).catch(() => { throw unavailable(); })).customerId;
     await this.db.$transaction(async (tx) => {
       const linked = await tx.platformSubscription.updateMany({ where: firmScope(s.firmId, { id: sub.id, stripeCustomerId: null }), data: { stripeCustomerId: customerId } });
       if (linked.count === 1) await this.ports.audit.record(tx, { firmId: s.firmId, actor: `staff:${s.staffId}`, action: "platform.subscription.customer_linked", entity: "platform_subscription", entityKey: sub.id, summary: "The firm's billing customer was created when its billing page was used", detail: { customerId, via: "billing" }, before: { stripeCustomerId: null }, after: { stripeCustomerId: customerId } });
@@ -66,7 +70,7 @@ export class BillingAccount {
     const stored = (await this.db.platformSubscription.findFirst({ where: firmScope(s.firmId, { id: sub.id }), select: { stripeCustomerId: true } }))?.stripeCustomerId ?? customerId;
     // A saved business address goes on the new customer for Stripe Tax, as setAddress does; best effort (saving the
     // address again repeats it).
-    const { country: _c, phone: _p, ...saved } = (firm.businessAddress ?? {}) as Record<string, unknown>;
+    const saved = Object.fromEntries(Object.entries((firm.businessAddress ?? {}) as Record<string, unknown>).filter(([k]) => k !== "country" && k !== "phone"));
     const addr = Address.safeParse(saved);
     if (addr.success) await this.ports.billing.updateCustomerAddress(stored, toStripe(addr.data, firm.countryCode)).catch(() => undefined);
     return stored;
@@ -74,8 +78,8 @@ export class BillingAccount {
   /** card and portal: the customer, made if missing; the plain truth where card payments are not set up. */
   private async customerFor(s: StaffContext) {
     const sub = await this.current(s.firmId);
-    const customerId = await this.customerOf(s, sub).catch((e) => { if (e instanceof HttpException) throw e; throw unavailable(); });
-    if (!customerId) throw notConnected(sub.status);
+    const customerId = await this.customerOf(s, sub);
+    if (!customerId) throw this.cardPayments ? problem(409, "NO_BILLING_ACCOUNT", "This plan has ended", ENDED_WORDS) : notConnected(sub.status);
     this.ready();
     return customerId;
   }
@@ -111,8 +115,11 @@ export class BillingAccount {
       planChangeReady: !this.ports.notReady && this.ports.planChanges === true,   // a Stripe key, as the change-plan routes ask (NO_KEY)
       // BILLING-NO-CUSTOMER: false only where the firm has no Stripe customer and card payments are not set up here: the
       // page then says so and shows no button to Stripe.
-      cardPayments: !!customerId || this.cardPayments,
-      ...(!customerId && !this.cardPayments ? { cardPaymentsNote: notConnectedWords(sub.status) } : {}),
+      cardPayments: !!customerId || (this.cardPayments && sub.status !== "ENDED"),
+      ...(customerId ? {} : !this.cardPayments ? { cardPaymentsNote: notConnectedWords(sub.status) } : sub.status === "ENDED" ? { cardPaymentsNote: ENDED_WORDS } : {}),
+      // Break M1: whether the plan is billed through a Stripe subscription. Without one a saved card has nothing to pay,
+      // so the page never waits for Stripe to confirm it.
+      onStripe: !!sub.stripeSubscriptionId,
     };
   }
 
