@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useWhere } from "@/components/frame"; // BK-3
 import { historyGaps, type Period } from "../../../../contracts/history";
 import { EmployerCaseSource, LINKED_FILE, type EmployerLink } from "./employer";
+import { countryWords } from "./minor-batch-l"; // QA-243
 import { HouseholdReads, ScopeTag } from "./scope-tag"; // C3.16
 import { DocumentsButton } from "./documents-drawer"; // C6.5 part 2b
 import { ADDRESS_BOXES, ADDRESS_NEEDS, caseName, listHeadOf, owedLater, fillsText, groupLabel, inSentence, type QuestionnaireView, type ViewAnswer, type ViewCheck, type ViewQuestion, type ViewSection } from "../../../contracts/runtime";
@@ -126,7 +127,7 @@ export function shown(q: Question, value: unknown): string {
     return m && p.y ? `${k === "date" ? `${Number(p.d)} ` : ""}${m} ${p.y}` : value;
   }
   if (k === "phone") { const p = asParts(value); return [p.country_code ? `+${p.country_code}` : "", p.number].filter(Boolean).join(" "); }
-  if (k === "address") { const p = asParts(value); return [[p.apt_unit, p.street_number, p.street_name].filter(Boolean).join(" "), p.city, p.province, p.postal_code, p.country].filter(Boolean).join(", "); }
+  if (k === "address") { const p = asParts(value); return [[p.apt_unit, p.street_number, p.street_name].filter(Boolean).join(" "), p.city, p.province, p.postal_code, countryWords(p.country)].filter(Boolean).join(", "); } // QA-243
   if (q.options && typeof value === "string") return q.options.find((o) => o.key === value)?.label ?? value;
   if (k === "number" && q.shape.money && /^\d+$/.test(String(value))) return `CAD ${Number(value).toLocaleString("en-CA")}`;
   return String(value);
