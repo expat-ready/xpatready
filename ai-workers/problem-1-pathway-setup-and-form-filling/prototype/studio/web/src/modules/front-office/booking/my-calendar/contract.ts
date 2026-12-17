@@ -49,8 +49,8 @@ export const WORDS = {
   listUnavailable: "Your calendars could not be read just now. Your choices are kept; try again in a moment.",
   /** After the provider's page (the callback's ?calendar=…). */
   back: { connected: "Your calendar is connected.", "not-connected": "Not connected: the sign-in was not finished. Nothing was stored.", failed: "Not connected: the sign-in did not work. Please try again.",
-    partial: "Not connected: some permissions were not ticked on Google's screen. Tick every box on Google's screen, then Continue. Nothing was stored.",
-    "no-permission": "Not connected: no permission was ticked on Google's screen. Tick every box on Google's screen (or Select all), then Continue. Nothing was stored." } as Record<string, string>,
+    partial: "Not connected: some permissions were not ticked on Google's screen. Tick every check box on Google's screen, then Continue. Nothing was stored.",
+    "no-permission": "Not connected: no permission was ticked on Google's screen. Tick every check box on Google's screen (or Select all), then Continue. Nothing was stored." } as Record<string, string>,
   /** CONNECT-PARTIAL-GRANT: the callback's &missing= words → the permission as the person reads it (only these are shown). */
   missing: { busy: "See when you are free or busy", calendars: "See the list of your calendars", events: "Add and change events (your bookings)" } as Record<string, string>,
   missingLead: "Not ticked:",

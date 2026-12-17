@@ -80,7 +80,7 @@ try {
   // CONNECT-PARTIAL-GRANT: Google answers a Cancel and a Continue with no box ticked alike (access_denied): the page says to
   // tick every box and offers Try again, which opens the provider's page again.
   ok("FO-3s5 J-C3 (CONNECT-PARTIAL-GRANT): a sign-in that granted nothing says to tick every box, offers Try again, nothing is stored; no WCAG 2.2 A/AA violation",
-    (await p.getByText("Not connected: no permission was ticked on Google's screen. Tick every box on Google's screen (or Select all), then Continue. Nothing was stored.").count()) === 1
+    (await p.getByText("Not connected: no permission was ticked on Google's screen. Tick every check box on Google's screen (or Select all), then Continue. Nothing was stored.").count()) === 1
     && (await p.getByRole("button", { name: "Try again" }).count()) === 1 && (await state(p)) === "not-connected" && hostRow() === "0" && vc.length === 0, ids(vc));
   await p.getByRole("button", { name: "Try again" }).click();
   const againOpened = await p.getByRole("button", { name: "Cancel" }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
@@ -93,7 +93,7 @@ try {
   await p.goto(`${BASE}/account/calendar?calendar=partial&missing=events,bogus`); await p.locator('[data-calendar-back="partial"]').waitFor({ timeout: 20_000 });
   const vp = await axe(p); await shot(p, "01b-partial-1440");
   // CONNECT-PARTIAL-GRANT: the unticked permission is named (a word the page does not know is ignored), with Try again.
-  const partialShown = (await p.getByText("Not connected: some permissions were not ticked on Google's screen. Tick every box on Google's screen, then Continue. Nothing was stored.").count()) === 1
+  const partialShown = (await p.getByText("Not connected: some permissions were not ticked on Google's screen. Tick every check box on Google's screen, then Continue. Nothing was stored.").count()) === 1
     && (await p.locator("[data-calendar-missing]").innerText()) === "Not ticked: Add and change events (your bookings)." && (await p.locator("[data-calendar-try-again]").count()) === 1;
   const dismissReached = await tabTo(p, "[data-calendar-dismiss]");
   await p.keyboard.press("Enter");

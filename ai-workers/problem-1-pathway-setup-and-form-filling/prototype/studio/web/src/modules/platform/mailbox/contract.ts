@@ -37,8 +37,8 @@ export const BACK: Record<string, string> = {
   "check-failed": "Not connected: the mailbox could not be read. Try again.",
   "address-in-use": "Not connected: that address is already connected in your firm. One address has one role.",
   "not-set-up": "Not connected: connecting email is not set up on this server yet.",
-  "no-permission": "Not connected: no permission was ticked on Google's screen. Tick every box on Google's screen (or Select all), then Continue. Nothing was stored.",
-  "permissions-missing": "Not connected: some permissions were not ticked on Google's screen. Tick every box on Google's screen, then Continue. Nothing was stored.",
+  "no-permission": "Not connected: no permission was ticked on Google's screen. Tick every check box on Google's screen (or Select all), then Continue. Nothing was stored.",
+  "permissions-missing": "Not connected: some permissions were not ticked on Google's screen. Tick every check box on Google's screen, then Continue. Nothing was stored.",
 };
 /** CONNECT-PARTIAL-GRANT: the callback's &missing= words → the permission as the person reads it; the reasons that offer Try again. */
 export const MISSING: Record<string, string> = { read: "Read your email", send: "Send email for you" };

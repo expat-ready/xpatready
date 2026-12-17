@@ -160,7 +160,7 @@ try {
   await po.getByRole("button", { name: "Cancel" }).click({ timeout: 20_000 });
   await po.locator("[data-mailbox-back]").waitFor({ timeout: 20_000 });
   ok("PF-19ms BR-1/BR-5: My account → Email for everyone; a cancelled sign-in lands back on it, says so, nothing stored; no WCAG violation",
-    new URL(po.url()).pathname === "/account/email" && (await po.locator("[data-mailbox-back]").innerText()) === "Not connected: no permission was ticked on Google's screen. Tick every box on Google's screen (or Select all), then Continue. Nothing was stored."
+    new URL(po.url()).pathname === "/account/email" && (await po.locator("[data-mailbox-back]").innerText()) === "Not connected: no permission was ticked on Google's screen. Tick every check box on Google's screen (or Select all), then Continue. Nothing was stored."
     && (await po.locator("[data-mailbox-try-again]").count()) === 1
     && sql(`select count(*) from msg_mailbox where owner_staff_id = '${officerId}'`) === "0" && vE.length === 0, ids(vE));
   // CONNECT-PARTIAL-GRANT (review r1 I8): a grant with the send box unticked names it (a word the page does not know is
@@ -174,7 +174,7 @@ try {
   await po.locator("[data-mailbox-try-again]").click();
   const reopened = await po.getByRole("button", { name: "Cancel" }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
   ok("CONNECT-PARTIAL-GRANT pass: My account → Email names the unticked permission (\"Not ticked: Send email for you.\"), drops unknown words, no WCAG violation; Try again opens the provider's page",
-    backLine.startsWith("Not connected: some permissions were not ticked on Google's screen. Tick every box on Google's screen, then Continue. Nothing was stored.")
+    backLine.startsWith("Not connected: some permissions were not ticked on Google's screen. Tick every check box on Google's screen, then Continue. Nothing was stored.")
     && missingLine === "Not ticked: Send email for you." && cleaned && vPg.length === 0 && reopened, { backLine, missingLine, cleaned, v: ids(vPg), reopened });
   if (reopened) { await po.getByRole("button", { name: "Cancel" }).click(); await po.locator("[data-mailbox-back]").waitFor({ timeout: 20_000 }); }
 
