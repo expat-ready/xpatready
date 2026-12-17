@@ -3,7 +3,7 @@
 // firm's sign-in card at the address they typed, inside the firm's frame, with the line "Sign in to open Cases" (or
 // Content); once signed in, the same address opens (nothing moves, so Back and the address stay theirs). A signed-in firm
 // member at a Content address stays in the firm's frame and is told Content is not one of their firm's pages, never the
-// old demo frame as a simulated person. On a local copy (GET /api/demo/status answers) nothing changes: the simulated
+// old demo frame as a simulated person. On a local copy (GET /api/demo/status answers OK; any other answer is off local, review I1) nothing changes: the simulated
 // people and their frame stay the demo's (P-484 (3) as decided). Nothing is drawn until the copy has answered which it is.
 import * as React from "react";
 import { Link } from "react-router-dom";

@@ -3,15 +3,16 @@
 // walked in a browser at 1440 px; "run as staging" is the browser seeing the off-local signal, GET /api/demo/status
 // answering 404 (as check_demo_menu_browser.ts step 2: the web's only signal; the server's own refusal off local is
 // check_ij3_no_actor_header.ts's):
-//   G1  staging, signed out: each address of QA-1340 (the case area) and QA-1341 (Content, each with a trailing slash)
+//   G1  staging, signed out: each address of QA-1340 (the case area) and QA-1341 (Content: its 15 routes, each with a trailing slash)
 //       lands on the firm's sign-in card at the same address, with its line ("Sign in to open Cases", "… Content"); no
-//       simulated person, no "Acting as", nothing stored as xr-actor. Fail side on main: the old demo frame.
+//       simulated person, no "Acting as", nothing stored as xr-actor. Fail side on main: the old demo frame. The same for
+//       /cases and /content when the status answers 503, 502 or 500 (review I1: only an OK answer is a local copy).
 //   G2  staging: signed in on that card at a case address (email, password, authenticator set-up), the same address opens
 //       in the firm's frame (the signed-in person's name, no picker).
 //   G3  staging: signed in on that card at /content (the code step), /content stays and shows the firm's frame with
 //       "Content is not one of your firm's pages" and "Go to your home".
-//   G4  staging, the firm's Owner already signed in: every Content address opens in the firm's frame (name, Sign out),
-//       never the configurator as the simulated Configuration author.
+//   G4  staging, the firm's Owner signed in (G3's tab, each load restoring the session): every Content address opens in
+//       the firm's frame (their name), never the configurator as the simulated Configuration author.
 //   G5  the Local copy is unchanged: signed out, /cases is the simulated case area (the person picker) and /content the
 //       Content area ("Content home"), with no sign-in card.
 // US$0, no model call, never :4400. Starts and stops its own copy:
@@ -52,10 +53,12 @@ const step = () => Math.floor(Date.now() / 30_000);
 // well-formed id this copy does not hold: the gate stands before the case routes, so a real case's address is gated alike.
 const CASE = randomUUID();
 const CASES = ["/cases", "/cases/", "/Cases", "/cases/clients", `/cases/${CASE}`, `/cases/${CASE}/eligibility`, `/cases/${CASE}/review`, `/cases/${CASE}/questionnaire`];
-const CONTENT_ROUTES = ["/content", "/review", "/release", "/releases", "/structure", "/start", "/library/fields", "/library/sections", "/library/documents", "/library/forms", "/library/checks", "/library/rules", "/ai", "/activity"];
+const CONTENT_ROUTES = ["/content", "/review", "/release", "/releases", "/structure", "/start", "/library/fields", "/library/sections", "/library/documents", "/library/forms", "/library/checks", "/library/rules", "/ai", "/activity", "/review/proposals"];
 const CONTENT = CONTENT_ROUTES.flatMap((a) => [a, `${a}/`]);
 
 const words = (p: Page) => p.locator("body").innerText().catch(() => "");
+/** An element's text, or "" at once when it is not there (innerText alone would wait for it). */
+const textOf = async (p: Page, sel: string) => ((await p.locator(sel).count()) ? (await p.locator(sel).first().innerText().catch(() => "")).trim() : "");
 /** What an address shows once it has drawn: the gate's card or the firm frame's page, or the old frame's picker. */
 async function look(p: Page, address: string) {
   await p.goto(`${BASE}${address}`);
@@ -64,9 +67,9 @@ async function look(p: Page, address: string) {
   const text = await words(p);
   return {
     address, path: new URL(p.url()).pathname, card: await p.locator("[data-sign-in-card]").count(),
-    goal: await p.locator("[data-sign-in-goal]").first().innerText().catch(() => ""),
+    goal: await textOf(p, "[data-sign-in-goal]"),
     picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text), simulated: /\(simulated\)|Simulated/.test(text),
-    stored: await p.evaluate(() => localStorage.getItem("xr-actor")), staffName: await p.locator("[data-staff-name]").first().innerText().catch(() => ""),
+    stored: await p.evaluate(() => localStorage.getItem("xr-actor")), staffName: await textOf(p, "[data-staff-name]"),
     gateContent: await p.locator("[data-gate-content]").count(), contentHome: await p.getByRole("link", { name: "Content home" }).count(),
   };
 }
@@ -100,6 +103,18 @@ try {
       }
     }
     await ctx.close();
+    // Review I1: a server error on the status (a 503 while it warms up or is in maintenance, a 502 from a proxy) is not a
+    // local copy either: the card, never the simulated frame.
+    for (const status of [503, 502, 500]) {
+      const c = await fresh(); await c.route("**/api/demo/status", (r) => r.fulfill({ status, body: "" }));
+      const q = await c.newPage();
+      for (const [a, goal] of [["/cases", "Cases"], ["/content", "Content"]] as const) {
+        const r = await look(q, a);
+        ok(`G1 (the demo status answers ${status}, signed out) ${a}: the firm's sign-in card, "Sign in to open ${goal}", no simulated person`,
+          r.card === 1 && r.goal === `Sign in to open ${goal}` && r.picker === 0 && !r.acting && !r.simulated && r.stored === null, r);
+      }
+      await c.close();
+    }
   }
 
   // G2: staging, sign in on the card at a case address (first sign-in: authenticator set-up).
@@ -117,7 +132,7 @@ try {
     await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
     await p.waitForTimeout(800);
     const text = await words(p);
-    const r = { path: new URL(p.url()).pathname, card: await p.locator("[data-sign-in-card]").count(), name: await p.locator("[data-staff-name]").first().innerText().catch(() => ""), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text) };
+    const r = { path: new URL(p.url()).pathname, card: await p.locator("[data-sign-in-card]").count(), name: await textOf(p, "[data-staff-name]"), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text) };
     ok(`G2 (staging) signed in on the card at ${at}: the same address opens in the firm's frame (the person's name, no picker, no card)`, r.path === at && r.card === 0 && !!r.name && r.picker === 0 && !r.acting, r);
     await p.screenshot({ path: join(SHOTS, "g2-case-after-sign-in-1440.png"), fullPage: true });
     await ctx.close();
@@ -132,22 +147,15 @@ try {
     if (code && secret) { await p.locator("[data-code-field]").fill(totp(secret, Math.max(step(), used) + 1)); await p.getByRole("button", { name: "Verify" }).click(); }
     await p.locator("[data-gate-content]").waitFor({ timeout: 30_000 }).catch(() => undefined);
     const text = await words(p);
-    const r = { code, path: new URL(p.url()).pathname, gate: await p.locator("[data-gate-content]").count(), name: await p.locator("[data-staff-name]").first().innerText().catch(() => ""), home: await p.locator("[data-gate-home]").getAttribute("href").catch(() => null), acting: /Acting as/.test(text), demo: await p.getByRole("button", { name: /^Demo/ }).count() };
+    const r = { code, path: new URL(p.url()).pathname, gate: await p.locator("[data-gate-content]").count(), name: await textOf(p, "[data-staff-name]"), home: (await p.locator("[data-gate-home]").count()) ? await p.locator("[data-gate-home]").getAttribute("href") : null, acting: /Acting as/.test(text), demo: await p.getByRole("button", { name: /^Demo/ }).count() };
     ok("G3 (staging) signed in on the card at /content: /content stays, in the firm's frame, with \"Content is not one of your firm's pages\" and Go to your home",
       r.code && r.path === "/content" && r.gate === 1 && !!r.name && r.home === "/home" && !r.acting && r.demo === 0 && /Content is not one of your firm's pages/.test(text), r);
     await p.screenshot({ path: join(SHOTS, "g3-content-after-sign-in-1440.png"), fullPage: true });
-    await ctx.close();
-  }
-
-  // G4: staging, the Owner already signed in: every Content address in the firm's frame.
-  {
-    const ctx = await staging();
-    await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, signIn.token ?? "");
-    const p = await ctx.newPage();
-    for (const a of CONTENT) {
-      const r = await look(p, a);
-      ok(`G4 (staging, the Owner signed in) ${a}: the firm's frame (their name), Content not offered, no simulated Configuration author`,
-        r.gateContent === 1 && !!r.staffName && r.card === 0 && r.picker === 0 && !r.acting && !r.simulated && r.contentHome === 0 && r.path === a, r);
+    // G4: the Owner, signed in in this tab, types every Content address (each load restores the session, as a person's would).
+    for (const addr of CONTENT) {
+      const r = await look(p, addr);
+      ok(`G4 (staging, the Owner signed in) ${addr}: the firm's frame (their name), Content not offered, no simulated Configuration author`,
+        r.gateContent === 1 && !!r.staffName && r.card === 0 && r.picker === 0 && !r.acting && !r.simulated && r.contentHome === 0 && r.path === addr, r);
     }
     await ctx.close();
   }
