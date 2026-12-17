@@ -117,8 +117,8 @@ function CardEditor({ n, c, label, fields, taken, onChange, onRemove }: { n: num
     <fieldset className="space-y-2 rounded-lg border border-border p-3" data-supplies-card={n} aria-labelledby={`${id}-legend`}>
       <legend id={`${id}-legend`} className="px-1 text-xs font-semibold">Official line {n}</legend>
       <div className="flex items-start gap-2">
-        <label className="block flex-1 text-xs font-medium">Source: form, edition, page<Input id={`${id}-source`} className="mt-1" value={c.source} placeholder="IMM 5484 (05-2026), page 1" onChange={(e) => onChange({ source: e.target.value, sourceError: undefined })} aria-invalid={c.sourceError ? true : undefined} aria-describedby={c.sourceError ? `${id}-source-error` : undefined} data-supplies-source />
-          {c.sourceError ? <span id={`${id}-source-error`} className="mt-1 block font-normal text-text-danger" data-supplies-source-error>{c.sourceError}</span> : null}</label>
+        <div className="flex-1"><label className="block text-xs font-medium">Source: form, edition, page<Input id={`${id}-source`} className="mt-1" value={c.source} placeholder="IMM 5484 (05-2026), page 1" onChange={(e) => onChange({ source: e.target.value, sourceError: undefined })} aria-invalid={c.sourceError ? true : undefined} aria-describedby={c.sourceError ? `${id}-source-error` : undefined} data-supplies-source /></label>
+          {c.sourceError ? <p id={`${id}-source-error`} className="mt-1 text-xs text-text-danger" data-supplies-source-error>{c.sourceError}</p> : null}</div>
         <label className="block w-36 text-xs font-medium">Date read<Input className="mt-1" type="date" value={c.readOn} onChange={(e) => onChange({ readOn: e.target.value })} data-supplies-read /></label>
       </div>
       <label className="block text-xs font-medium">The official words that say the document shows it<Textarea className="mt-1 min-h-14" value={c.quote} onChange={(e) => onChange({ quote: e.target.value })} data-supplies-quote /></label>
