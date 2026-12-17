@@ -29,6 +29,8 @@ export function useUnassignedCount(me: Me | null) {
   const on = !!me && seesUnassigned(me) && firm.data?.oneUser === false;
   return { on, ...useQuery({ queryKey: ["fo", "leads", "unassigned"], enabled: on, queryFn: async () => LeadRows.parse(await staffApi("/front-office/leads?view=unassigned")) }) };
 }
+/** NAV-HOME-FIX (R1.80): the staff areas outside Sales, in both Sales menus. */
+const ELSEWHERE = [{ label: "Home", to: "/home" }, { label: "Clients", to: "/clients" }, { label: "Cases", to: "/cases" }] as const;
 function Menu({ me }: { me: Me }) {
   // Only when the badge is on: Leads may have read the same list into the cache (re-review M1).
   const count = useUnassignedCount(me), unassigned = count.on ? count.data?.length ?? 0 : 0;
@@ -59,6 +61,9 @@ function Menu({ me }: { me: Me }) {
         {/* FO-12s: who gets each door's new leads (FO-10; Owner, Admin). */}
         {can(me, "agent/prospect:configure-source") ? <NavLink to="/front-office/settings/assignment" className={item}>Lead assignment</NavLink> : null}
       </> : null}
+      {/* NAV-HOME-FIX (R1.80, DEMO-READY C1): the way out of Sales to the firm's day, its clients and its cases. */}
+      <p className="px-3 pb-2 pt-4 text-xs font-medium text-text-muted">Elsewhere</p>
+      {ELSEWHERE.map((l) => <NavLink key={l.to} to={l.to} end className={item} data-elsewhere-link={l.to}>{l.label}</NavLink>)}
     </nav>
   );
 }
@@ -77,8 +82,9 @@ export function SalesFrame({ crumbs, back, children }: { crumbs: Crumb[]; back?:
   const signOut = () => { signOutHere(); void signOutStaff().finally(() => qc.removeQueries({ queryKey: ["fo"] })); };
   const who = me.data;
   const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
+  // NAV-HOME-FIX (R1.80, P-1045): signed in, the logo opens the firm's day (/home); "Sales" stays the first crumb.
   return (
-    <Frame area="outside" workspace={!!who} title="Sales" subtitle={who ? who.displayName : undefined} home="/front-office/leads"
+    <Frame area="outside" workspace={!!who} title="Sales" subtitle={who ? who.displayName : undefined} home={who ? "/home" : "/front-office/leads"}
       controls={who ? <><FindBox /><NotificationBell /><Button variant="ghost" size="sm" onClick={signOut}>Sign out</Button></> : null}
       menu={who ? <Menu me={who} /> : null}>
       <Place crumbs={crumbs} back={back ?? null} />
@@ -88,7 +94,7 @@ export function SalesFrame({ crumbs, back, children }: { crumbs: Crumb[]; back?:
             <MeCtx.Provider value={who}>
               <div className="mx-auto max-w-6xl"><PlatformBanner /></div>
               {/* The menu column is hidden below 768 px: the same two places as links, so a phone reaches Pipeline. */}
-              <nav aria-label="Sales pages" className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm md:hidden"><NavLink to="/front-office/leads" className="text-text-link hover:underline">Leads</NavLink><NavLink to="/front-office/pipeline" className="text-text-link hover:underline">Pipeline</NavLink>{can(who, REVIEW_KEY) ? <NavLink to="/front-office/duplicates" className="text-text-link hover:underline">People to merge</NavLink> : null}{can(who, "agent/prospect:configure-form") ? <NavLink to="/front-office/settings/web-form" className="text-text-link hover:underline">Web form</NavLink> : null}{can(who, "agent/retainer:configure-template") ? <NavLink to="/front-office/settings/retainer-templates" className="text-text-link hover:underline">Retainer templates</NavLink> : null}{can(who, "agent/communication:bulk-send") ? <NavLink to="/front-office/message-many" className="text-text-link hover:underline">Message many</NavLink> : null}{can(who, "agent/prospect:configure-source") ? <NavLink to="/front-office/settings/assignment" className="text-text-link hover:underline">Lead assignment</NavLink> : null}</nav>
+              <nav aria-label="Sales pages" className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm md:hidden"><NavLink to="/front-office/leads" className="text-text-link hover:underline">Leads</NavLink><NavLink to="/front-office/pipeline" className="text-text-link hover:underline">Pipeline</NavLink>{can(who, REVIEW_KEY) ? <NavLink to="/front-office/duplicates" className="text-text-link hover:underline">People to merge</NavLink> : null}{can(who, "agent/prospect:configure-form") ? <NavLink to="/front-office/settings/web-form" className="text-text-link hover:underline">Web form</NavLink> : null}{can(who, "agent/retainer:configure-template") ? <NavLink to="/front-office/settings/retainer-templates" className="text-text-link hover:underline">Retainer templates</NavLink> : null}{can(who, "agent/communication:bulk-send") ? <NavLink to="/front-office/message-many" className="text-text-link hover:underline">Message many</NavLink> : null}{can(who, "agent/prospect:configure-source") ? <NavLink to="/front-office/settings/assignment" className="text-text-link hover:underline">Lead assignment</NavLink> : null}{ELSEWHERE.map((l) => <NavLink key={l.to} to={l.to} end className="text-text-link hover:underline" data-elsewhere-link={l.to}>{l.label}</NavLink>)}</nav>
               {children}
             </MeCtx.Provider>
           )}

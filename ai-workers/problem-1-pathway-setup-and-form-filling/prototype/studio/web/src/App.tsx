@@ -152,7 +152,7 @@ function Shell() {
     return () => { document.title = APP_NAME; };
   }, [here?.label, shownTab]);
   return (
-    <Frame area="studio" workspace title="Content" home="/content" staff={!casePerson}
+    <Frame area="studio" workspace title="Content" home={casePerson ? "/content" : "/home"} staff={!casePerson}
       badge={demoChrome ? <Pill tone="warn" className="ml-1 hidden lg:inline-flex" title="Working prototype on a local demo database: simulated people signed in by role, no passwords, not production">Prototype · demo workspace</Pill> : undefined}
       controls={<>
         <RunChip />
