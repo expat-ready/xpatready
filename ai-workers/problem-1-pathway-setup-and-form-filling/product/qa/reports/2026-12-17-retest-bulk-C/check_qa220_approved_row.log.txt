@@ -1,0 +1,7 @@
+PASS  QA-220: an approved new field's row offers no Withdraw
+PASS  QA-220: its note says it is approved and released with the next release, not waiting for a second person
+PASS  QA-220: the row's action says why nothing is to be done now
+PASS  QA-220: an approved retire says it takes effect with the next release
+PASS  QA-220 control: a waiting new field still offers Withdraw and says it waits
+PASS  QA-220 control: a returned retire keeps its words
+all passed

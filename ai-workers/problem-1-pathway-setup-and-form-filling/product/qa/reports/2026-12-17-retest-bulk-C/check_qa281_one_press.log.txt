@@ -1,0 +1,5 @@
+PASS  QA-281: a double click sends one request
+PASS  QA-281 control: a later press, once the first ended, downloads again
+PASS  QA-281 control: a press that failed does not hold the button
+PASS  QA-281: preview.tsx's download goes through the guard
+all passed
