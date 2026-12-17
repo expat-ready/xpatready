@@ -14,7 +14,7 @@ export const StaffContext = z.strictObject({
   staffId: z.string().min(1),
   firmId: FirmId,
   firmKey: z.string().min(1),
-  /** Role names (PlatformRole: OWNER, ADMIN, CASE_MANAGER, CASE_OFFICER, BILLING_FINANCE, READ_ONLY). */
+  /** Role names (PlatformRole: OWNER, ADMIN, CASE_MANAGER, CASE_OFFICER, BILLING_FINANCE, READ_ONLY, SALES_INTAKE). */
   roles: z.array(z.string()),
   /** The person's agent/* permission keys (the sum of their roles). */
   keys: z.array(z.string()),
