@@ -28,7 +28,7 @@ export async function releaseLmia(port: number, sql: (q: string) => string, log:
   const emp = LIB.forms.find((f) => f.combination === LM)!, doc = LIB.document_lines.find((d) => d.combination === LM)!, sec = LIB.sections.find((x) => x.combination === LM)!;
   const code = emp.formKey.replace(/^([A-Z]+)\s*(\d)/, "$1 $2");
   const step = (what: string, r: Res, okay = r.status < 300) => { log(`${what}: ${r.status}`); return okay ? "" : `${what} answered ${r.status}: ${words(r)}`; };
-  let p = "";
+  let p: string;
   if (sql(`select count(*) from corp_rule_set where key = '${rules.key}'`) === "0") {
     const r = await call("POST", "/library/corporate-rules", { rules, reason: "Journey set-up: import the committed LMIA rule tables." });
     if ((p = step("import the LMIA rule tables", r))) return { id: "", problem: p };
