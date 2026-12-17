@@ -107,7 +107,7 @@ try {
   await p.goto(`${BASE}/account`); await p.waitForLoadState("networkidle").catch(() => undefined);
   // ADOPT-13: Connections is read from the settings hub; Email and Unmatched stay in My account's menu.
   const menu = async (q: Page) => {
-    const [em, un] = await Promise.all(["Email", "Unmatched"].map(async (n) => (await q.getByRole("link", { name: n, exact: true }).count()) >= 1));
+    const [em, un] = await Promise.all(["Email", "Unmatched emails"].map(async (n) => (await q.getByRole("link", { name: n, exact: true }).count()) >= 1));
     const conn = (await hubHas(q, "/platform/connections")) >= 1;
     await q.goto(`${BASE}/account`);
     return [conn, em, un];

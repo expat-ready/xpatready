@@ -13,7 +13,7 @@ export function ErrorPage({ at, home }: { at: string; home: string | null }) {
   return (
     <main className="mx-auto my-12 max-w-[36rem] rounded-xl border border-border bg-surface-raised p-6 text-center" data-ws-failed data-error-page>
       <h1 className="text-lg font-semibold">This page could not be shown</h1>
-      <p className="mt-2 text-sm text-text-muted">Something went wrong on this page only; your other open items are as you left them.</p>
+      <p className="mt-2 text-sm text-text-muted">This page did not load. Reload it. Your other open items are as you left them.</p>
       <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
         <Button size="lg" onClick={() => window.location.reload()} data-error-reload>Reload</Button>
         <a href={home ?? homePageHref()} className={buttonVariants({ variant: "outline", size: "lg" })} data-error-home>{home ? "Go to your home" : "Go to the home page"}</a>

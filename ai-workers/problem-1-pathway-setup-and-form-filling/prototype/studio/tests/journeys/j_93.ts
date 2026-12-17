@@ -178,7 +178,7 @@ try {
   if (sawHelp) {
     await help.click();
     await ap.locator("[data-raise-body]").fill(words);
-    const noted = (await ap.locator("[data-raise-page]").innerText().catch(() => "")).trim();
+    const noted = ((await ap.locator("[data-raise-page]").getAttribute("data-raise-page").catch(() => "")) ?? "").trim();   // copy audit C-1 row 6: noted, not shown
     await ap.locator("[data-raise-send]").click();
     const sent = await ap.locator("[data-raise-sent]").waitFor({ timeout: 20_000 }).then(() => true, () => false);
     ticketId = sql(`select coalesce(string_agg(t.id::text, ','), '') from platform_support_ticket t join platform_support_message m on m.ticket_id = t.id where t.firm_id = '${A}' and m.body = '${words.replace(/'/g, "''")}'`);
