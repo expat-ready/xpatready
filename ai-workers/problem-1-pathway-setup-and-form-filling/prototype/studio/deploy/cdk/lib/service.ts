@@ -148,6 +148,7 @@ export const SOCIAL_SIGN_OUT_PATH = "/sign-in";
  *  provider users; the API deletes only a username that starts with its provider's prefix (api PR, tested). */
 export const SOCIAL_SIGN_IN_ACTIONS = ["cognito-idp:AdminDeleteUser", "cognito-idp:AdminLinkProviderForUser"] as const;
 export const SOCIAL_SECRET = "PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET";
+export const SOCIAL_CODE_KEY = "PLATFORM_SOCIAL_CODE_KEY";
 export const googleSignInSecretName = (stage: Stage) => `xr/${stage}/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET`;
 export const microsoftSignInSecretName = (stage: Stage) => `xr/${stage}/PLATFORM_MICROSOFT_SIGNIN_CLIENT_SECRET`;
 /** The prefix domain's name (AWS: "You can't use the text aws, amazon, or cognito in the name of an Amazon Cognito prefix domain"). */
@@ -487,7 +488,12 @@ export class AppService extends Construct {
       this.task.defaultContainer!.addEnvironment("STUDIO_PUBLIC_URL", `https://${distribution.distributionDomainName}`); // PF-8pu
       this.task.defaultContainer!.addEnvironment("PLATFORM_EDGE", EDGE);
       new CfnOutput(this, "EdgeAddress", { value: distribution.distributionDomainName, description: "Edge mode: the app at https://<this> (CloudFront's certificate)" });
-      this.socialSignIn(stage, pools.staff, `https://${distribution.distributionDomainName}`, secret);
+      this.socialSignIn(stage, pools.staff, `https://${distribution.distributionDomainName}`, secret, (name) => new sm.Secret(this, `Secret${name}`, {
+        secretName: `xr/${stage}/${name}`,
+        description: `Expat Ready ${stage}: ${name}, the key the social sign-in code step is derived from (random, made by Secrets Manager)`,
+        generateSecretString: { passwordLength: 48, excludePunctuation: true, includeSpace: false },
+        encryptionKey: key, removalPolicy: RemovalPolicy.RETAIN,
+      }));
       return;
     }
     const https = loadBalancer.addListener("Https", { port: 443, protocol: elbv2.ApplicationProtocol.HTTPS, certificates: [certificate!], sslPolicy: elbv2.SslPolicy.RECOMMENDED_TLS, open: false });
@@ -508,7 +514,7 @@ export class AppService extends Construct {
 
   /** SOCIAL-SIGN-IN: the staff pool's domain, its Google (and named Microsoft) provider, and the Social client, with the
    *  service's settings and the two extra actions. Nothing is built without a Google sign-in client id for the stage. */
-  private socialSignIn(stage: Stage, pool: cognito.UserPool, base: string, secret: (name: string) => sm.Secret) {
+  private socialSignIn(stage: Stage, pool: cognito.UserPool, base: string, secret: (name: string) => sm.Secret, random: (name: string) => sm.Secret) {
     const googleId = (this.node.tryGetContext(`xr:googleSignIn:${stage}`) as string | undefined) ?? GOOGLE_SIGNIN_CLIENT_ID[stage];
     if (googleId === null || googleId === undefined) return;
     if (!GOOGLE_SIGNIN_CLIENT_PATTERN.test(googleId)) throw new Error(`xr:googleSignIn:${stage} must be a Google OAuth client id (<digits>-<letters and digits>.apps.googleusercontent.com)`);
@@ -542,6 +548,9 @@ export class AppService extends Construct {
     c.addEnvironment("PLATFORM_COGNITO_DOMAIN", domain.baseUrl()); // https://<prefix>.auth.ca-central-1.amazoncognito.com: public, a plain setting
     c.addEnvironment("PLATFORM_SOCIAL_PROVIDERS", microsoft ? "google,microsoft" : "google");
     c.addSecret(SOCIAL_SECRET, ecs.Secret.fromSecretsManager(secret(SOCIAL_SECRET)));
+    // The authenticator code kept after social sign-in (Cognito asks federated users for no second factor): each person's
+    // code secret is derived from this key, so it needs no table and no deploy step. Rotating it re-enrols everyone's code.
+    c.addSecret(SOCIAL_CODE_KEY, ecs.Secret.fromSecretsManager(random(SOCIAL_CODE_KEY)));
     this.task.taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: [...SOCIAL_SIGN_IN_ACTIONS], resources: [pool.userPoolArn] }));
   }
 }

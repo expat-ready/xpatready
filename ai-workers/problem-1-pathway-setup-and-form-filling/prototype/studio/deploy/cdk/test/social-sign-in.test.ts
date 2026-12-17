@@ -100,12 +100,14 @@ test("SOCIAL-SIGN-IN fail, the providers and domain: Google scopes widened, its 
   caught("with no Social client", (t) => { const g = idp(t, "Google"); const off0 = clone(staging(off)); off0.Resources![g[0]] = g[1] as never; Object.assign(t, off0); });
 });
 
-test("SOCIAL-SIGN-IN fail, the service: another client id, the providers list, the domain setting, the secret from elsewhere, no grant, a wider grant, a grant with no Social client", () => {
+test("SOCIAL-SIGN-IN fail, the service: another client id, the providers list, the domain setting, the secret from elsewhere, no code key or a placeholder one, no grant, a wider grant, a grant with no Social client", () => {
   const setEnv = (t: Template, n: string, v: unknown) => { env(t).Environment.find((x) => x.Name === n)!.Value = v; };
   caught("not the Social client", (t) => setEnv(t, "PLATFORM_COGNITO_SOCIAL_CLIENT_ID", "abc"));
   caught("PLATFORM_SOCIAL_PROVIDERS", (t) => setEnv(t, "PLATFORM_SOCIAL_PROVIDERS", "google,microsoft"));
   caught("PLATFORM_COGNITO_DOMAIN", (t) => setEnv(t, "PLATFORM_COGNITO_DOMAIN", "https://evil.example"));
   caught("PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET comes from", (t) => { env(t).Secrets = env(t).Secrets.filter((s) => s.Name !== "PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET"); });
+  caught("PLATFORM_SOCIAL_CODE_KEY is not the stack's own", (t) => { env(t).Secrets = env(t).Secrets.filter((s) => s.Name !== "PLATFORM_SOCIAL_CODE_KEY"); });
+  caught("PLATFORM_SOCIAL_CODE_KEY is not random", (t) => { const id = (env(t).Secrets.find((x) => x.Name === "PLATFORM_SOCIAL_CODE_KEY")!.ValueFrom as { Ref: string }).Ref; (t.Resources![id].Properties!.GenerateSecretString as Record<string, unknown>).SecretStringTemplate = '{"placeholder":"supplied at deploy"}'; });
   const grant = (t: Template) => of(t, "AWS::IAM::Policy").flatMap(([, p]) => p.Properties!.PolicyDocument.Statement as Record<string, any>[]).find((st) => [st.Action].flat().includes("cognito-idp:AdminLinkProviderForUser"))!;
   caught("social sign-in grants", (t) => { grant(t).Action = ["cognito-idp:AdminLinkProviderForUser"]; });
   caught("not the sign-in grant", (t) => { grant(t).Action = [...SOCIAL_SIGN_IN_ACTIONS, "cognito-idp:AdminDisableProviderForUser"]; });
