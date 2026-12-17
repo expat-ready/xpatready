@@ -1,5 +1,5 @@
 // The visual system's shared parts (W1-visual-system, founder 27 Oct; VS-1…VS-9): level marks, the Trail and the
-// Pathway accent stripe, used by Program structure and Immigration programs (and S3–S7 from the start). Level colours
+// Pathway accent stripe, used by Program structure and Content (and S3–S7 from the start). Level colours
 // come from styles/levels.css; status keeps its own chips (components/status.tsx).
 import { Tip } from "@/components/status";
 import { cn } from "@/lib/utils";

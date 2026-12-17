@@ -1,5 +1,5 @@
 // S3 Start setup (P-125, P-123, P-110 amended; screens/W1-start-setup/challenge.md, agreed 28 Oct): one action wherever a
-// Not started combination shows (the Immigration programs card and List row, the Program structure Edit panel), greyed
+// Not started combination shows (the Content card and List row, the Program structure Edit panel), greyed
 // with the one guard's reason as visible text; and, on the workspace's "Sources and forms", the finder's run or the one
 // offer to find the forms (live AI only on the click, the worst case shown first). The forms list under it is runtime's.
 import * as React from "react";

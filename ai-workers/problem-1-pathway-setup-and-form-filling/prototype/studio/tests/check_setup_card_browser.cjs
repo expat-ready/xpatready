@@ -1,4 +1,4 @@
-// W1 setup checklist, the card v4 on Immigration programs (concept v4 §6–§7 "Slice B tests (card)", board
+// W1 setup checklist, the card v4 on Content (concept v4 §6–§7 "Slice B tests (card)", board
 // W1-setup-checklist/design/draft-board-v4.html; R-144, P-180): the card shows exactly five things (name, trail,
 // "n of 5 steps" or "✓ Live" with the edge bar, Needs you, one button); the button word per state and per duty (Open
 // for anyone without the author duty); Needs you only when the viewer's item waits; one primary colour; status chips

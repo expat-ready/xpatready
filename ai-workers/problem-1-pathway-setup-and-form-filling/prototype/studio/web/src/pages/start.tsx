@@ -116,7 +116,7 @@ export function StartPage() {
               {d.key === "story" && isLast && story?.cases?.family ? <Link className="text-sm text-text-link underline" to={`/cases/${story.cases.family}`} onClick={enterCasesAsStaff /* BK-4a: a link into Cases names its person (P-484 (4)) */}>Open the family case (as Case officer)</Link> : null}
               <div className="mt-auto flex flex-wrap gap-2 pt-1">
                 {isLast ? <>
-                  <Button asChild variant={filled === d.key ? "default" : "secondary"}><Link to="/content" data-start-continue>Continue to Immigration programs</Link></Button>
+                  <Button asChild variant={filled === d.key ? "default" : "secondary"}><Link to="/content" data-start-continue>Continue to Content</Link></Button>
                   <Button variant="ghost" disabled={!!off || !s || storyRunning} onClick={() => setDoor(d.key)} data-start-door={d.key}><RotateCcw /> Start again from here</Button>
                 </> : <Button variant={filled === d.key ? "default" : "secondary"} disabled={!!off || !s || storyRunning} onClick={() => setDoor(d.key)} data-start-door={d.key}><DoorOpen /> {d.button}</Button>}
               </div>
