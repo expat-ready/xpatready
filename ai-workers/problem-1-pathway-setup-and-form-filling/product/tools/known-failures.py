@@ -10,7 +10,7 @@ printed again as a second ACT (`seen  known <id>: covered above …`); when that
 Read-only, no network, ~0.1 s. Exit code = number of ACT lines.
 Usage: python3 tools/known-failures.py --facts facts.json [--table tools/known-failures.tsv]
 Test:  bash tools/check-known-failures.sh (one pass and one fail case per table line; not on main since the switch);
-       the quarantine line: bash tools/check-known-failures-quarantine.sh (L-PIPE8 P5).
+       the quarantine line: bash tools/check-known-failures-quarantine.sh (L-PIPE8 P5; on a sample line since CS-D6-W3K).
 """
 import argparse, json, os, re, sys
 from datetime import datetime, timezone
