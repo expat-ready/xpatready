@@ -39,6 +39,15 @@ end(); end();
 ok("RESET-SIX-TIMING pass: the load's end forgets every answer read ahead (twice is harmless)", readAheadFiles().length === 0, readAheadFiles());
 const after = (await readForm("imm5409e.pdf")).stdout;
 ok("RESET-SIX-TIMING pass: with no load, a read runs the reader itself and gives the same answer", after === shared);
+// Review r1 Nit 2: a load that ends before its next read ahead starts starts no reader; a read of that file (here while
+// another load still holds the answers) is the reader's own, never a refusal or a wait that never ends.
+const outer = readFormsAhead([]);
+const inner = readFormsAhead(["imm5409e.pdf", "imm5257e.pdf"], 1);
+inner();
+const cancelled = (await readForm("imm5257e.pdf")).stdout;
+ok("RESET-SIX-TIMING pass: a read ahead whose load ended before it started gives the reader's own answer", cancelled === own("imm5257e.pdf"), { cancelled: cancelled.slice(0, 200) });
+outer();
+ok("RESET-SIX-TIMING pass: the last load's end forgets every answer", readAheadFiles().length === 0, readAheadFiles());
 ok("RESET-SIX-TIMING pass: a background run is looked at every 50 ms", SETTLED_POLL_MS === 50, SETTLED_POLL_MS);
 
 // ---- Part B: the copy's first Reset to the six

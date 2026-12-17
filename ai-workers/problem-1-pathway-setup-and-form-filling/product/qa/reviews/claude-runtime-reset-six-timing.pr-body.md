@@ -23,10 +23,17 @@ Mutation: the inventory filter removed from `readableAhead` -> "RESET-SIX-TIMING
 
 ## Checks and results
 * Three fresh runs (isolated copies, each started and stopped in the same command, first Reset to the six): **11.5 s, 10.9 s, 10.8 s** (main's code on the same runner: 16.3 s, 16.2 s, 16.2 s). Later resets on the same copy: 7.7 s and 7.6 s (main: 13.1 s, 12.8 s).
-* `check_reset_six_timing.ts` on a fresh isolated copy: 13 passed, 0 failed, exit 0 (first reset 10.8 s).
+* `check_reset_six_timing.ts` on a fresh isolated copy: 13 passed, 0 failed, exit 0 (first reset 10.8 s); after the round 1 fixes 15 passed, 0 failed, exit 0 (11.1 s).
 * `run-suites.sh --changed origin/main..HEAD` selects ALL (827: `demo.ts`, `sources.ts` are shared), so the touched paths' suites ran by their usage lines (`--only`), exit 0: check_reset_six_timing.ts 13/0, check_d1_reset_to_six.ts 26/0, check_aud1a_insert_only.ts 42/0, check_ir2c_demo_front_office.ts 25/0, check_c117_intake_edition.ts 20/20, check_forms_c117_part_b.ts 20/20, check_forms_p80_guard.ts 44/0, check_forms_c34_ai.ts 87/87, check_c38_completeness.ts 24/24, check_as1c_express_entry_cited.ts 22/0. The PR's GitHub check runs the rest.
 * `node product/tools/graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 at base 413. eslint on the four changed code files: exit 0. `module-cards.py tree`: 40 FAIL lines, the same as on main (none for this PR's files).
 * Walk: nothing visible changes (the same reset, faster), so there is no new screen journey to walk at 1440 px.
+
+## Review
+* **Round 1** (fresh `screen-reviewer`, whole head 98f675c68c; its own run 13/0, exit 0, first reset 11.3 s): **Approve**, 0 Important, 2 Nits. No breaker: no screen, money, permission or schema change.
+  * Nit 1 (the module comment said "24 forms 41 times"): fixed in the next commit, "19 forms 36 times" as the check asserts.
+  * Nit 2 (reads still waiting their turn started after their load ended): fixed in the next commit: a turn that comes after its load's end starts no reader and rejects, so a read of that file runs the reader itself (`readForm`'s fallback). New pass steps: "a read ahead whose load ended before it started gives the reader's own answer" and "the last load's end forgets every answer" (they prove the answer and that nothing waits forever; the saving is CPU only, so they also passed before the fix). The check after the fix: 15 passed, 0 failed, exit 0, first reset 11.1 s.
+  * The reviewer's questions (CI timing not measured inside a busy part; the 25 s limit; the front office's 3.3 s) are the same as below.
+* Round 2: pending, diff since 98f675c68c.
 
 ## Questions
 * The check fails at 25 s, not 20 s: CI parts run several copies at once (that is where 25 to 33 s was seen), and a check that fails on a slow shared runner would hold the queue on a time the callers' 30 s limit still meets. The 20 s target is proven by the three fresh runs above. Recommendation: keep 25 s in the check (`RESET_SIX_LIMIT_S` sets it); say if you want 20.

@@ -1,5 +1,5 @@
 // RESET-SIX-TIMING (Lead 5's row, 17 Dec): a sample load reads each official form's fields ahead, a few at a time, and
-// once per file. Loading the six read 24 forms 41 times, one after another (tools/read_form.py, ~0.1 s each), which held
+// once per file. Loading the six read 19 forms 36 times, one after another (tools/read_form.py, ~0.1 s each), which held
 // POST /api/demo/reset-to-six near the checks' 30 s limit under CI load. Only a file whose inventory is already in
 // p1/inventory is read ahead: there read_form.py re-derives the inventory and compares it, writing nothing, so its answer
 // is fixed by the file and the inventory, and reading it early or sharing it changes no row, file or word. A file with no
@@ -31,15 +31,15 @@ export function readFormsAhead(files: readonly string[], width = Math.max(1, Mat
   loads++;
   const todo = readableAhead(files).filter((f) => !ahead.has(f));
   const gates: (() => void)[] = [];
-  let running = 0;
+  let running = 0, ended = false;
   const slot = () => (running < width ? (running++, Promise.resolve()) : new Promise<void>((r) => gates.push(() => { running++; r(); })));
   const free = () => { running--; gates.shift()?.(); };
   for (const f of todo) {
-    const p = slot().then(() => run(PY, readFormArgs(f), { cwd: ROOT, timeout: 120_000 })).finally(free);
+    // Review r1 Nit 2: a turn that comes after the load ended starts no reader; its read is then the reader's own (readForm).
+    const p = slot().then(() => { if (ended) throw new Error("the load ended before this read ahead started"); return run(PY, readFormArgs(f), { cwd: ROOT, timeout: 120_000 }); }).finally(free);
     p.catch(() => undefined); // a failed read ahead is never the answer: Sources.read then runs the reader itself
     ahead.set(f, p);
   }
-  let ended = false;
   return () => { if (ended) return; ended = true; if (--loads === 0) ahead.clear(); };
 }
 
