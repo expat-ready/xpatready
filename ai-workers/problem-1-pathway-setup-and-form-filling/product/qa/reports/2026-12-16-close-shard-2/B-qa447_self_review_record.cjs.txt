@@ -1,0 +1,20 @@
+PASS A setup: a Study permit case opens (the dialog's default team)
+A TEAM: representative user-R · officers ["user-O"]
+PASS A setup: the review says it was sent by the Representative
+A APPROVE press 1: the dialog says: You prepared this filing yourself: confirm "I prepared and reviewed this filing myself". It is logged as Self-reviewed, never as a second person.
+A APPROVE DIALOG asked "I prepared and reviewed this filing myself": true
+PASS A setup: the Representative approved the filing
+A RECORD: Prepared by · Reviewed by: Self-reviewed by Elena Marchetti (licence R000000), Dec 16, 2026, 11:55 a.m.
+PASS QA-447 W5 fail today: the record reads "Self-reviewed" (the Representative prepared, sent and approved alone)
+PASS QA-447 W5: the record names the Representative's licence number and a time
+PASS QA-447 W5 fail today: the record never names the Case officer as preparer (they did nothing)
+PASS B setup: a Study permit case opens (the Representative as its only officer)
+B TEAM: representative user-R · officers ["user-R"]
+PASS B setup: the review says it was sent by the Representative
+B APPROVE press 1: the dialog says: You prepared this filing yourself: confirm "I prepared and reviewed this filing myself". It is logged as Self-reviewed, never as a second person.
+B APPROVE DIALOG asked "I prepared and reviewed this filing myself": true
+PASS B setup: the Representative approved the filing
+B RECORD: Prepared by · Reviewed by: Self-reviewed by Elena Marchetti (licence R000000), Dec 16, 2026, 11:55 a.m.
+PASS contrast B: with the Representative as the case's only officer, the record reads "Self-reviewed"
+all passed
+exit 0

@@ -16,7 +16,7 @@ import { hasKept, RecordDrawer, type Linked } from "./record-drawer";
 
 const VIEWS = [{ view: "open", label: "Open" }, { view: "overdue", label: "Overdue" }, { view: "closed", label: "Closed" }, { view: "all", label: "All" }] as const;
 type View = (typeof VIEWS)[number]["view"];
-const Sample = () => <span className="ml-1 text-[11px] font-normal text-text-muted">Sample</span>;
+const Sample = () => <span className="ml-1 text-xs font-normal text-text-muted">Sample</span>;
 
 const listOf = (view: View, cursor?: string) => staffApi(`/platform/complaints?view=${view}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`).then((r) => Page.parse(r));
 function useCounts() {

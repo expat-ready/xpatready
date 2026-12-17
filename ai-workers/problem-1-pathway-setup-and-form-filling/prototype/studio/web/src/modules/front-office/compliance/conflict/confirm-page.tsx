@@ -70,7 +70,7 @@ function ConfirmBody({ id }: { id: string }) {
         <h2 id="fo-confirm-matches" className="text-sm font-semibold">Matches, searched again with what you may see</h2>
         {c.matchesNow.length ? (
           <ul className="mt-2 flex flex-col gap-1 text-sm">{c.matchesNow.map((m) => (
-            <li key={`${m.source}:${m.recordId}`} data-match={m.kind} className="flex flex-wrap justify-between gap-x-3 rounded-md border border-border px-2 py-1">
+            <li key={`${m.source}:${m.recordId}`} data-match={m.kind} className="flex flex-wrap justify-between gap-x-3 rounded-lg border border-border px-2 py-1">
               <span className="min-w-0 [overflow-wrap:anywhere]">{m.displayName ?? "(no name)"}{m.source === "CASE" ? <span className="text-text-muted"> · case {m.caseNumber}</span> : null}</span>
               <span className="text-xs text-text-muted">matched on {m.matchedOn.map((k) => MATCHED_ON[k] ?? k).join(", ")}</span>
             </li>))}</ul>

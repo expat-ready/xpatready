@@ -4,16 +4,16 @@
 // Until someone is signed in it shows the sign-in card; a session ended by a newer sign-in shows "Signed in elsewhere".
 import * as React from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
-import { DEMO_MENU } from "./home/release-one-menu";   // the Demo group (BK-384, review I2)
+import { DEMO_MENU, workMenu } from "./home/release-one-menu";   // the Demo group (BK-384, review I2)
 import { navSections, placeCrumb, type NavEntry } from "./nav-config";   // ADOPT-05: the one nav config
 import { hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings/hub-sections";   // ADOPT-13: the settings hub
 import { SettingsMenu } from "./settings/settings-menu";
-import { useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served
+import { actAsSession, useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served; QA-1302: the session is the person
 import { useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
 import { signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
 import { PasswordSignIn } from "./password-sign-in";
@@ -78,6 +78,16 @@ const MeCtx = React.createContext<Me | null>(null);
 /** The signed-in staff member (inside PlatformFrame only). */
 export const usePlatformStaff = () => React.useContext(MeCtx)!;
 
+/** CORP-NAV (R1.80, P-1040): does the firm's plan include the corporate module? The server's answer (the plan's
+ *  corporate-cases limit is not 0); false while it is asked, when it cannot be read, and for a person who may not see cases,
+ *  so the Corporate section never flashes on a firm without it. */
+export function useCorporateOn(): boolean {
+  const token = useStaffToken();
+  const q = useQuery({ queryKey: ["pf", "corporate-module", token], enabled: !!token, retry: 2 /* break m5: one failed read does not hide the section */, staleTime: 60_000,
+    queryFn: async () => (await staffApi<{ on?: unknown }>("/runtime/corporate")).on === true });
+  return q.data === true;
+}
+
 function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const item = ({ isActive }: { isActive: boolean }) => cn("flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
   // ADOPT-05 (CR-870): the groups and their entries from the one nav config (nav-config.ts), the same in both menus; an
@@ -91,7 +101,7 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
     : e.source === "account"
     ? <NavLink key={e.to} to={e.to} end className={item} data-account-section={e.to}>{e.label}{e.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>
     : <NavLink key={e.to} to={e.to} end title={e.hint} className={item} data-work-link={e.to}>{e.label}</NavLink>;
-  const sections = navSections(me.keys);
+  const sections = navSections(me.keys, undefined, workMenu(useCorporateOn()));   // CORP-NAV (P-1040): Corporate only when the plan includes it
   const demo = DEMO_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to} data-demo-link>{l.label}</NavLink>);
   const head = (t: string) => <p className="px-3 pb-2 text-xs font-medium text-text-muted">{t}</p>;
   const demoBox = "rounded-lg border border-dashed border-border";
@@ -115,10 +125,15 @@ function HubSection({ keys, children }: { keys: readonly string[]; children: Rea
   return <div className="xl:flex xl:items-start xl:gap-6" data-settings-layout><SettingsMenu keys={keys} /><div className="min-w-0 flex-1">{children}</div></div>;
 }
 
+/** The crumb App.tsx gives a staff address no route matches. */
+export const NOT_FOUND_CRUMB = "Page not found";
+
 function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; label: string } | null; area?: Area }) {
   const loc = useLocation();
   // ADOPT-05 Q2 (the tech lead on #6626): the first crumb names the page's menu group ("Firm settings › Team"), from the nav config.
-  useWhere([area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname), ...crumbs], back);
+  // QA-1164: a page not found belongs to no area, so its trail is "Page not found" alone (never "My account" for /platform/x).
+  const lost = crumbs.length === 1 && crumbs[0].label === NOT_FOUND_CRUMB && !crumbs[0].to;
+  useWhere([...(lost ? [] : [area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname)]), ...crumbs], back);
   return null;
 }
 /** FO-3st1: a staff area other than My account (Bookings) inside this one session holder: its name on the place line and
@@ -126,7 +141,7 @@ function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; la
 export type Area = { label: string; home: string; menu: (me: Me) => React.ReactNode };
 
 /** A staff page: the frame, the place line, and the page once a firm staff member is signed in. */
-export function PlatformFrame({ crumbs = [], back = null, area, children }: { crumbs?: Crumb[]; back?: { to: string; label: string } | null; area?: Area; children: React.ReactNode }) {
+export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = false, children }: { crumbs?: Crumb[]; back?: { to: string; label: string } | null; area?: Area; keepsPage?: boolean; children: React.ReactNode }) {
   const token = useStaffToken();
   const because = useSessionEnd();
   const restoring = useRestoringSession();   // PF-4br part 2: a new tab asks for its session first
@@ -148,25 +163,52 @@ export function PlatformFrame({ crumbs = [], back = null, area, children }: { cr
     try { await signOutStaff(); } finally { setLeaving(false); }
   };
   const who = token ? me.data : undefined;
+  // QA-1302: every firm page, the case area's included, acts as the signed-in person (their case-side id from /platform/me),
+  // never a simulated default; the page shows once that is so (a layout pass, before the browser paints).
+  const actingId = who && token ? who.actorId ?? who.staffId.toLowerCase() : null;
+  const [actingAs, setActingAs] = React.useState<{ token: string; id: string } | null>(null);
+  const acting = !!actingId && actingAs?.token === token && actingAs.id === actingId;
+  // QA-1302 (tech lead, option 1): `keepsPage` is a contract for the case and client areas only (runtime/cases.tsx,
+  // runtime/clients.tsx). Once such a page has been shown, the frame never swaps it for its sign-in card or its
+  // "Checking" line: each case section has its own session-lost notice and embedded sign-in, and its dialogs open again
+  // with what was typed (kept in the page's memory), as in the old case frame. The page stays the person it was shown to,
+  // in every render (lib/api.ts: a keeping holder counts until this frame puts the next one in or unmounts). Only an
+  // explicit Sign out leaves the area (runtime/session-restored.tsx useFirmFrame unmounts this frame). Every other firm
+  // page keeps the sign-in card in place of the page.
+  const [shownAs, setShownAs] = React.useState<Me | null>(null);   // the person the page was last shown to (state set in render)
+  if (keepsPage && acting && who && shownAs !== who) setShownAs(who);
+  const kept = keepsPage ? shownAs : null;   // set: the page stays drawn (never the "Checking" line or the sign-in card)
+  const held = React.useRef<{ token: string; id: string; stop: () => void } | null>(null);
+  React.useLayoutEffect(() => {
+    if (token && actingId) {
+      if (held.current?.token === token && held.current.id === actingId) return;
+      const stop = actAsSession(token, actingId, keepsPage), prev = held.current;
+      held.current = { token, id: actingId, stop };
+      prev?.stop();   // the new holder first, then the old one goes: no render in between acts as anyone else
+      setActingAs({ token, id: actingId });
+    } else if (!keepsPage && held.current) { held.current.stop(); held.current = null; }
+  }, [token, actingId, keepsPage]);
+  React.useLayoutEffect(() => () => { held.current?.stop(); held.current = null; }, []);
+  const pageWho = who ?? kept;   // the header and menu while the session is renewed
   const pending = useTermsPending(token, !!who);   // PF-5t part 2: terms to accept (428 TERMS_PENDING) replace the page
   // IR-3: the firm's own name and logo (a staff read: a new firm is still setting up, which the open door does not answer).
   const firm = useHeaderFirm(token, who?.firmId);
   const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
   return (
-    <Frame area="outside" workspace={!!who} pageBoundary title={firmWords(who ? firm.data?.name : null, who?.firmKey ?? "")} logo={who ? logoPath(firm.data?.logo ?? null, window.location.origin) : null} home="/home"
-      controls={who ? <>{pending.checked && !pending.terms ? <FindBox /> : null}{pending.checked && !pending.terms ? <NotificationBell /> : null}{pending.checked && !pending.terms && who.keys.includes(SUPPORT_CREATE_KEY) ? <HelpButton /> : null}<span className="min-w-0 max-w-[30%] truncate text-sm font-medium max-[359px]:hidden sm:max-w-none" data-staff-name>{personWords(who)}</span><Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button></> : null}
-      menu={who ? (area ? area.menu(who) : <AccountMenu me={who} />) : null}>
+    <Frame area="outside" workspace={!!pageWho} pageBoundary nameOnPhone={!!pageWho} title={firmWords(pageWho ? firm.data?.name : null, pageWho?.firmKey ?? "")} logo={pageWho ? logoPath(firm.data?.logo ?? null, window.location.origin) : null} home="/home"
+      controls={pageWho ? <>{pending.checked && !pending.terms ? <FindBox /> : null}{pending.checked && !pending.terms ? <NotificationBell /> : null}{pending.checked && !pending.terms && pageWho.keys.includes(SUPPORT_CREATE_KEY) ? <HelpButton /> : null}<span className="min-w-0 max-w-[30%] truncate text-sm font-medium max-[359px]:hidden sm:max-w-none" data-staff-name>{personWords(pageWho)}</span><Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button></> : null}
+      menu={pageWho ? (area ? area.menu(pageWho) : <AccountMenu me={pageWho} />) : null}>
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}
       <Place crumbs={crumbs} back={back} area={area} />
-      {!token ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
+      {!token && !kept ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
         : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} />)
-        : me.isError && !who ? <SignInCard failed={refused} />
-          : !who || !pending.checked ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
-            : <><div hidden={!!pending.terms}><MeCtx.Provider value={who}>{area ? null : <AccountMenu me={who} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
+        : me.isError && !who && !kept ? <SignInCard failed={refused} />
+          : (!who || !pending.checked || !acting) && !kept ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
+            : <><div hidden={!!pending.terms}><MeCtx.Provider value={pageWho!}>{area ? null : <AccountMenu me={pageWho!} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
                 const page = <RouteBoundary home={{ to: "/home", label: "Go to your home" }}>{children}</RouteBoundary>;
-                return !area && hubSectionOf(loc.pathname) ? <HubSection keys={who.keys}>{page}</HubSection> : page;
+                return !area && hubSectionOf(loc.pathname) ? <HubSection keys={pageWho!.keys}>{page}</HubSection> : page;
               })()}</MeCtx.Provider></div>
-              {pending.terms ? <TermsPage token={token} terms={pending.terms} signOut={() => void signOut()} leaving={leaving} /> : null}</>}
+              {pending.terms && token ? <TermsPage token={token} terms={pending.terms} signOut={() => void signOut()} leaving={leaving} /> : null}</>}
     </Frame>
   );
 }

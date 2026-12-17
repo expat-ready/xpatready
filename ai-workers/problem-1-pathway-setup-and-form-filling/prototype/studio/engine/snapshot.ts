@@ -4,6 +4,7 @@
 // mode "published" takes PUBLISHED rows only. A released version is this snapshot frozen and hashed (ConfigRelease).
 // Every list is sorted by its key so the same content always gives the same fingerprint.
 import { fingerprintLine } from "./channels.ts";
+import { isOnlineOnlyForm } from "../contracts/form-library.ts";
 import { markOf } from "./field-scope.ts"; // C3.16: a placement carries its field's new scope (household, organisation) only
 import type { CanonicalField, FormEdition, FormFieldMap, PrismaClient } from "@prisma/client";
 import { canonical, sha256 } from "../../contracts/rules.ts";
@@ -200,10 +201,14 @@ export const snapField = (f: CanonicalField, lists: Map<string, { key: string; l
  *  F1 (CHECK fixes): what the channel rules need to know about a line's form beyond its field maps, only when it matters,
  *  so configurations without online versions keep their fingerprint: an Online line's approved online versions from
  *  the portal (none, or how many, mapped or not), and a form the library has only online (a PDF line has nothing to fill). */
-function formEditions(f: { channel?: string | null; form: { editions: FormEdition[] } }, portalKey: string | null) {
+/** CS-98r-2 (G5/P-248, Lead 12 on #5845): a form the library holds as online-only (no PDF published, no edition) is said
+ *  `online_only_filing`, only on such a line, so every other line keeps its fingerprint; with the online system it is filed
+ *  in (`online_only_account`, gov_form_def.online_account, Lead 14 option A), which the channel rules match to the
+ *  combination's account. */
+function formEditions(f: { channel?: string | null; form: { editions: FormEdition[]; draftFrom?: string | null; onlineAccount?: string | null } }, portalKey: string | null) {
   const eds = f.form.editions;
   const online = eds.filter((e) => e.channel === "ONLINE"), pdf = eds.filter((e) => e.channel !== "ONLINE");
-  return { ...(f.channel === "ONLINE" ? { online_versions: online.filter((e) => e.portalKey === portalKey).length } : {}), ...(online.length && !pdf.length ? { online_only: true } : {}) };
+  return { ...(f.channel === "ONLINE" ? { online_versions: online.filter((e) => e.portalKey === portalKey).length } : {}), ...(online.length && !pdf.length ? { online_only: true } : {}), ...(isOnlineOnlyForm(f.form) ? { online_only_filing: true, online_only_account: f.form.onlineAccount ?? null } : {}) };
 }
 
 /** C11.9: sort form lines by the combination's filing order (null: by line key, today's order and hash). */
@@ -215,11 +220,14 @@ const byFilingOrder = (order: unknown) => {
  *  type without sets keeps its fingerprint). */
 /** CS-D7c (map row 70): a type's cited translation, notarisation and validity defaults, only when one is set (a type with
  *  none is written exactly as before, so an older release reads byte-identical). */
-export type SnapTypeDefaults = { translation_rule: "NOT_REQUIRED" | "REQUIRED_IF_NOT_EN_FR" | null; notarisation_rule: "NOT_REQUIRED" | "REQUIRED" | null; has_expiry: boolean | null; max_age_days: number | null; source_quote: string | null; source_file: string | null };
-function typeDefaults(t: { translationRule?: string | null; notarisationRule?: string | null; hasExpiry?: boolean | null; maxAgeDays?: number | null; defaultsSourceQuote?: string | null; defaultsSourceFile?: string | null }): { defaults?: SnapTypeDefaults } {
+export type SnapTypeDefaults = { translation_rule: "NOT_REQUIRED" | "REQUIRED_IF_NOT_EN_FR" | null; notarisation_rule: "NOT_REQUIRED" | "REQUIRED" | null; has_expiry: boolean | null; max_age_days: number | null; expiry_reference?: "SUBMISSION" | "END_OF_STAY"; source_quote: string | null; source_file: string | null };
+/** SA1B-VALIDITY (SA-1B-22): expiry_reference is written only when set, so a release whose types have none keeps its
+ *  fingerprint byte for byte. */
+function typeDefaults(t: { translationRule?: string | null; notarisationRule?: string | null; hasExpiry?: boolean | null; maxAgeDays?: number | null; expiryReference?: string | null; defaultsSourceQuote?: string | null; defaultsSourceFile?: string | null }): { defaults?: SnapTypeDefaults } {
   const d = { translation_rule: t.translationRule ?? null, notarisation_rule: t.notarisationRule ?? null, has_expiry: t.hasExpiry ?? null, max_age_days: t.maxAgeDays ?? null } as Omit<SnapTypeDefaults, "source_quote" | "source_file">;
-  if (d.translation_rule === null && d.notarisation_rule === null && d.has_expiry === null && d.max_age_days === null) return {};
-  return { defaults: { ...d, source_quote: t.defaultsSourceQuote ?? null, source_file: t.defaultsSourceFile ?? null } };
+  const ref = t.expiryReference === "SUBMISSION" || t.expiryReference === "END_OF_STAY" ? t.expiryReference : null;
+  if (d.translation_rule === null && d.notarisation_rule === null && d.has_expiry === null && d.max_age_days === null && ref === null) return {};
+  return { defaults: { ...d, ...(ref ? { expiry_reference: ref } : {}), source_quote: t.defaultsSourceQuote ?? null, source_file: t.defaultsSourceFile ?? null } };
 }
 function docSets(t: { sets?: unknown }, effTypes: { documentTypeKey: string; name: string }[], all: { documentTypeKey: string; name: string; status: string; version: number }[]) {
   // Break F3: a member is named from the library even when it is retired (never its key), and a retired one is marked so

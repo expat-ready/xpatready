@@ -68,11 +68,14 @@ export type PersonLine = { id: string; document_type: string; label: string; sta
    *  couple ("couple_once", Household) is one item with providers; any other line is per person (null, no providers). */
   shared: Shared | null; providers: Provider[]; providers_rule: ProvidersRule | null; providers_words: string | null };
 /** C6.14: who provides a shared item, and why this person. */
-export type Provider = { subject: string; label: string; role: string; why: string };
+/** QA-1212: `once_18` marks a principal of unknown age named by P-1025: the screens say "the principal applicant, once their
+ *  birth date shows 18", not their name, so "nobody under 18 provides a document" stays checkable. */
+export type Provider = { subject: string; label: string; role: string; why: string; once_18?: true };
 export type Shared = "application" | "couple";
-/** type_roles: the document type's default roles matched (SA-1B-151 r1); first_applicant: none set or none left, so the
- *  person the item is for provides it (r1, r3); changed: the case officer's choice (SA-1B-214 r2, the API sets it). */
-export type ProvidersRule = "type_roles" | "first_applicant" | "changed";
+/** type_roles: the document type's default roles matched (SA-1B-151 r1); principal: none set or none left, so the
+ *  principal applicant provides it (P-1025, QA-332; never a person under 18); changed: the case officer's choice
+ *  (SA-1B-214 r2, the API sets it). */
+export type ProvidersRule = "type_roles" | "principal" | "changed";
 /** B102 (A6, BR-8): a person's age in whole years as the lines read it: on the date the release's worked-out age is
  *  measured on (the application date), or, when the release works out no age, on the date the 18-or-older lines use.
  *  `years` is null when it cannot be worked out yet, and `why` then names what to answer or check first. */
@@ -224,7 +227,7 @@ export function caseChecklist(s: Snapshot, combinationKey: string, people: Parti
       const line: PersonLine = { id: `${h}:${r.lineage}`, document_type: document.key, label: document.name, state: "not_requested", reason: why, required: state === "needed", documents: [],
         need: state, lineage: r.lineage, also_from: [], document, missing, base: r.base_or_conditional === "base", provided_by: r.provided_by,
         alternatives: (r.alternatives ?? []).map((k) => ({ key: k, name: types.find((x) => x.key === k)?.name ?? k })), quote: r.source_quote ?? null, rule: rules.get(document.key) ?? null,
-        set: lineSet(t, r.set_name, document.name).set, waivable: r.waiver === "waivable", never_waivable: r.waiver === "never", who: r.who, who_words: whoWords(r.who), ...sharedOf(r.who, t?.default_provider_roles ?? [], h, everyone, providersOn) };
+        set: lineSet(t, r.set_name, document.name).set, waivable: r.waiver === "waivable", never_waivable: r.waiver === "never", who: r.who, who_words: whoWords(r.who), ...sharedOf(r.who, t?.default_provider_roles ?? [], everyone, providersOn) };
       // Minor: two requirements for the same document on one person (e.g. a case line and the principal's own) are one
       // line: the strongest state wins and the other requirement is named in also_from.
       // Break m7: the merged line is "always" when either requirement is.
@@ -281,10 +284,11 @@ export function mayProvide(p: Candidate, on: string): { ok: boolean; why: string
   return p.age >= MINOR.underAge ? { ok: true, why: `${p.age} on ${on}` } : { ok: false, why: `${p.label} is ${p.age} on ${on}: nobody under ${MINOR.underAge} provides a document.` };
 }
 export const roleWords = (role: string) => WHO_WORDS[role === ROLE.principal ? "principal_applicant" : role] ?? role.replace(/_/g, " ");
-/** BR-3 to BR-5: the providers of a shared item on `holder`'s list: the type's roles in order, each matched among everyone
- *  on the case (applying or not, on any filing), nobody under 18; none set or none left: the holder (the person the item
- *  is for, the filing's first applicant on this slice). Pure; no combination key (P-425). */
-export function providersFor(roles: string[], holder: string, everyone: Candidate[], on: string): { providers: Provider[]; rule: ProvidersRule; words: string; skipped: string[] } {
+/** BR-3 to BR-5: the providers of a shared item: the type's roles in order, each matched among everyone on the case
+ *  (applying or not, on any filing), nobody under 18; none set or none left: the principal applicant (P-1025, QA-332),
+ *  whoever's list the item is on; a principal known to be under 18 is not named either (nobody under 18 is ever named).
+ *  Pure; no combination key (P-425). */
+export function providersFor(roles: string[], everyone: Candidate[], on: string): { providers: Provider[]; rule: ProvidersRule; words: string; skipped: string[] } {
   const out: Provider[] = [], skipped: string[] = [];
   for (const role of roles) for (const p of everyone.filter((x) => x.role === role)) {
     if (out.some((x) => x.subject === p.id)) continue;
@@ -294,16 +298,21 @@ export function providersFor(roles: string[], holder: string, everyone: Candidat
   }
   const names = (xs: Provider[]) => xs.map((x) => x.label).join(" and ");
   if (out.length) return { providers: out, rule: "type_roles", words: `Provided by ${names(out)}: the document type's default ${roles.length > 1 ? "roles" : "role"}.${skipped.length ? ` ${skipped.join(" ")}` : ""}`, skipped };
-  const h = everyone.find((x) => x.id === holder);
-  const first: Provider[] = h ? [{ subject: h.id, label: h.label, role: h.role, why: "The person the item is for provides it." }] : [];
+  // P-1025 (QA-332): the principal applicant, never the item's holder (a spouse of 17 on a couple's item). An unknown age
+  // is not "under 18": the principal is named and the words above say the age cannot be checked yet.
+  const pa = everyone.find((x) => x.role === ROLE.principal);
+  const h = pa && !(pa.age !== null && pa.age < MINOR.underAge) ? pa : undefined;
+  const unknownAge = !!h && h.age === null;   // QA-1212 (Lead 2 on #7119): named on the condition, not by name
+  const first: Provider[] = h ? [{ subject: h.id, label: h.label, role: h.role, why: unknownAge ? "The principal applicant provides it once their birth date shows 18 or older." : "The principal applicant provides it when no one else can.", ...(unknownAge ? { once_18: true as const } : {}) }] : [];
   const lead = roles.length ? `No one on the case can provide it by the document type's roles (${roles.map(roleWords).join(", then ")})` : "The document type names no provider";
-  return { providers: first, rule: "first_applicant", words: `${lead}: ${h ? `${h.label}, the person the item is for, provides it` : "the person the item is for provides it"}.${skipped.length ? ` ${skipped.join(" ")}` : ""}`, skipped };
+  const who = h ? (unknownAge ? `the principal applicant provides it once their birth date shows ${MINOR.underAge} or older` : `${h.label}, the principal applicant, provides it`) : `nobody on the case can provide it yet (nobody under ${MINOR.underAge} provides a document); the case officer chooses who provides it`;
+  return { providers: first, rule: "principal", words: `${lead}: ${who}.${skipped.length ? ` ${skipped.join(" ")}` : ""}`, skipped };
 }
 /** C6.14: the shared fields of a line ({ shared: null, providers: [] } for a per-person line, BR-2). */
-function sharedOf(who: string, roles: string[], holder: string, everyone: Candidate[], on: string): Pick<PersonLine, "shared" | "providers" | "providers_rule" | "providers_words"> {
+function sharedOf(who: string, roles: string[], everyone: Candidate[], on: string): Pick<PersonLine, "shared" | "providers" | "providers_rule" | "providers_words"> {
   const shared = SHARED_WHO[who] ?? null;
   if (!shared) return { shared: null, providers: [], providers_rule: null, providers_words: null };
-  const p = providersFor(roles, holder, everyone, on);
+  const p = providersFor(roles, everyone, on);
   return { shared, providers: p.providers, providers_rule: p.rule, providers_words: p.words };
 }
 /** BR-6: the officer's choice, read against the case as it is now: a chosen person no longer on the case, or now under 18,

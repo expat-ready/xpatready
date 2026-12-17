@@ -91,19 +91,22 @@ function TrustRequests({ party, name }: { party: { kind: "person" | "company"; i
       <h3 className="text-base font-semibold">Trust requests</h3>
       {answer.line}
       {!q.data ? failed ?? <Loading label="Loading the trust requests" rows={2} /> : !rows.length ? <p data-requests-empty className="text-sm text-text-muted">No trust requests for this client yet.</p> : (
-        <Table label="Trust requests" head={["Request", "Status", "Amount", "Estimated tax", "Total due", "Paid", ...(acts ? ["Actions"] : [])]} headClass={[undefined, undefined, "hidden md:table-cell", "hidden md:table-cell", undefined, "hidden lg:table-cell", undefined]}>
+        <Table label="Trust requests" head={["Request", "Status", "Amount", "Estimated tax", "Total due", "Paid"]} headClass={[undefined, undefined, "hidden md:table-cell", "hidden md:table-cell", undefined, "hidden lg:table-cell"]}>
           {rows.map((r) => {
             const kind = r.retainerVersionId ? "Deposit request" : "Trust request";
             return (
               <tr key={r.id} data-request-row={r.status}>
                 <td><Link to={requestPath(r.id)} className="text-text-link underline underline-offset-2" data-request-link>{r.number ? `${r.number} · ${kind}` : `${kind} (not sent)`}</Link>
-                  <span className="block text-xs text-text-muted [overflow-wrap:anywhere]">{r.purpose} · {at(r.createdAt)}</span></td>
+                  <span className="block text-xs text-text-muted [overflow-wrap:anywhere]">{r.purpose} · {at(r.createdAt)}</span>
+                  {/* QA-846: the actions sit under the request at every width, in view, never in a column past the table's edge on a
+                      phone; one instance that a resize or rotation never remounts, so an open dialog, typed values or a refusal
+                      stay (review I1). */}
+                  {acts && r.status === "Prepared" ? <div className="mt-2" data-request-actions><PreparedActions r={r} name={name} compact onDone={answer.onDone} /></div> : null}</td>
                 <td data-request-status>{statusWords(r.status)}</td>
                 <td className="hidden whitespace-nowrap tabular-nums md:table-cell">{money(r.amountMinor, r.currency)}</td>
                 <td className="hidden whitespace-nowrap tabular-nums md:table-cell">{r.estimatedTaxMinor === null ? "—" : money(r.estimatedTaxMinor, r.currency)}</td>
                 <td className="whitespace-nowrap font-medium tabular-nums" data-request-total>{money(r.totalMinor, r.currency)}{r.estimatedTaxMinor ? <span className="block text-xs font-normal text-text-muted">incl. estimated tax</span> : null}</td>
                 <td className="hidden whitespace-nowrap tabular-nums lg:table-cell">{money(r.paidMinor, r.currency)}</td>
-                {acts ? <td>{r.status === "Prepared" ? <PreparedActions r={r} name={name} compact onDone={answer.onDone} /> : null}</td> : null}
               </tr>
             );
           })}

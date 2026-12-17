@@ -17,7 +17,7 @@ const PORT = process.argv[2] ?? "4439", BASE = `http://localhost:${PORT}`, SHOTS
 const results = [];
 const ok = (name, pass, detail = "") => { results.push(pass); console.log(`${pass ? "PASS" : "FAIL"}  ${name}${detail === "" ? "" : ` — ${typeof detail === "string" ? detail : JSON.stringify(detail).slice(0, 400)}`}`); };
 const T = { timeout: 20000 };
-const FS = "Family sponsorship › Spouse or common-law partner", FS_OPTION = "Spouse or common-law partner · release", VV = /^Visitor visa · release/;
+const FS = "Family sponsorship › Spouse or common-law partner", FS_OPTION = "Spouse or common-law partner · Release", VV = /^Visitor visa · Release/;
 const api = async (path, actor = "user-O") => { const r = await fetch(`${BASE}/api${path}`, { headers: { "x-actor": actor } }); return { status: r.status, body: await r.json().catch(() => null) }; };
 // node:http, not fetch: the checkpoint load can outlast fetch's 300 s header wait on a busy machine.
 const post = (path, body, actor = "user-A") => new Promise((done, failed) => {
@@ -107,14 +107,14 @@ const shot = async (p, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: 
     }
     await shot(p, "b115-3-case-after-sponsor-1440");
 
-    // A second sponsor: the release allows at most 1; the refusal is in words in the dialog, nothing added.
-    await p.getByRole("button", { name: "Add sponsor", exact: true }).click(T);
-    const dlg2 = p.getByRole("dialog", { name: "Add a sponsor" });
-    await dlg2.getByLabel("Name", { exact: true }).fill("Sample Sponsor B");
-    await dlg2.getByRole("button", { name: "Add", exact: true }).click();
-    await dlg2.getByText(/at most 1 sponsor/).waitFor(T);
-    ok("B115 fail: a second sponsor is refused in words (the release allows 1), nothing added", (await api(`/runtime/cases/${id}`)).body?.people?.filter((x) => x.role === "sponsor").length === 1);
-    await dlg2.getByRole("button", { name: "Cancel" }).click();
+    // A second sponsor: the release allows at most 1. QA-433 (MINOR-BATCH-B): the screen says so before any click (the
+    // button is disabled with the reason beside it); the server still refuses a second one in words, nothing added.
+    const add2 = p.getByRole("button", { name: "Add sponsor", exact: true });
+    await p.locator("[data-add-full]").getByText(/at most 1 sponsor/).waitFor(T);
+    ok("B115 fail (screen): with its one sponsor, Add sponsor is disabled and says the release allows 1", await add2.isDisabled());
+    const second = await fetch(`${BASE}/api/runtime/cases/${id}/people`, { method: "POST", headers: { "x-actor": "user-O", "content-type": "application/json" }, body: JSON.stringify({ role: "sponsor", displayName: "Sample Sponsor B", idempotencyKey: `b115-${run}-2` }) });
+    const why = await second.json().catch(() => null);
+    ok("B115 fail: a second sponsor is refused in words (the release allows 1), nothing added", second.status >= 400 && /at most 1 sponsor/.test(JSON.stringify(why)) && (await api(`/runtime/cases/${id}`)).body?.people?.filter((x) => x.role === "sponsor").length === 1, { status: second.status, why });
 
     // The next step (P-352): the sponsor's questions are asked. As Client A, the Client questionnaire has a part about
     // the sponsor, and its first part names the role in words ("(sponsor)"), never a blank or an internal name.

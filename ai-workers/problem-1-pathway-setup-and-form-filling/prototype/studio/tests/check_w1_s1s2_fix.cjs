@@ -2,7 +2,7 @@
 // API underneath) with a pass and a fail. QA-45 a category with none yet gets its first sub-category through the one Add
 // (since P-128: prefilled from the filters, pick the category, untick None); QA-44 letters typed while a name saves are
 // kept; QA-46 the word is the same everywhere (since P-128: Delete, on the row, To review and the approval page); QA-49
-// Immigration programs follows the Structure's order, also after a reorder; QA-50 a double click on Start setup leaves
+// Content follows the Structure's order, also after a reorder; QA-50 a double click on Start setup leaves
 // one history entry; review m1 the setup bar shows the stage of the next step (QA-184: the checklist's five steps); break m8 reads are denied by default.
 // Sample inputs plus one saved AI replay (US$0) and one released-but-Not-ready combination. No model call.
 //   zsh studio/tools/isolated.sh screens_s1s2 4448 start && node studio/tests/check_w1_s1s2_fix.cjs 4448 xr_studio_screens_s1s2
@@ -104,7 +104,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.waitForURL(/\/c\/[0-9a-f-]+\/(sources|forms)/); // S3 item 5: Start setup opens the Forms tab
   await p.waitForTimeout(400);
   await p.goBack(); await p.waitForTimeout(600);
-  step("QA-50 pass: after a double click on Start setup, one Back returns to Immigration programs", new URL(p.url()).pathname === "/content" && await p.getByRole("heading", { level: 1, name: "Immigration programs" }).count() === 1, p.url());
+  step("QA-50 pass: after a double click on Start setup, one Back returns to Content", new URL(p.url()).pathname === "/content" && await p.getByRole("heading", { level: 1, name: "Content" }).count() === 1, p.url());
   step("QA-50 fail-guard (S3): the double click started one setup, not two", (await catOf()).counts.not_started === cat.counts.not_started - 1 && sql(`select count(*) from combination c join program_def p on p.id=c.program_def_id where p.program_node_key='${ns.nodeKey}'`) === "1");
 
   // ======================================================== QA-45: the first sub-category (since P-128: the one Add, prefilled from the filters)

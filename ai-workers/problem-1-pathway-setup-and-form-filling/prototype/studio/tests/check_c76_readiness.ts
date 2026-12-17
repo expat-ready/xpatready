@@ -36,7 +36,7 @@ ok("C7.6 BR-7 fail: an open check (answer and document differ) is a CRITICAL war
 
 // BR-9 1: out of date; a required signature.
 r = filingReadiness(done({ forms: [i5257(), i5476({ outOfDate: { fact: "Representative of record", since: "2026-11-01T09:00:00Z" } })] }));
-ok("C7.6 BR-9 1 fail: a signed item whose facts changed after it is out of date, a CRITICAL warning (P-237), naming the fact and date", codes(crit(r)).join() === "out_of_date" && /Representative of record/.test(crit(r)[0].words) && /2026-11-01/.test(crit(r)[0].words), crit(r));
+ok("C7.6 BR-9 1 fail: a signed item whose facts changed after it is out of date, a CRITICAL warning (P-237), naming the fact and date", codes(crit(r)).join() === "out_of_date" && /Representative of record/.test(crit(r)[0].words) && /1 Nov 2026/.test(crit(r)[0].words), crit(r));
 r = filingReadiness(done({ forms: [i5257(), i5476({ signed: false })] }));
 ok("C7.6 BR-9 1 fail (P-136): IMM 5476 signed by hand and scanned, no scan: a CRITICAL \"missing signature\" (P-237), owed by the client, naming the signer", codes(crit(r)).join() === "missing_signature" && crit(r)[0].owes === "client" && /IMM 5476/.test(crit(r)[0].words) && /scan/.test(crit(r)[0].words), crit(r));
 r = filingReadiness(done({ forms: [i5257({ signature: "TYPED_NAME", signed: false }), i5476()] }));
@@ -102,7 +102,9 @@ ok("C7.6 M1 fail: a date that is not YYYY-MM-DD is refused with its name, never 
 let threw2 = ""; try { dayOf("2026-02-30", "a date"); } catch (e) { threw2 = (e as Error).message; }
 ok("C7.6 r2 m4 fail: an impossible day (30 February) is refused", /not a date/.test(threw2), threw2);
 r = filingReadiness(done({ forms: [i5257(), i5476({ outOfDate: { fact: "Passport number", since: "2026-10-31T22:00:00Z" } })] }));
-ok("C7.6 r2 m5 pass: the out-of-date mark's time is shown as its day", /changed on 2026-10-31 /.test(crit(r)[0]?.words ?? ""), crit(r));
+ok("C7.6 r2 m5 pass: the out-of-date mark's time is shown as its day, in words in Toronto (QA-311: the item's own words' day)", /changed on 31 Oct 2026 /.test(crit(r)[0]?.words ?? ""), crit(r));
+r = filingReadiness(done({ forms: [i5257(), i5476({ outOfDate: { fact: "Passport number", since: "2026-11-08T03:32:00Z" } })] }));
+ok("QA-311 fail: a change at 03:32 UTC on 8 Nov (22:32 on 7 Nov in Toronto) reads \"7 Nov 2026\", never the UTC day 2026-11-08", /changed on 7 Nov 2026 /.test(crit(r)[0]?.words ?? "") && !/2026-11-08/.test(crit(r)[0]?.words ?? ""), crit(r)[0]?.words);
 ok("C7.6 M1 pass: dayOf reads a date, a timestamp and null", dayOf("2026-11-01", "d") === "2026-11-01" && dayOf("2026-11-01T23:59:00+05:30", "d") === "2026-11-01" && dayOf(null, "d") === null);
 // Review M4 (P-151 (1)): a fee no longer current warns before its date.
 r = filingReadiness(done({ fees: [{ line: "Visitor visa fee (Sample)", superseded: true, acceptedUntil: "2026-12-01" }] }));

@@ -1,0 +1,119 @@
+# PL-22c part 3 of 4 (front-office/ and front-door/ sweep): review, round 1
+
+0 Important, 2 Nit, 1 Pre-existing
+
+Branch `claude/screens-pl22c3`, reviewed head `193eb3761fa545ec1af13f1ee2a4a78cf1fca779` (diff `beb6ba6537..193eb3761f`, one commit,
+21 files). Isolated copy `rvpl22c3` on :4478 (fresh database for each suite), AI_LIVE=off, US$0. Part 2's review is in git history
+(Approve `1e9cf37adc…`, round 2 `6bb599fe6a`).
+
+## Verdict: Ship (Approve)
+The sweep does what it says. In 17 front-office files and `front-door/coverage-page.tsx`, every `rounded-md` (6 px) is now
+`rounded-lg` (8 px, the 4/8/12 token rule), and that includes `file:rounded-md`. Outside `embed/form-embed.js`, grep finds no
+`rounded-md`, `rounded-sm`, `rounded-[` or raw hex left in either folder (the `rounded-xl` left in place is 12 px, on the scale).
+The two checkbox fallbacks `#0b5fa5` are gone. `--color-primary` is defined in both themes (`styles/tokens.css:132`, `:175`), so
+the fallback never applied and nothing on screen changes. The hex count drops by the two removed fallbacks, from 46 to 44.
+Every file in the diff belongs to the row (judgement rule 12).
+
+**The embed (question for the tech lead, not a finding).** Leaving `form-embed.js` on its own LEFT line is right. The script is
+served as it is (`api/src/front-office/sales/embed.ts:13-15`, read once, no build) into a shadow root on the firm's own site. It
+already lets the firm set its colours through `--expatready-accent` and `--expatready-focus` (`form-embed.js:50,53`), with a
+fallback of `#1d4ed8`. Our `--erv2-primary-600` is `#0862c5`. Filling in token values when the API serves the file would change the
+colour a firm's site shows today and would move the firm's theming contract. Neither is safe to do inside a corner-and-colour sweep.
+I found no in-scope way to take the colours from the token file that leaves firms' sites looking exactly the same. Its 4 counted
+radii (12, 8, 8, 8 px) are already on the 4/8/12 scale, so only its colours are open.
+
+## Checks run (mine)
+* `check_pl22_tokens_guard.ts` 20/0 · `count-hex.mjs` 44 ≤ 44 · `type-scale.mjs` PASS.
+* The new mutation cases would fail without this change. With `modules/front-office/` still on LEFT, the three planted files
+  would fall in a left area instead of being swept, and the test expects `swept` to hold 3. The embed's ceiling is matched by
+  file, so `embed/zz-planted.js` beside it still counts as swept.
+* Browser suites, each on a fresh copy on :4478: fo4 sales 47/47 · fo3w booking 67/67 (it needs `--tsconfig api/tsconfig.json`
+  to load the decorators; without that flag it stops before running) · fo9s duplicates 32/32 · fo13s conflict 41/41 ·
+  fo15s assessment 56/56 · pf11s export 32/32 · fo5s retainer screens 66/66 · fo6cs client signing 86/86 · ir14 coverage 55/55.
+  These include axe WCAG 2.2 A/AA and no sideways scroll at 375/1024/1440 px.
+* Looked at the shots from those runs: leads list 1440, duplicate hint in Add a lead at 375, prospect with conflict check and
+  assessment at 1440, booking details at 375, client signing frame at 1440. Corners are even, and nothing is clipped or overlaps.
+  The suites take 375 px, not 390 px, which is the narrower case.
+
+## D1–D20 (this diff only: corners and two colour fallbacks)
+D1 fit: met, the row's claim holds · D2 data: N/A, no API or schema change · D3 reuse: met, the tokens are used · D4 rules: N/A ·
+D5 stability: suites green · D6 governance: guard ceiling kept · D7 AI: N/A · D8 orientation: unchanged · D9 flow: unchanged ·
+D10 words: unchanged · D11 state: unchanged · D12 visual: met, 8 px everywhere swept · D13 a11y: axe 0 on the suites' states ·
+D14 team look: met, 4/8/12 rule · D15 speed: not measured · D16 testability: new mutation cases fail without the change ·
+D17, D20: simulated only · D18 provenance: Sample banner unchanged · D19 closure: N/A.
+
+## BIC-01–BIC-20 (EXPERIENCE §6)
+N/A for this diff. These are front-office and public screens, not case-side ones, and the change touches only corners and two
+fallback colours. No BIC check's evidence can change.
+
+## Findings
+1. **Nit: one colour fallback is left (inconsistent cleanup).** `web/src/modules/front-office/sales/source-filter.tsx:60` still
+   reads `accent-[var(--color-primary,currentColor)]`. It is harmless because the variable is always defined, but the PR's rule
+   ("the var is always defined", so drop the fallback) applies here too. Fix: `accent-[var(--color-primary)]`.
+2. **Nit: the embed's LEFT comment leaves out that its radii already conform (comment incomplete).**
+   `tests/check_pl22_tokens_guard.ts:24-28`: `radius: 4` reads as four off-scale corners, but they are 12/8/8/8 px. Add "its
+   corners are already on the 4/8/12 scale; only the colours are the question", so the tech lead answers the narrower question.
+3. **Pre-existing: in dark theme, checked boxes take a 22 % tint (non-text contrast).** `web/src/styles/tokens.css:175` sets
+   `--color-primary: #0694ff38`, and `accent-[var(--color-primary)]` is used for checkboxes and radios across the app (sign page,
+   firm sign, booking, signup, settings, banner). My test render on `#14202c` shows the box only faintly against the page.
+   Whether it meets WCAG 1.4.11's 3:1 for the box edge has not been measured. The fallback this PR removed never applied, so the
+   diff did not cause this. Fix in a later row: give accent its own role, for example `--color-ring`, which is primary-400 in dark.
+
+## Questions (left-out work, P-582)
+* `form-embed.js` colours: our tokens or its own neutral look on a firm's site. The tech lead decides (see above). Today it keeps a
+  ceiling of hex 14 and radius 4.
+* Part 4 still holds `modules/platform/` (hex 9, radius 14) and `styles/` (hex 21, radius 1) on LEFT.
+
+## Could not check
+The graph (`graph.mjs` rewrites the tracked `qa/GRAPH.md`, and the working tree is shared, so I did not run it). I could not do
+a keyboard-only walk or a walk at 200 % zoom by hand (the suites' keyboard checks stand in), a real screen reader, dark-theme axe,
+or an intended user's walk (D17 and D20 stay with the founder).
+
+Reviewer: Approve 193eb3761fa545ec1af13f1ee2a4a78cf1fca779
+
+## Round 2
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Diff only: `git diff 193eb3761f..31e267da2f` (P-277, P-293). Same working tree at head `31e267da2fd71d3cdfce34099da0753be8021716`,
+nothing edited but this file, AI_LIVE=off, US$0, no server needed (no :4400).
+
+**Round 1 findings.**
+* Nit 1 (`sales/source-filter.tsx` fallback): fixed, `source-filter.tsx:60` now reads `accent-[var(--color-primary)]`. No
+  `var(--color-…,` fallback is left in `front-office/` or `front-door/` outside the embed. `--color-primary` is set in both
+  themes, so the checkbox looks the same as before. The round 1 journey score (9.5/10) stands: nothing on screen changed, so I
+  ran no new journey.
+* Nit 2 (the embed line's comment): fixed, `check_pl22_tokens_guard.ts:27-29`. The comment says the corners are 12/8/8/8 px and
+  already on the scale, that only the colours are open, and that the firm can already set two of them. I checked this against
+  `form-embed.js:46,49,50,53,54`.
+* Breaker m1 (look-alike files): fixed at `check_pl22_tokens_guard.ts:36`. The new fail case at `:90-92` would fail under the old
+  prefix match, because both look-alikes would then be charged to the embed and `swept` would hold 0, not 2.
+
+**Checks run (mine).** `check_pl22_tokens_guard.ts` 21/0 · `check_pl22b_components.ts` 20/0 · `count-hex.mjs` 44 ≤ 44 ·
+`tsc -p web --noEmit` exit 0.
+
+**Attempts to break the exact match.**
+* Windows separators: `read()` (`:54`) joins on "/", so `embed\form-embed.js` becomes the key. Holds.
+* A folder written as a key without "/" (say `"modules/platform"`): no file equals the key, so every file under the folder lands
+  in `swept`, and the stale check fires too. Section 1 fails loudly. It cannot pass in silence. Holds.
+* Other letter case, `.bak`/`.json`, a folder named `form-embed.js/`: each is swept or never read. Holds.
+* Fall and stale with a file key: if the embed is deleted, `fell` says "it reads 0: delete its LEFT line" and the stale check
+  names it, so the two messages now agree. If only one of the two counts drops, the message still says "lower LEFT to {…}". Holds.
+* Rise with a file key: see Nit 1 below.
+
+**Findings.**
+1. **Nit**, `tests/check_pl22_tokens_guard.ts:76-80` (introduced by the `areaOf` change at `:36`). Bug class: the guard's own
+   self-test breaks for one kind of key, a false fail. The generic rise cases pick `oneArea` as the first key, in the order
+   `readdirSync` returns, that holds a finding. They then plant a new file at `${oneArea}zz-planted.tsx`. That only works for a
+   "/" key. For the file key, the planted path is `…/form-embed.jszz-planted.tsx`. Exact match no longer charges it to the
+   embed, so `rose` stays empty and both rise cases FAIL. Today `oneArea` is `styles/`, so nothing fails yet. Part 4 hits it
+   when the embed is the only line left, which is option (a). I reproduced this on a scratch copy with only the embed line in
+   `LEFT`: the two rise cases fail with `[]`, and the fall case still passes. It fails loudly and lets nothing through, so this
+   is not Important. Fix: when `oneArea` does not end in "/", plant by adding a line to that file's own text (as `embedUp` does
+   at `:88`), not by adding a sibling file. Or pick `oneArea` among "/" keys first. Part 4 can take it.
+
+**PR body** (`product/qa/reviews/claude-screens-pl22c3.pr-body.md`). Its claims about these fixes match the diff and my runs: the
+guard is 21/0, the "delete its LEFT line" message, the look-alike fail case, the source-filter change and count-hex at 44. The
+breaker round is reported as `break-report.md` gives it (m1 fixed, m2 carried to PL-11b).
+
+Reviewer: Approve 31e267da2fd71d3cdfce34099da0753be8021716

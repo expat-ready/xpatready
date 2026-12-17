@@ -14,6 +14,7 @@
 // 4. With every byte in, the line is checked again and CS-D1t's "the PDF opens" runs, outside the rail's transaction;
 //    onComplete stores the file on the line in it (CaseChecklists.storeOnLine, the multipart route's own code). The rail
 //    runs it once per upload, so a repeated finish stores nothing twice.
+import { noteFinishedUpload } from "../front-office/activity/client-acts.ts";
 import { HttpException } from "@nestjs/common";
 import { MAX_DOCUMENT_BYTES } from "../../../contracts/documents.ts";
 import { CASE_FILE_KINDS, checkedCaseFile, type CaseChecklists, type LineTarget } from "../case-checklist.ts";
@@ -56,6 +57,7 @@ export function caseClientLinkDoor(d: { db: Db; checklists: CaseChecklists }): U
       if (!r) throw new Error(`upload ${file.id}: the door's check did not run before its finish`);
       // The person, as their own link's answers name them (person-link.ts: `person:<subject>`, "The … (own link)").
       await worded(() => d.checklists.storeOnLine(tx, r.line, r.bytes, r.checked, { id: `person:${r.line.row.subjectId}`, name: `The ${r.role} (own link)` }, { key: file.key }));   // CS-D1 part 1: the rail's gated key
+      noteFinishedUpload();   // CP1-ACTIVITY: counted in this request's own store; the route logs it once the rail has answered
     },
   };
 }

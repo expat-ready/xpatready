@@ -10,6 +10,8 @@ import type { Prisma } from "@prisma/client";
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { CASE_ENTITIES, caseOf } from "./case-feed.ts";
 import { offLocal } from "./demo-off.ts";   // IJ-3: the one "off a local copy" check (DEMO-OFF's, the case door's)
+import { contentActorById, OURSTAFF } from "./platform/system-identity/content-staff.ts";
+import { requestScope } from "./platform/observability/log.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -57,6 +59,10 @@ export const RUNTIME_ACTORS = [
   // rows (the Local seed writes them from samples/firms.json; api/src/firms.ts reads them).
   { id: "user-R", persona: "representative", name: "Representative", role: "Firm staff · representative · firm admin", duties: ["case", "represent", "firm_admin"], area: "runtime", firmKey: "sample-firm" },
   { id: "user-T", persona: "representative-2", name: "Second representative", role: "Firm staff · representative", duties: ["case", "represent"], area: "runtime", firmKey: "sample-firm" },
+  // SE-2 (A629): the Sample firm's front office and accounts person (Admin + Billing and finance on the platform). As this simulated
+  // person they hold no case duty (the case door refuses them), though as Admin they may run the case team's hand-over
+  // (team.ts, audited as user-F); signed in, their Admin keys let them work cases (Lead 7 on #6896; breaker r2 m1).
+  { id: "user-F", persona: "front-office", name: "Front office", role: "Firm staff · front office · accounts", duties: ["front_office", "billing"], area: "runtime", firmKey: "sample-firm" },
   { id: "user-S", persona: "solo", name: "Solo representative", role: "Solo firm · representative · case officer · firm admin", duties: ["case", "represent", "firm_admin"], area: "runtime", firmKey: "sample-solo" },
   { id: "user-P", persona: "client", name: "Client A", role: "Client · principal applicant", duties: ["answer"], area: "client" },
   { id: "user-Q", persona: "client-b", name: "Client B", role: "Client · principal applicant", duties: ["answer"], area: "client" },
@@ -70,15 +76,25 @@ export type StaffActor = {
   id: string; persona: "staff"; name: string; role: string; duties: readonly string[]; area: "runtime";
   staff: { staffId: string; firmId: string; firmKey: string; roles: readonly string[]; keys: readonly string[] };
 };
+/** IJ-4 (P-841 ruling 4): one of our own staff (PF-4s) signed in to the Studio, the person every configuration route
+ *  runs as (features/studio-staff-door.ts). `id` is their audit word, `ourstaff:<staff id>`, so a configuration line
+ *  names them as our staff (AUD-3a); `duties` come from their system/content:* keys only (system-identity/keys.ts
+ *  contentDutiesOf), never from a header. */
+export type ContentStaffActor = {
+  id: `ourstaff:${string}`; persona: "content-staff"; name: string; role: string; duties: readonly string[]; area: "studio";
+  systemStaff: { staffId: string; roles: readonly string[]; keys: readonly string[] };
+};
 export type SimulatedActor = (typeof ACTORS)[number] | (typeof RUNTIME_ACTORS)[number];
-export type Actor = SimulatedActor | StaffActor;
+export type Actor = SimulatedActor | StaffActor | ContentStaffActor;
 /** IJ-1: is this the signed-in staff member (not a simulated person)? */
 export const isStaffActor = (a: Actor): a is StaffActor => (a as { persona: string }).persona === "staff" && "staff" in a;
+/** IJ-4: is this one of our own staff signed in to the Studio? */
+export const isContentStaffActor = (a: Actor): a is ContentStaffActor => (a as { persona: string }).persona === "content-staff" && "systemStaff" in a;
 /** IJ-1: the case door's one-request markers, each the staff member of its request, while that request is open
  *  (forgotten when its response closes, and after 15 minutes at most). A marker is a random UUID the server made: never
- *  typed by a caller (a made-up one is an unknown name, 401). */
-const MARKER = "signed-in:", MARKED = new Map<string, StaffActor>(), MARK_MS = 15 * 60_000;
-export function markSignedIn(actor: StaffActor): string {
+ *  typed by a caller (a made-up one is an unknown name, 401). IJ-4: the Studio door marks our content staff the same way. */
+const MARKER = "signed-in:", MARKED = new Map<string, StaffActor | ContentStaffActor>(), MARK_MS = 15 * 60_000;
+export function markSignedIn(actor: StaffActor | ContentStaffActor): string {
   const m = `${MARKER}${randomUUID()}`;
   MARKED.set(m, actor);
   setTimeout(() => MARKED.delete(m), MARK_MS).unref();
@@ -103,6 +119,24 @@ export function actorOf(header: string | undefined): Actor {
   const a = [...ACTORS, ...RUNTIME_ACTORS].find((x) => x.id === header || x.persona === header);
   if (!a) throw new HttpException({ type: "https://expatready.local/problems/unknown-actor", title: "Who is this?", status: 401, detail: "Choose a simulated person first: the request named no known person." }, HttpStatus.UNAUTHORIZED);
   return a;
+}
+
+/** IJ-4 (review finding 5): a queued step or a background run starts on its own, never inside the request that happened
+ *  to start it or the step that ended before it, so its lines are its starter's (starterOf), never another person's. */
+/*  Review finding 8: it runs in a scope of its own, as observeJob's jobs do (correlation id `job:<key>`, no firm, no actor),
+ *  so its audit and log lines still carry a correlation id (SA-11-2, NFR5-14). */
+export function apartFromRequest<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  return requestScope.run({ correlationId: `job:${key}`, firmId: () => undefined }, fn);
+}
+
+/** IJ-4 (breaker M1 on #6888): the person a configuration step's stored starter id names (a form finder run's or an AI
+ *  draft's `startedBy`), for a step that runs after the request that started it. A simulated person's id reads as
+ *  before (an unknown id, the first configuration person, as before); `ourstaff:<id>` is that staff member as they are
+ *  now (contentActorById: a deactivated one holds no duty, so the step's own duty check refuses it); one who no longer
+ *  exists stops the step in words, never run as a simulated person. */
+export async function starterOf(db: Parameters<typeof contentActorById>[0], id: string): Promise<Actor> {
+  if (!id.startsWith(OURSTAFF)) return ACTORS.find((a) => a.id === id) ?? ACTORS[0];
+  return (await contentActorById(db, id)) ?? fail("The ExpatReady staff member who started this step no longer exists, so it was stopped.", HttpStatus.FORBIDDEN);
 }
 
 /** Break m8 (27 Oct): reads of the configuration (catalogue, Structure, path options, where-used, the name check) are
@@ -138,6 +172,10 @@ export class ConfigReadGuard implements CanActivate {
     if (/^\/api\/portal(\/|$)/i.test(path)) return true;   // PF-4p (R1.62): clients' own paths, in any letter case, belong to the client guard (api/src/platform/client-identity/guard.ts)
     if (path.startsWith("/api/runtime/") && this.reflector.getAllAndOverride<PlatformAccess>(PLATFORM_ACCESS, [ctx.getHandler(), ctx.getClass()])?.kind === "keys") return true;   // CS-C1a (Lead 58's OK, #1818 comment 6892215478): a case route declaring permission keys (never AnyStaff or StaffSignIn) is the platform guard's; exact case only (PF-4 break M1)
     if (typeof auth === "string" && /^bearer\s/i.test(auth) && !path.startsWith("/api/link/")) throw new HttpException({ type: "https://expatready.local/problems/link-only", title: "Not for a link session", status: 403, detail: "A person's own link reaches only their own questions, never the firm's or the client's pages." }, HttpStatus.FORBIDDEN);
+    // IJ-4 (P-841): a configuration request that carries one of our staff's sessions (x-system-session), or a firm
+    // staff session (refused there), is the Studio door's (features/studio-staff-door.ts), which runs next: it reads the
+    // session, refuses what is not one of our content staff, and makes that person the request's own.
+    if (studioSessionRequest(req.headers, path)) return true;
     const scope = this.reflector.getAllAndOverride<string>(READ_SCOPE, [ctx.getHandler(), ctx.getClass()]);
     // IJ-3: before the open reads too: who-am-I (GET /api/session) answers as the person the header names.
     refuseActorHeader(req.headers, path);
@@ -154,6 +192,19 @@ export class ConfigReadGuard implements CanActivate {
   }
 }
 
+/** IJ-4 (P-841): the paths other guards own (the platform's, our staff console's, the client portal's, a link's), the
+ *  health checks and webhooks, and the demo's actions (/api/demo: Local-only developer tooling, 404 off a local copy,
+ *  DEMO-OFF; its story writes each step as the simulated person whose step it is, so it never runs as one signed-in
+ *  person: breaker M2 on #6888). Every other /api path that is not on the case side (CASE_SIDE) is the Studio's: the
+ *  configuration. */
+const NOT_STUDIO = /^\/api\/(platform|front-office|system|portal|link|health|public|hooks|demo)(\/|$)/i;
+export const STUDIO_SIDE = (path: string) => /^\/api(\/|$)/i.test(path) && !NOT_STUDIO.test(path) && !CASE_SIDE.test(path);
+/** IJ-4: our staff's session header on a Studio request (never Authorization: a bearer token of our staff is walled to
+ *  /api/system, guard.ts SystemPlaneWall); a firm staff session header there is the door's too, to refuse. */
+export const SYSTEM_SESSION = "x-system-session", FIRM_SESSION = "x-staff-session";
+export const studioSessionRequest = (headers: Record<string, string | string[] | undefined>, path: string) =>
+  (headers[SYSTEM_SESSION] !== undefined || headers[FIRM_SESSION] !== undefined) && STUDIO_SIDE(path);
+
 /** IJ-3 (P-841; QA-622): the case paths where a signed-in staff member's session (x-staff-session) decides who the
  *  person is (features/case-firm-door.ts sessionPerson): every /api/runtime/* route, and the two case reads outside it
  *  (the releases Open a case lists, the activity feed). */
@@ -167,11 +218,12 @@ export const CASE_SIDE = /^\/api\/(runtime(\/|$)|releases\/?$|activity\/?$)/i;
 export function refuseActorHeader(headers: Record<string, string | string[] | undefined>, path: string): void {
   if (headers["x-actor"] === undefined || !offLocal() || /^\/api\/(link|health)(\/|$)/i.test(path)) return;
   if (CASE_SIDE.test(path) && headers["x-staff-session"] !== undefined) return;
+  if (studioSessionRequest(headers, path)) return;   // IJ-4: the Studio door's: the session decides, x-actor is replaced
   throw new HttpException({ type: "https://expatready.local/problems/actor-header-refused", title: "Sign in first", status: 401, code: "ACTOR_HEADER_REFUSED", detail: "Simulated people work only on a local copy. Sign in as yourself, then try again." }, HttpStatus.UNAUTHORIZED);
 }
 
 export function need(a: Actor, duty: string) {
-  if (!(a.duties as readonly string[]).includes(duty)) throw new HttpException(`${a.name}${isStaffActor(a) ? "" : " (simulated)"} does not hold the ${duty} duty`, HttpStatus.FORBIDDEN);
+  if (!(a.duties as readonly string[]).includes(duty)) throw new HttpException(`${a.name}${isStaffActor(a) || isContentStaffActor(a) ? "" : " (simulated)"} does not hold the ${duty} duty`, HttpStatus.FORBIDDEN);
 }
 export const fail = (msg: string, status = HttpStatus.BAD_REQUEST): never => { throw new HttpException(msg, status); };
 
@@ -207,6 +259,30 @@ export class Workspace {
 const TYPED_WORD: Readonly<Record<string, string>> = { system: "system:studio", rules: "system:rules" };
 /** The word a reader shows for a stored actor: a mapped word reads as its bare word, as before AUD-1m. */
 export const actorWordOf = (actor: string) => Object.keys(TYPED_WORD).find((k) => TYPED_WORD[k] === actor) ?? actor;
+/** IJ-5 (P-841; P-65, P-266): the one key a second-person rule compares. A stored actor word and a person's id are the
+ *  same person when their keys match: a typed word (`ourstaff:<id>`, `staff:<id>`) compares its id in lower case, so one
+ *  staff member is one key however their id was spelt; a simulated person's id (`user-A`) compares as written. Never a
+ *  name: two staff members with one display name are two people. Empty is nobody, never anybody. */
+export const actorKey = (word: string | null | undefined): string => {
+  const w = String(word ?? "").trim(), m = /^(ourstaff|staff):(.+)$/i.exec(w);
+  return m ? `${m[1].toLowerCase()}:${m[2].toLowerCase()}` : w;
+};
+export const sameActor = (a: string | null | undefined, b: string | null | undefined) => { const x = actorKey(a); return x !== "" && x === actorKey(b); };
+/** IJ-5: the name a reader shows for a stored actor word. A simulated person's id keeps its simulated name (older history:
+ *  `user-A` reads "Configuration author", QA-74); one of our staff reads their name from `names` (content-staff.ts
+ *  ourStaffNames, read by the caller) or as the one word `names` gives (a role, for a reader firm staff reach), else
+ *  "ExpatReady staff member", never their raw id; any other word as before. */
+export const OUR_STAFF_WORDS = "ExpatReady staff member";
+/** IJ-5 (Lead 8 on #6888): one of our staff's configuration lines as a firm's staff member reads it: what was done, to
+ *  which item, never who by name (the line's own words begin with the staff member's name, Audit.log's convention). */
+export const ourStaffLineWords = (e: { action: string; entity: string; entityKey: string | null }) =>
+  `${OUR_STAFF_WORDS} ${e.action} the ${e.entity}${e.entityKey ? ` "${e.entityKey}"` : ""}`.slice(0, 600);
+export function actorNameOf(word: string, names?: ReadonlyMap<string, string> | string): string {
+  const w = word.trim(), sim = [...ACTORS, ...RUNTIME_ACTORS].find((p) => p.id === w);
+  if (sim) return sim.name;
+  if (/^ourstaff:/i.test(w)) return typeof names === "string" ? names : names?.get(actorKey(w)) ?? OUR_STAFF_WORDS;
+  return actorWordOf(w);
+}
 /** IJ-1: a signed-in staff member with no actor id acts on cases under their staff id; the trail's word for them is
  *  `staff:<id>` (FIRM_STAFF), never a bare id (the insert trigger has no type for one). */
 const STAFF_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

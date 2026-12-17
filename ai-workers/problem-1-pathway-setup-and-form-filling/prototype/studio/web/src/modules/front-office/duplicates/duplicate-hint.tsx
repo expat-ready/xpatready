@@ -73,7 +73,7 @@ export function DuplicateHint({ state, choice, onChoose, keep, onKeep, typed, di
     <div data-dup-hint ref={hintBox} className={`${box} border-border border-l-4 border-l-warn bg-surface-raised`}>
       <p className="font-medium">{count ? `${count === 1 ? "1 person" : `${count} people`} on file ${count === 1 ? "looks" : "look"} like this person.` : "Someone on file may be this person."}</p>
       {people.map((m) => (
-        <div key={m.personId} data-dup-match className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-2">
+        <div key={m.personId} data-dup-match className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-2">
           <div className="min-w-0"><div className="font-medium [overflow-wrap:anywhere]">{m.name}{m.lead ? <span className="font-normal text-text-muted"> · {m.lead}</span> : null}</div><div className="text-xs text-text-muted">{reasonWords(m.reasons)}</div></div>
           <Button type="button" size="sm" variant="outline" disabled={disabled} aria-label={`Use this person: ${m.name}${m.lead ? `, ${m.lead}` : ""}`} onClick={() => pick({ kind: "person", personId: m.personId, name: m.name, reasons: m.reasons })}>Use this person</Button>
         </div>
@@ -99,7 +99,7 @@ export function CompanyMatch({ offers, onPick, busy }: { offers: CompanyOffers; 
         <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onPick(null)}>New company</Button>
       </div>
       <div className="flex max-h-80 flex-col gap-2 overflow-y-auto">{offers.map((o, i) => o.companyId ? (
-        <div key={o.companyId} data-company-offer className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-2">
+        <div key={o.companyId} data-company-offer className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-2">
           <div className="min-w-0"><div className="font-medium [overflow-wrap:anywhere]">{o.name}</div>
             <div className="text-xs text-text-muted">Same name{o.openProspects.length ? ` · open: ${o.openProspects.map((x) => x.number).join(", ")}` : ""}</div></div>
           <Button type="button" size="sm" variant="outline" disabled={busy} aria-label={`Use this company: ${o.name}`} onClick={() => onPick(o.companyId)}>Use this company</Button>

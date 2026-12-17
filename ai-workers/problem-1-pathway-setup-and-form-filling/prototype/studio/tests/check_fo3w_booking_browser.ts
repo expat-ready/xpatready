@@ -180,7 +180,7 @@ try {
     await tabTo((e) => e.text === "Book this time"); await p.keyboard.press("Enter");
     await p.locator('[data-public-state="booked"]').waitFor({ timeout: 20_000 });
     const done = await mainText(p);
-    ok("FO-3w J-P3 pass (BR-5, AG-4-19): keyboard only, box unticked → \"You are booked\" with Add to calendar, Reschedule, Cancel and the join line", reached && done.includes("You are booked") && done.includes("Your join link: https://meet.example/sample-room") && done.includes(`We have sent the details to kb.${run}@example.org.`)
+    ok("FO-3w J-P3 pass (BR-5, AG-4-19): keyboard only, box unticked → \"You are booked\" with Add to calendar, Reschedule, Cancel and the join line", reached && done.includes("You are booked") && done.includes("Your join link: https://meet.example/sample-room") && done.includes(`We will email the details to kb.${run}@example.org.`)
       && (await p.getByRole("link", { name: "Add to calendar" }).count()) === 1 && (await p.getByRole("link", { name: "Reschedule" }).count()) === 1 && (await p.getByRole("link", { name: "Cancel booking" }).count()) === 1, done);
     ok("FO-3w J-P3: Add to calendar is the booking's .ics; Reschedule and Cancel open the manage address with the token in the fragment", (await p.getByRole("link", { name: "Add to calendar" }).getAttribute("href"))!.endsWith("/ics") && /^\/book\/maple\/manage#.+/.test((await p.getByRole("link", { name: "Reschedule" }).getAttribute("href")) ?? ""));
     const kb = (await bookings(`kb.${run}@example.org`))[0];

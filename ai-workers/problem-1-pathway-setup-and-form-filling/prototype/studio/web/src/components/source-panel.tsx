@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { fmtDate } from "@/components/status";
 import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 import { NewTabLink } from "@/components/new-tab-link";
+import { itemQuoteFor } from "@/components/source-quote";
 
 /** §5 chips, word for word. */
 export const SOURCE_CHIP = {
@@ -79,7 +80,7 @@ export function SourcePanel({ id, item, onClose, returnFocus, note }: { id: stri
 type Draft = { mode: "cited" | "none"; url: string; page: string; quote: string; date: string; reason: string };
 const draftOf = (n: SourceNumberView): Draft => ({
   mode: n.entry?.none_published ? "none" : "cited",
-  url: n.entry?.cited?.url ?? "", page: n.entry?.cited?.page ?? "", quote: n.entry?.cited?.quote ?? n.item_quote ?? "",
+  url: n.entry?.cited?.url ?? "", page: n.entry?.cited?.page ?? "", quote: n.entry?.cited?.quote ?? itemQuoteFor(n),
   date: n.state === "changed" ? today() : n.entry?.cited?.date ?? today(), reason: n.entry?.none_published?.reason ?? "",
 });
 
@@ -163,7 +164,7 @@ function NumberCard({ id, n, canAuthor, urls, siblings, setDirty }: { id: string
               <legend className="text-xs font-medium">Where does {n.value} come from?</legend>
               <div className="mt-1 flex flex-wrap gap-2" role="radiogroup">
                 {(["cited", "none"] as const).map((m) => (
-                  <label key={m} className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm ${d.mode === m ? "border-primary bg-primary/5" : "border-border"}`}>
+                  <label key={m} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${d.mode === m ? "border-primary bg-primary/5" : "border-border"}`}>
                     <input type="radio" name={`${base}-mode`} checked={d.mode === m} onChange={() => { setD((x) => ({ ...x, mode: m })); setErrs({}); }} />
                     {m === "cited" ? "Official source" : "None published – set by ExpatReady"}
                   </label>
@@ -178,7 +179,7 @@ function NumberCard({ id, n, canAuthor, urls, siblings, setDirty }: { id: string
                 <Field label="Page or section (optional, up to 200 characters)" error={errs["cited.page"]}><Input value={d.page} onChange={set("page")} maxLength={200} /></Field>
                 <Field label="Date read" error={errs["cited.date"]}><Input type="date" value={d.date} onChange={set("date")} max={today()} /></Field>
                 <Field label="The words that state the number (up to 300 characters)" error={errs["cited.quote"]}
-                  hint={n.item_quote && d.quote === n.item_quote ? `Filled in from the item's own quote. It must state ${n.value}; if it does not, copy the page's words that do.` : `Copy the words from the page that state ${n.value}.`}>
+                  hint={d.quote && d.quote === itemQuoteFor(n) ? `Filled in from the item's own quote, which states ${n.value}. Check it against the page.` : `Copy the words from the page that state ${n.value}.`}>
                   <Textarea value={d.quote} onChange={set("quote")} className="min-h-20" />
                 </Field>
               </>

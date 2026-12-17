@@ -130,14 +130,17 @@ try {
   await none.goto(`${BASE}/cases`); await none.locator("[data-frame]").waitFor({ timeout: 60_000 });
   await none.waitForResponse((r) => r.url().endsWith("/api/platform/me"), { timeout: 30_000 }).catch(() => null);
   await none.waitForTimeout(300);
+  // QA-1302: the case area's own "Clients" tab (CaseAreaNav) is gone once signed in; the firm's menu lists Clients for every
+  // staff member, as on Home (ADOPT-05: each page checks its own keys), so the page and the API are what refuse here.
   const noneMenu = await none.locator('[data-nav="clients"]').count();
   await none.goto(`${BASE}/clients`); await none.locator("[data-no-access]").waitFor({ timeout: 30_000 });
   const noneApi = await api(TNONE, "GET", "/runtime/clients");
-  ok("CS-K1s DW1 pass: a staff member without agent/case:show has no Clients menu entry; /clients shows the no-access page (a heading and why), never a blank one; the API refuses the list (403)",
+  ok("CS-K1s DW1 pass: a staff member without agent/case:show has no case-area Clients tab; /clients shows the no-access page (a heading and why), never a blank one; the API refuses the list (403)",
     noneMenu === 0 && (await none.getByRole("heading", { name: "Clients" }).count()) === 1 && /Clients are for staff who can see cases/.test(await none.locator("main").innerText()) && noneApi.status === 403, [noneMenu, noneApi.status]);
   await shot(none, "dw1-no-access"); await axe(none, "DW1 the no-access page");
-  await page.goto(`${BASE}/cases`); await page.locator('[data-nav="clients"]').waitFor({ timeout: 60_000 });
-  ok("CS-K1s DW1 fail (stand-in): a staff member with the key has the Clients entry beside Cases", (await page.locator('[data-nav="cases"]').count()) === 1);
+  // QA-1302: signed in, the case area is in the firm's frame, whose menu (ADOPT-05's one nav config) holds Clients beside Cases.
+  await page.goto(`${BASE}/cases`); await page.locator('[data-staff-menu] [data-work-link="/clients"]').waitFor({ timeout: 60_000 });
+  ok("CS-K1s DW1 fail (stand-in): a staff member with the key has the Clients entry beside Cases", (await page.locator('[data-staff-menu] [data-work-link="/cases"]').count()) === 1);
   await none.context().close();
 
   // ------------------------------------------------------------------------------------------- the won clients
@@ -240,16 +243,17 @@ try {
   await page.unroute(`**/api/runtime/clients/${eve.client.id}/open-case`);
   ok("CS-K1s DW4 fail (stand-in): no case was made for the withdrawn or the changed offer", casesOf(dee.client.id) === 0 && casesOf(eve.client.id) === 0);
 
-  // DW3, breaker M1: the case pages read the simulated person. A firm A sign-in in a browser whose simulated person is the
-  // solo firm's must still land on a case it can see: the page acts as the staff member's own case-side person first.
+  // DW3, breaker M1: a firm A sign-in in a browser whose simulated person is the solo firm's must still land on a case it
+  // can see. QA-1302: the firm's frame acts as the signed-in person itself, so the browser's simulated person is left as it
+  // was (no rewrite of xr-actor, no "Now: … (simulated)" notice).
   const mixed = await tab(TA, "user-S");
   await openClient(mixed, eve.client.id);
   await mixed.getByRole("button", { name: "Open the case" }).click();
   await mixed.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 60_000 });
   await caseDetails.openCaseDetails(mixed); await mixed.getByText(`Client: ${eve.name}`).first().waitFor({ timeout: 60_000 });
   const mixedActor = await mixed.evaluate(() => localStorage.getItem("xr-actor"));
-  ok("CS-K1s DW3 pass (breaker M1): signed in as firm A while acting as the solo firm's person, \"Open the case\" lands on the case it opened (not \"No such case\"), acting as the staff member's own person (user-R), said by the person notice",
-    !/No such case/.test(await mixed.locator("main").innerText()) && mixedActor === "user-R" && casesOf(eve.client.id) === 1 && (await mixed.getByText("Now: Representative (simulated)").count()) >= 1, mixedActor);
+  ok("CS-K1s DW3 pass (breaker M1, QA-1302): signed in as firm A with the solo firm's simulated person chosen, \"Open the case\" lands on the case it opened (not \"No such case\"), acting as the signed-in person; the simulated person is not rewritten and no \"Now:\" notice shows",
+    !/No such case/.test(await mixed.locator("main").innerText()) && mixedActor === "user-S" && casesOf(eve.client.id) === 1 && (await mixed.getByText(/^Now: .*\(simulated\)/).count()) === 0, mixedActor);
   await shot(mixed, "dw3-mixed-landed");
   await openClient(mixed, eve.client.id);
   await mixed.evaluate(() => localStorage.setItem("xr-actor", "user-S"));

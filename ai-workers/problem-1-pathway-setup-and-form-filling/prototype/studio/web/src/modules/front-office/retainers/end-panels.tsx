@@ -124,7 +124,7 @@ export function SignedOfflinePanel({ r, client, open, onOpenChange, onDone, onSt
         {stale ? <Notice tone="warn" title={staleWords(consult)} /> : null}
         {error && error.field !== "reason" && error.field !== "file" ? <Notice tone="danger" title={error.text} /> : null}
         <Field label="Signed PDF" hint="The scan or file of the signed agreement: a PDF, at most 10 MB." error={error?.field === "file" ? error.text : null}>
-          <input ref={fileRef} type="file" accept="application/pdf,.pdf" className="text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-surface file:px-3 file:py-1.5"
+          <input ref={fileRef} type="file" accept="application/pdf,.pdf" className="text-sm file:mr-3 file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:py-1.5"
             onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(null); }} />
         </Field>
         {choices.length > 1 ? (

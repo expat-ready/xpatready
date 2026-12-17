@@ -139,6 +139,12 @@ const GUIDE_ANSWER = { checks: [guideCheck, crossCheck], unresolved: [] };
   const readsOf = async (id: string) => ((await band("edition:IMM 5257 (09-2023)")).find((i) => i.id === id)?.reads ?? null) as { field: string; words: string; shared: string | null; shared_words: string | null; values: { printed: string; shared: string | null }[] }[] | null;
   const unmappedReads = await readsOf(formCheck?.id);
   ok("QA-196 pass (tech lead): To review shows what the form check reads, each form field by its printed words and \"not mapped yet\"", unmappedReads?.length === 2 && unmappedReads.every((x) => x.shared === null && !/form1\[0\]/.test(x.words)) && /Have you ever committed/.test(unmappedReads[0].words), unmappedReads);
+  // QA-217 (MINOR-BATCH-C1): while its form fields are not mapped it is never "Ready to accept" (Accept would be refused):
+  // it waits for the field map, in Check, with those words, and the edition's count says so too.
+  const waiting = (await band("edition:IMM 5257 (09-2023)")).find((i) => i.id === formCheck?.id);
+  const counts = ((await call("GET", "/review/proposals?group=" + encodeURIComponent("edition:IMM 5257 (09-2023)"))).body?.group?.counts ?? {}) as Record<string, number>;
+  const inReady = ((await call("GET", "/review/proposals?group=" + encodeURIComponent("edition:IMM 5257 (09-2023)"))).body?.group?.bands?.ready ?? []).some((i: { id: string }) => i.id === formCheck?.id);
+  ok("QA-217: IMM 5257's form check with unmapped form fields is not Ready to accept: it is in Check, waiting for the field map", !inReady && waiting?.band === "check" && /Waits for the field map/.test(waiting?.reason ?? "") && /Waits for the field map/.test(waiting?.bulk_why ?? ""), { band: waiting?.band, reason: waiting?.reason, counts });
   const guideReads = one?.reads; // as To review showed it when the guide was drafted
   ok("QA-196 pass (tech lead): a guide check's reads say which answers are not in the library yet (read in words)", Array.isArray(guideReads) && guideReads.length >= 1 && guideReads.every((x: any) => x.shared === null && x.words.length > 0), guideReads); // eslint-disable-line @typescript-eslint/no-explicit-any
   const before = Number(sql("select count(*) from check_def"));

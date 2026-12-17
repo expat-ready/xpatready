@@ -276,10 +276,10 @@ export function AddToStructure({ open, onClose, type: initialType, prefill, onAd
           {path.length ? (
             <>
               <span className="text-lv0">{TYPES.find((t) => t.value === type)!.label}</span>
-              {path.map((lv) => <span key={lv}><span className="text-text-muted"> › </span><span className={cn(lv === "pathway" ? "text-lv1" : lv === "program" ? "text-lv2" : "text-lv3", lv === "category" && "font-semibold")}>{text[lv].trim()}</span>{isNew(lv) ? <span className="ml-1 rounded bg-primary/10 px-1 text-[11px] font-semibold text-text-link">New</span> : null}</span>)}
+              {path.map((lv) => <span key={lv}><span className="text-text-muted"> › </span><span className={cn(lv === "pathway" ? "text-lv1" : lv === "program" ? "text-lv2" : "text-lv3", lv === "category" && "font-semibold")}>{text[lv].trim()}</span>{isNew(lv) ? <span className="ml-1 rounded bg-primary/10 px-1 text-xs font-semibold text-text-link">New</span> : null}</span>)}
               {last === "category" && useNone ? <span className="text-text-muted"> › No sub-category</span> : null}
               <p className="mt-1 text-xs text-text-muted" data-adding-summary>
-                {short ? `Now choose or type the ${WORD[aim].toLowerCase()}.` : exists ? "All of it is already in the Program structure." : `${fresh.length} new ${fresh.length === 1 ? "name" : "names"}${makesCombination ? " · 1 combination, listed on Immigration programs as Not started; no setup starts." : "."}`}
+                {short ? `Now choose or type the ${WORD[aim].toLowerCase()}.` : exists ? "All of it is already in the Program structure." : `${fresh.length} new ${fresh.length === 1 ? "name" : "names"}${makesCombination ? " · 1 combination, listed on Content as Not started; no setup starts." : "."}`}
               </p>
             </>
           ) : <span className="text-text-muted">nothing yet: choose the Pathway first.</span>}
@@ -314,7 +314,7 @@ function NameField({ level, label, value, options, isNew, underNew, enabled, inp
   return (
     <div className="space-y-1" data-field={level}>
       <label htmlFor={`${id}-in`} className="flex items-center gap-1.5 text-xs font-medium"><LevelMark level={levelName} />{label}
-        {isNew ? <span className="rounded bg-primary/10 px-1 text-[11px] font-semibold text-text-link" data-new>New</span> : null}
+        {isNew ? <span className="rounded bg-primary/10 px-1 text-xs font-semibold text-text-link" data-new>New</span> : null}
         {underNew && !value ? <span className="font-normal text-text-muted">(new, under a new name)</span> : null}
       </label>
       {extra}
@@ -335,16 +335,16 @@ function NameField({ level, label, value, options, isNew, underNew, enabled, inp
           <ul id={`${id}-list`} role="listbox" aria-label={`${label} names`} className="absolute z-[70] mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
             {shown.map((n, i) => (
               <li key={n.key} id={`${id}-o${i}`} role="option" aria-selected={i === active} onMouseDown={(e) => { e.preventDefault(); choose(n); }}
-                className={cn("flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5", i === active ? "bg-text/5" : "hover:bg-text/5")}>{n.label}{n.retired ? <span className="text-xs text-text-muted">(retired)</span> : null}</li>
+                className={cn("flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5", i === active ? "bg-text/5" : "hover:bg-text/5")}>{n.label}{n.retired ? <span className="text-xs text-text-muted">(retired)</span> : null}</li>
             ))}
             {typedNew && error ? (
               // The name breaks a rule: the list says so where "Add …" would be, so the note is never hidden (review of #867).
               <li id={`${id}-o${shown.length}`} role="option" aria-selected={false} aria-disabled="true" onMouseDown={(e) => e.preventDefault()} data-add-refused
-                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-text-danger">{error}</li>
+                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-text-danger">{error}</li>
             ) : typedNew ? (
               <li id={`${id}-o${shown.length}`} role="option" aria-selected={active === shown.length} onMouseDown={(e) => { e.preventDefault(); setShow(false); onNext(); }} data-add-new
-                className={cn("flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-text-link", active === shown.length ? "bg-text/5" : "hover:bg-text/5")}>
-                Add “{value.trim()}” <span className="rounded bg-primary/10 px-1 text-[11px] font-semibold">New</span>
+                className={cn("flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-text-link", active === shown.length ? "bg-text/5" : "hover:bg-text/5")}>
+                Add “{value.trim()}” <span className="rounded bg-primary/10 px-1 text-xs font-semibold">New</span>
               </li>) : null}
           </ul>) : null}
       </div>

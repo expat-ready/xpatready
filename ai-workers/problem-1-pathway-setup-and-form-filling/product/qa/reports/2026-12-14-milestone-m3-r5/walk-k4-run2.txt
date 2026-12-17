@@ -1,0 +1,18 @@
+PL-22-K4 | settled ms · rows · rows with a greyed action and a See where used link | {"ms":429,"rows":18,"nGreyed":3,"names":["Temporary residence","Visitor programs","Visitor visa"]}
+PL-22-K4 | OK nothing hovered: no tooltip shown, every greyed row shows its See where used link | {"tips":[],"visible":3}
+PL-22-K4 | hover on each greyed control: word, tooltip, controls inside | [{"name":"Temporary residence","disabled":true,"word":"Delete\nTemporary residence","tip":"Can't delete: \"Visitor visa\" under it has a setup draft.","controls":0},{"name":"Visitor programs","disabled":true,"word":"Delete\nVisitor programs","tip":"Can't delete: \"Visitor visa\" under it has a setup draft.","controls":0},{"name":"Visitor visa","disabled":true,"word":"Delete\nVisitor visa","tip":"Can't delete: its setup draft uses it.","controls":0}]
+PL-22-K4 | OK BIC-14: every greyed control's tooltip says why, as text only (0 links or buttons) | []
+PL-22-K4 | keyboard: tooltip on focus of the greyed control; the next Tab | {"onFocus":[{"text":"Can't delete: \"Visitor visa\" under it has a setup draft.","controls":0},{"text":"Can't delete: \"Visitor visa\" under it has a setup draft.","controls":0}],"focused":{"see":true,"name":"See where used for Temporary residence","ring":"none rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0"}}
+PL-22-K4 | Enter on See where used: ms, panel text | {"ms":52,"panelText":"Where used Stops it (4) Temporary residence › Visitor programs Program under it: deleted with it if nothing is used; retire it first to retire this one Temporary residence › Study permits (students) Program under it: deleted with it if nothing is used; retire it first to retire this one Temporary residence › Work permits Program under it: deleted with it if nothing is used; retire it first to reti"}
+PL-22-K4 | OK keyboard reaches See where used after the greyed control, and Enter opens the where-used list | null
+PL-22-K4 | axe with the where-used panel open (1440) | []
+PL-22-K4 | after Escape: panel open? focus on | {"open":true,"focus":"See where used for Temporary residence"}
+PL-22-K4 | double click on See where used: panels open, errors | {"panels":1,"errs":[]}
+PL-22-K4 | reload with where-used open: address, panel still open, link visible | {"url":"/structure?node=temporary_residence","panel":1,"link":true}
+PL-22-K4 | Back after reload: address | about:blank
+PL-22-K4 | Approver: rows · See where used links · actions shown | {"rows":18,"see":0,"actions":["Delete\nTemporary residence","Delete\nVisitor programs","Delete\nVisiter visa","Delete\nVisitor visa"],"tips":[]}
+PL-22-K4 | page @1440 | {"axe":[],"sideways":false,"sizes":["12px","14px","16px","24px"],"h1":["Program structure"],"seeLinks":3,"seeSmallest":{"w":108,"h":24},"errs":[]}
+PL-22-K4 | page @1024 | {"axe":[],"sideways":false,"sizes":["12px","14px","16px","24px"],"h1":["Program structure"],"seeLinks":3,"seeSmallest":{"w":108,"h":24},"errs":[]}
+PL-22-K4 | page @720 | {"axe":[],"sideways":false,"sizes":["12px","14px","16px","24px"],"h1":["Program structure"],"seeLinks":3,"seeSmallest":{"w":108,"h":24},"errs":[]}
+PL-22-K4 | page @375 | {"axe":[],"sideways":false,"sizes":["12px","14px","16px","24px"],"h1":["Program structure"],"seeLinks":3,"seeSmallest":{"w":108,"h":24},"errs":[]}
+PL-22-K4 | NOT lines | 0

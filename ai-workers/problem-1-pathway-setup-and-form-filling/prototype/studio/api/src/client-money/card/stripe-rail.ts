@@ -1,10 +1,12 @@
 // FO-7c part 1: CardRail's real adapter, Stripe Connect through Stripe's own library (the `stripe` package PF-5 installed;
 // no new package). A firm's account is made by controller properties and every payment call names it (`stripeAccount`:
 // the Stripe-Account header, a direct charge). Test-mode keys only, never in CI or a lane: there the rail is the fake.
-// NOT PROVEN ON STRIPE YET: step 0's docs read was blocked on the cloud network, so only the event check below runs in
-// the suite (it needs no network); the calls are written to the library's types and wait on the founder's test account.
+// The calls are written to the library's types (step 0's docs read was blocked on the cloud network); only the event check
+// runs in the suite (no network). tests/journeys/stripe-proof.ts calls each once on Stripe test mode; a call leaves the
+// list below only when a committed run record shows its step PASS (check_stripe_proof_lines.ts, STRIPE-PROOF-TEST-MODE).
+// NOT PROVEN ON STRIPE YET: createAccount, accountLink, readAccount, createHostedPayment, expireOtherHostedPayments, readPaymentIntent, listSucceededIntents, refund, readDispute, readRefund, verifyEvent
 import Stripe from "stripe";
-import { AccountId, AccountLinkInput, CreateAccountInput, HostedPaymentInput, envelopeOf, RailAccountGone, RailNotOurs, RailRefused, RailSignatureError, RefundInput, type CardRail, type RailAccount, type RailIntent } from "./rail.ts";
+import { AccountId, AccountLinkInput, CreateAccountInput, HostedPaymentInput, envelopeOf, RailAccountGone, RailNotOurs, RailRefused, RailSignatureError, RefundInput, type CardRail, type RailAccount, type RailDispute, type RailIntent, type RailRefund } from "./rail.ts";
 
 /** Review round 1 (I2): another currency is RailNotOurs (the hook ignores it, the poll's list skips it), never a 500. */
 const currencyOf = (c: string): "CAD" | "USD" => { const u = c.toUpperCase(); if (u !== "CAD" && u !== "USD") throw new RailNotOurs(`a payment in ${u.replace(/[^A-Z]/g, "").slice(0, 3)} is not ours`); return u; };
@@ -14,9 +16,9 @@ const failureOf = (e: Stripe.PaymentIntent.LastPaymentError | null | undefined) 
 const intentOf = (p: Stripe.PaymentIntent): RailIntent => ({ id: p.id, status: p.status, amountMinor: p.amount, currency: currencyOf(p.currency), metadata: { ...p.metadata }, failure: failureOf(p.last_payment_error) });
 
 /** The processor's refusals the card paths answer in words: a removed account, an intent not on it; anything else as is. */
-function gone(e: unknown): unknown {
+function gone(e: unknown, what = "payment intent"): unknown {
   if (e instanceof Stripe.errors.StripePermissionError || (e as { code?: string }).code === "account_invalid") return new RailAccountGone();
-  if (e instanceof Stripe.errors.StripeInvalidRequestError && (e as { code?: string }).code === "resource_missing") return new RailNotOurs("no such payment intent on this account");
+  if (e instanceof Stripe.errors.StripeInvalidRequestError && (e as { code?: string }).code === "resource_missing") return new RailNotOurs(`no such ${what} on this account`);
   return e;
 }
 
@@ -108,6 +110,22 @@ export class StripeCardRail implements CardRail {
       const r = await this.stripe.refunds.create({ payment_intent: i.intentId, amount: i.amountMinor }, { stripeAccount: i.account, idempotencyKey: i.idempotencyKey });
       return { id: r.id, status: r.status ?? "pending" };
     } catch (e) { if (e instanceof Stripe.errors.StripeInvalidRequestError || e instanceof Stripe.errors.StripeCardError) throw new RailRefused("the processor refused this refund"); throw e; }
+  }
+
+  /** CONNECT-DISPUTES-REFUNDS (stripe 23.1.0 Disputes.d.ts, Refunds.d.ts): read on the firm's account, never from the
+   *  event's body. Both are named on this file's not-proven marker line above its imports (STRIPE-PROOF-TEST-MODE). */
+  async readDispute(account: string, disputeId: string): Promise<RailDispute> {
+    let d: Stripe.Dispute;
+    try { d = await this.stripe.disputes.retrieve(disputeId, {}, { stripeAccount: AccountId.parse(account) }); } catch (e) { throw gone(e, "dispute"); }
+    const pi = typeof d.payment_intent === "string" ? d.payment_intent : d.payment_intent?.id ?? null;
+    return { id: d.id, intent: pi, amountMinor: d.amount, currency: currencyOf(d.currency), status: String(d.status) };
+  }
+
+  async readRefund(account: string, refundId: string): Promise<RailRefund> {
+    let r: Stripe.Refund;
+    try { r = await this.stripe.refunds.retrieve(refundId, {}, { stripeAccount: AccountId.parse(account) }); } catch (e) { throw gone(e, "refund"); }
+    const pi = typeof r.payment_intent === "string" ? r.payment_intent : r.payment_intent?.id ?? null;
+    return { id: r.id, intent: pi, amountMinor: r.amount, currency: currencyOf(r.currency), status: String(r.status ?? "pending"), failureReason: r.failure_reason ?? null };
   }
 
   verifyEvent(rawBody: string, signature: string | undefined) {

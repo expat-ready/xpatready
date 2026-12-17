@@ -74,10 +74,10 @@ const signIn = async (firmKey: string, who: { actorId?: string; email?: string }
   const page = { lines: [], next: null, people: [], actions: [], areas: [] };
   ok("AUD-4s break round 2 m1 (pure): a time zone the browser cannot use is refused at the edge (the page says it could not load) instead of throwing while it draws; fail: a real zone is read",
     !AuditPage.safeParse({ ...page, timeZone: "Mars/Olympus_Mons" }).success && AuditPage.safeParse({ ...page, timeZone: "America/Toronto" }).success && AuditPage.safeParse(page).success);
-  // PF-11s moved the entry under Security & your data (C5; the PF-11s (note) row): one ACCOUNT_SECTIONS line that
+  // PF-11s moved the entry under Your data (C5; the PF-11s (note) row): one ACCOUNT_SECTIONS line that
   // agent/audit:read alone shows, and no Activity log line of its own any more.
-  ok("AUD-4s DW1 (C5, moved by PF-11s): Security & your data is one ACCOUNT_SECTIONS line, shown with agent/audit:read alone and hidden without it; the Activity log has no line of its own",
-    ACCOUNT_SECTIONS.filter((s) => s.path === "/platform/your-data" && s.label === "Security & your data").length === 1 && !ACCOUNT_SECTIONS.some((s) => s.path === "/platform/activity-log")
+  ok("AUD-4s DW1 (C5, moved by PF-11s): Your data is one ACCOUNT_SECTIONS line, shown with agent/audit:read alone and hidden without it; the Activity log has no line of its own",
+    ACCOUNT_SECTIONS.filter((s) => s.path === "/platform/your-data" && s.label === "Your data").length === 1 && !ACCOUNT_SECTIONS.some((s) => s.path === "/platform/activity-log")
       && visibleSections(ACCOUNT_SECTIONS, ["agent/audit:read"]).some((s) => s.path === "/platform/your-data") && !visibleSections(ACCOUNT_SECTIONS, ["agent/staff:manage"]).some((s) => s.path === "/platform/your-data"));
 }
 
@@ -134,7 +134,7 @@ const lineIds = (p: Page) => p.locator("[data-audit-line]").evaluateAll((els) =>
 const whos = (p: Page) => p.locator("[data-audit-who]").evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText.replace(/\s+/g, " ").trim()));
 const text = (p: Page, sel: string) => p.locator(sel).first().innerText();
 const said = (p: Page) => p.locator("[data-audit-said]").textContent();
-// PF-11s: the Activity log is reached through My account › Security & your data (AUD-4s C5); an Agent sees neither.
+// PF-11s: the Activity log is reached through My account › Your data (AUD-4s C5); an Agent sees neither.
 const menuHas = (p: Page) => sectionMenuHas(p, "/platform/your-data");   // ADOPT-13: on the Activity log, the hub's menu beside the page
 const downloads = (p: Page) => { const got: Download[] = []; p.on("download", (d) => got.push(d)); return got; };
 /** A minimal RFC 4180 reader (quoted cells may hold commas, quotes and line breaks). */
@@ -158,7 +158,7 @@ try {
   // ---------------------------------------------------------------------------------------------- W1 step 1-2
   const p = await tab(TOWNER); const got = downloads(p);
   await p.goto(`${BASE}/home`);
-  // ADOPT-13: Security & your data is in the settings hub: Settings in the side menu, then its entry, by the keyboard.
+  // ADOPT-13: Your data is in the settings hub: Settings in the side menu, then its entry, by the keyboard.
   const entry = settingsEntry(p); await entry.waitFor({ timeout: 60_000 });
   await reach(p, entry); await p.keyboard.press("Enter");
   const hubEntry = hubItem(p, "/platform/your-data"); await hubEntry.waitFor({ timeout: 60_000 });
@@ -168,7 +168,7 @@ try {
   await p.locator("[data-audit-line]").first().waitFor({ timeout: 60_000 });
   const total = Number(sql(`select count(*) from audit_event where firm_id = '${A}' and at >= '${FROM}T00:00:00Z'`));
   const sentence1 = await text(p, "[data-audit-sentence]"), page1 = await lineIds(p);
-  ok("AUD-4s W1 steps 1-2: by keyboard from the My account menu through Security & your data (PF-11s) to Activity log: the heading and its subtitle, From = today − 7 days and To = today, 50 lines, and the sentence reading the filters back with the zone (UTC: C9)",
+  ok("AUD-4s W1 steps 1-2: by keyboard from the My account menu through Your data (PF-11s) to Activity log: the heading and its subtitle, From = today − 7 days and To = today, 50 lines, and the sentence reading the filters back with the zone (UTC: C9)",
     new URL(p.url()).pathname === "/platform/activity-log" && (await p.locator("main h1").innerText()) === "Activity log" && (await p.locator("main").innerText()).includes(COPY.subtitle)
       && await p.locator('[data-audit-filter="from"]').inputValue() === FROM && await p.locator('[data-audit-filter="to"]').inputValue() === TODAY && page1.length === 50
       && sentence1 === `Showing everyone's changes in all areas, from ${dayWords(FROM)} to ${dayWords(TODAY)} (UTC) — 50 shown, more below.`, { sentence1, n: page1.length, total });
@@ -389,7 +389,7 @@ try {
   }));
   for (const query of ["?actorType=FIRM_STAFF", `?person=${R}`]) {
     await log(p, query); await settled(p);
-    const pillless = await p.locator("[data-audit-who] .rounded-md").count() === 0, fits = await whoFits(p);
+    const pillless = await p.locator("[data-audit-who]", { hasText: "Support session" }).count() === 0, fits = await whoFits(p);
     ok(`AUD-4s break M1: with no Support session pill on screen (${query.slice(1, 12)}…) the Who column keeps its width (at least 150 px) and never breaks a name inside a word`, pillless && fits, { pillless, fits });
   }
   await p.locator("[data-audit-who]").first().evaluate((el) => { document.querySelectorAll("[data-audit-who]").forEach((td) => { td.className = "hidden max-w-48 sm:table-cell"; (td.firstElementChild as HTMLElement).className = "block [overflow-wrap:anywhere]"; }); });
@@ -405,7 +405,10 @@ try {
   await p.locator("[data-audit-export]").focus(); await p.keyboard.press("Enter"); await p.locator('[role="dialog"]').waitFor(); await p.locator("[data-audit-export-confirm]").click();
   await p.locator("[data-audit-export-error]").waitFor();
   await p.locator('[data-audit-filter="area"]').selectOption("team"); await settled(p);
-  const errGone = await p.locator("[data-audit-export-error]").count() === 0, saidGone = (await said(p)) === "";
+  // QA-752: the list is not busy before the filtered read starts, so settled() can return at once: wait on the state this
+  // step judges (the refusal gone, the status words empty), bounded, and judge what was seen; never read at once.
+  const errGone = await p.locator("[data-audit-export-error]").waitFor({ state: "detached", timeout: 10_000 }).then(() => true, () => false);
+  const saidGone = await p.waitForFunction(() => document.querySelector("[data-audit-said]")?.textContent === "", undefined, { timeout: 10_000 }).then(() => true, () => false) && (await said(p)) === "";
   ok("AUD-4s break m3, m6: narrowing the filters takes away the last export's refusal and the last status words; fail side: they showed before the change", errGone && saidGone, { errGone, saidGone });
   await p.unroute("**/api/platform/audit/export?*");
 

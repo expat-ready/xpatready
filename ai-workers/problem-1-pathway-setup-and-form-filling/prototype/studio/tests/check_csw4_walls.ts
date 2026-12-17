@@ -92,7 +92,7 @@ const SCOPED = [...csw3Keys("PROVEN"), ...csw3Keys("SETS_FIRM")];
 /** Case-side helpers on no CS-W3 list that query a forced table, each with its only callers (all PROVEN or SETS_FIRM;
  *  fresh review Important 1; each caller must itself be PROVEN or SETS_FIRM). A new reader outside the lists fails the list check until it is proven or named here. */
 const HELPERS: Record<string, { callers: string[] }> = {
-  "case-deadlines/milestones": { callers: ["case-stages", "case-deadlines/reminders", "features/case-at-risk", "features/case-milestones"] },
+  "case-deadlines/milestones": { callers: ["case-stages", "case-deadlines/reminders", "features/case-at-risk", "features/case-milestones", "features/case-status-expiry"] },   // SA1B-KEYDATES: isoDay, a scoped caller
 };
 /** Every case-side file in api/src (not platform/ or front-office/, PF-12's) with its text. */
 const caseSide = () => execFileSync("git", ["-C", STUDIO, "ls-files", "api/src"], { encoding: "utf8" }).split("\n")
@@ -258,7 +258,7 @@ function walls(db: string, round: number) {
     where not t.tgisinternal and c.relname = any('{${FORCED.join(",")}}') and p.proname = any('{${FILL_INVOKER.join(",")}}') and (p.prosecdef or p.proowner = 'xr_wall_reader'::regrole)`);
   // The list's size is pinned so each addition is a named change: 33 since RQ-04 (#6563) named case_client_kind_match.
   ok(`CS-W4 round ${round} fail (breaker M1): no reader-run trigger function of a forced table is runnable by xr_app or xr_staff_bypass; CS-W2's firm functions still run as the caller; and as firm A, case_firm_fill attached to a temporary table never reads firm B's row`,
-    open === "" && FILL_INVOKER.length === 33 && invoker === "" && !tried.out.includes(FB) && !tried.err.includes(FB), { open, invoker, fills: FILL_INVOKER.length, tried });
+    open === "" && FILL_INVOKER.length === 34 && invoker === "" && !tried.out.includes(FB) && !tried.err.includes(FB), { open, invoker, fills: FILL_INVOKER.length, tried });
   // CS-W4 part 2: CS-W2's match checks read the other row past the walls, so firm A cannot point its row at firm B's
   // through a single-column key (as the caller they read B's row as none, and the check passed).
   const bFiling = sqlIn(db, `select id from filing where firm_id = '${FB}'`), bLink = sqlIn(db, `select id from person_link where firm_id = '${FB}'`);

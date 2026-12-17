@@ -1,0 +1,59 @@
+QA-505	still	4cb1d34531	screenshot qa505-team-375.png (golden copy qa_shard3 :4477, Owner, 375 px; local, png not committed); studio/web/src/modules/platform/staff/team-page.tsx:59	walked: the Team table is 415 px in a 343 px box, Name 58 px and Email 55 px wide, so names break 'Dani/el' and each email runs 12 lines (cell 277 px tall); no stacked layout at phone width
+QA-509	still	4cb1d34531	screenshot qa509-questionnaire-1440.png (golden copy :4477, SAMPLE-VV-FAMILY-1, local); studio/web/src/runtime/cases.tsx:623	walked: the case page says 3 submitted and nothing is changed here, yet /cases/<id>/questionnaire as staff still says 'Next: Client A answers this questionnaire.' with 'Hand to Client A (simulated)'
+QA-512	still	4cb1d34531	studio/api/src/platform/identity/keys.ts:45	the three LICENCE-class keys (agent/case:form-approve, agent/case:review-approve, agent/retainer:countersign) appear only in keys.ts; no route under api/src declares one
+QA-513	still	4cb1d34531	studio/tests/qa/check_r16_deny_sweep.ts	no answer recorded; the run-time deny sweep is still run by no workflow, tool or package script (only eslint-suppressions.json names it)
+QA-516	fixed	4cb1d34531	studio/web/src/runtime/forms.tsx:131-133; tests/check_forms_minor_batch_f3_browser.ts	MINOR-BATCH-F3 merged: the refusal's words stay on the line (data-validated-refused) until the next upload and a counted read-back says "Barcodes n of m read" in words
+QA-521	still	4cb1d34531	studio/api/src/platform/files/file-type.ts:133-135	sniff() still accepts a JPEG or PNG on its signature bytes; pixelsOf() reads the header only, nothing decodes the image
+QA-523	still	4cb1d34531	studio/web/src/runtime/case-decision.tsx:44,58-60	every 403 still says "An Owner, Admin or Case manager can" (Reopen included); CaseStatusPill still falls back to "Closed" when the decisions read is unavailable
+QA-541	still	4cb1d34531	studio/api/src/front-office/retainers/service.ts:396	"client.phone": contact?.phone ?? null, still no readable-phone test before the merge
+QA-571	still	4cb1d34531	studio/api/src/front-office/booking/service.ts:722-726	the moved mail is still one host job to the current b.staffId; the old host gets only a calendar-sync job, no METHOD:CANCEL mail
+QA-592	still	4cb1d34531	product/history/BACKLOG-done-2026-11-28.md:413	no amendment recorded; CS-DL1's row (now in BACKLOG-done) still says a counting mode CALENDAR or WORKING; a records question for the Lead (may close as moot)
+QA-603	still	4cb1d34531	studio/api/src/platform/messages/staff-routes.ts:109	fromName: firm?.operatingName still read at request time, not from the stored rendered message
+QA-607	still	4cb1d34531	studio/tools/item-proof.mjs detect	echo 'Item: R1.48 · Completes: R1.48' | node tools/item-proof.mjs detect still prints {"items":[],"bad":[]}, no warning
+QA-609	still	4cb1d34531	studio/api/src/platform/firm-scope.ts:131-164,279	asBypass still runs the use with no check that a touchFirm or touchPlatform line was written (file unchanged since 15 Dec)
+QA-613	still	4cb1d34531	studio/web/src/modules/front-office/sales/time.ts:14; retainers/retainer-page.tsx:29	both still format with no timeZone (the browser's zone); FIRM-ZONE not built
+QA-614	still	4cb1d34531	.github/workflows/skeleton.yml:37-39	paths still list only tools/skeleton-smoke.sh and p2/*.ts; official-sources/, p2/config, p2/prompts not on it (file unchanged since 15 Dec)
+QA-615	still	4cb1d34531	studio/api/src/client-money/invoices/drafts.ts:71,113,160,203	the four transactions still set no maxWait or timeout and P2028 is not turned into a worded 503 (file unchanged since 15 Dec)
+QA-618	still	4cb1d34531	studio/api/src/front-office/sales/web-form-settings.ts:143	saveEnabled still answers 422 NO_CONSENT_WORDING and never calls ensureBookingWording (file unchanged since 15 Dec)
+QA-623	still	4cb1d34531	studio/api/src/platform/identity/cognito.ts:58	still returns secondStep: true from the setting; no amr read from the token (file unchanged since 15 Dec)
+QA-625	still	4cb1d34531	studio/tests/check_qa621_persona_door_production.ts:97-105	part 3 still walks only api/src/**/*.ts line by line; prisma/migrations/*.sql and multi-line or quoted forms not read
+QA-626	still	4cb1d34531	studio/api/src/platform/messages/consent/consent-store.ts	the address-wide stop is still found through the msg_outbox row (file unchanged since 15 Dec)
+QA-627	still	4cb1d34531	studio/api/src/platform/messages/channels/email/unsubscribe.ts:58-60	unsubscribeHeaders still adds List-Unsubscribe to SERVICE mail (only TRANSACTIONAL and firm-less are left out)
+QA-656	still	4cb1d34531	studio/api/src (git grep restore-drill)	no quarterly restore-drill reminder job in api/src; still waits for the cloud account
+QA-657	not-checked	4cb1d34531	none	needs a real cloud restore drill (PF-8b, PF-8rc); nothing on main or in an isolated copy decides it
+QA-695	still	4cb1d34531	studio/tests/check_pf19r_every_sender.ts:49-50	support.ts and storage.ts still rely on the shared adapter's check, no refusal case of their own; no active-case service-send test
+QA-696	still	4cb1d34531	none (Ambiguity)	the two consent-gate questions for the tech lead are still unanswered; no ruling recorded and class still chosen by the caller
+QA-697	still	4cb1d34531	studio/tests/journeys/j_42.ts:13,260-266	W7 still walks Attended only; No-show still proved by API only
+QA-744	still	4cb1d34531	studio/web/src/modules/platform/signup/pricing-page.tsx:24	period is still a fresh useState<Period>("MONTHLY"), not read from the address, so Back loses Yearly
+QA-755	not-checked	4cb1d34531	studio/api/src/platform/system-identity guard order	not a code fault on main (403 before 422 is the safe order); the open question needs a read-only query on the Mac's demo database, not reachable from a cloud copy
+QA-759	still	4cb1d34531	studio/api/src/platform/messages/templates/templates.ts:145; platform-templates/catalogue.ts:72	both limits still count body.length (UTF-16 units), so 9,999 letters plus one emoji reads as 10,001
+QA-775	still	4cb1d34531	studio/api/src/platform/billing/plan-change/service.ts:59,130	NO_BILLING_ACCOUNT still answered before the conflicts check; local copies cannot reach the downgrade check by route
+QA-796	still	4cb1d34531	studio/web/src/modules/front-office/retainers/templates-page.tsx	no preview with a real record on Sales › Retainer templates (no preview in the page); the API route exists, the screen does not
+QA-800	still	4cb1d34531	studio/web/src/runtime/case-notes.tsx:20-28	LINE_WORDS still has no words for case opened or team set; they fall back to "Other change"
+QA-802	still	4cb1d34531	studio/web/src/modules/platform/audit/contract.ts:40; activity-log-page.tsx:250	the page still says sessions show "once support sessions are recorded"; no tsx renders supportReason in words (raw JSON only)
+QA-804	still	4cb1d34531	studio/web/src/modules/front-office/routes.tsx; api/src/front-office/find.ts:56	still no person route; Find still needs a lead or prospect, so an imported person cannot be opened
+QA-810	still	4cb1d34531	studio/api/src/front-office/sales/arrival.ts:165	queueArrivalMerge still runs at arrival for every new person, the web form's too
+QA-811	still	4cb1d34531	studio/api/src/platform/messages/send/messages.ts:427	the file's only alert is still the daily-cap one; a send ending FAILED raises none
+QA-812	still	4cb1d34531	studio/api/src/front-office/sales/arrival-port.ts:3-5,46	a booking still attaches only to a person with an open prospect, not to an open lead (file unchanged since 15 Dec)
+QA-813	still	4cb1d34531	studio/web/src/modules/client-money/trust/party.tsx:39	layout part fixed earlier; the trust ledger still writes "Dec 1, 2026" (toLocaleDateString en-CA, checked with node) while the statement panel writes day() "1 Dec 2026"
+QA-832	still	4cb1d34531	studio/api/src/platform/identity/session/sign-in.ts:286	the fifth wrong code still returns expired() ("That took too long. Start again.")
+QA-840	still	4cb1d34531	studio/api/src/platform/identity/session/sign-in.ts:274,279	tries.n++ still runs before the /^\d{6}$/ test and no spaces are stripped, so "123 456" is refused and counted
+QA-841	still	4cb1d34531	studio/tests/check_tk4_task_hosts.ts:163-164; psql on this container	TK7 still expects 23514 for every case; this container's PostgreSQL answers 'time zone "localtime" not recognized' (22023)
+QA-845	still	4cb1d34531	studio/web/src/modules/client-money/trust/requests/prepared-actions.tsx:26,93	the refusal still lives in PreparedActions' own state, which unmounts when the row turns Cancelled (folder unchanged since #6700)
+QA-847	still	4cb1d34531	studio/web/src/runtime/link-page.tsx:251,260	the role=status line still stays filled after done ("Upload complete") beside the file line's "Uploaded ✓ — we're checking it": said twice
+QA-852	still	4cb1d34531	studio/web/src/modules/front-office/retainers/retainer-page.tsx:203	Save as version still disabled={!changed} with no hint
+QA-853	still	4cb1d34531	studio/web/src/modules/front-office/retainers/declined.tsx:35	still "Edit and resend makes version n" beside a button named Edit
+QA-854	still	4cb1d34531	studio/web/src/modules/front-office/retainers/retainer-page.tsx:156	still "Prepare a new one from the prospect." with no action or link
+QA-869	still	4cb1d34531	studio/api/src/features/case-at-risk.ts:50-52	read, compare and write still outside one transaction or lock (file unchanged since 15 Dec)
+QA-873	still	4cb1d34531	studio/web/src/modules/system/banner-page.tsx:66-70	no "cancelled before it started" words; the window still collapses to its start (file unchanged since 15 Dec)
+QA-874	still	4cb1d34531	studio/web/src/pages/programs.tsx:150	window keydown listener still added with no useTabActive guard
+QA-880	still	4cb1d34531	studio/api/src/front-office/signing/door.ts:103	still "This agreement has been signed." after the client alone; vendor page parts not walked (vendor frame off on a copy)
+QA-889	still	4cb1d34531	studio/web/src/modules/front-office/assessment/assessment-panel.tsx:203	still "History ({runs.length} runs)" with no singular
+QA-912	still	4cb1d34531	studio/api/src/client-money/trust/reads.ts:39	paid still sums every money_payment gross, no reversal netted (folder unchanged since 15 Dec)
+QA-913	still	4cb1d34531	studio/api/src/client-money/card/pay.ts:387	lastLinkLine still reads link ownership from the newest audit line; no column on money_invoice
+QA-914	still	4cb1d34531	studio/api/src/client-money/reports/exports.ts:141-149	audit line still written before done.json, no dedupe (file unchanged since 15 Dec)
+QA-915	still	4cb1d34531	studio/api/src/front-office/booking/service.ts:722-724	the mail job still carries the booking id only; the person is read when the job runs
+QA-922	still	4cb1d34531	studio/tests/qa/check_qa920_922_clock_words.ts (QA-922 FAIL)	acceptances-page.tsx:35 still new Date(a.acceptedAt).toLocaleString() with no locale or zone
+QA-923	still	4cb1d34531	studio/web/src/modules/client-money/pay/pay-page.tsx:90; pay/contract.ts:59	markStarted is still called only by the pay link's page; the signing page's Pay never marks the tab
+QA-1061	still	4cb1d34531	studio/web/src/modules/platform/messages/messages-panel.tsx	still reads /platform/messages only under "Every email to this person" (file unchanged since 15 Dec)
+QA-1064	still	4cb1d34531	studio/tests/qa/qa_pl16_wording.ts (QA-1064 you and they FAIL)	clientQuestion still gives the statement "Member of or associated with a group …"; the fact is not in client-words.ts

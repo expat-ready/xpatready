@@ -20,6 +20,15 @@ export const WORK_MENU: WorkLink[] = [
   { label: "Complaints", to: "/platform/complaints", group: "work" },
   { label: "Web form", to: "/front-office/settings/web-form", group: "firm" },
 ];
+/** CORP-NAV (R1.80; founder P-1040): the Corporate section, the optional module in the same workspace. Drawn only when the
+ *  firm's plan allows corporate cases (the plan's corporate-cases limit is not 0; the server answers, GET
+ *  /api/runtime/corporate), absent otherwise; its pages answer Page not found then (runtime/employer-page.tsx). One entry:
+ *  an employer's own page holds its workers' cases and its filings. */
+export const CORPORATE_MENU: WorkLink[] = [
+  { label: "Employers", to: "/corporate/employers", group: "corporate" },
+];
+/** The Work list a firm sees: with the Corporate section only when its plan includes the module. */
+export const workMenu = (corporate: boolean): WorkLink[] => (corporate ? [...WORK_MENU, ...CORPORATE_MENU] : WORK_MENU);
 /** Review I2 (EXPERIENCE §1 [M] "Demo chrome visually separate"): the two public pages the box listed, which a visitor sees
  *  (the Sample firm's booking page, ExpatReady's pricing), in their own marked Demo group, apart from the staff's work. The
  *  box's link to Content (the configuration area) is not here: firm staff are refused there ("This page is for the configuration people"). */
@@ -29,4 +38,4 @@ export const DEMO_MENU: MenuLink[] = [
 ];
 
 /** Every address the menu links to (the route check reads it). */
-export const menuPaths = () => [...WORK_MENU, ...DEMO_MENU].map((l) => l.to);
+export const menuPaths = () => [...WORK_MENU, ...CORPORATE_MENU, ...DEMO_MENU].map((l) => l.to);

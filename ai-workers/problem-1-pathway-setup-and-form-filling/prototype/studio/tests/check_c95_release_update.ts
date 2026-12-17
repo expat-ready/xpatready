@@ -2,7 +2,7 @@
 // synthetic releases (no database, no server). Each business rule of the concept has a passing and a failing case, labelled
 // "C9.5 BR-n pass/fail". The API, readers and screens are proved by acceptance/C9.5.test.ts on the checkpoint.
 //   tsx studio/tests/check_c95_release_update.ts
-import { draftNote, effectsOf, moveRefusal, pinChain, releaseDiff, releaseOutOfDate, reviewCounts, targetOf, touchedFilings, typeWords, whatChanges, type CaseInputs, type CaseSide, type SnapshotIn, type Work } from "../engine/runtime/release-update.ts";
+import { additionsTakenOver, draftNote, effectsOf, moveRefusal, NOTHING_OPEN_WORDS, pinAt, pinChain, releaseDiff, releaseOutOfDate, reviewCounts, targetOf, touchedFilings, typeWords, whatChanges, withoutPeople, type CaseInputs, type CaseSide, type SnapshotIn, type Work } from "../engine/runtime/release-update.ts";
 import { ReleaseMove } from "../contracts/runtime.ts";
 import { recorder } from "./runtime/api.ts";
 import { openCasesByRelease } from "../api/src/where-used.ts";
@@ -81,13 +81,49 @@ ok("C9.5 BR-6 pass (challenge B1): a draft made on the earlier release is marked
   /^To fill again: the copy was made on Release 1/.test(draftNote(d.forms.get("IMM C"), { from: "Release 1", to: "Release 2" }) ?? "") && /^Filed another way now: .*Online.*is not filed/.test(draftNote(d.forms.get("IMM A"), { from: "Release 1", to: "Release 2" }) ?? ""));
 ok("C9.5 BR-6 fail: no mark on a draft of a form the release does not change, or one it removes (that is No longer required)", draftNote(undefined, { from: "Release 1", to: "Release 2" }) === null && draftNote(d.forms.get("IMM B"), { from: "Release 1", to: "Release 2" }) === null);
 
-const rf = (o: Partial<Parameters<typeof moveRefusal>[0]>) => moveRefusal({ recorded: [], running: [], mismatches: [], current: "Release 1", ...o });
+const rf = (o: Partial<Parameters<typeof moveRefusal>[0]>) => moveRefusal({ recorded: [], open: 1, running: [], mismatches: [], current: "Release 1", ...o });
 ok("C9.5 BR-7 pass: nothing in the way → the move may go ahead", rf({}) === null);
-ok("C9.5 BR-7 fail: a recorded filing, a fill job waiting, an answer that no longer fits its type each refuse the move, naming it and saying nothing was changed",
-  rf({ recorded: ["Client A"] })?.code === "recorded" && /Client A's filing is recorded as submitted; this case's filings stay on Release 1/.test(rf({ recorded: ["Client A"] })!.reason)
-  && rf({ running: [{ form: "IMM A", person: "Client A" }] })?.code === "fill_running" && /Nothing was changed/.test(rf({ running: [{ form: "IMM A", person: "Client A" }] })!.reason)
+// QA-1241 (P-1021): a filing recorded as submitted no longer refuses the move while another filing is open.
+ok("C9.5 BR-7 pass (QA-1241): with a filing recorded as submitted and another still open, the move may go ahead (only the open one moves)", rf({ recorded: ["Client A"], open: 1 }) === null && rf({ recorded: ["Client A", "Client B"], open: 2 }) === null);
+ok("C9.5 BR-7 fail (QA-1241): with every filing recorded as submitted there is nothing to move: code nothing_open, in plain words, naming no person",
+  rf({ recorded: ["Client A", "Client B"], open: 0 })?.code === "nothing_open" && rf({ recorded: ["Client A"], open: 0 })?.reason === "Every filing of this case is recorded as submitted, so there is nothing to move. Nothing was changed." && rf({ recorded: ["Client A"], open: 0 })?.reason === NOTHING_OPEN_WORDS && rf({ recorded: ["Client A"], open: 0 })?.item === undefined, rf({ recorded: ["Client A"], open: 0 }));
+ok("C9.5 BR-7 pass (QA-1241): a case with no filing stored yet and none recorded moves as before", rf({ recorded: [], open: 0 }) === null);
+ok("C9.5 BR-7 fail: a fill job waiting, an answer that no longer fits its type each refuse the move, naming it and saying nothing was changed (unchanged by QA-1241, also beside a recorded filing)",
+  rf({ running: [{ form: "IMM A", person: "Client A" }] })?.code === "fill_running" && /Nothing was changed/.test(rf({ running: [{ form: "IMM A", person: "Client A" }] })!.reason)
+  && rf({ recorded: ["Client B"], open: 1, running: [{ form: "IMM A", person: "Client A" }] })?.code === "fill_running"
   && /Client A's answer to "Date of birth" does not fit the new release \(it expects a date\)/.test(rf({ mismatches: [{ label: "Date of birth", person: "Client A", expects: typeWords("date") }] })?.reason ?? ""));
-ok("C9.5 BR-7 pass: the first reason is named (recorded before a running fill)", rf({ recorded: ["Client A"], running: [{ form: "IMM A", person: "Client A" }] })?.code === "recorded");
+ok("C9.5 BR-7 pass: the first reason is named (nothing open before a running fill; a running fill before an answer's type)", rf({ recorded: ["Client A"], open: 0, running: [{ form: "IMM A", person: "Client A" }] })?.code === "nothing_open"
+  && rf({ running: [{ form: "IMM A", person: "Client A" }], mismatches: [{ label: "Date of birth", person: "Client A", expects: "a date" }] })?.code === "fill_running");
+
+// AS-2a (unchanged by QA-1241): an assessment-only target refuses first, whatever the filings.
+const AO = "Can't move: assessment only. Nothing was changed.";
+ok("C9.5 BR-7 fail (AS-2a, unchanged): an assessment-only release still refuses with assessment_only, named before nothing open or a running fill, and with an open filing beside a recorded one",
+  rf({ assessmentOnly: AO })?.code === "assessment_only" && rf({ assessmentOnly: AO })?.reason === AO && rf({ assessmentOnly: AO, recorded: ["Client A"], open: 0 })?.code === "assessment_only" && rf({ assessmentOnly: AO, recorded: ["Client A"], open: 1, running: [{ form: "IMM A", person: "Client A" }] })?.code === "assessment_only");
+ok("C9.5 BR-7 pass (AS-2a): a release that is not assessment only is not refused for it", rf({ assessmentOnly: null }) === null);
+// QA-1241 (C7.8 F3): the move replaces an added form the new release holds only on a filing that moves.
+const adds = [{ id: "a1", formKey: "IMM E", filingId: "fA" }, { id: "a2", formKey: "IMM E", filingId: "fB" }, { id: "a3", formKey: "IMM Q", filingId: "fA" }, { id: "a4", formKey: "IMM E", filingId: "fA", removedAt: new Date(0) }];
+const heldForms = new Set(["IMM E"]);
+ok("QA-1241 pass: an added form the new release holds is replaced on the open filing", additionsTakenOver(adds, heldForms, ["fA"]).map((a) => a.id).join() === "a1");
+ok("QA-1241 fail: the same added form on a filing recorded as submitted (not among the open ones) is never taken over, nor one the release does not hold, nor one already removed; with no open filing, none",
+  !additionsTakenOver(adds, heldForms, ["fA"]).some((a) => ["a2", "a3", "a4"].includes(a.id)) && additionsTakenOver(adds, heldForms, []).length === 0);
+
+// QA-1241 (P-1021): the release a submitted filing was filed on is the pin in force when it was recorded.
+const t = (s: number) => new Date(Date.UTC(2026, 11, 1, 0, 0, s));
+const chain3 = [{ revision: 3, pinnedAt: t(300), id: "r8" }, { revision: 1, pinnedAt: t(100), id: "r1" }, { revision: 2, pinnedAt: t(200), id: "r7" }];
+ok("QA-1241 pass: a filing recorded between two moves reads the pin in force then (revision 2), whatever order the pins come in, and at the very moment of a pin it reads that pin",
+  pinAt(chain3, t(250))?.id === "r7" && pinAt([...chain3].reverse(), t(250))?.id === "r7" && pinAt(chain3, t(200))?.id === "r7" && pinAt(chain3, t(150))?.id === "r1" && pinAt(chain3, t(999))?.id === "r8");
+ok("QA-1241 fail: a later move never changes what a recorded filing reads (a new pin added after it leaves the answer as it was); no pin at all gives none",
+  pinAt([...chain3, { revision: 4, pinnedAt: t(400), id: "r9" }], t(250))?.id === "r7" && pinAt([], t(250)) === null && pinAt(chain3, t(50))?.id === "r1");
+// QA-1241, QA-1242: with Client B's filing submitted, nothing of "What changes" or of the work groups is about Client B.
+const open = withoutPeople(x, new Set(["pB"]));
+const openTouched = touchedFilings(d, open, filings.filter((f) => f.id !== "fB"), { to: "Release 2" });
+const openEffects = effectsOf(d, open, work.filter((w) => w.subject !== "pB"), [{ filing: "fA", label: "Client A's filing", counts: true }], openTouched, { to: "Release 2" });
+const openChanges = whatChanges(d, open);
+ok("QA-1241 pass: the open filings' lines stay as they were (Client A: A filed another way, the draft to fill again, the review withdrawn; Client C untouched)",
+  openEffects.fill_again.map((l) => l.id).join() === "w4" && openEffects.filed_another_way.map((l) => l.id).join() === "w1" && openEffects.withdrawn.map((l) => l.id).join() === "fA" && openChanges.forms.find((l) => l.what.startsWith("IMM A"))?.who.join() === "Client A", openEffects);
+ok("QA-1241 fail (QA-1242): no change line names the person of the submitted filing, no work of theirs is in a group or counted, and their filing is not touched",
+  ![...openChanges.forms, ...openChanges.documents, ...openChanges.questions].some((l) => l.who.includes("Client B")) && !Object.values(openEffects).some((g) => Array.isArray(g) && g.some((l: { id: string; who: string }) => l.id === "w2" || l.who === "Client B")) && !openTouched.has("fB") && openEffects.unchanged.count === 2, { openChanges, unchanged: openEffects.unchanged.count });
+ok("QA-1241 fail: with nobody left out the case is read exactly as before (the same object: the thin case moves as today)", withoutPeople(x, new Set()) === x);
 
 const chain = pinChain([{ revision: 1, version: 1, id: "old" }, { revision: 2, version: 6, id: "new" }]), reversed = pinChain([{ revision: 2, version: 6, id: "new" }, { revision: 1, version: 1, id: "old" }]);
 ok("C9.5 BR-1 pass: revisions read in either order give the newest (revision 2), and the chain holds", chain.current?.id === "new" && reversed.current?.id === "new" && chain.ok && reversed.ok);

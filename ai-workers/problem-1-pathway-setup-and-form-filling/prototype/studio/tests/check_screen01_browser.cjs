@@ -34,7 +34,7 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   const b = await chromium.launch({ channel: "chrome", headless: true });
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
   const p = await ctx.newPage(); const errs = [];
-  // S2 (W1-04): Immigration programs opens as Cards by default; this suite checks the List view (the old Screen 01
+  // S2 (W1-04): Content opens as Cards by default; this suite checks the List view (the old Screen 01
   // list: rows, roving focus, sort, Back), so every person starts with List remembered.
   await p.addInitScript(() => { for (const a of ["user-A", "user-B", "user-C", "user-D"]) { try { localStorage.setItem(`xr-programs-view:${a}`, "list"); } catch { /* ignore */ } } });
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });
@@ -198,7 +198,7 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   const scrollBefore = await p.evaluate(() => Math.round(window.scrollY));
   await p.keyboard.press("Enter"); await onCombination(focusedLabel);
   step("keyboard: one tab stop, ↑/↓/Home/End move, Enter opens the combination page (P-50)", /\/c\/[0-9a-f-]+$/.test(p.url()) && (await p.getByRole("heading", { level: 1 }).textContent()) === focusedLabel, `${focusedLabel} → ${p.url()}`);
-  await p.getByRole("navigation", { name: "Path" }).getByRole("link", { name: "Immigration programs" }).click(); await idle(); await listReady();
+  await p.getByRole("navigation", { name: "Path" }).getByRole("link", { name: "Content" }).click(); await idle(); await listReady();
   await p.waitForFunction((l) => document.querySelector('[role="row"][aria-selected="true"]')?.getAttribute("data-label") === l && document.activeElement?.getAttribute("data-label") === l, focusedLabel, { timeout: 5000 }).catch(() => {}); // the check below decides
   const back = await p.evaluate(() => ({ url: location.search, sel: document.querySelector('[role="row"][aria-selected="true"]')?.getAttribute("data-label"), y: Math.round(window.scrollY), focus: document.activeElement?.getAttribute("data-label") }));
   step("P-50: Back keeps the view (All), highlights the opened row and restores the scroll", back.url.includes("f=all") && back.sel === focusedLabel && Math.abs(back.y - scrollBefore) < 40 && back.focus === focusedLabel, JSON.stringify({ ...back, scrollBefore }));
@@ -216,7 +216,7 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   const vvRowStep = (await row("Visitor visa").locator("[data-step-cell]").innerText()).trim();
   await row("Visitor visa").click(); await onCombination("Visitor visa");
   const crumbs = await p.getByRole("navigation", { name: "Path" }).getByRole("link").allTextContents();
-  step("P-50: the page header carries the full path, every level a link (Immigration programs › Temporary residence › Visitors › Visitor visa)", crumbs.join(" › ") === "Immigration programs › Temporary residence › Visitors › Visitor visa", crumbs.join(" › "));
+  step("P-50, QA-1313: the page header carries the full path from its Pathway type, every level a link (Content › Retail › Temporary residence › Visitors › Visitor visa)", crumbs.join(" › ") === "Content › Retail › Temporary residence › Visitors › Visitor visa", crumbs.join(" › "));
   // Lead check item 1: one next step on the page. X1 slice C3: the setup strip replaced the missing list; the header's step
   // and the strip's Forms row name the same one form found.
   await p.locator('[data-step-row="forms"] [data-open-item="forms:sources"]').waitFor();

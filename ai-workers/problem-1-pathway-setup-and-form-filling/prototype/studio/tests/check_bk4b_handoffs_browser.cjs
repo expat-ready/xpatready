@@ -13,7 +13,7 @@
 //   COPY_PREFIX=screens zsh studio/tools/isolated.sh screens_bk4b 4471 start && node studio/tests/check_bk4b_handoffs_browser.cjs 4471
 // BK-5 PR 2's gate A walk (concept BK-5 §9): BK5_GATE_A=1 starts from a browser with no person, by screens: /sign-in →
 // the Configuration author's card → Demo › Starting points → door 2 "Start here" (RESET when the demo has content) →
-// Immigration programs; then the same change → release walk. The sign-in card is the one person change before the
+// Content; then the same change → release walk. The sign-in card is the one person change before the
 // hand-offs (a listed place, BK-4a BR-1); the walk's count of changes outside the hand-offs stays 0.
 //   BK5_GATE_A=1 node studio/tests/check_bk4b_handoffs_browser.cjs 4471
 const path = require("node:path"); const fs = require("node:fs");
@@ -63,7 +63,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await p.waitForURL((u) => u.pathname === "/content", { timeout: 600000 });
     await p.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 30000 });
     await p.getByText("Visitor visa", { exact: false }).first().waitFor({ timeout: 30000 }); // review m2: the cards, not their skeletons
-    step("gate A: door 2 loads the configured checkpoint and lands on Immigration programs", new URL(p.url()).pathname === "/content" && await p.evaluate(() => localStorage.getItem("xr-actor")) === "user-A", p.url());
+    step("gate A: door 2 loads the configured checkpoint and lands on Content", new URL(p.url()).pathname === "/content" && await p.evaluate(() => localStorage.getItem("xr-actor")) === "user-A", p.url());
     await p.screenshot({ path: path.join(SHOTS, "..", "..", "BK-5-start-page", "screenshots", "bk5-pr2-02-door2-landed-1440.png") });
     const rows = (await api("/catalogue?pathway=INDIVIDUAL&filter=all")).body?.rows ?? [];
     ID = rows.find((r) => r.combinationId && /Visitor visa/.test(r.label ?? r.name ?? ""))?.combinationId;

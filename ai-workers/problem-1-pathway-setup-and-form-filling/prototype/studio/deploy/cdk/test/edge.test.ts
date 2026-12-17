@@ -1,6 +1,7 @@
 // PF-8cf part 1 (R1.1; A556, A565): edge mode, CloudFront in front of the load balancer, the app at the distribution's own
 // AWS address. Each rule of the row with a pass on the real edge templates and a fail on a planted broken copy, so no
 // check is blind. Synth only: no AWS account, key or network. Run: npm test.
+import { WEB_ACL_CONTEXT, sampleWebAclArn } from "./fixtures/web-acl.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -9,17 +10,17 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Stack } from "aws-cdk-lib";
 import { allStacks, buildApp } from "../lib/app.ts";
-import { REGION_ALLOW, availabilityFindings, backupFindings, bucketFindings, bypassFindings, edgeLogBuckets, regionFindings, resourcePolicyFindings, typeFindings, vaultFindings, type Template } from "../lib/checks.ts";
+import { REGION_ALLOW, availabilityFindings, backupFindings, bucketFindings, bypassFindings, edgeLogBuckets, regionFindings, resourcePolicyFindings, typeFindings, vaultFindings, wafAppFindings, type Template } from "../lib/checks.ts";
 import { DISTRIBUTION_ID } from "../lib/edge.ts";
 import { alarmFindings, retentionFindings } from "../lib/observability.ts";
-import { AppService, NO_DOMAIN, STAFF_REFRESH_MINUTES } from "../lib/service.ts";
+import { AppService, NO_DOMAIN, STAFF_REFRESH_MINUTES, SYSTEM_SIGN_IN_ACTIONS } from "../lib/service.ts";
 import { edgeFindings, noEdgeFindings, exposureFindings, filesTaskFindings, imageFindings, listenerFindings, loaderSettings, logFindings, noDomainFindings, roleFindings, secretReadFindings, signInTaskFindings, spreadFindings, taskDefinitions, taskSettingFindings } from "../lib/service-checks.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SETTINGS = loaderSettings(readFileSync(join(HERE, "..", "..", "..", "api", "src", "platform", "config", "settings.ts"), "utf8"));
 const PL = "pl-38a64351";
 const ARN = "arn:aws:acm:ca-central-1:123456789012:certificate/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b";
-const EDGE_CONTEXT = { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:edge": "cloudfront", "xr:cfPrefixList": PL };
+const EDGE_CONTEXT = { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:edge": "cloudfront", "xr:cfPrefixList": PL, ...WEB_ACL_CONTEXT };
 const edgeApp = (extra: Record<string, unknown> = {}) => allStacks(buildApp({ context: { ...EDGE_CONTEXT, ...extra } }).app);
 const edge = edgeApp();
 const homes = edge.filter((s) => /^xr-(staging|production)$/.test(s.name));
@@ -51,8 +52,8 @@ for (const s of homes) {
       ...filesTaskFindings(s.template), ...signInTaskFindings(s.template, stage), ...retentionFindings(s.template, stage), ...alarmFindings(s.template, stage), ...backupFindings(s, edge)], []);
   });
 }
-test("PF-8cf: the region, bypass, resource-policy, type and vault guards pass on the whole edge app (every stack)", () =>
-  assert.deepEqual([...regionFindings(edge, REGION_ALLOW), ...bypassFindings(edge), ...resourcePolicyFindings(edge), ...typeFindings(edge), ...vaultFindings(edge)], []));
+test("PF-8cf: the region, bypass, resource-policy, type, vault and WAF guards pass on the whole edge app (every stack)", () =>
+  assert.deepEqual([...regionFindings(edge, REGION_ALLOW), ...bypassFindings(edge), ...resourcePolicyFindings(edge), ...typeFindings(edge), ...vaultFindings(edge), ...wafAppFindings(edge, "count")], []));
 
 test("PF-8cf fail: edgeFindings fails a domain stack and an F3 (self-signed) stack; the F3 and listener checks fail an edge stack", () => {
   const domainStaging = allStacks(buildApp().app).find((s) => s.name === "xr-staging")!.template;
@@ -112,7 +113,7 @@ test("PF-8cf fail, headers: X-Frame-Options or a CSP added, includeSubDomains, H
   caught("xr-production", "not X-Powered-By and Server", (t) => set(props(t, "AWS::CloudFront::ResponseHeadersPolicy"), "ResponseHeadersPolicyConfig.RemoveHeadersConfig.Items", [{ Header: "X-Powered-By" }]));
 });
 
-test("PF-8cf fail, viewer: allow-all, PriceClass_All (cost), a custom error answer, an alias, a geo restriction, a WAF, another logical id", () => {
+test("PF-8cf fail, viewer: allow-all, PriceClass_All (cost), a custom error answer, an alias, a geo restriction, no or the wrong web ACL, another logical id", () => {
   caught("xr-production", "not redirect-to-https", (t) => set(dist(t), "DefaultCacheBehavior.ViewerProtocolPolicy", "allow-all"));
   caught("xr-production", "not redirect-to-https", (t) => set(dist(t), "CacheBehaviors.0.ViewerProtocolPolicy", "allow-all"));
   caught("xr-production", "not PriceClass_100", (t) => { dist(t).PriceClass = "PriceClass_All"; });
@@ -120,7 +121,10 @@ test("PF-8cf fail, viewer: allow-all, PriceClass_All (cost), a custom error answ
   caught("xr-staging", "alternate domains", (t) => { dist(t).Aliases = ["app.example.com"]; });
   caught("xr-staging", "not CloudFront's default", (t) => { dist(t).ViewerCertificate = { AcmCertificateArn: "arn:aws:acm:us-east-1:123456789012:certificate/x", SslSupportMethod: "sni-only" }; });
   caught("xr-production", "no geo restriction", (t) => { dist(t).Restrictions = { GeoRestriction: { RestrictionType: "whitelist", Locations: ["CA"] } }; });
-  caught("xr-production", "WebACLId is set", (t) => { dist(t).WebACLId = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/x/y"; });
+  // AWS-WAF: the distribution's web ACL is this stage's own, by ARN: removed, another stage's, or an ACL by bare id fails
+  caught("xr-production", "is not this stage's web ACL ARN", (t) => { delete dist(t).WebACLId; });
+  caught("xr-production", "is not this stage's web ACL ARN", (t) => { dist(t).WebACLId = sampleWebAclArn("staging"); });
+  caught("xr-staging", "is not this stage's web ACL ARN", (t) => { dist(t).WebACLId = "473e64fd-f30b-4765-81a0-62ad96dd167a"; });
   caught("xr-production", `not ${DISTRIBUTION_ID}`, (t) => { t.Resources!.Renamed = t.Resources![DISTRIBUTION_ID]; delete t.Resources![DISTRIBUTION_ID]; });
 });
 
@@ -167,8 +171,8 @@ test("PF-8cf modes: production with xr:domain=none and no xr:edge is still refus
 
 test("PF-8cf modes: xr:edge with xr:certArn, with a domain, or with a missing or malformed xr:cfPrefixList is refused in words; xr:cfPrefixList alone and an unknown edge too", () => {
   assert.throws(() => edgeApp({ "xr:certArn": ARN }), /xr:certArn is not used with xr:edge=cloudfront/);
-  assert.throws(() => buildApp({ context: { "xr:edge": "cloudfront", "xr:cfPrefixList": PL } }), /xr:edge=cloudfront is for xr:domain=none only/);
-  assert.throws(() => buildApp({ context: { "xr:domain": "example.org", "xr:edge": "cloudfront", "xr:cfPrefixList": PL } }), /xr:edge=cloudfront is for xr:domain=none only/);
+  assert.throws(() => buildApp({ context: { "xr:edge": "cloudfront", "xr:cfPrefixList": PL, ...WEB_ACL_CONTEXT } }), /xr:edge=cloudfront is for xr:domain=none only/);
+  assert.throws(() => buildApp({ context: { "xr:domain": "example.org", "xr:edge": "cloudfront", "xr:cfPrefixList": PL, ...WEB_ACL_CONTEXT } }), /xr:edge=cloudfront is for xr:domain=none only/);
   for (const bad of [undefined, "", "pl-123", "pl-38A64351", "sg-38a64351", ` ${PL}`, `${PL}x`, "pl-0123456789abcdef01"]) assert.throws(() => edgeApp({ "xr:cfPrefixList": bad }), /xr:edge=cloudfront needs -c xr:cfPrefixList/, String(bad));
   assert.throws(() => buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:sesSender": "verified@sample.example", "xr:certArn": ARN, "xr:cfPrefixList": PL } }), /xr:cfPrefixList is for xr:edge=cloudfront only/);
   for (const bad of ["CloudFront", "cdn", "none", ""]) assert.throws(() => edgeApp({ "xr:edge": bad }), /xr:edge must be cloudfront/, bad);
@@ -236,6 +240,27 @@ const withoutF3g = (t0: Template) => {
     const tags = r.Properties!.UserPoolTags as Record<string, string> | undefined;
     if (tags) delete tags["xr:pool"];
   }
+  // STAGING-SYSTEM-POOL: only the service's three settings for our own staff, each exactly as built (cognito, a Ref to the
+  // own-staff pool, a Ref to that pool's App client), are taken out (held by service.test.ts systemIdentityFindings); any
+  // other value, setting or pool still changes the hash
+  const ownPool = Object.keys(t.Resources ?? {}).find((id) => t.Resources![id].Type === "AWS::Cognito::UserPool" && /-own-staff$/.test(String(t.Resources![id].Properties?.UserPoolName)));
+  const ownApp = Object.keys(t.Resources ?? {}).find((id) => t.Resources![id].Type === "AWS::Cognito::UserPoolClient" && t.Resources![id].Properties!.GenerateSecret !== true && JSON.stringify(t.Resources![id].Properties!.UserPoolId) === JSON.stringify({ Ref: ownPool }));
+  const asBuilt: Record<string, string> = { PLATFORM_SYSTEM_IDENTITY: JSON.stringify("cognito"), PLATFORM_SYSTEM_COGNITO_USER_POOL_ID: JSON.stringify({ Ref: ownPool }), PLATFORM_SYSTEM_COGNITO_CLIENT_ID: JSON.stringify({ Ref: ownApp }) };
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::ECS::TaskDefinition")
+    for (const c of r.Properties!.ContainerDefinitions as { Environment?: { Name: string; Value: unknown }[] }[]) if (c.Environment) c.Environment = c.Environment.filter((e) => asBuilt[e.Name] !== JSON.stringify(e.Value));
+  // SA7-AUTH-STG1 (Lead 4 on #7282): only our own staff's sign-in grant, exactly as built (Allow, exactly
+  // AdminInitiateAuth and AdminRespondToAuthChallenge, on the own-staff pool's ARN alone), is taken out (held by
+  // service-checks.ts signInTaskFindings and sign-in-task.test.ts); any other action, pool or shape still changes the hash
+  // break m2 (deploy grant): only on staging's template (its own-staff pool named xr-staging-own-staff), and only one copy,
+  // so the grant on production, or a second copy, still changes the hash
+  const ownGrant = JSON.stringify({ Action: [...SYSTEM_SIGN_IN_ACTIONS], Effect: "Allow", Resource: { "Fn::GetAtt": [ownPool, "Arn"] } });
+  let ownTaken = ownPool !== undefined && t.Resources![ownPool].Properties!.UserPoolName !== "xr-staging-own-staff";
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::IAM::Policy") {
+    const doc = r.Properties!.PolicyDocument as { Statement: unknown[] };
+    doc.Statement = doc.Statement.filter((st) => (!ownTaken && JSON.stringify(st) === ownGrant ? ((ownTaken = true), false) : true));
+  }
+  // STAGING-DKIM-UNBLOCK: PL-4's filter of a 2048-bit DkimSigningAttributes is gone: the template carries no key length
+  // again, so the hashes below match it as built, and any DkimSigningAttributes (2048 included) changes the hash
   return t;
 };
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");
@@ -251,6 +276,18 @@ test("PF-8cf nothing else moves: the four domain-mode templates and F3's staging
   // and the hash would see a change (a guard that the comparison is not blind)
   const t = clone(allStacks(buildApp().app).find((s) => s.name === "xr-staging")!.template); t.Resources!.X = { Type: "AWS::SNS::Topic" };
   assert.notEqual(sha(t), BEFORE.domain["xr-staging"]);
+  // break m2 (deploy grant): the own-staff grant taken out of the hash once, on staging only: a second copy on staging, or
+  // the grant on production, still moves the hash
+  const twice = clone(allStacks(buildApp().app).find((s) => s.name === "xr-staging")!.template);
+  const pol = Object.values(twice.Resources!).find((r) => r.Type === "AWS::IAM::Policy" && JSON.stringify(r).includes("AdminRespondToAuthChallenge"))!.Properties!.PolicyDocument as { Statement: Record<string, unknown>[] };
+  pol.Statement.push(clone(pol.Statement.find((st) => JSON.stringify(st.Action) === JSON.stringify([...SYSTEM_SIGN_IN_ACTIONS]))!));
+  assert.notEqual(sha(twice), BEFORE.domain["xr-staging"]);
+  const prod = clone(allStacks(buildApp().app).find((s) => s.name === "xr-production")!.template);
+  const prodOwn = Object.keys(prod.Resources!).find((id) => prod.Resources![id].Type === "AWS::Cognito::UserPool" && prod.Resources![id].Properties!.UserPoolName === "xr-production-own-staff")!;
+  // review r2 I1: one copy, on the task role's policy that holds the sign-in grant (as sign-in-task.test.ts plants it), so
+  // only the staging limit keeps it in the hash
+  (Object.values(prod.Resources!).find((r) => r.Type === "AWS::IAM::Policy" && JSON.stringify(r).includes("cognito-idp:"))!.Properties!.PolicyDocument as { Statement: unknown[] }).Statement.push({ Action: [...SYSTEM_SIGN_IN_ACTIONS], Effect: "Allow", Resource: { "Fn::GetAtt": [prodOwn, "Arn"] } });
+  assert.notEqual(sha(prod), BEFORE.domain["xr-production"]);
 });
 
 // --- review round 1 (I1, N2, N3) and break round 1 (M1-M3, m1-m5): each with its planted fail

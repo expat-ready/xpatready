@@ -36,7 +36,9 @@ ok "a Night line that is not a date is refused" "$([ $code = 1 ] && has '"Night:
 list; run check
 ok "a dated night with no rows is refused" "$([ $code = 1 ] && has "has no rows" && echo 1)" "$out"
 list "$R1" "$R2" "$R3"; run check
-ok "one standby Lead is refused (two every night)" "$([ $code = 1 ] && has "fewer than two standby-lead" && echo 1)" "$out"
+ok "one standby Lead passes: none is required since P-1043 (fresh daily)" "$([ $code = 0 ] && has "3 rows, ready" && ! has "standby-lead rows" && echo 1)" "$out"
+list "$R1" "$R2"; run check
+ok "a night with no standby Lead passes (P-1043)" "$([ $code = 0 ] && has "2 rows, ready" && echo 1)" "$out"
 list "$R1" "$R2" "$R3" "$R4" '| 5 | builder | /next forms | briefs/n-1.md | |'; run check
 ok "an unknown kind is refused" "$([ $code = 1 ] && has 'row 5: kind "builder"' && echo 1)" "$out"
 ok "two rows sharing one brief are refused" "$(has "row 5: same brief as row 1" && echo 1)" "$out"
@@ -75,6 +77,14 @@ list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | briefs/n-4.md | refused: 
 ok "started: text in the Started column that is no session id is a missed start" "$([ $code = 1 ] && has "MISSED START: row 4" && echo 1)" "$out"
 NIGHT=none list; run started
 ok "started: Night: none has nothing to miss" "$([ $code = 0 ] && echo 1)" "$out"
+V4='| 4 | standby-lead | Lead 80 | briefs/n-4.md | void: fresh daily (P-1043) |'
+list "$R1" "$R2" "$R3" "$V4"; run plan
+ok "plan leaves out a void row (P-1043)" "$([ $code = 0 ] && [ "$(wc -l <<<"$out" | tr -d " ")" = 3 ] && ! grep -q '^4	' <<<"$out" && echo 1)" "$out"
+printf '1\tsession_01AbCdEfGhIjKlMnOpQrStUv\t05:40 IST\n2\tsession_01BcDeFgHiJkLmNoPqRsTuVw\t05:41 IST\n3\tlocal_4a3acdba-6cda-4023-bf26-d3bc17e2634d\t05:42 IST\n' > "$T/SV.tsv"
+run started --started "$T/SV.tsv"
+ok "started neither needs nor counts a void row (P-1043)" "$([ $code = 0 ] && has "3 of 3 rows started (1 void)" && ! has "MISSED" && echo 1)" "$out"
+list "$R1" "$R2" "$R3" '| 4 | standby-lead | Lead 80 | briefs/n-4.md | avoid |'; run started --started "$T/SV.tsv"
+ok "only a cell that begins with the word void is void" "$([ $code = 1 ] && has "MISSED START: row 4" && echo 1)" "$out"
 
 list "$R1" "$R2" "$R3" "$R4"; G="$T/repo"; D="$G/$PRODREL/night"; mkdir -p "$D"; cp -R "$T/briefs" "$T/L.md" "$D/"; mv "$D/L.md" "$D/NIGHT-LIST.md"
 git -C "$G" init -q && git -C "$G" add -A && git -C "$G" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm n

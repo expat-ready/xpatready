@@ -5,7 +5,7 @@
 // the hand-off waits." Walked through the screens on the configured checkpoint, as the author:
 //   setup (scaffolding, P-598 option 1, as the fix's own check does): the configured load's other pending change (the
 //   LMIA's) is submitted through the API first, so the Visitor visa is the author's only unsubmitted change;
-//   1 Immigration programs › Visitor visa › Documents: "Add a document" (a library type, for the spouse), "Save to draft";
+//   1 Content › Visitor visa › Documents: "Add a document" (a library type, for the spouse), "Save to draft";
 //   2 the banner's "Review and release (N)": the page reads "Next: submit … Visitor visa for review", its one filled
 //     button is "Submit Visitor visa for review →", there is no "Hand to the Approver", and the Visitor visa row reads
 //     "Not submitted for review" (data: GET /draft holds it back with that reason);

@@ -92,7 +92,7 @@ export function ReadinessPanel({ caseId }: { caseId: string }) {
     <section aria-labelledby="readiness-h" className="rounded-xl border border-border bg-surface-raised" data-readiness>
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-4 py-3">
         <h2 id="readiness-h" tabIndex={-1} className="text-base font-semibold outline-none">Ready to file</h2>
-        <p className="min-w-0 flex-1 text-[13px] text-text-muted">What stands before each filing is Ready to file, by who owes it. Only a barcode form without its validated copy read back, or a document its release says can never be waived, blocks; every other line is fixed, or passed with a written reason.</p>
+        <p className="min-w-0 flex-1 text-sm text-text-muted">What stands before each filing is Ready to file, by who owes it. Only a barcode form without its validated copy read back, or a document its release says can never be waived, blocks; every other line is fixed, or passed with a written reason.</p>
         {v?.derived && v.filings.length ? <Button size="sm" variant="secondary" onClick={() => setSending(true)} data-send-for-review title="Send for review: the representative of record checks each form and approves it or sends it back."><Send aria-hidden />{firm.data?.solo && rounds.data?.representative === actor ? "Review now" : "Send for review"}</Button> : null}
       </header>
       {handTo && waiting ? <HandOff className="border-b border-border px-4 py-2.5" to={handTo} go={`/cases/${caseId}/representative-review/${waiting.id}`} done={`Sent for review (round ${waiting.number})`} next={<>{handName(handTo) ?? nameOf(handTo)} checks each form and approves it or sends it back.</>} data="representative" /> : null}
@@ -155,7 +155,7 @@ function FilingReadiness({ caseId, f, r, g, actor, nameOf, review }: { caseId: s
   if (!r) return (
     <article className="px-4 py-3" data-readiness-filing={f.id} data-status={st}>
       <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">{f.label}</h3>
-      <p className="text-[13px] text-text-muted">This filing's readiness could not be worked out (it is not on the application now).</p>
+      <p className="text-sm text-text-muted">This filing's readiness could not be worked out (it is not on the application now).</p>
     </article>
   );
   const lines = [...r.blocks, ...r.warns];
@@ -174,12 +174,12 @@ function FilingReadiness({ caseId, f, r, g, actor, nameOf, review }: { caseId: s
         <span className="flex-1" />
         {review ? <span className="flex items-center gap-1.5" data-review-link={review.status}>{withdrawn
           ? <Pill tone="warn" title="Approved earlier; a fact on it changed since, so the representative checks it again.">Approval withdrawn</Pill>
-          : <Pill tone={REVIEW_WORDS[review.status].tone} title={`Round ${review.filing_round} of this filing's review`}>{REVIEW_WORDS[review.status].words}</Pill>}<Link className="text-[13px] text-text-link hover:underline" to={`/cases/${caseId}/representative-review/${review.round}?filing=${f.id}`}>Open the review</Link></span> : null}
+          : <Pill tone={REVIEW_WORDS[review.status].tone} title={`Round ${review.filing_round} of this filing's review`}>{REVIEW_WORDS[review.status].words}</Pill>}<Link className="text-sm text-text-link hover:underline" to={`/cases/${caseId}/representative-review/${review.round}?filing=${f.id}`}>Open the review</Link></span> : null}
         {canReview ? <ReviewButton f={f} r={r} onRefused={refused} onDone={() => { setRefusal(null); void refresh().then(() => focusLater(() => heading.current)); }} /> : null}
         {open && st !== "ready_to_file" ? <Button size="sm" busy={marking} onClick={() => void ready()} data-mark-ready>Ready to file</Button> : null}
       </div>
       {g && st !== "submitted" && !g.submitted ? <FigureRow g={g} /> : null}
-      <p className="text-[13px] text-text-muted" data-standing>
+      <p className="text-sm text-text-muted" data-standing>
         {st === "submitted" ? "Recorded as submitted: its review and warnings are closed (correct the record in Submission to IRCC)."
           : st === "ready_to_file" ? "Ready to file. Record the submission below once IRCC acknowledges it."
           : lines.length ? standing(r) : "Nothing stands before Ready to file."}
@@ -196,14 +196,14 @@ function FilingReadiness({ caseId, f, r, g, actor, nameOf, review }: { caseId: s
         const mine = lines.filter((l) => l.owes === o);
         return (
           <div key={o} data-owes={o}>
-            <h4 className="text-[13px] font-semibold">{words} <span className="font-normal text-text-muted">· {plural(mine.length, "line")}</span></h4>
+            <h4 className="text-sm font-semibold">{words} <span className="font-normal text-text-muted">· {plural(mine.length, "line")}</span></h4>
             <ul className="mt-1 space-y-2">{mine.map((l) => <OpenLine key={`${l.code}|${l.key}`} caseId={caseId} f={f} l={l} canPass={open} onRefused={refused} onPassed={() => passed(`${l.code}|${l.key}`)} />)}</ul>
           </div>
         );
       }) : null}
       {r.reviewed ? <RecordLine r={r} reviewed={r.reviewed} nameOf={nameOf} /> : null}
       {r.passed.length ? (
-        <FoldOut className="text-[13px]" open={st !== "submitted"} data-passed summaryClassName="flex min-h-6 items-center text-text-link" summary={<>Passed with a reason ({r.passed.length})</>}>
+        <FoldOut className="text-sm" open={st !== "submitted"} data-passed summaryClassName="flex min-h-6 items-center text-text-link" summary={<>Passed with a reason ({r.passed.length})</>}>
           <ul className="mt-1 space-y-1.5 pl-1">{r.passed.map((p) => (
             <li key={`${p.code}|${p.key}`} className="[overflow-wrap:anywhere]" data-passed-line={p.key} data-code={p.code}>
               {isMustFix(p) ? <><Pill tone="danger" title={SEVERITY.critical.title}>{SEVERITY.critical.words}</Pill>{" "}</> : null}<span className="text-text-muted">{plainWords(p.words)}</span>
@@ -226,7 +226,7 @@ function RecordLine({ r, reviewed, nameOf }: { r: Readiness; reviewed: NonNullab
   const rec = reviewRecordOf({ preparers: r.prepared_by ?? [], behind: r.stood_behind ?? [], reviewedBy: reviewed.by, kind: reviewed.kind });
   const who = `${nameOf(reviewed.by)}${reviewed.licence_number ? ` (licence ${reviewed.licence_number})` : ""}`;
   return (
-    <p className="text-[13px]" data-reviewed={reviewed.kind} data-record={rec.self ? "self-reviewed" : rec.preparedBy.length ? "two-people" : "nobody-recorded"}>
+    <p className="text-sm" data-reviewed={reviewed.kind} data-record={rec.self ? "self-reviewed" : rec.preparedBy.length ? "two-people" : "nobody-recorded"}>
       <span className="text-text-muted">Prepared by · Reviewed by: </span>
       {rec.self ? `Self-reviewed by ${who}` : `${rec.preparedBy.length ? rec.preparedBy.map(nameOf).join(", ") : "nobody recorded"} · reviewed by ${who}`}, {when(reviewed.at)}
     </p>
@@ -259,7 +259,7 @@ function OpenLine({ caseId, f, l, canPass, onRefused, onPassed }: { caseId: stri
     <li className="rounded-lg border border-border bg-surface px-3 py-2" data-line={l.key} data-code={l.code} data-severity={l.severity}>
       <div className="flex flex-wrap items-start gap-2">
         {sev ? <Pill tone={sev.tone} title={sev.title}>{sev.words}</Pill> : null}
-        <span className="min-w-0 flex-1 text-[13px] [overflow-wrap:anywhere]" data-words>{plainWords(l.words)}</span>
+        <span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]" data-words>{plainWords(l.words)}</span>
         {canPass && l.severity !== "block" && !passing ? <Button ref={opener} size="sm" variant="secondary" onClick={() => setPassing(true)} aria-label={`Pass with a reason: ${plainWords(l.words)}`}>Pass with a reason…</Button> : null}
       </div>
       {passing ? (
@@ -307,10 +307,10 @@ function ReviewButton({ f, r, onRefused, onDone }: { f: Filing; r: Readiness; on
   if (!read) return <Button ref={opener} size="sm" variant="secondary" onClick={() => { setRead(r.facts_hash); setPinRead((r as { pin_revision?: number }).pin_revision); }} data-review-filing>Review the filing</Button>;
   return (
     <form ref={box} onSubmit={(e) => void review(e)} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); cancel(); } }} className="basis-full space-y-2 rounded-lg border border-border bg-surface px-3 py-2" aria-label={`Review ${f.label}`} data-review-form>
-      <p className="text-[13px]">You review this filing as the representative of record, for its facts as they are on this page now. A later change reopens the review.</p>
+      <p className="text-sm">You review this filing as the representative of record, for its facts as they are on this page now. A later change reopens the review.</p>
       <Field label="Note (optional)" hint="Up to 400 characters." error={err.note ?? null}><Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={400} className="min-h-16" /></Field>
       {self !== null ? (
-        <label className="flex items-start gap-2 text-[13px]">
+        <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={self} onChange={(e) => setSelf(e.target.checked)} aria-invalid={err.self ? true : undefined} aria-describedby={err.self ? `self-${f.id}` : undefined} className="mt-0.5 size-4" />
           <span>I prepared and reviewed this filing myself (logged as Self-reviewed).{err.self ? <span id={`self-${f.id}`} role="alert" className="block text-xs text-text-danger">{err.self}</span> : null}</span>
         </label>
@@ -350,16 +350,16 @@ function SendForReviewDialog({ caseId, filings, readiness, rounds, now, close }:
         {filings.map((f) => {
           const rd = readiness.find((r) => r.filing === f.id), x = rowOf(f.id), shut = closed(f), warns = rd?.warns.length ?? 0, blocks = rd?.blocks.length ?? 0;
           return (
-            <li key={f.id} className="flex items-start gap-2 text-[13px]" data-send-filing={f.id}>
+            <li key={f.id} className="flex items-start gap-2 text-sm" data-send-filing={f.id}>
               <input type="checkbox" id={`send-${f.id}`} className="mt-0.5 size-4" disabled={shut} checked={ticked.includes(f.id)} onChange={(e) => setTicked((t) => (e.target.checked ? [...t, f.id] : t.filter((y) => y !== f.id)))} />
               <label htmlFor={`send-${f.id}`} className="min-w-0 flex-1 [overflow-wrap:anywhere]">{f.label}
-                <span className="block text-[12px] text-text-muted">{shut ? (x && (x.status === "sent" || x.status === "under_review") ? "Already sent for review: open that review." : "Recorded as submitted: its review is closed.")
+                <span className="block text-xs text-text-muted">{shut ? (x && (x.status === "sent" || x.status === "under_review") ? "Already sent for review: open that review." : "Recorded as submitted: its review is closed.")
                   : `${rd?.reviewed ? "Approved: sending it again withdraws the approval · " : ""}${blocks ? `Blocked: ${plural(blocks, "block")} · ` : ""}${warns ? plural(warns, "open warning") : "No open warning"}`}</span></label>
             </li>
           );
         })}
       </ul>
-      {err ? <p role="alert" className="mt-2 text-[13px] text-text-danger">{err}</p> : null}
+      {err ? <p role="alert" className="mt-2 text-sm text-text-danger">{err}</p> : null}
     </Dialog>
   );
 }

@@ -1,0 +1,1 @@
+Tests: BULK-MINOR-F (QA-811, QA-626, QA-1061): `tests/check_bulk_minor_messages_f.ts` (a message ending Failed raises send_failed; the address-wide stop kept as the withdrawal's source_ref mark), `tests/check_bulk_minor_messages_f_panel.ts` (the Messages card says what it holds)

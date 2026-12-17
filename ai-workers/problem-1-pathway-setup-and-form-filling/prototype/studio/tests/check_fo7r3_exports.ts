@@ -13,6 +13,9 @@
 //      another period → 409; to before from → 422; an unknown field → 422;
 //   E8 the link expires (EXPORT_DAYS, Sample): after it, EXPIRED and the file 410;
 //   E9 CSV safety: a cell starting = + - @ is written inert ('=…), quotes and commas quoted;
+//   E15 QA-881 (P-1026): money uses the firm's local day everywhere: three invoices issued at 02:00 UTC on 6 Dec for the
+//      Toronto firm show on 5 Dec in Money › Invoices, the export and the statement (JSON and PDF) alike, and none on 6 Dec;
+//      a payment recorded by its day only is on that day in the statement as in the export;
 //   E10 keyset pages (AG-6-30): 2,500 invoices with one shared issue time export whole, none twice, over three pages, and
 //      the invoices page plans on the firm-first index (firm_id, issued_at, id).
 // A scratch database (every migration), the money features in a Nest app with PF-4's guard and PF-12's walls, fakeJobs
@@ -62,7 +65,7 @@ const exportsFeature = (await import("../api/src/features/client-money-exports.t
 const features: { controllers: unknown[]; providers: unknown[] }[] = [(await import("../api/src/features/client-money-invoices.ts")).default, (await import("../api/src/features/client-money-reads.ts")).default,
   (await import("../api/src/features/client-money-refunds.ts")).default, (await import("../api/src/features/client-money-trust.ts")).default, (await import("../api/src/features/client-money-write-offs.ts")).default,
   (await import("../api/src/features/client-money-reports.ts")).default, exportsFeature];
-const { HEADERS, EXPORT_DAYS, PAGE, exportPageSql, cell } = await import("../api/src/client-money/reports/exports.ts");
+const { EXPORT_DAYS, PAGE, exportPageSql, cell, headerOf } = await import("../api/src/client-money/reports/exports.ts");
 
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
 let skew = 0;
@@ -167,7 +170,7 @@ try {
 
   // ---------------------------------------------------------------------------------------------------- E2
   const all = await exportOf(tA, "2020-03-01", today);
-  ok("FO-7r3 E2 pass: seven files, each with AG-6-31 rule 2's columns (credit notes, credits and the trust ledger their own)", ALL.every((k) => all.out[k]?.[0]?.join() === HEADERS[k as keyof typeof HEADERS].join()), Object.fromEntries(ALL.map((k) => [k, all.out[k]?.[0]])));
+  ok("FO-7r3 E2 pass: seven files, each with AG-6-31 rule 2's columns (credit notes, credits and the trust ledger their own)", ALL.every((k) => all.out[k]?.[0]?.join() === headerOf(k as Parameters<typeof headerOf>[0], "America/Toronto").join()), Object.fromEntries(ALL.map((k) => [k, all.out[k]?.[0]])));
   const payRows = all.out.PAYMENTS!.slice(1);
   ok("FO-7r3 E2 pass: payments in two currencies, each row in its own (CAD 400.00, USD 50.00), method and received into filled, no total row", payRows.some((r) => r[7] === "USD" && r[5] === "50.00") && payRows.some((r) => r[7] === "CAD" && r[5] === "400.00" && r[0] === "2020-03-15")
     && payRows.every((r) => r[2] !== "" && ["CAD", "USD"].includes(r[7]!) && r[8] !== "" && ["OPERATING", "TRUST"].includes(r[9]!)) && !payRows.some((r) => /total/i.test(r.join())), payRows);
@@ -287,20 +290,46 @@ try {
   ok("FO-7r3 E13 fail: leave out the credits file or the trust withdrawals and it no longer reconciles (each fact counts)", owed - parts.credit !== rSt.closingMinor - rSt.openingMinor && owed - parts.trust !== rSt.closingMinor - rSt.openingMinor, { parts });
 
   // ---------------------------------------------------------------------------------------------------- E14 (Lead 1's ruling (c) on #3887)
-  // days in UTC, as the statement's, and each header says so: 22:30 on 31 March in Toronto is 02:30 UTC on 1 April
+  // the firm's days (P-1026; was UTC by Lead 1's ruling (c) on #3887), as the statement's, and each header says so:
+  // 22:30 on 31 March in Toronto (02:30 UTC on 1 April) is the firm's 31 March
   const PZ = person(A, "zone"), iz = await make(tA, PZ, 4200);
   sql(`set session_replication_role = replica; update money_invoice set issued_at = '2025-03-31 22:30:00-04' where id = '${iz}'`);
   const mar = await exportOf(tA, "2025-03-01", "2025-03-31", ALL), apr = await exportOf(tA, "2025-04-01", "2025-04-30", ["INVOICES"]);
-  const aprSt = (await call(tA, "GET", `/front-office/money/parties/person/${PZ}/statement?from=2025-04-01&to=2025-04-30&pageSize=200`)).body.accounts.find((a: any) => a.account === "INVOICES");   // eslint-disable-line @typescript-eslint/no-explicit-any -- as answered
-  ok("FO-7r3 E14 pass: that invoice is in April's file, dated 2025-04-01, as the statement's April (its change CAD 42.00); every file's header ends \"Period cut in UTC\"", apr.out.INVOICES!.some((r) => r[4] === "Client zone Sample" && r[0] === "2025-04-01")
-    && aprSt?.closingMinor - aprSt?.openingMinor === 4200 && ALL.every((k) => mar.out[k]![0]!.at(-1) === "Period cut in UTC") && mar.s.body.zone === "UTC", { apr: apr.out.INVOICES, aprSt, zone: mar.s.body.zone });
-  ok("FO-7r3 E14 fail: it is not in March's file (the statement's March does not hold it either)", !mar.out.INVOICES!.some((r) => r[4] === "Client zone Sample"), mar.out.INVOICES);
+  const marSt = (await call(tA, "GET", `/front-office/money/parties/person/${PZ}/statement?from=2025-03-01&to=2025-03-31&pageSize=200`)).body.accounts.find((a: any) => a.account === "INVOICES");   // eslint-disable-line @typescript-eslint/no-explicit-any -- as answered
+  ok("FO-7r3 E14 pass: that invoice is in March's file, dated 2025-03-31, as the statement's March (its change CAD 42.00); every file's header ends \"Period cut in America/Toronto\"", mar.out.INVOICES!.some((r) => r[4] === "Client zone Sample" && r[0] === "2025-03-31")
+    && marSt?.closingMinor - marSt?.openingMinor === 4200 && ALL.every((k) => mar.out[k]![0]!.at(-1) === "Period cut in America/Toronto") && mar.s.body.zone === "America/Toronto", { mar: mar.out.INVOICES, marSt, zone: mar.s.body.zone });
+  ok("FO-7r3 E14 fail: it is not in April's file (the UTC day would put it there)", !apr.out.INVOICES!.some((r) => r[4] === "Client zone Sample"), apr.out.INVOICES);
   // a payment recorded by its day only (stored at 00:00 UTC) counts on that day, never the day before
   const iD = await make(tA, PZ, 1000), pD = await call(tA, "POST", `${M}/${iD}/payments`, { method: "CASH", amountMinor: 1000, reference: "DAY-ONLY", receivedOn: "2025-05-10", idempotencyKey: "fo7r3-day-only" });
   sql(`set session_replication_role = replica; update money_invoice set issued_at = '2025-05-09 12:00:00+00' where id = '${iD}'`);
   const may10 = await exportOf(tA, "2025-05-10", "2025-05-10", ["PAYMENTS"]), may9 = await exportOf(tA, "2025-05-09", "2025-05-09", ["PAYMENTS"]);
   ok("FO-7r3 E14 pass: a payment recorded as received on 10 May (stored 00:00 UTC) is in 10 May's file, dated 2025-05-10", pD.status === 201 && may10.out.PAYMENTS!.some((r) => r[1] === "DAY-ONLY" && r[0] === "2025-05-10" && r[11] === "2025-05-10"), { pD: pD.body, rows: may10.out.PAYMENTS });
   ok("FO-7r3 E14 fail: not in 9 May's file", !may9.out.PAYMENTS!.some((r) => r[1] === "DAY-ONLY"), may9.out.PAYMENTS);
+  const stOn = async (who: string, day: string) => (await call(tA, "GET", `/front-office/money/parties/person/${who}/statement?from=${day}&to=${day}&pageSize=200`)).body as { items: { kind: string; reference: string | null; day: string }[] };
+  const st10 = await stOn(PZ, "2025-05-10"), st9 = await stOn(PZ, "2025-05-09");
+  ok("FO-7r3 E15 pass (QA-881): that day-only payment is on 10 May in the statement too (its stored 00:00 UTC is the firm's 9 May evening), not on 9 May",
+    st10.items.some((l) => l.kind === "PAYMENT" && l.reference === "DAY-ONLY") && !st9.items.some((l) => l.kind === "PAYMENT" && l.reference === "DAY-ONLY"), { st10: st10.items, st9: st9.items });
+
+  // ---------------------------------------------------------------------------------------------------- E15 (QA-881, P-1026)
+  // the row's test: three invoices issued at 02:00 UTC on 6 Dec for the Toronto firm (the firm's 5 Dec, 21:00) show on
+  // 5 Dec in Money › Invoices, the export and the statement alike, and on 6 Dec in none of them
+  const P6 = person(A, "six"), six = [await make(tA, P6, 1100), await make(tA, P6, 2200), await make(tA, P6, 3300, "USD")];
+  sql(`set session_replication_role = replica; update money_invoice set issued_at = '2026-12-06 02:00:00+00' where id in (${six.map((x) => `'${x}'`).join(", ")})`);
+  const zoneSet = sql(`select coalesce((select value #>> '{}' from platform_firm_setting where firm_id = '${A}' and key = 'platform.time_zone'), 'America/Toronto (default)')`);
+  const listOn = async (day: string) => ((await call(tA, "GET", `${M}?partyKind=PERSON&partyId=${P6}&issuedFrom=${day}&issuedTo=${day}&pageSize=50`)).body?.items ?? []) as { id: string; issuedOn: string }[];
+  const exportOn = async (day: string) => (await exportOf(tA, day, day, ["INVOICES"])).out.INVOICES!.slice(1).filter((r) => r[4] === "Client six Sample");
+  const pdfOn = async (day: string) => { const r = await fetch(`${base}/api/front-office/money/parties/person/${P6}/statement.pdf?from=${day}&to=${day}`, { headers: { authorization: `Bearer ${tA}` } });
+    return [...Buffer.from(await r.arrayBuffer()).toString("latin1").matchAll(/\(((?:\\.|[^\\)])*)\) Tj/g)].map((m) => m[1]!.replace(/\\(.)/g, "$1")).join("\n"); };
+  const [l5, l6, x5, x6, s5, s6, d5] = [await listOn("2026-12-05"), await listOn("2026-12-06"), await exportOn("2026-12-05"), await exportOn("2026-12-06"), await stOn(P6, "2026-12-05"), await stOn(P6, "2026-12-06"), await pdfOn("2026-12-05")];
+  const stInv = (st: { items: { kind: string; day: string }[] }) => st.items.filter((l) => l.kind === "INVOICE" && l.day === "2026-12-05").length;   // each line's day (what screens print) is the firm's
+  ok(`FO-7r3 E15 pass (QA-881): on 5 Dec, Invoices lists 3, the export holds 3 dated 2026-12-05 and the statement 3 invoice lines (firm zone: ${zoneSet})`,
+    l5.length === 3 && l5.every((x) => x.issuedOn === "2026-12-05") && x5.length === 3 && x5.every((r) => r[0] === "2026-12-05" && r[11] === "2026-12-05") && stInv(s5) === 3,
+    { l5, x5, s5: s5.items });
+  ok("FO-7r3 E15 fail (QA-881): on 6 Dec (the UTC day) none of the three shows in Invoices, the export or the statement", l6.length === 0 && x6.length === 0 && stInv(s6) === 0, { l6, x6, s6: s6.items });
+  ok("FO-7r3 E15 pass (QA-881): the statement's PDF prints each of the three on 2026-12-05, never 2026-12-06", (d5.match(/2026-12-05 {2}Invoice/g) ?? []).length === 3 && !d5.includes("2026-12-06  Invoice"), d5.slice(0, 900));
+  const per = await call(tA, "GET", `${X}/period`), firmToday = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(clock.now()));
+  ok("FO-7r3 E15 pass (QA-881): GET exports/period gives the firm's zone and this month so far in the firm's days (the screen's default)", per.status === 200 && per.body.zone === "America/Toronto" && per.body.to === firmToday && per.body.from === `${firmToday.slice(0, 8)}01`, per.body);
+  ok("FO-7r3 E15 fail: GET exports/period without agent/billing:export is 403, as every export route", (await call(tO, "GET", `${X}/period`)).status === 403);
   // a credit refunded to the client is a fact of the CREDITS file with no invoice: it never counts toward what is owed
   sql(`insert into money_credit_entry (firm_id, person_id, kind, amount_minor, currency, reason, created_by) values ('${A}', '${PR}', 'REFUNDED', -500, 'CAD', 'Credit paid back (Sample)', 'seed:FO-7r-3')`);
   const rec2 = await exportOf(tA, "2020-01-01", today2, ["CREDITS"]), refunded = rec2.out.CREDITS!.slice(1).filter((r) => r[4] === "Client recon Sample" && r[12] === "REFUNDED");

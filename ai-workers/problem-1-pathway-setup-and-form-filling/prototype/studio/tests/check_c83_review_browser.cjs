@@ -149,8 +149,10 @@ const tsx = (f) => spawnSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), [
     // still scrolls the page now and then; that scroll, just after the tooltip opened, closed it. One is made here every
     // run; the chip's tooltip must stay open for the keyboard user (as status.tsx's Tip does).
     await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => { window.scrollBy(0, window.scrollY > 40 ? -40 : 40); requestAnimationFrame(r); })));
-    await p.getByRole("tooltip").waitFor(T);
-    ok("C8.3 walk 10 pass (m5, BIC-14): the chip's tooltip opens on keyboard focus and says how it differs from \"Changed since review\"", /Approved earlier; a fact on it changed since, so the representative checks it again\./.test(await p.getByRole("tooltip").innerText()));
+    // QA-624, QA-529: one auto-waiting read (the tooltip with its words), never a waitFor and then a second innerText call
+    // that waits 30 s when the tooltip re-renders in between; the outcome is the step's result, said either way.
+    const tipSaid = await p.getByRole("tooltip").filter({ hasText: /Approved earlier; a fact on it changed since, so the representative checks it again\./ }).first().waitFor(T).then(() => true, () => false);
+    ok("C8.3 walk 10 pass (m5, BIC-14): the chip's tooltip opens on keyboard focus and says how it differs from \"Changed since review\"", tipSaid, tipSaid ? undefined : await p.getByRole("tooltip").allInnerTexts());
     await shot("10-withdrawn-tooltip");
     await p.locator("[data-reapprove]").click();
     await p.waitForURL((u) => !u.pathname.endsWith(d.r1), T);
@@ -159,6 +161,13 @@ const tsx = (f) => spawnSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), [
       sql(`select kind from review_round where case_id='${d.caseId}' order by number desc limit 1`) === "reapprove" && !((await call("GET", `/runtime/cases/${d.caseId}/prepare`)).body?.readiness ?? []).find((x) => x.filing === d.fS)?.warns.some((w) => w.code === "representative_review"));
     await shot("11-reapproved");
     await axe("the re-approved round");
+    // QA-436 (bulk Minor E): with every filing of the round approved, the page says the review is done, names the next
+    // step, and offers the way to it (Ready to file, the case's Forms tab); on main it said nothing.
+    const doneWords = await p.locator("[data-round-done]").first().innerText({ timeout: 10_000 }).catch(() => "");
+    await p.locator("[data-round-next]").click().catch(() => undefined);
+    const toForms = await p.waitForURL((u) => u.pathname === `/cases/${d.caseId}` && u.hash === "#readiness-h", T).then(() => true, () => false);
+    ok("C8.3 walk 11r pass (QA-436): every filing approved: \"Review done\" says so and names Ready to file; Open Ready to file opens the case's Ready to file",
+      /^(The filing is|Both filings are|All \d+ filings are) approved\. Next: Ready to file/.test(doneWords) && toForms, { doneWords, url: p.url() });
 
     // 7b Break M2 and review m7: two open filings; "Open the review" selects its own filing; a box ticks the filing it sits under
     await call("POST", `/runtime/cases/${d.caseId}/reviews`, { filings: [d.fP, d.fS] }, d.officer);

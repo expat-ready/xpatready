@@ -198,20 +198,20 @@ export function StructurePage() {
 
   return (
     <TipProvider>
-      {fromPrograms ? <Link to="/content" className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-text-link hover:underline" data-back-programs><ChevronLeft className="size-4" aria-hidden />Back to Immigration programs</Link> : null}
+      {fromPrograms ? <Link to="/content" className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-text-link hover:underline" data-back-programs><ChevronLeft className="size-4" aria-hidden />Back to Content</Link> : null}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-semibold">Program structure</h1>
         {/* PL-22-K4 (Lead 17, A630): the intro line and the level legend live in this tip, word for word, not above the tree. */}
         <Tip focusable tip={<span className="block space-y-1.5" data-structure-about>
-          <span className="block">Every Pathway, Program, Category and Sub-category is created here, and only here. Each combination it defines appears on Immigration programs, where its setup starts.</span>
-          <span className="block" data-intro>Where every combination sits: Pathway › Program › Category › Sub-category. The order here is the order on Immigration programs.</span>
+          <span className="block">Every Pathway, Program, Category and Sub-category is created here, and only here. Each combination it defines appears on Content, where its setup starts.</span>
+          <span className="block" data-intro>Where every combination sits: Pathway › Program › Category › Sub-category. The order here is the order on Content.</span>
           {list.data && !list.data.empty ? <span className="block" data-legend><span className="flex flex-wrap items-center gap-x-3">{(["pathway", "program", "category", "subCategory"] as const).map((l) => <span key={l} className="inline-flex items-center gap-1"><LevelMark level={l} tip={false} />{LEVEL_WORD[l]}</span>)}</span><span className="block">Numbers show the order on this page, not IRCC codes.</span></span> : null}
         </span>}><span className="text-text-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"><Info className="size-4" aria-label="About the Program structure" /></span></Tip>
         <span className="flex-1" />
         <Tip tip={canAuthor ? "Add a Pathway, Program, Category or Sub-category, or a whole line at once. Pick what exists or type a new name." : AUTHOR_ONLY}><span><Button disabled={!canAuthor} onClick={openAdd} data-add-open><Plus /> Add</Button></span></Tip>
       </div>
 
-      {/* The filter bar (R3-6): the same pattern as Immigration programs. */}
+      {/* The filter bar (R3-6): the same pattern as Content. */}
       <div className="space-y-2.5" data-filter-bar>
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Pathway type" className="inline-flex items-center gap-0.5 rounded-xl border border-border bg-surface p-0.5">
@@ -243,7 +243,7 @@ export function StructurePage() {
             <Tip tip="Open every Pathway and Program."><Button size="sm" variant="secondary" onClick={() => setClosed(new Set())}>Expand all</Button></Tip>
             <Tip tip="Show the Pathways and Programs only; open one with its arrow."><Button size="sm" variant="secondary" onClick={() => setClosed(new Set(nodes.filter((n) => n.level === "program").map((n) => n.key)))}>Collapse all</Button></Tip>
           </> : (
-            <Tip tip="Page order is the order set here, the one Immigration programs uses; A to Z sorts each line by its trail.">
+            <Tip tip="Page order is the order set here, the one Content uses; A to Z sorts each line by its trail.">
               <select aria-label="Sort" value={sort} onChange={(e) => set({ sort: e.target.value === "az" ? "az" : null })} className="h-8 rounded-lg border border-border bg-surface px-2 text-sm" data-sort>
                 <option value="page">Sort: page order</option><option value="az">Sort: A to Z</option>
               </select>
@@ -350,7 +350,7 @@ export function StructurePage() {
           onAction={() => { setActing({ busy: false, error: null }); const k = selectedNode.key; set({ node: null }); setConfirm({ key: k, kind: selectedNode.action.kind }); }} /> : null}
       </div>
       <AddToStructure open={!!adding} onClose={() => setAdding(null)} type={type} prefill={adding ?? undefined}
-        onAdded={(r, again) => { setJustAdded(r.leaf.key); undo.clear(); setNote({ ok: true, text: `Added ${r.created.map((c) => `"${c.label}"`).join(", ")}${r.combination ? ": listed on Immigration programs as Not started; no setup started." : "."}` }); if (!again) setAdding(null); }}
+        onAdded={(r, again) => { setJustAdded(r.leaf.key); undo.clear(); setNote({ ok: true, text: `Added ${r.created.map((c) => `"${c.label}"`).join(", ")}${r.combination ? ": listed on Content as Not started; no setup started." : "."}` }); if (!again) setAdding(null); }}
         onShow={(k) => { setAdding(null); set({ node: k }); setJustAdded(k); }} />
       {undo.node}
     </TipProvider>
@@ -404,16 +404,17 @@ function Row({ n, num, selected, current, justAdded, canAuthor, words, onEdit, o
         {n.pending?.status === "RETURNED" ? <Tip tip={TIP.returned}><span><Pill tone="danger">{RETURNED_LABEL[n.pending.action]}</Pill></span></Tip>
           : n.pending ? <Tip tip={`Sent to a second person on To review. ${n.pending.action === "DELETE" ? "It is deleted when approved." : "It takes effect with the next release after approval."}`}><span><Pill tone="warn">{PENDING_WORD[n.pending.action]}</Pill></span></Tip> : null}
         {n.retired ? <Pill tone="neutral"><Archive className="size-3" aria-hidden /> Retired</Pill> : leaf && !n.pending ? (c!.id ? (c!.retired ? <Pill tone="neutral">Retired</Pill> : <StatusChip status={c!.status} text={c!.statusText} />)
-          : <Tip tip="Added to the Program structure; no setup yet. Start it from its card on Immigration programs or its details."><span className="inline-flex items-center rounded-full border border-dashed border-border-strong px-2 py-0.5 text-xs font-semibold text-text-muted">Not started</span></Tip>) : null}
+          : <Tip tip="Added to the Program structure; no setup yet. Start it from its card on Content or its details."><span className="inline-flex items-center rounded-full border border-dashed border-border-strong px-2 py-0.5 text-xs font-semibold text-text-muted">Not started</span></Tip>) : null}
         {list && leaf ? <span className={cn("w-full text-xs text-text-muted", wide && "xl:hidden")} data-loc-stacked>{locWords(n.allowedLocations)}</span> : null}
       </div>
       <span className={cn("text-xs text-text-muted", list && (wide ? "max-xl:hidden" : "hidden"), !list && "max-sm:col-span-full max-sm:pl-7")} data-loc>{leaf ? <Tip tip={LOC_TIP}><span>{locWords(n.allowedLocations)}</span></Tip> : null}</span>
       {wide ? <span className="text-xs text-text-muted max-xl:hidden" data-used-by-line>{leaf ? <Tip tip={USED_TIP}><span><span className="sr-only">Used by: </span>{usedBy(c)}</span></Tip> : null}</span> : null}
       <RowAction kind={a.kind} why={why} tip={a.kind === "DELETE" ? TIP.DELETE(a.below.length, a.immediate) : a.kind === "RETIRE" ? TIP.RETIRE(a.withCombination) : a.kind === "RESTORE" ? TIP.RESTORE : TIP.WITHDRAW(n.label)}
         canEdit={canAuthor} name={n.label} tabIndex={tab} reasonId={reasonId} onEdit={onEdit} onAction={onAction} editTip={TIP.edit(leaf, canAuthor)}
-        reasonOnControl onWhere={canAuthor && a.why ? onEdit : undefined} className={list ? "max-sm:col-start-2 max-sm:justify-start" : "max-sm:col-start-2 max-sm:row-start-2"} />
-      {/* The reason a state greys the action is on the control (PL-22-K4, A631): shown on focus and hover with "See where
-          used", announced through aria-describedby; no line under the row. Edit opens the same Where used panel. */}
+        reasonOnControl onWhere={canAuthor && a.why && (a.kind === "DELETE" || a.kind === "RETIRE") ? onEdit : undefined} className={list ? "max-sm:col-start-2 max-sm:justify-start" : "max-sm:col-start-2 max-sm:row-start-2"} />
+      {/* The reason a state greys the action is on the control (PL-22-K4, A631): shown on focus and hover as text, announced
+          through aria-describedby; no line under the row. "See where used" is a visible link beside it (QA-1126) and opens
+          the same Where used panel as Edit. */}
       {/* A returned change (QA-59): who returned it and why, as visible text, with Send again beside the row's Withdraw. */}
       {n.pending?.status === "RETURNED" ? (
         <p className={cn("col-span-full -mt-0.5 pb-0.5 text-xs text-text-danger", list ? "pl-[4.25rem] max-sm:pl-[3rem]" : ["pl-[3.25rem]", "pl-[3.75rem]", "pl-[5.5rem]", "pl-[7rem]"][level], "max-sm:pl-7")} data-returned>
@@ -560,8 +561,8 @@ function DetailPanel({ node, num, type, siblings, leaf, leaves, canAuthor, onClo
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-text-muted">Order</span>
-          <Tip tip={no ?? "Moves it among the names under the same parent. Shown on the Program structure and in Immigration programs; applies at once."}><span><Button size="sm" variant="secondary" disabled={!!no || i <= 0} onClick={() => void move(-1)}><ArrowUp /> Move up</Button></span></Tip>
-          <Tip tip={no ?? "Moves it among the names under the same parent. Shown on the Program structure and in Immigration programs; applies at once."}><span><Button size="sm" variant="secondary" disabled={!!no || i < 0 || i >= active.length - 1} onClick={() => void move(1)}><ArrowDown /> Move down</Button></span></Tip>
+          <Tip tip={no ?? "Moves it among the names under the same parent. Shown on the Program structure and on Content; applies at once."}><span><Button size="sm" variant="secondary" disabled={!!no || i <= 0} onClick={() => void move(-1)}><ArrowUp /> Move up</Button></span></Tip>
+          <Tip tip={no ?? "Moves it among the names under the same parent. Shown on the Program structure and on Content; applies at once."}><span><Button size="sm" variant="secondary" disabled={!!no || i < 0 || i >= active.length - 1} onClick={() => void move(1)}><ArrowDown /> Move down</Button></span></Tip>
         </div>
         <WherePanel uses={u} loading={uses.isPending} error={uses.isError ? (uses.error as Error).message : null} onRetry={() => void uses.refetch()} />
         {node.pending?.status === "RETURNED" ? <Notice tone="danger" title={RETURNED_LABEL[node.pending.action]}>{SAY.returnedNote(node.pending.by, node.pending.note)}. <Link to={`/review/change/${node.pending.id}`} className="text-text-link underline underline-offset-2">See it on To review</Link></Notice>
