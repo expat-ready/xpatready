@@ -224,7 +224,9 @@ try {
   ok("CS-NT1 DW14 pass: a kind filter returns only that kind (NOTE; DOCUMENT and DECISION together, any letter case)",
     onlyNotes.status === 200 && onlyNotes.body.lines.length === 1 && onlyNotes.body.lines[0].kind === "NOTE" && docsDecisions.body.lines.map((l: { kind: string }) => l.kind).join(",") === "DECISION,DOCUMENT", [onlyNotes.body, docsDecisions.body]);
   const byOwner = await call(BASE, "GET", TL(c.id, `?author=${STAFF.OWNER}`), { token: T.OWNER });
-  const day = noteAt.slice(0, 10), nextDay = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  // QA-1280: the lines are planted up to 60 s after the note, so near 00:00 UTC the last one is on the next day; "later"
+  // starts the day after the latest planted line, never the day after the note.
+  const day = noteAt.slice(0, 10), lastDay = tA(60_000).slice(0, 10), nextDay = new Date(Date.parse(`${lastDay}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   const onDay = await call(BASE, "GET", TL(c.id, `?from=${day}&to=${day}`), { token: T.OWNER }), later = await call(BASE, "GET", TL(c.id, `?from=${nextDay}`), { token: T.OWNER });
   ok("CS-NT1 DW14 pass: an author filter returns that person's lines (a session's staff:<id> and their own actor id); a date filter keeps the day's lines",
     byOwner.status === 200 && byOwner.body.lines.map((l: { refId: string }) => l.refId).sort().join() === [old, tl.body.lines[0].refId].sort().join() && onDay.status === 200 && onDay.body.lines.length >= 1 && later.body.lines.length === 0, [byOwner.body, onDay.body?.lines?.length, later.body]);

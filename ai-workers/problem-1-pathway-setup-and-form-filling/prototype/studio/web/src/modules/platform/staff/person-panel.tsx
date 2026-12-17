@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Field, Input, Notice, Panel, Pill } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
-import { givable, moneyKeysAdded, moneyLine, Person, roleLabel, shownName, STATUS_WORDS, type Invitation, type Role } from "./contract";
+import { givable, moneyKeysAdded, moneyLine, Person, roleLabel, shownName, STATUS_WORDS, whenWords, zoneWords, type Invitation, type Role } from "./contract";
 import { RolePicker } from "./roles";
 import { ConfirmItsYou, staffChange, takeWaiting } from "./step-up";
 import { fillMoved, fillWork, hasMoved, hasWork } from "../tasks/contract";
@@ -121,7 +121,7 @@ function StaffBody({ id, roles, me }: { id: string; roles: readonly Role[]; me: 
   );
 }
 
-function InvitationBody({ inv, onDone }: { inv: Invitation; onDone: () => void }) {
+function InvitationBody({ inv, onDone, zone }: { inv: Invitation; onDone: () => void; zone: string }) {
   const qc = useQueryClient(), toast = useToast();
   const [error, setError] = React.useState<string | null>(null), [busy, setBusy] = React.useState(false), [act, setAct] = React.useState<Act | null>(null);
   const done = async (r: { emailed?: boolean } | null, text: string) => { await qc.invalidateQueries({ queryKey: ["pf", "staff"] }); toast.push(r?.emailed === false ? { tone: "danger", text: `A new link was made for ${inv.email}, but the email could not be sent. Try Resend again.` } : { tone: "ok", text }); onDone(); };
@@ -131,7 +131,7 @@ function InvitationBody({ inv, onDone }: { inv: Invitation; onDone: () => void }
     <section aria-labelledby="pf-person-invitation" data-person-invitation className="flex flex-col gap-2 text-sm">
       <h3 id="pf-person-invitation" className="font-semibold">Invitation</h3>
       <p>Roles: {inv.roles.map(roleLabel).join(", ")}</p>
-      <p>Sent {new Date(inv.createdAt).toLocaleString()} · {inv.status === "EXPIRED" ? "expired" : "works until"} {new Date(inv.expiresAt).toLocaleString()}</p>
+      <p data-invitation-dates>Sent {whenWords(inv.createdAt, zone)} · {inv.status === "EXPIRED" ? "expired" : "works until"} {whenWords(inv.expiresAt, zone)} ({zoneWords(zone)})</p>
       {error ? <Notice tone="danger" title="Not done"><span data-invitation-error>{error}</span></Notice> : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" busy={busy} onClick={() => void resend()} data-resend>{inv.status === "EXPIRED" ? "Invite again" : "Resend"}</Button>
@@ -142,12 +142,12 @@ function InvitationBody({ inv, onDone }: { inv: Invitation; onDone: () => void }
   );
 }
 
-export function PersonPanel({ open, onClose, staff, invitation, roles, me, returnFocus }: { open: boolean; onClose: () => void; staff: { id: string; displayName: string; status: string } | null; invitation: Invitation | null; roles: readonly Role[]; me: Me; returnFocus: () => HTMLElement | null }) {
+export function PersonPanel({ open, onClose, staff, invitation, roles, me, returnFocus, zone }: { /** The firm's zone (QA-1365), for an invitation's dates. */ zone: string; open: boolean; onClose: () => void; staff: { id: string; displayName: string; status: string } | null; invitation: Invitation | null; roles: readonly Role[]; me: Me; returnFocus: () => HTMLElement | null }) {
   const title = staff ? shownName(staff) : invitation?.email ?? "";
   return (
     <Panel open={open} onOpenChange={(o) => { if (!o) onClose(); }} title={title} returnFocus={returnFocus} bodyLabel={`Person: ${title}`} description={invitation ? STATUS_WORDS[invitation.status] : undefined}
       footer={<Button variant="ghost" onClick={onClose}>Close</Button>}>
-      {staff ? <StaffBody id={staff.id} roles={roles} me={me} /> : invitation ? <InvitationBody inv={invitation} onDone={onClose} /> : null}
+      {staff ? <StaffBody id={staff.id} roles={roles} me={me} /> : invitation ? <InvitationBody inv={invitation} onDone={onClose} zone={zone} /> : null}
     </Panel>
   );
 }
