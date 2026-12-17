@@ -6,8 +6,8 @@
 //     PF-5v part 2 (QA-481): given a MailPort (the running app's MessagesMail), it also sends the email as a platform
 //     account message (PF-19p: no firm yet) through the one send path, so a person reads it in the demo inbox
 //     (GET /api/demo/platform-inbox) and can confirm the sign-up; without one (unit tests) it only keeps it in memory.
-//   * Cognito's user-pool sign-up (SignUp, ConfirmSignUp; its email through PF-4b's custom sender) is part 2's adapter,
-//     on the same interface.
+//   * CognitoSignUp (cognito-signup.ts, PF-5cog): our own verification email, the code's hash on the pending row, and the
+//     pool user made only after the code (AdminCreateUser SUPPRESS + AdminSetUserPassword), on the same interface.
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import type { MailPort } from "../../../../ports/mail.ts";
 
@@ -19,6 +19,14 @@ export interface SignUpIdentity {
   register(input: { email: string; password: string; firmName: string; link: (code: string) => string }): Promise<{ subject: string }>;
   /** Whether `code` is the one the email carried (and is still valid). */
   confirm(input: { subject: string; code: string }): Promise<boolean>;
+  /** PF-5cog: the provider's own password rule, checked on the form before any email (null: the password is fine). */
+  passwordProblem?(password: string): string | null;
+  /** PF-5cog: after a confirmed code and the door's checks, the provider's user for the person (Cognito: the pool user,
+   *  made once; a repeat reuses it), and whether they still have to choose a password. Absent (local): the registration's
+   *  subject is the Owner's. */
+  provision?(input: { subject: string; email: string }): Promise<{ subject: string; needsPassword: boolean }>;
+  /** PF-5cog: the set-password link for an Owner who still has to choose a password (PF-4bs's hand-off). */
+  handOff?(firmKey: string, email: string): Promise<string>;
 }
 
 const hash = (s: string) => createHash("sha256").update(s).digest();

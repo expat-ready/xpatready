@@ -164,6 +164,9 @@ export class FirmSignUp {
     };
   }
 
+  /** PF-5cog: the identity provider's own password rule (Cognito's pool policy), on the password field, before any email. */
+  private passwordRule(password: string) { const p = this.ports.identity.passwordProblem?.(password); if (p) throw fields([`password: ${p}`]); }
+
   private ready() { if (this.ports.notReady) throw problem(503, "SIGNUP_NOT_SET_UP", "Sign-up is not open here", "Sign-up is not set up on this server yet.", { reason: this.ports.notReady }); }
 
   /** PF-12: the sign-up door makes a firm that does not exist yet and checks the email across every firm, so it runs on
@@ -175,6 +178,7 @@ export class FirmSignUp {
     const b = parse(Body, body, (e) => { throw fields([...new Set(e.issues.map(words))], fieldsOf(e)); });
     let email: string;
     try { email = emailOf(b.email); } catch { throw fields(["email: give your work email (name@example.com)"]); }
+    this.passwordRule(b.password);
     if (!(await openForSignUp(this.db, b.countryCode))) throw notOpen();   // SA1-COUNTRY: only an Active country (the first read, after the fields)
     const terms = await this.currentTerms();
     const given = new Set(b.acceptedTerms.map((t) => t.toLowerCase()));
@@ -299,6 +303,7 @@ export class FirmSignUp {
     // PF-28's order (as the booking link's door): the token's shape (else the one 404), then the body (422, fields named),
     // then the link, so a bad body is a field error whichever link it names and says nothing about which links exist.
     const b = parse(InvitedBody, body, (e) => { throw fields([...new Set(e.issues.map(words))], fieldsOf(e)); });
+    this.passwordRule(b.password);
     const link = await this.liveLink(token);
     if (!(await openForSignUp(this.db, link.countryCode))) throw closedSince();   // SA1-COUNTRY: the country closed since the link
     const terms = await this.currentTerms();
@@ -342,6 +347,10 @@ export class FirmSignUp {
     const plan = await this.db.platformPlan.findFirst({ where: { code: pending.planCode, active: true } });
     if (!(await openForSignUp(this.db, pending.countryCode))) { await refused(pending.id); throw closedSince(); }   // SA1-COUNTRY: closed since the form
     if (!plan) { await refused(pending.id); throw problem(409, "PLAN_GONE", "Choose a plan again", "The plan you chose is no longer offered. Sign up again and choose one of the plans shown."); }   // break m7
+    // PF-5cog: the provider's user, only now (the code, the account, the country and the plan all passed); outside any
+    // transaction (re-review 2 M1 of #2814). A repeat or a double submit reuses the user (no second pool user); the
+    // transaction below then makes one firm, and the loser of a double submit gets the one 404.
+    const provided = this.ports.identity.provision ? await this.ports.identity.provision({ subject: pending.identitySubject, email: pending.email }) : { subject: pending.identitySubject, needsPassword: false };
     const made = await this.db.$transaction(async (tx) => {
       const used = await tx.platformSignupPending.updateMany({ where: { id: pending.id, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now, outcome: "VERIFIED" } });
       if (used.count !== 1) throw notFound();   // a double submit makes one firm (the row's lock orders the two)
@@ -352,7 +361,7 @@ export class FirmSignUp {
       if (pending.signupLinkId && (await tx.platformSignupLink.updateMany({ where: { id: pending.signupLinkId, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now, firmId: firm.id } })).count !== 1) throw LINK_GONE;
       await this.ports.audit.record(tx, { firmId: firm.id, actor: ACTOR, action: "firm.created", entity: "platform_firm", entityKey: firm.id, summary: pending.signupLinkId ? "Firm created by invited sign-up, from a private link (setting up)" : "Firm created by self-serve sign-up (setting up)", detail: { status: "PROVISIONING", country: pending.countryCode },
         before: null, after: { key: firm.key, operatingName: firm.operatingName, countryCode: firm.countryCode, status: firm.status, ownerEmail: firm.ownerEmail, contactEmail: firm.contactEmail, billingEmail: firm.billingEmail } });
-      const owner = await tx.platformStaff.create({ data: { firmId: firm.id, email: pending.email, displayName: pending.email.split("@")[0], identitySubject: pending.identitySubject } });
+      const owner = await tx.platformStaff.create({ data: { firmId: firm.id, email: pending.email, displayName: pending.email.split("@")[0], identitySubject: provided.subject } });
       await tx.platformRoleGrant.create({ data: { firmId: firm.id, staffId: owner.id, role: "OWNER", grantedBy: ACTOR, grantedAt: now } });
       // PF-6m2 (break F4; PF-6b rule (2)): the first Owner's money keys are logged like any other grant, in this transaction.
       await writeMoneyKeysGranted(tx, { firmId: firm.id, firmKey: firm.key, actor: "system:signup", staffId: owner.id, roles: ["OWNER"] });
@@ -368,7 +377,10 @@ export class FirmSignUp {
       return { firm, owner, sub };
     }).catch(async (e) => { if (e !== LINK_GONE) throw e; await refused(pending.id, "signup.verify-link-gone"); throw linkGone(); });
     const checkout = await this.startTrial(made.firm, made.sub.id, plan, made.sub.billingPeriod).catch(() => null);   // PF-5 part 3: the stored period picks the price
-    return { firmKey: made.firm.key, status: "PROVISIONING", ownerStaffId: made.owner.id, checkoutUrl: checkout?.url ?? null, ...(checkout ? {} : { next: "Sign in to finish starting your free trial." }) };
+    // PF-5cog: an Owner whose password this app copy does not hold (another copy took the sign-up, or a restart) chooses
+    // one through PF-4bs's set-password link (sealed, 60 minutes); they proved the email with the code just now.
+    const setPasswordUrl = provided.needsPassword && this.ports.identity.handOff ? await this.ports.identity.handOff(made.firm.key, pending.email).catch(() => null) : null;
+    return { firmKey: made.firm.key, status: "PROVISIONING", ownerStaffId: made.owner.id, checkoutUrl: checkout?.url ?? null, ...(checkout ? {} : { next: "Sign in to finish starting your free trial." }), ...(setPasswordUrl ? { setPasswordUrl } : {}) };
   }
 
   /** The Stripe customer and the no-card trial's Checkout (after the firm's commit; a failure leaves the firm setting up). */
