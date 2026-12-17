@@ -1,0 +1,40 @@
+Title: screens: bulk Minor fixes, group J (narrow screens and layout) — QA-1331, QA-1290
+
+No migration, no schema, no shared contract, no money or permission change. Bulk Minor lane J (narrow screens and layout), started by Founder desk 2 on the founder's ask (16 Dec, and again 17 Dec 06:2x IST: bulk PRs so the open-bug count moves). Item: none (lead). Film-first queue hold: this PR stays a draft and out of the merge queue until the tech lead says the Film 1 path has merged.
+
+Touches: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/frame.tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_qa1331_phone_name_browser.ts ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf30s_find_box_browser.ts ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-epic-sagan-ixkoc2.pr-body.md
+
+`python3 -I tools/touch-overlap.py` on that list: exit 0 (GraphQL is refused in cloud sessions, so the 50 open PRs' files were read over REST into TOUCH_PRS, 498 files; the same run on `team-page.tsx` exits 1 naming #7449, so the file list is live).
+
+## What and why
+Duplicate check: searched the 50 open PRs' titles and bodies (records PRs included), the `qa/reviews/*.pr-body.md` of every origin `claude/` branch pushed since 15 Dec, `BACKLOG*.md` and `qa/BUGS.md` for these rows' IDs; no open PR is bulk Minor lane J or of this kind (read origin/main 9787a65dd2 at 06:21 IST 17 Dec).
+
+**The map (step 1, before any edit, on origin/main 9787a65dd2, isolated golden copy :4441).** `qa/BUGS.md` holds 211 open Minor rows; 19 match narrow-screen and layout words. Of those:
+
+| Row | Still happens on main? | File(s) its fix needs | Taken? |
+|---|---|---|---|
+| QA-1331 staff header clips the person's name at 390 px | yes: `[data-staff-name]` is 6 px wide at 390 ("E"), 0 at 375, 30 at 414 | `web/src/modules/platform/frame.tsx` | **taken** |
+| QA-1290 PF-30s F12 "placeholder is not cut off" fails at 768/850/1024 | yes: the check reads 30, 30, 6 px; the text area is really 146 and 190 px for a 132 px placeholder (Chromium's `clientWidth` of an `<input>` already leaves out its padding, and the check takes the padding off again) | `tests/check_pf30s_find_box_browser.ts` | **taken** |
+| QA-505 Team table squeezes Name and Email at 375 px | yes: Name 58 px, Email 55 px | `team-page.tsx` | dropped: open PR #7449 (bulk lane D) changes `team-page.tsx` |
+| QA-426 Studio person picker 47 px at 375 px | yes: picker 62 px, reads "Confi…" | `components/frame.tsx`, `App.tsx` | dropped: open PR #7355 changes both |
+| QA-1115 combination tab row wraps at 1024 px | yes: "Review and release" alone on a second line (tab row 77 px tall at 1024, 39 at 1280) | `pages/combination.tsx` | dropped: open PR #7355 changes it |
+| QA-1313 Configurator first look | the layout part no longer happens: at 1440 the card's path wraps whole ("Retail › Temporary residence › Visitors › Visitor visa"); the rest of the row is wording | — | skipped: not this kind |
+| QA-813 | named by open PR #7449 (lane D) | — | skipped |
+| QA-394, QA-385, QA-1350, QA-1111, QA-1122 | named by open PR #7485 (lane H) | — | skipped |
+| QA-282, QA-190 | named by open PR #7453 (lane G); QA-190 also by branch `claude/dazzling-franklin-xvejt7` | — | skipped |
+| QA-413 | named by branch `claude/blissful-knuth-wzkivt`'s body | — | skipped |
+| QA-1330, QA-1304, QA-1309, QA-236, QA-217, QA-1141, QA-1351 | match a width word only in passing; not layout | — | not this kind |
+
+So this lane has two rows, not 10 to 15: the other narrow-screen rows are claimed by open lanes or their files are changed by open PRs.
+
+Plan:
+1. QA-1331: below 640 px the person's name sits above Sign out (two short lines in the 56 px bar), cut at Sign out's width with the whole name in its tip, instead of being squeezed to one letter beside it; at 640 px and up the header is exactly as before (the wrapper is `display: contents` there). Only the firm's own frame; no shared component.
+2. QA-1290: the check measures the input's text area from its drawn width less borders and padding (the same as the browser draws the placeholder), and a negative control proves the measure still catches a box too short for its placeholder.
+
+Docs read: none (no new library API).
+
+## Done when
+* (in progress)
+* Stop after 3 tries on any one bug, then drop it and say why here.
+
+US/bin/bash, live AI off.
