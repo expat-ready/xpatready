@@ -43,8 +43,8 @@ function ImageField({ kind, saved, pending, error, onChoose, onRemove, onUndo }:
     <div role="group" aria-labelledby={`${id}-l`} className="flex flex-col gap-1.5" data-image-field={kind}>
       <span id={`${id}-l`} className="text-xs font-medium text-text">{w.label}</span>
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex h-14 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-white">
-          {shown ? <img data-image-thumb src={shown} alt={`${w.label} now on the form`} className="max-h-full max-w-full object-contain" /> : <span aria-hidden className="text-xs text-[#52606d]">None</span>}
+        <div className="flex h-14 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-client-card">
+          {shown ? <img data-image-thumb src={shown} alt={`${w.label} now on the form`} className="max-h-full max-w-full object-contain" /> : <span aria-hidden className="text-xs text-client-muted">None</span>}
         </div>
         <input ref={input} type="file" hidden accept="image/png,image/jpeg" data-image-input={kind}
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onChoose(f); }} />
@@ -90,8 +90,8 @@ function BrandingBody() {
   if (!d) return <div className="mx-auto flex max-w-5xl flex-col gap-4">{header}<p role="status" className="text-sm text-text-muted" data-loading>Loading the branding…</p></div>;
 
   const colourTyped = draft.colour ?? d.colour ?? "", senderTyped = draft.senderName ?? d.senderName ?? "";
-  const colourNow = colourProblem(colourTyped) ? null : colourValue(colourTyped);
-  const previewColour = (colourProblem(colourTyped) ? (goodColour ? goodColour.colour : d.colour) : colourNow) ?? d.neutral.colour;
+  const colourNow = colourProblem(colourTyped, d.neutral.colour) ? null : colourValue(colourTyped);
+  const previewColour = (colourProblem(colourTyped, d.neutral.colour) ? (goodColour ? goodColour.colour : d.colour) : colourNow) ?? d.neutral.colour;
   const firmName = firm.data ?? "Your firm";
   const savedLink = (k: ImageKind) => (d.images[k] ? sameOrigin(d.images[k]!.link) : null);
   const shown = (k: ImageKind) => { const p = draft.images[k]; return p === "removed" ? null : p ? p.url : savedLink(k); };
@@ -102,7 +102,7 @@ function BrandingBody() {
 
   const typeColour = (v: string) => {
     setDraft((x) => ({ ...x, colour: v })); setSaid(null);
-    const why = colourProblem(v);
+    const why = colourProblem(v, d.neutral.colour);
     if (why) setErrors((e) => ({ ...e, colour: why })); else { clearError("colour"); setGoodColour({ colour: colourValue(v) }); }
   };
   const typeSender = (v: string) => {
@@ -130,7 +130,7 @@ function BrandingBody() {
     e.preventDefault();
     if (sending.current) return;
     const now: Errors = { ...errors };
-    const cw = colourProblem(colourTyped), sw = senderProblem(senderTyped);
+    const cw = colourProblem(colourTyped, d.neutral.colour), sw = senderProblem(senderTyped);
     if (cw) now.colour = cw; if (sw) now.senderName = sw;
     if (cw || sw) { setErrors(now); setSaid({ tone: "danger", text: "Not saved. Please check the highlighted details." }); focusError(); return; }
     if (!dirty) { setSaid({ tone: "info", text: "Nothing has changed." }); return; }

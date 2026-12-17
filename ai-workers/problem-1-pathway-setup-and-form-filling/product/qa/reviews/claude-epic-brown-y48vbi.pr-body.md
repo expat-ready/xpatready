@@ -1,19 +1,14 @@
-Title: qa: explore staging-demo — 6 staging faults written up as QA-1369 to QA-1374 (3 Critical, 3 Major), rows ready for BUGS.md after #7471
+Title: qa: explore staging-demo — the tech lead's ruling applied: QA-1370 folded into QA-1341, rows pointed at #7525, #7523 and STAGING-FIRM-BY-HAND, hand-over
 
-**qa explore staging-demo, 17 Dec** (founder's go to Founder desk 3, 08:43 IST). Main 43eeac77e8. Records only: one report, `qa/reports/2026-12-17-explore-staging-demo.md`, and this body. **This PR does not edit `qa/BUGS.md`**, which open qa round #7471 holds; the six rows are in the report, ready to paste once #7471 merges.
+**Follow-up to #7526 (merged)**, records only: `qa/reports/2026-12-17-explore-staging-demo.md` and this body. Still no edit to `qa/BUGS.md` (held by #7471).
 
-**Observation:** Founder desk 3's notes, signed in read-only as the staging Owner (https://app.staging.lab.expatready.com, 08:35 IST). qa signed in nowhere; each fault is confirmed on the code at 43eeac77e8 by reading only.
+**The tech lead's ruling (Lead 8, 17 Dec 11:0x IST):**
+* QA-1370 (B2, /content on staging) is folded into **QA-1341**: its ready row is gone; the report now has a Status note for QA-1341 in its place. QA-1370 is not used.
+* QA-1369 (empty firm) now closes with **STAGING-FIRM-BY-HAND**, the founder's hand walk plus its replay, no seeding (STAGING-FIRM-DEMO-DATA is void, P-1051).
+* QA-1371 (NAV) closes with NAV-HOME-FIX, **#7525**; QA-1374 (SIGNUP) closes with SIGNUP-SOON, **#7523** (PF-5cog later).
+* QA-1372 and QA-1373 are unchanged (#7521, #7522).
 
-| Proposed | Desk | Severity | Verdict | Closes with |
-|---|---|---|---|---|
-| QA-1369 | B1 empty firm | Critical | staging data | STAGING-FIRM-DEMO-DATA (after #7521) |
-| QA-1370 | B2 /content refuses the simulated person | Critical | product fault (same root as QA-1341) | #7491 STRAY-SIGNIN-GATE |
-| QA-1371 | NAV logo and "Work" | Critical | product fault (related QA-1130) | NAV-HOME-FIX |
-| QA-1372 | B3 /trust zeros | Major | staging data | #7521 |
-| QA-1373 | PEOPLE test people, Sample set-up | Major | staging data and set-up | #7522 STAGING-PRODUCTION-READY |
-| QA-1374 | SIGNUP 503 | Major | product gap (no Cognito sign-up adapter) | SIGNUP-SOON, PF-5cog later |
-
-Numbers: highest QA-1368 on main, QA-1365 on #7471, none higher in the open PRs.
+The five rows plus the QA-1341 note go into `qa/BUGS.md` after #7471 merges. No questions open.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
