@@ -1,8 +1,8 @@
 Title: screens: bulk Minor fixes, group I (validation and limits) — QA-365, QA-232, QA-334, QA-279
 
-No migration. Shared contract changed: `contracts/findings.ts` (FindingReason: a reason also needs a letter or digit; additive refusal). Live AI off, US$0.
+No migration. Shared contracts changed: `contracts/findings.ts` (FindingReason: a reason also needs a letter or digit; additive refusal) and `contracts/document-supplies.ts` (the source rule exported as `SupplySource`, unchanged, so the panel reuses it). Live AI off, US$0.
 
-Touches: prototype/studio/contracts/findings.ts, prototype/studio/web/src/pages/supplies-panel.tsx, prototype/studio/web/src/pages/supplies-source.ts, prototype/studio/web/src/pages/providers-panel.tsx, prototype/studio/web/src/runtime/cases.tsx, prototype/studio/tests/check_qa365_reason_words.ts, prototype/studio/tests/check_qa232_supplies_source.ts, prototype/studio/tests/check_qa334_providers_reason.ts, prototype/studio/tests/check_qa279_open_case_errors.ts
+Touches: prototype/studio/contracts/findings.ts, prototype/studio/contracts/document-supplies.ts (added in review round 1; touch-overlap.py again: exit 0), prototype/studio/web/src/pages/supplies-panel.tsx, prototype/studio/web/src/pages/supplies-source.ts, prototype/studio/web/src/pages/providers-panel.tsx, prototype/studio/web/src/runtime/cases.tsx, prototype/studio/tests/check_qa365_reason_words.ts, prototype/studio/tests/check_qa232_supplies_source.ts, prototype/studio/tests/check_qa334_providers_reason.ts, prototype/studio/tests/check_qa279_open_case_errors.ts
 
 **Bulk Minor lane I (validation and limits).** Item: none (lead). The founder asked on 16 Dec for bulk PRs so the open-bug count moves; this lane takes one kind: input validation and limits (missing or wrong length, format and range checks, unworded validation errors, limits the server does not enforce). Started by Founder desk 2 from night list 17 Dec (#7475) row 4. Each bug is fixed in its own commit with a check that fails before and passes after. Builders never edit qa/BUGS.md (P-314): qa closes the rows on its retest.
 
@@ -14,11 +14,11 @@ The file list above was checked with `touch-overlap.py` (open PRs' files read ov
 | Row | Still on main 492972bc0c? | Fix | Check (fails on main, passes here) |
 |---|---|---|---|
 | QA-365 | yes: `contracts/findings.ts` FindingReason counts 3 characters only ("..." and "---" pass) | a finding's reason (acknowledge, waive, dismiss) also needs a letter or digit, refused on the reason field: "Give the reason in words: it is kept with the finding." (the minimum stays 3, so "x y z" and the suites' reasons still pass) | `tests/check_qa365_reason_words.ts` (new, pure): 4/8 on main, 8/8 here |
-| QA-232 | yes: the prefill "IMM 5484, page " is refused only after Send, at the panel's foot | each official line's Source is checked before Send by the contract's own rule and words (`web/src/pages/supplies-source.ts`); the refusal sits on that card's Source box (aria-invalid, aria-describedby), which takes focus; typing clears it | `tests/check_qa232_supplies_source.ts` (new; the panel's rule against `SuppliesBody` on 6 sources, and the panel's wiring): 7/9 on main, 9/9 here |
+| QA-232 | yes: the prefill "IMM 5484, page " is refused only after Send, at the panel's foot | each official line's Source is checked before Send by the contract's own schema, `SupplySource` (`web/src/pages/supplies-source.ts`: the same cleaning, length and page rule and words); the refusal sits on that card's Source box (aria-invalid, aria-describedby), which takes focus; typing clears it | `tests/check_qa232_supplies_source.ts` (new; the panel's rule against `SuppliesBody` on 9 sources, soft hyphen, zero-width and over 120 characters among them, and the panel's wiring): 7/9 on 9160c5b0f4's first form, 14/14 here |
 | QA-334 (reason part) | yes: `providers-panel.tsx` shows the reason refusal twice and typing never clears it | the refusal shows once, on the reason box, which takes focus; typing clears it; other answers still go to the box below | `tests/check_qa334_providers_reason.ts` (new, static): 1/4 on main, 4/4 here |
 | QA-279 (part 1) | yes: `cases.tsx` Open a case clears the reference's refusal on typing, not the principal's name or the client login's | the name and the client login clear their own refusal on change, as the reference does | `tests/check_qa279_open_case_errors.ts` (new, static): 1/3 on main, 3/3 here |
 
-Partly fixed rows stay open for qa: **QA-334** ("Provided by" against "Who provides it when shared" in one drawer, and the release line cut off: words and layout, not this kind) and **QA-279** (release picker without the program name, "Sign 359" beside another count, the file name's UTC minute: not this kind).
+Partly fixed rows stay open for qa: **QA-365** (its "one reason rule" part: a finding's reason still needs 3 characters, Ready to file's pass 5 (`readiness.ts:308`); raising the finding's to 5 changes what staff may type today, a call for the tech lead, so the words rule alone is fixed here; qa's own `tests/qa/check_qa365_finding_reason_words.ts` was recorded on 15 Dec as not compiling and needs mending before it can prove the close), **QA-334** ("Provided by" against "Who provides it when shared" in one drawer, and the release line cut off: words and layout, not this kind) and **QA-279** (release picker without the program name, "Sign 359" beside another count, the file name's UTC minute: not this kind).
 
 **Already fixed on main (qa can close them on retest):**
 * **QA-832:** `session/sign-in.ts` answers `endedByCodes()`, "Too many wrong codes. Start again.", after the fifth wrong code (`SIGN_IN_WORDS.wrongCodes`).
@@ -58,7 +58,12 @@ What could break: acknowledging, waiving or dismissing a finding with a reason o
 In progress.
 
 ## Review
-Not yet.
+* Round 1 (`9160c5b0f40f231fc3b4278fa37fcde4eebb29ee`): **Changes**, 1 Important, 3 Nit, 1 Pre-existing (`qa/reviews/claude-loving-heisenberg-l00604.review.md`).
+  * Important 1 (QA-232's panel rule drifted from the contract: a soft hyphen or zero-width in "page" refused, over 120 characters let through): fixed in the next commit; the panel now parses with the contract's exported `SupplySource`; the check adds the three cases (14/14).
+  * Nit 2 (the Source error inside its label, read twice): fixed in the same commit; the message sits after the label, tied by aria-describedby; a check line.
+  * Nit 3 (QA-365's 3 against 5 characters not named as open): named under "Partly fixed rows" with the reason.
+  * Nit 4 (QA-334's and QA-279's checks read the source, not the behaviour): kept for these Minors; a browser check per row is a heavier suite than the row; said here so qa's retest walks them.
+  * Pre-existing 5 (the providers editor decides a reason error by its words, `/reason|Say why/i`, not `ApiError.field("reason")`): left; a candidate row for the tech lead.
 
 ## Questions
 None.
