@@ -49,3 +49,28 @@ search for list-only readers (finding 1); hide both Open a case buttons without 
 * The seeded-database migration apply (the builder reports it).
 * LCP and CLS under `JOURNEY_STRICT=1`.
 * 200 % zoom (the breaker checked 720 px).
+
+## Round 2 (reviewer, 17 Dec 2026, commit c30d5b2c18)
+This round has a new isolated copy on port 4449 (Local identity, Live AI off, US$0, stopped afterwards). Playwright and axe 2.2 A/AA ran on it. The Sample case officer was switched to each role by its grant.
+* **List (3).** /cases as Sales: no Open a case, search hint "Case number or your own reference". 0 console errors and 0 failed requests.
+* **Wrong role by URL (4).** `/cases/<id>` reads "Your role sees the case list but does not open cases. Ask your firm's Owner or Admin." `/clients/<id>` reads "You cannot open this client", with no Try again.
+* **A client's cases (5).** `/cases/clients/user-P`: 2 cases. The columns are Case, Combination, Status and Opened, with no People column and no Open a case. Read only and Case officer still see People.
+* **Search (6).** `?q=Sales` (a client's name) returns "No case matches", and the hint names the two searchable fields.
+* **Home (8).** No `/api/runtime/corporate` 403. 0 console errors.
+* axe: 0 serious or critical on every page. No sideways scroll at 400, 1024 or 1440 px. Pages settle in 1.8 to 2.4 s, including a fixed 0.6 s wait.
+* The typed case address still logs 7 refused reads (403) in the console: the case page asks for its parts at the same time. That is the case page's own behaviour, outside this diff.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | As round 1; both lists read |
+| Next step obvious | 1 | No dead-end Open a case for Sales on either page |
+| Plain words | ½ | Sales' words are fixed. The client refusal still names a key ('"Case: show" permission'), and Read only gets a wrong refusal on writes (review Nit 8) |
+| Feedback and state | 1 | No Try again on a refusal; no untrue "No one added yet" |
+| Correct data | 1 | No people on rows; search covers only the columns the list shows (DW4, walk) |
+| Error recovery | 1 | Refusal pages keep the frame and menu |
+| Accessibility and screen sizes | 1 | axe clean; fits at 400, 1024 and 1440 px |
+| Speed | ½ | 1.8 to 2.4 s with a fixed wait; LCP not measured |
+| Visual quality | 1 | Screenshot of the client's cases page at 1440 px: team look, four columns |
+| Trust and sources | ½ | Sample banner shown; 7 console 403s on a typed case address |
+
+**Total: 8.5 / 10. Pass.** Not tested: a real screen reader, an intended user's unaided walk (D17/D20), LCP and CLS under `JOURNEY_STRICT=1`.

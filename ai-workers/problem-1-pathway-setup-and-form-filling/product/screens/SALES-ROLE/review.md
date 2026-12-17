@@ -52,3 +52,81 @@ Journey score (reviewer, the one score for this check): **7 / 10, below the pass
 **Verdict: Block.** Fix findings 1 and 2. Round 2 is diff only (`git diff 3566e2f80a..<new head>`) and checks those two; 280f78/e5ba245 already address 1 and part of 2.
 
 Reviewer: Changes 3566e2f80a2a7349ff03651dd3056676f7e8ab42
+
+---
+
+# SALES-ROLE review, round 2 (diff only, P-277: `git diff 3566e2f80a..c30d5b2c18`)
+
+Reviewed: `claude/eager-volta-1gocp7` at **c30d5b2c188f7710bcbc0eecf7eed98358c68851**. Only the four commits since 3566e2f80a
+(280f78484d, e5ba245e2e, 9e2ea2da99, c30d5b2c18) were read: runtime.ts, check_sales_role.ts, frame.tsx, cases.tsx, clients.tsx,
+the break report and the PR body. Risky PR (permissions, migration): both round-1 Importants are fixed (below).
+
+**0 Important, 1 Nit, 1 Pre-existing** (new in this round; numbering goes on from round 1)
+
+## What I ran (on c30d5b2c18)
+* `npx tsx tests/check_sales_role.ts 4447 sales_rev2`: **58 passed, 0 failed, exit 0** (isolated copy, started and stopped by the check).
+* A browser walk on my own isolated copy (port 4449, Local identity, Live AI off, US$0, stopped afterwards), with Playwright,
+  the /opt/pw-browsers Chromium and axe 2.2 A/AA. The Sample case officer was switched to each role by its live grant.
+  Sales at 1440 px: /home, /clients, /cases, /cases?q=Sales, /cases/clients/user-P, a typed case address and a typed client
+  address. Sales at 400 and 1024 px: /cases and the client's cases page. Read only and Case officer at 1440 px: the same two pages.
+* A write sweep as **Read only** (every POST/PUT/PATCH/DELETE route under /api/runtime with the staff session): 166 routes,
+  of which 49 refusals carry the new list-only sentence (Nit 8).
+* `npm run typecheck`: web clean. api has one error that typecheck-known.txt does not list (see the note under the findings).
+
+## Round-1 findings, checked
+1. **Important 1 (the list leaks people; name search): fixed, at the root cause.** runtime.ts:1228 `listOnly` (no case duty)
+   drops `people` from every row even with `?client=` (runtime.ts:1253). `searchWhere(words, listOnly)` (runtime.ts:1285) reads
+   only the case number and own reference. The new DW4 cases (check_sales_role.ts:178-189) fail without the change: no people
+   with `?client=`, a person's name finds nothing, and the case number still finds the case. The pass half shows Read only
+   still gets people and name search. Walk: /cases?q=Sales (a client's name) shows "No case matches" with the narrower hint.
+2. **Important 2 (write actions shown to a list-only reader): fixed.** cases.tsx:252 and :430 hide **Open a case** and
+   **Open a case for Client A** without `agent/case:show`. The client's cases page drops the People column (header and cell,
+   cases.tsx:442-446, and the phone card), and both empty notices are neutral. Walk: Sales sees no Open a case button on any page,
+   at 400, 1024 or 1440 px. The client's cases page shows two cases with columns Case, Combination, Status and Opened. Read only
+   and Case officer still see the People column with names, so other roles are unchanged.
+3. **Nit 3 (refusal words): fixed for Sales.** A typed case address now reads "Your role sees the case list but does not open
+   cases. Ask your firm's Owner or Admin." DW4 checks it (check_sales_role.ts:170-172). The same change misleads Read only; see Nit 8.
+4. **Nit 4: fixed.** clients.tsx:170 leaves out "open its case…" when the person cannot open it. clients.tsx:222 shows a 403
+   as "You cannot open this client" with no **Try again**.
+5. **Nit 5: fixed.** frame.tsx:88 and cases.tsx:217 ask for corporate and at-risk data only when the person holds
+   `agent/case:show`. Walk: 0 failed requests and 0 console errors on /home, /clients, /cases and the client's cases page as Sales.
+6. **Pre-existing 6 (menu) and 7 (client-list scope): leaving them as PR Questions 6 and 7 is acceptable.** REVIEW.md §3
+   logs a pre-existing bug for a later row and never fixes it in this PR; §1 (P-582) wants left-out work named under
+   Questions. Both questions give a recommendation and say who decides (founder look-OK for the menu, P-1052).
+
+## Breaker's round-1 fixes (break-report.md), checked in the diff
+M1 and m3: same as Important 1. M2: same as Important 2. m4, m5, m6 and m8: same as Nits 3, 4 and 5. m7: Question 6. The
+PR body's answer table (pr-body.md "Review and break") matches the code.
+
+## New findings (in this diff only)
+8. **Nit (wrong refusal words, rule 99): Read only is told it "does not open cases".** api/src/runtime.ts:170 picks the
+   list-only sentence when the person holds `agent/case:view.own`. Every role holds that key, Read only included. On a write,
+   `forRequest` (case-person.ts:34) adds the case duty only for a GET, so a Read only person who tries any case write gets
+   "Your role sees the case list but does not open cases." My sweep found it on 49 routes, for example
+   `POST /api/runtime/cases/:id/documents` and `PUT /api/runtime/cases/:id/stages/:stage/key-details`. Read only does open
+   cases; it cannot change them. Before this diff the words were "(simulated) works on configuration", which was also wrong,
+   so this is a wording slip, not a new hole (status 403 as before). Fix: key the sentence on
+   `!keys.includes("agent/case:show")`, and give a holder of `case:show` "Your role can read cases but not change them. Ask your
+   firm's Owner or Admin."
+9. **Pre-existing (dead-end action for Read only): Open a case still shows for Read only.** cases.tsx:252 and :430 now gate
+   on `agent/case:show`, not `agent/case:create`, so Read only (show, no create) still sees **Open a case** and **Open a case
+   for Client A** (walk: openBtn 1 on both pages). The same is true on main, so this diff did not cause it, and Sales is covered.
+   For a later row: gate both buttons on `agent/case:create`, as clients.tsx:224 does for New case.
+
+**Note for the builder, not a finding (outside this diff; CI's `types` job enforces it, REVIEW.md §2):** `npm run typecheck` →
+`api tests/check_sales_role.ts(79): TS2339: Property 'token' does not exist on type 'Body'` (the `signIn` line, unchanged since
+3566e2f; `Body` at line 37 has no `token`). This is not in typecheck-known.txt, so the PR's types check should be red. Add `token?: string` to `Body`.
+I missed it in round 1.
+
+## Journey score
+Reviewer re-score on c30d5b2c18: **8.5 / 10, pass (8 or more, no criterion at 0).** See the round-2 section of
+`journey-test-sales-intake-2026-12-17.md`.
+
+## Questions for the tech lead
+* Nit 8 and Pre-existing 9 can go in one small follow-up with the menu row (Question 6), or Nit 8 can be fixed here if the
+  builder pushes again for the type error. Any such push is round 3 and needs `Lead allows round 3:` (REVIEW.md §6).
+
+**Verdict: Approve.** No open Important. Both round-1 Importants are fixed with failing-first tests. Before merge, CI's type
+check must be green (the note above).
+
+Reviewer: Approve c30d5b2c188f7710bcbc0eecf7eed98358c68851
