@@ -34,7 +34,7 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 /** The answers this check reads (each optional: a refusal is a problem body). */
 type RoleRow = { role: string; keys: unknown[]; moneyKeys: number; licenceKeys: number };
-type Body = { roles?: unknown[]; keys?: string[]; clients?: { id: string }[]; cases?: Record<string, unknown>[]; id?: string };
+type Body = { roles?: unknown[]; keys?: string[]; clients?: { id: string }[]; cases?: Record<string, unknown>[]; id?: string; token?: string };
 type Res = { status: number; body: Body };
 async function call(method: string, path: string, o: { token?: string; caseSession?: string; actor?: string; body?: unknown; ms?: number } = {}): Promise<Res> {
   const headers: Record<string, string> = { "content-type": "application/json", connection: "close" };
