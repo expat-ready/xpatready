@@ -1,0 +1,5 @@
+PASS  QA-259: a merged fact is refused (409)
+PASS  QA-259: the words name the merged field and the field it went into, by their names
+PASS  QA-259: no key in the words
+PASS  QA-259 control: facts that are all usable are not refused
+all passed
