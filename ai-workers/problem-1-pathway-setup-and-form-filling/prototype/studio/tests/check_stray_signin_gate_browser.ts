@@ -20,9 +20,10 @@
 //   G8  (Lead 8 on #7491: desk 3 saw "Simulated people work only on a local copy" in the Open a case dialog on staging)
 //       staging, with the browser's API answering as the server does off a local copy (core.ts refuseActorHeader: a
 //       call naming a simulated person, x-actor, with no staff session is 401 ACTOR_HEADER_REFUSED with that text):
-//       signed out, /cases, /cases?open=<id> (the dialog's own address), /clients and /clients/<id> show the firm's
-//       sign-in card and never that text; signed in (G2's tab), /cases › Open a case and /clients › a client › Open a
-//       case for … open their dialogs with no such text. G1 and G4 also never show it.
+//       signed out, /cases, /cases?open=<id> (the dialog's own address), /cases/clients/<key>, /clients and
+//       /clients/<id> show the firm's sign-in card and never that text; signed in (G2's tab), /cases › Open a case and
+//       /cases/clients/<key> › Open a case for … open their dialogs, and /clients (› a client's New case panel, when the
+//       copy holds a client) shows no such text. G1 and G4 also never show it.
 //   G5  the Local copy is unchanged: signed out, /cases is the simulated case area (the person picker) and /content the
 //       Content area ("Content home"), with no sign-in card.
 // US$0, no model call, never :4400. Starts and stops its own copy:
@@ -72,6 +73,9 @@ const REFUSAL = "Simulated people work only on a local copy. Sign in as yourself
 const CASE_SIDE = /^\/api\/(runtime(\/|$)|releases\/?$|activity\/?$)/i;
 const NOT_STUDIO = /^\/api\/(platform|front-office|system|portal|link|health|public|hooks|demo)(\/|$)/i;
 const OWN_GUARD = /^\/api\/(platform|front-office|system|portal)(\/|$)/i;
+// Review N1: three edges differ from core.ts, none weakening a check: a /api/runtime/* route declaring permission keys
+// (the platform guard's, core.ts) and a Bearer call (403 link-only there) are refused here too, and the own-guard paths
+// match in any letter case.
 function refusedOffLocal(path: string, h: Record<string, string>): boolean {
   if (!/^\/api(\/|$)/i.test(path) || OWN_GUARD.test(path) || h["x-actor"] === undefined || /^\/api\/(link|health)(\/|$)/i.test(path)) return false;
   if (CASE_SIDE.test(path) && h["x-staff-session"] !== undefined) return false;
@@ -141,7 +145,7 @@ try {
       }
     }
     // G8 signed out: the Open a case dialog's own address, and the clients tab beside the cases.
-    for (const a of ["/cases?open=" + randomUUID(), "/clients", `/clients/${randomUUID()}`]) {
+    for (const a of ["/cases?open=" + randomUUID(), "/cases/clients/user-P", "/clients", `/clients/${randomUUID()}`]) {
       const r = await look(p, a);
       ok(`G8 (staging, signed out) ${a}: the firm's sign-in card, never "Simulated people work only on a local copy", no simulated person`,
         r.drawn && r.card === 1 && !r.refused && r.picker === 0 && !r.acting && !r.simulated && r.stored === null, { ...r, refusedCalls: refusedCalls.slice(-5) });
@@ -198,17 +202,17 @@ try {
       ok("G8 (staging, signed in) /cases › Open a case: the dialog opens with its released combinations, never \"Simulated people work only on a local copy\"", r.listed && r.dialog && !r.refused && !r.couldNot && r.picker === 0 && !r.acting, { ...r, refusedCalls: refusedCalls.slice(-5) });
       await p.screenshot({ path: join(SHOTS, "g8-open-a-case-signed-in-1440.png"), fullPage: true });
       await p.keyboard.press("Escape");
-      // /cases/clients › Open a case for … (the case area's client page), when it offers one.
-      await p.goto(`${BASE}/cases/clients?client=user-P`);
+      // /cases/clients/<key> › Open a case for … (the case area's client page; review I1: /cases/clients alone redirects to /cases).
+      await p.goto(`${BASE}/cases/clients/user-P`);
       const frame2 = await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
       const forBtn = p.locator("[data-client-open-case]");
-      const offered = await forBtn.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+      const offered = await forBtn.waitFor({ timeout: 30_000 }).then(() => true, () => false);
       if (offered) await forBtn.click();
       const dialog2 = offered ? await p.getByRole("dialog", { name: "Open a case" }).waitFor({ timeout: 15_000 }).then(() => true, () => false) : null;
       await p.waitForTimeout(2_500);
       const t2 = await words(p);
-      const r2 = { frame2, offered, dialog2, refused: refusedText(t2), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(t2) };
-      ok("G8 (staging, signed in) /cases/clients (and its Open a case for …, when offered): never \"Simulated people work only on a local copy\"", r2.frame2 && dialog2 !== false && !r2.refused && r2.picker === 0 && !r2.acting, { ...r2, refusedCalls: refusedCalls.slice(-5) });
+      const r2 = { frame2, offered, dialog2, path: new URL(p.url()).pathname, refused: refusedText(t2), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(t2) };
+      ok("G8 (staging, signed in) /cases/clients/user-P › Open a case for …: the dialog opens, never \"Simulated people work only on a local copy\"", r2.frame2 && r2.offered && r2.dialog2 === true && r2.path === "/cases/clients/user-P" && !r2.refused && r2.picker === 0 && !r2.acting, { ...r2, refusedCalls: refusedCalls.slice(-5) });
       await p.keyboard.press("Escape");
       // /clients (the firm's clients) › a client › New case, when the copy holds a client.
       await p.goto(`${BASE}/clients`);
@@ -224,7 +228,9 @@ try {
       console.log(`      G8: calls refused as staging would (signed out and signed in so far): ${JSON.stringify(refusedCalls.slice(0, 20))}`);
       // Back to the case address G2 signed in at, so G7 still moves on from inside the case area.
       await p.goto(`${BASE}${at}`);
-      await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      const back = await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      // Review I2: a wait fails loudly; G7 must start from inside the case area.
+      ok(`G8 (staging, signed in) back at ${at} in the firm's frame before G7`, back && new URL(p.url()).pathname === at, { back, path: new URL(p.url()).pathname });
     }
     g2 = { close: () => ctx.close(), p };   // kept open: G7 needs this tab's session ended by G3's sign-in elsewhere
   }

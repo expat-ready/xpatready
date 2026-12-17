@@ -17,17 +17,18 @@ The tech lead's question on #7491 (Lead 8): signed out on staging, do `/cases` a
 * `prototype/studio/tests/check_stray_signin_gate_browser.ts`:
   * `staging()` now also answers every `/api` call the way staging's server would. `refusedOffLocal` mirrors `core.ts`'s rule: it leaves alone the paths with their own guard, `/api/link` and `/api/health`, case paths that carry `x-staff-session`, and Studio paths that carry a session. Any other call with `x-actor` gets 401 with the server's exact text. Each refused call is listed in the output.
   * `look()` reports `refused` (the text on screen). G1 and G4 now assert it is absent.
-  * G8 signed out: `/cases?open=<id>` (the dialog's own address), `/clients` and `/clients/<id>` show the firm's sign-in card, never the text, no simulated person, nothing stored.
-  * G8 signed in (G2's tab): `/cases` › Open a case opens the dialog with its released combinations ("Could not load" absent), with no text, no picker and no "Acting as". `/cases/clients` (and its Open a case for …, when offered) and `/clients` (and a client's New case, when the copy holds a client) show no text. After G8 the tab returns to G2's case address, so G7 still moves on from inside the case area.
+  * G8 signed out: `/cases?open=<id>` (the dialog's own address), `/cases/clients/user-P` (the case area's client page), `/clients` and `/clients/<id>` show the firm's sign-in card, never the text, no simulated person, nothing stored.
+  * G8 signed in (G2's tab): `/cases` › Open a case opens the dialog with its released combinations ("Could not load" absent), with no text, no picker and no "Acting as". `/cases/clients/user-P` › Open a case for … opens its dialog with no text. `/clients` (and a client's New case panel, when the copy holds a client) shows no text. After G8 the tab returns to G2's case address, and a check of its own asserts it is there, so G7 still moves on from inside the case area (review I2).
+  * `refusedOffLocal` names its three edges that differ from `core.ts`, none weakening a check (review N1).
 
 Not in this PR:
 * The dialog's "Client login that answers" select still offers "Client A (simulated)" and "Client B (simulated)" when signed in off local. This is demo scaffolding of the client link, not the refusal. It is reported to the tech lead to decide (with STRAY-PICKER-SESSION or a row of its own), not changed silently here.
-* On this fresh copy, `/cases/clients` offered no Open a case for …, and `/clients` held no client. Those two optional parts did not run: the output's `G8 detail` line says so (`offered: false`, `hasClient: false`). Their pages were checked for the text, and passed.
+* On this fresh copy `/clients` holds no client, so its optional New case panel step did not run: the output's `G8 detail` line says so (`hasClient: false`). The page was checked for the text, and passed. (The first version of G8 went to `/cases/clients?client=user-P`, which redirects to `/cases`, so its Open a case for … step could not run: review I1. It now goes to `/cases/clients/user-P` and requires the dialog.)
 
 ## Done when
 * The tech lead's question has an answer: signed out on staging, `/cases` and the dialog's address go to the firm sign-in, and the text appears nowhere (G8, G1). Signed in, the dialog shows no such text (G8).
-* Failing first: with the gate turned off (`if (goal) return children;` in `SignInGate`), the run fails 2/58 before it stops. G1 fails with `refused: true` on each Content address (e.g. `/ai`, `/activity`), and G8 fails at `/cases?open=<id>`, `/clients` and `/clients/<id>`. Restored.
-* `check_stray_signin_gate_browser.ts` **97/97, exit 0** on this tree, twice (once before a log line was added, once after).
+* Failing first: with the gate turned off (`if (goal) return children;` in `SignInGate`), the run ends `2/58 passed` (56 FAIL), then stops at G2, which has no card to sign in on (`locator.fill: Timeout`). G1 fails with `refused: true` on the Content addresses (e.g. `/ai`, `/activity`), and G8 fails at `/cases?open=<id>`, `/clients` and `/clients/<id>`. Restored. (That run was before `/cases/clients/user-P` joined G8's signed-out addresses.)
+* `check_stray_signin_gate_browser.ts` **99/99, exit 0** after review round 1 (97/97 twice before it); the `G8 detail` line shows `/cases/clients/user-P` offered Open a case for … and its dialog opened (`offered: true, dialog2: true`).
 
 ## Checks
 * The row's test, as above. No app file changed, so the suites of #7491 are unaffected. The PR's check runs the rest.
