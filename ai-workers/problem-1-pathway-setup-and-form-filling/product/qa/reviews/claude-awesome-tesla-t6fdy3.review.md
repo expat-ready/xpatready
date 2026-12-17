@@ -75,3 +75,62 @@ I could not test a real screen reader or a browser walk at 400, 1024 and 1440 px
 **Verdict: Block** (Changes under REVIEW.md: one open Important with a clear fix). To fix: finding 1.
 
 Reviewer: Changes f4ecdc6d316013843f3c532867c02e0fa1343f4e
+
+# Review, round 2 (diff only, P-277): claude/awesome-tesla-t6fdy3
+
+Head reviewed: 07b01d889c17f59f5ff3a491324668e73f2bd57e · diff `git diff f4ecdc6d31..07b01d889c` (7 files, one of them this review file) · PR body "Review round 1" section.
+
+**0 Important, 1 Nit, 0 Pre-existing** (new in this round; finding numbers continue from round 1)
+
+## What I ran
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_minor_batch_k.ts` (from prototype/): 8/8.
+* The Mutation line, in a throwaway git worktree of 07b01d889c (in the scratchpad, removed afterwards) with main 9787a65dd2's `main.tsx` and `booking-public/frame.tsx` put back: 5/8. The 3 failing lines are QA-1347 WIRED, QA-1347 fail side and QA-1291 WIRED, as the body says.
+* `git diff origin/main 07b01d889c` on `booking-public/brand.tsx`, `portal/frame.tsx` and `tests/qa/check_stray_addresses_1216.cjs`: empty. All three are byte-for-byte main's content.
+* `grep brandMissing|drawn.missing|open.missing` over `web/src` and `tests`: no remaining use. I did not start an app copy: the diff only takes code back and edits the check and the body.
+
+## Earlier findings
+* **Finding 1 (Important, every 404 of the open branding read taken as "no such firm"): resolved by option (b).** `portal/frame.tsx` no longer imports `NotFoundPage`, the `missing` field and both early returns are gone, and `usePublicBrand` no longer returns `missing`. A firm on PAYMENT_HOLD, SECURITY_LOCK, PROVISIONING or ABANDONED keeps its unbranded portal as on main. A DELETED firm keeps BR-6's "Portal closed". `brandMissing` and its doc comment are removed from `not-available.ts`. Nothing is left over: no stale import, type field or comment. The header comment of `not-available.ts:1-2` now says "part (a)" and "booking pages". QA-1347 is back in `NO_ROW_YET` (`check_stray_addresses_1216.cjs:126`, main's line). On a fix PR: the booking half fixes the root cause. The portal half is not claimed.
+* **Finding 2 (Nit, self-testing "main" lines): fixed.** The three lines are gone. The header (`check_minor_batch_k.ts:1-5`) now points to the Mutation line for the main side, and my run above confirms it.
+
+## Is the body honest about QA-1347?
+Yes.
+* The title says "QA-1347's booking part".
+* The Explainer says part (b) is not in this PR.
+* The Touches line names only the files still changed, and says which three were taken back and why.
+* The "Kept" map line marks the portal part as "left after review".
+* "What could break" (1) drops the wrong claim that sign-in "would be refused anyway".
+* Done when now limits the stray check to `STRAY_ONLY="/book"` and says QA-1347 stays in NO_ROW_YET until part (b) is ruled and fixed.
+* The Mutation line (5/8, two files) matches my run.
+* The Checks entry for the stray run says it was made on round 0's head. The booking files (`booking-public/frame.tsx`, the two strings in `not-available.ts`) are unchanged since that run, so the result still stands for part (a).
+* The tech-lead question on part (b) is a fair copy of round 1's question, and its recommendation (a distinct problem code for an unknown key only, plus checks that a firm on hold still shows Sign in) matches fix 1(a).
+
+## Findings
+
+### 3. Nit: one Done when result is still a placeholder
+Bug class: the evidence is not complete. `claude-awesome-tesla-t6fdy3.pr-body.md:51` still reads "`run-suites.sh --only` for the touched areas: (on the head after round 1, filled in below)". Done when (`:40`) asks for that run to exit 0.
+Fix: run it on 07b01d889c (or the final head) and record its result before the PR leaves draft. The `pr-suites` check gates the merge anyway, so this does not block.
+
+## Journey test (reviewer role): 7.5/10
+Limited, as in round 1: based on code reading and the check runs, with no browser walk. Same journeys J1 to J4.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | J3: a client of a firm on hold reaches Sign in again (main's behaviour). J1 and J4 are fixed. |
+| Next step obvious | 1 | J1 has a why-line and "Go to the home page". |
+| Plain words | 1 | Unchanged from round 1. |
+| Feedback and state | ½ | J2: `/portal/<no such firm>` still draws a Sign in form with no firm. This is QA-1347 part (b), now openly left out, and main behaves the same. |
+| Correct data | 1 | No writes. |
+| Error recovery | ½ | J2 as above. J3 is no longer a dead end. |
+| Accessibility and screen sizes | ½ | Not tested in a browser. |
+| Speed | 1 | No extra request. |
+| Visual quality | ½ | Not tested in a browser. |
+| Trust and sources | ½ | Neutral, as in round 1. |
+
+None of the deductions come from this diff. They come from the browser walk I did not do and from part (b), which the PR no longer claims.
+
+## Questions
+* Round 1's question for the tech lead (fix 1(a), whether the open read may say a firm key does not exist) is now the PR body's QA-1347 part (b) question. Asked once; I will not repeat it.
+
+**Verdict: Approve** (no open Important; Nit 3 should be filled in before the draft leaves the queue hold).
+
+Reviewer: Approve 07b01d889c17f59f5ff3a491324668e73f2bd57e
