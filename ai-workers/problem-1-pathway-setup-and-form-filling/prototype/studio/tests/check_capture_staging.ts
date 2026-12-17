@@ -6,16 +6,22 @@
 //     never writes "xr-actor"; its guard, in a real Chromium against a scratch server here, lets no local-only route
 //     and no x-actor without a signed-in session leave the browser (and lets the app's own session-paired case call and a
 //     plain request through);
-//  3. its scenes are the demo script's 1-12, one step each.
+//  3. its scenes are the demo script's 1-12, one step each;
+//  4. (review r1 I1) the app's own probe GET /api/demo/status is stopped but is no fault, so a staging page that probes
+//     still passes; (review r1 N2) a public name resolving to a loopback or private address is refused;
+//  5. (review r1 I2) film mode's watch, in a real Chromium: an authenticator set-up step shown late, the password in the
+//     page, a password field that stops being one are each seen, and a run that is not kept leaves no .webm or .png in
+//     the output folder (and its private folder is gone); a kept run moves only video.webm and the scene screenshots.
 // No staging, no secret, no network beyond 127.0.0.1. Run from studio/:
 //   ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_capture_staging.ts
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
-import { guard, LOCAL_ONLY, refusedTarget, requestFault } from "./demo/capture-staging.ts";
+import { guard, isProbe, LOCAL_ONLY, look, refusedResolved, refusedTarget, requestFault, settle, WATCH_INIT } from "./demo/capture-staging.ts";
 import { scenesOf } from "./demo/scene-screens.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), FILE = join(STUDIO, "tests", "demo", "capture-staging.ts");
@@ -32,7 +38,8 @@ for (const t of ["http://localhost:4400", "https://127.0.0.1:4486", "https://loc
 }
 
 // ---- 2a. the source: no header, no request, no simulated person, nothing local
-const code = readFileSync(FILE, "utf8").split("\n").filter((l) => !l.trimStart().startsWith("//")).join("\n");
+// (the probe's own one line, isProbe, names /api/demo/status to let it be stopped without a fault)
+const code = readFileSync(FILE, "utf8").split("\n").filter((l) => !l.trimStart().startsWith("//") && !l.startsWith("export const isProbe = ")).join("\n");
 const forbidden: [RegExp, string][] = [
   [/xr-actor/, "writes or reads the simulated person (xr-actor)"],
   [/extraHTTPHeaders|setExtraHTTPHeaders|route\.continue\(\s*\{/, "adds or changes a header"],
@@ -59,17 +66,28 @@ const rule: [string, Record<string, string>, boolean][] = [
   ["https://s.example/home", {}, false],
 ];
 for (const [u, h, refused] of rule) check((requestFault(u, h) !== null) === refused, `${refused ? "blocks" : "lets through"} ${new URL(u).pathname}${Object.keys(h).length ? ` with ${Object.keys(h).join(", ")}` : ""}`);
+check(isProbe("https://s.example/api/demo/status", "GET") && !isProbe("https://s.example/api/demo/status", "POST") && !isProbe("https://s.example/api/demo/reset", "GET"), "the probe is exactly GET /api/demo/status");
+for (const [addr, refused] of [["127.0.0.1", true], ["10.1.2.3", true], ["::1", true], ["fd00::1", true], ["15.222.1.10", false]] as [string, boolean][])
+  check((await refusedResolved("https://localtest.example", async () => [{ address: addr }])) !== null === refused, `a public name resolving to ${addr} is ${refused ? "refused" : "taken"}`);
+check((await refusedResolved("https://nowhere.example", async () => { throw new Error("ENOTFOUND"); })) !== null, "a name that does not resolve is refused");
 check(LOCAL_ONLY.test("/api/platform/session/local") && !LOCAL_ONLY.test("/api/platform/session"), "the local-only list names /session/local and not the real session route");
 
 // ---- 2c. the guard in a real Chromium: what reaches a server
 const seen: string[] = [];
-const server = createServer((req, res) => { seen.push(`${req.url} ${req.headers["x-actor"] ? "x-actor" : "-"}`); res.writeHead(200, { "content-type": "text/html" }); res.end("<!doctype html><title>scratch</title><p>scratch</p>"); });
+const PW = "Scratch-Pw-9417";   // not a real value: the watch's test password
+const PAGES: Record<string, string> = {
+  "/late-set-up": `<p>code step</p><script>setTimeout(() => { const d = document.createElement("div"); d.setAttribute("data-step", "set-up"); d.textContent = "Set up your authenticator"; document.body.append(d); }, 1500)</script>`,
+  "/password-shown": `<p>Your password is ${PW}</p>`,
+  "/field-turned": `<input type="password" id="x"><script>setTimeout(() => { document.getElementById("x").type = "text"; }, 800)</script>`,
+  "/field-dots": `<input type="password" value="${PW}"><p>Sign in</p>`,
+};
+const server = createServer((req, res) => { seen.push(`${req.url} ${req.headers["x-actor"] ? "x-actor" : "-"}`); res.writeHead(200, { "content-type": "text/html" }); res.end(`<!doctype html><title>scratch</title><body><p>scratch</p>${PAGES[req.url ?? ""] ?? ""}</body>`); });
 await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
 const port = (server.address() as { port: number }).port;
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 try {
-  const ctx = await browser.newContext(), faults: string[] = [];
-  await guard(ctx, faults);
+  const ctx = await browser.newContext(), faults: string[] = [], probes: string[] = [];
+  await guard(ctx, faults, probes);
   const p = await ctx.newPage();
   await p.goto(`http://127.0.0.1:${port}/start`);
   // script text, not a function: tsx's compiler adds a helper (__name) the page does not have
@@ -82,6 +100,7 @@ try {
       await go("/api/programs", { "x-actor": "user-A" }),
       await go("/api/runtime/cases", { "x-actor": "staff-1", "x-staff-session": "t" }),
       await go("/plain"),
+      await go("/api/demo/status", { "x-actor": "user-A" }),
     ];
   })()`);
   check(tried.slice(0, 4).every((s) => s === 0), `the browser's local-only and simulated-person requests were stopped (statuses ${tried.slice(0, 4).join(", ")})`);
@@ -89,7 +108,42 @@ try {
   check(!seen.some((s) => /session\/local|\/api\/demo|fake-pay/.test(s)), `the server never saw /session/local, /api/demo or a fake page (it saw: ${seen.map((s) => s.split(" ")[0]).join(", ")})`);
   check(!seen.some((s) => s.endsWith(" x-actor") && !s.startsWith("/api/runtime/")), "the server saw x-actor only on the session-paired case call");
   check(faults.length === 4, `the guard remembered 4 faults (${faults.length})`);
+  check(tried[6] === 0 && probes.length === 1 && !seen.some((s) => s.startsWith("/api/demo/status")), `the app's probe GET /api/demo/status was stopped, counted once (${probes.length}) and is no fault (review r1 I1)`);
   await ctx.close();
+
+  // ---- 5. the watch and what is kept (review r1 I2)
+  const NO_VIDEO = launchLib.videoGap();
+  const watched = async (path: string) => {
+    const tmp = mkdtempSync(join(tmpdir(), "film-scenes-check-")), out = mkdtempSync(join(tmpdir(), "film-scenes-out-"));
+    // Playwright's own video when its ffmpeg is installed (CI's "playwright install chromium" brings it); else a stand-in
+    // file of the same kind, so the discard is still proven (the line says which)
+    const c = await browser.newContext(NO_VIDEO ? {} : { recordVideo: { dir: tmp, size: { width: 640, height: 400 } } });
+    if (NO_VIDEO) writeFileSync(join(tmp, "0123abcd.webm"), "stand-in");
+    await c.addInitScript({ content: WATCH_INIT });
+    const q = await c.newPage();
+    await q.goto(`http://127.0.0.1:${port}${path}`);
+    let saw = "";
+    for (const end = Date.now() + 4_000; Date.now() < end && !saw;) { const r = await look(q, PW); if (r !== "blind") saw = r; await q.waitForTimeout(150); }
+    await q.screenshot({ path: join(tmp, "02-a-firm-signs-up.png") });
+    await c.close();
+    const hadVideo = readdirSync(tmp).some((f) => f.endsWith(".webm"));
+    settle(tmp, out, false);
+    const left = readdirSync(out).filter((f) => /\.(webm|png)$/.test(f));
+    rmSync(out, { recursive: true, force: true });
+    return { saw, hadVideo, left, tmpGone: !existsSync(tmp) };
+  };
+  for (const [path, want] of [["/late-set-up", "set-up"], ["/password-shown", "password"], ["/field-turned", "password"], ["/field-dots", ""]] as [string, string][]) {
+    const r = await watched(path);
+    check(r.saw === want, `the watch on ${path} saw ${JSON.stringify(r.saw)} (wanted ${JSON.stringify(want)})`);
+    if (want) check(r.hadVideo && !r.left.length && r.tmpGone, `a run not kept after ${path}: it had recorded${NO_VIDEO ? " (a stand-in .webm: no ffmpeg here)" : ""}, and leaves no .webm or .png in the output folder (${r.left.join(", ") || "none"}); its private folder is gone`);
+  }
+  {
+    const tmp = mkdtempSync(join(tmpdir(), "film-scenes-check-")), out = mkdtempSync(join(tmpdir(), "film-scenes-out-"));
+    for (const f of ["video.webm", "a1b2c3d4.webm", "01-the-problem-the-front-door.png", "notes.txt"]) writeFileSync(join(tmp, f), "x");
+    const moved = settle(tmp, out, true).sort();
+    check(moved.join(",") === "01-the-problem-the-front-door.png,video.webm" && !existsSync(tmp) && readdirSync(out).sort().join(",") === moved.join(","), `a kept run moves only video.webm and the scene screenshots (${moved.join(", ")}), not Playwright's raw recording`);
+    rmSync(out, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true }); rmSync(tmp, { recursive: true, force: true });
+  }
 } finally { await browser.close(); server.close(); }
 
 // ---- 3. the scenes

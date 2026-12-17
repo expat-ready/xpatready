@@ -2,18 +2,27 @@
 // real signed-in person. capture-demo.ts stays for local proofs (an isolated copy, its local sign-in and demo inbox);
 // this file is the staging one and shares nothing local with it:
 //  * Target: an HTTPS address only. localhost, loopback, a private or link-local address, *.localhost, *.local, a bare
-//    host name and plain HTTP are refused with exit 2 before anything opens (refusedTarget).
+//    host name and plain HTTP are refused with exit 2 before anything opens (refusedTarget), and so is a public name
+//    that resolves to one of them (refusedResolved, review r1 N2).
 //  * No simulated person: this file sets no header, makes no API call of its own (every request is the browser's, from
 //    the page) and never writes localStorage "xr-actor". Every request the browser makes passes guard(): a local-only
 //    route (/api/platform/session/local, /api/demo/*, a fake vendor page /fake-*) is aborted and fails the scene; a
 //    request carrying x-actor without a signed-in session beside it (x-staff-session or x-system-session; staging
 //    refuses it, core.ts refuseActorHeader) is aborted and fails the scene. The app's own case calls pair x-actor with
 //    the staff session (IJ-1, web/src/lib/api.ts caseHeaders): staging accepts those, and the guard lets them through.
+//    One exception, review r1 I1: the app's own probe GET /api/demo/status (lib/api.ts useDemoOn, on every load: "is
+//    this a local copy?") is aborted too but is no fault: the app reads a failed probe as staging's 404, so the screen
+//    is the same; the probes are counted in capture.json.
 //  * Sign-in: scene 2 is the real staff sign-in through our own page (email, password as dots, authenticator code), as
 //    FILM-STAGING-SIGNIN films it. The person is read from the secret's JSON on stdin, inside the job only (P-1003): its
 //    `film` object when it has one, else its top level ({email, password, totpKey}). Nothing printed holds a value (say()
-//    withholds a line that does; the screenshots mask every input and the email). An authenticator set-up step or key on
-//    screen ends the recording at once and deletes the video (no film may show a key).
+//    withholds a line that does, and capture.json is checked the same way). Film mode's watch (check_r15_staging_walk.ts)
+//    runs for the whole film (review r1 I2): an authenticator set-up step or key, a password field that stops being one,
+//    or the password anywhere in the page ends the recording at once and deletes it. The video and screenshots are
+//    recorded in a private temporary folder and moved to the output folder only at the end of a run whose sign-in
+//    passed and whose watch saw nothing; a crash or a cancelled job leaves nothing there to upload. A failed sign-in
+//    (scene 2) stops the run: the later scenes are not filmed. Screenshots carry no masks (a mask is drawn into the
+//    page, so it would show in the video, review r1 N3).
 //  * Data: the firm the desk built by hand on staging (P-1050, P-1051; FILM_FIRM, default "Maple & Harbour"). Nothing
 //    is created by database or seed: the prospect and the case are found on screen (FILM_PROSPECT, FILM_CASE: names,
 //    else the first on the list), and a scene whose data is not there is FAIL with "missing: <the exact data>".
@@ -29,11 +38,13 @@
 //   ... | tsx --tsconfig api/tsconfig.json tests/demo/capture-staging.ts https://staging.lab.expatready.com
 // Test: tests/check_capture_staging.ts.
 import { createHmac } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { lookup } from "node:dns/promises";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type BrowserContext } from "playwright";
+import { chromium, type BrowserContext, type Page } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { askedOnce, missingScreen, sceneVerdict, scenesOf } from "./scene-screens.ts";
 
@@ -52,6 +63,18 @@ export function refusedTarget(raw: string | undefined): string | null {
   if (isIP(h) === 6 && (h === "::1" || h === "::" || /^(fc|fd|fe8|fe9|fea|feb)/.test(h) || h.startsWith("::ffff:"))) return "a loopback or private address: staging only";
   return null;
 }
+/** Review r1 N2: a public name that resolves to a loopback or private address is refused too (`find` is the DNS lookup;
+ *  a test passes its own). */
+export async function refusedResolved(raw: string, find: (host: string) => Promise<{ address: string }[]> = (h) => lookup(h, { all: true })): Promise<string | null> {
+  const first = refusedTarget(raw); if (first) return first;
+  const host = new URL(raw).hostname.replace(/^\[|\]$/g, "");
+  if (isIP(host)) return null;
+  let found: { address: string }[];
+  try { found = await find(host); } catch { return "the name does not resolve"; }
+  if (!found.length) return "the name does not resolve";
+  for (const a of found) if (refusedTarget(`https://${isIP(a.address) === 6 ? `[${a.address}]` : a.address}/`)) return `the name resolves to a loopback or private address (${a.address}): staging only`;
+  return null;
+}
 /** Routes that exist only on a local copy (the simulated sign-in, the demo inbox and status, the fake vendor pages). */
 export const LOCAL_ONLY = /\/api\/platform\/session\/local(\/|\?|$)|\/api\/demo(\/|\?|$)|\/fake-[a-z-]+(\/|\?|$)/i;
 /** What is wrong with a request the browser is about to send, or null. */
@@ -62,13 +85,48 @@ export function requestFault(url: string, headers: Record<string, string>): stri
   if (h["x-actor"] !== undefined && h["x-staff-session"] === undefined && h["x-system-session"] === undefined) return `x-actor without a signed-in session (${path}; staging refuses it)`;
   return null;
 }
-/** Every request of the context passes requestFault: a fault is aborted and remembered. */
-export async function guard(ctx: BrowserContext, faults: string[]) {
+/** Review r1 I1: the app's own "is this a local copy?" probe (web/src/lib/api.ts useDemoOn): aborted, never a fault. */
+export const isProbe = (url: string, method: string) => { try { return method === "GET" && new URL(url).pathname === "/api/demo/status"; } catch { return false; } };
+/** Every request of the context passes requestFault: a fault is aborted and remembered; the probe is aborted and counted. */
+export async function guard(ctx: BrowserContext, faults: string[], probes: string[] = []) {
   await ctx.route("**/*", (route) => {
-    const r = route.request(), f = requestFault(r.url(), r.headers());
+    const r = route.request();
+    if (isProbe(r.url(), r.method())) { probes.push("GET /api/demo/status"); return route.abort("blockedbyclient"); }
+    const f = requestFault(r.url(), r.headers());
     if (f) { faults.push(f); return route.abort("blockedbyclient"); }
     return route.continue();
   });
+}
+// ---- film mode's watch (check_r15_staging_walk.ts film(), review r1 I2), as script text: tsx's compiler adds a helper
+// to a function that the page does not have
+/** In the page from before its first script: a set-up step or key, or a field that was a password field and is not one
+ *  now, even for a moment, is remembered. */
+export const WATCH_INIT = `(() => {
+  const look = () => {
+    if (document.querySelector('[data-step="set-up"], [data-set-up-key]')) window.xrFilmSaw = window.xrFilmSaw || "set-up";
+    for (const e of document.querySelectorAll("input")) { if (e.type === "password") e.xrWasPassword = true; else if (e.xrWasPassword) window.xrFilmSaw = window.xrFilmSaw || "password"; }
+  };
+  new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["type", "data-step", "data-set-up-key"] });
+  document.addEventListener("DOMContentLoaded", look);
+})();`;
+const LOOK = `(pw) => {
+  if (window.xrFilmSaw) return window.xrFilmSaw;
+  if (document.querySelector('[data-step="set-up"], [data-set-up-key]')) return "set-up";
+  const fold = (t) => String(t).toLowerCase().replace(/\\s+/g, ""), f = fold(pw);
+  const copy = document.documentElement.cloneNode(true);
+  for (const i of copy.querySelectorAll('input[type="password"]')) i.removeAttribute("value");
+  if ([copy.outerHTML, document.body ? document.body.innerText : "", document.title].some((t) => fold(t).includes(f))) return "password";
+  for (const i of document.querySelectorAll("input, textarea")) if (i.type !== "password" && fold(i.value).includes(f)) return "password";
+  return "";
+}`;
+/** "" when the page shows nothing a film may not; "set-up", "password", or "blind" when the page cannot be read. */
+export const look = (p: Page, password: string) => p.evaluate<string>(`(${LOOK})(${JSON.stringify(password)})`).catch(() => "blind");
+/** A run's private folder: kept files go to `out` only when `keep`; the folder is removed either way. */
+export function settle(tmp: string, out: string, keep: boolean): string[] {
+  const moved: string[] = [];
+  if (keep) for (const f of readdirSync(tmp)) if (/^(video\.webm|\d{2}-[a-z0-9-]+\.png)$/.test(f)) { copyFileSync(join(tmp, f), join(out, f)); moved.push(f); }
+  rmSync(tmp, { recursive: true, force: true });
+  return moved;
 }
 /** A scene whose data is not on staging: listed, never seeded. */
 export class Missing extends Error {}
@@ -79,7 +137,7 @@ const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(imp
 if (isMain) process.exit(await run());
 
 async function run(): Promise<number> {
-  const target = process.argv[2], why = refusedTarget(target);
+  const target = process.argv[2], why = refusedTarget(target) ?? (process.argv.length === 3 ? await refusedResolved(target!) : null);
   if (process.argv.length !== 3 || why) { console.log(`refused: ${why ?? "usage: capture-staging.ts <https staging address>   (the secret's JSON on stdin)"}`); return 2; }
   const BASE = new URL(target!).origin;
   const STUDIO = join(import.meta.dirname, "..", ".."), PRODUCT = join(STUDIO, "..", "..", "product");
@@ -109,18 +167,23 @@ async function run(): Promise<number> {
   const gap = launchLib.videoGap();
   if (gap) { console.log(`usage: ${gap}`); return 2; }
   mkdirSync(OUT, { recursive: true });
+  const TMP = mkdtempSync(join(tmpdir(), "film-scenes-"));   // the recording and screenshots until the run is known clean
 
   const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   const SIZE = { width: 1440, height: 900 };
-  const ctx = await browser.newContext({ viewport: SIZE, locale: "en-CA", colorScheme: "light", reducedMotion: "reduce", recordVideo: { dir: OUT, size: SIZE } });
-  const faults: string[] = [];
-  await guard(ctx, faults);
+  const ctx = await browser.newContext({ viewport: SIZE, locale: "en-CA", colorScheme: "light", reducedMotion: "reduce", recordVideo: { dir: TMP, size: SIZE } });
+  const faults: string[] = [], probes: string[] = [];
+  await guard(ctx, faults, probes);
+  await ctx.addInitScript({ content: WATCH_INIT });
   const p = await ctx.newPage(), video = p.video();
+  /** What the watch saw ("" nothing): looked at every 150 ms for the whole film; anything ends the recording at once. */
+  let saw = "", watching = true;
+  const seen = async () => { if (!saw && watching) { const r = await look(p, PASSWORD); if (r && r !== "blind") { saw = r; watching = false; await ctx.close().catch(() => undefined); } } return saw; };
+  const watch = setInterval(() => { void seen(); }, 150);
   let errors: string[] = [];
   p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const hold = (ms = 2_500) => p.waitForTimeout(ms);
   const go = async (path: string, wait?: () => Promise<unknown>) => { await p.goto(`${BASE}${path}`); if (wait) await wait(); await hold(1_200); };
-  let setUpShown = false;
   let lastStep = Math.floor(Date.now() / 30_000);   // any code of this step may have been used already
   const freshCode = async () => { for (;;) { const now = Date.now() / 1000, step = Math.floor(now / 30); if (step > lastStep && now % 30 < 25) { lastStep = step; const c = totp(KEY, step); typed.push(c); return c; } await new Promise((r) => setTimeout(r, 400)); } };
 
@@ -149,7 +212,7 @@ async function run(): Promise<number> {
       await password.click(); await password.pressSequentially(PASSWORD, { delay: 55 }); await hold(700);
       await p.getByRole("button", { name: "Next", exact: true }).click();
       const next = await Promise.race([p.locator('[data-step="code"]').waitFor({ timeout: 30_000 }).then(() => "code"), p.locator('[data-step="set-up"]').waitFor({ timeout: 30_000 }).then(() => "set-up")]).catch(() => "none");
-      if (next === "set-up") { setUpShown = true; throw new Error("the page showed an authenticator set-up step: the recording is ended and deleted"); }
+      if (next === "set-up") { saw ||= "set-up"; watching = false; await ctx.close().catch(() => undefined); throw new Error("the page showed an authenticator set-up step: the recording is ended and deleted"); }
       if (next !== "code") throw new Error("no code step after Next (the email or the password was refused)");
       let home = false;
       for (const attempt of [1, 2]) {
@@ -260,18 +323,19 @@ async function run(): Promise<number> {
   const results: Result[] = [];
   let code = 0;
   const pathOf = () => { try { return new URL(p.url()).pathname; } catch { return ""; } };
+  let signInFailed = false;
   const scenesMatch = SCENES.length > 0 && SCENES.every((s) => steps[s.n]) && SCENES.length === Object.keys(steps).length;
   if (!scenesMatch) { say(`FAIL  the script's scenes (${SCENES.map((s) => s.n).join(", ")}) and this recorder's steps (${Object.keys(steps).join(", ")}) differ`); code = 1; }
   else for (const s of SCENES) {
-    if (setUpShown) break;
+    if (saw) break;
     errors = []; const before = faults.length;
     let notes: string[] = [], failed = "";
     try { notes = await steps[s.n](); } catch (e) { failed = e instanceof Missing ? e.message : `step stopped: ${e instanceof Error && e.name === "TimeoutError" ? "timed out" : String(e instanceof Error ? e.message : e).split("\n")[0].slice(0, 160)}`; }
-    if (setUpShown) break;
+    if (saw || (await seen())) break;
     const text = await p.evaluate(() => document.body.innerText).catch(() => "");
     const chrome = CHROME.filter(([, re]) => re.test(text)).map(([w]) => w);
     const shot = `${String(s.n).padStart(2, "0")}-${s.scene.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.png`;
-    await p.screenshot({ path: join(OUT, shot), mask: [p.locator("input"), p.getByText(EMAIL)] }).catch(() => undefined);
+    await p.screenshot({ path: join(TMP, shot) }).catch(() => undefined);
     const gone = await missingScreen(p, s.n, failed ? 1_000 : 10_000);
     const blocked = faults.slice(before);
     const verdict = blocked.length ? "FAIL" : sceneVerdict({ failed, chrome, errors, missing: gone });
@@ -279,17 +343,27 @@ async function run(): Promise<number> {
     const all = [...(failed ? [failed] : []), ...blocked.map((f) => `blocked: ${f}`), ...(gone && !failed ? [gone] : []), ...(chrome.length ? [`demo chrome: ${chrome.join(", ")}`] : []), ...(errors.length ? [`page errors: ${errors.length}`] : []), ...notes];
     results.push({ n: s.n, scene: s.scene, verdict, path: pathOf(), notes: all, shot });
     say(`${verdict}  scene ${s.n} ${s.scene}${verdict === "FAIL" ? ` — ${all.slice(0, 4).join("; ") || "failed"}` : ""}`);
+    if (s.n === 2 && verdict === "FAIL") { signInFailed = true; say("FAIL  the sign-in (scene 2) did not pass: the later scenes are not filmed, and nothing recorded is kept"); break; }
   }
-  await p.getByRole("button", { name: "Sign out" }).click({ timeout: 5_000 }).catch(() => undefined);   // off the film's end: the session is not left open
-  await ctx.close();
+  if (!saw) await seen();   // one last look before the recording ends
+  watching = false; clearInterval(watch);
+  if (!saw) await p.getByRole("button", { name: "Sign out" }).click({ timeout: 5_000 }).catch(() => undefined);   // off the film's end: the session is not left open
+  await ctx.close().catch(() => undefined);   // ends the recording
+  if (video && !saw && !withheld && !signInFailed) await video.saveAs(join(TMP, "video.webm")).catch(() => undefined);
+  if (video) await video.delete().catch(() => undefined);   // Playwright's own file, whatever its name
   await browser.close();
-  if (setUpShown || withheld) {
+  const keep = !saw && !withheld && !signInFailed && existsSync(join(TMP, "video.webm"));
+  const kept = settle(TMP, OUT, keep);
+  if (!keep) {
     code = 1;
-    for (const f of readdirSync(OUT)) if (/\.(webm|png)$/.test(f)) rmSync(join(OUT, f), { force: true });
-    if (video) await video.delete().catch(() => undefined);
-    say(`FAIL  the recording and the screenshots were deleted: ${setUpShown ? "an authenticator set-up step was on screen" : "a printed line held a secret value"}`);
-  } else if (video) { await video.saveAs(join(OUT, "video.webm")); await video.delete(); }
-  writeFileSync(join(OUT, "capture.json"), JSON.stringify({ row: "RECORDER-ON-STAGING", target: BASE, firm: FIRM, signedInAs: from, at: new Date().toISOString(), viewport: "1440x900", recordingMode: "on", narration: "none (dry recording)", mailbox: MAILBOX ? "set" : "not set (Question 1)", blocked: faults, scenes: results, verdict: code ? "FAIL" : "PASS" }, null, 2));
+    const why = saw === "set-up" ? "an authenticator set-up step or key was on screen" : saw === "password" ? "the password showed in clear, or a password field stopped being one" : withheld ? "a printed line held a secret value" : signInFailed ? "the sign-in did not pass" : "the video was not saved";
+    say(`FAIL  nothing recorded is kept (no video, no screenshot): ${why}`);
+  }
+  const report = JSON.stringify({ row: "RECORDER-ON-STAGING", target: BASE, firm: FIRM, signedInAs: from, at: new Date().toISOString(), viewport: "1440x900", recordingMode: "on", narration: "none (dry recording)", mailbox: MAILBOX ? "set" : "not set (Question 1)", kept, blocked: faults, probes: probes.length, scenes: results, verdict: code ? "FAIL" : "PASS" }, null, 2);
+  // review r1 N1: capture.json is an artifact, so it passes the same test as a printed line
+  const clean = !typed.some((v) => report.includes(v) || report.includes(encodeURIComponent(v)) || report.includes(JSON.stringify(v).slice(1, -1)));
+  if (!clean) { code = 1; say("FAIL  capture.json held a secret value: only its verdict is written"); }
+  writeFileSync(join(OUT, "capture.json"), clean ? report : JSON.stringify({ row: "RECORDER-ON-STAGING", verdict: "FAIL", withheld: "capture.json held a secret value" }, null, 2));
   say(`${code ? "FAIL" : "PASS"}  ${results.filter((r) => r.verdict === "PASS").length} of ${SCENES.length} scenes on ${BASE}; out: ${OUT}`);
   return code;
 }
