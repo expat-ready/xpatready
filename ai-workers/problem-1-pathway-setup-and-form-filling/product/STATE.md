@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_66262045-7d46-44c8-b58e-113b8138629e Lead 4 · 16 Dec 23:0x IST (took over from Lead 3 local_8b37cac3, context 345k; hand-over: side-session notes lead3-state-2026-12-16.md, sections '17:4x IST: hand-over block for Lead 4' to '22:4x IST')
+current_lead: local_35d5b091-fad6-4454-8b77-0f9fe6b5b81a Lead 5 · 17 Dec 06:0x IST (fresh daily Lead, founder "Yes, fresh daily" 17 Dec 06:0x IST; took over from Lead 4 local_66262045; hand-over: side-session notes lead4-handover-2026-12-17.md)
 
-updated: 2026-12-16 23:1x IST (Lead 4: took over from Lead 3 at 23:0x IST; main red on check_runtime_r1c since bulk B 4755f6217c, MAIN-R1C-REMOVE-CONTRAST first (P-214); before, 2026-12-16 17:4x IST (Lead 3: rows owed from Lead 2, the discovery exit rule P-1042, cycle plan for Film 1; before, 2026-12-16 16:39 IST (Lead 3: took over from Lead 2 at 16:4x IST; before, Lead 2 14:4x IST: investor-eyes sweep rows FILM-RECORDER-RETAINER, FILM-SCENE7-HANDOFF, GOLDEN-PRIYA-WON, CONFLICT-PLAIN-WORDS; CORP-LINK-UI)))
+updated: 2026-12-17 06:0x IST (Lead 5: took over from Lead 4 at 06:0x IST, fresh daily; before, 2026-12-16 23:1x IST (Lead 4: took over from Lead 3 at 23:0x IST; main red on check_runtime_r1c since bulk B 4755f6217c, MAIN-R1C-REMOVE-CONTRAST first (P-214); before, 2026-12-16 17:4x IST (Lead 3: rows owed from Lead 2, the discovery exit rule P-1042, cycle plan for Film 1; before, 2026-12-16 16:39 IST (Lead 3: took over from Lead 2 at 16:4x IST; before, Lead 2 14:4x IST: investor-eyes sweep rows FILM-RECORDER-RETAINER, FILM-SCENE7-HANDOFF, GOLDEN-PRIYA-WON, CONFLICT-PLAIN-WORDS; CORP-LINK-UI))))
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
@@ -49,5 +49,6 @@ Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lea
 
 14 Dec: Lead 8 (local_dd011780, 06:05-07:26), Lead 9 (local_d0a73cf1, 07:26-09:22), Lead 10 (local_558d9c9d, 09:22-10:59); new account: Lead 1 (local_d6b88b60, from 11:30); standby Lead 11 (local_8d675142, archived at T-0).
 15 Dec: Lead 2 (local_f17147ee, to 06:55), Lead 3 (local_793820dd, 06:55-22:12), Lead 4 (local_539ef04d, from 22:12).
-16 Dec: Lead 1 (local_9dd890c1, to 11:39), Lead 2 (local_23df2571, 11:39-16:4x), Lead 3 (local_8b37cac3, 16:4x-23:0x), Lead 4 (local_66262045, from 23:0x).
+16 Dec: Lead 1 (local_9dd890c1, to 11:39), Lead 2 (local_23df2571, 11:39-16:4x), Lead 3 (local_8b37cac3, 16:4x-23:0x), Lead 4 (local_66262045, from 23:0x; to 06:0x 17 Dec).
+17 Dec: Lead 5 (local_35d5b091, from 06:0x; fresh daily).
 
