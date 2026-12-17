@@ -7,7 +7,7 @@ No migration. No changed shared contract. No app code, CDK or workflow file chan
 ## For the founder (three lines)
 1. The last staging reset (run 49305975887) loaded none of the 5 provincial programs because the reset acted as pretend people ("Simulated people work only on a local copy"). Staging rightly refuses them, and it still does.
 2. The reset now signs in staging's three Sample content staff (author, reviewer, approver; made by staging-content-staff) and loads the programs as them, then ends their sessions.
-3. The Film 1 family case (tours 3 and 4) is **not** in this PR: it needs a decision from the tech lead (question below). After your two runs below, staging shows the 5 provincial programs released.
+3. The Film 1 family case (tours 3 and 4) is **not** in this PR: the tech lead made it its own row, STAGING-FIRM-DEMO-DATA, started when this PR merges. After your two runs below, staging shows the 5 provincial programs released.
 
 ## Explainer
 **Cause.** `tools/staging-reset.ts` step d starts the service's own server inside the task and calls the Studio routes through `loopbackCall`, which set `"x-actor": "user-A"` (and user-C, user-B) on every call. Off a local copy `core.ts` `refuseActorHeader` (line 222) answers 401 `ACTOR_HEADER_REFUSED` to any Studio call carrying `x-actor`. So every stream stopped at its first call (`POST /program-nodes`).
@@ -19,19 +19,20 @@ No migration. No changed shared contract. No app code, CDK or workflow file chan
 * Whatever happens (a failed step too), the task then ends those three people's sessions (`sessionsEndedAt`, which the guard checks on every call), so the tokens are refused from then on.
 * With no sessions, the streams step fails in its own words before the server starts: there is no fallback to a simulated person.
 
-**Reviewer point (security):** ECS records container overrides in the task description and CloudTrail's RunTask event, so the three access tokens are visible there to account readers. Mitigation: Sample content staff on staging only, content roles only; Cognito access tokens lapse within 60 minutes; the task ends the sessions as soon as it finishes. Two limits (review round 1): ending the sessions (`sessionsEndedAt`) refuses the tokens in our app only; until they lapse they still work against Cognito's own self-service calls (e.g. replacing that person's authenticator). And a task that is killed (the job's 35-minute limit, out of memory) never reaches its `finally`, so its sessions lapse on their own within the hour. Optional hardening, its own row (a new CDK grant): the job signs the three out at Cognito (`admin-user-global-sign-out`) after the task stops. The alternative (run the stream calls from the GitHub runner against the public URL) needs a workflow change and API replacements for the loader's two direct reads; I judged it slower for today. Say if you want it.
+**Reviewer point (security):** ECS records container overrides in the task description and CloudTrail's RunTask event, so the three access tokens are visible there to account readers. Mitigation: Sample content staff on staging only, content roles only; Cognito access tokens lapse within 60 minutes; the task ends the sessions as soon as it finishes. Two limits (review round 1): ending the sessions (`sessionsEndedAt`) refuses the tokens in our app only; until they lapse they still work against Cognito's own self-service calls (e.g. replacing that person's authenticator). And a task that is killed (the job's 35-minute limit, out of memory) never reaches its `finally`, so its sessions lapse on their own within the hour. Optional hardening, its own row (a new CDK grant): the job signs the three out at Cognito (`admin-user-global-sign-out`) after the task stops. **Tech lead's answer (Lead 8, 08:5x IST): accepted for this PR.** The lasting fix is the follow-up row **STAGING-RESET-IN-TASK-SIGNIN**: the task reads `xr/staging/CONTENT_STAFF` and signs the three in itself, so no token passes in an override (P-1003).
 
 ## Plan
 1. STAGING-RESET-PROVINCIAL (this PR): the reset acts as real staging content staff; a check proves the simulated header stays refused.
-2. STAGING-GOLDEN-CASE: **not built; Question for the tech lead (below).**
+2. STAGING-GOLDEN-CASE: **not built here.** The tech lead (Lead 8, 08:5x IST) agreed the scope: it becomes its own row, **STAGING-FIRM-DEMO-DATA**, after this PR merges.
+3. Follow-up row **STAGING-RESET-IN-TASK-SIGNIN**: the task signs in itself (see the security point above).
 
-## Question for the tech lead: STAGING-GOLDEN-CASE scope
+## STAGING-GOLDEN-CASE scope (answered: its own row, STAGING-FIRM-DEMO-DATA)
 The Film 1 golden family case cannot be loaded "through the API as that staging user" without decisions beyond this row's touches:
 * The story (`api/src/finished-story.ts` `finishFamilyCase`, ~550 lines) acts as **three kinds of people** on the case routes: the case officer and the representative (firm staff: on staging a firm `x-staff-session` from the staff Cognito pool, a member of the case's firm with those duties) and the **client** (`user-P`; on staging a client acts only through the portal/link, so its answer and re-confirm steps need a portal path: app code).
 * It needs the **Visitor visa** program released on staging first; the reset deliberately does not reload the six (P-951, DEMO-OFF), so "at least one released program" for the family case is the six's, not a provincial stream.
 * `demo-golden-check.ts` reads the database and `/api/demo/golden/finish` is 404 off local (DEMO-OFF).
 
-**Recommendation:** split it into its own row after this merges: (a) release the Visitor visa combination on staging as the content staff (this PR's sessions); (b) a staging firm staff member (the wall Owner of `sample-demo`, `xr/staging/SMOKE_STAFF_TOTP`) opens and works the case; (c) the client steps through the portal (app code, a breaker on permissions). Today's fastest stopgap for tours 3 and 4 is the local demo (Mac) or the film, not staging.
+**Tech lead's answer (Lead 8, 08:5x IST):** agreed. It becomes its own row, **STAGING-FIRM-DEMO-DATA**, started when this PR merges, covering: (a) release the Visitor visa combination on staging as the content staff (this PR's sessions); (b) a staging firm staff member (the wall Owner of `sample-demo`, `xr/staging/SMOKE_STAFF_TOTP`) opens and works the case; (c) the client steps through the portal (app code, a breaker on permissions); plus the staging Owner's own firm seeded with leads, prospects, a booking and a retainer. Staging only (founder, P-1045).
 
 ## Dispatch steps (after the founder merges)
 GitHub → Actions → **staging-reset** → Run workflow:
@@ -42,14 +43,16 @@ GitHub → Actions → **staging-reset** → Run workflow:
 3. Reply on this PR with both run ids (the lane adds them here).
 
 ## Review rounds
+* Rounds 2 and 3: **Approve** on 773b182b43, then on a7a21ea2c7 (round 3 allowed by Lead 8: a diff-only look, the reviewer's own notes file).
 * Round 1 (40060ad56b): **Changes**. Important I1: in `staging-reset-task.sh` the sign-in loop's `role=${p%%=*}` overwrote the task role name, so every run (dry and real) passed `--expect-role approver` and the reset refused it (exit 2). Fixed: the loop variable is `who`. Fail test first: the new check 8 runs the job itself with a stub `aws` and read `--expect-role approver` (2 failed) before the fix, 0 failed after. Nit N2: `code_of` waited for a fresh 30-second step between people; each person's key now keeps its own last step (the check runs in about 2 s, not about 2 min). The two security limits above were added from this round.
 
 ## Checks
 * `tests/check_staging_reset_actor.ts`: on origin/main 7b84641d's `staging-reset.ts` **exit 1** (2 failed: the source sends `x-actor`; no session call); on this head **exit 0** (32 passed, including check 8: the job run with a stub `aws`, dry and real).
 * `tests/check_staging_reset_refusals.ts`: exit 0 (31 passed), unchanged.
 * `bash -n tools/staging-reset-task.sh`: ok.
+* `run-suites.sh --changed origin/main..HEAD` on a7a21ea2c7: exit 0 (22 chosen: 21 PASS, 1 quarantined, `check_screen01_api.ts`, P-205).
 
-Done when: `tests/check_staging_reset_actor.ts` fails on main and exits 0 on this head (above); the founder's two staging-reset runs (dry, then real) show all 5 provincial programs released, with their run ids added here. STAGING-GOLDEN-CASE: per the tech lead's answer. Stop after 3 tries a step.
+Done when: `tests/check_staging_reset_actor.ts` fails on main and exits 0 on this head (above); the founder's two staging-reset runs (dry, then real) show all 5 provincial programs released, with their run ids added here. STAGING-GOLDEN-CASE: moved to its own row STAGING-FIRM-DEMO-DATA (the tech lead, 08:5x IST). Stop after 3 tries a step.
 Mutation: put back `"x-actor": actor` in `callHeaders` (tools/staging-reset.ts) → check 1 and check 2 of check_staging_reset_actor.ts fail; rename the job's loop variable back to `role` (tools/staging-reset-task.sh) → check 8 fails (`--expect-role approver`).
 Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md, open PRs (records batch 3, #7514, has the rows only), main's code and qa/BUGS.md for STAGING-RESET-PROVINCIAL, STAGING-GOLDEN-CASE, staging-reset, ACTOR_HEADER_REFUSED; none building them.
 Docs read: none (no new library API; the Cognito calls are staging-content-staff.sh's own, copied).
