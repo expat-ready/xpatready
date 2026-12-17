@@ -22,6 +22,12 @@ import {
   consentUrl, exchangeCode, oauthState, OAuthRefused, pkcePair, refreshTokens, type FetchLike, type OAuthClient, type UsedNonces,
 } from "../../platform/oauth/oauth.ts";
 
+/** CONNECT-PARTIAL-GRANT: each scope's short word, sent back to the page so it names what was left unticked. */
+export const CALENDAR_PERMISSION_WORD: Readonly<Record<string, string>> = Object.freeze({
+  "https://www.googleapis.com/auth/calendar.freebusy": "busy",
+  "https://www.googleapis.com/auth/calendar.calendarlist.readonly": "calendars",
+  "https://www.googleapis.com/auth/calendar.events": "events",
+});
 /** Free/busy read, calendar list read, event write (each the narrowest scope Google lists for the method we call). */
 export const GOOGLE_CALENDAR_SCOPES = Object.freeze([
   "https://www.googleapis.com/auth/calendar.freebusy",
@@ -87,7 +93,7 @@ export class GoogleCalendarAdapter implements CalendarPort {
     if (!t.refreshToken) throw new CalendarRefused("PROVIDER_ERROR", "Google gave no lasting access: start again.");
     if (!tokensFit(t.accessToken, t.refreshToken)) throw new CalendarRefused("PROVIDER_ERROR", "Google's token answer was not readable.");
     const missing = GOOGLE_CALENDAR_SCOPES.filter((s) => !t.scopes.includes(s));
-    if (missing.length) throw new CalendarRefused("SCOPES_MISSING", "Calendar access was not fully allowed: start again and allow every permission Google asks for.");
+    if (missing.length) throw new CalendarRefused("SCOPES_MISSING", "Calendar access was not fully allowed: start again and allow every permission Google asks for.", missing.map((s) => CALENDAR_PERMISSION_WORD[s]).filter((w): w is string => !!w));
     return {
       provider: "GOOGLE", firm_id: claims.firmId, staff_id: claims.staffId,
       tokens: { access_token: t.accessToken, refresh_token: t.refreshToken, expires_at: new Date(this.now() + t.expiresInS * 1000).toISOString() },

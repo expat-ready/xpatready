@@ -133,19 +133,32 @@ try {
 
   g.grant(GOOGLE_CALENDAR_SCOPES.filter((s) => !s.endsWith("/calendar.events")));
   const partial = await signIn();
-  ok("FO-3s6 (3) fail: Google's reply without calendar.events → 303 to /account/calendar?calendar=partial, no connection row",
-    partial.status === 303 && partial.to === "/account/calendar?calendar=partial" && (await rows()) === 0, { partial, rows: await rows() });
+  ok("FO-3s6 (3) fail: Google's reply without calendar.events → 303 to /account/calendar?calendar=partial&missing=events (CONNECT-PARTIAL-GRANT names it), no connection row",
+    partial.status === 303 && partial.to === "/account/calendar?calendar=partial&missing=events" && (await rows()) === 0, { partial, rows: await rows() });
   ok("FO-3s6 (3): the token request carried the https redirect, never a localhost one", g.tokenBodies.at(-1)?.get("redirect_uri") === `${ORIGIN}/api/public/calendar/callback`);
 
+  // CONNECT-PARTIAL-GRANT: Google's granular page with no box ticked answers access_denied: the page is told to say "tick
+  // every box" with Try again (no-permission), never "the sign-in was not finished"; two boxes unticked are both named.
+  const startState = async () => new URL((await my.connectUrl(ctx, "google", {})).url).searchParams.get("state") ?? "";
+  const sNone = await startState(), none: { status?: number; to?: string } = {};
+  await callbackRoute.callback({ headers: { cookie: `${SIGNIN_COOKIE}=${encodeURIComponent(my.mark(sNone))}` }, secure: true }, { error: "access_denied", state: sNone },
+    { redirect: (status: number, to: string) => { none.status = status; none.to = to; }, setHeader: () => undefined });
+  ok("CONNECT-PARTIAL-GRANT fail: nothing ticked (access_denied) → 303 to /account/calendar?calendar=no-permission, no connection row",
+    none.status === 303 && none.to === "/account/calendar?calendar=no-permission" && (await rows()) === 0, { none, rows: await rows() });
+  g.grant(GOOGLE_CALENDAR_SCOPES.filter((s) => s.endsWith("/calendar.events")));
+  const two = await signIn();
+  ok("CONNECT-PARTIAL-GRANT fail: only events ticked → partial naming busy and calendars, no connection row",
+    two.to === "/account/calendar?calendar=partial&missing=busy,calendars" && (await rows()) === 0, { two, rows: await rows() });
+
   g.grant(GOOGLE_CALENDAR_SCOPES);
-  const full = await signIn();
+  const full = await signIn();   // the 3rd token exchange (partial, events only, this one): its refresh token ends -3
   ok("FO-3s6 (3) pass: every permission allowed → 303 to ?calendar=connected, one connection row", full.status === 303 && full.to === "/account/calendar?calendar=connected" && (await rows()) === 1, { full, rows: await rows() });
 
   const row = await db.foCalendarConnection.findFirstOrThrow({ where: { firmId: firm.id, staffId: host.id } });
   const sealed = row.tokenCredential;
   const opened = (() => { try { return aesGcmSecretBox(RING).open(ownerOf(firm.id, host.id), sealed); } catch { return null; } })();
   ok("FO-3s6 (4) pass: the stored token is the ring's AES-GCM ciphertext (sb1.v1.…), holding no token in clear, and opens with that ring",
-    /^sb1\.v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sealed) && !/sample-(access|refresh)/.test(sealed) && !!opened && opened.includes("1//sample-refresh-fo3s6-2"), sealed.slice(0, 12));
+    /^sb1\.v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sealed) && !/sample-(access|refresh)/.test(sealed) && !!opened && opened.includes("1//sample-refresh-fo3s6-3"), sealed.slice(0, 12));
   const otherOpens = (() => { try { aesGcmSecretBox(OTHER_RING).open(ownerOf(firm.id, host.id), sealed); return true; } catch { return false; } })();
   ok("FO-3s6 (4) fail: never the fake box's (fake1.…), and another key ring cannot open it", !sealed.startsWith("fake1.") && !otherOpens);
 } finally {
