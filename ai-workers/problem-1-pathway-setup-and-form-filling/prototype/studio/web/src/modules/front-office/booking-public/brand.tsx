@@ -9,7 +9,6 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { publicCall } from "./contract";
-import { brandMissing } from "./not-available";   // QA-1347: a firm key no firm has
 
 const HEX = /^#[0-9a-f]{6}$/i;
 export const PublicBrand = z.object({
@@ -30,7 +29,7 @@ export function darker(hex: string): string {
 export function usePublicBrand(firmKey: string) {
   const q = useQuery({ queryKey: ["public-brand", firmKey], enabled: !!firmKey, retry: false, refetchOnWindowFocus: false, staleTime: 60_000,
     queryFn: () => publicCall(`firms/${encodeURIComponent(firmKey)}/branding`, PublicBrand) });
-  return { brand: q.data && HEX.test(q.data.colour) ? q.data : null, settled: !q.isPending || !firmKey, missing: brandMissing(q.error) };   // a read that does not fit: no brand
+  return { brand: q.data && HEX.test(q.data.colour) ? q.data : null, settled: !q.isPending || !firmKey };   // a read that does not fit: no brand
 }
 
 /** How long a page that has found its firm waits for the brand before it draws without one (break M2). */

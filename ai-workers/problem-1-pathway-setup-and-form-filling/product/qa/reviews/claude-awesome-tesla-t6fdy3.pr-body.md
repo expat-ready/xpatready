@@ -1,21 +1,22 @@
-Title: screens: MINOR-BATCH-K — bulk Minor lane K (navigation and links): 2 Minor rows of qa/BUGS.md fixed, each with its own check
+Title: screens: MINOR-BATCH-K — bulk Minor lane K (navigation and links): QA-1291 and QA-1347's booking part fixed, each with its own check
 
-Touches: prototype/studio/web/src/modules/front-office/booking-public/frame.tsx prototype/studio/web/src/modules/front-office/booking-public/brand.tsx prototype/studio/web/src/modules/front-office/booking-public/not-available.ts prototype/studio/web/src/modules/portal/frame.tsx prototype/studio/web/src/main.tsx prototype/studio/web/src/components/link-clicks.ts prototype/studio/tests/check_minor_batch_k.ts prototype/studio/tests/qa/check_stray_addresses_1216.cjs
+Touches: prototype/studio/web/src/modules/front-office/booking-public/frame.tsx prototype/studio/web/src/modules/front-office/booking-public/not-available.ts prototype/studio/web/src/main.tsx prototype/studio/web/src/components/link-clicks.ts prototype/studio/tests/check_minor_batch_k.ts
+(The first Touches line also named booking-public/brand.tsx, portal/frame.tsx and tests/qa/check_stray_addresses_1216.cjs: their change was taken back after review round 1, finding 1; the PR no longer changes them.)
 
 Bulk Minor lane K (the founder's ask of 16 Dec and again 17 Dec 06:2x IST: bulk PRs so the open-bug count moves; Lead 5's brief, item none). No migration, no schema, no money or permission change, no new screen. Builders never edit `qa/BUGS.md` (P-314): qa closes the rows on its retest. **Film-first queue hold (founder, 17 Dec 06:2x IST):** this PR stays a draft and out of the merge queue until the tech lead says the Film 1 path has merged.
 
 ## Explainer
-What changed: (1) QA-1347: a booking address that finds no firm or meeting type (`/book`, `/book/<unknown firm>`, `/book/<firm>/<unknown type>`) keeps its sentence "This page is not available." and now says what to do ("The link may be old or mistyped. Ask the firm for its booking link.") with one way on, "Go to the home page". Any address under the portal of a firm that does not exist (`/portal/<no such firm>/…`) now shows the app's one Page not found, not a Sign in form with no firm on it. (2) QA-1291: a double click on any link opens it once: the second click of a quick run on a link is dropped before React or the browser act on it, so Home's "Leads" double-clicked no longer ends on Tasks.
+What changed: (1) QA-1347, its part (a): a booking address that finds no firm or meeting type (`/book`, `/book/<unknown firm>`, `/book/<firm>/<unknown type>`) keeps its sentence "This page is not available." and now says what to do ("The link may be old or mistyped. Ask the firm for its booking link.") with one way on, "Go to the home page". Its part (b), the portal of a firm that does not exist, is not in this PR (Questions). (2) QA-1291: a double click on any link opens it once: the second click of a quick run on a link is dropped before React or the browser act on it, so Home's "Leads" double-clicked no longer ends on Tasks.
 
 Why: these are open Minor rows of the navigation-and-links kind (dead ends, a click that lands on the wrong page) whose files no open PR changes.
 
-What could break: (1) a portal address whose branding read answers 404 now shows Page not found: that read answers 404 only when no ACTIVE or TRIAL firm has the key (`api/src/platform/branding/images.ts` `publicFirm`), so a suspended firm's portal shows Page not found too (its sign-in would be refused anyway). (2) a page that relied on a second click on a link inside a double click: none found (every `dblclick` in tests/ and acceptance/ is on a button).
+What could break: (1) nothing on the booking pages but the 404 state's body: its h1, words and `data-public-state="not-found"` stay. (2) a page that relied on a second click on a link inside a double click: none found (every `dblclick` in tests/ and acceptance/ is on a button).
 
 ## What and why
 Duplicate check: no open PR is bulk Minor lane K or of this kind (Lead 5's brief, origin/main 9787a65dd2 read at 06:21 IST 17 Dec; re-read here). Searched: the 50 open PRs' bodies (REST), the pr-body files of every origin claude/ branch with work since 13 Dec not in main (`git diff origin/main...<branch> -- product/qa/reviews/`), main's code and `qa/BUGS.md`; none for QA-1347 or QA-1291.
 
 Step 1, the map (origin/main 9787a65dd2, by reading the code; each kept row also by its failing check): the navigation-and-links rows of the about 210 open Minor rows, and what happened to each.
-* **Kept (still happens; files no open PR changes):** QA-1347 (`booking-public/frame.tsx:43` Gate draws the bare sentence; `portal/sign-in-page.tsx` draws its form for any firm key), QA-1291 (no guard; `tests/qa/m3-ui-1214/probe-a4-dblclick.cjs` ends on /tasks on main).
+* **Kept (still happens; files no open PR changes):** QA-1347 (`booking-public/frame.tsx:43` Gate draws the bare sentence; `portal/sign-in-page.tsx` draws its form for any firm key: that part left after review, below), QA-1291 (no guard; `tests/qa/m3-ui-1214/probe-a4-dblclick.cjs` ends on /tasks on main).
 * **Dropped: a file its fix needs is changed by an open PR** (`touch-overlap.py` with the open PRs' files read by REST, TOUCH_PRS, since GraphQL is refused in a cloud session):
   * QA-744 (Back from Sign up loses Yearly): `signup/pricing-page.tsx`, in #6103 and #7443.
   * QA-1348 ("Open Team" links to `/settings/team`): `saas/plan-change-panel.tsx`, in #6103.
@@ -34,16 +35,27 @@ Plan: one commit per row, each with its lines in `tests/check_minor_batch_k.ts` 
 Docs read: none (no new library API; `addEventListener` capture and `MouseEvent.detail` are DOM, React Router's `Link` as used across the app).
 
 ## Done when
-* QA-1347: `tests/check_minor_batch_k.ts` QA-1347 lines pass on the branch and its WIRED lines fail on main's screen files; `tests/qa/check_stray_addresses_1216.cjs` with `STRAY_ONLY="/book /portal"` lists no QA-1347 address on a fresh isolated golden copy (QA-1347 now counts: taken out of NO_ROW_YET).
+* QA-1347 part (a): `tests/check_minor_batch_k.ts` QA-1347 lines pass on the branch and fail on main's screen file; `tests/qa/check_stray_addresses_1216.cjs` with `STRAY_ONLY="/book"` lists no `/book` address under QA-1347 on a fresh isolated golden copy (QA-1347 stays in its NO_ROW_YET until part (b) is ruled and fixed).
 * QA-1291: `tests/check_minor_batch_k.ts` QA-1291 lines pass; `tests/qa/m3-ui-1214/probe-a4-dblclick.cjs` prints PASS (4 of 4 end on Leads) on a fresh isolated copy, where main fails 2 of 4.
 * `run-suites.sh --only` for the touched areas exit 0; `npm run typecheck` no new errors; the reviewer agent's round says Approve on the head. US$0, live AI off. Stop after 3 tries on any one bug, then drop it and say why here.
 
-Mutation: `tests/check_minor_batch_k.ts` with main 9787a65dd2's four screen files put back (`main.tsx`, `booking-public/frame.tsx`, `booking-public/brand.tsx`, `portal/frame.tsx`) and this branch's rule files kept: 10/15, exit 1; the 5 failing lines are the rows' WIRED lines. Restored: 15/15, exit 0.
+Mutation: `tests/check_minor_batch_k.ts` with main 9787a65dd2's two screen files put back (`main.tsx`, `booking-public/frame.tsx`) and this branch's rule files kept: 5/8, exit 1; the 3 failing lines are this PR's (QA-1347 WIRED and fail side, QA-1291 WIRED). Restored: 8/8, exit 0.
 
 ## Checks and results
-(filled in as each fix lands.)
+* `tests/check_minor_batch_k.ts`: 8/8, exit 0 (head after round 1's fixes). 5/8 with main's screen files (the Mutation line).
+* QA-1291, `node tests/qa/m3-ui-1214/probe-a4-dblclick.cjs 4471 xr_studio_scr_k` on a fresh isolated golden copy (scr_k :4471, started and stopped in one command): PASS, 4 of 4 end on Leads (click and double click, with and without the Leads code held back 2.5 s), exit 0. The same probe with the first try of the guard (stopPropagation only): FAIL, 2 of 4 end on /tasks, as on main: the workspace's own capture listener on the document (`components/workspace.tsx:244`) still ran; fixed by stopImmediatePropagation in the third commit.
+* QA-1347, `STRAY_ONLY="/book /portal" node tests/qa/check_stray_addresses_1216.cjs 4471` on the same kind of copy, with round 0's head (booking and portal parts): 0 of 33 addresses failed, exit 0 (qa's 16 Dec run on main: 16). The booking part is unchanged since; the portal part is taken back.
+* `npm run typecheck`: PASS, no new type errors (15 known). `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 = base.
+* `pr-body-check.py`: exit 0.
+* Card unchanged (web-shell, `web/src/MODULE.md`): `main.tsx` still mounts the app; the guard adds no entry point, table or invariant beyond its own file. Card unchanged (web-components, `web/src/components/MODULE.md`): `link-clicks.ts` is a helper used only by `main.tsx`.
+* `run-suites.sh --only` for the touched areas: (on the head after round 1, filled in below).
+
+## Review round 1 (f4ecdc6d316013843f3c532867c02e0fa1343f4e): Reviewer Changes
+* Finding 1, Important (any 404 of the open branding read taken as "no such firm"): right. `publicFirm` (`api/src/platform/branding/images.ts:94`) answers 404 for every firm not ACTIVE or TRIAL, and clients of a firm on hold may still sign in; my body's "its sign-in would be refused anyway" was wrong. Resolved by the reviewer's option (b): the portal part is taken back (`brand.tsx`, `portal/frame.tsx` as on main; QA-1347 back in the stray check's NO_ROW_YET). Option (a) needs the server to tell "no firm has this key" from "a firm that is not public", which says whether a firm key exists: a ruling for the tech lead (Questions).
+* Finding 2, Nit (the "main" lines tested strings written in the test): fixed; they are gone. The main side is the Mutation line (the WIRED lines on main's files).
 
 ## Questions
+* Question for the tech lead (QA-1347 part (b), review round 1): may the open branding read (or another open read) tell "no firm has this key" apart from "this firm is not public now" (on hold, provisioning, closed), so a made-up firm's portal shows Page not found while a firm on hold keeps its Sign in and a closed one its "Portal closed"? It tells anyone whether a firm key exists; firm keys are already in the portal's and booking's public addresses. Recommendation: yes, with its own problem code for the unknown key only; a later lane-K item, with checks that a firm on hold still shows Sign in.
 * Question for the tech lead: this lane found only 2 open navigation-and-links Minor rows in files no open PR changes (the brief asks 10 to 15). Seven more (QA-744, 1348, 1345, 1344, 509, 393, 1314) are dropped for #6103, #7443, #7355, #7484 and #7485. Recommendation: ship these 2 now; a second lane-K PR takes the seven once those PRs merge (#6103 has been open since early December; is it still alive?).
 
 Cost: US$0 (no model call).
