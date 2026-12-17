@@ -3,12 +3,12 @@ Title: deploy: SOCIAL-SIGN-IN part a — staff pool domain, Google provider and 
 Changed shared contract: none. Gate path (`deploy/cdk`): the founder merges.
 
 ## Explainer
-What changed: the staff sign-in pool on staging can now be given Cognito's own Google sign-in: a Cognito sign-in address for the pool, Google as a provider, and one new server-only client that only our API can use. Nothing is built until a Google sign-in client id is named (none is in code), so main's templates are unchanged byte for byte.
+What changed: the staff sign-in pool on staging can now be given Cognito's own Google sign-in: a Cognito sign-in address for the pool, Google as a provider, and one new server-only client that only our API can use. It is built on staging with the founder's Google client "Expat Ready staging sign-in" (its public id is now in code); production builds nothing. Nothing reaches AWS at merge: the estate stack is deployed by hand (RUNBOOK-deploy), so the founder's `cdk diff` and `cdk deploy` below are the infrastructure change.
 Why: the founder's ask (17 Dec 15:3x IST) and follow-up (15:4x IST, "use Amazon Cognito's own built-in federation"); design `product/screens/social-sign-in/concept.md` (branch `claude/social-sign-in-design`).
-What could break: nothing at merge (no template changes). At the first deploy with the client id: the task definition gets a new revision (one rolling restart), and the deploy fails if the founder has not yet stored `xr/staging/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET` (CloudFormation resolves it), so the order matters (below).
+What could break: nothing at merge (no deploy runs; `deploy.yml` only pushes images). At the founder's deploy of `xr-staging`: the task definition gets a new revision (one rolling restart), and the deploy fails if the founder has not yet stored `xr/staging/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET` (CloudFormation resolves it), so the order matters (below).
 
 ## What and why
-Part a of three (b: api, c: web). Built only in edge mode (staging on CloudFront) and only with `GOOGLE_SIGNIN_CLIENT_ID[stage]` or `-c xr:googleSignIn:<stage>=<id>`:
+Part a of three (b: api, c: web). Built only in edge mode (staging on CloudFront) and only with `GOOGLE_SIGNIN_CLIENT_ID[stage]` (staging: `944392513043-3a5v8lobet22bgq76alb0mlqvafup2vl.apps.googleusercontent.com`, public; production `null`) or `-c xr:googleSignIn:<stage>=<id>`; `-c xr:googleSignIn:<stage>=off` builds none (the rollback):
 * `AWS::Cognito::UserPoolDomain` prefix `expatready-staging-staff` on the staff pool (AWS OIDC page, read 17 Dec 2026: a user pool domain is a prerequisite for federation).
 * `AWS::Cognito::UserPoolIdentityProvider` Google, scopes `openid email profile` (non-sensitive), email, email_verified and names mapped; its secret by dynamic reference to `xr/<stage>/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET`, never in the repository.
 * `AWS::Cognito::UserPoolClient` `xr-staging-staff-social`: a secret, the code grant only, scopes openid/email/profile, `ALLOW_REFRESH_TOKEN_AUTH` only (written out: CDK leaves it blank and Cognito then turns on SRP and custom sign-in), no existence errors, the 28-day refresh life, one callback `https://<distribution>/api/platform/session/social/callback`, one sign-out URL `https://<distribution>/sign-in`, Google only (never COGNITO, so no password through it).
@@ -18,161 +18,48 @@ Part a of three (b: api, c: web). Built only in edge mode (staging on CloudFront
 ## Guards widened (reviewed here, as the README asks)
 * `poolFindings` break m3 ("no OAuth flows") becomes `socialFindings`: OAuth only on that one Social client, every property above exact; a domain or provider with no Social client is still a finding; an OAuth flag on any other client keeps the old words.
 * `ESTATE_TYPES` + `AWS::Cognito::UserPoolDomain`, `AWS::Cognito::UserPoolIdentityProvider`; `ECS_TASK_ACTIONS` + the two actions, held by `signInTaskFindings` to the staff pool, once, and only beside the Social client.
-* Region guard and the task-setting guard allow one dynamic reference outside RDS: a provider's `client_secret` read by **bare name** `xr/<stage>/PLATFORM_(GOOGLE|MICROSOFT)_SIGNIN_CLIENT_SECRET` (`SIGNIN_SECRET_REF`); an ARN, another region, another name or `ssm` is still refused (tested).
+* Region guard and the task-setting guard allow one dynamic reference outside RDS, **only at one path**: an `AWS::Cognito::UserPoolIdentityProvider`'s `ProviderDetails.client_secret` naming, by bare name, **this template's own stage's** `xr/<stage>/PLATFORM_(GOOGLE|MICROSOFT)_SIGNIN_CLIENT_SECRET` (`checks.ts` `withoutSignInSecret`, `service-checks.ts` `withoutProviderSecret`). `opaque()` is as on main. The same reference in Outputs, a Parameter default, a log group, the provider's mapping, another resource's `client_secret`, or another stage's name, and an ARN, another region or `ssm`, are refused (tested; review Important 1).
 * `test/sign-in-task.test.ts`: its example of a forbidden action was `AdminDeleteUser`, now allowed in its own grant; the example is `AdminDisableUser`.
 Known limit: IAM cannot narrow `AdminDeleteUser` to provider users; part b deletes only a username with its provider's prefix, and tests it.
 
-## Checks and results
-* `npm test` in `deploy/cdk`: 311 / 311 pass (was 301; `test/social-sign-in.test.ts` adds 10: off builds nothing, passes on Google and on Google + Microsoft with every estate guard, refused contexts, and a planted break for each rule).
-* **Added after the diff below (17 Dec, 16:2x IST): `PLATFORM_SOCIAL_CODE_KEY`**, one more `AWS::SecretsManager::Secret` (random, 48 letters and digits, made by Secrets Manager like `PLATFORM_FILES_LINK_KEY`) and one more task secret, both only when social sign-in is on. Cognito asks federated users for no second factor (AWS, user-pool-settings-mfa: "In the case of federated users, Amazon Cognito delegates all authentication processes to the IdP and doesn't offer them additional authentication factors"), so the API keeps our authenticator code itself; each person's code secret is derived from this key (part b). Two more planted breaks (no key, a placeholder key): still 311 / 311 (the cases sit in an existing test).
-* Byte-for-byte: with no Google id, `cdk synth xr-staging` in edge mode and every stack in domain mode equal origin/main's (`cmp`).
-* **cdk diff (live): refused.** Reading staging with this session's AWS variables answered, word for word: "InvalidClientTokenId: The security token included in the request is invalid." Not retried (a credential refusal). The diff below is `cdk diff xr-staging --exclusively --template <main's own synth>` with a sample Google id, on the same edge context; the founder's live `cdk diff` before deploy is the proof against the real stack.
-* Studio suites: `select-suites.mjs` picks 302 suites by file name (`service.ts`, `checks.ts` named in `tests/lib/walls-classes.ts`); none imports `deploy/cdk` (its own package), so they were not run here; CI runs them when the PR is marked ready.
+## Checks and results (head after merging origin/main `1df4b53f`)
+* `npm test` in `deploy/cdk`: **312 / 312 pass** (main + this PR; `test/social-sign-in.test.ts` 11 tests).
+* **Review fixes (`Reviewer: Changes 20784500`):**
+  * Important 1: the exemption is the one path above. New test plants the staging and the production sign-in reference in Outputs, a Parameter default, a log group's name and the provider's mapping, another stage's name as the provider's secret, and the reference on another resource's `client_secret`: each refused. **Blind check:** putting back the old whole-template regex fails 2 named tests (9 / 11), restored.
+  * Nit 1: README and RUNBOOK-secrets rollback now say five resources (six with Microsoft), that the two stack-made secrets are retained, and how to re-enable (delete or import them first).
+  * Nit 2: `socialFindings` pins `PLATFORM_SOCIAL_CODE_KEY` to `PasswordLength: 48` and `ExcludePunctuation: true` (planted 8 and no flag: both caught).
+  * Nit 3: the stale offline diff block is removed; the list below is what the live diff must show.
+* **Staging's client id in code:** a test holds `GOOGLE_SIGNIN_CLIENT_ID` to the founder's id for staging and `null` for production, and the code's id builds byte for byte what `-c xr:googleSignIn:staging=<id>` builds, with every guard passing.
+* **Live state and `cdk diff`: not run, blocked.** This session's AWS keys answer `InvalidClientTokenId` (`aws sts get-caller-identity`, read-only, 17 Dec); not retried. The founder's live `cdk diff` (step 2 below) is the proof against the real stack.
+* Studio suites: `run-suites.sh --changed` picks 303 suites by file **name** (`service.ts`, `checks.ts`); see the PR comment for the run. None imports `deploy/cdk` (its own package).
 
-```
-Stack xr-staging
-IAM Statement Changes
-┌───┬────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┬────────┬─────────────────────────────────────────┬───────────────────────────────┬───────────┐
-│   │ Resource                                                                                                                   │ Effect │ Action                                  │ Principal                     │ Condition │
-├───┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼─────────────────────────────────────────┼───────────────────────────────┼───────────┤
-│ + │ ${App/Pool-staff.Arn}                                                                                                      │ Allow  │ cognito-idp:AdminCreateUser             │ AWS:${App/Task/TaskRole}      │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminDeleteUser             │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminGetUser                │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminGetUserAuthFactors     │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminInitiateAuth           │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminLinkProviderForUser    │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminRespondToAuthChallenge │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminSetUserMFAPreference   │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminSetUserPassword        │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminUserGlobalSignOut      │                               │           │
-│ - │ ${App/Pool-staff.Arn}                                                                                                      │ Allow  │ cognito-idp:AdminCreateUser             │ AWS:${App/Task/TaskRole}      │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminGetUser                │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminGetUserAuthFactors     │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminInitiateAuth           │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminRespondToAuthChallenge │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminSetUserMFAPreference   │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminSetUserPassword        │                               │           │
-│   │                                                                                                                            │        │ cognito-idp:AdminUserGlobalSignOut      │                               │           │
-├───┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼─────────────────────────────────────────┼───────────────────────────────┼───────────┤
-│ + │ ${App/SecretAPP_DATABASE_URL}                                                                                              │ Allow  │ secretsmanager:DescribeSecret           │ AWS:${App/Task/ExecutionRole} │           │
-│   │ ${AppSecretDATABASEOWNERURLCCACAF26}                                                                                       │        │ secretsmanager:GetSecretValue           │                               │           │
-│   │ ${App/SecretPLATFORM_BOLDSIGN_API_KEY}                                                                                     │        │                                         │                               │           │
-│   │ ${AppSecretPLATFORMCOGNITOSOCIALCLIENTSECRET38CA1BD0}                                                                      │        │                                         │                               │           │
-│   │ ${App/SecretPLATFORM_FILES_LINK_KEY}                                                                                       │        │                                         │                               │           │
-│   │ ${AppSecretPLATFORMSECRETBOXKEYSDF8555A8}                                                                                  │        │                                         │                               │           │
-│   │ ${App/SecretPLATFORM_SECRET_BOX_KEY_VERSION}                                                                               │        │                                         │                               │           │
-│   │ ${AppSecretPLATFORMSTRIPESECRETKEY8106D54A}                                                                                │        │                                         │                               │           │
-│   │ ${App/SecretPLATFORM_STRIPE_WEBHOOK_SECRET}                                                                                │        │                                         │                               │           │
-│   │ ${AppSecretPLATFORMZOOMCLIENTID729E7347}                                                                                   │        │                                         │                               │           │
-│   │ ${App/SecretPLATFORM_ZOOM_CLIENT_SECRET}                                                                                   │        │                                         │                               │           │
-│   │ ${AppSecretPLATFORMZOOMWEBHOOKSECRETTOKENB59E7F76}                                                                         │        │                                         │                               │           │
-│   │ arn:${AWS::Partition}:secretsmanager:ca-central-1:${AWS::AccountId}:secret:xr/staging/PLATFORM_GOOGLE_CLIENT_SECRET-?????? │        │                                         │                               │           │
-├───┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┼────────┼─────────────────────────────────────────┼───────────────────────────────┼───────────┤
-│ - │ ${App/SecretAPP_DATABASE_URL}                                                                                              │ Allow  │ secretsmanager:DescribeSecret           │ AWS:${App/Task/ExecutionRole} │           │
-│   │ ${AppSecretDATABASEOWNERURLCCACAF26}                                                                                       │        │ secretsmanager:GetSecretValue           │                               │           │
-│   │ ${App/SecretPLATFORM_BOLDSIGN_API_KEY}                                                                                     │        │                                         │                               │           │
-│   │ ${AppSecretPLATFORMFILESLINKKEYA4C7F501}                                                                                   │        │                                         │                               │           │
-│   │ ${App/SecretPLATFORM_SECRET_BOX_KEYS}                                                                                      │        │                                         │                               │           │
-│   │ ${AppSecretPLATFORMSECRETBOXKEYVERSION0E005334}                                                                            │        │                                         │                               │           │
-│   │ ${App/SecretPLATFORM_STRIPE_SECRET_KEY}                                                                                    │        │                                         │                               │           │
-│   │ ${AppSecretPLATFORMSTRIPEWEBHOOKSECRET7DC1FF95}                                                                            │        │                                         │                               │           │
-│   │ ${App/SecretPLATFORM_ZOOM_CLIENT_ID}                                                                                       │        │                                         │                               │           │
-│   │ ${AppSecretPLATFORMZOOMCLIENTSECRETFD8B9309}                                                                               │        │                                         │                               │           │
-│   │ ${App/SecretPLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN}                                                                            │        │                                         │                               │           │
-│   │ arn:${AWS::Partition}:secretsmanager:ca-central-1:${AWS::AccountId}:secret:xr/staging/PLATFORM_GOOGLE_CLIENT_SECRET-?????? │        │                                         │                               │           │
-└───┴────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┴────────┴─────────────────────────────────────────┴───────────────────────────────┴───────────┘
-(NOTE: There may be security-related changes not in this list. See https://github.com/aws/aws-cdk/issues/1299)
-Resources
-[+] AWS::Cognito::UserPoolDomain App/Pool-staff/SignInDomain AppPoolstaffSignInDomain360AFF86
-[+] AWS::Cognito::UserPoolClient App/Pool-staff/Social AppPoolstaffSocialA8FBC24B
-[+] AWS::Cognito::UserPoolIdentityProvider App/GoogleSignIn AppGoogleSignIn0FA00525
-[+] AWS::SecretsManager::Secret App/SecretPLATFORM_COGNITO_SOCIAL_CLIENT_SECRET AppSecretPLATFORMCOGNITOSOCIALCLIENTSECRET38CA1BD0
-[~] AWS::IAM::Policy App/Task/TaskRole/DefaultPolicy AppTaskTaskRoleDefaultPolicy7B7ECC25
- └─ [~] PolicyDocument
-     └─ [~] .Statement:
-         └─ @@ -60,9 +60,11 @@
-            [ ] {
-            [ ]   "Action": [
-            [ ]     "cognito-idp:AdminCreateUser",
-            [+]     "cognito-idp:AdminDeleteUser",
-            [ ]     "cognito-idp:AdminGetUser",
-            [ ]     "cognito-idp:AdminGetUserAuthFactors",
-            [ ]     "cognito-idp:AdminInitiateAuth",
-            [+]     "cognito-idp:AdminLinkProviderForUser",
-            [ ]     "cognito-idp:AdminRespondToAuthChallenge",
-            [ ]     "cognito-idp:AdminSetUserMFAPreference",
-            [ ]     "cognito-idp:AdminSetUserPassword",
-[~] AWS::ECS::TaskDefinition App/Task AppTask786C7957 replace
- └─ [~] ContainerDefinitions (requires replacement)
-     └─ @@ -115,6 +115,31 @@
-        [ ]   {
-        [ ]     "Name": "PLATFORM_EDGE",
-        [ ]     "Value": "cloudfront"
-        [+]   },
-        [+]   {
-        [+]     "Name": "PLATFORM_COGNITO_SOCIAL_CLIENT_ID",
-        [+]     "Value": {
-        [+]       "Ref": "AppPoolstaffSocialA8FBC24B"
-        [+]     }
-        [+]   },
-        [+]   {
-        [+]     "Name": "PLATFORM_COGNITO_DOMAIN",
-        [+]     "Value": {
-        [+]       "Fn::Join": [
-        [+]         "",
-        [+]         [
-        [+]           "https://",
-        [+]           {
-        [+]             "Ref": "AppPoolstaffSignInDomain360AFF86"
-        [+]           },
-        [+]           ".auth.ca-central-1.amazoncognito.com"
-        [+]         ]
-        [+]       ]
-        [+]     }
-        [+]   },
-        [+]   {
-        [+]     "Name": "PLATFORM_SOCIAL_PROVIDERS",
-        [+]     "Value": "google"
-        [ ]   }
-        [ ] ],
-        [ ] "Essential": true,
-        @@ -273,6 +298,12 @@
-        [ ]       "ValueFrom": {
-        [ ]         "Ref": "AppSecretPLATFORMFILESLINKKEYA4C7F501"
-        [ ]       }
-        [+]     },
-        [+]     {
-        [+]       "Name": "PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET",
-        [+]       "ValueFrom": {
-        [+]         "Ref": "AppSecretPLATFORMCOGNITOSOCIALCLIENTSECRET38CA1BD0"
-        [+]       }
-        [ ]     }
-        [ ]   ]
-        [ ] }
-[~] AWS::IAM::Policy App/Task/ExecutionRole/DefaultPolicy AppTaskExecutionRoleDefaultPolicy18E0EADE
- └─ [~] PolicyDocument
-     └─ [~] .Statement:
-         └─ @@ -45,6 +45,9 @@
-            [ ]   "Ref": "AppSecretPLATFORMBOLDSIGNAPIKEY04238A6D"
-            [ ] },
-            [ ] {
-            [+]   "Ref": "AppSecretPLATFORMCOGNITOSOCIALCLIENTSECRET38CA1BD0"
-            [+] },
-            [+] {
-            [ ]   "Ref": "AppSecretPLATFORMFILESLINKKEYA4C7F501"
-            [ ] },
-            [ ] {
-✨  Number of stacks with differences: 1
-```
+## What the founder's live `cdk diff xr-staging` must show, and nothing more (from the fresh review)
+* `[+]` exactly: `AWS::Cognito::UserPoolDomain` (prefix `expatready-staging-staff`), `AWS::Cognito::UserPoolClient` `xr-staging-staff-social`, `AWS::Cognito::UserPoolIdentityProvider` Google, `AWS::SecretsManager::Secret` `xr/staging/PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET`, `AWS::SecretsManager::Secret` `xr/staging/PLATFORM_SOCIAL_CODE_KEY`.
+* `[~]` task role policy: only `+cognito-idp:AdminDeleteUser` and `+cognito-idp:AdminLinkProviderForUser`, on `${App/Pool-staff.Arn}` only.
+* `[~]` execution role policy: only `+` reads of the two new secrets.
+* `[~]` `AWS::ECS::TaskDefinition` (replace = a new revision, one rolling restart): only `+PLATFORM_COGNITO_SOCIAL_CLIENT_ID`, `+PLATFORM_COGNITO_DOMAIN`, `+PLATFORM_SOCIAL_PROVIDERS` and the secrets `+PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET`, `+PLATFORM_SOCIAL_CODE_KEY`.
+* **No** `[-]`, **no** replacement or change of any `AWS::Cognito::UserPool` or its App or Passkey clients, no change to `EdgeDistribution`, the database, keys, buckets or Outputs. **Any of those: stop, do not deploy** (10 Dec incident: never a `-c` value that replaces an existing resource).
 
-## Founder steps (in order; the desk fills the browser, the founder clicks Save; secrets never in chat)
-1. Google Cloud console, staging project: Clients › Create client › **Web application**, name "Expat Ready staging sign-in", authorized redirect URI exactly `https://expatready-staging-staff.auth.ca-central-1.amazoncognito.com/oauth2/idpresponse`; Data Access: openid, userinfo.email, userinfo.profile only. Save.
-2. AWS console (ca-central-1) › Secrets Manager › Store a new secret › Other › Plaintext: the client secret; name `xr/staging/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET`.
-3. The client id (public) goes into `GOOGLE_SIGNIN_CLIENT_ID.staging` by a one-line PR (or `-c xr:googleSignIn:staging=<id>` on the deploy).
-4. `cdk diff` then `cdk deploy xr-staging` with the usual edge values (RUNBOOK-deploy).
-5. Cognito console › staff pool › App clients › `xr-staging-staff-social` › Show client secret → Secrets Manager `xr/staging/PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET`; restart the service.
-6. Optional, Microsoft: an Entra app registration for one firm's tenant (RUNBOOK-secrets row).
-Rollback: deploy without the client id (removes all four resources; password and passkey sign-in never depend on them).
+## Founder steps (in order; secrets never in chat or a log)
+Done (tech lead, #7585 comments 7813455786, 7813646880): the Google client "Expat Ready staging sign-in" in project `expatready-staging` with Cognito's `/oauth2/idpresponse` redirect; its secret stored as `xr/staging/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET` (ca-central-1); the client id is in this PR.
+
+**To merge part a:**
+1. Read this PR's reviewer Approve (it names the head) and click **Merge** (gate path: the founder merges). Merging deploys nothing.
+
+**To deploy part a on staging (AWS console, ca-central-1, CloudShell, in a clone of `main` after the merge, folder `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/cdk`, `npm ci --ignore-scripts`):**
+2. `aws secretsmanager describe-secret --secret-id xr/staging/PLATFORM_GOOGLE_SIGNIN_CLIENT_SECRET --query '[Name,KmsKeyId]'` (shows no value): the secret must exist. `cdk diff` does not resolve it, so a clean diff does not prove it.
+3. `npx cdk diff xr-staging` with **exactly the edge values the last staging deploy used** (RUNBOOK-deploy; no `xr:googleSignIn`: the id is in code; never a new `-c` value). Compare with the list above; anything else: stop.
+4. `npx cdk deploy xr-staging` with the same values.
+5. Cognito console › user pool `xr-staging-staff` › App clients › `xr-staging-staff-social` › Show client secret → Secrets Manager › `xr/staging/PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET` › Retrieve › Edit › paste as plain text (replacing the placeholder) › Save. Then ECS › cluster › service `xr-staging` › Update › **Force new deployment**.
+6. Optional, Microsoft: an Entra app registration for one firm's tenant (RUNBOOK-secrets row); not needed for Google.
+
+**To prove "Continue with Google" on staging** (after parts b and c are merged and the image is deployed by `deploy.yml`):
+7. In the app, as a firm admin (signed in within 5 minutes): Settings › Sign-in providers › turn **Google** on (and the firm's email domain) › Save.
+8. In a private browser window, open staging's `/sign-in` › click **Continue with Google** › sign in at Google with an **invited, accepted** staff member's Google account (a test user on `expatready-staging`'s consent screen if it is in Testing) › Allow.
+9. Back on `/sign-in/social`: add the "ExpatReady (Google sign-in)" entry shown to an authenticator app › type its 6-digit code › Continue: Home opens. Sign out and repeat: only the code step shows.
+10. Refusal check: repeat step 8 with a Google account that is **not** invited: the card shows the firm's "not invited" words, and no session opens.
+
+Rollback: turn the firm's setting off (no stack change); if the stack must go back, `cdk deploy xr-staging … -c xr:googleSignIn:staging=off` removes the domain, provider, Social client, settings and grant. The two stack-made secrets are retained (DeletionPolicy Retain): delete or import them before re-enabling (README › Social sign-in › Rollback). Password and passkey sign-in never depend on any of it.
 
 ## Cost
 US$0. Cognito pricing page (aws.amazon.com/cognito/pricing, read through search 17 Dec 2026; the page itself is outside this session's network): sign-in through social providers is inside the 10,000-MAU free tier on Lite and Essentials; SAML/OIDC users (our Microsoft provider) have 50 free MAU, then US$0.015. The prefix domain: no price on AWS's domain page (Unconfirmed).
