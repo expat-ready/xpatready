@@ -18,7 +18,7 @@
 // QA-601 (R1.48 "Sent, Delivered, Bounced or Failed"): a firm row whose channel adapter throws (the provider refused it,
 // the network) counts the try on the row the same way ("send failed: try n of N", updated_at the try's time), the runner
 // and the sweep try it again after the same growing wait, and the FIRM_SEND_TRIES-th refusal ends it FAILED "send failed"
-// with one FAILED msg_event. Only the adapter's throw is counted: any other error rolls back as before, uncounted.
+// with one FAILED msg_event and one send_failed alert (QA-811). Only the adapter's throw is counted: any other error rolls back as before, uncounted.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import type { AlertPort } from "../../../../../ports/alert.ts";
@@ -295,7 +295,7 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       return { tries, last, counted: n.count > 0 };
     }, { timeout: DELIVER_TX_MS, maxWait: 10_000 });   // review m2: the row lock may wait on another worker's slow provider call
     if (out?.counted) this.d.log?.(`messages: firm ${firmId} outbox ${outboxId} send failed (${cause instanceof Error ? cause.name : "error"}), try ${out.tries} of ${FIRM_SEND_TRIES}${out.last ? ": FAILED" : ""}`);
-    if (out?.counted && out.last) return "failed";
+    if (out?.counted && out.last) { await this.failedAlert(outboxId, firmId); return "failed"; }
     throw cause;
   }
 
@@ -356,8 +356,17 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       const { tries, last } = counted;
       this.d.log?.(`messages: platform account outbox ${outboxId} send failed (${e instanceof Error ? e.name : "error"}), try ${tries} of ${PLATFORM_SEND_TRIES}${last ? ": FAILED" : ""}`);
       if (!last) throw e;
+      await this.failedAlert(outboxId, null);
       return "failed";
     }
+  }
+
+  /** QA-811: a message that ends Failed after its last try raises one alert (ids only), so a person looks; the row was
+   *  written once, by the try that counted, so a retried job raises none. An alert that cannot be raised is logged, never
+   *  thrown: the row stays FAILED either way. */
+  private async failedAlert(outboxId: string, firmId: string | null): Promise<void> {
+    await this.d.alerts().raise("send_failed", { rule: "PF-19b.send_failed", ...(firmId ? { firmId } : {}), entity: "msg_outbox", entityKey: outboxId })
+      .catch((e) => this.d.log?.(`messages: outbox ${outboxId} send_failed alert not raised (${e instanceof Error ? e.name : "error"})`));
   }
 
   private async sendPlatformRow(outboxId: string): Promise<"sent" | "skipped" | "failed"> {
