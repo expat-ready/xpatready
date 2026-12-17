@@ -61,13 +61,13 @@ try {
       if (who === "Owner") await p.screenshot({ path: join(SHOTS, `owner${c.path.replace(/\//g, "-")}@1440.png`) });
       if (words === c.link) {
         await next.first().click();
-        await p.waitForFunction((re) => new RegExp(re).test(location.pathname + location.search), c.lands.source, { timeout: 20_000 });   // an in-app move: no load event to wait for
+        // An in-app move: no load event to wait for. No pause before the click: the list's search timer must not undo the move.
+        const moved = await p.waitForFunction((re) => new RegExp(re).test(location.pathname + location.search), c.lands.source, { timeout: 20_000 }).then(() => true, () => false);   // a timeout is this check's FAIL
         // A move to another page is a transition (workspace.tsx): the old page stays drawn until the new one is ready.
         const landed = await p.locator("main h1").filter({ hasText: new RegExp(`^${c.h1}$`) }).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);   // a timeout is this check's FAIL
         const h1 = await heading(p);
-        ok(`BASICS-NAV N10 R1 (${who}): "${c.link}" opens ${c.lands.source.replace(/\\/g, "")} with its heading "${c.h1}"`, landed && h1 === c.h1, { url: p.url().replace(BASE, ""), h1 });
-        if (c.path === "/corporate/employers") ok(`BASICS-NAV N10 R1 (${who}): the corporate link opens the Corporate view of the pipeline`, await p.getByRole("button", { name: "Corporate" }).first().getAttribute("aria-pressed") === "true"
-          || /type=corporate/.test(p.url()), p.url().replace(BASE, ""));
+        ok(`BASICS-NAV N10 R1 (${who}): "${c.link}" opens ${c.lands.source.replace(/\\/g, "")} with its heading "${c.h1}"`, moved && landed && h1 === c.h1, { url: p.url().replace(BASE, ""), h1 });
+        if (c.path === "/corporate/employers") ok(`BASICS-NAV N10 R1 (${who}): the corporate link opens the Corporate view of the pipeline`, await p.locator('[data-pipe="CORPORATE"]').first().getAttribute("aria-pressed") === "true", p.url().replace(BASE, ""));
       }
     }
     await p.context().close();

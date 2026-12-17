@@ -128,7 +128,9 @@ function ClientListPage() {
   const wrote = React.useRef(q);
   React.useEffect(() => { if (q !== wrote.current) { wrote.current = q; setTyped(q); } }, [q]);
   React.useEffect(() => {
-    const t = setTimeout(() => { const w = searchOf(typed); wrote.current = w; setSp((p) => { const n = new URLSearchParams(p); if (w) n.set("q", w); else n.delete("q"); return n; }, { replace: true }); }, 300);
+    // Only a changed search is written: a write of the same value, 300 ms after the list draws, would pull a move
+    // already under way (a transition keeps this page mounted) back to /clients (REVIEW-SWEEP-NAV on #7592).
+    const t = setTimeout(() => { const w = searchOf(typed); if (w === wrote.current) return; wrote.current = w; setSp((p) => { const n = new URLSearchParams(p); if (w) n.set("q", w); else n.delete("q"); return n; }, { replace: true }); }, 300);
     return () => clearTimeout(t);
   }, [typed, setSp]);
   // CORP-FILTERS (P-1040): All, Individuals (a Person) or Corporate (a Company), kept in the address (?kind=).
