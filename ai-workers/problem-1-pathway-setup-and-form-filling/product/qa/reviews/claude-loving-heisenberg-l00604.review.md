@@ -84,3 +84,36 @@ Both checks fail before and pass after, which is enough for a Minor. But they ma
 **Verdict: Changes.** Fix finding 1; the Nits are optional.
 
 Reviewer: Changes 9160c5b0f40f231fc3b4278fa37fcde4eebb29ee
+
+---
+
+# Review, round 2 (diff only): `git diff 9160c5b0f40f231fc3b4278fa37fcde4eebb29ee..c14d9b99f4af6113634544534062a12444376212`
+
+Reviewed head: `c14d9b99f4af6113634544534062a12444376212`. I read only the commits since round 1: af8533f12a, 0a0f766f34, 7962394a7e (commits round 1's review file), 7398fac6ba and c14d9b99f4.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff)
+
+## What was run
+* `npx tsx tests/check_qa232_supplies_source.ts` passes 14/14. The other three checks are unchanged by this diff and still exit 0: qa365 8/8, qa334 4/4, qa279 3/3.
+* `npm run -s typecheck`: api has 15 known errors and 0 new, web has 0. The `.ts` extension on the contract import follows an existing web pattern, for example `web/src/runtime/minor-batch-e.ts:3`.
+
+## Round 1 findings
+* **Important 1: fixed, at the root cause.**
+  * `contracts/document-supplies.ts:21-26` exports `SupplySource`. It is the same `words(3, 120, …)` and page refinement as before, moved and not changed, and `Supply.source` now uses it. The server's behaviour is the same.
+  * `web/src/pages/supplies-source.ts:7-9` now returns the first issue from `SupplySource.safeParse`, so the panel and the server share one rule with one cleaning step and the same words.
+  * The check compares the panel with `SuppliesBody` on 9 sources, the soft-hyphen, zero-width and over-120-character cases among them, and adds a line for the 120 limit.
+  * The panel already imported `ABOUT_WORDS` from the same contract, so the bundle pulls in nothing new.
+  * The Touches list names `contracts/document-supplies.ts`, and the PR body records a fresh `touch-overlap.py` run that exits 0.
+* **Nit 2: fixed.** `supplies-panel.tsx:120-121`: the message is now a `<p>` after `</label>`, tied to the box by `aria-describedby`. The box's accessible name is just its label again. A check line guards it.
+* **Nit 3: answered.** The PR body now lists QA-365's 3-versus-5 length part under "Partly fixed rows", with the reason. Accepted.
+* **Nit 4: answered.** The static checks are kept, and qa's retest is asked to walk QA-334 and QA-279. Accepted for Minors.
+* **Pre-existing 5: left** as a candidate row for the tech lead. Accepted.
+* **Round 1 question on Checks and results:** done. The PR body now records the `run-suites.sh --only` results (9 suites, exit 0) and re-runs of the supplies suites on 7398fac6ba. I did not re-run the browser suites; their results are as the builder reports them.
+
+## Questions (left-out work, for the tech lead)
+* Pre-existing 5 (the providers editor decides a reason error by matching the message's words) still needs its own row.
+* qa's own `tests/qa/check_qa365_finding_reason_words.ts` still needs mending before qa can retest and close QA-365. The PR body says so.
+
+**Verdict: Approve.** No Important finding is open.
+
+Reviewer: Approve c14d9b99f4af6113634544534062a12444376212
