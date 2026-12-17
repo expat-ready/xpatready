@@ -27,14 +27,16 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
 // ---- QA-1291: a double click on Home's "Leads" opens a second page
 {
   const inLink = { closest: (sel: string) => (sel === "a[href]" ? { tagName: "A" } : null) };
-  const notLink = { closest: (_sel: string) => null };
+  const notLink = { closest: () => null };
   ok("QA-1291 FIX: the second (and third) click of a quick run on a link is a repeat", isRepeatLinkClick(2, inLink) && isRepeatLinkClick(3, inLink));
   ok("QA-1291 fail side: a single click, a keyboard Enter (detail 0), and a double click on a button or text are not touched",
     !isRepeatLinkClick(1, inLink) && !isRepeatLinkClick(0, inLink) && !isRepeatLinkClick(2, notLink) && !isRepeatLinkClick(2, null));
   // The guard itself, with a fake document: it listens in the capture phase and stops a repeat before anyone else sees it.
-  let listener: ((e: any) => void) | null = null, capture = false;
-  guardRepeatLinkClicks({ addEventListener: ((type: string, fn: any, opts: any) => { if (type === "click") { listener = fn; capture = opts === true; } }) as any });
-  const fire = (detail: number, target: unknown) => { const e = { detail, target, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { /* not enough: the workspace's listener is on the same document */ }, stopImmediatePropagation() { this.stopped = true; } }; listener!(e); return e; };
+  type FakeClick = { detail: number; target: unknown; prevented: boolean; stopped: boolean; preventDefault(): void; stopPropagation(): void; stopImmediatePropagation(): void };
+  let listener: ((e: FakeClick) => void) | null = null, capture = false;
+  const fakeDoc = { addEventListener: (type: string, fn: (e: FakeClick) => void, opts?: boolean) => { if (type === "click") { listener = fn; capture = opts === true; } } };
+  guardRepeatLinkClicks(fakeDoc as unknown as Pick<Document, "addEventListener">);
+  const fire = (detail: number, target: unknown) => { const e: FakeClick = { detail, target, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { /* not enough: the workspace's listener is on the same document */ }, stopImmediatePropagation() { this.stopped = true; } }; listener!(e); return e; };
   const second = fire(2, inLink), first = fire(1, inLink), onButton = fire(2, notLink);
   ok("QA-1291 FIX: the guard drops the second click on a link (default prevented, immediate propagation stopped, so the workspace's listener on the same document is not run), in the capture phase", capture && second.prevented && second.stopped, { capture, second });
   ok("QA-1291 fail side: the first click and a double click off a link go on as before", !first.prevented && !first.stopped && !onButton.prevented && !onButton.stopped);
