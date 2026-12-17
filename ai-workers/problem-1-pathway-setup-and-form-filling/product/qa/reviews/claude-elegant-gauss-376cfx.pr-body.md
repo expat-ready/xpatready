@@ -31,12 +31,12 @@ What could break: only the recorder's scene 10 and the new check. If the golden 
 * Stop after 3 tries: 0 used (the first run was green).
 
 ## Mutation
-In `readinessFrame`, the throw was taken out (`if (off) throw new Error(off)` → nothing). `check_film_scene10.ts` gave S3a FAIL and S3b FAIL, exit 1 (result below). Restored: 7 checks pass, exit 0.
+In `readinessFrame`, the throw was taken out (`if (off) throw new Error(off)` → nothing). `check_film_scene10.ts` on a fresh isolated copy (mut10 :4434) gave **S3a FAIL and S3b FAIL** (the step no longer stops at the missing figure and times out on it instead of naming it), S1, S2, S4 and S5 PASS, **exit 1**. Restored: 7 checks pass, exit 0 (run-suites above).
 
 ## Checks
 * `check_film_scene10.ts`: 7/7 PASS, exit 0 on a fresh isolated copy (sc10 :4431) at 27e66fd62d.
 * `check_film_scene7.ts` (shares scene-screens.ts): 7/7 PASS, exit 0 on the same copy.
-* `run-suites.sh --only "check_film_scene10.ts check_film_scene7.ts check_demo_script.ts check_launch_options.ts"`: RESULT_ONLY.
+* `run-suites.sh --only "check_film_scene10.ts check_film_scene7.ts check_demo_script.ts check_launch_options.ts"`: exit 0 at 4c937898de (4 PASS, 0 FAIL: scene 10 7/7 in 416 s, scene 7 7/7, demo script 7/0, launch options 30/0).
 * `run-suites.sh --changed` selects 491 suites (both recorder files are imported through `cp1-family.ts`), so only the touched files' suites ran (above); the PR's check runs the rest.
 * `typecheck.mjs`: PASS (15 known, 0 new). `graph.mjs --check` exit 0. `count-any.mjs --against origin/main` 413, the same as the base. eslint on the three files: exit 0.
 * The full recorder (`capture-demo.ts`) could not run here: this cloud image has no Playwright ffmpeg-1013, and the recorder stops with exit 2 ("no video"), as it is built to. The check runs the recorder's own scene 10 code instead, as `check_film_scene7.ts` does for scene 7.
@@ -50,6 +50,10 @@ On the demo: no change on :4400 (recorder and check only). Film 1's next recordi
 Docs read: none (no new library API; `locator.filter({ hasText })`, `route.fulfill({ response, json })` and `allInnerTexts` are already used in `tests/`).
 
 Context share: about 20%.
+
+## Review
+Round 1 on 4c937898de: **Approve**, 0 Important, 1 Nit, 0 Pre-existing (`qa/reviews/claude-elegant-gauss-376cfx.review.md`; the reviewer ran the check on its own copy, 7/7, exit 0).
+* Nit (left, listed here): `readinessMissing` tests "in the window" by the top and bottom edges only, where `inView` in the same file also tests left and right. Nothing differs at 1440 × 900 (the case page does not scroll sideways); a later edit to this file can share one helper.
 
 Questions: none.
 
