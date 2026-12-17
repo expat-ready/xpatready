@@ -60,3 +60,36 @@ front-office calls used `Authorization: Bearer <token>`. I swept every route the
 
 Concurrent invitations and two sessions saving the same record: this PR adds no new write path of its own. Hostile uploads,
 the 100-program budgets and planted-PDF tests: nothing in this PR reads an upload or a program.
+
+## Round 2 (head c30d5b2c18; fixes 280f78484d, 9e2ea2da99)
+
+Isolated copy `sales_brk2` on :4448 (Local identity, Live AI off), seeded by `ISOLATED_KEEP=1 tests/check_sales_role.ts` (58/58
+pass), with user-O switched to `SALES_INTAKE` by SQL. API calls sent `x-actor: user-O` + `x-staff-session`, or a bearer.
+Headless Chromium at 1440 px, 1024 px and 512 px at 2x (200 %), keyboard only. `/platform/me` was also delayed 3 s and failed with a 500.
+
+| R1 # | Now | Evidence |
+|---|---|---|
+| 1 Major | **Fixed** | `?client=user-P`: 2 rows, no `people`. Read only, Billing, Case officer, Case manager, Admin and Owner still get `people` and still open the case (200). |
+| 2 Minor | **Fixed** | `?q=Arjun`, `?q=Priya` and `?client=user-P&q=Raman` return 0 rows. `?q=SAMPLE` and `?q=C-2026` still find the case. The other six roles still find "Arjun". |
+| 3 Major | **Fixed** | The button is gone from /cases and /cases/clients/user-P at every width. It does not flash while `/platform/me` is slow. When `/platform/me` fails, the frame shows the sign-in card. |
+| 4 Minor | **Fixed** | `/cases/<id>`, its 7 calls and the document upload all say "Your role sees the case list but does not open cases…". `/openable` and `/next-case-number` still say "Jordan Reyes does not hold the case duty", but only a direct API call reaches them now. |
+| 5, 6 Minor | **Fixed** | Clients subtitle has no "open its case". `/clients/<id>` shows "You cannot open this client" with no Try again. |
+| 7 Minor | **Open (question)** | The menu still shows Reports, Unmatched, Settings and Web form (1440 px and 200 %). |
+| 8 Minor | **Fixed** | No 4xx on /cases, /clients or /cases/clients/user-P. `/runtime/at-risk` is no longer asked for. |
+
+| # | Severity | Attempt | Expected | Actual | Where |
+|---|---|---|---|---|---|
+| R2-1 | Minor | Sales on /cases searches "Priya", the name in the Client column of C-2026-00001. | A value the row already shows finds that row. Dependants' names and IRCC numbers stay unsearchable. | "No case matches "Priya"". The m3 fix also dropped the client's name, which every row already carries (`client_name`), so searching it would hide nothing. To answer "does this client have a case?", Sales must scroll. The hint ("Case number or your own reference") is accurate, so nothing misleads. | api/src/runtime.ts:1285; web/src/runtime/cases.tsx:165 |
+
+No Blocker or Major on the diff.
+
+**Held (round 2):**
+- **Server split:** `listOnly` (runtime.ts:1228) follows the case duty. Six other roles are unchanged. `?client=user-S` gives 0 rows, and an empty `?client=` answers 400. `?ids=` adds nothing. `q=%` matches as a literal. 80 × "ü" and "李" answer 200.
+- **Direct URLs:** `/cases/<id>` shows the new words. `/cases/<id>/forms` shows Page not found. `/clients/<id>` shows "You cannot open this client" (403 `MISSING_PERMISSION`). `/money/invoices/<id>` shows "Invoice: show" needed. `/cases/clients/user-ZZ` shows "No such client".
+- **Client's cases page:** case, combination, status and opened. No People column and no phone-card person lines at 200 %. No "No one added yet" and no Open a case for …. No sideways scroll at 1024 px or 200 %. Keyboard order: top bar, menu, Back, crumb, table. No dead row links.
+- **Hostile upload:** a PDF with planted instructions, posted to `/cases/<id>/documents` as Sales, gets 403. `case_document` stays at 0.
+- **Global search:** `/platform/find` returns nothing for "Arjun" or C-2026-00001. "Priya" returns only the won prospect.
+
+Outside the diff (not a finding): `GET /runtime/firm` (team.ts:163) reads the `x-actor` header, not the session. On a local
+copy it answers the firm's people, duties and licence numbers. The client's cases page reads it (cases.tsx:398), while
+`/platform/staff` refuses Sales. Not tried: concurrency, duplicates and the budgets (no new write path or program read).

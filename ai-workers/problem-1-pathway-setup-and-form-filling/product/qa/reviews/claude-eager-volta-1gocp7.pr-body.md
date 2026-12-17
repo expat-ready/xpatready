@@ -94,6 +94,12 @@ Breaker round 1 on 3566e2f80a (`screens/SALES-ROLE/break-report.md`): 2 Major, 6
 | m7 menu shows Reports, Complaints, Settings, Web form, Unmatched | not changed: the Work menu is shown to every signed-in staff member by design (`release-one-menu.ts`, "each page still checks its own keys"), as for Read only today. Question 6 |
 | m8 `GET /api/runtime/corporate` 403 on each load, nothing visible | fixed in 9e2ea2da99: the frame asks it only with `agent/case:show`; the case list's at-risk read likewise; walk shows no 403 on the lists |
 
+Breaker round 2 on c30d5b2c18 (diff since 3566e2f80a): 0 Blocker, 0 Major, 1 new Minor. M1, M2, m3–m6 and m8 hold as fixed; m7 stays Question 6.
+| Finding | Answer |
+|---|---|
+| R2-1 Minor: Sales cannot search the client name the list already shows | not changed: the list-only search stays on the list's own columns (case number, own reference); adding the client's name needs a join on the client record and a new test. A one-line follow-up if the founder wants it; the hint says what search looks at |
+| Outside the diff: `GET /runtime/firm` (`api/src/team.ts:163`) trusts the `x-actor` header, not the staff session (local copy) | Pre-existing; Question 8 |
+
 Reviewer round 1 on 3566e2f80a (`screens/SALES-ROLE/review.md`, journey score 7/10): Changes.
 | Finding | Answer |
 |---|---|
@@ -117,6 +123,11 @@ Question for the tech lead:
 5. **Completes:** this PR does not say `Completes: R1.1`; I don't know whether R1.1 has other parts.
 6. **Menu (breaker m7):** the Work menu shows every entry to every staff member and each page refuses on its own. Hiding entries by key for every role is a wider look change (P-1052). Recommendation: a follow-up row, founder look-OK first.
 7. **Client list scope (reviewer pre-existing 7):** `GET /api/runtime/clients` returns every client to anyone who may read the list; the `view.own` / `view.all` split is not applied (as on main for every role). Recommendation: a follow-up row so Sales (and others) see only their own unless they hold `view.all`; Sales holds both today, so nothing changes for it.
+8. **`GET /runtime/firm` (breaker round 2, Pre-existing):** it answers the firm's people and duties to the `x-actor` header without the staff session, while `/platform/staff` refuses Sales. Recommendation: a follow-up row under the permission path.
+
+## Hand-over (Lead 8's pause, 11:01 IST 17 Dec)
+State: head c30d5b2c18 (code) plus records commits; round 1 answered; breaker round 2 done (no Major); reviewer round 2 on the diff since 3566e2f80a was running at the pause. CI on c30d5b2c18: nothing failed. Round 1's review line is in `qa/reviews/claude-eager-volta-1gocp7.pr-comments.md` for the Lead to post.
+Next step: read the reviewer's round 2 in `screens/SALES-ROLE/review.md`. Approve: the Lead posts `Reviewer: Approve <head>` and "Lead read the diff: <head>" (P-823), then ready and label. Changes: fix each Important with a fail test, re-run `tests/check_sales_role.ts` (58/0 today), round 3 needs the Lead's line. Questions 1–8 above.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
