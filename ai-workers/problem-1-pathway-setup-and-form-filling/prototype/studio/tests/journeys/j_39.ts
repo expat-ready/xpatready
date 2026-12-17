@@ -104,7 +104,7 @@ try {
   // --------------------------------------------------------------------------------------------- W1: sign in, book
   const c = await signIn(C.email);
   await settle(c);
-  await c.getByRole("link", { name: "Home", exact: true }).first().click(); await settle(c);
+  await c.locator('a[data-account-section="/home"]:visible').first().click(); await settle(c);
   await shot(c, "w1-home-1440");
   const way = c.locator('a[href="/front-office/bookings"]').first(), hasWay = (await way.count()) > 0;
   ok("J-39 W1 way in: after sign-in, Home has a link to the Bookings calendar (no address typed)", hasWay, hasWay ? await way.innerText() : null);

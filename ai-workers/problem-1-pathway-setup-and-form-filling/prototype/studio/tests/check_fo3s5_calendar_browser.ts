@@ -3,7 +3,7 @@
 // fake through the copy's stand-in provider pages (local only), with the API and the database read underneath:
 //   K1  keyboard only: Connect Google, the stand-in sign-in's Allow, back to Connected with the main calendar ticked; Family
 //       ticked with Space and saved with Enter; the read-only calendar is never offered as the booking calendar;
-//   J-C3 Cancel on the sign-in: the page says the sign-in was not finished and nothing is stored;
+//   J-C3 Cancel on the sign-in (Google answers it as an empty grant, CONNECT-PARTIAL-GRANT): the page says to tick every box, offers Try again, and nothing is stored;
 //   J-C4 the provider refuses the connection: the next busy read marks it FAILED, the page says Needs reconnecting with
 //       Reconnect, the public page still offers the host's hours; Reconnect by keyboard brings it back with the choices kept;
 //   D1  Disconnect asks first in the concept's words; Escape and Keep keep it and return the focus to Disconnect; Disconnect
@@ -75,17 +75,27 @@ try {
   // J-C3: Cancel on the sign-in
   await p.getByRole("button", { name: "Connect Google" }).click();
   await p.getByRole("button", { name: "Cancel" }).click({ timeout: 20_000 });
-  await p.locator('[data-calendar-back="not-connected"]').waitFor({ timeout: 20_000 }).catch(() => undefined);
+  await p.locator('[data-calendar-back="no-permission"]').waitFor({ timeout: 20_000 }).catch(() => undefined);
   const vc = await axe(p);
-  ok("FO-3s5 J-C3: a cancelled sign-in says it was not finished, nothing is stored; no WCAG 2.2 A/AA violation",
-    (await p.getByText("Not connected: the sign-in was not finished. Nothing was stored.").count()) === 1 && (await state(p)) === "not-connected" && hostRow() === "0" && vc.length === 0, ids(vc));
+  // CONNECT-PARTIAL-GRANT: Google answers a Cancel and a Continue with no box ticked alike (access_denied): the page says to
+  // tick every box and offers Try again, which opens the provider's page again.
+  ok("FO-3s5 J-C3 (CONNECT-PARTIAL-GRANT): a sign-in that granted nothing says to tick every box, offers Try again, nothing is stored; no WCAG 2.2 A/AA violation",
+    (await p.getByText("Not connected: no permission was ticked on Google's screen. Tick every check box on Google's screen (or Select all), then Continue. Nothing was stored.").count()) === 1
+    && (await p.getByRole("button", { name: "Try again" }).count()) === 1 && (await state(p)) === "not-connected" && hostRow() === "0" && vc.length === 0, ids(vc));
+  await p.getByRole("button", { name: "Try again" }).click();
+  const againOpened = await p.getByRole("button", { name: "Cancel" }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  ok("CONNECT-PARTIAL-GRANT pass: Try again opens the provider's page again", againOpened, p.url());
+  await p.getByRole("button", { name: "Cancel" }).click();
+  await p.locator('[data-calendar-back="no-permission"]').waitFor({ timeout: 20_000 }).catch(() => undefined);
 
   // FO-3s6 BR-4: a permission unticked on Google's page comes back as ?calendar=partial: its own notice; Dismiss by
   // keyboard takes it away and puts the focus on Connect Google (the next action)
-  await p.goto(`${BASE}/account/calendar?calendar=partial`); await p.locator('[data-calendar-back="partial"]').waitFor({ timeout: 20_000 });
+  await p.goto(`${BASE}/account/calendar?calendar=partial&missing=events,bogus`); await p.locator('[data-calendar-back="partial"]').waitFor({ timeout: 20_000 });
   const vp = await axe(p); await shot(p, "01b-partial-1440");
-  const partialShown = (await p.getByText("Not connected: Google was not allowed to do everything we need. Connect again and allow every permission Google asks for.").count()) === 1;
-  const dismissReached = await tabTo(p, 'div:has(> div [data-calendar-back="partial"]) > button');
+  // CONNECT-PARTIAL-GRANT: the unticked permission is named (a word the page does not know is ignored), with Try again.
+  const partialShown = (await p.getByText("Not connected: some permissions were not ticked on Google's screen. Tick every check box on Google's screen, then Continue. Nothing was stored.").count()) === 1
+    && (await p.locator("[data-calendar-missing]").innerText()) === "Not ticked: Add and change events (your bookings)." && (await p.locator("[data-calendar-try-again]").count()) === 1;
+  const dismissReached = await tabTo(p, "[data-calendar-dismiss]");
   await p.keyboard.press("Enter");
   await p.locator("[data-calendar-back]").waitFor({ state: "detached", timeout: 10_000 });
   const focusAfter = await p.evaluate(() => document.activeElement?.getAttribute("data-calendar-connect") ?? document.activeElement?.tagName ?? "");

@@ -167,7 +167,8 @@ try {
     await q.locator('nav[aria-label="Studio"] a[href="/home"]').click();
     await q.locator("[data-home]").waitFor({ timeout: 60_000 }); await q.waitForTimeout(300);
     const left = await q.title();
-    ok("BK-384 N4 pass (review I1): Content › Elsewhere › Staff home gives the tab back the app's name, never \"· Content\"", inContent === "Fields · ExpatReady · Content" && left === "ExpatReady", { inContent, left });
+    // QA-1314 (BASICS-SWEEP-NAV N2): the signed-in staff Home names its own tab now, "Home · ExpatReady"; still never "· Content".
+    ok("BK-384 N4 pass (review I1): Content › Elsewhere › Staff home gives the tab the staff page's name, never \"· Content\"", inContent === "Fields · ExpatReady · Content" && left === "Home · ExpatReady", { inContent, left });
     await q.context().close();
   }
   ok("BK-384: no page error in any page walked", errs.length === 0, errs.slice(0, 3));

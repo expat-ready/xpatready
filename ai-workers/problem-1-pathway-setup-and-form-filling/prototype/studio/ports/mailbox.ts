@@ -110,10 +110,13 @@ export type MailboxOutgoing = z.infer<typeof MailboxOutgoing>;
  *  caller re-seals and stores the new ones. */
 export type MailboxConn = { tokens: MailboxTokens; onTokens?: (tokens: MailboxTokens) => void | Promise<void> };
 
-export type MailboxRefusedCode = "STATE_INVALID" | "CODE_REFUSED" | "REVOKED" | "TIMEOUT" | "NOT_FOUND" | "PROVIDER_ERROR";
+export type MailboxRefusedCode = "STATE_INVALID" | "CODE_REFUSED" | "REVOKED" | "TIMEOUT" | "NOT_FOUND" | "PROVIDER_ERROR"
+  /** CONNECT-PARTIAL-GRANT (appended): a permission left unticked on the provider's consent page; nothing is stored. */
+  | "SCOPES_MISSING";
 /** A call the provider refused. The message never holds a token, a code or the provider's own words. */
 export class MailboxRefused extends Error {
-  constructor(readonly code: MailboxRefusedCode, message: string) { super(message); this.name = "MailboxRefused"; }
+  /** With SCOPES_MISSING, the short words of the permissions left unticked (the adapter's own list). */
+  constructor(readonly code: MailboxRefusedCode, message: string, readonly missing: readonly string[] = []) { super(message); this.name = "MailboxRefused"; }
 }
 
 /** The least scopes each provider is asked for (AG-10-4 "scope-limited"): read and send, no delete, no settings change.
