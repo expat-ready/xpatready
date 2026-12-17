@@ -145,3 +145,70 @@ No new journey: the only screen change in this diff is the setter rename (findin
 Changes: finding 5 is open (a one-argument fix and one fixture). Findings 1-3 are fixed.
 
 Reviewer: Changes fde2764c14b5aa331c2601feb0e6d48b43a83927
+
+## Fresh reviewer (whole head)
+
+Head reviewed: `a0c9708ac2b28a191a3424d8dd64c1462ee38c9c` against main `9787a65dd2`, the whole diff
+(`git diff 9787a65dd2..a0c9708ac2`, 12 files), read before this file's earlier rounds. Reviewer: a fresh context with no
+earlier round on this PR (root `REVIEW.md` §6). Not a risky PR: no money, permissions, schema, migration or CI change
+(the migrations folder is only read by a test).
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+### Per row
+| Row | Verdict | Evidence (mine, on this head) |
+|---|---|---|
+| QA-243, the country in the Agent view starts with a capital | Fixed, root cause (one rule `countryWords`, `web/src/runtime/minor-batch-l.ts:8`, used by `questionnaire.tsx:130` and `employer.tsx:31`) | A non-string gives `""`, which both joins drop as before. Stored values are free text (`"canada"`, `"Canada"`, `"India"` in the samples), so the capital-only rule is enough |
+| QA-429, the UCI boxes in Record the submission start from each person's UCI answer | Fixed, root cause (`uciBoxes`, `minor-batch-l.ts:21`; `submission.tsx:203-206,264-265`) | `FilingRecord.read` (`api/src/filing-record.ts:27`) reaches "officer", the same as `Submission.record` (`submission.ts:108`), so the extra read opens nothing new. A failed read leaves the boxes empty, as on main. The browser walk is below |
+| QA-625, the QA-621 writer sweep reads whole statements and the migrations' SQL | Fixed, root cause (`tests/lib/writer-sweep.ts`) | On the real tree: client writers `case-clients/import-client.ts`, `case-clients/prospect-won.ts`, `clients.ts`; case writer `runtime.ts`; migrations `fn:case_client_for_case` and the CSK-1 backfill file; no `runtime_case` insert. Over all 1045 `api/src` files the printer output holds every string and template literal byte for byte (0 differences), so round 2's Important 5 is fixed. `check_qa621_persona_door_production.ts fr621 4434`: 22 passed, 0 failed |
+| QA-213, a release with Sample content is labelled a Demo release | Fixed, root cause (`releaseBasisWords`, `engine/validate.ts:511`, stored by `api/src/studio.ts:1243`) | It reads the frozen snapshot through `isDemoSnapshot`, the same rule as the release list. `demo.ts:244` is the only other `configRelease.create` and keeps its own words. No code matches on the stored words; `checklist.tsx`, `history.tsx` and `review.tsx` only show them |
+| QA-1086, DW7 no longer depends on the suites run before it | Fixed, root cause (`tests/check_csw3_firm_scope.ts:926-932`) | The owner's count uses the function's own predicate (`firm_id <> ALL(firms)`, migration `20261205060000…:23`) as an independent query. It must be at least 1, and the fixture `KW` must exist as owner and be hidden from `xr_app`, so a broken lookup, a walled lookup or a no-op fixture each still fail. I did not run the 166-check suite; the PR body reports 166/166 |
+
+Earlier rounds' Importants checked myself: 1 (the regex strip hid code after a `/*` inside a comment, string or regex) is
+fixed by the TypeScript printer, and its three fixtures pass; 5 (literals re-quoted) is fixed by `setParentNodes` true,
+as shown above. `check_bulk_minor_l.ts`: 23/23, exit 0.
+
+### Finding
+**F1. Nit: the "main" lines check a copy of main's expression, not main (`tests/check_bulk_minor_l.ts:19-21,31,47,64,86`).**
+Bug class: test proves nothing (true by construction). For example, `mainAgentView("canada") !== "Canada"` is true
+whatever this PR does. The real fail-first proof is each row's FIX line against main's code, and the PR body reports it.
+*Fix (optional):* call these lines "main's expression, copied", or drop them.
+
+### Journey test (reviewer, the one score for this check)
+Copy `fr_bml` on :4433 (stopped and removed afterwards). Since round 1 the screen code changed only by a setter rename
+(`git diff bfdd06c493..a0c9708ac2 -- web api engine`: `submission.tsx`, 2 lines), but I walked it again on this head.
+1. `check_c82_record_browser.ts 4433`: 41/41, covering keyboard, axe, 1440 and 1024 px, and no page errors.
+2. A scratch walk (not committed). The case officer is on a two-adult Visitor visa case and the principal's
+   `person.uci` is answered as `1122334455`. The dialog is opened from the keyboard at 400 px.
+   * J1 main: the principal's box shows `1122334455` 242 ms after opening, with the hint "From this person's answers…".
+     The spouse's box is empty.
+   * J2 alternate: a cleared box stays empty and the plain hint comes back. Typed text is kept.
+   * J3 recovery: Cancel, then reopen, goes back to the answer.
+   * Data: recording stores exactly one `filing_person_record`, with `1122334455` by the officer.
+   * axe on the dialog at 400 px is clean, with no sideways scroll and no page errors.
+   * Wrong role: not re-run. The server rule is unchanged since round 1's 403 for three roles (`filing-record.ts:27`).
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | J1 recorded with the prefilled UCI |
+| Next step obvious | 1 | The box is filled; the Record button is unchanged |
+| Plain words | 1 | The hint says where the value came from |
+| Feedback and state | 1 | The hint switches when the officer types or clears |
+| Correct data | 1 | One row with the exact value; the spouse has none |
+| Error recovery | 1 | J3; a bad UCI is refused on its field (c82 "break M3") |
+| Accessibility and screen sizes | 1 | axe clean at 400, 1024 and 1440 px; keyboard path (c82 and J1) |
+| Speed | 1 | Prefill in 242 ms on a local copy |
+| Visual quality | ½ | Not judged against the design system in depth |
+| Trust and sources | 1 | The hint names the origin |
+| **Total** | **9.5/10** | Pass (8 or more, no 0) |
+
+Not tested: a real screen reader; an intended user's own walk without help (D17/D20, the founder's); the QA-243 address
+in a browser (code and unit check only, as in round 1).
+
+### Questions (left-out work, P-582)
+None new. Round 1's question on aliases and nested writes (QA-625) stands.
+
+### Verdict
+No open Important. Earlier Importants 1 and 5 are fixed and verified. F1 is a Nit and does not block.
+
+Fresh reviewer: Approve a0c9708ac2b28a191a3424d8dd64c1462ee38c9c
