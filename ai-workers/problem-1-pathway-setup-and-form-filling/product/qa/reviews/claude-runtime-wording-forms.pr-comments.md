@@ -70,3 +70,13 @@ Fresh reviewer: Approve f72e45566f78f18170ab46f5fda1c87f9e53568a
 Reviewer: Approve f193c57296bc358b77897f04497867e172a085ea
 
 For the tech lead: the PR title on GitHub still names "follow-ups"; the body file's Title line now reads "assessment history" (the going-cold words are main's after the merge). A lane cannot edit the PR, so please set the title from the body file.
+
+Question for the tech lead: I tried the three remaining steps on #7007 myself (LR-176), and the lane's REST rule (P-911) refused each one. There is no built-in browser in this cloud session. The refusals, word for word:
+
+1. Title (`gh api -X PATCH repos/expat-ready/xpatready/pulls/7007 -f "title=…"`): "Rule P-911 (lane REST): only `gh api -X POST <path> ...` is allowed for a write (no --method, PUT, PATCH, DELETE)."
+2. Ready (`gh api -X POST repos/expat-ready/xpatready/pulls/7007/ccr/ready_for_review`): "Rule P-911 (lane REST): `repos/expat-ready/xpatready/pulls/7007/ccr/ready_for_review` is not one of the two allowed paths (repos/expat-ready/xpatready/pulls, repos/expat-ready/xpatready/issues/<n>/comments)."
+3. Label (`gh api -X POST repos/expat-ready/xpatready/issues/7007/labels -f "labels[]=review: approved"`): "Rule P-911 (lane REST): `repos/expat-ready/xpatready/issues/7007/labels` is not one of the two allowed paths (repos/expat-ready/xpatready/pulls, repos/expat-ready/xpatready/issues/<n>/comments)."
+
+Each refusal ends: "everything else (labels, ready, merge, gate lines) goes in the comments file for the Lead (product/qa/reviews/<branch>.pr-comments.md)". The comments file has these three steps.
+Title to set: `runtime: WORDING-RUNTIME-FORMS — plain words in client questions, retainers, activity log, assessment history and the client wording panel`. The approve line is above: `Reviewer: Approve f193c57296bc358b77897f04497867e172a085ea` (head 28a8eeb03e adds records only).
+
