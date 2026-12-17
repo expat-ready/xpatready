@@ -55,7 +55,7 @@ Resources
      └─ 7
 ✨  Number of stacks with differences: 1
 ```
-  **New on this head: the CDK tool marks the database "may be replaced"** (`PerformanceInsightsKMSKeyId (may cause replacement)`); the earlier hand diff did not show the flag. Whether AWS replaces the instance for it is Unconfirmed (AWS's pages are not reachable from this lane). Runbook §8 step 2 now settles it before any deploy with a change set that executes nothing (`cdk deploy --no-execute`, `describe-change-set` on `DatabaseB269D8BB`): go on only on `Replacement: False`, else stop and tell the tech lead; the change set is deleted either way. The database keeps `DeletionProtection: true` and `UpdateReplacePolicy: Snapshot`.
+  **New on this head: the CDK tool marks the database "may be replaced"** (`PerformanceInsightsKMSKeyId (may cause replacement)`); the earlier hand diff did not show the flag. Whether AWS replaces the instance for it is Unconfirmed (AWS's pages are not reachable from this lane). Runbook §8 step 2 now settles it before any deploy with a change set that executes nothing (`cdk deploy xr-staging --exclusively --method=prepare-change-set`, `describe-change-set` on `DatabaseB269D8BB` with the property behind any replacement): go on only on `Replacement: False`, else stop and tell the tech lead; the change set is deleted either way. The database keeps `DeletionProtection: true` and `UpdateReplacePolicy: Snapshot`.
   The live `npx cdk diff xr-staging -c xr:domain=lab.expatready.com -c xr:serviceTasks=1` needs AWS credentials: runbook §8 step 2 expects exactly this.
 * `run-suites.sh --changed origin/main..HEAD` selects ALL (the `eslint-suppressions.json` line maps to every suite), so per `/next` §4 only the touched files' suites ran here (the CDK suite above, eslint); the PR's GitHub check runs the rest.
 * `node product/tools/graph.mjs --check` → exit 0
@@ -97,3 +97,12 @@ Context share: about 45 % of this session.
 ## Review round 3 (reviewer agent, diff only, on a5467025a496e31b1127eb3947606a6a474e73fe: Approve, 0 Important, 1 Nit)
 * Nit 6 (§8 says "§3a", which is on #7039's branch, not on this one, if this PR merges first): not changed. Step 1's first mention names "RDS-OWNER-LOGIN-ROLE's §3a … PR #7039", and the hold keeps any deploy from running before §3a has run; a text-only change would reset the Approve for no safety gain.
 * Consistent with #7039's §3a (step 1 expects `xr_admin` before, `xr_owner_a` after, `xr_owner_b` at the next turn); step 1's command byte-identical on both branches; no duplication; the hold matches `tools/rollback.sh` (`--use-previous-template`). CDK suite 282 pass, 0 fail.
+
+## Fresh reviewer (REVIEW.md §6; round limit reached), whole head 1474c8531ca4c2a70bf850779d33c0d22ff054a1: Approve, 0 Important, 2 Nits (`product/screens/RDS-ROTATION-INSIGHTS/review.md`)
+* Nit 9 (`--no-execute` without `--exclusively` also left an empty change set on `xr-staging-copy`, which the delete step does not remove): fixed in the next commit: `--exclusively` and `--method=prepare-change-set` (the non-deprecated form of `--no-execute`).
+* Nit 10 (on `Conditional` the query gave no reason): fixed in the same commit: the query also prints each change's property, `RequiresRecreation` and source.
+* Its question, carried to Questions below: if step 2 answers `Conditional`, the staging proof waits on a decision.
+
+## Question for the tech lead (17 Dec)
+* If runbook §8 step 2's change set answers `Replacement: Conditional` (the CDK CLI's resource spec marks `PerformanceInsightsKMSKeyId` "maybe" replacing), the staging proof stops. Options: (a) Performance Insights on RDS's own `aws/rds` key, which needs `databaseFindings`' stage-key rule relaxed for Performance Insights only; (b) keep the stage key and plan a window with a snapshot restore. Recommendation: decide only if the change set says so; nothing to change before.
+

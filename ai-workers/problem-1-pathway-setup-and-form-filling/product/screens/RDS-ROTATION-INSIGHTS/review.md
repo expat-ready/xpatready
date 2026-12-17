@@ -82,3 +82,44 @@ A push after the round 2 Approve of `fbb9f178727ea789ebc778352c0f4f055986b572` (
 * `cd deploy/cdk && node --test test/*.test.ts`: 282 pass, 0 fail.
 
 Reviewer: Approve a5467025a496e31b1127eb3947606a6a474e73fe
+
+# Fresh reviewer, whole head 1474c8531ca4c2a70bf850779d33c0d22ff054a1
+
+A fresh reviewer (REVIEW.md §6: the rounds limit was reached, and this reviewer had no earlier round on this PR). Scope: the whole head, `git diff origin/main...HEAD` over `prototype/studio/deploy/` (cdk `lib/estate.ts`, `observability.ts`, `checks.ts`, `service-checks.ts`, the three tests, README, RUNBOOK-secrets.md §8) and `eslint-suppressions.json`. I read it against the root REVIEW.md, `rules/review-judgement-rules.md` and the PR body. The PR is infrastructure only, so there is no screen, no browser walk and no journey test: journey score n/a (no screen).
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+## What I ran (no `cdk deploy` and no AWS command)
+* `cd deploy/cdk && node --test test/*.test.ts`: 308 pass, 0 fail, exit 0.
+* `npm run synth`: exit 0. In `cdk.out/manifest.json`, `xr-staging` (ca-central-1) depends on `xr-staging-copy` (ca-west-1).
+* `npx eslint deploy/cdk/`: exit 0.
+* `npx cdk deploy --help` (offline), plus a read of the CLI code in `node_modules/aws-cdk` 2.1147.0 (`lib/cli/cli.js:863-890`, `lib/index.js:112875-112885, 113060-113110`). I also read the CLI's bundled resource spec, `db.json.gz`: `AWS::RDS::DBInstance.PerformanceInsightsKMSKeyId` is `"causesReplacement": "maybe"`.
+
+## The new change-set check (RUNBOOK-secrets.md:107, the caller's question)
+* **It executes nothing.** In 2.1147.0, `--no-execute` is marked deprecated but still works. With no `--method`, the CLI builds `{method:'change-set', execute: args.execute ?? true}` (`cli.js:883-889`), so `--no-execute` gives `execute:false`, the same as `--method=prepare-change-set`. The toolkit then treats the prepared change set as final and never calls ExecuteChangeSet (`isNonExecutingChangeSetDeployment`, `index.js:315544`). It logs "created and waiting in review for manual execution (--no-execute)". `canSkipDeploy` forces a change set to be created on `--no-execute` (`index.js:112882`). The only AWS writes are the asset upload to the bootstrap bucket and the change set itself. No stack resource changes.
+* **The commands are correct for AWS CLI v2.** `--change-set-name` is a valid deploy option. `describe-change-set --stack-name … --change-set-name …` and `delete-change-set` with the same pair are valid. The JMESPath `Changes[?ResourceChange.LogicalResourceId=='DatabaseB269D8BB'].ResourceChange.{action:Action,replacement:Replacement}` is valid, and with the default JSON output it prints `"replacement": "False|True|Conditional"`, the form the runbook tells the reader to look for. `DatabaseB269D8BB` is the logical id in the synthesized `xr-staging` and in the PR body's diff. The `-c` values match step 2's `cdk diff` and STATE's staging lines. The existing `OnCallEmail` parameter keeps its value, because the CLI's `usePreviousParameters` defaults to true.
+* **The stop rule is safe.** Only `False` goes on. `True` or `Conditional` stops. Since the spec says "maybe", CloudFormation may well answer `Conditional`, and then the staging proof stops at step 2 for the tech lead. That is the safe outcome (see Nit 10).
+
+## Code and checks (whole head)
+* `lib/estate.ts:80-89`: `fromUsername("xr_admin", { encryptionKey })`, `manageMasterUserPassword: true` and Performance Insights on the stage key for 7 days. The synthesized `MasterUsername` is unchanged, and `MasterUserPassword` is gone (asserted in `test/rotation-insights.test.ts`).
+* `lib/checks.ts`:
+  * `withoutOnCallEmail` still checks the parameter first, and strips only an `EMAIL` subscriber's `Address` that equals `{"Ref":"OnCallEmail"}`. The SNS-subscriber and budget-name cases fail (`test/observability.test.ts`).
+  * `dataKey` binds both keys to the key that `alias/xr-<stage>-data` targets, and the audit-archive key is refused.
+  * `budgetFindings` refuses a missing budget, a second budget, a non-monthly budget, a zero amount, a missing alert, a forecast-only alert, a different address, an extra subscriber and every narrowing key.
+  * `ESTATE_TYPES` gains only `AWS::Budgets::Budget`.
+* `lib/service-checks.ts:184-200` `adminSecretUseFindings`: reaches every resource and output, and both `Fn::GetAtt` forms. The `Fn::Sub` form is already a later row (RDS-ROTATION-CHECK-GAPS in the PR body), so it is not raised again.
+* Every "Done when" line that can be checked offline holds: synth, the guards fail on each removal, and the two mutations recorded. The staging-rotation line is honestly marked not met, because it needs the founder's AWS session. `eslint-suppressions.json` drops exactly the entry for the removed unused destructure.
+* Judgement rules: no secret value is printed (step 1's parse is guarded, and steps 4-5 print ARNs, ids and stages only). No purchase: free-tier claims are labelled Sample/Unconfirmed. No personal names. Infrastructure, so the founder merges (the PR body's first line says so).
+
+## Findings
+
+### 9. Nit: step 2's change set also lands on `xr-staging-copy` and is not removed (leftover resource, runbook command scope)
+`deploy/RUNBOOK-secrets.md:107`: `npx cdk deploy xr-staging … --no-execute --change-set-name xr-rds-rotation-check` has no `--exclusively`, so the CLI also selects the dependency `xr-staging-copy` in ca-west-1 (manifest above). On `--no-execute` the CLI always creates a change set (`index.js:112882`) and deletes an empty one only when it executes (`index.js:113068`). So an empty, FAILED change set `xr-rds-rotation-check` stays on `xr-staging-copy`, and the runbook's `delete-change-set` (ca-central-1, `xr-staging`) does not remove it. It is harmless, because an empty change set cannot be executed, but it contradicts the claim that the change set is removed "either way". **Fix:** add `--exclusively`, and use `--method=prepare-change-set` in place of the deprecated `--no-execute` (they behave the same in 2.1147.0).
+
+### 10. Nit: on `Conditional` the query gives the tech lead no reason (diagnostic gap)
+`deploy/RUNBOOK-secrets.md:107`: the bundled spec marks `PerformanceInsightsKMSKeyId` `causesReplacement: "maybe"`, so `Conditional` is a likely answer, and the step then stops with nothing to decide on. **Fix if wanted:** add `,details:ResourceChange.Details[].{p:Target.Name,r:Target.RequiresRecreation,by:ChangeSource}` to the `--query`, so the stop report names the property that causes it.
+
+## Questions (left-out work, for the tech lead)
+* If step 2 answers `Conditional`, the staging proof (the third "Done when" line) is blocked until someone decides. One way is to drop `PerformanceInsightsKMSKeyId` (RDS then uses the account's default `aws/rds` key) and accept that, against the row's "stage key". Another is a planned window. That decision belongs to the tech lead or the founder, not to this PR.
+
+Fresh reviewer: Approve 1474c8531ca4c2a70bf850779d33c0d22ff054a1
