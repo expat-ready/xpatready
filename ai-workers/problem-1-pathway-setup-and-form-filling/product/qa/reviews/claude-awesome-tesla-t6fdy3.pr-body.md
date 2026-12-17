@@ -42,6 +42,19 @@ Docs read: none (no new library API; `addEventListener` capture and `MouseEvent.
 Mutation: `tests/check_minor_batch_k.ts` with main 9787a65dd2's two screen files put back (`main.tsx`, `booking-public/frame.tsx`) and this branch's rule files kept: 5/8, exit 1 (from the sixth commit on: before it the check never exited non-zero, fresh reviewer's finding 4); the 3 failing lines are this PR's (QA-1347 WIRED and fail side, QA-1291 WIRED). Restored: 8/8, exit 0.
 
 ## Checks and results
+**On the merged head cc61939305 (finisher F5, 17 Dec, this cloud lane's own copies, never :4400, live AI off):**
+
+| Row | Check | On main's code | On this head |
+|---|---|---|---|
+| QA-1291 (a double click on a link opens it once) | `tests/check_minor_batch_k.ts` QA-1291 lines | QA-1291 WIRED FAIL (main 00f07e28a8's `main.tsx` put back: 5/8, exit 1) | 8/8, exit 0 |
+| QA-1291 | `tests/qa/m3-ui-1214/probe-a4-dblclick.cjs 4471 xr_studio_scr_k`, fresh isolated golden copy scr_k :4471 (started and stopped in one command) | FAIL, 2 of 4 end on /tasks (16 Dec qa run and this lane's first-guard run, below) | PASS, every click and double click ends on Leads, exit 0 |
+| QA-1347 part (a) (/book's not-found says why, with "Go to the home page") | `tests/check_minor_batch_k.ts` QA-1347 lines | QA-1347 WIRED and fail side FAIL (main's `booking-public/frame.tsx` put back: 5/8, exit 1) | 8/8, exit 0 |
+| QA-1347 part (a) | `STRAY_ONLY="/book" node tests/qa/check_stray_addresses_1216.cjs 4471` on the same copy | 16 /book and portal addresses (qa's 16 Dec run on main) | QA-1347 0 addresses; TOTAL 0 of 13 addresses show a fault; exit 0 |
+
+* `run-suites.sh --only` (the booking pages, the workspace tabs and links, the staff menu, the not-found and front door; `main.tsx` is shared, so `--changed` selects every suite and the PR's own check runs the rest), exit 0: check_minor_batch_k 8/8, check_fo3w_booking_browser 67/67, check_fo3w_manage_browser 52/52, check_pf13c_booking_brand_browser 28/28, check_pf31_multitab_browser 76/76, check_adopt05_nav_shell_browser 43/43, check_ir12_front_door_browser 55/55.
+* `npm run typecheck`: PASS, no new type errors (15 known). `graph.mjs --check`: exit 0 (G1 0, G2 0). `count-any.mjs --against origin/main`: 413 = base. `pr-body-check.py`: exit 0.
+
+**Earlier runs (before the merge):**
 * `tests/check_minor_batch_k.ts`: 8/8, exit 0 (head after round 1's fixes). 5/8 with main's screen files (the Mutation line).
 * QA-1291, `node tests/qa/m3-ui-1214/probe-a4-dblclick.cjs 4471 xr_studio_scr_k` on a fresh isolated golden copy (scr_k :4471, started and stopped in one command): PASS, 4 of 4 end on Leads (click and double click, with and without the Leads code held back 2.5 s), exit 0. The same probe with the first try of the guard (stopPropagation only): FAIL, 2 of 4 end on /tasks, as on main: the workspace's own capture listener on the document (`components/workspace.tsx:244`) still ran; fixed by stopImmediatePropagation in the third commit.
 * QA-1347, `STRAY_ONLY="/book /portal" node tests/qa/check_stray_addresses_1216.cjs 4471` on the same kind of copy, with round 0's head (booking and portal parts): 0 of 33 addresses failed, exit 0 (qa's 16 Dec run on main: 16). The booking part is unchanged since; the portal part is taken back.
@@ -72,9 +85,9 @@ Mutation: `tests/check_minor_batch_k.ts` with main 9787a65dd2's two screen files
 * The commit after it holds records only (this body, the review file and `pr-comments.md` under `product/qa/reviews/`).
 * The tech lead's answers (Lead 7, 17 Dec 07:5x IST): question 1, this PR goes as it is, and a second lane-K PR takes the seven rows once #7443, #7355, #7485 and #7484 merge (QA-744 and QA-1348 wait for PRICING-APPLY). Question 2, an open read may tell an unknown firm key apart from a firm that is not public now; a later lane-K item. Film-first stands: this PR stays a draft until the Film 1 path has merged.
 
-## Hand-over (MINOR-BATCH-K, 17 Dec 11:0x IST; paused until Film 1 by the founder's decision, Lead 8)
-* State: QA-1291 and QA-1347 part (a) fixed, each with its check. Fresh reviewer 2 approved bb9abee666, the last commit with code or tests; every commit after it is records only. Suites for the touched areas pass; no conflict with main. Draft, not in the queue.
-* Next step (the tech lead): post the gate lines in `claude-awesome-tesla-t6fdy3.pr-comments.md` (P-911); once the Film 1 path has merged, ready and label it. Later lane-K items: the seven rows in open PRs' files, and QA-1347 part (b) (Lead 7's ruling). The lane starts no new row while paused.
+## Hand-over (finisher F5, founder full-power run, 17 Dec 15:45 IST)
+* State: main 00f07e28a8 merged in at cc61939305 (clean, no conflict; main changed none of this PR's files). Every check under "Checks and results" re-run on that merged head. Fresh reviewer 2's Approve (bb9abee666) predates the merge, so a fresh reviewer (no earlier round on this PR) reviews the whole head; its line is under "Fresh reviewer (finisher F5)".
+* Next step: the ready opener (P-1018) and the tech lead's gate lines (`claude-awesome-tesla-t6fdy3.pr-comments.md`, P-911); nothing is marked ready by hand. Later lane-K items as before: the seven rows in open PRs' files, and QA-1347 part (b) (Lead 7's ruling).
 
 ## Questions
 * Question for the tech lead (QA-1347 part (b), review round 1): may the open branding read (or another open read) tell "no firm has this key" apart from "this firm is not public now" (on hold, provisioning, closed), so a made-up firm's portal shows Page not found while a firm on hold keeps its Sign in and a closed one its "Portal closed"? It tells anyone whether a firm key exists; firm keys are already in the portal's and booking's public addresses. Recommendation: yes, with its own problem code for the unknown key only; a later lane-K item, with checks that a firm on hold still shows Sign in.
