@@ -2,7 +2,7 @@
 // real browser on a copy with the configured checkpoint, with the line that fails on main 492972bc0c and passes with the
 // fix. Rows: QA-394 (edition review: a scrollable panel keyboard users can reach),
 // QA-1130 (/trust: the logo is a link home, Sign in offered), QA-292 (a refused Reason takes the focus to its field),
-// QA-334 (the providers editor's refused reason is said once and cleared by typing). Each row's section says what it proves.
+// QA-334 (the providers editor's refused reason is said once and cleared by typing), QA-1350 (the preview fits 375 px). Each row's section says what it proves.
 // The check loads the configured checkpoint itself when its copy has none. Sample data, no live AI, US$0; never :4400.
 //   zsh studio/tools/isolated.sh scr_mbh 4441 start && node studio/tests/check_minor_batch_h_browser.cjs 4441
 "use strict";
@@ -139,6 +139,26 @@ const post = (path, body, actor = "user-A") => new Promise((done, fail) => {
         ok("QA-334 fail side: nothing was sent (no change waits for a second person)", (await panel.locator("[data-providers-open]").count()) === 0);
       }
       ok("QA-334: no page error", x.errors.length === 0, x.errors);
+      await x.ctx.close();
+    }
+
+    // ───────── QA-1350: Visitor visa › Preview (and ?view=studio) as the author. Fail on main: 421 px wide at 375 px (the
+    // Documents and Forms sections), 393 px with ?view=studio (the tab row).
+    {
+      const id = ((await api("/catalogue?pathway=INDIVIDUAL&filter=all&q=Visitor&program=&under=&sort=path&pathwayKey=")).body?.rows ?? []).find((r) => r.label === "Visitor visa")?.combinationId;
+      for (const [view, ready] of [["", "[data-preview] #pv-d"], ["?view=studio", "main button"]]) {
+        for (const width of [375, 400]) {
+          const x = await open("user-A", `/c/${id}/preview${view}`, width, 812);
+          await x.p.locator(ready).first().waitFor(T); await x.p.waitForTimeout(500);
+          const w = await x.p.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+          ok(`QA-1350 pass: Preview${view} at ${width} px is no wider than the screen`, w.scroll <= w.client, w);
+          await x.ctx.close();
+        }
+      }
+      const x = await open("user-A", `/c/${id}/preview`, 1440);
+      await x.p.locator("#pv-d").waitFor(T);
+      const side = await x.p.evaluate(() => { const d = document.getElementById("pv-d")?.closest("section")?.getBoundingClientRect(), f = document.getElementById("pv-f")?.closest("section")?.getBoundingClientRect(); return { sameRow: !!d && !!f && Math.abs(d.top - f.top) < 2, docs: d?.width }; });
+      ok("QA-1350 fail side: at 1440 px Documents and Forms still sit side by side", side.sameRow, side);
       await x.ctx.close();
     }
   } catch (e) { ok(`no step stopped: ${e.message}`, false); }
