@@ -152,3 +152,35 @@ The fresh reviewer's Nits 1 to 3 (on f72e45566f) are outside this diff and are n
 **Verdict: Approve.** No open Important. Not a risky PR (REVIEW.md §5).
 
 Reviewer: Approve f193c57296bc358b77897f04497867e172a085ea
+
+## Round 3 (Lead allowed) on 6892d8413e080939c0b0186ac4d249f725c09315 (diff only since f193c57296, REVIEW.md §6)
+
+"Lead allows round 3: since f193c57296bc358b77897f04497867e172a085ea". Scope: `git diff f193c57296..6892d8413e` (commits 28a8eeb03e, bfd46ba7d9, 6892d8413e): the records (`qa/reviews/claude-runtime-wording-forms.{approve,pr-body.md,pr-comments.md}`, this file's round-2 section) and one test fixture, `studio/tests/fixtures/bk16/other-combinations-main.json`. Nothing outside that diff is raised.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### What I checked
+* **The fixture diff is exactly four hash values and one note.** The changes are `vv.single` and `wp.lmia_inside` `release_fingerprint` and `snapshot_sha256`, plus a trailing comma and a new `recaptured_wrf` key. `pnp.express_entry`, `fs.spouse`, and every `placements`, `sections`, `forms` and `status_may_differ` list are byte-identical to f193c57296. The earlier `recaptured_pl16c` and `recaptured_qa439` notes are unchanged.
+* **The builder's snapshot dumps show one added line per release.** `diff main-<c>.json head-<c>.json` in the builder's scratchpad differs only in the `sha256` line and one added `client_question` line for each release. For vv.single that line is "How is the person or organisation you will visit in Canada related to you?". For wp.lmia_inside it is "How is this child related to {them}: natural son or daughter, stepchild or adopted child?".
+* **The hashes recompute with the test's own functions.** I ran `npx tsx recap.ts` from `prototype/studio`. It uses `snapshotHash` from `engine/snapshot.ts` and `releaseSha` from `tests/lib/release-snapshot-compare.ts`, the same functions `check_bk16_family_forms_api.ts:64,67` uses, with each combination's `status_may_differ`.
+  * Main 299205aa54 gives vv.single 6db2582e… / ca842146… and wp.lmia_inside e4970c6d… / 387974a1…. Each equals the old fixture values (`git show f193c57296:<fixture>`).
+  * The branch gives ddaa3dbf… / 050edc3f… and be147c0b… / 4648fab8…. Each equals the new fixture values.
+  * `snapshotHash(snapshot) === sha256` holds on all four dumps.
+* **The two client wordings are this PR's own.** `git diff 299205aa54 6892d8413e -- engine/runtime/client-words.ts` adds `case.visit_contact_relationship` and `relationship.child_relationship_type` at `client-words.ts:122` and `:126`, word for word as in the dumps. That code was approved earlier and is not re-reviewed here.
+* **The `recaptured_wrf` note is accurate.** Each claim checks out: which two combinations, the cause (one more `placements[].client_question` each), the two field names, main 299205aa54's values matching the earlier ones, and the parts left unchanged. It follows the PL-16c (#6513) `recaptured_pl16c` precedent for the same cause.
+* **P-1019 (films show no "Sample" word or internal codes on screen).** The diff adds no on-screen text. The two client wordings it hashes carry no "Sample" word and no internal code. `{them}` is the runtime's person placeholder (`client-words.ts:89`), approved earlier.
+* **Records.** The PR body's new "BK-16 fixture re-captured" section and its touch-list entry match the diff. The round-2 Nit (body `:6` "Two were updated" and the "below once done" placeholder) is fixed: the body now says "One was updated" and lists the `--only` counts on f193c57296.
+* **Not risky (REVIEW.md §5).** A test fixture is not a CI workflow or merge rule. I did not re-run BK-16, as asked. The builder reports main 30/30, branch before 25/30, after 30/30.
+
+### Findings
+1. **Nit: stale approve reference (record out of date).** `qa/reviews/claude-runtime-wording-forms.pr-comments.md:81` says "(head 28a8eeb03e adds records only)", and `.approve:1` names f193c57296. The head now also changes a test fixture. **Fix:** stage this round's line `Reviewer: Approve 6892d8413e080939c0b0186ac4d249f725c09315` in `.approve` and the comments file, and drop or update the "adds records only" remark.
+
+### Earlier findings
+The round-1 and round-2 Importants stay closed. The round-2 Nit is fixed, as noted above.
+
+### Journey score
+**8/10 (pass, no 0), carried over, not re-walked.** This diff changes no screen: it changes records and the hashes in one test fixture. The evidence is still the round-1 walk (`journey-test-reviewer-2026-12-14.md`). I was asked not to start an isolated copy or the demo.
+
+**Verdict: Approve.** No open Important. Not a risky PR.
+
+Reviewer: Approve 6892d8413e080939c0b0186ac4d249f725c09315

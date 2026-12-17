@@ -78,5 +78,8 @@ Question for the tech lead: I tried the three remaining steps on #7007 myself (L
 3. Label (`gh api -X POST repos/expat-ready/xpatready/issues/7007/labels -f "labels[]=review: approved"`): "Rule P-911 (lane REST): `repos/expat-ready/xpatready/issues/7007/labels` is not one of the two allowed paths (repos/expat-ready/xpatready/pulls, repos/expat-ready/xpatready/issues/<n>/comments)."
 
 Each refusal ends: "everything else (labels, ready, merge, gate lines) goes in the comments file for the Lead (product/qa/reviews/<branch>.pr-comments.md)". The comments file has these three steps.
-Title to set: `runtime: WORDING-RUNTIME-FORMS — plain words in client questions, retainers, activity log, assessment history and the client wording panel`. The approve line is above: `Reviewer: Approve f193c57296bc358b77897f04497867e172a085ea` (head 28a8eeb03e adds records only).
+Title to set: `runtime: WORDING-RUNTIME-FORMS — plain words in client questions, retainers, activity log, assessment history and the client wording panel`. The approve line is above: `Reviewer: Approve f193c57296bc358b77897f04497867e172a085ea` (round 3 on 6892d8413e, the BK-16 fixture re-capture, approved below).
 
+
+## 17 Dec, round 3 (Lead allowed)
+Reviewer: Approve 6892d8413e080939c0b0186ac4d249f725c09315
