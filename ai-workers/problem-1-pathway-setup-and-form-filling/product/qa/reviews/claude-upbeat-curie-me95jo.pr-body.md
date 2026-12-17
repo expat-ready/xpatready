@@ -1,19 +1,20 @@
 Title: runtime: R1.1 STAGING-PRODUCTION-READY — staging's people become Film 1's people on plus-aliases of the Owner's address (D1, D3; promote-only after P-1051)
 
-**Draft, gate files (`prototype/studio/tools/`): the founder merges it.** The workflow change is **proposed, not in this diff** (a runtime lane may not change `.github/`, P-314): the tech lead applies `product/screens/STAGING-PRODUCTION-READY/staging-wall-user.yml.proposed` as `.github/workflows/staging-wall-user.yml` (kind `people` only) in this PR or just after it. Until then main's workflow offers only `wall` and `leaver`, which the new script refuses (exit 2, nothing changed): do not run it before the tech lead's file is in.
+**Draft, gate files (`prototype/studio/tools/`): the founder merges it.** The workflow change is **proposed, not in this diff** (`.github/workflows` is a pipeline file: lanes and the tech lead do not write it, the founder does; Lead 8 on this PR). Until the founder's workflow step (step 2 below) is in, main's workflow offers only `wall` and `leaver`, which the new script refuses with exit 2 before any AWS call: nothing changes, which is safe.
 
 ## For the founder: your steps, in this order
 1. **SES, once (while staging's SES is in the sandbox):** AWS console, region Canada (Central) ca-central-1 → Amazon SES → Identities → Create identity → Email address → your work address → Create → click the link in the mail you get (as in https://github.com/expat-ready/xpatready/pull/7501's body). Without it the invitation mails to your `+alias` addresses do not arrive.
-2. Merge this PR (with the tech lead's workflow file), then wait for the staging deploy to finish (Actions → deploy, green).
-3. **Your hand walk (P-1051), through our own screens on staging, "like a human":** as the Owner, invite each person on a plus-alias of your address in the staging Owner's secret, with the Film 1 name; open each invitation, set the password and the authenticator, accept the terms:
+2. **The workflow file, before any run:** replace `.github/workflows/staging-wall-user.yml` with `ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/STAGING-PRODUCTION-READY/staging-wall-user.yml.proposed` (kind `people` only), on this branch or right after the merge.
+3. Merge this PR, then wait for the staging deploy to finish (Actions → deploy, green).
+4. **Your hand walk (P-1051), through our own screens on staging, "like a human":** as the Owner, invite each person on a plus-alias of your address in the staging Owner's secret, with the Film 1 name; open each invitation, set the password and the authenticator, accept the terms:
    * `+owner`: Elena Marchetti, the Owner of Film 1's firm;
    * `+caseofficer`: Jordan Reyes, Case officer, on the same firm;
    * `+firm2`: Hannah Lindqvist, the Owner of a second firm.
    Then, in Secrets Manager (`xr/staging/SMOKE_STAFF_TOTP` → Retrieve → Edit → Plaintext), add beside what is there `"people": {"owner": {"email", "password", "totpKey"}, "caseofficer": {…}, "firm2": {…}}` (totpKey: the key the authenticator set-up shows). Agents never type these.
-4. Actions → staging-wall-user → Run workflow → kind `people`, dry run ticked → green: one PASS line per person ("signs in afresh … the right firm").
-5. The same, dry run unticked → green: the walks' fields now hold your three people.
-6. Actions → staging-content-staff → Run workflow → dry run ticked → green; then unticked → green (it makes `+author`, `+reviewer`, `+approver` itself, as on main today).
-7. Nothing else: the next staging-walk run uses the new people (the lane posts its run id, Home showing Elena Marchetti).
+5. Actions → staging-wall-user → Run workflow → kind `people`, dry run ticked → green: one PASS line per person ("signs in afresh … the right firm").
+6. The same, dry run unticked → green: the walks' fields now hold your three people.
+7. Actions → staging-content-staff → Run workflow → dry run ticked → green; then unticked → green (it makes `+author`, `+reviewer`, `+approver` itself, as on main today).
+8. Nothing else: the next staging-walk run uses the new people (the lane posts its run id, Home showing Elena Marchetti).
 
 ## Explainer
 What changes: the people you and the walks sign in as on staging are Film 1's (names from `samples/firms.json`), on plus-aliases of the address already in the staging Owner's secret, not "Smoke staff", "Sample Leaver" or a "Demo firm (Sample)" Owner.
@@ -43,12 +44,12 @@ Duplicate check: BACKLOG.md and history/BACKLOG-done-*.md (STAGING-PRODUCTION-RE
 
 ## Done when
 * `tests/check_staging_people_names.ts` fails on main (7 passed, 18 failed, exit 1) and exits 0 on this head (27 passed).
-* `tests/check_staging_wall_user_job.ts` and `tests/check_staging_content_staff_job.ts` pass (fake `aws`, fake doors).
+* `tests/check_staging_wall_user_job.ts` 36/36 (with the break pass's seven cases, `screens/STAGING-PRODUCTION-READY/break-report.md`: all fixed) and `tests/check_staging_content_staff_job.ts` 51/51 (fake `aws`, fake doors).
 * After the founder's steps: one staging-walk run id whose Home shows Elena Marchetti.
 Stop after 3 tries a step; a refused step is quoted to the tech lead word for word (P-892).
 
 ## Mutation
-* `staging-wall-user.sh`: skip the check of a staged person (`check ".people.$SFX"` → `true`) → `check_staging_wall_user_job.ts` fails 15 cases.
+* `staging-wall-user.sh`: skip the check of a staged person (`check ".people.$SFX"` → `true`) → `check_staging_wall_user_job.ts` fails 20 of 36.
 * `staging-content-staff.ts`: `aliasOf` keeps an existing `+tag` → `check_staging_people_names.ts` N2 fails.
 
 Docs read: none (no new library API)
