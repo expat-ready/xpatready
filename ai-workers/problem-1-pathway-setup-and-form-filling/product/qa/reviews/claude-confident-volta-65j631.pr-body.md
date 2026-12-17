@@ -65,6 +65,9 @@ Round 1, on dd300178d3. Reviewer verdict **Changes**: 3 Important, 3 Nit, 1 Pre-
 * Breaker m7 / review Nit 5 (a database failure blamed on Stripe): fixed in d123164bc4. Only `ensureCustomer`'s failure gives the Stripe words.
 * Review Nit 4 (real Stripe gives a 409 idempotency conflict on simultaneous requests): safe. It becomes 503 "try again", and the next press finds the linked customer. The race test proves "one customer", and "all go on" holds for the fake.
 * Review Nit 6 (placeholder run line): filled in above.
+* Round 2, on 68169a91c7: **Approve**, 0 Important, 2 Nit. Both are kept for a follow-up, so that this approved head needs no round 3:
+  * Nit 1: the page side of the card-return fix is proved by the browser walk and a source pattern, not by a committed rendered step. Follow-up: one DW4 step in `check_pf5s2_billing_browser.ts` with `onStripe: false`.
+  * Nit 2: the audit line says "created" when an earlier customer is linked again. Follow-up: add `reused` to the detail and say "linked" in the summary.
 * Review Pre-existing 7 (`firms/signup.ts:371` "Sign in to finish starting your free trial."): out of this row (not a `NO_BILLING_ACCOUNT` caller). See the question below.
 
 ## Questions

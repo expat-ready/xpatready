@@ -15,4 +15,10 @@ Reviewer agent: Changes (3 Important, 3 Nit, 1 Pre-existing). Breaker: 0 Blocker
 
 ## 2. Round 2 verdict
 
-(pending: reviewer round 2 on the diff since dd300178d3)
+Reviewer: Approve 68169a91c79b79d2b8ddfc511ea1c0fe4b3805c4
+
+Reviewer agent round 2 (the diff since dd300178d3): Approve, 0 Important, 2 Nit, 0 Pre-existing. All three round-1 Importants are fixed, and the DW4 `onStripe: true` rewrites are honest. Its check: 27/27. The commits after 68169a91c7 change only records (this file, `screens/BILLING-NO-CUSTOMER/review.md`, the PR body).
+
+## 3. After the Approve line (the tech lead's)
+
+Mark the PR ready, then add the label `review: approved`. Money path (P-823): the tech lead reads the diff first.

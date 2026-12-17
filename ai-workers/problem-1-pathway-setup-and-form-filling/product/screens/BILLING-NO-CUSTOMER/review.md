@@ -36,3 +36,36 @@ Graph (P-86, the screen-element graph): `graph.mjs` ran, with no new route or pa
 
 **Verdict: Block** (REVIEW.md: Changes, open Important findings with clear fixes; fix Important 1, 2 and 3 with a failing test each, then ask for round 2, diff only).
 Reviewer: Changes dd300178d3acc42f592cd4f8be61e54fa108139a
+
+# Review round 2: diff only, head 68169a91c79b79d2b8ddfc511ea1c0fe4b3805c4
+
+Read: `git diff dd300178d3 376df7e4bb` (d123164bc4, 376df7e4bb; the merge of main ece2145a9e left out), and the PR body's Review section. The studio code at the head is identical to the checkout's a42ec0dd99 (a records-only commit on top). Money path, so this is a risky PR (REVIEW.md §5). Each round-1 Important is fixed or answered below.
+
+**0 Important, 2 Nit, 0 Pre-existing.** These are fix commits. I-1 fixes the symptom (the page waits for nothing). Its root cause, an Active firm with no Stripe subscription, is a named Question for the Lead, and that is the right home. I-2 and I-3 fix the root cause.
+
+## Round-1 Importants
+* **#1 (dead-end card return): fixed.** `onStripe: !!sub.stripeSubscriptionId` (`api/src/platform/billing/account.ts:122`) is read from the same row as `cardOnFile`. `?card=saved` comes only from `cardCheckout` (`account.ts:163`), a setup Checkout that makes no subscription, so no webhook race can flip `onStripe` after the return. The page stops polling (`billing-page.tsx:64`), shows `WORDS.cardNoSubscription` in place of Checking/slow, and drops the marker (`:69`). `returning` is kept in state, so the notice stays. The words are true: a setup Checkout charges nothing. An older server leaves the field absent, which counts as "on Stripe", so the old behaviour holds. Test: the API pass and fail steps prove the read. The page side is proved by a source regex only (Nit 1).
+* **#2 (Stripe hint under Change plan alone): fixed.** `billing-page.tsx:196` shows the hint only when `portalButton || cardButton` (both are `null` when hidden, `:155`, `:170`). The new regex (`check_billing_no_customer.ts:156`) matches that exact condition, so it would fail on the round-1 head. The builder reports a rendered walk on :4742.
+* **#3 (Ended plan, untrue words): fixed.** `customerOf` returns null on a Stripe-configured server only for ENDED, so the 409 in `customerFor` (`account.ts:82`) with `ENDED_WORDS` is reached only in that case. The view sends `cardPayments: false` and the same note (`:118-119`). An Ended row that still has a customer keeps its buttons, as before. Pass and fail tests are present.
+
+## The other fixes in the diff
+* **Customer reuse (breaker m6):** `firmScope(s.firmId, { stripeCustomerId: { not: null } })`, newest `createdAt` first (`account.ts:60`). It is tenant-scoped and cannot match the current row (its customer is null by then). The link still goes through `updateMany … stripeCustomerId: null` and a re-read, so the race guard from round 1 holds. The test inserts an older ENDED row with `cus_EARLIER0001` and proves no `ensureCustomer` call and one link line.
+* **Only ensureCustomer's failure gives 503 (Nit 5):** `.catch(() => { throw unavailable(); })` sits on `ensureCustomer` alone (`account.ts:64`). A database or audit failure now surfaces as a 500, which is the honest answer. `view` still swallows any failure into "no customer yet" (`:105`), so the page opens. Correct.
+* **Change-plan words:** "its plan is not billed through Stripe yet" (`plan-change/service.ts:60`) no longer conflicts with a working Update card. Correct.
+* **The `businessAddress` destructure became a filter** (`account.ts:73`). It does the same thing and adds no risk.
+* **DW4 rewrites with `onStripe: true`** (`tests/check_pf5s2_billing_browser.ts:230, 238, 245`): honest. These three steps already fake a Stripe-billed firm. `cardOnFile` exists only from a live Stripe subscription (`account.ts:111`), so a rewrite that says `cardOnFile: true` without `onStripe: true` would describe an impossible record. The real seed row has no subscription, so without the flag the new early exit would stop the steps from testing the Checking wait they exist for. The flag makes the fake consistent. It does not weaken the steps.
+
+## Findings (round 2)
+1. **Nit: the test proves less than it claims (page side by regex).** `tests/check_billing_no_customer.ts:115-116` proves the no-subscription card return on the page with `/!notBilledOnStripe\(query\.state\.data\)/` and `/data-card-no-subscription/`. Those regexes show the code is present. They do not show that the notice renders, or that no "Checking…" shows. The builder's walk saw it, but no committed rendered step covers it. Fix (later or now): one `rewriteBilling(p, () => ({ onStripe: false }))` step in `check_pf5s2_billing_browser.ts` DW4, asserting `[data-card-no-subscription]`, no `[data-billing-checking]`, and that the marker has left the address. Not blocking: the logic is one pure function (`billing-contract.ts:87`), and the API side is proved pass and fail.
+2. **Nit: the audit summary is untrue when a customer is reused.** `account.ts:67` always writes "The firm's billing customer was created when its billing page was used". After the m6 change, the customer may be an earlier one that was re-linked, not created. Fix: put `reused: !!earlier` in `detail`, and say "linked" in the summary (for example "The firm's billing customer was linked when its billing page was used").
+
+## Checks run (round 2)
+* `npx tsx --tsconfig api/tsconfig.json tests/check_billing_no_customer.ts` (Postgres :54329): **27 passed, 0 failed, exit 0** (22 in round 1, plus 5 new: M1 pass and fail, m6, m2 pass and fail).
+* :4742 (isolated copy, screens ports) answers 200. I did not walk it again in a browser this round. The rendered walk is the builder's (Nit 1).
+* Journey score (reviewer role): **8.5/10**, carried from round 1 (`journey-test-reviewer-2026-12-17.md`). Not re-run, because round 2 is diff only. The diff removes round 1's main journey defect (the 60 s wait after a card return), so the score would not fall.
+
+## Questions (left-out work, P-582)
+* No new ones. The round-1 questions stand in the PR body: the X-row for connecting an Active plan to a Stripe subscription, and the sign-up line in `firms/signup.ts:371` (Pre-existing 7).
+
+**Verdict: Approve** (no open Important; the two Nits are safe to leave or fold into the follow-up row).
+Reviewer: Approve 68169a91c79b79d2b8ddfc511ea1c0fe4b3805c4
