@@ -85,7 +85,7 @@ export const CONTENT_ADDRESS = /^\/(content|start|review|structure|c|library|rel
 function ContentOrNotFound() {
   const loc = useLocation();
   return CONTENT_ADDRESS.test(loc.pathname) ? <SignInGate goal="Content"><KnownPerson><Shell /></KnownPerson></SignInGate>
-    : STAFF_ADDRESS.test(loc.pathname) && !PUBLIC_UNDER_STAFF.test(loc.pathname) ? <PlatformFrame crumbs={[{ label: "Page not found" }]}><NotFoundBody back={{ to: "/home", label: "Back to Home" }} /></PlatformFrame>
+    : STAFF_ADDRESS.test(loc.pathname) && !PUBLIC_UNDER_STAFF.test(loc.pathname) ? <PlatformFrame crumbs={[{ label: "Page not found" }]}><NotFoundBody back={{ to: "/home", label: "Go to Home" }} /></PlatformFrame>
       : <NotFoundPage />;
 }
 
@@ -179,7 +179,7 @@ function Shell() {
           {nav.slice(3, 9).map((n) => <NavItem key={n.to} {...n} />)}
           <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">History</p>
           {nav.slice(9).map((n) => <NavItem key={n.to} {...n} />)}
-          <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">Elsewhere</p><NavItem to="/home" label="Staff home" icon={DoorOpen} />{/* DEMO-LINK, BK-384: the staff Home's left menu reaches every Release 1 screen */}
+          <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">Elsewhere</p><NavItem to="/home" label="Home" icon={DoorOpen} />{/* DEMO-LINK, BK-384: the staff Home's left menu reaches every Release 1 screen */}
           {demoChrome ? <div className="mt-auto rounded-lg border border-border bg-surface p-3 text-xs leading-relaxed text-text-muted" data-demo-footer>
             Simulated people; local PostgreSQL demo database. AI drafting uses the guarded prototype route (synthetic or public official inputs only). Not production.
           </div> : null}
