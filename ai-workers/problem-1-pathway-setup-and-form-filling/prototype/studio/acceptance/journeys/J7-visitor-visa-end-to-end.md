@@ -13,7 +13,7 @@ Pack 4 (P-220 Day 0). The click-through a builder turns into a browser check (Pl
 ## Stage 1 — Super Admin setup (M2)
 | # | Who does what | Expected result | Check |
 |---|---|---|---|
-| 1.1 | Author opens Immigration programs › Visitors › Visitor visa | The combination shows release 1, "Filed through" not set or APR Portal; the next step named | C1.4 (M2) |
+| 1.1 | Author opens Content › Visitors › Visitor visa | The combination shows release 1, "Filed through" not set or APR Portal; the next step named | C1.4 (M2) |
 | 1.2 | Forms tab: Add IMM 5476 from the library. Before setting who signs, the release check names its missing signer (G8). Then set "Each applicant", minimum age 18, signed by "The person and the representative" | Row added in the draft with the three values; Undo offered | setup S2, S2w |
 | 1.3 | IMM 5707: minimum age 18, signed by the person; IMM 5257: signed by a parent for a minor | Rows show the new values | setup S3 |
 | 1.4a | Forms library › IMM 5257 › What IRCC accepts: APR Portal, PDF upload and Paper, with the reason (Sample, FQ-2, FQ-3); the reviewer approves it in 1.9 | The library change waits for a second person | setup S4a |

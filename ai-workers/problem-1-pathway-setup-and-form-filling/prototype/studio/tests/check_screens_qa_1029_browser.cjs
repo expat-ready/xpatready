@@ -1,7 +1,7 @@
 // Screens lane, qa bugs of 29 Oct (product/qa/BUGS.md) in the browser at 1440 and 1024 px (wave 1 is desktop only): plain
 // words and no system values on the screens' pages. QA-70 menu focus ring · QA-80 page titles, one name per person, the
 // AI work page's heading · QA-79 Overview counts and release line · QA-74 Releases and Activity · QA-72 Checks · QA-39 and
-// QA-71 Fields, Sections, Document types · QA-73 Review and release · QA-48 Retired combinations on Immigration programs.
+// QA-71 Fields, Sections, Document types · QA-73 Review and release · QA-48 Retired combinations on Content.
 // A passing and a failing case per bug where the page allows both. Sample inputs; no AI call (US$0). Screenshots into
 // product/screens/W1-qa-1029/screenshots/, axe (WCAG 2.2 AA) on each page.
 //   zsh studio/tools/isolated.sh screens_qa29 4438 start && node studio/tests/check_screens_qa_1029_browser.cjs 4438 xr_studio_screens_qa29
@@ -118,7 +118,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await axe("Document types"); await p.screenshot({ path: path.join(SHOTS, "documents-1440.png") });
 
     // QA-73: Review and release in words. UX-A part 3 (P-273): a combination with nothing set up has nothing to release, so
-    // its Review tab lists no change (as Immigration programs and the bar say); one form from the library gives Visitor
+    // its Review tab lists no change (as Content and the bar say); one form from the library gives Visitor
     // visa content, and its draft's calculations are listed with it.
     const aForm = sql(`select cf.lineage_key from combination_form cf join combination c on c.id=cf.combination_id where c.combination_key='wp.family' and cf.status not in ('RETIRED','SUPERSEDED') and cf.lineage_key like 'IMM 5%' order by cf.lineage_key limit 1`);
     step("setup: a form from the library is added to Visitor visa (its draft has content)", (await api(`/combinations/${visitor}/forms`, { method: "POST", data: { formKey: aForm } })).status < 300, aForm);

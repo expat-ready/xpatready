@@ -183,9 +183,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     step("Program structure at 1024 px: the Edit panel fits the screen and closes", !!box && box.x >= 0 && box.x + box.width <= 1025 && await sideways(s) <= 0, box && `${Math.round(box.x)}+${Math.round(box.width)}`);
     await s.getByRole("button", { name: "Close the details" }).click();
     await s.context().close();
-    // Immigration programs lists the Not started combinations the structure made.
+    // Content lists the Not started combinations the structure made.
     const pr = await call("GET", "/catalogue");
-    step("C11.3 each last level added on Program structure is a combination listed Not started on Immigration programs", (pr.body?.rows ?? []).length === 3 && pr.body.rows.every((r) => /not started/i.test(r.statusText ?? r.status ?? "")), (pr.body?.rows ?? []).map((r) => `${r.trail?.slice(2).join(" › ")}: ${r.status}`));
+    step("C11.3 each last level added on Program structure is a combination listed Not started on Content", (pr.body?.rows ?? []).length === 3 && pr.body.rows.every((r) => /not started/i.test(r.statusText ?? r.status ?? "")), (pr.body?.rows ?? []).map((r) => `${r.trail?.slice(2).join(" › ")}: ${r.status}`));
   }
 
   // ═════════════════════════ Part B: W1-02 removal and the PDF path; Retire / Restore on a Live combination; QA-38/41/42
