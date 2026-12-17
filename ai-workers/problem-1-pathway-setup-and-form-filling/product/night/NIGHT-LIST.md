@@ -11,11 +11,11 @@ Go given: 06:05 IST 17 Dec (the founder's "go", typed to Founder desk 2; shard 1
 
 | # | Kind | Target | Brief | Started |
 |---|---|---|---|---|
-| 1 | qa-poll | PR #7471 | briefs/2026-12-17-1.md | task_cfcbb5d5 06:05 IST (cloud request by desk 2; session id to follow) |
-| 2 | fix | /next runtime STRAY-SIGNIN-GATE | briefs/2026-12-17-2.md | task_0de21ef5 06:05 IST (cloud request by desk 2; session id to follow) |
-| 3 | fix | /next screens bulk Minor H | briefs/2026-12-17-3.md | task_d7fadd30 06:05 IST (cloud request by desk 2; session id to follow) |
-| 4 | fix | /next screens bulk Minor I | briefs/2026-12-17-4.md | task_6a7ebd6e 06:05 IST (cloud request by desk 2; session id to follow) |
-| 5 | fix | /next runtime FILM-SCENE10-READINESS-ASSERT | briefs/2026-12-17-5.md | task_7cd0de08 06:05 IST (cloud request by desk 2; session id to follow) |
+| 1 | qa-poll | PR #7471 | briefs/2026-12-17-1.md | session_018BSQJs6vT8BogwcPvWpfkc 06:06 IST |
+| 2 | fix | /next runtime STRAY-SIGNIN-GATE | briefs/2026-12-17-2.md | session_018BSQJprFbh92t7mFtGBQDZ 06:06 IST |
+| 3 | fix | /next screens bulk Minor H | briefs/2026-12-17-3.md | session_018BSQJnx7G7uPaHAtqzAgZJ 06:06 IST |
+| 4 | fix | /next screens bulk Minor I | briefs/2026-12-17-4.md | session_018BSQJs4HhhKDNjqf4BN9nj 06:06 IST |
+| 5 | fix | /next runtime FILM-SCENE10-READINESS-ASSERT | briefs/2026-12-17-5.md | session_018BSQJsQyA7UdESgBzSTM8q 06:06 IST |
 | 6 | standby-lead | Lead 5 · standby | briefs/2026-12-17-6.md | void: fresh daily, no standby (P-1043) |
 | 7 | standby-lead | Lead 6 · standby | briefs/2026-12-17-7.md | void: fresh daily, no standby (P-1043) |
 
