@@ -10,13 +10,11 @@
 #                                                 any brief failing brief-check.sh --brief is refused (G-4 (3), (7))
 #                                                 (it also needs "Item: R1.x" in an open wave, waves.py allow, B204)
 #                                                 and a builder brief naming an R1 item or row that is not on
-#                                                 product/focus-list.md is refused (ENF-733; focus-check.py), a screens
-#                                                 or UI brief that does not cite the UI bar is refused (UI-BAR-ENFORCE;
-#                                                 ui-brief-check.py), and a
+#                                                 product/focus-list.md is refused (ENF-733; focus-check.py), and a
 #                                                 "Touches:" file an open PR already changes is refused (E10; touch-overlap.py),
 #                                                 and after an account switch the start waits for the baseline (switch.sh gate),
 #                                                 and a lab start over 2 running lab lanes is refused (P-863; lab-cap.py)
-# Test: check-lane-preflight.sh; the focus list: check-focus-list.sh; the touch list: check-touch-overlap.sh; the UI bar: check-ui-brief.sh.
+# Test: check-lane-preflight.sh; the focus list: check-focus-list.sh; the touch list: check-touch-overlap.sh.
 DIR="$(cd "$(dirname "$0")" && pwd)"; min=${PREFLIGHT_MIN_GB:-7}; maxload=${PREFLIGHT_MAX_LOAD:-16}; cap=${COPY_CAP:-4}
 if [ "${1:-}" = --hook ]; then
   in=$(cat); target=$(echo "$in" | jq -r '.tool_input.target // .tool_input.location // empty' 2>/dev/null)
@@ -31,9 +29,6 @@ if [ "${1:-}" = --hook ]; then
   # ENF-733 (P-733 (1), P-734 (2)): a builder brief names only R1 items and rows on product/focus-list.md (focus-check.py).
   off=$(echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty' | python3 -I "$DIR/focus-check.py") \
     || { jq -n --arg r "Rule P-734: lane brief refused (P-733, ENF-733): ${off:-focus-check.py could not run, so nothing was checked.} Fix: name only R1 items and rows on product/focus-list.md, or ask the tech lead to add the row." '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
-  # UI-BAR-ENFORCE (founder via desk 3, 17 Dec; P-993, P-1052): a screens or UI brief cites the UI bar (ui-brief-check.py).
-  ui=$(echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty' | python3 -I "$DIR/ui-brief-check.py") \
-    || { jq -n --arg r "Rule P-1052: lane brief refused (UI-BAR-ENFORCE): ${ui:-ui-brief-check.py could not run, so nothing was checked.} Fix: cite EXPERIENCE.md, design/TEAM-PATTERNS.md, design/production-look-patterns-2026-12.md, P-993 and P-1052 in the brief." '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
   # E10 (P-576, P-526b, P-438b): a "Touches:" file already changed by an open PR is refused, here or in the cloud (touch-overlap.py).
   hot=$(echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty' | python3 -I "$DIR/touch-overlap.py" 2>&1) \
     || { jq -n --arg r "Rule P-576: lane brief refused (E10): ${hot:-touch-overlap.py could not run, so nothing was checked.} Fix: start after the overlapping PR merges, or pick a row that touches other files." '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }

@@ -11,7 +11,7 @@
 //   node studio/tools/type-scale.mjs          check (exit 1 on any off-scale size, each named with file and line)
 // TYPE_ROOT (env) points the check at another studio-shaped folder (web/src and the token file): the test proves a fail.
 // UI-BAR-ENFORCE item 2 (R1.80, 17 Dec): spacing. The token file's scale.space is "a 4 px grid" (4, 8, 16, 24, 32 px).
-// --space counts padding, margin and gap off that grid in the same code: a Tailwind half step (p-0.5, gap-1.5, m-px …),
+// --space counts padding, margin and gap off that grid in the same code: a Tailwind fractional step (p-0.5, gap-1.5, p-0.75, m-px …),
 // an arbitrary p-[…]/gap-[…] whose value is not a multiple of 4 px or a var(--er-space-*) token, and a CSS or style
 // padding/margin/gap value off the grid. Main held SPACE_BASELINE when the check began (mostly Tailwind half steps), so it
 // is a ratchet like count-hex.mjs, not zero: a rise fails; a fall asks to lower the number in the same PR.
@@ -112,10 +112,12 @@ export function offScale(file, text, scale) {
 /** Spacing off the 4 px grid, counted since 17 Dec 2026 (origin/main 79ec80a4a0: 612). Lower it; never raise it. */
 export const SPACE_BASELINE = 612;
 const SPACE_UTIL = String.raw`(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y)`;
-const SPACE_CLASS = new RegExp(String.raw`(?<![\w-])(?:[\w&>[\]=*.:-]+:)?!?-?${SPACE_UTIL}-(px|\d+\.5|\[[^\]\s]+\]|\([^)\s]+\))!?(?=$|[\s"'\`/!};])`, "g");
+const SPACE_CLASS = new RegExp(String.raw`(?<![\w-])(?:[\w&>[\]=*.:-]+:)?!?-?${SPACE_UTIL}-(px|\d+\.\d+|\[[^\]\s]+\]|\([^)\s]+\))!?(?=$|[\s"'\`/!};])`, "g");
 /** A spacing value is on the grid: 0, auto, a px or rem multiple of 4 px, or a --er-space-* / --spacing token. */
 export const onGrid = (v) => {
-  const t = String(v).trim().replace(/^[[(]|[\])]$/g, "").replace(/\s*!important$/i, "");
+  // Unwrap a Tailwind arbitrary value: [x] whole, (--x) as var(--x) (review r1 I4: the old strip ate var()'s own ")").
+  let t = String(v).trim().replace(/\s*!important$/i, "");
+  if (/^\[.*\]$/.test(t)) t = t.slice(1, -1); else if (/^\(--[\w-]+\)$/.test(t)) t = `var${t}`;
   if (/^(?:0|auto|none|inherit|var\(--(?:er-space-[\w-]+|spacing[\w-]*)(?:,[^)]*)?\))$/.test(t)) return true;
   const m = t.match(/^-?(\d*\.?\d+)(px|rem)?$/);
   if (!m) return false;
@@ -129,7 +131,7 @@ const SPACE_KEY = /^(?:padding|margin)(?:Top|Right|Bottom|Left|Inline|Block|Inli
 export function offGrid(file, text) {
   const bad = [];
   const lineOf = (pos) => text.slice(0, pos).split("\n").length;
-  const scan = (str, at) => { for (const m of str.matchAll(SPACE_CLASS)) { const v = m[1]; if (v === "px" || /\.5$/.test(v) || !onGrid(v)) bad.push({ line: lineOf(at + m.index), found: m[0] }); } };
+  const scan = (str, at) => { for (const m of str.matchAll(SPACE_CLASS)) { const v = m[1]; if (v === "px" || /^\d+\.\d+$/.test(v) || !onGrid(v)) bad.push({ line: lineOf(at + m.index), found: m[0] }); } };
   const css = (code, at) => { for (const m of code.matchAll(SPACE_PROP)) for (const v of m[1].trim().split(/\s+/)) if (!onGrid(v)) { bad.push({ line: lineOf(at + m.index), found: m[0].trim() }); break; } };
   if (file.endsWith(".css")) {
     const code = text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));

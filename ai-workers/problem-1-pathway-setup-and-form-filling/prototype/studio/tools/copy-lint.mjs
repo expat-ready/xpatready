@@ -3,9 +3,10 @@
 // words a person sees in web/src: JSX text, and string and template literals in code (through the TypeScript parser, as
 // type-scale.mjs does, so comments never count), less the literals that are code, not words: imports, types, keys,
 // comparisons (`status === "Sample"`), case labels, element-access keys, class and route attributes (className, to,
-// href, data-*, …) and the arguments of code calls (cn, fetch, querySelector, setItem, …). Four rules:
+// href, data-*, …: CODE_ATTR; every other prop is words) and the arguments of code calls (cn, fetch, querySelector,
+// setItem, console.*, …). Four rules:
 //   sample    "Sample" shown with no recording-mode switch: the word may be shown only from a component that reads
-//             recording mode (useRecording, isRecording or a `recording` value in an enclosing function), so a film can
+//             recording mode (an identifier useRecording, isRecording or recording in an enclosing function), so a film can
 //             hide it (AGENTS rule 4; founder, 16 Dec). Lower-case "sample" in a sentence is not the label.
 //   example   an example.com / .org / .net address or link: a person reads a placeholder that is not theirs.
 //   code      one of our internal codes on screen: QA-n, PF-n, P-n (a decision), R1.n (lib/without-codes.ts strips them
@@ -41,11 +42,13 @@ export const RULES = {
 export const DENY = [
   { re: /\bsign in again\b/i, where: /(?:^|\/)(?:saas|billing)(?:\/|[-.])|billing/i, why: "a billing problem is never fixed by signing in again (founder, 17 Dec)" },
 ];
-/** JSX attributes whose value a person reads; every other attribute is code (className, to, href, data-*, …). */
-const SHOWN_ATTR = /^(?:title|label|hint|placeholder|alt|tip|message|text|heading|caption|summary|help|note|legend|footer|subtitle|description|empty\w*|confirm\w*|aria-(?:label|description|valuetext|placeholder|roledescription))$|(?:Label|Title|Hint|Text|Message|Tip|Heading|Words)$/;
+/** JSX attributes whose value is code (a class, a route, an id, a variant): every other attribute is read as words
+ *  (review r1 I3: a short list of word props missed body=, value=, content= and ~55 sentence props on main). */
+const CODE_ATTR = /^(?:className|class|style|to|href|src|srcSet|key|id|ref|role|type|name|htmlFor|form|method|action|encType|as|variant|tone|size|rel|target|lang|dir|autoComplete|autoCapitalize|inputMode|pattern|accept|align|side|sideOffset|icon|mode|kind|state|area|path|route|step|min|max|tabIndex|slot|testId|testid|data-[\w-]*|aria-(?:controls|labelledby|describedby|owns|activedescendant|current|live|haspopup|expanded|selected|checked|pressed|hidden|invalid|required|sort|orientation|level|posinset|setsize|valuenow|valuemin|valuemax)|on[A-Z]\w*)$/;
 /** Object keys whose values are ids the code reads (a claim's rows, a record's id), never words. */
 const ID_KEY = /^["']?(?:\w*(?:Rows|Ids|Keys|Codes|Refs)|id|ids|row|rows|key|keys|code|codes|ref|refs|kind|item|items|decision|decisions)["']?$/;
 /** Calls whose string arguments are code, not words. */
+const CONSOLE_CALL = /^(?:log|debug|warn|error|info|assert|trace|table)$/;   // code only on console (toast.error(...) is words, review r1 I3)
 const CODE_CALL = /^(?:cn|clsx|cva|fetch|api\w*|get|post|put|patch|del|navigate|querySelector(?:All)?|closest|matches|getAttribute|setAttribute|removeAttribute|hasAttribute|getItem|setItem|removeItem|setProperty|getPropertyValue|addEventListener|removeEventListener|dispatchEvent|matchMedia|RegExp|URL|URLSearchParams|require|import|test|match|matchAll|replace|replaceAll|split|startsWith|endsWith|includes|indexOf|has|delete|Symbol|createElement|getElementById|useParams|useSearchParams|useQuery|useMutation|invalidateQueries|setQueryData|getQueryData|track|log|debug|warn|error|info|assert)$/;
 
 /**
@@ -57,7 +60,7 @@ const CODE_CALL = /^(?:cn|clsx|cva|fetch|api\w*|get|post|put|patch|del|navigate|
 export const ALLOW_DATE = "2026-12-17";
 export const ALLOW = {
   "web/src/App.tsx|code": 1,
-  "web/src/App.tsx|sample": 1,
+  "web/src/App.tsx|sample": 10,
   "web/src/components/add-to-structure.tsx|sample": 2,
   "web/src/components/ai-launch.tsx|sample": 1,
   "web/src/components/answer-key-editors.tsx|code": 1,
@@ -100,9 +103,10 @@ export const ALLOW = {
   "web/src/modules/platform/complaints/contract.ts|sample": 1,
   "web/src/modules/platform/complaints/list-page.tsx|sample": 1,
   "web/src/modules/platform/complaints/record-drawer.tsx|sample": 2,
-  "web/src/modules/platform/complaints/record-page.tsx|sample": 2,
+  "web/src/modules/platform/complaints/record-page.tsx|sample": 3,
   "web/src/modules/platform/custom-fields/contract.ts|example": 1,
   "web/src/modules/platform/custom-fields/field-input.tsx|example": 1,
+  "web/src/modules/platform/frame.tsx|sample": 2,
   "web/src/modules/platform/help/help-entries.ts|sample": 1,
   "web/src/modules/platform/home/release-one-menu.ts|sample": 1,
   "web/src/modules/platform/legal/legal-page.tsx|sample": 1,
@@ -154,7 +158,7 @@ export const ALLOW = {
   "web/src/runtime/eligibility-scores.tsx|sample": 1,
   "web/src/runtime/employer.tsx|sample": 2,
   "web/src/runtime/filing-changes.tsx|sample": 1,
-  "web/src/runtime/findings.tsx|sample": 1,
+  "web/src/runtime/findings.tsx|sample": 2,
   "web/src/runtime/forms.tsx|sample": 1,
   "web/src/runtime/milestones.tsx|sample": 3,
   "web/src/runtime/privacy.tsx|example": 1,
@@ -184,18 +188,24 @@ function isCode(node) {
   if (ts.isCaseClause(p) || ts.isElementAccessExpression(p) && p.argumentExpression === n) return true;
   if ((ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p) || ts.isMethodDeclaration(p) || ts.isPropertySignature(p) || ts.isEnumMember(p)) && p.name === n) return true;
   if (ts.isComputedPropertyName(p)) return true;
-  if (ts.isJsxExpression(p) && p.parent && ts.isJsxAttribute(p.parent)) return !SHOWN_ATTR.test(p.parent.name.getText());
-  if (ts.isJsxAttribute(p)) return !SHOWN_ATTR.test(p.name.getText());
-  if ((ts.isCallExpression(p) || ts.isNewExpression(p)) && p.expression !== n) { const c = callName(p.expression); return !!c && CODE_CALL.test(c); }
+  if (ts.isJsxExpression(p) && p.parent && ts.isJsxAttribute(p.parent)) return CODE_ATTR.test(p.parent.name.getText());
+  if (ts.isJsxAttribute(p)) return CODE_ATTR.test(p.name.getText());
+  if ((ts.isCallExpression(p) || ts.isNewExpression(p)) && p.expression !== n) {
+    const c = callName(p.expression);
+    if (!c) return false;
+    if (CONSOLE_CALL.test(c)) return ts.isPropertyAccessExpression(p.expression) && ts.isIdentifier(p.expression.expression) && p.expression.expression.text === "console";
+    return CODE_CALL.test(c);
+  }
   if (ts.isTaggedTemplateExpression(p)) return true;
   return false;
 }
 
-/** Does an enclosing function (or the class or module object it sits in) read recording mode? */
-function readsRecording(node, src) {
-  for (let p = node.parent; p && !ts.isSourceFile(p); p = p.parent) {
-    if (ts.isFunctionLike(p) && /\b(?:useRecording|isRecording|recording)\b/.test(p.getText(src))) return true;
-  }
+/** Does an enclosing function read recording mode: an identifier useRecording, isRecording or recording in its code
+ *  (identifiers only: a comment or a string naming the word does not count, review r1 I2)? */
+const RECORDING = new Set(["useRecording", "isRecording", "recording"]);
+function readsRecording(node) {
+  const has = (n) => (ts.isIdentifier(n) && RECORDING.has(n.text)) || !!ts.forEachChild(n, (c) => has(c) || undefined);
+  for (let p = node.parent; p && !ts.isSourceFile(p); p = p.parent) if (ts.isFunctionLike(p) && has(p)) return true;
   return false;
 }
 
@@ -210,14 +220,14 @@ export function lintFile(file, text) {
     for (const [rule, r] of Object.entries(RULES)) {
       const m = w.match(r.re);
       if (!m) continue;
-      if (rule === "sample" && readsRecording(node, src)) continue;
+      if (rule === "sample" && readsRecording(node)) continue;
       bad.push({ line: lineOf(node), rule, found: m[0], text: w.slice(0, 120), why: r.why });
     }
     for (const d of DENY) { const m = w.match(d.re); if (m && d.where.test(file)) bad.push({ line: lineOf(node), rule: "deny", found: m[0], text: w.slice(0, 120), why: d.why }); }
   };
   const walk = (node) => {
     if (ts.isJsxText(node)) check(node, node.text);
-    else if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) && !isCode(ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) ? node.parent.parent ?? node.parent : node)) check(node, node.text);
+    else if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) && !isCode(ts.isTemplateHead(node) ? node.parent : ts.isTemplateMiddle(node) || ts.isTemplateTail(node) ? node.parent.parent : node)) check(node, node.text);
     ts.forEachChild(node, walk);
   };
   walk(src);

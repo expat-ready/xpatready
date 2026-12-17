@@ -1,8 +1,16 @@
 # Copy lint findings on main 79ec80a4a0 (17 Dec 2026), for the UI lanes
 
 UI-BAR-ENFORCE item 1 (R1.80). `node studio/tools/copy-lint.mjs --all` prints this list again on any commit. Each is on the lint's dated allow-list (exact counts per file and rule); a screens row that fixes one lowers its line in `tools/copy-lint.mjs` in the same PR. Rules: **sample** "Sample" shown with no recording-mode switch (read `useRecording` so a film can hide it; AGENTS rule 4, founder 16 Dec) · **example** an example.com address on screen · **code** an internal code on screen (QA-, PF-, P-n, R1.n) · **deny** untrue advice (none on main).
-
+* `studio/web/src/App.tsx:268` **sample** `Sample`: Sample starting point loaded in
+* `studio/web/src/App.tsx:280` **sample** `Sample`: without a source to release it (Sample, from the outside-Canada release c1-v3)
+* `studio/web/src/App.tsx:295` **sample** `Sample`: Sample loaded (reset to load again)
+* `studio/web/src/App.tsx:313` **sample** `Sample`: Sample
 * `studio/web/src/App.tsx:313` **code** `P-112`: (P-112)
+* `studio/web/src/App.tsx:315` **sample** `Sample`: Sample
+* `studio/web/src/App.tsx:320` **sample** `Sample`: Loads the outside-Canada release c1-v3 as a Sample draft; answer its sources to release it. US$0: no live AI call.
+* `studio/web/src/App.tsx:324` **sample** `Sample`: Sample
+* `studio/web/src/App.tsx:334` **sample** `Sample`: Sample
+* `studio/web/src/App.tsx:358` **sample** `Sample`: Sample starting point loaded
 * `studio/web/src/App.tsx:440` **sample** `Sample`: Sample
 * `studio/web/src/components/add-to-structure.tsx:38` **sample** `Sample`: Where a case for it may be opened. Sample until the immigration expert confirms.
 * `studio/web/src/components/add-to-structure.tsx:270` **sample** `Sample`: Sample until the immigration expert confirms.
@@ -85,8 +93,11 @@ UI-BAR-ENFORCE item 1 (R1.80). `node studio/tools/copy-lint.mjs --all` prints th
 * `studio/web/src/modules/platform/complaints/record-drawer.tsx:97` **sample** `Sample`: An active staff member of your firm who may record complaints. They are reminded if it is not acknowledged within 2 busi
 * `studio/web/src/modules/platform/complaints/record-page.tsx:19` **sample** `Sample`: Sample
 * `studio/web/src/modules/platform/complaints/record-page.tsx:79` **sample** `Sample`: Outcomes are a Sample list.
+* `studio/web/src/modules/platform/complaints/record-page.tsx:92` **sample** `Sample`: Sample period: 2 business days
 * `studio/web/src/modules/platform/custom-fields/contract.ts:47` **example** `example.com`: A website, such as example.com.
 * `studio/web/src/modules/platform/custom-fields/field-input.tsx:31` **example** `example.com`: example.com
+* `studio/web/src/modules/platform/frame.tsx:64` **sample** `Sample`: Local stand-in (Sample data only)
+* `studio/web/src/modules/platform/frame.tsx:64` **sample** `Sample`: Local stand-in (Sample data only)
 * `studio/web/src/modules/platform/help/help-entries.ts:26` **sample** `Sample`: No card is needed to sign up, and plan names and prices shown here are Sample.
 * `studio/web/src/modules/platform/home/release-one-menu.ts:36` **sample** `Sample`: What a visitor sees, for the Sample firm
 * `studio/web/src/modules/platform/legal/legal-page.tsx:37` **sample** `Sample`: Sample wording
@@ -204,6 +215,7 @@ UI-BAR-ENFORCE item 1 (R1.80). `node studio/tools/copy-lint.mjs --all` prints th
 * `studio/web/src/runtime/employer.tsx:20` **sample** `Sample`: one Sample employer case per firm; its facts are copied once.
 * `studio/web/src/runtime/employer.tsx:99` **sample** `Sample`: Today the demo has one Sample employer case per firm.
 * `studio/web/src/runtime/filing-changes.tsx:188` **sample** `Sample`: (amounts from the cited fee table, Sample).
+* `studio/web/src/runtime/findings.tsx:67` **sample** `Sample`: rules checks on every form (US$0); the AI review reads any form the case's release names, with Sample severities.
 * `studio/web/src/runtime/findings.tsx:100` **sample** `Sample`: The rule and its severity are Sample until the immigration expert confirms them
 * `studio/web/src/runtime/forms.tsx:256` **sample** `Sample`: Sample: the validated file is not in these working files, so this copy is not filed or locked as validated.
 * `studio/web/src/runtime/milestones.tsx:153` **sample** `Sample`: The list of steps is Sample: the configurator will define it per program
@@ -224,4 +236,4 @@ UI-BAR-ENFORCE item 1 (R1.80). `node studio/tools/copy-lint.mjs --all` prints th
 * `studio/web/src/runtime/stages.tsx:224` **sample** `Sample`: Sample route
 * `studio/web/src/runtime/submission.tsx:245` **sample** `Sample`: As on IRCC’s acknowledgement, like W123456789 (Sample pattern)
 * `studio/web/src/runtime/team.tsx:25` **sample** `Sample`: one Sample firm and one Sample solo firm, seeded.
-222 findings (222 on the 2026-12-17 allow-list)
+235 findings (235 on the 2026-12-17 allow-list)

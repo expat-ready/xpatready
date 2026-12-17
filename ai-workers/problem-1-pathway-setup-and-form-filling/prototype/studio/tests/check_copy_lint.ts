@@ -32,6 +32,10 @@ try {
   ok("copy lint fail: \"(Sample)\" in a shown attribute (hint=) fails", one("web/src/pages/a.tsx", page(`<Field hint="14 days (Sample)." />`)).code === 1);
   ok("copy lint pass: \"Sample\" in a component that reads recording mode passes", one("web/src/pages/a.tsx", `import { useRecording } from "@/lib/demo-chrome";\nexport function P() {\n  const r = useRecording();\n  return r ? null : <p>Sample</p>;\n}\n`).code === 0);
   ok("copy lint pass: a comparison (status === \"Sample\"), a comment and lower-case \"sample\" pass", one("web/src/pages/a.tsx", page(`<p>{s === "Sample" ? "x" : "Load the sample"}</p>`, `// Wording Sample (P-12, QA-3)`)).code === 0);
+  ok("copy lint fail (review r1 I2): the word recording only in a comment or a string does not switch the rule off", one("web/src/pages/a.tsx", `export function P() {\n  // not a recording page\n  const w = "recording";\n  return <p title={w}>Sample</p>;\n}\n`).code === 1);
+  ok("copy lint fail (review r1 I3): words in any prop not on the code list (body=, value=, content=, sub=) are read", ["<Notice body=\"Fees are Sample\" />", "<Input value=\"you@example.com\" />", "<Tip content=\"Done (P-112)\" />", "<Row sub=\"Names are Sample\" />"].every((c) => one("web/src/pages/a.tsx", page(c)).code === 1));
+  ok("copy lint fail (review r1 I3): toast.error(...) is words, not a console call (the deny-list on billing)", one("web/src/modules/platform/saas/billing-page.tsx", `export const f = () => toast.error("Sign in again to pay.");\n`).code === 1);
+  ok("copy lint pass (review r1 I3, Nit 1): console.error, a code prop (variant=, data-x=) and a fetch template's first part are code", one("web/src/pages/a.tsx", page(`<B variant="Sample" data-x="P-1" onClick={() => { console.error("Sample QA-1"); void fetch(\`/api/R1.2/\${id}\`); }} />`)).code === 0);
   // Rule: example
   ok("copy lint fail: a planted name@example.com placeholder fails", one("web/src/pages/a.tsx", page(`<Input placeholder="name@example.com" />`)).code === 1);
   ok("copy lint fail: an example.org link in words fails", one("web/src/pages/a.tsx", page(`<p>{\`Go to https://example.org/\${x}\`}</p>`)).code === 1);
