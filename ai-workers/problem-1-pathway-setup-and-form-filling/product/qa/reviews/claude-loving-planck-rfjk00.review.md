@@ -53,3 +53,52 @@ Head reviewed: c6996686f909d2eb5066d7ade71d4913418130fc, against origin/main 79e
 * The Lead decides whether to keep the web file outside the row's Touches (verify-page.tsx). Recommendation: keep it, once finding 1 is fixed.
 
 Reviewer: Changes c6996686f909d2eb5066d7ade71d4913418130fc
+
+---
+
+# Review round 2: diff only (P-277, REVIEW.md §6)
+
+Head reviewed: dbc8659b7e2130dc26fd5781f5cd4c2c7277df56. Diff read: `git diff c6996686f9..dbc8659b7e` (cognito-signup.ts, signup-identity.ts, signup.ts, check_pf5cog_signup.ts, verify-page.tsx, the PR body). Nothing outside that diff is raised.
+
+**0 Important, 3 Nit, 0 Pre-existing** (new in round 2; round 1's Pre-existing 4 stands as logged)
+
+## Checks run
+* `tsx --tsconfig api/tsconfig.json tests/check_pf5cog_signup.ts` on dbc8659b7e: 25 passed, 0 failed, exit 0.
+* The same round-2 test on the round-1 head c6996686f9 (clean worktree, only the test copied in): 20 passed, 5 failed. The 5 new cases fail there: no set-password email, "already have an account" on signing up again, a bare answer when no link can be made, no passwordKept, and a stray pool user for an expired private link. They are failing-first tests.
+* Journey score: still not given, for the same reason as round 1. The head is not deployed, and P-1045 (staging only) allows no walk anywhere else. The founder's staging sign-up after deploy is the walk.
+
+## Round-1 findings
+* **Finding 1 (Important): fixed, at the root cause.**
+  * `signup.ts:396-412` emails the link on the fallback (`mailSetPassword`, a platform account email, `platform.signup.set_password`). A closed tab no longer locks the Owner out.
+  * `signup.ts:232-237`: signing up again while the pool user is still FORCE_CHANGE_PASSWORD emails a fresh link instead of "already have an account".
+  * When no link can be made, the answer is `passwordNeeded` with SIGN_UP_AGAIN, and the page shows **Sign up again**, never a bare **Sign in**.
+  * Each of these has its own test, which fails on c6996686f9.
+* **Finding 2 (Nit): fixed.** `cognito-signup.ts:70-75` reads the state again after a refused set. It has no test, which is acceptable for a Nit.
+* **Finding 3 (Nit):** left open with the builder's reason (the door's answers are tested). Accepted.
+* **Finding 4 (Pre-existing):** left for a later row. Accepted.
+
+## The lead's questions, checked
+* **The "sign up again" link for any staff email whose pool user waits for a password: acceptable.**
+  * Staff whose invitation accept rolled back have no staff row, so `knownAccount` is null and this path never runs. They take the normal new sign-up.
+  * The path runs for staff whose accept committed and who never chose a password (link lost). For them it works like a "forgot password" for a password never set.
+  * The link goes only to the typed address. `passwordPending` asks by the staff row's `sub` with that email. Cognito's `find` refuses a sub whose address differs (`provider.ts` `find`, `mismatch()`), `passwordPending` catches that as false, and the person gets "already have an account". So an address changed by an admin never redirects a password that was never set. That is the same protection as the admin route's 409 SIGN_IN_ADDRESS_DIFFERS.
+  * Signing up again still passes `perEmail` (3 emails an hour per address, per app copy: the Pre-existing 4 family), the form stamp and the honeypot.
+  * Opening the link still goes through `redeem` (enabled, FORCE_CHANGE_PASSWORD) and `setPassword` (staff ACTIVE, firm not DELETED, `service.ts:221`). Nobody gains access they could not already get from their inbox. The gaps that remain are wording and the trail (Nit R2-1).
+* **Bypass lines: no new `platform.bypass` line is needed.**
+  * The `platformStaff` read (`signup.ts:234`) is filtered to `firmId: known`, the firm whose line `touchFirms(this.db, [known])` wrote just before it (:231). It also reads that same firm's key and name through the relation. One firm, already lined.
+  * The `platformSignupLink` read (`signup.ts:365`) reads a row with no firm until it is used. On refusal it writes the firm-less step `touchPlatform(tx, { step: "signup.verify-link-gone", key: pending.id })` before the 404. That is the same step name and the same form as the in-transaction check at :391, as MODULE.md's PF-12b invariant asks ("a per-firm use's step that touches no firm names itself ... with a pending id as key").
+  * On success, the firm's own transaction writes `touchFirm` and uses the link again under its lock (:374).
+  * The set-password mails are `platformAccount: true`, so they open `platform.account.mail` inside `platform.firms.signup`. That is the one named pair, and both the `/signup` and `/signup/verify` routes are on its list.
+
+## New findings (round 2)
+R2-1. **Nit** (missing checks the admin route has). `signup.ts:233-235`. The self-serve re-issue does not check that the staff member is ACTIVE or that the firm is not DELETED. It also writes no `platform.staff.set_password_link_sent` line, which the admin route writes (`identity/session/service.ts:240,250`). Deactivation does not disable the pool user, so a deactivated person who never chose a password gets an email whose link `setPassword` then refuses. The firm's trail shows only the `platform.bypass` line. Nobody gains access, so this is a Nit. **Fix:** add `status: "ACTIVE"` (and the firm not DELETED) to the `findFirst` at :234. Optionally, write the firm's audit line for the link sent.
+
+R2-2. **Nit** (stale read in a race, the B3 class). `cognito-signup.ts:68`. `kept = !!held` is true when a request on the same copy reads CONFIRMED after a parallel request's AdminSetUserPassword succeeded but before that request's `held.delete` ran. Example: two tabs, the same code, the same copy. If that request then wins the firm's transaction, the page says "sign in with that password, not the one typed on this sign-up", although the typed password is the one set. The window is narrow, and the losing request answers 404. **Fix:** mark the held entry as applied (for example `held.set = true` before the await) instead of inferring "kept" from its presence. Treat `kept` as true only when nothing on this copy set it.
+
+R2-3. **Nit** (a promise the tests do not follow through). `signup.ts:78` SIGN_UP_AGAIN says "sign up again ... we will email you a link". But when `handOff` keeps failing (no secret box: the test's `noBox` case), signing up again falls through `mailSetPassword` → null into "You already have an account. Sign in." The test stops at the first answer. It is safe to leave: a server with no sealing key has staff sign-in NOT_SET_UP everywhere, and a passing failure recovers on the next sign-up. **Fix (optional):** extend the `noBox` case by one sign-up, or say "try again later" in that mail.
+
+## Questions (left-out work, P-582)
+* Round 1's question about verify-page.tsx being outside the row's Touches still stands for the Lead. Recommendation: keep it. Finding 1 is fixed, and the new branches (**Sign up again**, the kept-password notice) are the fix's own UI.
+* Breaker B3, B5, B6 and B8 are left by the builder as Minor with reasons. This is not raised again here; the Lead may log them.
+
+Reviewer: Approve dbc8659b7e2130dc26fd5781f5cd4c2c7277df56

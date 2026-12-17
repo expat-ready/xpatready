@@ -45,12 +45,15 @@ Size: M (4 app files, 1 web file, 1 new test).
 ## Review rounds
 * Round 1 (reviewer, c6996686f9): Changes. Important 1 (the fallback could lock the Owner out) fixed in this push; Nit 2 (stale read after a refused set) fixed (the account's state is read again); Nit 3 (no test of the new page branch) open: the page branches are thin and their answers are tested at the door; Pre-existing 4 (the 5-wrong-codes limit is per app copy) left for a later row.
 * Breaker (c6996686f9): B1 and B7 fixed (as finding 1); B2 fixed (kept password said plainly; expired private link refused before Cognito); B3 (a double submit across two copies can show a dead link though the password is set) reduced by the re-read, not removed; B4 is Pre-existing 4; B5 (a Cognito throttle while setting the password gives the link instead of a retry) and B8 (a malformed stored subject reads as a wrong code) Minor, left; B6 (a disabled pool user is told to "ask the firm", provider.ts's words) Minor, left: provider.ts is PF-4bc's.
+* Round 2 (reviewer, diff c6996686f9..dbc8659b7e): **Approve dbc8659b7e**, 0 Important, 3 Nit. The 5 new cases fail on c6996686f9 (20/5) and pass on dbc8659b7e (25/0). Nits left for a later row (no code push after the Approve, so the reviewed head stays the code head): R2-1 the "sign up again" re-issue does not filter on an active staff member or write `set_password_link_sent` (a deactivated person's link is refused when opened: nobody gains access); R2-2 a narrow same-copy double-submit race can show the "kept password" words though the typed one was set; R2-3 with no sealing key, signing up again gives "already have an account" despite the SIGN_UP_AGAIN words (staff sign-in does not work on such a server anyway).
+* After dbc8659b7e this branch adds only `qa/reviews/` records (this body, the review, the break report, the comments file): no app code.
 
 ## Not verified
 * No live Cognito or SES call (lanes never reach AWS; recorded answers only). The founder's staging sign-up after deploy is the proof.
 * That staging holds a Stripe key: the door also stays shut on a non-local server without `PLATFORM_STRIPE_SECRET_KEY` (unchanged rule). The CDK lists it as a required staging secret (`service.ts:58`); its value was not read.
 
 ## Questions
+* **Question for the tech lead:** please post the lines in `qa/reviews/claude-loving-planck-rfjk00.pr-comments.md` (a lane may not, P-911), then ready and label (the identity path: you read the diff first, P-823). The Approve names dbc8659b7e, the last code commit; later commits are records only.
 * **Question for the tech lead:** the set-password fallback for the other app copy (above) adds one web file beyond the row's Touches. Keep it? Recommendation: yes (without it, about half of staging sign-ups on two copies could not set the password).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
