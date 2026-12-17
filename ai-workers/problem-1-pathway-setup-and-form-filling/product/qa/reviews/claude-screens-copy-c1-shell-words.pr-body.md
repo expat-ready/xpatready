@@ -1,4 +1,4 @@
-Title: screens: R1.80 UI-SHELL-POLISH copy batch C-1 — shell and menu words (part: files free of open PRs)
+Title: screens: R1.80 UI-SHELL-POLISH copy batch C-1 — shell and menu words (C-1b follows for held files)
 
 **What and why.** This is copy batch C-1, "Shell and menu words", from `product/screens/UI-SHELL-POLISH/copy-audit.md` §5. The concept is #7537 and its addenda are #7559, both on main. The PR changes words only: no logic, data, route, API or gate file. It builds the C-1 rows whose files no open PR touches. The rows in held files are listed below and stay for a follow-up.
 
@@ -24,7 +24,7 @@ Title: screens: R1.80 UI-SHELL-POLISH copy batch C-1 — shell and menu words (p
 * Row 27, `error-page.tsx`: "Something went wrong on this page only; your other open items are as you left them." → "This page did not load. Reload it. Your other open items are as you left them."
 * Row 28, `trial-banner.tsx`: "can sort it out in Plan and billing." → "can fix this in Plan and billing."
 * Rows 29 to 32, `find-words.ts`: "Find a person, company or case"; "Find a person or case"; "No matches. Try an email, phone or case number."; match label "Case number".
-* Row 10 (Trust → Data protection) is **held**: see question 1.
+* Row 10 (Trust → Data protection) is **not in C-1**. The tech lead answered on 17 Dec, 20:40 IST: C-3 does the whole rename in one PR, `account-sections.ts` included (answer 1).
 
 **Plan.** Eight web files. One new pure-Node test, `tests/check_copy_c1_shell_words.ts`, with 17 lines, one or more for each changed string plus two fail-side lines. Eight existing tests that named the old words are updated to the new ones:
 * `check_demo_link.ts`
@@ -55,16 +55,21 @@ Mutation: none: words only, no rule changed; `check_copy_c1_shell_words.ts` fail
 
 **How to revert:** revert this PR.
 
-**Questions** (each with a recommendation; also posted on the PR as "Question for the tech lead"):
-1. **Row 10, Trust → Data protection.** The audit itself left this open (its question 2). Renaming only the menu entry in `account-sections.ts` would make the menu say "Data protection" while the page's crumb (`trust/trust-page.tsx`), its help entry (`help/help-entries.ts`), Your data's link (`saas/export/export-page.tsx`) and the public `/trust` page still say "Trust". That breaks C7, one name per thing. *Recommendation:* yes to the rename, done in one PR with those files (C-3 already owns `trust/*`). Held here until you answer.
-2. **Done when cannot reach 0 in this PR.** The batch's grep still finds 28 lines. 6 of them are in the held files above (`support-page.tsx:50, 139, 143`, `platform/frame.tsx:225`, `components/frame.tsx:156`, and `title={t.path}` in `workspace.tsx`). The rest are in files C-1 does not list: `where.ts` (8 "No such page" crumbs), `runtime/case-address.tsx`, `runtime/form-view.tsx`, `runtime/employer-page.tsx` ("Back to Home" ×2), `ui/no-access.tsx`, `ui/feature-off.tsx`, `sign-in-gate.tsx`, `portal/frame.tsx` ("Go to your home"), and comments (`front-door/target.ts:2`, `questionnaires.tsx:424`, `not-found-page.tsx:2`). The "Go to your home" links in `not-found-page.tsx:24` and `error-page.tsx:19` are also left as they are: their target can be a client's portal or Content, not the staff Home, so "Go to Home" would not be true there. *Recommendation:* a follow-up C-1b, once #7604, #7590, #7572 and #7595 merge, that also takes the unlisted files and decides one word for a non-staff home.
-3. **Row 32, "Case number" for a prospect.** The find box also matches a prospect's P-number (`check_pf30s` F2), which now reads "Matched: Case number", though a prospect has no case. *Recommendation:* keep "Case number" for cases and give PF-30's NUMBER a per-kind word ("Prospect number") in C-5. That is logic, so it is not done here.
-4. **Row 7** ("(Sample limit)" in `help-button.tsx`) is not in C-1's row list, but C-4's row says it "ships in C-1". It is not built here, because the brief says rows as written. *Recommendation:* take it in the C-1b follow-up.
+**Questions and the tech lead's answers** (Lead 9, 17 Dec 20:40 IST, on this PR):
+1. **Row 10, Trust → Data protection:** yes, renamed in one PR everywhere it shows. C-3 owns `trust/*`, so C-3 does the whole rename, `account-sections.ts` included. Row 10 is out of C-1.
+2. **Done when:** C-1's Done when is now "0 in C-1's own files", and the rest goes to the follow-up **C-1b**, once #7604, #7590, #7572 and #7595 merge. C-1b also takes the unlisted files and settles one word for a non-staff home. "Go to your home" stays where the target can be a client's portal.
+3. **Row 32:** "Case number" stays for cases. PF-30's prospect match gets "Prospect number" in **C-5**.
+4. **Row 7** ("(Sample limit)"): not answered separately. It is left for C-1b, as recommended.
+
+**Left for C-1b** (from answer 2):
+* Held files: `support-page.tsx:50, 139, 143` (rows 2-4); `platform/frame.tsx:225` (rows 13-16); `components/frame.tsx:156` (rows 17, 20-22); `workspace.tsx`, `title={t.path}` (rows 23-24).
+* Files C-1 does not list: `where.ts` (8 "No such page" crumbs), `runtime/case-address.tsx:47, 50`, `runtime/form-view.tsx:108`, `runtime/employer-page.tsx:59, 85` ("Back to Home"), `ui/no-access.tsx:39`, `ui/feature-off.tsx:28`, `sign-in-gate.tsx:56`, `portal/frame.tsx:44` ("Go to your home"), and the comments `front-door/target.ts:2` and `questionnaires.tsx:424`.
+* Row 7, plus the one word for a non-staff home.
 
 **Done when:**
 * Every built row reads its proposed words, and the old words are gone from its file: `tests/check_copy_c1_shell_words.ts` passes (17/17) and fails on main (17/17 red).
 * Each updated test names the new words; `pr-suites` green.
-* The audit's batch grep is **not** at 0 here (question 2), and `title={t.path}` stays until row 23 is built (file held by #7604 and #7572).
+* **0 in C-1's own files** (answer 2): `grep -nE '"Help & support"|Help & support|No such page|Go to your home|Back to Home|file number|Find a person or file|In Settings: Help|Staff home|Something went wrong' <the 8 web files this PR changes>` finds only the three "Go to your home" lines answer 2 keeps: `not-found-page.tsx:24` (its target is `useRootTarget()`, which can be a client's portal or Content), `error-page.tsx:19` (the `home` its frame passes), and `not-found-page.tsx:2`, the comment naming that link. Everything else in the batch grep is listed above for C-1b.
 * Stop after 3 tries on any one step.
 
 Duplicate check: open PRs searched by file (43 open, 17 Dec); none changes these strings. BACKLOG and open PRs have no other C-1 lane.
