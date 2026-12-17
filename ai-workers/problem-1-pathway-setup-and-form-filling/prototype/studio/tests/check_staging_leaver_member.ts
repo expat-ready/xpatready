@@ -59,6 +59,10 @@ const invites = () => count(`select count(*) from platform_invitation where emai
 
 try {
   await seedSampleFirms(raw);
+  // PRICING-APPLY (P-1044): the Team plan is the "Up to 4 users" band now; the Sample firm seeds 4 people on it, and this
+  // suite's leaver (one more Case officer of the Sample firm) was written for its old 5 seats, so on this suite's own database the plan is lent its fifth seat back
+  // (as PF-17 and the seat helper do; the database owner may, the app's roles may not). Idempotent.
+  sql(`update platform_plan set seats_limit = 5 where code = 'team' and seats_limit < 5`);
   const db = new Db();
   const INVITER = staffOf("representative@sample-firm.example.com");   // the Sample seed's Owner and Case manager (the smoke user's stand-in)
   const READER = staffOf("user-o@sample-firm.example.com");             // a Case officer: holds no agent/staff:manage
