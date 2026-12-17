@@ -250,7 +250,9 @@ export class BookingService {
     this.limits = { ...LIMITS, ...ports.limits };
     this.formKey = ports.formKey ?? randomBytes(32);
     this.warn = ports.warn ?? ((m) => console.warn(`[booking] ${m}`));
-    this.sync = ports.calendar ? new CalendarSync({ db, jobs: ports.jobs, clock: ports.clock, connections: ports.calendar, describe: (b) => this.eventText(b), warn: this.warn }) : null;
+    this.sync = ports.calendar ? new CalendarSync({ db, jobs: ports.jobs, clock: ports.clock, connections: ports.calendar, describe: (b) => this.eventText(b), warn: this.warn,
+      // LIVE-CONNECTIONS-DEMO review r1 I3: a Meet that cannot come → the host's one "video link needed" item (AG-4-29 rule 7).
+      linkNeeded: async (b) => { const n = this.ports.notifications; if (n) await this.db.$transaction((tx) => n.notify(tx, { staffId: b.staffId }, NOTIFICATION_KIND.VIDEO_LINK_NEEDED, { kind: "booking", id: b.id })); } }) : null;
     if (ports.calendar && this.sync) { const sync = this.sync; ports.calendar.d.resync ??= async (firmId, staffId) => { await sync.resyncHost(firmId, staffId); }; }
   }
 
@@ -1084,6 +1086,16 @@ export class BookingService {
       if (gone.count) await this.ports.audit.record(tx, { firmId: b.firmId, actor: actor.word, action: "booking.video_link_removed", entity: "fo_booking", entityKey: b.id,
         summary: "Video link removed (the new host has no video source).", detail: { bookingId: b.id, staffId: b.staffId }, before: { hasLink: true }, after: { hasLink: false } });
       await this.ports.notifications?.notify(tx, { staffId: b.staffId }, NOTIFICATION_KIND.VIDEO_LINK_NEEDED, { kind: "booking", id: b.id });
+      return;
+    }
+    if (got.link === null) {
+      // Google Meet (LIVE-CONNECTIONS-DEMO): the calendar job asks Google for the Meet when it writes the host's event and
+      // saves the join link here. A Meet already saved for this host's event stays (a patch keeps the event's Meet); any
+      // other link (my link, or another host's event) goes, so the emails say "Your join link will follow." until then.
+      const ev = await tx.foCalendarEvent.findFirst({ where: firmScope(b.firmId, { bookingId: b.id, hostStaffId: b.staffId }), select: { externalEventId: true } });
+      await tx.foBookingVideo.deleteMany({ where: firmScope(b.firmId, { bookingId: b.id, NOT: { provider: "GOOGLE_MEET" as const, externalMeetingId: ev?.externalEventId ?? "" } }) });
+      await this.ports.audit.record(tx, { firmId: b.firmId, actor: actor.word, action: "booking.video_link_set", entity: "fo_booking", entityKey: b.id,
+        summary: "Video link set (source: calendar, Google Meet; the link follows when the event is written).", detail: { bookingId: b.id, staffId: b.staffId, provider: got.provider }, before: null, after: { provider: got.provider } });
       return;
     }
     const row = await tx.foBookingVideo.upsert({ where: { firmId_bookingId: at }, create: { ...at, meetingLink: got.link, provider: got.provider }, update: { meetingLink: got.link, provider: got.provider, externalMeetingId: null, voidedAt: null }, select: { id: true } });

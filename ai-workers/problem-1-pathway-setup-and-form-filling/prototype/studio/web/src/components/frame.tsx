@@ -113,11 +113,15 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
   // workspace tab names it (PF-31). Other areas name it themselves (App.tsx, the console's frame, the public pages).
   const shown = useTabActive();
   // Review I1: leaving the area gives the tab back the app's name, so the next page never keeps "ExpatReady · Cases".
+  // QA-1314 (BASICS-SWEEP-NAV N2): a staff workspace outside the case area (the firm's frame, Sales) names the tab after the
+  // page as well, "<page> · ExpatReady" (Trust's own words), where every firm page read only "ExpatReady". Signed out (no
+  // workspace) the tab keeps the app's name, as the sign-in card's page does.
+  const staffTab = area === "outside" && workspace;
   React.useEffect(() => {
-    if (area !== "cases" || !shown) return;
-    document.title = tabName(page, title);
+    if ((area !== "cases" && !staffTab) || !shown) return;
+    document.title = staffTab ? (page === APP_NAME ? APP_NAME : `${page} · ${APP_NAME}`) : tabName(page, title);
     return () => { document.title = APP_NAME; };
-  }, [area, shown, page, title]);
+  }, [area, staffTab, shown, page, title]);
   // Below 375 px (Tailwind 4 `max-[375px]`: width < 375) the brand mark stands in for the wordmark (PF-18ns round 5, Lead 16
   // on #3302; the wordmark with Find, the bell, "?" and Sign out needs 365 px): from 320 px the top bar's
   // controls (Find, the bell, "?", Sign out) stay whole and full size; the brand gives way, never a control or its target.
@@ -136,7 +140,7 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
     <div className="flex min-h-full flex-col" data-frame={area} data-workspace={workspace || undefined}>
       <header className="sticky top-0 z-30 flex h-14 min-w-0 items-center gap-3 border-b border-border bg-surface-raised px-4" data-app-name={appName(title)}>
         {/* Team BrandLogo convention: the "-dark" artwork is brand blue for light surfaces; the plain one is white. */}
-        {home ? <Link to={home} className="flex shrink-0 items-center gap-3" aria-label={`${title} home`}>{brand}</Link> : <span className="flex shrink-0 items-center">{brand}</span>}
+        {home ? <Link to={home} className="flex shrink-0 items-center gap-3" aria-label={home === "/home" ? "ExpatReady home" : `${title} home`}>{brand}</Link> : <span className="flex shrink-0 items-center">{brand}</span>}
         <span className="hidden h-6 w-px bg-border sm:block" />
         {logo ? <FirmLogo key={logo} src={logo} /> : null}
         {/* IR-3: a firm's name can be long; below 1280 px it gives way (cut, whole in its tip) so Find and its placeholder stay whole (PF-30s F12). */}

@@ -29,7 +29,7 @@ try {
   await p.goto(`${BASE}/account`);
   await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
-  await p.getByRole("link", { name: "Home", exact: true }).first().click();
+  await p.locator('a[data-account-section="/home"]:visible').first().click();
   await p.waitForURL(/\/home$/, { timeout: 20_000 }); await p.locator("[data-find-input]").waitFor({ state: "visible", timeout: 30_000 });
   // The field sits in a fixed box on <body>: a lazy route remounting <main> (ADOPT-04, #6866) cannot drop it (QA860-LAZY-WAIT).
   await p.evaluate(`(() => { const i = document.createElement("input"); i.id = "qa876-other"; i.setAttribute("aria-label", "Other field"); const m = document.createElement("div"); m.id = "qa876-box"; m.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:2147483647"; m.append(i); document.body.append(m); })()`);

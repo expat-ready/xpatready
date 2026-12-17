@@ -19,6 +19,7 @@ import { APP_NAME, appName, Frame, PersonNotice, PersonPicker, tabName } from "@
 import { personOf } from "@/lib/simulated-people";
 import { lazyPage, moduleRoutes, PageLoading } from "@/modules";   // ADOPT-04: pages load on first use
 import { useTabActive, WorkspaceRouter } from "@/components/workspace";   // PF-31: one router per workspace tab
+import { pickerMade, useStaffToken } from "@/modules/platform/session";   // NAV-HOME-FIX: already loaded by the frame
 import { RootRoute } from "@/modules/front-door/root-route";   // IR-12 BR-1: the front door
 import { NotFoundBody, NotFoundPage } from "@/components/not-found-page";   // IR-12 BR-6
 import { SignInGate } from "@/components/sign-in-gate";   // STRAY-SIGNIN-GATE: off a local copy, cases and Content need a firm sign-in
@@ -143,6 +144,10 @@ function Shell() {
   // QA-80: the browser tab names the page, from the menu item the address belongs to; BK-384 (P-926): then the app's
   // name with the area's ("<page> · ExpatReady · Content"). A page reached from the draft bar, not the menu, names itself too.
   const here = nav.find((n) => n.match ? n.match(loc.pathname) : loc.pathname.startsWith(n.to)) ?? (loc.pathname === "/release" ? { label: "Review and release" } : loc.pathname === "/start" ? { label: "Starting points" } : undefined); // BK-5: Demo › Starting points
+  // NAV-HOME-FIX (R1.80; break M1, M2 on #7525): a person signed in to their firm gets the logo to the staff Home (/home),
+  // whichever simulated Studio person is picked; with no firm sign-in (the picker's own session is not one: useFirmFrame)
+  // the logo keeps the Studio's own first page, never a sign-in card with no way back.
+  const staffToken = useStaffToken(), firmSignedIn = !!staffToken && !pickerMade(staffToken);
   const demoOn = useDemoOn();   // DEMO-MENU
   const recording = useRecording(), demoChrome = useDemoChrome();   // IR-1: recording mode; the pill and the box only on a local copy
   const shownTab = useTabActive();   // PF-31: only the shown workspace tab names the browser tab (breaker m3 on 2fd5352aa)
@@ -153,7 +158,7 @@ function Shell() {
     return () => { document.title = APP_NAME; };
   }, [here?.label, shownTab]);
   return (
-    <Frame area="studio" workspace title="Content" home="/content" staff={!casePerson}
+    <Frame area="studio" workspace title="Content" home={firmSignedIn ? "/home" : "/content"} staff={!casePerson}
       badge={demoChrome ? <Pill tone="warn" className="ml-1 hidden lg:inline-flex" title="Working prototype on a local demo database: simulated people signed in by role, no passwords, not production">Prototype · demo workspace</Pill> : undefined}
       controls={<>
         <RunChip />
