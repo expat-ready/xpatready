@@ -15,7 +15,10 @@ type R = { platform?: StaffContext };
 export class ClientsController {
   constructor(@Inject(Clients) private readonly svc: Clients) {}
 
-  @Get() @PermissionKeys("agent/case:show")
+  // SALES-ROLE (P-1049): the list asks for the client list's scope key, not agent/case:show, so Sales / Intake (which
+  // holds agent/client:view.own and no :show) reads the list only; every other role holding agent/case:show holds it too
+  // (tests/check_sales_role.ts checks the two sets). A client's page, its offer and New case keep their keys.
+  @Get() @PermissionKeys("agent/client:view.own")
   list(@Req() r: R, @Query() q: unknown) { return this.svc.list(staffOf(r), q); }
 
   /** CS-K1s (R1.72, QA-593): the "Open a case?" card's read (contracts/runtime.ts ClientOfferView). */

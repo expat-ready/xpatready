@@ -10,7 +10,7 @@ import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
 import { DEMO_MENU, workMenu } from "./home/release-one-menu";   // the Demo group (BK-384, review I2)
-import { navSections, placeCrumb, type NavEntry } from "./nav-config";   // ADOPT-05: the one nav config
+import { navSections, placeCrumb, type NavEntry, type NavSection } from "./nav-config";   // ADOPT-05: the one nav config
 import { hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings/hub-sections";   // ADOPT-13: the settings hub
 import { SettingsMenu } from "./settings/settings-menu";
 import { actAsSession, useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served; QA-1302: the session is the person
@@ -32,6 +32,7 @@ import { TasksCount } from "./tasks/badge";   // PF-29f p4: the Tasks entry's co
 import { firmWords, logoPath, personWords } from "./header-identity";   // IR-3: names, never the key or an email prefix
 import { useHeaderFirm } from "./header-firm";   // IR-3: the firm's name and logo read
 import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03: the page fails below the small menu, which stays
+import { pageCrumb } from "./nav-config";   // BASICS-SWEEP-NAV: the page's own crumb (a line of its own: the nav-config import above is changed by an open PR)
 
 /** FO-4's sign-in card (moved here from sales-frame.tsx). PF-4bs part 3a: email and password, then the authenticator code
  *  (PasswordSignIn, part 2a's doors); below it, PF-4's local stand-in (firm key and email), refused by any server not on
@@ -123,8 +124,11 @@ export const usePlatformStaff = () => React.useContext(MeCtx)!;
  *  corporate-cases limit is not 0); false while it is asked, when it cannot be read, and for a person who may not see cases,
  *  so the Corporate section never flashes on a firm without it. */
 export function useCorporateOn(): boolean {
-  const token = useStaffToken();
-  const q = useQuery({ queryKey: ["pf", "corporate-module", token], enabled: !!token, retry: 2 /* break m5: one failed read does not hide the section */, staleTime: 60_000,
+  const token = useStaffToken(), me = useMe();
+  // SALES-ROLE (review round 1, nit 5): a person who may not open cases (no agent/case:show) is not asked for it (a 403 on
+  // every page); the section stays hidden for them, as before.
+  const mayAsk = !!token && !!me.data && me.data.keys.includes("agent/case:show");
+  const q = useQuery({ queryKey: ["pf", "corporate-module", token], enabled: mayAsk, retry: 2 /* break m5: one failed read does not hide the section */, staleTime: 60_000,
     queryFn: async () => (await staffApi<{ on?: unknown }>("/runtime/corporate")).on === true });
   return q.data === true;
 }
@@ -145,6 +149,15 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const sections = navSections(me.keys, undefined, workMenu(useCorporateOn()));   // CORP-NAV (P-1040): Corporate only when the plan includes it
   const demo = DEMO_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to} data-demo-link>{l.label}</NavLink>);
   const head = (t: string) => <p className="px-3 pb-2 text-xs font-medium text-text-muted">{t}</p>;
+  // NAV-HOME-FIX (R1.80; the tech lead on #7525: the founder, "Work should be header and then it should be highlighted"): the
+  // Work group's own home entry (Home, /home, nav-config.ts) is drawn as the group's heading: the word "Work" is the link
+  // to /home, highlighted on /home, and keeps its entry's attribute; it is not listed again under the heading.
+  const homeOf = (s: NavSection) => s.group.id === "work" ? s.entries.find((e) => e.to === s.group.home) ?? null : null;
+  const headLink = (s: NavSection, e: NavEntry, small: boolean) => <NavLink key={`${e.to}-head`} to={e.to} end data-nav-group-home
+    {...(e.source === "account" ? { "data-account-section": e.to } : { "data-work-link": e.to })}
+    className={({ isActive }) => cn("rounded-lg text-xs font-medium outline-none hover:text-text-link hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50",
+      small ? "flex min-h-9 shrink-0 items-center px-2" : "flex min-h-8 items-center px-3 mb-1", isActive ? "bg-primary/10 text-text-link" : "text-text-muted")}>{s.group.label}</NavLink>;
+  const body = (s: NavSection) => { const h = homeOf(s); return h ? s.entries.filter((e) => e !== h) : s.entries; };
   const demoBox = "rounded-lg border border-dashed border-border";
   // DEMO-MENU: off a local copy /api/demo is a 404 and the Sample firm's pages are not there: no Demo group.
   const local = useDemoOn(), recording = useRecording();
@@ -154,10 +167,10 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   // stays one line per group however many entries a role sees and the page's heading shows on the first screen.
   return small
     ? <div className="-mt-2 mb-4 flex flex-col gap-2 md:hidden" data-staff-menu-small>
-        {sections.map((s) => <nav aria-label={`${s.group.label} sections`} key={s.group.id} className="flex items-center gap-1 overflow-x-auto" data-nav-group={s.group.id}><span className="shrink-0 pr-1 text-xs font-medium text-text-muted">{s.group.label}</span>{s.entries.map(link)}</nav>)}
+        {sections.map((s) => <nav aria-label={`${s.group.label} sections`} key={s.group.id} className="flex items-center gap-1 overflow-x-auto" data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!, true) : <span className="shrink-0 pr-1 text-xs font-medium text-text-muted">{s.group.label}</span>}{body(s).map(link)}</nav>)}
         {demoOn ? <nav aria-label="Demo sections" className={cn("flex items-center gap-1 overflow-x-auto p-1", demoBox)}><span className="shrink-0 px-1 text-xs font-medium text-text-muted">Demo</span>{demo}</nav> : null}</div>
     : <div className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block" data-staff-menu>
-        {sections.map((s, i) => <nav aria-label={s.group.label} key={s.group.id} className={i ? "mt-4" : undefined} data-nav-group={s.group.id}>{head(s.group.label)}{s.entries.map(link)}</nav>)}
+        {sections.map((s, i) => <nav aria-label={s.group.label} key={s.group.id} className={i ? "mt-4" : undefined} data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!, false) : head(s.group.label)}{body(s).map(link)}</nav>)}
         {demoOn ? <nav aria-label="Demo" className={cn("mt-4 pt-2", demoBox)}>{head("Demo · public pages")}{demo}</nav> : null}</div>;
 }
 
@@ -174,7 +187,9 @@ function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; la
   // ADOPT-05 Q2 (the tech lead on #6626): the first crumb names the page's menu group ("Firm settings › Team"), from the nav config.
   // QA-1164: a page not found belongs to no area, so its trail is "Page not found" alone (never "My account" for /platform/x).
   const lost = crumbs.length === 1 && crumbs[0].label === NOT_FOUND_CRUMB && !crumbs[0].to;
-  useWhere([...(lost ? [] : [area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname)]), ...crumbs], back);
+  // BASICS-SWEEP-NAV: a menu entry's page that names no crumbs of its own (Clients, Cases) still ends its trail with its name.
+  const own = !area && !crumbs.length ? pageCrumb(loc.pathname) : null;
+  useWhere([...(lost ? [] : [area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname)]), ...(own ? [own] : []), ...crumbs], back);
   return null;
 }
 /** FO-3st1: a staff area other than My account (Bookings) inside this one session holder: its name on the place line and
@@ -239,7 +254,12 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
   const landing = useSignInLanding(who);   // SIGNIN-LANDING: a new sign-in's page is decided before it is drawn
   return (
     <Frame area="outside" workspace={!!pageWho} pageBoundary nameOnPhone={!!pageWho} title={firmWords(pageWho ? firm.data?.name : null, pageWho?.firmKey ?? "")} logo={pageWho ? logoPath(firm.data?.logo ?? null, window.location.origin) : null} home="/home"
-      controls={pageWho ? <>{pending.checked && !pending.terms ? <FindBox /> : null}{pending.checked && !pending.terms ? <NotificationBell /> : null}{pending.checked && !pending.terms && pageWho.keys.includes(SUPPORT_CREATE_KEY) ? <HelpButton /> : null}<span className="min-w-0 max-w-[30%] truncate text-sm font-medium max-[359px]:hidden sm:max-w-none" data-staff-name>{personWords(pageWho)}</span><Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button></> : null}
+      controls={pageWho ? <>{pending.checked && !pending.terms ? <FindBox /> : null}{pending.checked && !pending.terms ? <NotificationBell /> : null}{pending.checked && !pending.terms && pageWho.keys.includes(SUPPORT_CREATE_KEY) ? <HelpButton /> : null}{/* QA-1331: below 640 px the name sits above Sign out (it was squeezed to one letter beside it), cut at Sign out's width
+          with the whole name in its tip; from 640 px the wrapper is display: contents, so the row is as before. */}
+        <div className="grid shrink-0 justify-items-end sm:contents" data-staff-who>
+          <span className="w-0 min-w-full truncate text-right text-xs font-medium leading-4 max-[359px]:hidden sm:w-auto sm:min-w-0 sm:text-left sm:text-sm sm:leading-5" title={personWords(pageWho)} data-staff-name>{personWords(pageWho)}</span>
+          <Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button>
+        </div></> : null}
       menu={pageWho ? (area ? area.menu(pageWho) : <AccountMenu me={pageWho} />) : null}>
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}
       <Place crumbs={crumbs} back={back} area={area} />

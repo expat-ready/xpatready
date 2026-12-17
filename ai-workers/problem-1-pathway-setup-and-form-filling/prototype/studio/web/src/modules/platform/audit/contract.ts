@@ -34,10 +34,17 @@ export const KeepPeriods = z.object({ activityLog: z.string() });
 /** Who did it, as the Advanced "Done by" filter offers it (AUD-4's actor types). */
 export const DONE_BY: Record<string, string> = { FIRM_STAFF: "Firm staff", OUR_STAFF: "ExpatReady staff", CLIENT: "A client", SYSTEM: "The system", SEED: "Sample data" };
 
+/** QA-802: the reason our staff gave for a support session (AUD-3b: carried on each of its lines as detail.supportReason),
+ *  shown in words on the opened line, not only inside the raw detail. */
+export const supportReasonOf = (detail: unknown): string | null => {
+  const r = detail && typeof detail === "object" ? (detail as Record<string, unknown>).supportReason : undefined;
+  return typeof r === "string" && r.trim() ? r.trim() : null;
+};
+
 export const COPY = {
   title: "Activity log", subtitle: "Who changed what in your firm. Read-only.",
   shortcut: "ExpatReady staff access", shortcutTip: "Show only changes made by ExpatReady staff, including support sessions.",
-  sessions: "Session start, end, duration and reason show here once support sessions are recorded.",
+  sessions: "Each line made in a support session is marked Support session; open the line to read the reason our staff gave.",
   noAccess: "You do not have access to the activity log", noAccessAsk: "Ask your firm's Owner or an Admin.",
   loading: "Loading the activity log", loadFailed: "The activity log could not load", loadFailedTry: "Check your connection and try again.",
   emptyHelp: "Nothing matches these dates and filters. Try a wider date range or clear the filters.",

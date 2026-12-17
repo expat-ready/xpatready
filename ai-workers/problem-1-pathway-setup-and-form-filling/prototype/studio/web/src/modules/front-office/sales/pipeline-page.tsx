@@ -87,7 +87,7 @@ function BoardView() {
   const drawn = board.data.stages.reduce((n, s) => n + s.prospects.length, 0);
   const mayDrag = can(me, KEY.edit), lost = board.data.stages.find((s) => s.kind === "LOST");
   const ring = (id: string) => (over === id ? " ring-2 ring-primary" : "");
-  if (!stages.some((s) => s.prospects.length)) return <>{filters}<p data-empty role={src.sources.length ? "status" : undefined} className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">{src.sources.length ? `No open prospects from ${src.sources.map(words).join(" or ")}. Choose All sources to see every prospect.` : "No prospects yet. Engage a lead to start one."}</p></>;
+  if (!stages.some((s) => s.prospects.length)) return <>{filters}<p data-empty role={src.sources.length ? "status" : undefined} className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">{src.sources.length ? `No open prospects from ${src.sources.map(words).join(" or ")}. Choose All sources to see every prospect.` : <>No prospects yet. Engage a lead to start one. <Link className="text-text-link underline" to="/front-office/leads" data-empty-next>Open Leads</Link></>}</p></>;
   return (
     <>
       {filters}

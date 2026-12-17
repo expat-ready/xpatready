@@ -45,7 +45,7 @@ try {
   const t1 = await slash(p); await p.keyboard.press("Escape");
   ok("QA-860 T1 (R1.102 BR-1): signed in on /account, \"/\" focuses the find box", t1.inBox, t1);
 
-  await p.getByRole("link", { name: "Home", exact: true }).first().click();
+  await p.locator('a[data-account-section="/home"]:visible').first().click();
   await p.waitForURL(/\/home$/, { timeout: 20_000 }); await p.locator("[data-find-input]").waitFor({ state: "visible", timeout: 30_000 });
   const t2 = await slash(p); await p.keyboard.press("Escape");
   ok("QA-860 T2 (R1.102 BR-1): after Home from the menu (no reload), \"/\" focuses Home's find box", t2.inBox, t2);
