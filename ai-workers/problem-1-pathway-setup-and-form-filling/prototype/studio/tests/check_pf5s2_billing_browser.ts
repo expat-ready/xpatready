@@ -227,7 +227,7 @@ sql(`update platform_firm set business_address = null where id = '${A}'`);
 
 // ---------------------------------------------------- DW4: back from Stripe, and Stripe down (BR-9, states)
 {
-  const p = await newPage(adTok); await rewriteBilling(p, (n) => ({ cardOnFile: n >= 3 }));
+  const p = await newPage(adTok); await rewriteBilling(p, (n) => ({ cardOnFile: n >= 3, onStripe: true }));   // BILLING-NO-CUSTOMER: a firm billed through a Stripe subscription
   await open(p, "?card=saved");
   ok("PF-5s2 DW4 pass (BR-9): back from Stripe with ?card=saved, the page says it is checking until our record moves", await text(p, "[data-billing-checking]") === WORDS.checking);
   await shot(p, "admin-checking-1440");
@@ -235,14 +235,14 @@ sql(`update platform_firm set business_address = null where id = '${A}'`);
   ok("PF-5s2 DW4 pass: once the record shows the card, the page says so and the return marker leaves the address (a reload never shows Checking again)", !p.url().includes("card=saved") && await text(p, "[data-trial-line]") === `Card saved. Your first payment is on ${ends()}.`, p.url());
   await p.context().close();
   // Review M1: an overdue firm whose old card is on file comes back: Checking until the record moves to Active.
-  const ov = await newPage(adTok); await rewriteBilling(ov, (n) => n < 3 ? { status: "OVERDUE", cardOnFile: true } : { status: "ACTIVE", cardOnFile: true });
+  const ov = await newPage(adTok); await rewriteBilling(ov, (n) => n < 3 ? { status: "OVERDUE", cardOnFile: true, onStripe: true } : { status: "ACTIVE", cardOnFile: true, onStripe: true });
   await open(ov, "?card=saved");
   ok("PF-5s2 DW4 fail (review M1): back from Stripe with an old card on file and the record still overdue → Checking, never \"Card saved\"", await text(ov, "[data-billing-checking]") === WORDS.checking && (await ov.getByText("Stripe confirmed your card.").count()) === 0 && await text(ov, "[data-billing-status]") === "Payment overdue");
   await ov.getByText("Stripe confirmed your card.").waitFor({ timeout: 15_000 });
   ok("PF-5s2 DW4 pass (review M1): when the record moves to Active the page confirms and shows Active", await text(ov, "[data-billing-status]") === "Active" && !ov.url().includes("card=saved"));
   await ov.context().close();
   // Break M2: a held firm with a card on file comes back while the record is still on hold: no "Card saved", marker kept.
-  const hd = await newPage(adTok); await rewriteBilling(hd, () => ({ status: "PAYMENT_HOLD", firmStatus: "PAYMENT_HOLD", cardOnFile: true, hold: { reason: "payment needed", since: new Date(Date.now() - 86_400_000).toISOString(), deletionDate: new Date(Date.now() + 89 * 86_400_000).toISOString() } }));
+  const hd = await newPage(adTok); await rewriteBilling(hd, () => ({ status: "PAYMENT_HOLD", firmStatus: "PAYMENT_HOLD", cardOnFile: true, onStripe: true, hold: { reason: "payment needed", since: new Date(Date.now() - 86_400_000).toISOString(), deletionDate: new Date(Date.now() + 89 * 86_400_000).toISOString() } }));
   await open(hd, "?card=saved"); await hd.waitForTimeout(7_000);
   ok("PF-5s2 DW4 fail (break M2): on hold with a card on file, the page keeps checking and never says Card saved; the hold line names the deletion date", await text(hd, "[data-billing-checking]") === WORDS.checking && (await hd.getByText("Stripe confirmed your card.").count()) === 0 && hd.url().includes("card=saved") && (await text(hd, "[data-billing-hold]"))?.includes("Your firm's data is kept until") === true, hd.url());
   await hd.context().close();
