@@ -202,7 +202,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const a = await page(PB, "user-A", 1440);
     for (const u of ["/extension", "/review/capture/x", "/review/screen-map/x"]) {
       await a.goto(`${a.base}${u}`); await a.waitForLoadState("networkidle");
-      step(`C11.1 W1-02: ${u} shows 'Page not found' with a way back, no page error`, await a.getByText("Page not found").count() === 1 && !errors.length, errors[0]);
+      step(`C11.1 W1-02: ${u} shows 'Page not found' with a way back, no page error`, await a.getByRole("heading", { name: "Page not found" }).count() === 1 && !errors.length, errors[0]);
     }
     await a.goto(`${a.base}/c/${vv}`); await a.getByRole("heading", { name: "Visitor visa", level: 1 }).waitFor();
     const body = await text(a, "body");
