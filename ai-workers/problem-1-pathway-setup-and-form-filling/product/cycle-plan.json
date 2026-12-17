@@ -44,15 +44,17 @@
       "r1": "J64-DONE-ATTACHED",
       "name": "Nightly j_64 waits on a hidden done span after QA-847 (QA-1396; Film 1 line 6)",
       "by": "07:00",
-      "prs": [],
-      "step": "lane qyGJKB building (started by Desk 5)"
+      "prs": [
+        7636
+      ],
+      "step": "PR #7636 queued (Claude Approvals); nightly proves Film 1 line 6"
     },
     {
       "r1": "STAGING-NO-PICKER",
       "name": "Staging /sign-in shows the pretend-person picker (QA-1395; P-1045)",
       "by": "07:00",
       "prs": [],
-      "step": "brief lead11-answers-7620-and-brief-qa1395.md; Desk 5 starts the lane"
+      "step": "lane qABLui building on claude/staging-no-picker-qa1395 (active 23:5x IST)"
     },
     {
       "r1": "QA-UI-PL22C",
@@ -94,8 +96,10 @@
       "r1": "STAGING-WALL-USER-ONE-LINE",
       "name": "staging-wall-user: refuse a newline in firm_key/owner_email (GITHUB_ENV injection found in Lead 11's read of #7614)",
       "by": "07:00",
-      "prs": [],
-      "step": "brief lead11-brief-staging-wall-user-one-line.md; Desk 5 starts the lane; founder merges"
+      "prs": [
+        7635
+      ],
+      "step": "PR #7635: Lead 12 read at 6fe20d9e, no issue; diff reviewer, then the founder merges (pipeline file)"
     }
   ],
   "reserve": [
