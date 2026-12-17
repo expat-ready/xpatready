@@ -37,7 +37,7 @@ ok("BASICS-NAV R1 fail: no extra crumb for the Settings hub, an address no entry
 // ------------------------------------------------------------------------------------------------ the copy
 const api = async (t: string | null, method: string, path: string, body?: unknown) => {
   const r = await fetch(`${BASE}/api${path}`, { method, headers: { "content-type": "application/json", ...(t ? { authorization: `Bearer ${t}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const text = await r.text(); let j: any = null; try { j = JSON.parse(text); } catch { /* not JSON */ }
+  const text = await r.text(); let j: { token?: string } | null = null; try { j = JSON.parse(text) as { token?: string }; } catch { /* not JSON */ }
   return { status: r.status, body: j, text };
 };
 const signIn = async (actorId: string): Promise<string> => {
