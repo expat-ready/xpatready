@@ -51,6 +51,9 @@ const at = (p: string) => readFileSync(fileURLToPath(new URL(`../${p}`, import.m
   const slashStarInComment = { p: "api/src/r1a.ts", t: "// see runs/*-requirements-live-*\nawait tx.caseClient.create({});\nconst y = 2; // a */ later" };
   const slashStarInString = { p: "api/src/r1b.ts", t: "const accept = \"*/*\";\nawait tx.caseClient.create({});\nconst q = 1; /* end */" };
   const slashStarInRegex = { p: "api/src/r1c.ts", t: "const re = /\\/*x/;\nawait db.caseClient.upsert({ where, create, update });\nconst z = 1; /* end */" };
+  // Review r2 Important 5: a single-quoted SQL string is kept byte for byte (the printer copies it, never re-quotes it).
+  const singleQuotedSql = { p: "api/src/r2.ts", t: "await tx.$executeRawUnsafe('INSERT INTO \"case_client\" (id) VALUES ($1)', id);" };
+  ok("QA-625 FIX (review r2 I5): raw SQL in a single-quoted string naming the table in double quotes is found", JSON.stringify(W.writersIn([singleQuotedSql], res)) === JSON.stringify(["api/src/r2.ts"]), W.writersIn([singleQuotedSql], res));
   const hidden = [slashStarInComment, slashStarInString, slashStarInRegex];
   ok("QA-625 FIX (review r1 I1): a \"/*\" inside a line comment, a string or a regex literal hides no writer after it", JSON.stringify(W.writersIn(hidden, res)) === JSON.stringify(["api/src/r1a.ts", "api/src/r1b.ts", "api/src/r1c.ts"]), W.writersIn(hidden, res));
   const r1Strip = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`\\])\/\/[^\n]*/g, (_, a: string) => a); // bfdd06c493's regex strip

@@ -100,3 +100,48 @@ Not tested: a real screen reader; an intended user's unaided walk (D17/D20 stay 
 Changes: Important 1 has a clear fix (a one-pass strip and two fixtures). The four other rows are fine as they are.
 
 Reviewer: Changes bfdd06c49392d6a2723bb45b82423fd983aa6bb2
+
+## Round 2 (diff only: `bfdd06c493..fde2764c14`)
+
+Head reviewed: `fde2764c14b5aa331c2601feb0e6d48b43a83927`. Reviewer: a fresh context, not the builder. Rules: root
+`REVIEW.md` round 2, the diff only (P-277, P-293). Not a risky PR.
+
+**Summary: 1 Important, 0 Nit, 0 Pre-existing.**
+
+### Round 1 findings
+| # | Round 1 | Now | Evidence |
+|---|---|---|---|
+| 1 | Important: the regex comment strip hid live code after a `/*` inside a comment or a string | **Fixed for what it named** (root cause: the strip now parses); but see 5 | My planted `await tx.caseClient.create({ data: {} })` at `checklist.ts:31`, `platform/billing/routes.ts:30` and `core.ts:170` is found; so are a split call with `// c /* x` between its parts, a bracket writer and a `` $executeRaw`INSERT INTO "case_client"…` `` template. Today's lists over the 1045 `api/src` files are unchanged and equal to "no strip": client writers `case-clients/import-client.ts`, `case-clients/prospect-won.ts`, `clients.ts`; case writer `runtime.ts`. The three new fixtures pass, and the r1-strip line shows they fail on bfdd06c493's strip |
+| 2 | Nit: `setUcis` | Fixed (`submission.tsx:204,265`; no `setUcis` left in `web/src`) | Rename only, no behaviour change |
+| 3 | Nit: DW7 did not pin its fixture | Fixed (`check_csw3_firm_scope.ts:932` adds the owner's `count(*) … id = KW` === "1") | The line now fails if the `DW7-same` insert did nothing |
+| 4 | Pre-existing: QA-621's caller sweeps line by line | Left, outside QA-625's row (agreed) | — |
+
+### Other changes in the diff
+* `check_bulk_minor_l.ts:92` `process.exitCode = summary() ? 1 : 0`: right. `summary()` (`tests/runtime/api.ts:31`)
+  returns the number of FAIL lines, so a FAIL now fails the suite. Run here: 22/22, exit 0.
+* PR body (`qa/reviews/claude-epic-ritchie-pp4t3e.pr-body.md`): the counts (22/22), the suite-exit note and the Review
+  section match what I see. Its line "today's writers unchanged" holds.
+
+### Findings
+**5. Important: the printer rewrites string literals, so a raw SQL in a single-quoted string that names the table in
+double quotes is no longer found (`tests/lib/writer-sweep.ts:17`).** Bug class: the strip changes the text it is meant
+to keep (test proves less than claimed); new in this diff. `ts.createSourceFile(…, setParentNodes = false, …)` leaves the
+literals without a link to their source file, so `printFile` re-prints each one from its value: `'…'` becomes `"…"` and
+an inner `"` becomes `\"` (also `'é'` becomes `"\u00E9"`). `sqlInsert`'s `"?case_client"?` then meets `\"` and fails.
+Proof, in memory: `await tx.$executeRawUnsafe('INSERT INTO "case_client" (id) VALUES ($1)', id);` gives
+`writersIn(...) === []` on this head, but is found by bfdd06c493's strip and by no strip at all; the same text planted at
+`checklist.ts:31`, `billing/routes.ts:30` and `core.ts:170` is missed too. The doc comment at lines 12-15 says strings are
+"kept as they are"; they are not. This is the very form QA-625 lists ("raw SQL naming the table in quotes"). Today's
+results are still right (no such writer in `api/src`). Root cause, not symptom.
+*Fix:* pass `true` for `setParentNodes` (the 4th argument of `createSourceFile`): the printer then copies each literal's
+source text. Checked: with `true` the line above is found and its text comes back byte for byte. Add a fixture,
+`await tx.$executeRawUnsafe('INSERT INTO "case_client" (id) VALUES ($1)', id);` must be found; it fails on this head.
+
+### Journey score
+No new journey: the only screen change in this diff is the setter rename (finding 2), with no change in behaviour. Round
+1's 9/10 (Record the submission, J1-J5) stands for this check.
+
+### Verdict
+Changes: finding 5 is open (a one-argument fix and one fixture). Findings 1-3 are fixed.
+
+Reviewer: Changes fde2764c14b5aa331c2601feb0e6d48b43a83927

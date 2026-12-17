@@ -12,9 +12,11 @@ export type Source = { p: string; t: string };
 /** Code without its comments (line and block), so a commented-out writer is never counted and a writer is never hidden
  *  by a comment between its parts. Strings, templates and regex literals are kept as they are (a raw SQL string is what
  *  is read): TypeScript's own printer drops the comments (review r1 Important 1: a regex strip took a "/*" inside a
- *  comment or a string, as in checklist.ts's "runs/*-…" or "*\/*", for a comment's start and hid live code after it). */
+ *  comment or a string, as in checklist.ts's "runs/*-…" or "*\/*", for a comment's start and hid live code after it).
+ *  The parent links are set (review r2 Important 5): without them the printer rebuilds a string literal, re-quoting
+ *  'INSERT INTO "case_client"' as "INSERT INTO \"case_client\"", and the SQL pattern missed it. */
 const printer = ts.createPrinter({ removeComments: true });
-export const withoutComments = (t: string, name = "x.ts") => printer.printFile(ts.createSourceFile(name, t, ts.ScriptTarget.Latest, false, name.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
+export const withoutComments = (t: string, name = "x.ts") => printer.printFile(ts.createSourceFile(name, t, ts.ScriptTarget.Latest, true, name.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
 /** SQL without its comments (`-- …` and block). */
 export const sqlWithoutComments = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, "");
 
