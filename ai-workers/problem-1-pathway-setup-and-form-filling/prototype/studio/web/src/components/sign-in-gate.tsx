@@ -5,9 +5,12 @@
 // member at a Content address stays in the firm's frame and is told Content is not one of their firm's pages, never the
 // old demo frame as a simulated person. On a local copy (GET /api/demo/status answers, neither 404 nor a server error: review I1) nothing changes: the simulated
 // people and their frame stay the demo's (P-484 (3) as decided). Nothing is drawn until the copy has answered which it is.
+// QA-1341 / QA-1342 (FILM-MAJORS-FIX): on a local copy too, a firm member signed in by the staff sign-in (not the picker) at
+// a Content address gets the firm's frame and its Content-is-not-yours body.
 import * as React from "react";
 import { Link } from "react-router-dom";
-import { useLocalCopy } from "@/lib/api";
+import { getActor, personChosen, useActorId, useLocalCopy } from "@/lib/api";
+import { isStudioPerson } from "@/lib/simulated-people";
 import { buttonVariants } from "@/components/ui/controls";
 import { pickerMade, staffHandle, useStaffToken } from "@/modules/platform/session";
 import { onForget } from "@/lib/sync/drafts";
@@ -23,7 +26,12 @@ export type GateGoal = "Cases" | "Content";
 export function SignInGate({ goal, children }: { goal: GateGoal; children: React.ReactElement }) {
   const local = useLocalCopy();
   const signedIn = useFirmSignedIn();
+  useActorId();   // QA-1341: a pick on the sign-in page draws the gate again
   if (local === undefined) return <PageLoading />;
+  // QA-1341 (its signed-in half, on a local copy too): a firm member signed in (not by the person picker) at a Content
+  // address stays in the firm's frame and is told Content is not one of their firm's pages, never handed the Studio as the
+  // simulated Configuration author; a Studio person picked on purpose on the sign-in page still opens Content.
+  if (local && goal === "Content" && signedIn && !(personChosen() && isStudioPerson(getActor()))) return <PlatformFrame crumbs={[{ label: goal }]}><ContentNotForFirm /></PlatformFrame>;
   if (local) return children;
   // A firm sign-in opens the case area, which draws the firm's own frame for it (runtime/session-restored.tsx useFirmFrame).
   if (goal === "Cases" && signedIn) return children;
