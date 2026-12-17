@@ -54,6 +54,14 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   // or the secret still the stack's placeholder (PASSKEY_PLACEHOLDER), passkey sign-in is off and only its door says so (503).
   opt("cognito", "PLATFORM_COGNITO_PASSKEY_CLIENT_ID", false, z.string().regex(/^[A-Za-z0-9]{1,128}$/), "the staff pool's Passkey app client id (letters and digits; unset: passkey sign-in is off on this server)"),
   opt("cognito", "PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET", true, z.string().regex(/^[A-Za-z0-9+/=_-]{16,512}$/), "the Passkey app client's secret as Cognito shows it (16 or more letters, digits, + / = _ -; unset: passkey sign-in is off on this server)"),
+  // SOCIAL-SIGN-IN (product/screens/social-sign-in/concept.md): the staff pool's Social client (Cognito's built-in Google and
+  // Microsoft federation), its domain, the providers the stack built and the key the kept code step is derived from. All
+  // optional: unset, or the secret still the stack's placeholder, social sign-in is off and only its door says so.
+  opt("cognito", "PLATFORM_COGNITO_SOCIAL_CLIENT_ID", false, z.string().regex(/^[A-Za-z0-9]{1,128}$/), "the staff pool's Social app client id (letters and digits; unset: social sign-in is off on this server)"),
+  opt("cognito", "PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET", true, z.string().regex(/^[A-Za-z0-9+/=_-]{16,512}$/), "the Social app client's secret as Cognito shows it (16 or more letters, digits, + / = _ -; unset: social sign-in is off on this server)"),
+  opt("cognito", "PLATFORM_COGNITO_DOMAIN", false, z.string().regex(/^https:\/\/[a-z0-9-]{1,63}\.auth\.ca-central-1\.amazoncognito\.com$/), "the staff pool's sign-in domain, https://<prefix>.auth.ca-central-1.amazoncognito.com (unset: social sign-in is off on this server)"),
+  opt("cognito", "PLATFORM_SOCIAL_PROVIDERS", false, z.enum(["google", "google,microsoft"]), "google, or google,microsoft: the providers the stack built (unset: social sign-in is off on this server)"),
+  opt("cognito", "PLATFORM_SOCIAL_CODE_KEY", true, z.string().regex(/^[A-Za-z0-9]{32,128}$/), "32 or more random letters and digits: the key each person's code after social sign-in is derived from (unset: social sign-in is off on this server)"),
   s("stripe", "PLATFORM_STRIPE_SECRET_KEY", true, z.string().regex(/^(sk|rk)_(test|live)_[A-Za-z0-9]{8,255}$/), "a Stripe secret or restricted key (sk_… or rk_…)"),
   s("stripe", "PLATFORM_STRIPE_WEBHOOK_SECRET", true, z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,255}$/), "a Stripe webhook signing secret (whsec_…)"),
   opt("stripe", "PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET", true, z.string().regex(/^whsec_[A-Za-z0-9+/=]{8,255}$/), "the signing secret of Stripe's connected-accounts webhook endpoint (whsec_…; FO-7c; unset: card payments are not set up on this server)"),
@@ -129,6 +137,8 @@ export type PlatformConfig = Readonly<{
   databaseUrl: Secret;
   /** PF-4bp part 2: passkeyClientId and passkeyClientSecret, the Passkey client (null: passkey sign-in is off). */
   cognito: Readonly<{ userPoolId: string | null; clientId: string | null; passkeyClientId?: string | null; passkeyClientSecret?: Secret | null }>;
+  /** SOCIAL-SIGN-IN: every part set, or social sign-in is off (its door says so). */
+  social?: Readonly<{ clientId: string | null; clientSecret: Secret | null; domain: string | null; providers: readonly ("google" | "microsoft")[]; codeKey: Secret | null }>;
   stripe: Readonly<{ secretKey: Secret | null; webhookSecret: Secret | null; connectWebhookSecret?: Secret | null }>;
   /** SES-SENDER: sender, the SES-verified From address (null only on a local server, where SES is never chosen). */
   ses: Readonly<{ region: string | null; sender: string | null }>;
@@ -210,7 +220,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
   const got = new Map<string, string>();
   for (const x of SETTINGS) {
     const v = env[x.name]?.trim();
-    if (!v || (x.name === "PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET" && isPlaceholder(v))) { if (required && !x.optional) missing.push(x.name); continue; }
+    if (!v || ((x.name === "PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET" || x.name === "PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET") && isPlaceholder(v))) { if (required && !x.optional) missing.push(x.name); continue; }
     if (!x.rule.safeParse(v).success) { invalid.push({ name: x.name, expects: x.expects }); continue; }
     got.set(x.name, v);
   }
@@ -231,6 +241,8 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
   // yet) leaves passkey sign-in off, said at its door (concept m4), and the server still starts.
   if (got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") && !got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") && !invalid.some((i) => i.name === "PLATFORM_COGNITO_PASSKEY_CLIENT_ID")) missing.push("PLATFORM_COGNITO_PASSKEY_CLIENT_ID");
   if (got.has("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") && got.get("PLATFORM_COGNITO_PASSKEY_CLIENT_ID") === got.get("PLATFORM_COGNITO_CLIENT_ID")) invalid.push({ name: "PLATFORM_COGNITO_PASSKEY_CLIENT_ID", expects: "a client of its own: never PLATFORM_COGNITO_CLIENT_ID, the public App client, not the Passkey client with its secret" });
+  // SOCIAL-SIGN-IN: the Social client is never the App or Passkey client (only it may hold the code grant and its secret).
+  if (got.has("PLATFORM_COGNITO_SOCIAL_CLIENT_ID") && [got.get("PLATFORM_COGNITO_CLIENT_ID"), got.get("PLATFORM_COGNITO_PASSKEY_CLIENT_ID")].includes(got.get("PLATFORM_COGNITO_SOCIAL_CLIENT_ID"))) invalid.push({ name: "PLATFORM_COGNITO_SOCIAL_CLIENT_ID", expects: "a client of its own: never the App or the Passkey client" });
   // R1.43 part 0: the Google client is a pair; half of it would send people to a consent page that can never finish.
   if (got.has("PLATFORM_GOOGLE_CLIENT_ID") !== got.has("PLATFORM_GOOGLE_CLIENT_SECRET"))
     for (const n of ["PLATFORM_GOOGLE_CLIENT_ID", "PLATFORM_GOOGLE_CLIENT_SECRET"])
@@ -275,6 +287,8 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     databaseUrl: secret("DATABASE_URL") ?? new Secret("DATABASE_URL", LOCAL_DATABASE_URL),
     cognito: Object.freeze({ userPoolId: plain("PLATFORM_COGNITO_USER_POOL_ID"), clientId: plain("PLATFORM_COGNITO_CLIENT_ID"),
       passkeyClientId: plain("PLATFORM_COGNITO_PASSKEY_CLIENT_ID"), passkeyClientSecret: secret("PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET") }),
+    social: Object.freeze({ clientId: plain("PLATFORM_COGNITO_SOCIAL_CLIENT_ID"), clientSecret: secret("PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET"), domain: plain("PLATFORM_COGNITO_DOMAIN"),
+      providers: (plain("PLATFORM_SOCIAL_PROVIDERS")?.split(",") ?? []) as ("google" | "microsoft")[], codeKey: secret("PLATFORM_SOCIAL_CODE_KEY") }),
     stripe: Object.freeze({ secretKey: secret("PLATFORM_STRIPE_SECRET_KEY"), webhookSecret: secret("PLATFORM_STRIPE_WEBHOOK_SECRET"), connectWebhookSecret: secret("PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET") }),
     ses: Object.freeze({ region: plain("PLATFORM_SES_REGION"), sender: plain("PLATFORM_SES_SENDER") }),
     hosting: Object.freeze({ region: plain("AWS_REGION") }),

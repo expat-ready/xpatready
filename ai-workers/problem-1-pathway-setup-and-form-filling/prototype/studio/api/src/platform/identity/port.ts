@@ -43,7 +43,9 @@ export type IdentityConfig = {
   environment: "local" | "test" | "production";
   cognito: { userPoolId: string | null; clientId: string | null; mfaRequired: boolean;
     /** PF-4bp-stg2 (c): the staff pool's Passkey client; a passkey sign-in's access token is issued to it. */
-    passkeyClientId?: string | null };
+    passkeyClientId?: string | null;
+    /** SOCIAL-SIGN-IN: the staff pool's Social client; its tokens never leave our server until our code step passed. */
+    socialClientId?: string | null };
   localSecret: string | null;
 };
 
@@ -53,7 +55,7 @@ export function identityConfig(env: NodeJS.ProcessEnv = process.env): IdentityCo
   const c = env === process.env ? platformConfig() : loadPlatformConfig(env), key = c.identity.localSecret;
   return {
     identity: c.identity.via, environment: c.environment,
-    cognito: { userPoolId: c.cognito.userPoolId, clientId: c.cognito.clientId, mfaRequired: c.identity.poolMfaRequired, passkeyClientId: c.cognito.passkeyClientId ?? null },
+    cognito: { userPoolId: c.cognito.userPoolId, clientId: c.cognito.clientId, mfaRequired: c.identity.poolMfaRequired, passkeyClientId: c.cognito.passkeyClientId ?? null, socialClientId: c.social?.clientId ?? null },
     localSecret: key ? key.reveal() : null,
   };
 }

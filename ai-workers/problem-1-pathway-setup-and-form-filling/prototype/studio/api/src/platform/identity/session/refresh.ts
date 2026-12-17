@@ -42,6 +42,7 @@ import { PlatformIdentity } from "../service.ts";
 import { CognitoPasskeys } from "./cognito-passkey.ts";
 import { CognitoSignIn } from "./cognito-sign-in.ts";
 import { PASSKEY_PORT, type PasskeyPort } from "./passkey.ts";
+import { SOCIAL_PORT, type SocialPort } from "./social.ts";
 import { IDENTITY_ADMIN_PORT, type IdentityAdminPort } from "./provider.ts";
 import { PlatformSession } from "./service.ts";
 import { KEPT, SIGN_IN_BOX, SIGN_IN_PORT, type SignInPort } from "./sign-in.ts";
@@ -58,7 +59,7 @@ const COOKIE_MAX = 3800;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** `c`/`u` (part 4): the Passkey client and the pool username, for a Cognito passkey session only. */
-type Kept = { v: 1; via: "local" | "cognito"; s: string; a: number; r: string | null; l: number; c?: "passkey"; u?: string };
+type Kept = { v: 1; via: "local" | "cognito"; s: string; a: number; r: string | null; l: number; c?: "passkey" | "social"; u?: string };
 export type CookieRes = { append(name: string, value: string): unknown };
 export type CookieReq = { headers?: Record<string, string | string[] | undefined> };
 
@@ -86,6 +87,7 @@ const ENDS = {
   inactive: "not an active person of an active firm",
   ended: "the session was ended since",
   noPasskeys: "passkeys are not set up on this server",
+  noSocial: "social sign-in is not set up on this server",
   notCognito: "the sign-in port is not Cognito's",
   providerRefused: "the provider refused the refresh token",
   unverified: "the refreshed token did not verify",
@@ -99,7 +101,7 @@ export class StaffRefresh {
   constructor(@Inject(Db) private readonly db: Db, @Inject(PlatformClock) private readonly clock: PlatformClock, @Inject(PlatformIdentity) private readonly id: PlatformIdentity,
     @Inject(SIGN_IN_PORT) private readonly port: SignInPort, @Inject(SIGN_IN_BOX) private readonly box: SecretBoxPort | null,
     @Optional() @Inject(IDENTITY_ADMIN_PORT) private readonly admin?: IdentityAdminPort, @Optional() @Inject(PlatformSession) private readonly session?: PlatformSession,
-    @Optional() @Inject(PASSKEY_PORT) private readonly passkeys?: PasskeyPort) {}
+    @Optional() @Inject(PASSKEY_PORT) private readonly passkeys?: PasskeyPort, @Optional() @Inject(SOCIAL_PORT) private readonly social?: SocialPort) {}
 
   private get via(): "local" | "cognito" | null { return this.id.port instanceof LocalIdentity ? "local" : this.id.port instanceof CognitoIdentity ? "cognito" : null; }
   private seal(k: Kept) { return this.box!.seal(OWNER, JSON.stringify(k)); }
@@ -114,7 +116,8 @@ export class StaffRefresh {
     if (via === "cognito" && !k.refreshToken) return answer;
     const who = await this.id.port.verify(token);
     if (via === "cognito" && k.client === "passkey" && !k.username) return answer;
-    const passkey = via === "cognito" && k.client === "passkey" ? { c: "passkey" as const, u: k.username! } : {};
+    // SOCIAL-SIGN-IN: a social session names the Social client (no username: its token endpoint takes the secret alone).
+    const passkey = via === "cognito" && k.client === "passkey" ? { c: "passkey" as const, u: k.username! } : via === "cognito" && k.client === "social" ? { c: "social" as const } : {};
     const value = this.seal({ v: 1, via, s: k.staffId, a: Math.round(who.authTime * 1000), r: via === "cognito" ? k.refreshToken : null, l: this.clock.now(), ...passkey });
     if (value.length <= COOKIE_MAX) setCookie(res, value);
     else console.warn("staff refresh: the sealed session is too long for a cookie; none set");
@@ -160,7 +163,7 @@ export class StaffRefresh {
     try { k = JSON.parse(this.box.open(OWNER, raw)) as Kept; } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return null; throw e; }
     if (k?.v !== 1 || k.via !== via || typeof k.s !== "string" || !UUID_RE.test(k.s) || typeof k.a !== "number" || typeof k.l !== "number" || (via === "cognito" ? typeof k.r !== "string" || !k.r : k.r !== null)) return null;
     // Part 4: a passkey session names its client and a pool username, on Cognito only; any other `c` or `u` opens as nothing.
-    if (k.c !== undefined ? k.c !== "passkey" || via !== "cognito" || typeof k.u !== "string" || !k.u || k.u.length > 128 : k.u !== undefined) return null;
+    if (k.c === "social" ? via !== "cognito" || k.u !== undefined : k.c !== undefined ? k.c !== "passkey" || via !== "cognito" || typeof k.u !== "string" || !k.u || k.u.length > 128 : k.u !== undefined) return null;
     return k;
   }
 
@@ -180,7 +183,7 @@ export class StaffRefresh {
     if (count > 1) return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "REFRESH_COOKIE_DUPLICATE" });
     const k = raw ? this.opened(raw) : null;
     if (!k) return again(raw ? "emptyCookie" : "noCookie");
-    kind = k.c === "passkey" ? "a passkey session" : `a ${k.via} password session`;
+    kind = k.c === "passkey" ? "a passkey session" : k.c === "social" ? "a social session" : `a ${k.via} password session`;
     // The idle rule (AG-1-56): unused for more than 28 days → sign in again. A last_used in the future is refused too.
     if (now - k.l > IDLE_MS || k.l > now + 60_000) return again("idle");
     // The session must still be live in our tables before the provider is asked.
@@ -193,8 +196,9 @@ export class StaffRefresh {
     } else {
       // Part 4 (concept M2): a passkey session's refresh token refreshes only through the Passkey client, with SECRET_HASH.
       const out = k.c === "passkey" ? (this.passkeys instanceof CognitoPasskeys && this.passkeys.ready ? await this.passkeys.refresh(k.u!, k.r!) : null)
+        : k.c === "social" ? (this.social?.ready ? await this.social.refresh(k.r!) : null)
         : this.port instanceof CognitoSignIn ? await this.port.refresh(k.r!) : null;
-      if (!out) return again(k.c === "passkey" ? "noPasskeys" : "notCognito");
+      if (!out) return again(k.c === "passkey" ? "noPasskeys" : k.c === "social" ? "noSocial" : "notCognito");
       if (!out.ok) return again("providerRefused");
       token = out.token; expiresIn = out.expiresIn; rotated = out.refreshToken ?? k.r;
       // The refreshed token must be this session's: the same person and the same sign-in time (so it records no sign-in).

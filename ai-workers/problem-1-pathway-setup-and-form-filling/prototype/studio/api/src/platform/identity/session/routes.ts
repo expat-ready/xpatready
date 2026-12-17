@@ -1,6 +1,6 @@
 // PF-4b routes: the session (platform guard; each declares its access, keys.ts) and the public invitation door (open
 // on core.ts's read guard; a 256-bit token is the only key; never cached, never sent on as a referrer).
-import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Optional, Param, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Optional, Param, Post, Put, Query, Req, Res } from "@nestjs/common";
 import { z } from "zod";
 import { OpenRead } from "../../../core.ts";
 import { ConfigRefused, platformConfig, type PlatformEdge } from "../../config/settings.ts";
@@ -10,6 +10,7 @@ import { StaffRefresh, type CookieReq, type CookieRes } from "./refresh.ts";
 import { PlatformSession } from "./service.ts";
 import { PasskeyDoor } from "./passkey-door.ts";
 import { SignInDoor } from "./sign-in.ts";
+import { SocialDoor, type CookieIn } from "./social-door.ts";
 
 type R = { platform?: StaffContext };
 type Rq = { ip?: string; socket?: { remoteAddress?: string }; headers?: Record<string, string | string[] | undefined> };
@@ -95,6 +96,32 @@ export class PlatformPasskeyController {
   list(@Req() r: R & Rq) { return this.door.list(staffOf(r), bearerOf(r)); }
   @Delete("me/passkeys/:id") @HttpCode(204) @Header("Cache-Control", "no-store") @AnyStaff("a person removes one of their own passkeys (step-up inside)")
   async remove(@Req() r: R & Rq, @Param("id") id: string) { await this.door.remove(staffOf(r), bearerOf(r), id); }
+}
+/** SOCIAL-SIGN-IN part b (social-door.ts): Google (and Microsoft per firm) on our sign-in page, through the staff pool's
+ *  built-in federation, with our own code kept; and the firm's setting. The browser is sent on by 302 only; no token or
+ *  code is ever in an address we write, and the session leaves as the refresh cookie (StaffRefresh.issue). */
+type Redirecting = CookieRes & { redirect(status: number, url: string): void };
+@Controller("api/platform")
+export class PlatformSocialController {
+  constructor(@Inject(SocialDoor) private readonly door: SocialDoor, @Optional() @Inject(StaffRefresh) private readonly keep?: StaffRefresh) {}
+  @Get("session/social/providers") @Header("Cache-Control", "no-store") @StaffSignIn("which sign-in buttons the page shows: there is no session yet")
+  providers() { return this.door.providers(); }
+  @Get("session/social/start") @Header("Cache-Control", "no-store") @Header("Referrer-Policy", "no-referrer") @StaffSignIn("a sign-in with Google starts: there is no session yet")
+  start(@Query("provider") provider: unknown, @Res() res: Redirecting) { res.redirect(302, this.door.start(provider, res)); }
+  @Get("session/social/callback") @Header("Cache-Control", "no-store") @Header("Referrer-Policy", "no-referrer") @StaffSignIn("Cognito's code with the sealed start cookie is the proof")
+  async callback(@Req() r: CookieIn, @Res() res: Redirecting) {
+    const out = await this.door.callback(r, res);
+    if (out.session && this.keep) await this.keep.issue(out.session, res);
+    res.redirect(302, out.to);
+  }
+  @Get("session/social/step") @Header("Cache-Control", "no-store") @StaffSignIn("the sealed social attempt cookie is the proof")
+  step(@Req() r: CookieIn) { return this.door.step(r); }
+  @Post("session/social/code") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the sealed social attempt cookie and the authenticator code are the proof")
+  code(@Req() r: CookieIn, @Body() b: unknown, @Res({ passthrough: true }) res: CookieRes) { return this.door.code(r, b, res); }
+  @Get("settings/sign-in-providers") @Header("Cache-Control", "no-store") @PermissionKeys("agent/staff:manage")
+  settings(@Req() r: R) { return this.door.settings(staffOf(r)); }
+  @Put("settings/sign-in-providers") @HttpCode(200) @Header("Cache-Control", "no-store") @PermissionKeys("agent/staff:manage")
+  setSettings(@Req() r: R, @Body() b: unknown) { return this.door.setSettings(staffOf(r), b); }
 }
 /** The request's own bearer token (Cognito registers a passkey with the person's access token, concept F1). */
 const bearerOf = (r: Rq) => { const h = r.headers?.authorization, v = Array.isArray(h) ? h[0] : h; return /^Bearer\s+(\S+)$/i.exec(v ?? "")?.[1] ?? ""; };

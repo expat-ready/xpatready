@@ -6,11 +6,13 @@ import type { Feature } from "../features.ts";
 import { PlatformClock, identityConfig } from "../platform/identity/port.ts";
 import { MAIL_PORT } from "../platform/identity/session/mail.ts";
 import { CognitoIdentityAdmin, IDENTITY_ADMIN_PORT, LocalIdentityAdmin, type IdentityAdminPort } from "../platform/identity/session/provider.ts";
-import { PlatformPasskeyController, PlatformSessionController, PlatformSignInController, PublicInvitationController } from "../platform/identity/session/routes.ts";
+import { PlatformPasskeyController, PlatformSessionController, PlatformSocialController, PlatformSignInController, PublicInvitationController } from "../platform/identity/session/routes.ts";
 import { CognitoPasskeys } from "../platform/identity/session/cognito-passkey.ts";
 import { LocalPasskeys, PASSKEY_PORT } from "../platform/identity/session/passkey.ts";
 import { PASSKEY_DECOY_KEY, PasskeyDoor } from "../platform/identity/session/passkey-door.ts";
 import { StaffRefresh } from "../platform/identity/session/refresh.ts";
+import { CognitoSocial, NoSocial, SOCIAL_PORT } from "../platform/identity/session/social.ts";
+import { SOCIAL_CODE_KEY, SOCIAL_ORIGIN, SocialDoor } from "../platform/identity/session/social-door.ts";
 import { PlatformSession } from "../platform/identity/session/service.ts";
 import { CognitoSignIn } from "../platform/identity/session/cognito-sign-in.ts";
 import { LocalSignIn, NotSetUpSignIn, SIGN_IN_BOX, SIGN_IN_PORT, SignInDoor } from "../platform/identity/session/sign-in.ts";
@@ -48,8 +50,16 @@ const passkeyDecoyKey = () => {
   const local = identityConfig().localSecret;
   return local ? createHash("sha256").update(`pf4bp passkey decoy ${local}`).digest() : randomBytes(32);
 };
+// SOCIAL-SIGN-IN part b: the staff pool's built-in Google (and Microsoft) federation through the Social client, on Cognito
+// only (no stand-in: the local server shows no social button); its code key; the page's origin (STUDIO_PUBLIC_URL, which the
+// stack sets to the address Cognito calls back to).
+export const socialFrom = () => { const c = identityConfig(), s = platformConfig().social;
+  return c.identity !== "cognito" || !s ? new NoSocial() : new CognitoSocial({ userPoolId: c.cognito.userPoolId, clientId: s.clientId, clientSecret: s.clientSecret, domain: s.domain, providers: s.providers }); };
+const socialCodeKey = () => { const k = platformConfig().social?.codeKey; return k ? Buffer.from(k.reveal(), "utf8") : null; };
+const socialOrigin = () => { try { return new URL(process.env.STUDIO_PUBLIC_URL ?? "").origin; } catch { return ""; } };
 export default {
-  controllers: [PlatformSessionController, PlatformSignInController, PublicInvitationController, StaffReadController, PlatformPasskeyController],
+  controllers: [PlatformSessionController, PlatformSignInController, PublicInvitationController, StaffReadController, PlatformPasskeyController, PlatformSocialController],
   providers: [{ provide: IDENTITY_ADMIN_PORT, useFactory: adminFrom, inject: [PlatformClock] }, { provide: MAIL_PORT, useExisting: MESSAGES_MAIL }, PlatformSession, StaffReads,
-    { provide: SIGN_IN_PORT, useFactory: signInFrom, inject: [PlatformClock, IDENTITY_ADMIN_PORT] }, { provide: SIGN_IN_BOX, useFactory: boxFrom }, SignInDoor, StaffRefresh, { provide: PASSKEY_PORT, useFactory: passkeysFrom, inject: [PlatformClock] }, { provide: PASSKEY_DECOY_KEY, useFactory: passkeyDecoyKey }, PasskeyDoor],
+    { provide: SIGN_IN_PORT, useFactory: signInFrom, inject: [PlatformClock, IDENTITY_ADMIN_PORT] }, { provide: SIGN_IN_BOX, useFactory: boxFrom }, SignInDoor, StaffRefresh, { provide: PASSKEY_PORT, useFactory: passkeysFrom, inject: [PlatformClock] }, { provide: PASSKEY_DECOY_KEY, useFactory: passkeyDecoyKey }, PasskeyDoor,
+    { provide: SOCIAL_PORT, useFactory: socialFrom }, { provide: SOCIAL_CODE_KEY, useFactory: socialCodeKey }, { provide: SOCIAL_ORIGIN, useFactory: socialOrigin }, SocialDoor],
 } satisfies Feature;
