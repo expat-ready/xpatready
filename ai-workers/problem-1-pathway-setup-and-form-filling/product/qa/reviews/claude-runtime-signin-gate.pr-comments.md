@@ -5,7 +5,7 @@
    * Round 2 on be8f115d80: Changes: the reviewer approved, but the breaker found M1 and M2, both on a session ending while a case page is open.
    * Round 3, a fresh reviewer on the whole head 0cd001a5bf: Approve, 0 Important.
    * Lead 7's ask (the test's waits fail loudly): 882132d255. Diff-only re-review on 422fe532bf: Approve, 0 Important, 0 Nit.
-2. The lane posted the round lines as PR comments. It could not add the label: the P-911 hook refused `gh api .../labels` from the lane. The commit after 422fe532bf adds only this file: `git diff --stat 422fe532bf..HEAD`. The Lead, after reading that diff, posts `Reviewer: Approve <head>` if the label guard needs the line on the new head, then adds `review: approved`.
+2. The lane posted the round lines as PR comments. It could not add the label: the P-911 hook refused `gh api .../labels` from the lane. The commits after 422fe532bf add only records: this file and the review file's "Re-review after Lead 7" section (`git diff --stat 422fe532bf..HEAD`). The Lead, after reading that diff, posts `Reviewer: Approve <head>` if the label guard needs the line on the new head, then adds `review: approved`.
 3. The PR body's last line still reads ROUND4. Its verdict is the comment `Reviewer: Approve 422fe532bf…`. Filling the placeholder would have moved the approved head again.
 4. Checks: `run-suites.sh --only` for 8 touched suites gave exit 0 at d3b4e60ae4; the gate test alone gave 91/91 at 882132d255. Two mutations were caught: the gate passing everything through (G1), and round 2's sign-in rule (G6, G7).
 5. Questions for the Lead:

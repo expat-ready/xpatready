@@ -217,3 +217,27 @@ Reviewer: Approve be8f115d80a070f18b5e610308a28ff276ae7d95
 
 Fresh reviewer: Approve 0cd001a5bf98522c35608c73bcc1837c68cee7dd
 Verdict: Approve 0cd001a5bf98522c35608c73bcc1837c68cee7dd (no Important finding)
+
+---
+
+# Re-review after Lead 7 (diff only, P-277): 422fe532bfd6c78c83fc455fe9f97e7f61d6f5a4
+
+**0 Important, 0 Nit, 0 Pre-existing.** I read only `git diff 0cd001a5bf..422fe532bf`. 882132d255 changes `tests/check_stray_signin_gate_browser.ts` and commits the fresh reviewer's round 3 section above, which is records only. 422fe532bf changes only the PR body.
+
+**Lead 7's ask: the four `.catch(() => undefined)` after waits now fail loudly.**
+* Old line 65, `look()` (now 70): the wait returns `drawn`. G1 (both loops), G4 and G5 `/cases` assert `r.drawn`. G2 and G3 call `look()` without using `drawn`, but `typePassword` runs next and its `getByLabel("Email").fill` throws when the card is missing. The outer `catch` counts that as a FAIL ("the check stopped"), so a missing card still fails loudly.
+* Old line 132, G2's staff name (now 142): `drawn`, asserted in G2.
+* Old line 148, G3's `[data-gate-content]` (now 158): `drawn`, asserted in G3.
+* Old line 169, G7's `Cases` click (now 190): `click({ timeout: 15_000 })` throws, and the outer `catch` turns that into a FAIL.
+* The diff also fixes two waits Lead 7 did not list: G6's `[data-sign-in-goal]` (`cardBack`, asserted) and G5's "Content home" (`homeDrawn`, asserted).
+* No `.catch(() => undefined)` follows any wait now. The one left (line 175) is on `route.continue()` in G6's slow sign-out stand-in, which is not a wait. The `.then(() => true, () => false)` waits at lines 136, 156 and 174 (`setUp`, `code`, `shown`) were already asserted before this diff.
+
+**No assertion got weaker.** Every changed `ok(...)` only gains a conjunct (`r.drawn`, `after.cardBack` or `homeDrawn`). G7's condition is unchanged, and its click can no longer fail without being counted. Round 3's N4 (G7 does not assert `ended`) stays a Nit for STRAY-PICKER-SESSION, as the PR body says. I do not raise it again.
+
+**PR body (422fe532bf): accurate.** The round 3 line matches the fresh reviewer's verdict, its counts and its Nits N4 and N5. The Lead 7 line matches the diff (`drawn` in G1, G4 and G5; G2, G3, G6 and G5's Content home assert their own wait; G7's click throws). `ROUND4` is the placeholder for this verdict.
+
+**Evidence:** the builder's `run-suites.sh --only "check_stray_signin_gate_browser.ts"` at 882132d255 shows PASS, 91/91 passed, 123 s (`/tmp/claude-0/s/908279432349/scratchpad/suites4.log`). I started no copy, never used :4400, and spent US$0.
+
+**Journey score:** unchanged at 9/10 (round 3). This diff changes only the test and records, not the app.
+
+Verdict: Approve 422fe532bfd6c78c83fc455fe9f97e7f61d6f5a4 (no Important finding)
