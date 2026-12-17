@@ -1,0 +1,6 @@
+PASS  QA-190: a new definition's button names the field, no key
+PASS  QA-190: both fields of 'unless it means the same as' are named
+PASS  QA-190: a key the page has no meaning for reads as its last part in words
+PASS  QA-190: a long meaning is cut to a short name
+PASS  QA-190: job.tsx's Accept button shows these words and wraps (no 400 px push sideways)
+all passed
