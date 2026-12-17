@@ -27,7 +27,9 @@ What could break: nothing in the app. The block adds about 2 s to the file and u
 
 ## Checks
 * check_pf14_jobs.ts: 98/0, exit 0 (above).
-* `run-suites.sh --changed origin/main..HEAD`, `graph.mjs --check`, `count-any.mjs --against origin/main`: results below.
+* `run-suites.sh --changed origin/main..HEAD` at fca15c234b: **exit 0** (check_pf14_jobs.ts 98/0, check_ir12_claims.ts, check_w1_start_setup.ts, check_w1_structure.ts, check_dv_backbone_browser.cjs, check_case_engine.ts PASS; check_screen01_api.ts quarantined, P-205).
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
+* No walk at 1440 px: nothing on screen changes (tests only).
 
 ## Review
 Pending: a fresh screen-reviewer on the head.
