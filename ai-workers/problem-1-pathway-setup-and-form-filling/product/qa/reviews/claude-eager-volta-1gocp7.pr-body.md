@@ -92,9 +92,21 @@ Breaker round 1 on 3566e2f80a (`screens/SALES-ROLE/break-report.md`): 2 Major, 6
 | m5 clients line "open its case from the client's page" | fixed in 280f78484d (that half is left out for a list-only reader) |
 | m6 "Try again" on a refused client page | fixed in 280f78484d (a 403 shows the server's words, no button) |
 | m7 menu shows Reports, Complaints, Settings, Web form, Unmatched | not changed: the Work menu is shown to every signed-in staff member by design (`release-one-menu.ts`, "each page still checks its own keys"), as for Read only today. Question 6 |
-| m8 `GET /api/runtime/corporate` 403 on each load, nothing visible | not changed: Pre-existing for any person without the case duty; listed for a follow-up |
+| m8 `GET /api/runtime/corporate` 403 on each load, nothing visible | fixed in 9e2ea2da99: the frame asks it only with `agent/case:show`; the case list's at-risk read likewise; walk shows no 403 on the lists |
 
-Walk at 1440 px as Sales (isolated copy, 280f78484d): Home, Leads, Clients (names as text, no link), Cases (numbers as text, no Open a case, hint "Case number or your own reference"), a typed case address (the plain refusal), a typed client address ("You cannot open this client"), Team (needs Staff: manage); 0 page errors, exit 0.
+Reviewer round 1 on 3566e2f80a (`screens/SALES-ROLE/review.md`, journey score 7/10): Changes.
+| Finding | Answer |
+|---|---|
+| Important 1: the list leaks people and name search | fixed in 280f78484d (same as breaker M1 and m3); fail tests DW4 |
+| Important 2: write actions offered to a list-only reader | /cases fixed in 280f78484d; the client's cases page ("Open a case for Client A", People column "No one added yet") fixed in 9e2ea2da99; walk |
+| Nit 3, Nit 4 (refusal words, clients line) | fixed in 280f78484d |
+| Nit 5 corporate 403 on each load | fixed in 9e2ea2da99 (and the at-risk read) |
+| Pre-existing 6: the menu shows every entry | Question 6 |
+| Pre-existing 7: the client list ignores `client:view.own` vs `view.all` scope (`clients.ts`) | not changed here: on main every list reader also gets every client; a follow-up row (Question 7) |
+
+Walk at 1440 px as Sales (isolated copy, 9e2ea2da99): Home, Clients (names as text), Cases (numbers as text, no Open a case, no 403 on load), a client's cases page (2 cases, no Open a case, no People column), a typed case address ("Your role sees the case list but does not open cases."), a typed client address ("You cannot open this client"), Team (needs Staff: manage); 0 page errors, exit 0. `check_sales_role.ts` on 9e2ea2da99: 58 passed, 0 failed, exit 0.
+
+Earlier walk at 1440 px as Sales (isolated copy, 280f78484d): Home, Leads, Clients (names as text, no link), Cases (numbers as text, no Open a case, hint "Case number or your own reference"), a typed case address (the plain refusal), a typed client address ("You cannot open this client"), Team (needs Staff: manage); 0 page errors, exit 0.
 
 ## Questions
 Question for the tech lead:
@@ -104,6 +116,7 @@ Question for the tech lead:
 4. **Look:** the only visible changes are the role's words on Invite and Compare roles ("The starter roles"), and, for a list-only person only: plain-text names and numbers on the two lists, no "Open a case", a shorter search hint and clients line, and the refusal notices' words. Other roles' screens do not change. If these need the founder's look-OK (P-1052), I'll hold the label until it is given.
 5. **Completes:** this PR does not say `Completes: R1.1`; I don't know whether R1.1 has other parts.
 6. **Menu (breaker m7):** the Work menu shows every entry to every staff member and each page refuses on its own. Hiding entries by key for every role is a wider look change (P-1052). Recommendation: a follow-up row, founder look-OK first.
+7. **Client list scope (reviewer pre-existing 7):** `GET /api/runtime/clients` returns every client to anyone who may read the list; the `view.own` / `view.all` split is not applied (as on main for every role). Recommendation: a follow-up row so Sales (and others) see only their own unless they hold `view.all`; Sales holds both today, so nothing changes for it.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
