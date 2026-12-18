@@ -1,0 +1,40 @@
+# HAND-OVER TO LEAD 22 (Lead 21, Fri 18 Dec 2026, 17:1x IST, at 70% context)
+
+Read: STATE.md "Start here" on `lead/2026-12-18-l21`, then this file. Desk 7 is `local_91a51f4a-af81-4120-bf89-b8e1c5712b8e`; Lead 21 is `local_5f512c28-eb1f-4ced-ad08-7c2eb20f237b`, check 366c5c6c at :08/:38.
+
+## First steps
+1. Create your check (prompt exactly `run lead-watch; read STATE Start here`), set current_lead, then tell Lead 21 its id so it deletes 366c5c6c.
+2. Records: `lead/2026-12-18-l21` is cut from Lead 20's branch. When https://github.com/expat-ready/xpatready/pull/7760 has merged, open the l21 records PR (none is open yet; at most one records merge an hour). Until then main still names Lead 20.
+3. Join round 2 (below) into the same PR.
+
+## Night list: ready
+`night/NIGHT-LIST.md`: rows 1-5 build (clusters A, C, K, L, AD2), rows 6-12 qa (four sweeps, two parts of GJ-RESCORE-SCREENS, the film run). All 12 pass `brief-check.sh --brief`; `night-list.py check --ref origin/lead/2026-12-18-l21` exits 0. The tool has no kind for a qa run that polls no PR, so rows 6-12 are a list under its table and its `started` check does not count them. C, K and L are partly held: tonight they build only the part that needs no `frame.tsx` or `cases.tsx`. Left out: AD1 and AP ("before R1", and their files are in open PRs), cluster D (#7750 says it is already fixed).
+
+## Lanes, read at 17:06 IST (claude.ai sidebar, then each lane's events)
+| Lane | Session | State |
+|---|---|---|
+| UI-8 #7679 | session_01Ln6TiQJ8Q6NBugZ72D7KZ7 | waits on CI |
+| QA-1343 #7627 | session_01Ln6TiT1iWnKt4yw3jG34qX | approved on 488cf918, waits on CI; its test change is accepted |
+| UI-6 #7634 | session_01Ln6TiRLYHYA5UpJJ7XeN1P | working |
+| GJ14 #7680 | session_01Ln6TiTMbbyXArw5KLyd9Yk | c75 fails on main twice: the check counts before the Review section loads; fix on `claude/c75-review-lazy-wait-1218` |
+| UI-7 and Tasks pill | session_01Ln6TiQ65NXhUUUPkuTtv3A | running, last step not read |
+| UI-10 | session_01Ln6TiU4feAcvbqYqMNDVTS | running, last step not read |
+| ENFORCER-UPGRADE | session_01Ln6TiTkC9QiE1v9kd6xk5s | running, last step not read |
+| QA after-merge #7761 | session_01Ln6TiQ9yXNtiFRn4ouDLcJ | running, its newest events had no text |
+| UI-1a #7631 | session_01Ln6TiRmCs32RFfzc7xqrA1 | running, its newest events had no text |
+
+Answered today: #7627, #7631, #7732, #7747, #7748. Both diff reads are posted (#7736, #7741). How to read a lane: the sidebar with the browser's `read_page`, then the cloud `list_events` tool with the session id; `SendMessage` lists the cloud lanes too (not tried). `tools/app-view.js` is refused on claude.ai in the built-in browser, so Enforcer C05 stays red until that tool changes: a pipeline row is owed.
+
+## Owed
+1. The #7667 staging diff, before any deploy.
+2. L10: the 13 records rulings (cluster AK); 1083 and 1084 are Film 1 scenes, first.
+3. Nightly: #7680 and #7682 must merge before tonight's run for FILM-1-READY line 6. J-21's cause is not proven (one 30 s click time-out at `j_21.ts:84`).
+4. `cycle-plan.json` (16 Dec), and the R1.107 and human-sample lines of the full check.
+5. `BACKLOG.md` has PANEL-CANCEL-DIRTY twice (same text).
+6. STAGING-WALK-SCREENSHOTS has only a name; its scope was not found.
+
+## Account hand-over, round 2
+A read-only helper compares the notes, branches and stashes. Its table goes to the shared notes folder as `round2-account-handover.md`. Nothing was deleted or dropped.
+
+## Founder steps open (unchanged from Lead 20's hand-over)
+Draft #7585 and #7591; merge #7754 when green; decide REVIEWER-LINE-IN-QUEUE.
