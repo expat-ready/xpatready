@@ -72,7 +72,8 @@ const noSideways = async (name: string, p: Page) => ok(`${name}: no sideways pag
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
 const open = async (p: Page, query = "") => { await p.goto(`${BASE}/settings/billing${query}`); await p.locator("[data-billing-summary], [data-billing-refused], [data-billing-no-view]").first().waitFor({ timeout: 20_000 }); };
 const text = async (p: Page, sel: string) => (await p.locator(sel).count()) ? (await p.locator(sel).first().innerText()).trim() : null;
-const filled = (p: Page) => p.locator("[data-billing-summary] button").evaluateAll((els) => els.filter((e) => e.className.includes("text-primary-foreground")).map((e) => e.textContent?.trim()));
+// UI-7 (UI-SHELL-POLISH §2.3): the page's one filled button sits in the page header, the others in the plan card.
+const filled = (p: Page) => p.locator("[data-page-actions] button, [data-billing-summary] button").evaluateAll((els) => els.filter((e) => e.className.includes("text-primary-foreground")).map((e) => e.textContent?.trim()));
 const ends = () => day(sql(`select to_char(trial_ends_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from platform_subscription where id = '${SUB}'`));
 /** Rewrites GET /api/platform/billing: the server's own answer, with `patch` laid over it. */
 const rewriteBilling = (p: Page, patch: (n: number) => Record<string, unknown>) => { let n = 0; return p.route("**/api/platform/billing", async (rt) => { const res = await rt.fetch(); const body = await res.json(); return rt.fulfill({ response: res, json: { ...body, ...patch(++n) } }); }); };
@@ -95,7 +96,9 @@ trial("9 days - 1 hour");
   await q.context().close();
   trial("9 days - 1 hour");
   const c = await newPage(rTok); await rewriteBilling(c, () => ({ cardOnFile: true })); await open(c);
-  ok("PF-5s2 DW1 pass (M6): with a card on file the line says the card is saved and when the first payment is, with no \"add a card\"", await text(c, "[data-trial-line]") === `Card saved. Your first payment is on ${ends()}.` && (await text(c, "[data-stripe=card]")) === "Update card or pay", await text(c, "[data-trial-line]"));
+  // UI-7 (§13 G15): with a card on file and nothing owed, the Owner has no separate card button (Manage plan and billing
+  // changes the card); the card row says "On file".
+  ok("PF-5s2 DW1 pass (M6, UI-7 G15): with a card on file the line says the card is saved and when the first payment is, with no \"add a card\"; Payment card: On file", await text(c, "[data-trial-line]") === `Card saved. Your first payment is on ${ends()}.` && (await c.locator("[data-stripe=card]").count()) === 0 && await text(c, "[data-billing-card]") === "On file", await text(c, "[data-trial-line]"));
   await c.context().close();
   const d = await newPage(rTok); await rewriteBilling(d, () => ({ cardOnFile: null, billingAvailable: false })); await open(d);
   ok("PF-5s2 DW1 fail (card not known): Stripe unreachable → the days are shown but no claim about the card, and a warning says details may be out of date", (await text(d, "[data-trial-line]"))?.endsWith("Add a card before then to keep access.") === false && (await d.getByText("Card details may be out of date").count()) === 1, await text(d, "[data-trial-line]"));

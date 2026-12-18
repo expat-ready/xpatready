@@ -35,8 +35,9 @@ ok("C-2 row 81: a firm with no plan is told we could not find its plan and where
   thrown?.detail === "We could not find your firm's plan. Ask us through Help (the ? at the top of the page).", thrown);
 
 // ------------------------------------------------------------------------------------------------ page and panel words (source)
-ok("C-2 row 41: the page's lead line says payment card, Canadian dollars and plus tax",
-  page.includes(">Your firm's plan, payment card and invoices. Prices are in Canadian dollars, plus tax.</p>") && !page.includes("applicable taxes"));
+// UI-7 (UI-SHELL-POLISH §2.3, design/mockups/billing-*, founder look-OK P-1078): the purpose line names what the page holds.
+ok("C-2 row 41: the page's lead line says plan, seats, address, invoices, Canadian dollars and plus tax",
+  page.includes(">Your plan, seats, business address and invoices. Prices are in Canadian dollars, plus tax.</p>") && !page.includes("applicable taxes"));
 ok("C-2 row 44: the plan read's failure says what happened and what to do",
   page.includes('title="Plan not loaded"><span data-billing-refused>{refusal(q.error, "We could not load your plan. Reload the page in a minute.")}') && !page.includes('title="Not available"'));
 ok("C-2 row 45: the invoices read's failure says what happened and what to do",
