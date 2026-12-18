@@ -57,3 +57,23 @@ Journeys 1–5 and 8 are unchanged by this diff, and H2–H6 still pass. Nothing
 * The new concept line covers names over about 40 characters up to 1024 px. At 1440 a name over about 165 characters (the API allows 200, sign-up 120) also shows "…" after 2 lines. Should the concept's "never cut at 1440" also say "for names up to the sign-up limit"?
 
 Reviewer: Approve a4908370db27dc222b52e5dd2cc40ec8aef7b44f
+
+## Push after Approve (5fba15b0a1 → c311467ec7)
+Scope (P-277, P-293: a push after Approve counts as a round and is read diff only): `git diff 5fba15b0a11b266d51b66491ba98bac53f564fde..c311467ec778833c7c63cbc5ef7a6d92dc1bbf9d`, commits b93aeba928, 5bd2e22af1, faae3fb780, c311467ec7. Head reviewed: `c311467ec778833c7c63cbc5ef7a6d92dc1bbf9d`.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.** Not a risky PR under REVIEW §5 (tests, one web file, the PR body).
+
+What I ran on this head (live AI off, US$0, never :4400): `check_ui4b_header_rules` 24/24 (tsx in Node, so the JSON import loads there); `check_bk2_fold_outs` 16/16; `check_pl22_tokens_guard` 28/0; `check_pl22b_components` 20/0; `tsc -p web` exit 0 and `product/tools/typecheck.mjs` "no new type errors (15 known, 0 fixed)", web 0, api with the NodeNext check; `vite build` (to the scratchpad) exit 0, with the token file bundled into the frame chunk; on my isolated copy :4481 (`xr_studio_rev_ui4b3`, stopped afterwards) `check_ui4b_header_browser` 30/30 (monogram `rgb(8, 98, 197)` at 1440 and 390); `walk.mjs j_87` 13/0 on its own copy, with W5 and W7 at 1440, 1024 and 400 px.
+
+The three checks:
+* **JSON import (`header-monogram.ts:4`), sound.** `with { type: "json" }` is the standard form. Vite 8 bundles it, tsx 4.23 on Node 22 loads it (the rules test passed), and both web (`moduleResolution: bundler`) and api (NodeNext, which needs the attribute) typecheck. The three values read are #0862c5 (`erv2.primary.600`, unchanged), #2d2d2d (`erv2.neutral.900`) and #ffffff (`color.primary-contrast`; the file's dark-mode value is not read).
+* **Contrast, the comment's promise holds.** The promise is white letters when they reach 4.5:1 (WCAG 1.4.3, contrast minimum), otherwise the better of white and dark. White is unchanged, so every saved colour still takes white: `api/src/platform/branding/branding.ts:44` refuses a colour under 4.5:1 on white, and the fallback #0862c5 has 5.9:1. Dark on a light tile is still at least 4.5:1 down to tile luminance 0.30, and #2d2d2d on white is 13.8:1. The cost of a lighter dark ink: for colours that never passed Branding, the band where neither ink reaches 4.5:1 widens. Over the 256 greys the worst case goes from 4.23:1 (#7b7b7b) to 3.73:1 (#858585), and the greys under 4.5:1 go from 10 to 29. The product cannot reach that band, and the comment says the band exists, so this is no finding. The old #111827 also disagreed with the token the comment named; that is fixed here.
+* **openHub at 768 px or wider (`tests/lib/settings-hub.ts:16`), no break.** `openAccountSection` (`tests/lib/shell.cjs:45-51`) clicks the wide menu's entry when the wide menu shows. Before, openHub clicked the first visible entry. The new locator is strict, and the wide menu holds 0 or 1 entry per address (`accountSectionCount`), so it resolves the same element. Below 768 it opens the drawer only when it is closed (`openPhoneMenu` checks `aria-expanded`). j_87 at 1440 and 1024 passed on my run, and the builder reports j_35, j_46 and j_92 (openHub callers) passing.
+* **BK-2 row (`tests/check_bk2_fold_outs.ts:39`):** right. The button is a menu button (it opens the drawer, and its `aria-expanded` says so), not a fold-out section.
+
+Finding:
+1. **Nit, `web/src/modules/platform/header-monogram.ts:4`, bundle weight.** The default import ships the whole token file (34 KB raw, about 19 KB minified, about 5 KB gzip, with every `$description`) in the frame chunk that every staff page loads, to read three hex values. Fix (later, optional): have `tools/tokens.mjs` write a small generated TS module of the values code needs, and import that instead.
+
+Journey test (reviewer role): this push changes no screen behaviour apart from the dark letter colour, which the product cannot reach. I re-ran J-87 (13/0, Settings and Activity log reached from the menu at 400 px through the drawer) and H1–H6 (30/30). **Journey score unchanged: 9.5/10, Pass.**
+
+Reviewer: Approve c311467ec778833c7c63cbc5ef7a6d92dc1bbf9d
