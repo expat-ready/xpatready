@@ -86,6 +86,11 @@ Moved word for word, under the same heading, to `rules/way-of-working-detail.md`
 ## Tech lead housekeeping (moved from the lead skill word for word, 6 Nov, to keep the skill under 10 KB, P-203)
 Moved word for word, under the same heading, to `rules/way-of-working-detail.md` (D4, 7 Dec).
 
+## Enforcer stamp and cap (moved from the enforcer skill word for word, 18 Dec, to keep the skill under 10 KB, P-203)
+Report (the script prints it): 🟢 automatic (PASS), 🟡 still manual (FAIL the Lead does by hand), 🔴 needs action (who and the founder's exact step). The founder's push: a red finding at once, the same finding again only after 60 min or when it changes (the stamp carries `red <Cnn>:<sig> at <epoch>`); otherwise once, on the scheduled :14 run (minute 05-25) of 09, 13, 17 and 21 IST. The same red in two runs in a row adds `red twice, no action: <finding>` to `DESK:`, once (stamp `red2`).
+Each run pushes an empty-tree commit to `refs/heads/enforcer/stamp` (message: IST time, FAIL count), so the GitHub alarm `lead-gap.yml` (every 10 min, no Mac; `lead-gap.py`, PIPE-247e) pages the founder (an issue mentioning the repository variable LEAD_GAP_PAGE) when no report came in 45 min.
+Not checks, because something else enforces them already: the Lead's check stamp alarm (`lead-gap.yml` on GitHub, restored by PIPE-247e after the 3 Dec switch deleted it) and the Lead copy's age (`lead-age.sh recut` in the session-start hook). A529: remove a check when GitHub or a hook enforces it; never more than 21 (A553 raised A529's 15 by its five; C21 added by the founder 6 Dec night). Test: `bash enforcer.sh --self-test` covers C02, C07-C09 (with the 18 Dec 12:19-14:44 IST desk stall), C14, C16-C21, red twice, the ids, the own folder and the GitHub hosts.
+
 ## Where things live
 The file map is in `PRODUCT.md`; the bar is `STANDARDS.md`, `EXPERIENCE.md`, `QUALITY.md`. `lanes/` and `history/` are history.
 
