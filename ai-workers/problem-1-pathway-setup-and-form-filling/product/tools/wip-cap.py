@@ -13,7 +13,11 @@ Which of them are OUTSIDE the cap (never counted, always pass, summary starts "o
   * labelled `urgent` (the P-214 route; the urgent queue does not read wip-cap) or a dependabot branch;
   * NOT APPROVED (P-1115): no label `review: approved` and no "Reviewer: Approve <the full current head>" as the last
     Reviewer verdict on this head by a writer (reviewer-gate.py's comment rule, comment_approve()). Such a PR passes
-    and is not counted, so an idle or unfinished PR never holds a slot (#6527, #7039 at 16:1x IST).
+    and is not counted, so an idle or unfinished PR never TAKES a slot (#6527, #7039 at 16:1x IST). Exception
+    (review I1): a PR that already holds a slot (its head, or an earlier head of its own within FIXRED_DEPTH) keeps it
+    while unapproved, "reserved": a comment Approve names one head, so every push or a Changes line would otherwise
+    free the slot, hand it on, and on re-approval overflow the cap or dequeue a queued PR. The label `review: approved`
+    counts as approved until removed (the label guard takes it off a push with no Approve line, P-318 (1)).
 A PR whose files or comments cannot be read fails closed (exit 1, nothing posted).
 The decision for approved product PRs (cap 8, WIP_CAP overrides):
   1. a PR whose CURRENT head already has a wip-cap slot (a success that is not "outside") keeps it (Lead 15, minor (b):
@@ -100,6 +104,20 @@ def approved(pr):
     return RG.comment_approve(pr.get("comments") or [], head) is not None
 
 
+def own_slot(pr):
+    """This PR already holds a slot: its head's run gave one (prior), or an earlier head of its own did (kept)."""
+    return pr.get("prior") == "success" or bool(pr.get("kept"))
+
+
+def kept_from(number, commits, runs_of, depth=None):
+    """fix-own-red / reserve: the newest of the commits before the head (commits newest first, the head first, as GET
+    commits?sha=<head> lists them) whose latest wip-cap run gave a slot to THIS PR (external_id pr-<N>), else None."""
+    for c in commits[1:(depth or FIXRED_DEPTH) + 1]:
+        if given(runs_of(c["sha"]), number):
+            return c["sha"]
+    return None
+
+
 def outside(pr):
     """The reason a checked PR is outside the cap (not counted), or None for an approved product PR."""
     if ((pr.get("head") or {}).get("ref") or "").startswith("dependabot/"):
@@ -108,7 +126,7 @@ def outside(pr):
         return "labelled urgent, the P-214 route"
     if not app_files(pr):
         return "no app-code file: pipeline, records, qa, review or tests only"
-    if not approved(pr):
+    if not approved(pr) and not own_slot(pr):
         return "not approved yet: no `review: approved` label and no \"Reviewer: Approve <this head>\"; P-1115 counts approved PRs only"
     return None
 
@@ -128,17 +146,18 @@ def decide(prs, cap=CAP, repo=None):
     rest = [p for p in prod if p not in held and p not in kept and p not in fin]
     order = held + kept + fin + rest
     slot = {int(p["number"]): i for i, p in enumerate(order)}
-    head = "%d approved product PRs, %d on the finish list (cap %d; finish-list PRs count; P-1115: unapproved PRs are not counted)" % (n, f, cap)
+    head = "%d approved product PRs, %d on the finish list (cap %d; finish-list PRs count; P-1115: unapproved PRs are not counted unless they already hold a slot)" % (n, f, cap)
     out = []
     for p in prs:
         why = outside(p)
         if why:
             out.append((p, "success", "outside the WIP cap (%s): %s" % (why, head))); continue
         i = slot[int(p["number"])]
+        res = "" if approved(p) else "reserved while not approved on this head (approval withdrawn or a new push awaiting review); "
         if p in held:
-            out.append((p, "success", "keeps its slot (this head already passed): " + head))
+            out.append((p, "success", "keeps its slot (this head already passed; %s): %s" % (res or "approved", head)))
         elif p in kept:
-            out.append((p, "success", "keeps its slot (fix-own-red: its earlier head %s held it): %s" % (str(p["kept"])[:12], head)))
+            out.append((p, "success", "keeps its slot (fix-own-red: its earlier head %s held it; %s): %s" % (str(p["kept"])[:12], res or "approved", head)))
         elif i < cap:
             out.append((p, "success", ("on the finish list, within the WIP cap: " if LABEL in labels(p) else "within the WIP cap: ") + head))
         else:
@@ -219,13 +238,12 @@ def post(dry=False):
                     if len(got) < 100:
                         break
                 p["approved"] = RG.comment_approve(comments, p["head"]["sha"]) is not None
-            if not p["approved"] or p["prior"]:
-                continue   # unapproved (not counted), or its head already holds a slot (rule 1)
-            # fix-own-red: an earlier head of this PR's own branch held a slot for this PR (newest first, the head excluded)
+            if p["prior"]:
+                continue   # its head already holds a slot (rule 1), approved or not: reserved
+            # fix-own-red / reserve: an earlier head of this PR's own branch held a slot for this PR (approved or not:
+            # a push awaiting its new Approve keeps the slot, so it is never given away and re-taken: review I1)
             back = api("%s/repos/%s/commits?sha=%s&per_page=%d" % (root, repo, p["head"]["sha"], FIXRED_DEPTH + 1), token)
-            for c in back[1:FIXRED_DEPTH + 1]:
-                if given(wip_runs(c["sha"]), p["number"]):
-                    p["kept"] = c["sha"]; break
+            p["kept"] = kept_from(p["number"], back, wip_runs)
     except Exception as e:   # fail closed: no partial count is posted
         print("wip-cap: cannot read a PR's files, comments or checks (%s); nothing was posted" % e); return 1
     bad = 0
@@ -285,7 +303,29 @@ def selftest():
     s = [x for p, c, x in decide(fl, 8, "o/r") if c == "failure"][0]
     ok("the summary says finish-list PRs count", "10 on the finish list" in s and "finish-list PRs count" in s)
     held = [pr(n, prior="success") for n in range(601, 609)]
-    ok("a head holding a slot that is no longer approved is outside (its slot is freed)", outside(pr(612, lab=(), prior="success")) is not None)
+    ok("a head holding a slot that is no longer approved keeps it, reserved (review I1)", outside(pr(612, lab=(), prior="success")) is None)
+    # review I1, scenario B: queued #601 holds a slot; "Reviewer: Changes" on the same head; then Approve again
+    eight = [pr(n, prior="success") for n in range(601, 609)]
+    g = got([pr(601, lab=(), prior="success")] + eight[1:] + [pr(609)])
+    ok("I1-B: a slot holder's approval withdrawn: it passes (reserved), the waiting #609 still fails", g[601] == "success" and g[609] == "failure")
+    rs = [x for p, c, x in decide([pr(601, lab=(), prior="success")] + eight[1:], 8, "o/r") if p["number"] == 601][0]
+    ok("I1-B: its summary is a slot (not \"outside\"), says reserved", not rs.startswith("outside") and "reserved" in rs)
+    g = got(eight + [pr(609)])
+    ok("I1-B: re-approved on the same head: it still holds (held), #609 still fails (no dequeue, no overflow)", g[601] == "success" and g[609] == "failure")
+    # review I1, scenario A: #608 pushes a fix; its new head is not approved yet
+    g = got(eight[:7] + [pr(608, lab=(), kept="e" * 40), pr(609)])
+    ok("I1-A: a push awaiting its new Approve keeps the slot (reserved); #609 still fails", g[608] == "success" and g[609] == "failure")
+    g = got(eight[:7] + [pr(608, kept="e" * 40), pr(609)])
+    ok("I1-A: re-approved, still exactly 8 pass (no 9th)", g[609] == "failure" and sum(1 for v in g.values() if v == "success") == 8)
+    # the commit walk (review N1): newest first, head skipped, depth, a merged-in commit of another PR
+    rr = {"c1": [{"conclusion": "success", "external_id": "pr-7", "output": {"summary": "within the WIP cap"}}],
+          "m0": [{"conclusion": "success", "external_id": "pr-9", "output": {"summary": "within the WIP cap"}}],
+          "h": [{"conclusion": "success", "external_id": "pr-7", "output": {"summary": "within"}}]}
+    runs_of = lambda sha: rr.get(sha, [])
+    cs = lambda *xs: [{"sha": x} for x in xs]
+    ok("walk: the head itself is skipped; the newest own earlier slot is found", kept_from(7, cs("h", "x", "c1"), runs_of) == "c1")
+    ok("walk: a commit merged in from main with another PR's run is not this PR's slot", kept_from(7, cs("h", "m0"), runs_of) is None and kept_from(9, cs("h", "m0"), runs_of) == "m0")
+    ok("walk: deeper than FIXRED_DEPTH is not searched", kept_from(7, cs("h", *["x"] * FIXRED_DEPTH, "c1"), runs_of) is None)
     g = got(held + [pr(700, lab=FL)])
     ok("8 PRs already passing keep their slots; a new finish-list PR waits (no dequeue, minor (b))",
        all(g[n] == "success" for n in range(601, 609)) and g[700] == "failure")

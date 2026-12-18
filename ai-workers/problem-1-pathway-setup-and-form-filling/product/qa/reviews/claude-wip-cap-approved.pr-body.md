@@ -4,6 +4,7 @@ Title: pipeline: WIP-CAP-APPROVED — wip-cap counts only approved product PRs; 
 Founder P-1115 (typed to Desk 6, 18 Dec 16:3x IST, "do whatever you recommend"; brief PIPE-FINISH-FIRST-3 PR 1, Lead 19). Today `wip-cap.py` (#7690, P-1093) counts **every** open product PR against the cap of 8, so an idle, unapproved PR held a slot while approved PRs failed wip-cap (#6527 and #7039 at 16:1x IST; failing then: #7700, #7678, #7703, #7682, #7715).
 
 * `product/tools/wip-cap.py`: a product PR is **counted only when approved**: label `review: approved`, or the last writer's Reviewer verdict on the current head is `Reviewer: Approve <full head sha>` (reviewer-gate.py's `comment_approve`, the one comment rule, P-964: an Approve of an older head, a later `Changes`, or a bot's line does not count). An **unapproved PR passes** with `outside the WIP cap (not approved yet …)`; "outside" means no slot is given, so it takes no slot. Cap 8, `WIP_CAP` still overrides.
+* **Reserved slot** (review round 1, I1): a PR that already holds a slot keeps it while it is not approved on its current head (a push awaiting its new Approve, or a `Reviewer: Changes`), with a summary saying "reserved"; it never TAKES a new one. Without this, the comment Approve naming one head freed the slot on every push, a waiting PR took it, and the re-approval overflowed the cap or dequeued a queued PR.
 * **fix-own-red** (rule 1 kept across a push): an approved PR whose new head was pushed on its own branch after an earlier head of it held a slot keeps that slot (always passes, still counted in the 8). "Its own": the earlier run's `external_id` is `pr-<N>`, which every post now sets, so a run of another PR on a commit merged in from main never counts. It searches the last 6 commits before the head, newest first, only for approved PRs whose head holds no slot.
 * Exempt as today, never counted, always pass: qa, review-only (`product/qa/reviews/`) and test-only PRs (by files), `urgent`, dependabot. The `finish-list` label keeps its place in the slot order (held, fix-own-red, finish list, oldest).
 * `.github/workflows/wip-cap.yml`: the sparse checkout of main adds `reviewer-gate.py` (wip-cap.py loads it; if it is missing, `post` posts nothing and exits 1, fail closed). Still `checks: write, pull-requests: read`; one more GET per unlabelled product PR (comments) and, rarely, the fix-own-red lookups.
@@ -14,12 +15,12 @@ Brief PIPE-FINISH-FIRST-3, three pipeline PRs one at a time: 1 this (P-1115), 2 
 
 ## Done when, with evidence
 Run in this cloud lane's copy, branch from origin/main `f850a0fe`:
-* `python3 -I product/tools/wip-cap.py --self-test` → **exit 0, 33 PASS / 0 FAIL**. New: 9 approved product PRs → the 9th (#109) fails; 20 open product PRs with 3 approved → all 20 pass, 3 counted; 9 approved among 19 open → only #109 fails; the comment rule (Approve on the head approves; an older head's Approve, a later Changes, a bot line do not); a slot holder no longer approved frees its slot; fix-own-red keeps its slot over a finish-list PR and a newer one, always passes, counts in the 8, and `given()` accepts only this PR's own earlier slot; approved qa, review-only, tests, urgent and dependabot PRs pass outside, not counted. The 17 earlier cases still pass (finish list, held slots, files not titles, drafts, forks, `PRODUCT` = the queue's pattern).
-* Mutations (each → self-test exit 1): unapproved PRs counted → 4 FAIL; fix-own-red removed → 3 FAIL; another PR's run accepted for fix-own-red → 1 FAIL; the label ignored → 4 FAIL + crash.
+* `python3 -I product/tools/wip-cap.py --self-test` → **exit 0, 42 PASS / 0 FAIL**. Round 1 adds: approval withdrawn on a slot holder → reserved, the waiting PR still fails, then re-approved → still exactly 8 (I1-B); a push awaiting its Approve keeps the slot, re-approved → no 9th (I1-A); the commit walk (head skipped, another PR's merged-in run ignored, depth 6). New: 9 approved product PRs → the 9th (#109) fails; 20 open product PRs with 3 approved → all 20 pass, 3 counted; 9 approved among 19 open → only #109 fails; the comment rule (Approve on the head approves; an older head's Approve, a later Changes, a bot line do not); a slot holder no longer approved frees its slot; fix-own-red keeps its slot over a finish-list PR and a newer one, always passes, counts in the 8, and `given()` accepts only this PR's own earlier slot; approved qa, review-only, tests, urgent and dependabot PRs pass outside, not counted. The 17 earlier cases still pass (finish list, held slots, files not titles, drafts, forks, `PRODUCT` = the queue's pattern).
+* Mutations (each → self-test exit 1): unapproved PRs counted → 4 FAIL; fix-own-red removed → 3 FAIL; another PR's run accepted for fix-own-red → 1 FAIL; the label ignored → 4 FAIL + crash; no reservation → 4 FAIL; the walk not skipping the head → 3 FAIL.
 * `bash product/tools/check-main-green.sh` → exit 0 (12 passed). `check-workflow-security.sh` → exit 0 (24); `check-write-token.sh` → exit 0 (44); `write-token.py --dir .github/workflows` → 37 workflows, 0 findings; `check-docs.sh` → docs OK. pr-rules: `pr-body-check.py` on this body → exit 0.
 
-### Live data at this head (`wip-cap.py post --dry`, 18 Dec ~11:2x UTC, read-only)
-30 checked PRs (17 open drafts get no check: #6527 and #7039 are drafts now), **15 approved product PRs**, 7 over the cap:
+### Live data at this head (`wip-cap.py post --dry`, 18 Dec ~11:4x UTC, read-only, re-read after review round 1)
+32 checked PRs (open drafts get no check: #6527 and #7039 are drafts now), **16 approved product PRs**, 8 over the cap:
 
 | PR | wip-cap | why | title |
 |---|---|---|---|
@@ -51,15 +52,20 @@ Run in this cloud lane's copy, branch from origin/main `f850a0fe`:
 | #7715 | **fail** | approved, **over the cap** | runtime: STAGING-NO-SEED-DEMO — staging's seeded firms are |
 | #7730 | **fail** | approved, **over the cap** | screens + runtime: R1.80 UI-SHELL-POLISH UI-4a — the heade |
 | #7731 | pass | outside: no app-code file | tests: UI-SHELL-TESTS — PR body in product/qa/reviews/, wh |
+| #7736 | **fail** | approved, **over the cap** | runtime: QA-1421 — the client portal warns before it signs |
+| #7742 | pass | outside: not approved yet | ESTIMATE-STD: dates from capability and capacity, one engi |
 | #7743 | pass | outside: no app-code file | records: Lead 19, 18 Dec (P-1110 to P-1114, resume file, r |
-| #7745 | pass | outside: no app-code file | qa: CL-S PR body — duplicate check finds QA-433, QA-284, Q |
+| #7747 | pass | outside: no app-code file | runtime: R1.80 CORP-GOLDEN — the golden story's Sample emp |
 
-**What this means:** every product PR open and ready at this moment is approved (by a `Reviewer: Approve <head>` line), so P-1115 alone frees **no** slot today: the 8 slots are held by approved heads that passed earlier (rule 1, so a queued PR is never dequeued). #6527 and #7039 stopped holding slots when the founder drafted them. Held now by #7585, #7591 (its `ci` is red on this head), #7627, #7630, #7631, #7634, #7635, #7659. The rule helps from the next unapproved PR on, and frees the slot of any PR whose approval is withdrawn. See the question below.
+**What this means:** every product PR open and ready at this moment is approved (by a `Reviewer: Approve <head>` line), so P-1115 alone frees **no** slot today: the 8 slots are held by approved heads that passed earlier (rule 1, so a queued PR is never dequeued). #6527 and #7039 stopped holding slots when the founder drafted them. Held by #7585, #7591 (its `ci` is red on this head), #7627, #7630, #7631, #7634, #7635, #7659. The rule helps from the next unapproved PR on, and frees the slot of any PR whose approval is withdrawn. See the question below.
 
 Mutation: see above.
 Duplicate check: searched BACKLOG*.md and open PRs (REST list, 47 open) for wip-cap / approved-only; the finish-list series #7691, #7692, #7696 touch other files; none.
 Docs read: none (no new library API; the check-runs `external_id` field and `GET /repos/{o}/{r}/commits?sha=` are GitHub REST fields this repo's tools already read).
 Explainer: an approved product PR waits only for other **approved** product PRs; a PR nobody has approved yet never takes one of the 8 places, and a lane fixing its own red check keeps its place.
+
+## Review
+* Round 1 (`da135c87`, fresh Opus reviewer, REVIEW.md): **Changes**. I1 (a slot freed while a PR is briefly unapproved, then overflow or a dequeue on re-approval): fixed in this push, reserved slot + 9 self-test cases. N1 (the commit walk untested): fixed, `kept_from()` with 3 cases. N2 (a stale `review: approved` label outlasts a later `Reviewer: Changes`): kept on purpose, written in the docstring (the label guard removes it on a push with no Approve line, P-318 (1); a Changes line without a push leaves the lane to remove it). The reviewer confirmed Question 1's premise.
 
 ## Risk
 * **The queue does not need an Approve** (found while building this; the brief's "it cannot queue anyway without an Approve" does not hold today): Claude Approvals approves every non-gate change with no reviewer (`.claude/approvals.yml`, catch-all `claude: approves, seats: 0`), `reviewer-gate` is observe-only, and the main ruleset asks for a PR and `ci` only. So an unapproved product PR with green `ci`, `pr-rules`, `pr-suites`, `gates` now also passes wip-cap and can queue past the cap, as before #7690. Today 0 such PRs are open (all 15 are approved). See Question 1.
