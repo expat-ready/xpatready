@@ -69,7 +69,7 @@ try {
   await p.locator("[data-staff-menu]").getByRole("link", { name: "Tasks", exact: true }).click(); await p.waitForURL(/\/tasks$/);
   const onTasks = await read(p);
   ok("BASICS-NAV N2 R2: Tasks from the menu reads \"Tasks · ExpatReady\"", onTasks.title === "Tasks · ExpatReady", onTasks);
-  await p.locator("[data-staff-menu]").getByRole("link", { name: "Home", exact: true }).first().click(); await p.waitForURL(/\/home$/);
+  await p.locator('[data-staff-menu] a[href="/home"]:visible').first().click(); await p.waitForURL(/\/home$/);
   const back = await read(p);
   ok("BASICS-NAV N2 R2: the menu's Home gives the browser tab \"Home · ExpatReady\" again", back.title === "Home · ExpatReady", back);
 

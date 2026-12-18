@@ -57,8 +57,14 @@ try {
 
   // UI-10 (P-1063): only a record opens a tab, so the hidden tab is the view: Leads from the menu, a lead opened from the
   // list (its own tab; the list stays mounted, hidden), then the list again from the row's way back, "/" in each.
+  // A fresh copy has no lead: one is made through the API with this page's own session (the Owner's), so the list shows it.
+  const made = await p.evaluate(async () => { const t = (JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}") as { token?: string }).token;
+    const r = await fetch("/api/front-office/leads", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${t}` }, body: JSON.stringify({ requestId: crypto.randomUUID(), source: "Phone call", givenNames: "Slash", familyName: "Sample", email: `slash${Date.now()}@qa860.example`, confirmedNew: true }) });
+    return r.status; });
+  ok("QA-860 set-up: a lead made for T3s", made === 201 || made === 200, made);
   await p.locator('a[data-work-link="/front-office/leads"]:visible').first().click();
   await p.waitForURL(/\/front-office\/leads$/, { timeout: 20_000 });
+  await p.locator('[data-chip="all"]').click().catch(() => undefined);   // every lead, not only the Owner's own
   const lead = p.locator('main a[href^="/front-office/leads/"]').first(); await lead.waitFor({ timeout: 30_000 });
   const leadAt = (await lead.getAttribute("href")) ?? ""; await lead.click();
   await p.waitForURL((u) => u.pathname === leadAt, { timeout: 20_000 }); await p.locator("[data-ws-strip] [data-ws-tab]").first().waitFor({ timeout: 20_000 });

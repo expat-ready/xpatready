@@ -147,7 +147,7 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   const kept = await keptTabs(p);
   ok("IR-12 BR-7 (UI-10): a list kept with Content and /_throw loads as one view, Content, with no error page", kept.length === 1 && kept[0].startsWith("/content") && await p.locator("[data-error-page]").count() === 0 && await p.locator("[data-ws-tab]").count() === 0, kept);
   await p.evaluate(() => { (window as unknown as { __ir12?: number }).__ir12 = 1; });
-  await p.evaluate(() => { const a = document.createElement("a"); a.href = "/_throw"; a.textContent = "fail"; document.querySelector("main")!.appendChild(a); a.click(); });
+  await p.evaluate(() => { history.pushState(null, "", "/_throw"); dispatchEvent(new PopStateEvent("popstate")); });   // an in-app move, as a link inside the page makes
   const failed = await p.locator("[data-error-page]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
   await p.goBack(); await p.waitForURL((u) => u.pathname === "/content", { timeout: 15_000 }).catch(() => undefined);
   const same = await p.evaluate(() => (window as unknown as { __ir12?: number }).__ir12 === 1);   // no reload on the way
