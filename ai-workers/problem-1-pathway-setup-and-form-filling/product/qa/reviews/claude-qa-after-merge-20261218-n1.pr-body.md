@@ -1,19 +1,24 @@
-Title: qa: after-merge 18 Dec round 6 — #7485's rows: QA-1111, QA-1122, QA-394, QA-292, QA-1130 closed; QA-334 narrowed
+Title: qa: after-merge 18 Dec rounds 7–8 — QA-1421 and QA-1420 closed; QA-1490 (check_csd1_part3 DW9, flaky) logged
 
-Records and qa paths only. Cloud qa lane; round asked by Lead 21. Live AI off, US$0. Tested on main b63db5fccb, with the web rebuilt for it.
+Records only (qa paths). Cloud qa lane; rounds asked by Lead 21. Live AI off, US$0. Each retest ran on fresh isolated copies, with web rebuilt for the main tested.
 
 ## What
-* `qa/reports/after-merge-2026-12-18-2005.md`, round 6:
-  * `check_minor_batch_h_browser.cjs` 35/35, exit 0.
-  * New `tests/qa/check_qa1111_1122_named_buttons.ts` 13/13, exit 0. Every button QA-1111 and QA-1122 name measures 44 px at 375 x 812, the sign page's 3 buttons and "Invite people" included. The 1440 px fail side measures 36.
-* `qa/BUGS.md`: QA-1111, QA-1122, QA-394, QA-292 and QA-1130 removed. QA-334 is narrowed to its 2 faults left: the drawer's "Provided by" next to "Who provides it when shared", and the cut-off release line.
-* `qa/BUGS-CLOSED.md`: the 5 rows, each with sha, command and date.
+* `qa/reports/after-merge-2026-12-18-2225.md`, round 7:
+  * **A. Main part 18** (run 50323549043, main 62d5e9288f): `check_csd1_part3.ts` DW9 failed twice. The EICAR file was still SCANNING after the 60 s wait (409, not 410). Local reruns: 22/22 on d20ae89efa (twice) and on 05a5c7bc13. No merge touches scanning.
+  * **B. QA-1421**, after #7736, on main ec1e19bec3: `check_qa1421_portal_timeout.ts` 38/38, twice.
+  * **C. Run 50329480511** (main 4d0c12d704): part 18 `check_csd1_part3.ts` PASS 22/22 and part 21 `check_se2_picker_session_browser.ts` PASS 7 of 7, both with no retry.
+  * **D.** The text of the "Main part 18:" comment for #7799, which was refused (see the question below).
+* `qa/reports/after-merge-2026-12-18-2249.md`, round 8. QA-1420, after #7741, on main 6182d114fe: `check_qa1420_change_password.ts` 38/38 and `check_qa1420_change_password_browser.ts` 22/22, twice, exit 0. Shots at 1440 and 390 px looked at.
+* `qa/BUGS.md`: QA-1421 and QA-1420 removed. New row: QA-1490 (Minor, a test that fails now and then, not changed or quarantined).
+* `qa/BUGS-CLOSED.md`: QA-1421 and QA-1420, each with sha, command and date.
 
 ## Counts
-0 new bugs, 5 closed (all Minor), 1 narrowed. No FILM-1-READY line moves: none of these rows is film-path.
+1 new bug (Minor, a test that fails now and then), 2 closed (both Major). No FILM-1-READY line moves: none is film-path.
 
 ## Question for the tech lead
-QA-334 (2) and (3): a fix row, or is (2) as designed? (report)
+QA-1490: does the CS-D1 owner widen DW9's scan wait, or make its lateness a separate failing line? (report 2225 §A)
+
+My "Main part 18:" answer on #7799 was refused with: "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Undermining Oversight]." Its text is in §D of report 2225.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
