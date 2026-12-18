@@ -10,6 +10,7 @@
 // It loads the golden copy itself (tools/demo-golden.sh) when the copy has no finished story yet.
 //   zsh studio/tools/isolated.sh f10 4480 start PLATFORM_SAMPLE_SEED=on && node studio/tests/check_f10_film_words_browser.cjs 4480
 const { chromium } = require("playwright");
+const { crumbTrail } = require("./lib/shell.cjs"); // UI-SHELL-TESTS: the shell's moving parts, read in one place
 const PORT = process.argv[2] || "4480";
 const BASE = `http://localhost:${PORT}`;
 const FIRM = "Sample immigration firm";
@@ -67,7 +68,7 @@ const body = async (p) => p.locator("body").innerText();
     // QA-1305: a sub-page's place line (useCaseWhere) and the client's own line.
     { const c = await ctxAt(b, 1440, { actor: "user-O" }); const p = await c.newPage();
       await p.goto(`${BASE}/cases/${family}/questionnaire`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
-      const line = await p.locator("[data-where] nav").first().innerText().catch(() => "");
+      const line = await crumbTrail(p).first().innerText().catch(() => "");
       ok("QA-1305 pass: a case sub-page's place line names the case number (Client questionnaire)", line.includes(number) && !line.includes(reference ?? "\u0000"), line.replace(/\s+/g, " "));
       await c.close(); }
     // QA-1304 (breaker m1): the case's Review page, the "US$0" asides (the Saved price pill "US$0.00" is a price, kept).

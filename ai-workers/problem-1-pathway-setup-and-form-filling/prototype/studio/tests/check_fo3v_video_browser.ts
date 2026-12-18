@@ -29,6 +29,8 @@ import { ACCOUNT_SECTIONS } from "../web/src/modules/platform/account-sections.t
 import { looksLikeLink, WORDS } from "../web/src/modules/front-office/video/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { autoConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { accountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4447), process.argv[3] ?? "xr_studio_fo3vb"];
@@ -101,7 +103,7 @@ let failed = 0;
 try {
   // ---------------------------------------------------------------------------------------------- V1
   const p = await tab(TOFF); const sent = puts(p); await open(p);
-  const entry = p.locator('[data-staff-menu] [data-account-section="/account/video"]');
+  const entry = accountSection(p, "/account/video");
   ok("FO-3v 1b V1 pass: the Case Officer sees the Video entry in My account, once; it needs no key (ACCOUNT_SECTIONS key null)",
     await entry.count() === 1 && ACCOUNT_SECTIONS.filter((s) => s.path === "/account/video" && s.key === null).length === 1
       && await p.getByRole("heading", { level: 1, name: "Video" }).count() === 1 && await p.getByRole("textbox", { name: WORDS.label, exact: true }).count() === 1,

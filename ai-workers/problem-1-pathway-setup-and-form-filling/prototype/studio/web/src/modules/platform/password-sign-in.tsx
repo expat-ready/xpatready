@@ -21,6 +21,7 @@
 //   is not the local stand-in (staff/step-up.tsx).
 import * as React from "react";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
+import { PasswordInput } from "@/components/ui/password-input";
 import { problemOf } from "@/modules/front-office/sales/contract";
 import { assertionJson, passkeysWork, PASSKEY_PAGE_WORDS, requestOptions } from "./passkey";
 import { setStaffToken } from "./session";
@@ -187,7 +188,7 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fix
         {/* Break M1: type="text", not "email": the browser's own check refuses an accented name and sends a non-English domain as
             punycode, so a staff member the server holds in Unicode could never sign in. The server decides what is an email. */}
         <Field label="Email"><Input ref={emailField} type="text" inputMode="email" spellCheck={false} autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={busy || fixed !== undefined} autoComplete="username" required data-email-field /></Field>
-        <Field label="Password"><Input ref={passwordField} type="password" value={password} onChange={(e) => setPassword(e.target.value)} readOnly={busy} autoComplete="current-password" required data-password-field /></Field>
+        <Field label="Password"><PasswordInput ref={passwordField} value={password} onChange={(e) => setPassword(e.target.value)} readOnly={busy} autoComplete="current-password" required data-password-field /></Field>
         {error ? <Notice tone="danger" title="Not signed in"><span data-sign-in-error>{error}</span></Notice> : null}
         <Button type="submit" busy={busy} className="self-start">Next</Button>
       </form>

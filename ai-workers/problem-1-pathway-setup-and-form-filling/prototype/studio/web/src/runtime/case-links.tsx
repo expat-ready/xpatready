@@ -4,7 +4,7 @@
 //     may not is its number as plain text (the server sends no id for it, rule 6). Ended links stay on record under
 //     "Earlier links" with their end date (rule 4: never deleted). A holder of agent/case:edit ends a link here (part 1's
 //     end route), after a confirm in place; others see no control.
-//   * NewCaseFromThisCase: for a holder of agent/case:create and agent/case:edit, it opens RQ-03's New case panel on the
+//   * useNewCaseFromThisCase (the header's More actions entry, UI-6): for a holder of agent/case:create and agent/case:edit, it opens RQ-03's New case panel on the
 //     client's page with this case's client chosen and the link kind preset (presetKind); the server opens the case and
 //     writes the link in one transaction (open-for-client.ts, linkFrom).
 // Staff routes (PF-4's bearer session and keys), as the Decision and closing panel: without a staff session nothing shows.
@@ -100,8 +100,10 @@ export function CaseLinksLine({ caseId }: { caseId: string }) {
   );
 }
 
-/** "New case from this case": to the client's page, its New case panel open with this case's client and a preset kind. */
-export function NewCaseFromThisCase({ caseId, clientId }: { caseId: string; clientId: string | null }) {
+/** "New case from this case": to the client's page, its New case panel open with this case's client and a preset kind.
+ *  UI-6 (UI-SHELL-POLISH §2.3): an entry of the case header's "More actions" menu, so the hook answers whether it is
+ *  offered (null: not offered) and how to go; `busy` while the preset kind is still being read. */
+export function useNewCaseFromThisCase(caseId: string, clientId: string | null): { go: () => void; busy: boolean } | null {
   const me = useMe();
   const nav = useNavigate();
   const decisions = useCaseDecisions(caseId);
@@ -111,5 +113,5 @@ export function NewCaseFromThisCase({ caseId, clientId }: { caseId: string; clie
     const p = new URLSearchParams({ newCaseFrom: caseId, kind: presetKind(decisions.data) });   // break F1: no number in the address
     nav(`/clients/${encodeURIComponent(clientId)}?${p.toString()}`);
   };
-  return <div className="mt-1"><Button size="sm" variant="secondary" busy={decisions.isLoading} onClick={go} data-new-case-from-this-case>New case from this case</Button></div>;
+  return { go, busy: decisions.isLoading };
 }
