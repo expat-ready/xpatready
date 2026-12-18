@@ -194,6 +194,7 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 ## 20:05 IST: the founder approved the desk's list; shell parts found without a lane
 * Done by the desk: #7585 and #7591 drafted; https://github.com/expat-ready/xpatready/pull/7742 merged 19:58. In its hands: label finish-list on #7682, #7736, #7741, #7748, #7749, #7751, #7753; requeue #7682; close and reopen #7680; "Start the batch" (row 13 void; #7691, #7692, #7696, #7754, #7755, #7765 are not merged separately). The Lead repeats none of it.
 * Starting: row 15, row 1 (CL-A), qa 12, qa 6. Asked of the desk: rows 19 (UI-1b) and 20 (UI-4b, then UI-3a), then 18, 16, 4, 5.
-* **By message to idle lanes:** UI-1a (session_01Ln6TiRmCs32RFfzc7xqrA1) takes UI-2 #7677, then UI-3b · UI-6 (session_01Ln6TiRLYHYA5UpJJ7XeN1P) takes UI-5 from `claude/ui-shell-b-ui5-hold` · UI-8 (session_01Ln6TiQJ8Q6NBugZ72D7KZ7) takes UI-8b after #7679. Do not archive them. Check at each check that they began.
+* **UI-2 and UI-3b, UI-5, UI-8b:** offered by message to the idle UI-1a, UI-6 and UI-8 lanes; all three declined at 20:04, because their briefs allow only their own branch. Not pressed. Now night rows 21, 22 and 23, for fresh sessions at the founder's typed turn. UI-1a and UI-6 may be archived; keep UI-8 until #7679 has merged.
 * **Shell chain (serial, the long pole for Film 1):** UI-2 and UI-1b, then UI-4b, then UI-3a and cluster C. #7679, then UI-9, then clusters K and L's last files.
 * The nightly's cron is 01:53 IST; GitHub started it at 05:11 on 18 Dec and later on the five days before. Treat 01:53 as the deadline for #7680 and #7682.
+* The 12-hour plan and the tracker figures: `night/plan-2026-12-18-night.md`.

@@ -21,10 +21,13 @@ Go given:
 | 16 | fix | /next screens ELIG-OFF-CASE | briefs/2026-12-18-16.md |  |
 | 19 | fix | /next screens UI-1b | briefs/2026-12-18-19.md |  |
 | 20 | fix | /next screens UI-4b | briefs/2026-12-18-20.md |  |
+| 21 | fix | /next screens UI-2 | briefs/2026-12-18-21.md |  |
+| 22 | fix | /next screens UI-5 | briefs/2026-12-18-22.md |  |
+| 23 | fix | /next screens UI-8b | briefs/2026-12-18-23.md |  |
 
 **Film 1 order (Lead 21):** row 15 first, it can start now and Film 1 needs it. Row 16 once #7679 merges; Film 1 needs it (P-1095 (3)). Row 17 is a standby, NOT to be started while UI-9's lane is alive: `briefs/2026-12-18-17.md`.
 
-**Added 20:1x IST, Film 1 (P-1107, every shell part before filming):** rows 19 and 20 start at the founder's typed turn tonight; row 20 waits for row 19 and prepares meanwhile. UI-2 and UI-3b, UI-5 and UI-8b go to idle lanes by message (hand-over note, 20:1x IST).
+**Added 20:1x IST, Film 1 (P-1107, every shell part before filming):** rows 19 and 20 start at the founder's typed turn tonight; row 20 waits for row 19 and prepares meanwhile. Rows 21 (UI-2, then UI-3b), 22 (UI-5) and 23 (UI-8b) need fresh sessions too: the idle UI-1a, UI-6 and UI-8 lanes declined them, because their briefs allow only their own branch. Order: `plan-2026-12-18-night.md`.
 
 **qa rows for the same go.** `night-list.py` has no kind for a qa run that polls no PR, so they are listed here and not in its table: its `started` check does not count them, and the desk records each session by its number. Each brief passes `brief-check.sh --brief`.
 
