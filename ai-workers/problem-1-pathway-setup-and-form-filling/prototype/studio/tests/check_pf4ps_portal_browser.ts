@@ -234,7 +234,8 @@ await c.unroute("**/api/portal/session/end");
 const stored = { token: "x".repeat(40), firmKey: "sample-firm", expiresAt: Date.now() - 1000 };
 await c.evaluate((v) => sessionStorage.setItem("xr-portal-session", v), JSON.stringify(stored));
 await c.goto(portalUrl(""));
-ok("PF-4ps b2 BR-6 fail (review b2 Nit 3): a session that expired while the page was closed → Sign in with \"Please sign in again.\"", await heading(c, "Sign in to your portal") && (await c.locator("[data-portal-ended]").textContent()) === "Please sign in again.");
+// QA-1421: a session whose time ran out says so in the time-out's words (60 minutes, the session's length).
+ok("PF-4ps b2 BR-6 fail (review b2 Nit 3; QA-1421's words): a session that expired while the page was closed → Sign in with \"You were signed out after 60 minutes. Sign in again to carry on.\"", await heading(c, "Sign in to your portal") && (await c.locator("[data-portal-ended]").textContent()) === "You were signed out after 60 minutes. Sign in again to carry on.");
 await c.locator("[data-portal-email]").fill(PA.email); await c.locator("[data-password-field]").fill(pw12); await c.locator("[data-portal-submit]").click();
 await heading(c, "Welcome, Client A (Sample)");
 // breaker N3: opening another firm's address ends this firm's session on the server too, not only in the tab
