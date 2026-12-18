@@ -1,7 +1,241 @@
 {
  "_what": "Plan rows (ESTIMATION.md). Rows from PRs and clusters are rebuilt each run; rows with source 'lead' are the Lead's, kept as written.",
- "generated_by": "F-20261218T1252Z",
- "coverage_problems": [],
+ "generated_by": "F-20261218T1302Z",
+ "clustered_open": [
+  82,
+  130,
+  155,
+  168,
+  171,
+  175,
+  185,
+  187,
+  188,
+  190,
+  213,
+  217,
+  220,
+  224,
+  230,
+  232,
+  236,
+  238,
+  243,
+  248,
+  253,
+  254,
+  257,
+  258,
+  259,
+  260,
+  264,
+  266,
+  272,
+  273,
+  277,
+  279,
+  280,
+  281,
+  282,
+  284,
+  288,
+  292,
+  298,
+  310,
+  311,
+  313,
+  319,
+  320,
+  321,
+  324,
+  326,
+  330,
+  333,
+  334,
+  335,
+  346,
+  351,
+  353,
+  357,
+  358,
+  360,
+  365,
+  368,
+  369,
+  371,
+  374,
+  377,
+  378,
+  380,
+  381,
+  382,
+  385,
+  386,
+  387,
+  389,
+  393,
+  394,
+  405,
+  406,
+  407,
+  408,
+  411,
+  412,
+  413,
+  419,
+  420,
+  422,
+  425,
+  426,
+  428,
+  429,
+  431,
+  432,
+  433,
+  434,
+  435,
+  436,
+  437,
+  438,
+  442,
+  443,
+  444,
+  447,
+  475,
+  480,
+  500,
+  505,
+  509,
+  512,
+  513,
+  521,
+  523,
+  541,
+  571,
+  592,
+  603,
+  607,
+  609,
+  613,
+  614,
+  615,
+  618,
+  623,
+  625,
+  626,
+  627,
+  656,
+  657,
+  695,
+  696,
+  697,
+  744,
+  755,
+  759,
+  775,
+  796,
+  800,
+  802,
+  804,
+  810,
+  811,
+  812,
+  813,
+  832,
+  840,
+  841,
+  845,
+  847,
+  852,
+  853,
+  854,
+  869,
+  873,
+  874,
+  880,
+  889,
+  912,
+  913,
+  914,
+  915,
+  922,
+  923,
+  1059,
+  1061,
+  1064,
+  1065,
+  1072,
+  1083,
+  1084,
+  1086,
+  1087,
+  1088,
+  1089,
+  1111,
+  1114,
+  1115,
+  1116,
+  1122,
+  1128,
+  1129,
+  1130,
+  1141,
+  1142,
+  1143,
+  1144,
+  1145,
+  1160,
+  1163,
+  1190,
+  1212,
+  1243,
+  1251,
+  1264,
+  1280,
+  1290,
+  1291,
+  1292,
+  1303,
+  1304,
+  1305,
+  1306,
+  1309,
+  1310,
+  1313,
+  1314,
+  1320,
+  1330,
+  1331,
+  1340,
+  1341,
+  1342,
+  1343,
+  1344,
+  1345,
+  1346,
+  1347,
+  1348,
+  1351,
+  1363,
+  1364,
+  1365,
+  1366,
+  1367,
+  1368,
+  1420,
+  1421,
+  1422,
+  1423,
+  1424,
+  1425,
+  1426,
+  1427,
+  1428,
+  1429,
+  1430,
+  1431,
+  1460
+ ],
  "rows": [
   {
    "id": "QA-film1",
@@ -52,49 +286,6 @@
     1348
    ],
    "source": "merged",
-   "depends_on": []
-  },
-  {
-   "id": "PR-7678",
-   "title": "screens: SHOW-PASSWORD \u2014 a \"Show password\" button on the sign-up, sign-in and set-password",
-   "pr": 7678,
-   "type": "product",
-   "stage": "ci_queue",
-   "bar": "flight",
-   "size": "L",
-   "files": [
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-show-password-toggle.pr-body.md",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/after-set-password-1440.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/after-set-password-390.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/after-set-password-shown-1440.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/after-set-password-shown-390.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/after-sign-in-1440.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/after-sign-in-390.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/after-sign-in-shown-1440.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/after-sign-in-shown-390.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/after-sign-up-1440.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/after-sign-up-390.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/after-sign-up-shown-1440.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/after-sign-up-shown-390.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/before-set-password-1440.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/before-set-password-390.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/before-sign-in-1440.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/before-sign-in-390.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/before-sign-up-1440.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/SHOW-PASSWORD/design/before-sign-up-390.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf4bs3b_set_password_page.ts",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf5s1_signup_browser.ts",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf5s_invited_browser.ts",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_show_password_browser.ts",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/MODULE.rows/SHOW-PASSWORD.md",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/ui/password-input.tsx",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/callback-page.tsx",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/password-sign-in.tsx",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/signup/invited-page.tsx",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/signup/signup-page.tsx"
-   ],
-   "qa_rows": [],
-   "source": "pr",
    "depends_on": []
   },
   {
@@ -288,41 +479,6 @@
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/workspace.tsx",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/styles/index.css",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/styles/shell.css"
-   ],
-   "qa_rows": [],
-   "source": "pr",
-   "depends_on": []
-  },
-  {
-   "id": "PR-7634",
-   "title": "screens: UI-6 (UI-SHELL-POLISH) \u2014 case page header: the next step is the one primary, reco",
-   "pr": 7634,
-   "type": "product",
-   "stage": "ci_queue",
-   "bar": "film1",
-   "size": "L",
-   "files": [
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-ui6-case-header.pr-body.md",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/UI-SHELL-POLISH/design/built/ui6-case-after-1440.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/UI-SHELL-POLISH/design/built/ui6-case-after-320.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/UI-SHELL-POLISH/design/built/ui6-case-after-390.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/UI-SHELL-POLISH/design/built/ui6-case-before-1440.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/UI-SHELL-POLISH/design/built/ui6-case-before-320.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/UI-SHELL-POLISH/design/built/ui6-case-before-390.png",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_case_rq07b_links_page_browser.ts",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_ir6_case_overview_browser.ts",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_qa427_client_card_browser.cjs",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_ui6_case_header_browser.ts",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/lib/case-more.cjs",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/qa/check_qa1211_gj14_expiry_by_screens.ts",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/qa/check_qa_gj14_renewal_screens.ts",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/MODULE.rows/UI-6.md",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/case-header.tsx",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/case-index.tsx",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/case-links.tsx",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/case-overview.tsx",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx",
-    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/submission.tsx"
    ],
    "qa_rows": [],
    "source": "pr",
@@ -963,12 +1119,14 @@
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/signing/portal.ts",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/section-names.ts",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts",
+    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_all_screens_sweep_browser.ts",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_b83_own_question_screen_browser.cjs",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_bug_batch_b.ts",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_bug_batch_b_browser.ts",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_fo3st1_calendar_browser.ts",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_s5_slice1_browser.cjs",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/j_39.ts",
+    "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/sweep/route-access.ts",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/copy-lint.mjs",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/MODULE.rows/BUG-BATCH-B.md",
     "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/booking/calendar/detail-panel.tsx",
@@ -1926,13 +2084,6 @@
      ]
     },
     {
-     "id": "PR-7634",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
      "id": "PR-7753",
      "why": "file",
      "on": [
@@ -1982,14 +2133,6 @@
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7634",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/submission.tsx"
      ]
     },
     {
@@ -4047,13 +4190,6 @@
      ]
     },
     {
-     "id": "PR-7634",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
      "id": "PR-7748",
      "why": "file",
      "on": [
@@ -4155,13 +4291,6 @@
    "depends_on": [
     {
      "id": "PR-7627",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7634",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
@@ -4666,13 +4795,6 @@
    "source": "cluster",
    "depends_on": [
     {
-     "id": "PR-7634",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/submission.tsx"
-     ]
-    },
-    {
      "id": "CL-K",
      "why": "contract",
      "on": [
@@ -4735,13 +4857,6 @@
    ],
    "source": "cluster",
    "depends_on": [
-    {
-     "id": "PR-7634",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/submission.tsx"
-     ]
-    },
     {
      "id": "CL-K",
      "why": "contract",
@@ -4813,13 +4928,6 @@
    ],
    "source": "cluster",
    "depends_on": [
-    {
-     "id": "PR-7634",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/submission.tsx"
-     ]
-    },
     {
      "id": "CL-K",
      "why": "contract",
@@ -4902,13 +5010,6 @@
    "depends_on": [
     {
      "id": "PR-7627",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7634",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
@@ -5053,13 +5154,6 @@
    "depends_on": [
     {
      "id": "PR-7627",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7634",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"

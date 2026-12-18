@@ -1,6 +1,6 @@
 {
- "id": "F-20261218T1252Z",
- "generated_at": "2026-12-18T12:52:38.850124+00:00",
+ "id": "F-20261218T1302Z",
+ "generated_at": "2026-12-18T13:02:28.054297+00:00",
  "method": "ESTIMATION.md: reference classes, CPM with resource-constrained scheduling, Critical Chain (replaces P-1110 (4))",
  "sources": {
   "bugs": "origin/main",
@@ -333,13 +333,13 @@
   "building": 19,
   "in_review": 15,
   "founder_gate": 6,
-  "ci_queue": 13,
+  "ci_queue": 11,
   "merged_awaiting_qa_rows": 9,
   "proven_works": "110/110",
   "bugs_open": 233,
   "by_type": {
-   "product": 94,
-   "test": 8,
+   "product": 92,
+   "test": 5,
    "pipeline": 22,
    "records": 5,
    "docs": 0
@@ -359,14 +359,14 @@
  ],
  "dates": {
   "flight": {
-   "p50_h": 92.5,
-   "buffer_h": 14.13,
+   "p50_h": 82.0,
+   "buffer_h": 13.66,
    "bounds": {
     "cpm_h": 5.28,
     "resource_h": 17.5,
     "resource": "qa",
     "per_resource_h": {
-     "queue": 3.33,
+     "queue": 3.13,
      "qa": 17.5,
      "founder": 2.38,
      "lead": 0.75,
@@ -376,10 +376,10 @@
    },
    "engine_status": "OPTIMAL/OPTIMAL/FEASIBLE",
    "bounds_ok": true,
-   "p50": "2026-12-22T09:22:38.850124+00:00",
-   "p90": "2026-12-22T23:30:38.708614+00:00",
-   "p50_ist": "Tue 22 Dec 14:52 IST",
-   "p90_ist": "Wed 23 Dec 05:00 IST"
+   "p50": "2026-12-21T23:02:28.054297+00:00",
+   "p90": "2026-12-22T12:41:51.455318+00:00",
+   "p50_ist": "Tue 22 Dec 04:32 IST",
+   "p90_ist": "Tue 22 Dec 18:11 IST"
   },
   "film1": {
    "p50_h": 34.5,
@@ -390,7 +390,7 @@
     "resource": "qa",
     "per_resource_h": {
      "qa": 34.5,
-     "queue": 2.91,
+     "queue": 2.81,
      "review": 2.82,
      "founder": 0.54,
      "build": 0.83,
@@ -399,10 +399,10 @@
    },
    "engine_status": "OPTIMAL/OPTIMAL/FEASIBLE",
    "bounds_ok": true,
-   "p50": "2026-12-19T23:22:38.850124+00:00",
-   "p90": "2026-12-20T09:51:13.038436+00:00",
-   "p50_ist": "Sun 20 Dec 04:52 IST",
-   "p90_ist": "Sun 20 Dec 15:21 IST"
+   "p50": "2026-12-19T23:32:28.054297+00:00",
+   "p90": "2026-12-20T10:01:02.242609+00:00",
+   "p50_ist": "Sun 20 Dec 05:02 IST",
+   "p90_ist": "Sun 20 Dec 15:31 IST"
   },
   "r1": {
    "p50_h": 100.0,
@@ -413,7 +413,7 @@
     "resource": "qa",
     "per_resource_h": {
      "qa": 100.0,
-     "queue": 7.54,
+     "queue": 7.44,
      "review": 7.37,
      "founder": 0.65,
      "build": 2.14,
@@ -422,10 +422,10 @@
    },
    "engine_status": "OPTIMAL/OPTIMAL/FEASIBLE",
    "bounds_ok": true,
-   "p50": "2026-12-22T16:52:38.850124+00:00",
-   "p90": "2026-12-23T07:27:17.417178+00:00",
-   "p50_ist": "Tue 22 Dec 22:22 IST",
-   "p90_ist": "Wed 23 Dec 12:57 IST"
+   "p50": "2026-12-22T17:02:28.054297+00:00",
+   "p90": "2026-12-23T07:37:06.621351+00:00",
+   "p50_ist": "Tue 22 Dec 22:32 IST",
+   "p90_ist": "Wed 23 Dec 13:07 IST"
   },
   "after": {
    "p50_h": 116.5,
@@ -436,7 +436,7 @@
     "resource": "qa",
     "per_resource_h": {
      "qa": 116.5,
-     "queue": 8.81,
+     "queue": 8.72,
      "review": 8.09,
      "founder": 0.65,
      "build": 2.37,
@@ -445,10 +445,10 @@
    },
    "engine_status": "OPTIMAL/OPTIMAL/FEASIBLE",
    "bounds_ok": true,
-   "p50": "2026-12-23T09:22:38.850124+00:00",
-   "p90": "2026-12-24T00:40:57.670438+00:00",
-   "p50_ist": "Wed 23 Dec 14:52 IST",
-   "p90_ist": "Thu 24 Dec 06:10 IST"
+   "p50": "2026-12-23T09:32:28.054297+00:00",
+   "p90": "2026-12-24T00:50:46.874611+00:00",
+   "p50_ist": "Wed 23 Dec 15:02 IST",
+   "p90_ist": "Thu 24 Dec 06:20 IST"
   }
  },
  "critical_chain": {
@@ -462,129 +462,129 @@
     "why": "starts now"
    },
    {
-    "row": "PR-7749",
+    "row": "PR-7748",
     "task": "retest",
     "start": 2.5,
-    "end": 3.5,
+    "end": 7.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "PR-7756",
     "task": "retest",
-    "start": 3.5,
-    "end": 5.0,
+    "start": 7.0,
+    "end": 8.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7749",
+    "task": "retest",
+    "start": 8.5,
+    "end": 9.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "PR-7736",
     "task": "retest",
-    "start": 5.0,
-    "end": 5.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-A",
-    "task": "retest",
-    "start": 5.5,
-    "end": 6.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "PR-7753",
-    "task": "retest",
-    "start": 6.5,
-    "end": 8.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "PR-7627",
-    "task": "retest",
-    "start": 8.5,
+    "start": 9.5,
     "end": 10.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "PR-7741",
-    "task": "retest",
-    "start": 10.0,
-    "end": 10.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-AD2",
     "task": "retest",
-    "start": 10.5,
-    "end": 11.5,
+    "start": 10.0,
+    "end": 11.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-I-1",
+    "row": "CL-A",
     "task": "retest",
-    "start": 11.5,
-    "end": 13.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "PR-7751",
-    "task": "retest",
-    "start": 13.0,
-    "end": 15.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-C",
-    "task": "retest",
-    "start": 15.5,
-    "end": 19.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-K",
-    "task": "retest",
-    "start": 19.5,
-    "end": 20.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-I-2",
-    "task": "retest",
-    "start": 20.5,
-    "end": 21.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "PR-7748",
-    "task": "retest",
-    "start": 21.5,
-    "end": 26.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-L",
-    "task": "retest",
-    "start": 26.0,
-    "end": 27.5,
+    "start": 11.0,
+    "end": 12.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-AM",
     "task": "retest",
-    "start": 27.5,
+    "start": 12.0,
+    "end": 12.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7741",
+    "task": "retest",
+    "start": 12.5,
+    "end": 13.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-K",
+    "task": "retest",
+    "start": 13.0,
+    "end": 14.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-L",
+    "task": "retest",
+    "start": 14.0,
+    "end": 15.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7751",
+    "task": "retest",
+    "start": 15.5,
+    "end": 18.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-I-1",
+    "task": "retest",
+    "start": 18.0,
+    "end": 19.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7627",
+    "task": "retest",
+    "start": 19.5,
+    "end": 21.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7753",
+    "task": "retest",
+    "start": 21.0,
+    "end": 23.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-C",
+    "task": "retest",
+    "start": 23.0,
+    "end": 27.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-I-2",
+    "task": "retest",
+    "start": 27.0,
     "end": 28.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
@@ -608,129 +608,129 @@
     "why": "starts now"
    },
    {
-    "row": "PR-7749",
+    "row": "PR-7748",
     "task": "retest",
     "start": 2.5,
-    "end": 3.5,
+    "end": 7.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "PR-7756",
     "task": "retest",
-    "start": 3.5,
-    "end": 5.0,
+    "start": 7.0,
+    "end": 8.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7749",
+    "task": "retest",
+    "start": 8.5,
+    "end": 9.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "PR-7736",
     "task": "retest",
-    "start": 5.0,
-    "end": 5.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-A",
-    "task": "retest",
-    "start": 5.5,
-    "end": 6.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "PR-7753",
-    "task": "retest",
-    "start": 6.5,
-    "end": 8.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "PR-7627",
-    "task": "retest",
-    "start": 8.5,
+    "start": 9.5,
     "end": 10.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "PR-7741",
-    "task": "retest",
-    "start": 10.0,
-    "end": 10.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-AD2",
     "task": "retest",
-    "start": 10.5,
-    "end": 11.5,
+    "start": 10.0,
+    "end": 11.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-I-1",
+    "row": "CL-A",
     "task": "retest",
-    "start": 11.5,
-    "end": 13.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "PR-7751",
-    "task": "retest",
-    "start": 13.0,
-    "end": 15.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-C",
-    "task": "retest",
-    "start": 15.5,
-    "end": 19.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-K",
-    "task": "retest",
-    "start": 19.5,
-    "end": 20.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-I-2",
-    "task": "retest",
-    "start": 20.5,
-    "end": 21.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "PR-7748",
-    "task": "retest",
-    "start": 21.5,
-    "end": 26.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-L",
-    "task": "retest",
-    "start": 26.0,
-    "end": 27.5,
+    "start": 11.0,
+    "end": 12.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-AM",
     "task": "retest",
-    "start": 27.5,
+    "start": 12.0,
+    "end": 12.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7741",
+    "task": "retest",
+    "start": 12.5,
+    "end": 13.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-K",
+    "task": "retest",
+    "start": 13.0,
+    "end": 14.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-L",
+    "task": "retest",
+    "start": 14.0,
+    "end": 15.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7751",
+    "task": "retest",
+    "start": 15.5,
+    "end": 18.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-I-1",
+    "task": "retest",
+    "start": 18.0,
+    "end": 19.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7627",
+    "task": "retest",
+    "start": 19.5,
+    "end": 21.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7753",
+    "task": "retest",
+    "start": 21.0,
+    "end": 23.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-C",
+    "task": "retest",
+    "start": 23.0,
+    "end": 27.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-I-2",
+    "task": "retest",
+    "start": 27.0,
     "end": 28.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
@@ -744,7 +744,7 @@
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "QA-r1",
+    "row": "PR-7682",
     "task": "retest",
     "start": 34.5,
     "end": 35.0,
@@ -752,111 +752,127 @@
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "PR-7682",
+    "row": "CL-AI",
     "task": "retest",
     "start": 35.0,
-    "end": 35.5,
+    "end": 36.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-AB-2",
+    "row": "CL-H-2",
     "task": "retest",
-    "start": 35.5,
+    "start": 36.0,
     "end": 37.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-AC-1",
+    "row": "CL-AA1",
     "task": "retest",
     "start": 37.0,
-    "end": 38.5,
+    "end": 39.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-M-2",
+    "row": "CL-F",
     "task": "retest",
-    "start": 38.5,
-    "end": 40.0,
+    "start": 39.0,
+    "end": 40.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-J-4",
+    "task": "retest",
+    "start": 40.5,
+    "end": 41.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AP",
+    "task": "retest",
+    "start": 41.0,
+    "end": 42.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AO-4",
+    "task": "retest",
+    "start": 42.0,
+    "end": 43.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-J-2",
+    "task": "retest",
+    "start": 43.0,
+    "end": 44.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AB-1",
+    "task": "retest",
+    "start": 44.5,
+    "end": 46.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-M-3",
     "task": "retest",
-    "start": 40.0,
-    "end": 40.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AC-2",
-    "task": "retest",
-    "start": 40.5,
-    "end": 42.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-N-1",
-    "task": "retest",
-    "start": 42.0,
-    "end": 43.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-N-2",
-    "task": "retest",
-    "start": 43.5,
-    "end": 45.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AD3",
-    "task": "retest",
-    "start": 45.0,
+    "start": 46.0,
     "end": 46.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-N-3",
+    "row": "CL-AB-4",
     "task": "retest",
     "start": 46.5,
-    "end": 48.0,
+    "end": 47.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-O",
+    "row": "CL-J-1",
     "task": "retest",
-    "start": 48.0,
-    "end": 49.5,
+    "start": 47.0,
+    "end": 48.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-AI",
+    "row": "CL-AB-2",
     "task": "retest",
-    "start": 49.5,
-    "end": 50.5,
+    "start": 48.5,
+    "end": 50.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-R-1",
+    "row": "CL-X-1",
     "task": "retest",
-    "start": 50.5,
+    "start": 50.0,
+    "end": 51.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-R-2",
+    "task": "retest",
+    "start": 51.5,
     "end": 52.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-T-1",
+    "row": "CL-N-2",
     "task": "retest",
     "start": 52.0,
     "end": 53.5,
@@ -864,239 +880,223 @@
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-AO-1",
+    "row": "QA-r1",
     "task": "retest",
     "start": 53.5,
-    "end": 55.0,
+    "end": 54.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-V-1",
+    "row": "CL-N-1",
     "task": "retest",
-    "start": 55.0,
-    "end": 56.5,
+    "start": 54.0,
+    "end": 55.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-V-2",
+    "row": "CL-AD3",
     "task": "retest",
-    "start": 56.5,
-    "end": 58.0,
+    "start": 55.5,
+    "end": 57.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-AO-2",
+    "row": "CL-N-3",
     "task": "retest",
-    "start": 58.0,
-    "end": 59.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-W-1",
-    "task": "retest",
-    "start": 59.5,
-    "end": 61.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AO-4",
-    "task": "retest",
-    "start": 61.0,
-    "end": 62.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AB-1",
-    "task": "retest",
-    "start": 62.0,
-    "end": 63.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AP",
-    "task": "retest",
-    "start": 63.5,
-    "end": 64.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-J-1",
-    "task": "retest",
-    "start": 64.5,
-    "end": 66.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-H-1",
-    "task": "retest",
-    "start": 66.0,
-    "end": 67.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-J-2",
-    "task": "retest",
-    "start": 67.5,
-    "end": 69.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AA2",
-    "task": "retest",
-    "start": 69.0,
-    "end": 70.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AB-4",
-    "task": "retest",
-    "start": 70.5,
-    "end": 71.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-W-2",
-    "task": "retest",
-    "start": 71.0,
-    "end": 72.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-X-2",
-    "task": "retest",
-    "start": 72.5,
-    "end": 74.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AO-3",
-    "task": "retest",
-    "start": 74.0,
-    "end": 75.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-R-2",
-    "task": "retest",
-    "start": 75.5,
-    "end": 76.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-T-2",
-    "task": "retest",
-    "start": 76.0,
-    "end": 76.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-H-2",
-    "task": "retest",
-    "start": 76.5,
-    "end": 77.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-W-3",
-    "task": "retest",
-    "start": 77.5,
-    "end": 78.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-M-1",
-    "task": "retest",
-    "start": 78.5,
-    "end": 80.0,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-F",
-    "task": "retest",
-    "start": 80.0,
-    "end": 81.5,
+    "start": 57.0,
+    "end": 58.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-J-3",
     "task": "retest",
-    "start": 81.5,
-    "end": 83.0,
+    "start": 58.5,
+    "end": 60.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-V-3",
+    "row": "CL-R-1",
     "task": "retest",
-    "start": 83.0,
-    "end": 84.5,
+    "start": 60.0,
+    "end": 61.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-AB-3",
+    "row": "CL-H-1",
     "task": "retest",
-    "start": 84.5,
-    "end": 86.0,
+    "start": 61.5,
+    "end": 63.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-N-4",
+    "row": "CL-T-1",
     "task": "retest",
-    "start": 86.0,
-    "end": 86.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-P",
-    "task": "retest",
-    "start": 86.5,
-    "end": 89.5,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "PR-7484",
-    "task": "retest",
-    "start": 89.5,
-    "end": 92.5,
+    "start": 63.0,
+    "end": 64.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-U",
     "task": "retest",
-    "start": 92.5,
-    "end": 94.5,
+    "start": 64.5,
+    "end": 66.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-T-2",
+    "task": "retest",
+    "start": 66.5,
+    "end": 67.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-M-1",
+    "task": "retest",
+    "start": 67.0,
+    "end": 68.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AB-3",
+    "task": "retest",
+    "start": 68.5,
+    "end": 70.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-P",
+    "task": "retest",
+    "start": 70.0,
+    "end": 73.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AA2",
+    "task": "retest",
+    "start": 73.0,
+    "end": 74.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-V-3",
+    "task": "retest",
+    "start": 74.5,
+    "end": 76.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-V-2",
+    "task": "retest",
+    "start": 76.0,
+    "end": 77.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AC-2",
+    "task": "retest",
+    "start": 77.5,
+    "end": 79.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7484",
+    "task": "retest",
+    "start": 79.0,
+    "end": 82.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-Y",
+    "task": "retest",
+    "start": 82.0,
+    "end": 83.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AO-1",
+    "task": "retest",
+    "start": 83.5,
+    "end": 85.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-M-2",
+    "task": "retest",
+    "start": 85.0,
+    "end": 86.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AC-1",
+    "task": "retest",
+    "start": 86.5,
+    "end": 88.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AO-2",
+    "task": "retest",
+    "start": 88.0,
+    "end": 89.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-N-4",
+    "task": "retest",
+    "start": 89.5,
+    "end": 90.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-W-1",
+    "task": "retest",
+    "start": 90.0,
+    "end": 91.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-O",
+    "task": "retest",
+    "start": 91.5,
+    "end": 93.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AO-3",
+    "task": "retest",
+    "start": 93.0,
+    "end": 94.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-V-1",
     "task": "retest",
     "start": 94.5,
     "end": 96.0,
@@ -1104,25 +1104,25 @@
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-J-4",
+    "row": "CL-X-2",
     "task": "retest",
     "start": 96.0,
-    "end": 96.5,
+    "end": 97.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-X-1",
+    "row": "CL-W-3",
     "task": "retest",
-    "start": 96.5,
-    "end": 98.0,
+    "start": 97.5,
+    "end": 98.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-AA1",
+    "row": "CL-W-2",
     "task": "retest",
-    "start": 98.0,
+    "start": 98.5,
     "end": 100.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
@@ -1138,7 +1138,7 @@
     "resource_h": 17.5,
     "resource": "qa",
     "per_resource_h": {
-     "queue": 3.33,
+     "queue": 3.13,
      "qa": 17.5,
      "founder": 2.38,
      "lead": 0.75,
@@ -1152,7 +1152,7 @@
     "resource": "qa",
     "per_resource_h": {
      "qa": 34.5,
-     "queue": 2.91,
+     "queue": 2.81,
      "review": 2.82,
      "founder": 0.54,
      "build": 0.83,
@@ -1165,7 +1165,7 @@
     "resource": "qa",
     "per_resource_h": {
      "qa": 100.0,
-     "queue": 7.54,
+     "queue": 7.44,
      "review": 7.37,
      "founder": 0.65,
      "build": 2.14,
@@ -1178,7 +1178,7 @@
     "resource": "qa",
     "per_resource_h": {
      "qa": 116.5,
-     "queue": 8.81,
+     "queue": 8.72,
      "review": 8.09,
      "founder": 0.65,
      "build": 2.37,
@@ -1190,152 +1190,8 @@
  },
  "lane_starts": [
   {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "CL-AM",
-   "task": "build",
-   "title": "Passkey on the staging pool (1 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "lead",
-   "row": "PR-7021",
-   "task": "review",
-   "title": "records: 14 Dec rows for the next lanes (P-1013 20:00 rows, "
-  },
-  {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "PR-7057",
-   "task": "build",
-   "title": "runtime: RDS-ROTATION-INSIGHTS \u2014 RDS rotates the admin passw"
-  },
-  {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "PR-7464",
-   "task": "build",
-   "title": "runtime: RESET-POLL-WINDOW \u2014 the demo reset holds the won-pr"
-  },
-  {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "PR-7588",
-   "task": "build",
-   "title": "runtime: SOCIAL-SIGN-IN part b \u2014 invited staff sign in with "
-  },
-  {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "PR-7669",
-   "task": "build",
-   "title": "records: requirements copy 2026-12-18 (the team's 15 Dec set"
-  },
-  {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "PR-7723",
-   "task": "build",
-   "title": "runtime: SE2-TEAM-REFUSAL-WORDS (C6.11) \u2014 the case team's re"
-  },
-  {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "PR-7732",
-   "task": "build",
-   "title": "screens: UI-9 (UI-SHELL-POLISH) \u2014 case tabs with their own a"
-  },
-  {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "review",
-   "row": "PR-7749",
-   "task": "review",
-   "title": "screens: BUG-BATCH-B \u2014 film-path Minor batch B: QA-1313, QA-"
-  },
-  {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "PR-7763",
-   "task": "build",
-   "title": "screens: R1.80 UI-SHELL-POLISH UI-A2 \u2014 the Tasks pill takes "
-  },
-  {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "PR-7764",
-   "task": "build",
-   "title": "screens: R1.80 UI-SHELL-POLISH UI-7 \u2014 Plan and billing as ca"
-  },
-  {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "PR-7765",
-   "task": "build",
-   "title": "pipeline: STALL-1218 \u2014 the Enforcer catches stalls it missed"
-  },
-  {
-   "at": "Fri 18 Dec 18:22 IST",
-   "h": 0.0,
-   "lane": "qa",
-   "row": "QA-film1",
-   "task": "retest",
-   "title": "retest of 5 merged rows"
-  },
-  {
-   "at": "Fri 18 Dec 18:23 IST",
-   "h": 0.02,
-   "lane": "build",
-   "row": "PR-7677",
-   "task": "build",
-   "title": "screens: R1.80 UI-SHELL-POLISH UI-2 \u2014 the side menu's look ("
-  },
-  {
-   "at": "Fri 18 Dec 18:26 IST",
-   "h": 0.07,
-   "lane": "build",
-   "row": "PR-7484",
-   "task": "build",
-   "title": "screens: bulk Minor fixes, group I (validation and limits) \u2014"
-  },
-  {
-   "at": "Fri 18 Dec 18:27 IST",
-   "h": 0.08,
-   "lane": "build",
-   "row": "CL-AC-1",
-   "task": "build",
-   "title": "Messages and consent (3 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 18:27 IST",
-   "h": 0.08,
-   "lane": "build",
-   "row": "PR-7546",
-   "task": "build",
-   "title": "UX-IA-PER-SCREEN (R1.80): what sits inside every screen, 69 "
-  },
-  {
-   "at": "Fri 18 Dec 18:28 IST",
-   "h": 0.1,
-   "lane": "build",
-   "row": "CL-AH-1",
-   "task": "build",
-   "title": "Settings and console one-offs (3 rows)"
-  },
-  {
    "at": "Fri 18 Dec 18:32 IST",
-   "h": 0.17,
+   "h": 0.0,
    "lane": "build",
    "row": "CL-AA1",
    "task": "build",
@@ -1343,23 +1199,39 @@
   },
   {
    "at": "Fri 18 Dec 18:32 IST",
-   "h": 0.17,
+   "h": 0.0,
    "lane": "build",
-   "row": "CL-AA2",
+   "row": "CL-AH-1",
    "task": "build",
-   "title": "Booking background jobs (3 rows)"
+   "title": "Settings and console one-offs (3 rows)"
   },
   {
    "at": "Fri 18 Dec 18:32 IST",
-   "h": 0.17,
+   "h": 0.0,
    "lane": "build",
-   "row": "CL-AI",
+   "row": "CL-AM",
    "task": "build",
-   "title": "Trust and pay-link state (2 rows)"
+   "title": "Passkey on the staging pool (1 rows)"
   },
   {
    "at": "Fri 18 Dec 18:32 IST",
-   "h": 0.17,
+   "h": 0.0,
+   "lane": "build",
+   "row": "CL-Z-1",
+   "task": "build",
+   "title": "Server repeat and concurrency (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-6527",
+   "task": "build",
+   "title": "runtime: R1.1 DD-3 \u2014 compiled production image; migrations f"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
    "lane": "build",
    "row": "PR-7371",
    "task": "build",
@@ -1367,38 +1239,150 @@
   },
   {
    "at": "Fri 18 Dec 18:32 IST",
-   "h": 0.17,
+   "h": 0.0,
    "lane": "build",
-   "row": "PR-7747",
+   "row": "PR-7484",
    "task": "build",
-   "title": "runtime: R1.80 CORP-GOLDEN \u2014 the golden story's Sample emplo"
+   "title": "screens: bulk Minor fixes, group I (validation and limits) \u2014"
   },
   {
-   "at": "Fri 18 Dec 18:33 IST",
-   "h": 0.18,
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
    "lane": "review",
    "row": "PR-7679",
    "task": "review",
    "title": "screens: UI-8 (UI-SHELL-POLISH) \u2014 Open a case becomes the ri"
   },
   {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-7747",
+   "task": "build",
+   "title": "runtime: R1.80 CORP-GOLDEN \u2014 the golden story's Sample emplo"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-7763",
+   "task": "build",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-A2 \u2014 the Tasks pill takes "
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-7764",
+   "task": "build",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-7 \u2014 Plan and billing as ca"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "qa",
+   "row": "QA-film1",
+   "task": "retest",
+   "title": "retest of 5 merged rows"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "lead",
+   "row": "UI-3",
+   "task": "shape",
+   "title": "UI-SHELL-POLISH UI-3"
+  },
+  {
    "at": "Fri 18 Dec 18:36 IST",
-   "h": 0.23,
+   "h": 0.07,
+   "lane": "build",
+   "row": "CL-AI",
+   "task": "build",
+   "title": "Trust and pay-link state (2 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:36 IST",
+   "h": 0.07,
+   "lane": "build",
+   "row": "PR-7669",
+   "task": "build",
+   "title": "records: requirements copy 2026-12-18 (the team's 15 Dec set"
+  },
+  {
+   "at": "Fri 18 Dec 18:36 IST",
+   "h": 0.07,
+   "lane": "build",
+   "row": "PR-7732",
+   "task": "build",
+   "title": "screens: UI-9 (UI-SHELL-POLISH) \u2014 case tabs with their own a"
+  },
+  {
+   "at": "Fri 18 Dec 18:37 IST",
+   "h": 0.08,
+   "lane": "build",
+   "row": "PR-7588",
+   "task": "build",
+   "title": "runtime: SOCIAL-SIGN-IN part b \u2014 invited staff sign in with "
+  },
+  {
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.17,
+   "lane": "build",
+   "row": "CL-AC-1",
+   "task": "build",
+   "title": "Messages and consent (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.17,
    "lane": "build",
    "row": "CL-AD2",
    "task": "build",
    "title": "Sign-up verify page (2 rows)"
   },
   {
-   "at": "Fri 18 Dec 18:36 IST",
-   "h": 0.23,
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.17,
    "lane": "build",
-   "row": "PR-6527",
+   "row": "PR-6677",
    "task": "build",
-   "title": "runtime: R1.1 DD-3 \u2014 compiled production image; migrations f"
+   "title": "pipeline: STAGING-DISPATCH-ALLOW \u2014 the lane REST guard allow"
   },
   {
-   "at": "Fri 18 Dec 18:36 IST",
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.17,
+   "lane": "build",
+   "row": "PR-7464",
+   "task": "build",
+   "title": "runtime: RESET-POLL-WINDOW \u2014 the demo reset holds the won-pr"
+  },
+  {
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.17,
+   "lane": "build",
+   "row": "PR-7522",
+   "task": "build",
+   "title": "runtime: R1.1 STAGING-PRODUCTION-READY \u2014 staging's six peopl"
+  },
+  {
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.17,
+   "lane": "build",
+   "row": "PR-7765",
+   "task": "build",
+   "title": "pipeline: STALL-1218 \u2014 the Enforcer catches stalls it missed"
+  },
+  {
+   "at": "Fri 18 Dec 18:46 IST",
+   "h": 0.23,
+   "lane": "build",
+   "row": "CL-AA2",
+   "task": "build",
+   "title": "Booking background jobs (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:46 IST",
    "h": 0.23,
    "lane": "build",
    "row": "PR-7039",
@@ -1406,79 +1390,103 @@
    "title": "runtime: RDS-OWNER-LOGIN-ROLE \u2014 the owner's address signs in"
   },
   {
-   "at": "Fri 18 Dec 18:38 IST",
-   "h": 0.27,
+   "at": "Fri 18 Dec 18:46 IST",
+   "h": 0.23,
    "lane": "build",
-   "row": "PR-7522",
+   "row": "PR-7723",
    "task": "build",
-   "title": "runtime: R1.1 STAGING-PRODUCTION-READY \u2014 staging's six peopl"
+   "title": "runtime: SE2-TEAM-REFUSAL-WORDS (C6.11) \u2014 the case team's re"
   },
   {
-   "at": "Fri 18 Dec 18:40 IST",
-   "h": 0.3,
+   "at": "Fri 18 Dec 18:47 IST",
+   "h": 0.25,
    "lane": "build",
-   "row": "PR-6677",
+   "row": "PR-7057",
    "task": "build",
-   "title": "pipeline: STAGING-DISPATCH-ALLOW \u2014 the lane REST guard allow"
+   "title": "runtime: RDS-ROTATION-INSIGHTS \u2014 RDS rotates the admin passw"
   },
   {
-   "at": "Fri 18 Dec 18:40 IST",
+   "at": "Fri 18 Dec 18:47 IST",
+   "h": 0.25,
+   "lane": "build",
+   "row": "PR-7677",
+   "task": "build",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-2 \u2014 the side menu's look ("
+  },
+  {
+   "at": "Fri 18 Dec 18:50 IST",
    "h": 0.3,
+   "lane": "review",
+   "row": "PR-7747",
+   "task": "review",
+   "title": "runtime: R1.80 CORP-GOLDEN \u2014 the golden story's Sample emplo"
+  },
+  {
+   "at": "Fri 18 Dec 18:52 IST",
+   "h": 0.33,
+   "lane": "build",
+   "row": "PR-7546",
+   "task": "build",
+   "title": "UX-IA-PER-SCREEN (R1.80): what sits inside every screen, 69 "
+  },
+  {
+   "at": "Fri 18 Dec 18:53 IST",
+   "h": 0.35,
    "lane": "build",
    "row": "PR-7754",
    "task": "build",
    "title": "pipeline: WIP-CAP-APPROVED \u2014 wip-cap counts only approved pr"
   },
   {
-   "at": "Fri 18 Dec 18:40 IST",
-   "h": 0.3,
-   "lane": "review",
-   "row": "PR-7765",
-   "task": "review",
-   "title": "pipeline: STALL-1218 \u2014 the Enforcer catches stalls it missed"
-  },
-  {
-   "at": "Fri 18 Dec 18:42 IST",
-   "h": 0.33,
-   "lane": "build",
-   "row": "CL-Z-1",
-   "task": "build",
-   "title": "Server repeat and concurrency (3 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 18:50 IST",
-   "h": 0.47,
-   "lane": "review",
-   "row": "PR-7371",
-   "task": "review",
-   "title": "pipeline: GOLDEN-BOTH-STATES \u2014 every PR's suites run the gol"
-  },
-  {
-   "at": "Fri 18 Dec 18:51 IST",
-   "h": 0.48,
+   "at": "Fri 18 Dec 18:55 IST",
+   "h": 0.38,
    "lane": "review",
    "row": "PR-7484",
    "task": "review",
    "title": "screens: bulk Minor fixes, group I (validation and limits) \u2014"
   },
   {
-   "at": "Fri 18 Dec 18:54 IST",
-   "h": 0.53,
-   "lane": "lead",
-   "row": "PR-7669",
+   "at": "Fri 18 Dec 19:00 IST",
+   "h": 0.47,
+   "lane": "review",
+   "row": "CL-Z-1",
    "task": "review",
-   "title": "records: requirements copy 2026-12-18 (the team's 15 Dec set"
+   "title": "Server repeat and concurrency (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:01 IST",
+   "h": 0.48,
+   "lane": "review",
+   "row": "PR-6527",
+   "task": "review",
+   "title": "runtime: R1.1 DD-3 \u2014 compiled production image; migrations f"
   },
   {
    "at": "Fri 18 Dec 19:02 IST",
-   "h": 0.67,
-   "lane": "review",
-   "row": "PR-7736",
-   "task": "review",
-   "title": "runtime: QA-1421 \u2014 the client portal warns before it signs a"
+   "h": 0.5,
+   "lane": "lead",
+   "row": "CL-AG",
+   "task": "shape",
+   "title": "Undo on delete (1 rows)"
   },
   {
-   "at": "Fri 18 Dec 19:09 IST",
+   "at": "Fri 18 Dec 19:02 IST",
+   "h": 0.5,
+   "lane": "build",
+   "row": "UI-3",
+   "task": "build",
+   "title": "UI-SHELL-POLISH UI-3"
+  },
+  {
+   "at": "Fri 18 Dec 19:12 IST",
+   "h": 0.67,
+   "lane": "review",
+   "row": "PR-7749",
+   "task": "review",
+   "title": "screens: BUG-BATCH-B \u2014 film-path Minor batch B: QA-1313, QA-"
+  },
+  {
+   "at": "Fri 18 Dec 19:19 IST",
    "h": 0.78,
    "lane": "build",
    "row": "CL-A",
@@ -1486,7 +1494,15 @@
    "title": "Shell route guard (2 rows)"
   },
   {
-   "at": "Fri 18 Dec 19:09 IST",
+   "at": "Fri 18 Dec 19:19 IST",
+   "h": 0.78,
+   "lane": "review",
+   "row": "CL-AH-1",
+   "task": "review",
+   "title": "Settings and console one-offs (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:19 IST",
    "h": 0.78,
    "lane": "build",
    "row": "CL-C",
@@ -1494,180 +1510,164 @@
    "title": "Shell frame (8 rows)"
   },
   {
-   "at": "Fri 18 Dec 19:09 IST",
-   "h": 0.78,
+   "at": "Fri 18 Dec 19:24 IST",
+   "h": 0.87,
    "lane": "review",
-   "row": "PR-7747",
+   "row": "CL-AI",
    "task": "review",
-   "title": "runtime: R1.80 CORP-GOLDEN \u2014 the golden story's Sample emplo"
+   "title": "Trust and pay-link state (2 rows)"
   },
   {
-   "at": "Fri 18 Dec 19:09 IST",
-   "h": 0.78,
-   "lane": "lead",
-   "row": "UI-A2",
-   "task": "shape",
-   "title": "UI-SHELL-POLISH UI-A2"
-  },
-  {
-   "at": "Fri 18 Dec 19:19 IST",
-   "h": 0.95,
-   "lane": "review",
-   "row": "CL-Z-1",
-   "task": "review",
-   "title": "Server repeat and concurrency (3 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 19:20 IST",
+   "at": "Fri 18 Dec 19:30 IST",
    "h": 0.97,
    "lane": "review",
-   "row": "PR-7764",
+   "row": "PR-7522",
    "task": "review",
-   "title": "screens: R1.80 UI-SHELL-POLISH UI-7 \u2014 Plan and billing as ca"
+   "title": "runtime: R1.1 STAGING-PRODUCTION-READY \u2014 staging's six peopl"
   },
   {
    "at": "Fri 18 Dec 19:31 IST",
-   "h": 1.15,
+   "h": 0.98,
    "lane": "review",
    "row": "CL-AA2",
    "task": "review",
    "title": "Booking background jobs (3 rows)"
   },
   {
-   "at": "Fri 18 Dec 19:31 IST",
-   "h": 1.15,
+   "at": "Fri 18 Dec 19:32 IST",
+   "h": 1.0,
    "lane": "build",
-   "row": "CL-AP",
+   "row": "CL-AG",
    "task": "build",
-   "title": "Signing and pay door pages (2 rows)"
+   "title": "Undo on delete (1 rows)"
   },
   {
-   "at": "Fri 18 Dec 19:31 IST",
-   "h": 1.15,
-   "lane": "build",
-   "row": "CL-H-1",
-   "task": "build",
-   "title": "Wide tables at narrow widths (3 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 19:31 IST",
-   "h": 1.15,
-   "lane": "review",
-   "row": "PR-6677",
-   "task": "review",
-   "title": "pipeline: STAGING-DISPATCH-ALLOW \u2014 the lane REST guard allow"
-  },
-  {
-   "at": "Fri 18 Dec 19:38 IST",
-   "h": 1.27,
-   "lane": "review",
-   "row": "PR-7588",
-   "task": "review",
-   "title": "runtime: SOCIAL-SIGN-IN part b \u2014 invited staff sign in with "
-  },
-  {
-   "at": "Fri 18 Dec 19:39 IST",
-   "h": 1.28,
+   "at": "Fri 18 Dec 19:32 IST",
+   "h": 1.0,
    "lane": "lead",
-   "row": "UI-5",
-   "task": "shape",
-   "title": "UI-SHELL-POLISH UI-5 (waits on #7631)"
+   "row": "PR-7546",
+   "task": "review",
+   "title": "UX-IA-PER-SCREEN (R1.80): what sits inside every screen, 69 "
   },
   {
-   "at": "Fri 18 Dec 19:39 IST",
-   "h": 1.28,
-   "lane": "build",
-   "row": "UI-A2",
-   "task": "build",
-   "title": "UI-SHELL-POLISH UI-A2"
+   "at": "Fri 18 Dec 19:41 IST",
+   "h": 1.15,
+   "lane": "review",
+   "row": "PR-7620",
+   "task": "review",
+   "title": "qa: after-merge 17 Dec \u2014 carry over #7379's records (16 Dec "
   },
   {
-   "at": "Fri 18 Dec 19:44 IST",
-   "h": 1.37,
+   "at": "Fri 18 Dec 19:43 IST",
+   "h": 1.18,
    "lane": "review",
    "row": "CL-A",
    "task": "review",
    "title": "Shell route guard (2 rows)"
   },
   {
-   "at": "Fri 18 Dec 19:49 IST",
+   "at": "Fri 18 Dec 19:47 IST",
+   "h": 1.25,
+   "lane": "lead",
+   "row": "UI-A2",
+   "task": "shape",
+   "title": "UI-SHELL-POLISH UI-A2"
+  },
+  {
+   "at": "Fri 18 Dec 19:53 IST",
+   "h": 1.35,
+   "lane": "review",
+   "row": "PR-7371",
+   "task": "review",
+   "title": "pipeline: GOLDEN-BOTH-STATES \u2014 every PR's suites run the gol"
+  },
+  {
+   "at": "Fri 18 Dec 19:55 IST",
+   "h": 1.38,
+   "lane": "review",
+   "row": "PR-7585",
+   "task": "review",
+   "title": "deploy: SOCIAL-SIGN-IN part a \u2014 staff pool domain, Google pr"
+  },
+  {
+   "at": "Fri 18 Dec 19:59 IST",
    "h": 1.45,
    "lane": "review",
-   "row": "PR-6527",
+   "row": "CL-AC-1",
    "task": "review",
-   "title": "runtime: R1.1 DD-3 \u2014 compiled production image; migrations f"
+   "title": "Messages and consent (3 rows)"
   },
   {
-   "at": "Fri 18 Dec 19:56 IST",
+   "at": "Fri 18 Dec 19:59 IST",
+   "h": 1.45,
+   "lane": "build",
+   "row": "CL-AJ-1",
+   "task": "build",
+   "title": "Tests and tools only (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 20:06 IST",
    "h": 1.57,
-   "lane": "review",
-   "row": "PR-7064",
-   "task": "review",
-   "title": "tooling: decision-impact counts named backlog rows that cite"
+   "lane": "build",
+   "row": "CL-Z-2",
+   "task": "build",
+   "title": "Server repeat and concurrency (1 rows)"
   },
   {
-   "at": "Fri 18 Dec 20:00 IST",
-   "h": 1.63,
+   "at": "Fri 18 Dec 20:09 IST",
+   "h": 1.62,
    "lane": "review",
-   "row": "PR-7182",
+   "row": "CL-AM",
    "task": "review",
-   "title": "pipeline: Enforcer C22 + P-1030 \u2014 no idle standbys; auto-com"
+   "title": "Passkey on the staging pool (1 rows)"
   },
   {
-   "at": "Fri 18 Dec 20:07 IST",
-   "h": 1.75,
+   "at": "Fri 18 Dec 20:11 IST",
+   "h": 1.65,
    "lane": "build",
    "row": "CL-K",
    "task": "build",
    "title": "Release numbered two ways (2 rows)"
   },
   {
-   "at": "Fri 18 Dec 20:09 IST",
-   "h": 1.78,
-   "lane": "build",
-   "row": "UI-5",
-   "task": "build",
-   "title": "UI-SHELL-POLISH UI-5 (waits on #7631)"
-  },
-  {
-   "at": "Fri 18 Dec 20:09 IST",
-   "h": 1.78,
+   "at": "Fri 18 Dec 20:17 IST",
+   "h": 1.75,
    "lane": "lead",
-   "row": "UI-8b",
+   "row": "UI-10",
    "task": "shape",
-   "title": "UI-SHELL-POLISH UI-8b (after UI-8 #7679)"
+   "title": "UI-SHELL-POLISH UI-10 (settings and My account, after part 1"
   },
   {
-   "at": "Fri 18 Dec 20:11 IST",
+   "at": "Fri 18 Dec 20:17 IST",
+   "h": 1.75,
+   "lane": "build",
+   "row": "UI-A2",
+   "task": "build",
+   "title": "UI-SHELL-POLISH UI-A2"
+  },
+  {
+   "at": "Fri 18 Dec 20:20 IST",
+   "h": 1.8,
+   "lane": "build",
+   "row": "CL-AH-2",
+   "task": "build",
+   "title": "Settings and console one-offs (1 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 20:21 IST",
    "h": 1.82,
    "lane": "build",
-   "row": "CL-I-1",
+   "row": "CL-AP",
    "task": "build",
-   "title": "Build notes on screen (3 rows)"
+   "title": "Signing and pay door pages (2 rows)"
   },
   {
-   "at": "Fri 18 Dec 20:11 IST",
+   "at": "Fri 18 Dec 20:21 IST",
    "h": 1.82,
-   "lane": "review",
-   "row": "PR-7756",
-   "task": "review",
-   "title": "qa: after-merge retest QA-RETEST-1218 \u2014 closed QA-1340, QA-1"
-  },
-  {
-   "at": "Fri 18 Dec 20:18 IST",
-   "h": 1.93,
-   "lane": "review",
-   "row": "CL-AH-1",
-   "task": "review",
-   "title": "Settings and console one-offs (3 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 20:18 IST",
-   "h": 1.93,
    "lane": "build",
-   "row": "CL-AJ-1",
+   "row": "CL-H-1",
    "task": "build",
-   "title": "Tests and tools only (3 rows)"
+   "title": "Wide tables at narrow widths (3 rows)"
   }
  ],
  "resource_use_h": {
@@ -1678,8 +1678,8 @@
    "records": 6.5
   },
   "queue:product": {
-   "product": 75.2,
-   "test": 4.0
+   "test": 4.0,
+   "product": 73.6
   },
   "queue:records": {
    "records": 0.5
@@ -1766,8 +1766,8 @@
    ],
    "depends_on": [],
    "files": 0,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 20:52 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 21:02 IST"
   },
   {
    "id": "QA-r1",
@@ -1783,8 +1783,8 @@
    ],
    "depends_on": [],
    "files": 0,
-   "start": "Sun 20 Dec 04:52 IST",
-   "end": "Sun 20 Dec 05:22 IST"
+   "start": "Mon 21 Dec 00:02 IST",
+   "end": "Mon 21 Dec 00:32 IST"
   },
   {
    "id": "QA-after",
@@ -1802,23 +1802,8 @@
    ],
    "depends_on": [],
    "files": 0,
-   "start": "Wed 23 Dec 11:52 IST",
-   "end": "Wed 23 Dec 13:22 IST"
-  },
-  {
-   "id": "PR-7678",
-   "title": "screens: SHOW-PASSWORD \u2014 a \"Show password\" button on the sign-up, sign-in and set-password",
-   "type": "product",
-   "stage": "ci_queue",
-   "bar": "flight",
-   "size": "L",
-   "size_assumed": null,
-   "pr": 7678,
-   "qa_rows": [],
-   "depends_on": [],
-   "files": 29,
-   "start": "Fri 18 Dec 19:09 IST",
-   "end": "Fri 18 Dec 19:56 IST"
+   "start": "Tue 22 Dec 22:32 IST",
+   "end": "Wed 23 Dec 00:02 IST"
   },
   {
    "id": "PR-7680",
@@ -1832,8 +1817,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 2,
-   "start": "Fri 18 Dec 20:07 IST",
-   "end": "Fri 18 Dec 20:54 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:19 IST"
   },
   {
    "id": "PR-7703",
@@ -1847,8 +1832,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 11,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 19:09 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:19 IST"
   },
   {
    "id": "PR-7761",
@@ -1862,8 +1847,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 2,
-   "start": "Fri 18 Dec 19:09 IST",
-   "end": "Fri 18 Dec 19:56 IST"
+   "start": "Fri 18 Dec 22:39 IST",
+   "end": "Fri 18 Dec 23:26 IST"
   },
   {
    "id": "PR-7766",
@@ -1877,8 +1862,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 2,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 19:09 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:19 IST"
   },
   {
    "id": "PR-7770",
@@ -1892,8 +1877,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 41,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 18:30 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 18:40 IST"
   },
   {
    "id": "PR-7627",
@@ -1911,8 +1896,8 @@
    ],
    "depends_on": [],
    "files": 6,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Sat 19 Dec 04:22 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Sat 19 Dec 15:32 IST"
   },
   {
    "id": "PR-7631",
@@ -1926,23 +1911,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 30,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 19:09 IST"
-  },
-  {
-   "id": "PR-7634",
-   "title": "screens: UI-6 (UI-SHELL-POLISH) \u2014 case page header: the next step is the one primary, reco",
-   "type": "product",
-   "stage": "ci_queue",
-   "bar": "film1",
-   "size": "L",
-   "size_assumed": null,
-   "pr": 7634,
-   "qa_rows": [],
-   "depends_on": [],
-   "files": 21,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 19:09 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:19 IST"
   },
   {
    "id": "PR-7748",
@@ -1966,8 +1936,8 @@
    ],
    "depends_on": [],
    "files": 35,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Sat 19 Dec 20:22 IST"
+   "start": "Fri 18 Dec 19:12 IST",
+   "end": "Sat 19 Dec 01:32 IST"
   },
   {
    "id": "PR-7751",
@@ -1987,8 +1957,8 @@
    ],
    "depends_on": [],
    "files": 9,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Sat 19 Dec 09:52 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Sat 19 Dec 12:32 IST"
   },
   {
    "id": "PR-7753",
@@ -2007,8 +1977,8 @@
    ],
    "depends_on": [],
    "files": 4,
-   "start": "Fri 18 Dec 19:09 IST",
-   "end": "Sat 19 Dec 02:52 IST"
+   "start": "Fri 18 Dec 19:12 IST",
+   "end": "Sat 19 Dec 17:32 IST"
   },
   {
    "id": "PR-7682",
@@ -2024,8 +1994,8 @@
    ],
    "depends_on": [],
    "files": 3,
-   "start": "Fri 18 Dec 19:23 IST",
-   "end": "Sun 20 Dec 05:52 IST"
+   "start": "Fri 18 Dec 20:20 IST",
+   "end": "Sun 20 Dec 05:32 IST"
   },
   {
    "id": "PR-7691",
@@ -2039,8 +2009,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 7,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 19:23 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:12 IST"
   },
   {
    "id": "PR-7692",
@@ -2054,8 +2024,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 8,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 19:16 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:12 IST"
   },
   {
    "id": "PR-7696",
@@ -2069,8 +2039,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 6,
-   "start": "Fri 18 Dec 18:48 IST",
-   "end": "Fri 18 Dec 19:37 IST"
+   "start": "Fri 18 Dec 18:58 IST",
+   "end": "Fri 18 Dec 19:47 IST"
   },
   {
    "id": "PR-7700",
@@ -2084,8 +2054,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 20,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 19:02 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:33 IST"
   },
   {
    "id": "PR-7752",
@@ -2099,8 +2069,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 7,
-   "start": "Fri 18 Dec 18:48 IST",
-   "end": "Fri 18 Dec 19:28 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:33 IST"
   },
   {
    "id": "PR-7755",
@@ -2114,8 +2084,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 7,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 19:23 IST"
+   "start": "Fri 18 Dec 18:58 IST",
+   "end": "Fri 18 Dec 19:38 IST"
   },
   {
    "id": "PR-7021",
@@ -2129,8 +2099,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 2,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 18:45 IST"
+   "start": "Fri 18 Dec 21:32 IST",
+   "end": "Fri 18 Dec 22:30 IST"
   },
   {
    "id": "PR-7064",
@@ -2144,8 +2114,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 1,
-   "start": "Fri 18 Dec 19:56 IST",
-   "end": "Fri 18 Dec 21:05 IST"
+   "start": "Sat 19 Dec 01:10 IST",
+   "end": "Sat 19 Dec 09:40 IST"
   },
   {
    "id": "PR-7182",
@@ -2159,8 +2129,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 2,
-   "start": "Fri 18 Dec 20:00 IST",
-   "end": "Fri 18 Dec 21:09 IST"
+   "start": "Fri 18 Dec 20:47 IST",
+   "end": "Fri 18 Dec 22:31 IST"
   },
   {
    "id": "PR-7585",
@@ -2174,8 +2144,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 8,
-   "start": "Sat 19 Dec 00:54 IST",
-   "end": "Sat 19 Dec 02:10 IST"
+   "start": "Fri 18 Dec 19:55 IST",
+   "end": "Fri 18 Dec 21:11 IST"
   },
   {
    "id": "PR-7591",
@@ -2189,8 +2159,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 8,
-   "start": "Sat 19 Dec 01:19 IST",
-   "end": "Sat 19 Dec 02:35 IST"
+   "start": "Sat 19 Dec 00:51 IST",
+   "end": "Sat 19 Dec 02:07 IST"
   },
   {
    "id": "PR-7620",
@@ -2204,8 +2174,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 18,
-   "start": "Fri 18 Dec 22:12 IST",
-   "end": "Fri 18 Dec 23:35 IST"
+   "start": "Fri 18 Dec 19:41 IST",
+   "end": "Fri 18 Dec 20:56 IST"
   },
   {
    "id": "PR-7635",
@@ -2219,8 +2189,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 4,
-   "start": "Sat 19 Dec 01:46 IST",
-   "end": "Sat 19 Dec 10:06 IST"
+   "start": "Fri 18 Dec 21:28 IST",
+   "end": "Fri 18 Dec 22:37 IST"
   },
   {
    "id": "PR-7715",
@@ -2234,7 +2204,7 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 9,
-   "start": "Fri 18 Dec 22:54 IST",
+   "start": "Sat 19 Dec 01:20 IST",
    "end": "Sat 19 Dec 09:40 IST"
   },
   {
@@ -2249,8 +2219,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 17,
-   "start": "Sat 19 Dec 00:23 IST",
-   "end": "Sat 19 Dec 10:06 IST"
+   "start": "Sat 19 Dec 00:00 IST",
+   "end": "Sat 19 Dec 09:40 IST"
   },
   {
    "id": "PR-7679",
@@ -2264,8 +2234,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 40,
-   "start": "Fri 18 Dec 18:33 IST",
-   "end": "Fri 18 Dec 19:54 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:41 IST"
   },
   {
    "id": "PR-7730",
@@ -2279,8 +2249,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 6,
-   "start": "Fri 18 Dec 23:05 IST",
-   "end": "Sat 19 Dec 00:21 IST"
+   "start": "Sat 19 Dec 00:51 IST",
+   "end": "Sat 19 Dec 02:07 IST"
   },
   {
    "id": "PR-7736",
@@ -2296,8 +2266,8 @@
    ],
    "depends_on": [],
    "files": 26,
-   "start": "Fri 18 Dec 19:02 IST",
-   "end": "Fri 18 Dec 23:52 IST"
+   "start": "Fri 18 Dec 20:24 IST",
+   "end": "Sat 19 Dec 04:32 IST"
   },
   {
    "id": "PR-7741",
@@ -2313,8 +2283,8 @@
    ],
    "depends_on": [],
    "files": 18,
-   "start": "Fri 18 Dec 20:39 IST",
-   "end": "Sat 19 Dec 04:52 IST"
+   "start": "Sat 19 Dec 00:23 IST",
+   "end": "Sat 19 Dec 07:32 IST"
   },
   {
    "id": "PR-7749",
@@ -2330,9 +2300,9 @@
     1431
    ],
    "depends_on": [],
-   "files": 35,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 21:52 IST"
+   "files": 37,
+   "start": "Fri 18 Dec 19:12 IST",
+   "end": "Sat 19 Dec 04:02 IST"
   },
   {
    "id": "PR-7756",
@@ -2350,8 +2320,8 @@
    ],
    "depends_on": [],
    "files": 23,
-   "start": "Fri 18 Dec 20:11 IST",
-   "end": "Fri 18 Dec 23:22 IST"
+   "start": "Fri 18 Dec 20:50 IST",
+   "end": "Sat 19 Dec 03:02 IST"
   },
   {
    "id": "PR-6527",
@@ -2365,8 +2335,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 26,
-   "start": "Fri 18 Dec 18:36 IST",
-   "end": "Fri 18 Dec 20:58 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 20:10 IST"
   },
   {
    "id": "PR-6677",
@@ -2380,8 +2350,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 5,
-   "start": "Fri 18 Dec 18:40 IST",
-   "end": "Fri 18 Dec 20:40 IST"
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Fri 18 Dec 21:30 IST"
   },
   {
    "id": "PR-7039",
@@ -2395,8 +2365,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 7,
-   "start": "Fri 18 Dec 18:36 IST",
-   "end": "Sat 19 Dec 09:40 IST"
+   "start": "Fri 18 Dec 18:46 IST",
+   "end": "Fri 18 Dec 23:11 IST"
   },
   {
    "id": "PR-7057",
@@ -2410,8 +2380,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 13,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Sat 19 Dec 01:39 IST"
+   "start": "Fri 18 Dec 18:47 IST",
+   "end": "Sat 19 Dec 01:20 IST"
   },
   {
    "id": "PR-7371",
@@ -2426,7 +2396,7 @@
    "depends_on": [],
    "files": 8,
    "start": "Fri 18 Dec 18:32 IST",
-   "end": "Fri 18 Dec 20:08 IST"
+   "end": "Fri 18 Dec 21:02 IST"
   },
   {
    "id": "PR-7464",
@@ -2440,8 +2410,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 5,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Sat 19 Dec 01:10 IST"
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Fri 18 Dec 22:39 IST"
   },
   {
    "id": "PR-7522",
@@ -2455,8 +2425,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 13,
-   "start": "Fri 18 Dec 18:38 IST",
-   "end": "Fri 18 Dec 21:34 IST"
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Fri 18 Dec 20:39 IST"
   },
   {
    "id": "PR-7588",
@@ -2470,8 +2440,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 15,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 20:58 IST"
+   "start": "Fri 18 Dec 18:37 IST",
+   "end": "Fri 18 Dec 23:26 IST"
   },
   {
    "id": "PR-7669",
@@ -2485,8 +2455,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 90,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 19:17 IST"
+   "start": "Fri 18 Dec 18:36 IST",
+   "end": "Fri 18 Dec 22:22 IST"
   },
   {
    "id": "PR-7723",
@@ -2500,8 +2470,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 5,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Sat 19 Dec 00:14 IST"
+   "start": "Fri 18 Dec 18:46 IST",
+   "end": "Fri 18 Dec 22:22 IST"
   },
   {
    "id": "PR-7754",
@@ -2515,7 +2485,7 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 4,
-   "start": "Fri 18 Dec 18:40 IST",
+   "start": "Fri 18 Dec 18:53 IST",
    "end": "Sat 19 Dec 09:40 IST"
   },
   {
@@ -2530,8 +2500,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 10,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 19:49 IST"
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Fri 18 Dec 21:47 IST"
   },
   {
    "id": "PR-7546",
@@ -2545,8 +2515,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 100,
-   "start": "Fri 18 Dec 18:27 IST",
-   "end": "Fri 18 Dec 23:27 IST"
+   "start": "Fri 18 Dec 18:52 IST",
+   "end": "Fri 18 Dec 19:55 IST"
   },
   {
    "id": "PR-7677",
@@ -2560,8 +2530,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 18,
-   "start": "Fri 18 Dec 18:23 IST",
-   "end": "Fri 18 Dec 23:28 IST"
+   "start": "Fri 18 Dec 18:47 IST",
+   "end": "Sat 19 Dec 03:13 IST"
   },
   {
    "id": "PR-7732",
@@ -2575,8 +2545,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 16,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Sat 19 Dec 00:02 IST"
+   "start": "Fri 18 Dec 18:36 IST",
+   "end": "Fri 18 Dec 23:58 IST"
   },
   {
    "id": "PR-7747",
@@ -2591,7 +2561,7 @@
    "depends_on": [],
    "files": 13,
    "start": "Fri 18 Dec 18:32 IST",
-   "end": "Fri 18 Dec 20:18 IST"
+   "end": "Fri 18 Dec 19:59 IST"
   },
   {
    "id": "PR-7763",
@@ -2605,8 +2575,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 8,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Sat 19 Dec 00:50 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Sat 19 Dec 03:19 IST"
   },
   {
    "id": "PR-7764",
@@ -2620,8 +2590,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 7,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Fri 18 Dec 20:36 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 23:17 IST"
   },
   {
    "id": "PR-7484",
@@ -2642,8 +2612,8 @@
    ],
    "depends_on": [],
    "files": 11,
-   "start": "Fri 18 Dec 18:26 IST",
-   "end": "Tue 22 Dec 14:52 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Tue 22 Dec 04:32 IST"
   },
   {
    "id": "CL-A",
@@ -2668,8 +2638,8 @@
     }
    ],
    "files": 4,
-   "start": "Fri 18 Dec 19:09 IST",
-   "end": "Sat 19 Dec 00:52 IST"
+   "start": "Fri 18 Dec 19:19 IST",
+   "end": "Sat 19 Dec 06:32 IST"
   },
   {
    "id": "CL-AD2",
@@ -2686,8 +2656,8 @@
    ],
    "depends_on": [],
    "files": 1,
-   "start": "Fri 18 Dec 18:36 IST",
-   "end": "Sat 19 Dec 05:52 IST"
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Sat 19 Dec 05:32 IST"
   },
   {
    "id": "CL-AM",
@@ -2703,8 +2673,8 @@
    ],
    "depends_on": [],
    "files": 1,
-   "start": "Fri 18 Dec 18:22 IST",
-   "end": "Sat 19 Dec 22:22 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Sat 19 Dec 07:02 IST"
   },
   {
    "id": "CL-C",
@@ -2735,8 +2705,8 @@
     }
    ],
    "files": 2,
-   "start": "Fri 18 Dec 19:09 IST",
-   "end": "Sat 19 Dec 13:52 IST"
+   "start": "Fri 18 Dec 19:19 IST",
+   "end": "Sat 19 Dec 21:32 IST"
   },
   {
    "id": "CL-I-1",
@@ -2783,8 +2753,8 @@
     }
    ],
    "files": 9,
-   "start": "Fri 18 Dec 20:11 IST",
-   "end": "Sat 19 Dec 07:22 IST"
+   "start": "Fri 18 Dec 21:36 IST",
+   "end": "Sat 19 Dec 14:02 IST"
   },
   {
    "id": "CL-I-2",
@@ -2839,8 +2809,8 @@
     }
    ],
    "files": 9,
-   "start": "Fri 18 Dec 22:01 IST",
-   "end": "Sat 19 Dec 15:52 IST"
+   "start": "Sat 19 Dec 00:07 IST",
+   "end": "Sat 19 Dec 22:32 IST"
   },
   {
    "id": "CL-K",
@@ -2858,13 +2828,6 @@
    "depends_on": [
     {
      "id": "PR-7627",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7634",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
@@ -2893,8 +2856,8 @@
     }
    ],
    "files": 3,
-   "start": "Fri 18 Dec 20:07 IST",
-   "end": "Sat 19 Dec 14:52 IST"
+   "start": "Fri 18 Dec 20:11 IST",
+   "end": "Sat 19 Dec 08:32 IST"
   },
   {
    "id": "CL-L",
@@ -2916,14 +2879,6 @@
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7634",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/submission.tsx"
      ]
     },
     {
@@ -2963,8 +2918,8 @@
     }
    ],
    "files": 5,
-   "start": "Fri 18 Dec 21:30 IST",
-   "end": "Sat 19 Dec 21:52 IST"
+   "start": "Fri 18 Dec 21:34 IST",
+   "end": "Sat 19 Dec 10:02 IST"
   },
   {
    "id": "CL-AA1",
@@ -2984,7 +2939,7 @@
    "depends_on": [],
    "files": 7,
    "start": "Fri 18 Dec 18:32 IST",
-   "end": "Tue 22 Dec 22:22 IST"
+   "end": "Sun 20 Dec 09:32 IST"
   },
   {
    "id": "CL-AA2",
@@ -3002,8 +2957,8 @@
    ],
    "depends_on": [],
    "files": 1,
-   "start": "Fri 18 Dec 18:32 IST",
-   "end": "Mon 21 Dec 16:52 IST"
+   "start": "Fri 18 Dec 18:46 IST",
+   "end": "Mon 21 Dec 21:02 IST"
   },
   {
    "id": "CL-AB-1",
@@ -3037,8 +2992,8 @@
     }
    ],
    "files": 6,
-   "start": "Fri 18 Dec 21:30 IST",
-   "end": "Mon 21 Dec 09:52 IST"
+   "start": "Fri 18 Dec 21:34 IST",
+   "end": "Sun 20 Dec 16:32 IST"
   },
   {
    "id": "CL-AB-2",
@@ -3081,8 +3036,8 @@
     }
    ],
    "files": 6,
-   "start": "Fri 18 Dec 23:22 IST",
-   "end": "Sun 20 Dec 07:22 IST"
+   "start": "Fri 18 Dec 23:24 IST",
+   "end": "Sun 20 Dec 20:32 IST"
   },
   {
    "id": "CL-AB-3",
@@ -3134,8 +3089,8 @@
     }
    ],
    "files": 6,
-   "start": "Sat 19 Dec 02:54 IST",
-   "end": "Tue 22 Dec 08:22 IST"
+   "start": "Sat 19 Dec 01:45 IST",
+   "end": "Mon 21 Dec 16:32 IST"
   },
   {
    "id": "CL-AB-4",
@@ -3194,8 +3149,8 @@
     }
    ],
    "files": 6,
-   "start": "Sat 19 Dec 04:44 IST",
-   "end": "Mon 21 Dec 17:22 IST"
+   "start": "Sat 19 Dec 03:35 IST",
+   "end": "Sun 20 Dec 17:32 IST"
   },
   {
    "id": "CL-AC-1",
@@ -3213,8 +3168,8 @@
    ],
    "depends_on": [],
    "files": 6,
-   "start": "Fri 18 Dec 18:27 IST",
-   "end": "Sun 20 Dec 08:52 IST"
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Tue 22 Dec 10:32 IST"
   },
   {
    "id": "CL-AC-2",
@@ -3242,8 +3197,8 @@
     }
    ],
    "files": 6,
-   "start": "Fri 18 Dec 21:51 IST",
-   "end": "Sun 20 Dec 12:22 IST"
+   "start": "Fri 18 Dec 21:15 IST",
+   "end": "Tue 22 Dec 01:32 IST"
   },
   {
    "id": "CL-AD3",
@@ -3276,8 +3231,8 @@
     }
    ],
    "files": 5,
-   "start": "Fri 18 Dec 20:58 IST",
-   "end": "Sun 20 Dec 16:52 IST"
+   "start": "Fri 18 Dec 23:26 IST",
+   "end": "Mon 21 Dec 03:32 IST"
   },
   {
    "id": "CL-AI",
@@ -3294,8 +3249,8 @@
    ],
    "depends_on": [],
    "files": 3,
-   "start": "Fri 18 Dec 18:32 IST",
-   "end": "Sun 20 Dec 20:52 IST"
+   "start": "Fri 18 Dec 18:36 IST",
+   "end": "Sun 20 Dec 06:32 IST"
   },
   {
    "id": "CL-AO-1",
@@ -3337,8 +3292,8 @@
     }
    ],
    "files": 9,
-   "start": "Fri 18 Dec 22:53 IST",
-   "end": "Mon 21 Dec 01:22 IST"
+   "start": "Fri 18 Dec 22:57 IST",
+   "end": "Tue 22 Dec 07:32 IST"
   },
   {
    "id": "CL-AO-2",
@@ -3389,8 +3344,8 @@
     }
    ],
    "files": 9,
-   "start": "Sat 19 Dec 00:43 IST",
-   "end": "Mon 21 Dec 05:52 IST"
+   "start": "Sat 19 Dec 00:58 IST",
+   "end": "Tue 22 Dec 12:02 IST"
   },
   {
    "id": "CL-AO-3",
@@ -3450,8 +3405,8 @@
     }
    ],
    "files": 9,
-   "start": "Sat 19 Dec 02:33 IST",
-   "end": "Mon 21 Dec 21:52 IST"
+   "start": "Sat 19 Dec 02:48 IST",
+   "end": "Tue 22 Dec 17:02 IST"
   },
   {
    "id": "CL-AO-4",
@@ -3519,8 +3474,8 @@
     }
    ],
    "files": 9,
-   "start": "Sat 19 Dec 04:23 IST",
-   "end": "Mon 21 Dec 08:22 IST"
+   "start": "Sat 19 Dec 04:38 IST",
+   "end": "Sun 20 Dec 13:32 IST"
   },
   {
    "id": "CL-AP",
@@ -3545,8 +3500,8 @@
     }
    ],
    "files": 2,
-   "start": "Fri 18 Dec 19:31 IST",
-   "end": "Mon 21 Dec 10:52 IST"
+   "start": "Fri 18 Dec 20:21 IST",
+   "end": "Sun 20 Dec 12:32 IST"
   },
   {
    "id": "CL-F",
@@ -3586,8 +3541,8 @@
     }
    ],
    "files": 5,
-   "start": "Fri 18 Dec 20:43 IST",
-   "end": "Tue 22 Dec 03:52 IST"
+   "start": "Fri 18 Dec 20:46 IST",
+   "end": "Sun 20 Dec 11:02 IST"
   },
   {
    "id": "CL-H-1",
@@ -3620,8 +3575,8 @@
     }
    ],
    "files": 4,
-   "start": "Fri 18 Dec 19:31 IST",
-   "end": "Mon 21 Dec 13:52 IST"
+   "start": "Fri 18 Dec 20:21 IST",
+   "end": "Mon 21 Dec 09:32 IST"
   },
   {
    "id": "CL-H-2",
@@ -3662,8 +3617,8 @@
     }
    ],
    "files": 4,
-   "start": "Fri 18 Dec 22:13 IST",
-   "end": "Mon 21 Dec 23:52 IST"
+   "start": "Fri 18 Dec 21:52 IST",
+   "end": "Sun 20 Dec 07:32 IST"
   },
   {
    "id": "CL-J-1",
@@ -3731,8 +3686,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 06:13 IST",
-   "end": "Mon 21 Dec 12:22 IST"
+   "start": "Sat 19 Dec 06:28 IST",
+   "end": "Sun 20 Dec 19:02 IST"
   },
   {
    "id": "CL-J-2",
@@ -3809,8 +3764,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 08:03 IST",
-   "end": "Mon 21 Dec 15:22 IST"
+   "start": "Sat 19 Dec 08:18 IST",
+   "end": "Sun 20 Dec 15:02 IST"
   },
   {
    "id": "CL-J-3",
@@ -3896,8 +3851,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 09:53 IST",
-   "end": "Tue 22 Dec 05:22 IST"
+   "start": "Sat 19 Dec 10:08 IST",
+   "end": "Mon 21 Dec 06:32 IST"
   },
   {
    "id": "CL-J-4",
@@ -3990,8 +3945,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 11:43 IST",
-   "end": "Tue 22 Dec 18:52 IST"
+   "start": "Sat 19 Dec 11:58 IST",
+   "end": "Sun 20 Dec 11:32 IST"
   },
   {
    "id": "CL-M-1",
@@ -4053,8 +4008,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 13:33 IST",
-   "end": "Tue 22 Dec 02:22 IST"
+   "start": "Sat 19 Dec 13:48 IST",
+   "end": "Mon 21 Dec 15:02 IST"
   },
   {
    "id": "CL-M-2",
@@ -4125,8 +4080,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 14:56 IST",
-   "end": "Sun 20 Dec 10:22 IST"
+   "start": "Sat 19 Dec 15:11 IST",
+   "end": "Tue 22 Dec 09:02 IST"
   },
   {
    "id": "CL-M-3",
@@ -4204,8 +4159,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 16:19 IST",
-   "end": "Sun 20 Dec 10:52 IST"
+   "start": "Sat 19 Dec 16:34 IST",
+   "end": "Sun 20 Dec 17:02 IST"
   },
   {
    "id": "CL-N-1",
@@ -4259,8 +4214,8 @@
     }
    ],
    "files": 2,
-   "start": "Sat 19 Dec 13:33 IST",
-   "end": "Sun 20 Dec 13:52 IST"
+   "start": "Sat 19 Dec 13:48 IST",
+   "end": "Mon 21 Dec 02:02 IST"
   },
   {
    "id": "CL-N-2",
@@ -4322,8 +4277,8 @@
     }
    ],
    "files": 2,
-   "start": "Sat 19 Dec 14:56 IST",
-   "end": "Sun 20 Dec 15:22 IST"
+   "start": "Sat 19 Dec 15:11 IST",
+   "end": "Mon 21 Dec 00:02 IST"
   },
   {
    "id": "CL-N-3",
@@ -4393,8 +4348,8 @@
     }
    ],
    "files": 2,
-   "start": "Sat 19 Dec 16:19 IST",
-   "end": "Sun 20 Dec 18:22 IST"
+   "start": "Sat 19 Dec 16:34 IST",
+   "end": "Mon 21 Dec 05:02 IST"
   },
   {
    "id": "CL-N-4",
@@ -4470,8 +4425,8 @@
     }
    ],
    "files": 2,
-   "start": "Sat 19 Dec 17:42 IST",
-   "end": "Tue 22 Dec 08:52 IST"
+   "start": "Sat 19 Dec 17:57 IST",
+   "end": "Tue 22 Dec 12:32 IST"
   },
   {
    "id": "CL-O",
@@ -4511,8 +4466,8 @@
     }
    ],
    "files": 5,
-   "start": "Fri 18 Dec 23:52 IST",
-   "end": "Sun 20 Dec 19:52 IST"
+   "start": "Sat 19 Dec 01:57 IST",
+   "end": "Tue 22 Dec 15:32 IST"
   },
   {
    "id": "CL-P",
@@ -4573,8 +4528,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 13:33 IST",
-   "end": "Tue 22 Dec 11:52 IST"
+   "start": "Sat 19 Dec 13:48 IST",
+   "end": "Mon 21 Dec 19:32 IST"
   },
   {
    "id": "CL-R-1",
@@ -4687,8 +4642,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 17:42 IST",
-   "end": "Sun 20 Dec 22:22 IST"
+   "start": "Sat 19 Dec 17:57 IST",
+   "end": "Mon 21 Dec 08:02 IST"
   },
   {
    "id": "CL-R-2",
@@ -4808,8 +4763,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 19:05 IST",
-   "end": "Mon 21 Dec 22:22 IST"
+   "start": "Sat 19 Dec 19:20 IST",
+   "end": "Sun 20 Dec 22:32 IST"
   },
   {
    "id": "CL-T-1",
@@ -4828,13 +4783,6 @@
    "depends_on": [
     {
      "id": "PR-7627",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7634",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
@@ -4918,8 +4866,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 17:42 IST",
-   "end": "Sun 20 Dec 23:52 IST"
+   "start": "Sat 19 Dec 17:57 IST",
+   "end": "Mon 21 Dec 11:02 IST"
   },
   {
    "id": "CL-T-2",
@@ -4936,13 +4884,6 @@
    "depends_on": [
     {
      "id": "PR-7627",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7634",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
@@ -5035,8 +4976,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 19:32 IST",
-   "end": "Mon 21 Dec 22:52 IST"
+   "start": "Sat 19 Dec 19:47 IST",
+   "end": "Mon 21 Dec 13:32 IST"
   },
   {
    "id": "CL-U",
@@ -5063,8 +5004,8 @@
     }
    ],
    "files": 3,
-   "start": "Fri 18 Dec 21:30 IST",
-   "end": "Tue 22 Dec 16:52 IST"
+   "start": "Fri 18 Dec 21:34 IST",
+   "end": "Mon 21 Dec 13:02 IST"
   },
   {
    "id": "CL-V-1",
@@ -5163,8 +5104,8 @@
     }
    ],
    "files": 11,
-   "start": "Sat 19 Dec 21:22 IST",
-   "end": "Mon 21 Dec 02:52 IST"
+   "start": "Sat 19 Dec 21:37 IST",
+   "end": "Tue 22 Dec 18:32 IST"
   },
   {
    "id": "CL-V-2",
@@ -5272,8 +5213,8 @@
     }
    ],
    "files": 11,
-   "start": "Sat 19 Dec 23:12 IST",
-   "end": "Mon 21 Dec 04:22 IST"
+   "start": "Sat 19 Dec 23:27 IST",
+   "end": "Tue 22 Dec 00:02 IST"
   },
   {
    "id": "CL-V-3",
@@ -5390,8 +5331,8 @@
     }
    ],
    "files": 11,
-   "start": "Sun 20 Dec 01:02 IST",
-   "end": "Tue 22 Dec 06:52 IST"
+   "start": "Sun 20 Dec 01:17 IST",
+   "end": "Mon 21 Dec 22:32 IST"
   },
   {
    "id": "CL-W-1",
@@ -5408,13 +5349,6 @@
     254
    ],
    "depends_on": [
-    {
-     "id": "PR-7634",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/submission.tsx"
-     ]
-    },
     {
      "id": "CL-K",
      "why": "contract",
@@ -5454,8 +5388,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 21:22 IST",
-   "end": "Mon 21 Dec 07:22 IST"
+   "start": "Sat 19 Dec 21:37 IST",
+   "end": "Tue 22 Dec 14:02 IST"
   },
   {
    "id": "CL-W-2",
@@ -5472,13 +5406,6 @@
     1212
    ],
    "depends_on": [
-    {
-     "id": "PR-7634",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/submission.tsx"
-     ]
-    },
     {
      "id": "CL-K",
      "why": "contract",
@@ -5527,8 +5454,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 23:12 IST",
-   "end": "Mon 21 Dec 18:52 IST"
+   "start": "Sat 19 Dec 23:27 IST",
+   "end": "Tue 22 Dec 22:32 IST"
   },
   {
    "id": "CL-W-3",
@@ -5544,13 +5471,6 @@
     521
    ],
    "depends_on": [
-    {
-     "id": "PR-7634",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/submission.tsx"
-     ]
-    },
     {
      "id": "CL-K",
      "why": "contract",
@@ -5608,8 +5528,8 @@
     }
    ],
    "files": 7,
-   "start": "Sun 20 Dec 01:02 IST",
-   "end": "Tue 22 Dec 00:52 IST"
+   "start": "Sun 20 Dec 01:17 IST",
+   "end": "Tue 22 Dec 21:02 IST"
   },
   {
    "id": "CL-X-1",
@@ -5628,13 +5548,6 @@
    "depends_on": [
     {
      "id": "PR-7627",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7634",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
@@ -5754,8 +5667,8 @@
     }
    ],
    "files": 6,
-   "start": "Sat 19 Dec 21:22 IST",
-   "end": "Tue 22 Dec 20:22 IST"
+   "start": "Sat 19 Dec 21:37 IST",
+   "end": "Sun 20 Dec 22:02 IST"
   },
   {
    "id": "CL-X-2",
@@ -5774,13 +5687,6 @@
    "depends_on": [
     {
      "id": "PR-7627",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7634",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
@@ -5909,8 +5815,8 @@
     }
    ],
    "files": 6,
-   "start": "Sat 19 Dec 23:12 IST",
-   "end": "Mon 21 Dec 20:22 IST"
+   "start": "Sat 19 Dec 23:27 IST",
+   "end": "Tue 22 Dec 20:02 IST"
   },
   {
    "id": "CL-Y",
@@ -5976,8 +5882,8 @@
     }
    ],
    "files": 6,
-   "start": "Sat 19 Dec 14:56 IST",
-   "end": "Tue 22 Dec 18:22 IST"
+   "start": "Sat 19 Dec 15:11 IST",
+   "end": "Tue 22 Dec 06:02 IST"
   },
   {
    "id": "CL-AF",
@@ -6004,8 +5910,8 @@
     }
    ],
    "files": 2,
-   "start": "Fri 18 Dec 22:06 IST",
-   "end": "Wed 23 Dec 11:52 IST"
+   "start": "Fri 18 Dec 22:15 IST",
+   "end": "Wed 23 Dec 09:02 IST"
   },
   {
    "id": "CL-AH-1",
@@ -6023,8 +5929,8 @@
    ],
    "depends_on": [],
    "files": 4,
-   "start": "Fri 18 Dec 18:28 IST",
-   "end": "Wed 23 Dec 14:52 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Wed 23 Dec 15:02 IST"
   },
   {
    "id": "CL-AH-2",
@@ -6050,8 +5956,8 @@
     }
    ],
    "files": 4,
-   "start": "Fri 18 Dec 21:17 IST",
-   "end": "Tue 22 Dec 23:52 IST"
+   "start": "Fri 18 Dec 20:20 IST",
+   "end": "Wed 23 Dec 05:32 IST"
   },
   {
    "id": "CL-AJ-1",
@@ -6077,8 +5983,8 @@
     }
    ],
    "files": 3,
-   "start": "Fri 18 Dec 20:18 IST",
-   "end": "Wed 23 Dec 08:52 IST"
+   "start": "Fri 18 Dec 19:59 IST",
+   "end": "Wed 23 Dec 03:32 IST"
   },
   {
    "id": "CL-AJ-2",
@@ -6113,8 +6019,8 @@
     }
    ],
    "files": 3,
-   "start": "Fri 18 Dec 23:00 IST",
-   "end": "Wed 23 Dec 10:22 IST"
+   "start": "Fri 18 Dec 21:22 IST",
+   "end": "Wed 23 Dec 12:02 IST"
   },
   {
    "id": "CL-AJ-3",
@@ -6158,8 +6064,8 @@
     }
    ],
    "files": 3,
-   "start": "Sat 19 Dec 00:28 IST",
-   "end": "Wed 23 Dec 05:52 IST"
+   "start": "Fri 18 Dec 22:51 IST",
+   "end": "Wed 23 Dec 10:32 IST"
   },
   {
    "id": "CL-AJ-4",
@@ -6212,8 +6118,8 @@
     }
    ],
    "files": 3,
-   "start": "Sat 19 Dec 01:56 IST",
-   "end": "Wed 23 Dec 07:22 IST"
+   "start": "Sat 19 Dec 00:14 IST",
+   "end": "Wed 23 Dec 01:32 IST"
   },
   {
    "id": "CL-AJ-5",
@@ -6274,8 +6180,8 @@
     }
    ],
    "files": 3,
-   "start": "Sat 19 Dec 03:19 IST",
-   "end": "Tue 22 Dec 23:22 IST"
+   "start": "Sat 19 Dec 01:37 IST",
+   "end": "Wed 23 Dec 06:32 IST"
   },
   {
    "id": "CL-E",
@@ -6314,8 +6220,8 @@
     }
    ],
    "files": 4,
-   "start": "Fri 18 Dec 21:30 IST",
-   "end": "Wed 23 Dec 02:52 IST"
+   "start": "Fri 18 Dec 21:34 IST",
+   "end": "Wed 23 Dec 04:32 IST"
   },
   {
    "id": "CL-Qm",
@@ -6389,8 +6295,8 @@
     }
    ],
    "files": 2,
-   "start": "Sat 19 Dec 20:28 IST",
-   "end": "Wed 23 Dec 01:52 IST"
+   "start": "Sat 19 Dec 20:43 IST",
+   "end": "Wed 23 Dec 07:32 IST"
   },
   {
    "id": "CL-Z-1",
@@ -6408,8 +6314,8 @@
    ],
    "depends_on": [],
    "files": 3,
-   "start": "Fri 18 Dec 18:42 IST",
-   "end": "Wed 23 Dec 04:22 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Wed 23 Dec 13:32 IST"
   },
   {
    "id": "CL-Z-2",
@@ -6435,8 +6341,8 @@
     }
    ],
    "files": 3,
-   "start": "Fri 18 Dec 20:18 IST",
-   "end": "Wed 23 Dec 00:22 IST"
+   "start": "Fri 18 Dec 20:06 IST",
+   "end": "Wed 23 Dec 02:02 IST"
   },
   {
    "id": "CL-AK",
@@ -6464,8 +6370,8 @@
    ],
    "depends_on": [],
    "files": 0,
-   "start": "Fri 18 Dec 21:09 IST",
-   "end": "Sun 20 Dec 04:52 IST"
+   "start": "Fri 18 Dec 21:47 IST",
+   "end": "Sun 20 Dec 05:02 IST"
   },
   {
    "id": "UI-10",
@@ -6485,8 +6391,8 @@
     }
    ],
    "files": 0,
-   "start": "Fri 18 Dec 20:39 IST",
-   "end": "Fri 18 Dec 23:19 IST"
+   "start": "Fri 18 Dec 20:17 IST",
+   "end": "Fri 18 Dec 22:39 IST"
   },
   {
    "id": "UI-3",
@@ -6500,8 +6406,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 0,
-   "start": "Fri 18 Dec 23:19 IST",
-   "end": "Sat 19 Dec 02:39 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 23:02 IST"
   },
   {
    "id": "UI-5",
@@ -6521,8 +6427,8 @@
     }
    ],
    "files": 0,
-   "start": "Fri 18 Dec 19:39 IST",
-   "end": "Sat 19 Dec 01:14 IST"
+   "start": "Fri 18 Dec 22:47 IST",
+   "end": "Sat 19 Dec 01:09 IST"
   },
   {
    "id": "UI-7",
@@ -6536,8 +6442,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 0,
-   "start": "Fri 18 Dec 22:33 IST",
-   "end": "Sat 19 Dec 00:53 IST"
+   "start": "Fri 18 Dec 20:47 IST",
+   "end": "Sat 19 Dec 02:55 IST"
   },
   {
    "id": "UI-8b",
@@ -6557,8 +6463,8 @@
     }
    ],
    "files": 0,
-   "start": "Fri 18 Dec 20:09 IST",
-   "end": "Fri 18 Dec 22:48 IST"
+   "start": "Fri 18 Dec 22:17 IST",
+   "end": "Sat 19 Dec 00:41 IST"
   },
   {
    "id": "UI-A2",
@@ -6572,8 +6478,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 0,
-   "start": "Fri 18 Dec 19:09 IST",
-   "end": "Sat 19 Dec 01:01 IST"
+   "start": "Fri 18 Dec 19:47 IST",
+   "end": "Sat 19 Dec 02:53 IST"
   },
   {
    "id": "CL-AG",
@@ -6589,67 +6495,59 @@
    ],
    "depends_on": [],
    "files": 0,
-   "start": "Fri 18 Dec 22:03 IST",
-   "end": "Wed 23 Dec 00:52 IST"
+   "start": "Fri 18 Dec 19:02 IST",
+   "end": "Wed 23 Dec 05:02 IST"
   }
  ],
  "losses": {
-  "window_min": 1440,
+  "window_min": 10,
   "availability": {
-   "min": 173,
-   "cause": "main red: 11 failed batches in runs of 2+",
+   "min": 0,
+   "cause": "main red: 0 failed batches in runs of 2+",
    "owner": "the Lead (stop the line: revert after 30 min red)",
-   "evidence": [
-    50145822204,
-    50142461573,
-    50231557588,
-    50227859463,
-    50245918902,
-    50249201816,
-    50251010527,
-    50254371514,
-    50256139395,
-    50260561898,
-    50260958458
-   ]
+   "evidence": []
   },
   "performance": {
-   "min": 170,
-   "cause": "green batches over 60 min: 170 min (62); PR checks over 45 min: 0 min (67)",
+   "min": 0,
+   "cause": "green batches over 60 min: 0 min (0); PR checks over 45 min: 0 min (0)",
    "owner": "pipeline (the Lead)"
   },
   "quality": {
-   "min": 1830,
-   "cause": "2 isolated failed batches; 38 Approve resets",
+   "min": 0,
+   "cause": "0 isolated failed batches; 0 Approve resets",
    "owner": "the lane whose PR failed; the reviewer for resets",
-   "evidence": [
-    50168861325,
-    50265552934
-   ]
+   "evidence": []
   }
  },
  "date_list": [
-  "Sun 20 Dec 04:52 IST",
-  "Sun 20 Dec 15:21 IST",
-  "Thu 24 Dec 06:10 IST",
-  "Tue 22 Dec 14:52 IST",
-  "Tue 22 Dec 22:22 IST",
-  "Wed 23 Dec 05:00 IST",
-  "Wed 23 Dec 12:57 IST",
-  "Wed 23 Dec 14:52 IST"
+  "Sun 20 Dec 05:02 IST",
+  "Sun 20 Dec 15:31 IST",
+  "Thu 24 Dec 06:20 IST",
+  "Tue 22 Dec 04:32 IST",
+  "Tue 22 Dec 18:11 IST",
+  "Tue 22 Dec 22:32 IST",
+  "Wed 23 Dec 13:07 IST",
+  "Wed 23 Dec 15:02 IST"
  ],
  "buffer_status": {
   "film1": {
-   "consumed": 0.0,
+   "consumed": 0.02,
    "complete": 0.0,
    "zone": "green",
-   "baseline": "this run (the first)"
+   "baseline": "F-20261218T1252Z"
   },
   "r1": {
-   "consumed": 0.0,
+   "consumed": 0.01,
    "complete": 0.0,
    "zone": "green",
-   "baseline": "this run (the first)"
+   "baseline": "F-20261218T1252Z"
   }
+ },
+ "vs_actual": {
+  "previous_id": "F-20261218T1252Z",
+  "film1_p50_before": "Sun 20 Dec 04:52 IST",
+  "film1_p50_now": "Sun 20 Dec 05:02 IST",
+  "slip_min": 10,
+  "attributed_to": "unattributed (the Lead investigates)"
  }
 }

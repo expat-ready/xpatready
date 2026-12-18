@@ -37,9 +37,9 @@ Times from broken days are never used. They show up as losses, beside the plan.
 
    If either fails, the check fails and the date is not quoted.
 
-**Today** (forecast:F-20261218T1252Z):
-- **Film 1 path, last retest:** P50 Sun 20 Dec 04:52 IST; P90 Sun 20 Dec 15:21 IST; buffer 10.48 h, green.
-- **R1 bar:** P50 Tue 22 Dec 22:22 IST; P90 Wed 23 Dec 12:57 IST.
+**Today** (forecast:F-20261218T1302Z):
+- **Film 1 path, last retest:** P50 Sun 20 Dec 05:02 IST; P90 Sun 20 Dec 15:31 IST; buffer 10.48 h, green.
+- **R1 bar:** P50 Tue 22 Dec 22:32 IST; P90 Wed 23 Dec 13:07 IST.
 - **The limiting resource is the single qa retest lane.** Both chains end in back-to-back retests.
   - One more qa lane brings Film 1 16.7 h sooner and R1 49.7 h sooner.
   - The retests include bugs whose fix is merged but not yet retested: one retest-only row per bar (`QA-film1`, `QA-r1`, `QA-after`).

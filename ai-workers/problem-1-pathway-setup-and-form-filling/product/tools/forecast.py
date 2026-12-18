@@ -319,10 +319,24 @@ def build_plan(f, manual):
     return order, awaiting
 
 
+def clustered_open(f):
+    opn = set(f["bugs_open"])
+    return sorted({r for c in f["clusters"].values() for r in c["rows"] if r in opn})
+
+
+def plan_doc(fc, rows, f):
+    """state/plan.json: the rows, the run that wrote them, and the clustered open bugs --verify checks them against."""
+    return {"_what": "Plan rows (ESTIMATION.md). Rows from PRs and clusters are rebuilt each run; rows with source 'lead' are the Lead's, kept as written.",
+            "generated_by": fc["id"], "clustered_open": clustered_open(f), "rows": rows}
+
+
 def coverage_problems(f, rows):
     """Lead 21 on #7742: every open bug in a cluster is in exactly one plan row (none dropped, none counted twice)."""
-    opn = set(f["bugs_open"])
-    want = {r for c in f["clusters"].values() for r in c["rows"] if r in opn}
+    return coverage_of(clustered_open(f), rows)
+
+
+def coverage_of(want, rows):
+    """The same check from the stored list: plan.json keeps the clustered open bugs of its run, so --verify recomputes it."""
     seen = {}
     for r in rows:
         for q in r.get("qa_rows") or []:
@@ -349,6 +363,9 @@ def plan_problems(rows):
 # ---------- 2. the schedule ----------
 def tasks_of(r, T):
     """The row's remaining tasks: (name, resource, p50, p90)."""
+    if r["stage"] == "merged":                             # the fix is on main: only its retest is left
+        rr = T["retest_row"]
+        return [("retest", "qa", rr["p50"] * len(r["qa_rows"]), rr["p90"] * len(r["qa_rows"]))]
     t, c = r["type"], (r.get("size") or r.get("size_assumed") or "M")
     g = lambda k: (T[k]["p50"], T[k]["p90"])
     build = g(f"build:{c}") if t in ("product", "test") else g(f"build:{t}")
@@ -356,9 +373,6 @@ def tasks_of(r, T):
     review = g(f"review:{c}") if t in ("product", "test", "pipeline") else g("lead_review")
     rres = "review" if t in ("product", "test", "pipeline") else "lead"
     s, seq = r["stage"], []
-    if s == "merged":                                      # the fix is on main: only its retest is left
-        rr = T["retest_row"]
-        return [("retest", "qa", rr["p50"] * len(r["qa_rows"]), rr["p90"] * len(r["qa_rows"]))]
     if s == "to_shape":
         seq.append(("shape", "lead", *g("shape")))
     if s in ("to_shape", "ready"):
@@ -458,8 +472,8 @@ def bounds(rows, T, res, targets):
     for rid in order:                                      # predecessors first (topological order, Kahn 1962)
         start = max([merged.get(d, 0) for d in deps[rid]] or [0])   # a row starts when its predecessors have merged
         ts = by.get(rid, [])
-        upto = next((k for k, t in enumerate(ts) if t["name"] == "merge"), len(ts) - 1)
-        merged[rid] = start + sum(t["dur"] for t in ts[:upto + 1])
+        upto = next((k for k, t in enumerate(ts) if t["name"] == "merge"), None)
+        merged[rid] = start + sum(t["dur"] for t in ts[:upto + 1]) if upto is not None else 0   # merged already: holds nothing up (as the engine)
         fin[rid] = start + sum(t["dur"] for t in ts)
     out = {}
     for b, ids in targets.items():
@@ -704,7 +718,7 @@ def compute(f, std, meas, res, manual=None, prev=None, baseline=None, levers=Tru
            "task_times": {k: {kk: v[kk] for kk in ("p50", "p90", "basis", "n", "ids")} for k, v in T.items()},
            "inventory": {s: sum(1 for r in rows if r["stage"] == s) for s in STAGES} | {
                "merged_awaiting_qa_rows": len(awaiting), "proven_works": f"{f['works'][0]}/{f['works'][1]}", "bugs_open": len(f["bugs_open"]),
-               "by_type": {t: sum(1 for r in rows if r["type"] == t) for t in ST.TYPES}},
+               "by_type": {t: sum(1 for r in rows if r["type"] == t and r["stage"] != "merged") for t in ST.TYPES}},
            "plan_problems": plan_problems(rows) + coverage_problems(f, rows), "merged_awaiting_qa": awaiting,
            "dates": {b: {k: v for k, v in d.items() if k != "chain"} for b, d in dates.items()},
            "critical_chain": {b: [{k: c[k] for k in ("row", "task", "start", "end", "res", "why")} for c in dates[b]["chain"]] for b in ("film1", "r1")},
@@ -949,7 +963,9 @@ def verify(base, now, added=None, fc=None, plan=None, T=None, res=None):
     if any_fc and not fc:
         fails.append("FAIL a founder-facing forecast line was added but state/forecast.json is missing")
     fails += plan_problems(plan.get("rows", []))
-    fails += plan.get("coverage_problems", [])
+    if plan.get("rows") and "clustered_open" not in plan:
+        fails.append("FAIL plan.json has no clustered_open list (not written by tools/forecast.py's plan_doc): run tools/forecast.py")
+    fails += coverage_of(plan.get("clustered_open", []), plan.get("rows", []))   # recomputed from plan.json itself
     fails += bound_problems(fc)
     T = task_times(jload("standards.json"), jload("standards-measured.json")) if T is None else T
     fails += recomputed_problems(fc, plan, T, jload("resources.json") if res is None else res)
@@ -1078,7 +1094,7 @@ def self_test():
     ck("a depends-on cycle fails naming its rows", "cycle" in cyc and "A" in cyc and "B" in cyc)
     tie = json.loads(json.dumps(fc)); tb = tie["dates"]["film1"]["bounds"]; tie["dates"]["film1"]["p50_h"] = max(tb["cpm_h"], tb["resource_h"])
     ck("a finish exactly at its bound passes", not any("for film1" in x for x in bound_problems(tie)))
-    hp = {"generated_by": "F-X", "rows": [mk("A", [1, 2], []), mk("B", [3], ["A"]), mk("C", [4], [])]}
+    hp = {"generated_by": "F-X", "clustered_open": [1, 2, 3, 4], "rows": [mk("A", [1, 2], []), mk("B", [3], ["A"]), mk("C", [4], [])]}
     hf = {"id": "F-X", "dates": {"film1": {"p50_h": 12.0, "bounds": {"cpm_h": 10.0, "resource_h": 4.0}}, "r1": {"p50_h": 12.0, "bounds": {"cpm_h": 10.0, "resource_h": 4.0}}}}   # all three rows are Film 1 rows here
     ck("forecast.json agreeing with plan.json passes the recompute", recomputed_problems(hf, hp, Th, hr) == [])
     he = json.loads(json.dumps(hf)); he["dates"]["film1"]["bounds"]["cpm_h"] = 1.0; he["dates"]["film1"]["bounds"]["resource_h"] = 1.0; he["dates"]["film1"]["p50_h"] = 2.0; he1 = he
@@ -1106,16 +1122,40 @@ def self_test():
     ck("verify() itself FAILs a hand-edited forecast.json and PASSes the agreeing one", (vb, vg) == (1, 0))
     # Lead 21 on #7742: a bug whose fix is merged keeps its retest in its bar; every clustered open bug in exactly one row
     ck("every open bug of a cluster is in exactly one plan row (fixture)", coverage_problems(f, rows) == [])
-    f2 = json.loads(json.dumps(f)); f2["merged_prs"] = [{"number": 9, "title": "fix QA-1", "body": "", "merged_at": t(30)}]
+    f2 = json.loads(json.dumps(f)); f2["merged_prs"] = [{"number": 9, "title": "fix QA-1 QA-2 QA-5", "body": "", "merged_at": t(30)}]
     fc2, rows2 = compute(f2, std, meas, res, levers=False)
     by2 = {r["id"]: r for r in rows2}
-    ck("a merged fix awaiting retest becomes a retest-only row of its bar (QA-film1: QA-1)",
-       by2.get("QA-film1", {}).get("qa_rows") == [1] and by2["QA-film1"]["stage"] == "merged" and 1 not in by2["CL-A"]["qa_rows"])
+    rr = T["retest_row"]["p50"]
+    ck("merged fixes awaiting retest become retest-only rows per bar: QA-film1 [1, 2], QA-r1 [5], none left in their clusters",
+       by2.get("QA-film1", {}).get("qa_rows") == [1, 2] and by2.get("QA-r1", {}).get("qa_rows") == [5]
+       and by2["QA-film1"]["stage"] == by2["QA-r1"]["stage"] == "merged" and "CL-A" not in by2 and "CL-C" not in by2)
+    ck("a merged row has only its retest, 0.5 h a bug (QA-film1: 2 x 0.5 h), no build, review or merge",
+       [x[0] for x in tasks_of(by2["QA-film1"], T)] == ["retest"] and abs(tasks_of(by2["QA-film1"], T)[0][2] - 2 * rr) < 1e-9)
     ck("its retest is in the plan: the Film 1 qa bound counts every Film 1 bug row",
-       abs(fc2["dates"]["film1"]["bounds"]["per_resource_h"]["qa"] - T["retest_row"]["p50"] * sum(len(r["qa_rows"]) for r in rows2 if r["bar"] == "film1")) < 0.011
+       abs(fc2["dates"]["film1"]["bounds"]["per_resource_h"]["qa"] - rr * sum(len(r["qa_rows"]) for r in rows2 if r["bar"] == "film1")) < 0.011
        and fc2["dates"]["film1"]["p50_h"] + ROUND_TOL >= fc2["dates"]["film1"]["bounds"]["resource_h"])
-    ck("a merged row has only its retest task (0.5 h a row), no build, review or merge", [x[0] for x in tasks_of(by2["QA-film1"], T)] == ["retest"]
-       and tasks_of(by2["QA-film1"], T)[0][2] == T["retest_row"]["p50"])
+    ck("R1's qa bound counts QA-r1's retest too", fc2["dates"]["r1"]["bounds"]["per_resource_h"]["qa"] + 1e-9 >= rr * sum(len(r["qa_rows"]) for r in rows2 if r["bar"] in ("film1", "r1")) - 0.011)
+    ck("retest-only rows are not counted as test PRs", fc2["inventory"]["by_type"]["test"] == sum(1 for r in rows2 if r["type"] == "test" and r["stage"] != "merged"))
+    pd2 = plan_doc(fc2, rows2, f2)
+    T2 = task_times(std, meas)
+    def vout(plan):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = verify("HEAD", now, added=[], fc=fc2, plan=plan, T=T2, res=res)
+        return rc, buf.getvalue()
+    dup2 = json.loads(json.dumps(pd2)); dup2["rows"][0]["qa_rows"] = dup2["rows"][0]["qa_rows"] + [1]
+    gone = json.loads(json.dumps(pd2)); gone["rows"] = [r for r in gone["rows"] if r["id"] != "QA-film1"]
+    (o0, _), (o1, t1), (o2, t2) = vout(pd2), vout(dup2), vout(gone)
+    ck("end to end: the plan.json main() writes passes --verify", o0 == 0)
+    o3, t3 = vout({k: v for k, v in pd2.items() if k != "clustered_open"})
+    ck("a plan.json without its clustered_open list FAILs --verify", o3 == 1 and "no clustered_open" in t3)
+    ck("--verify FAILs naming the bug in two plan rows, and a dropped retest row's bugs as in no plan row",
+       o1 == 1 and "QA-1 is in 2 plan rows" in t1 and o2 == 1 and "QA-1 of a cluster is in no plan row" in t2 and "QA-2 of a cluster is in no plan row" in t2)
+    fc4, _ = compute(f, std, meas, res, manual=[{"id": "UI-1", "title": "lead row", "type": "product", "stage": "to_shape", "bar": "film1",
+                                                  "files": [], "qa_rows": [3], "source": "lead", "depends_on": []}], levers=False)
+    ck("forecast.json's plan problems list a bug the Lead's row and a cluster row both hold", any("QA-3 is in 2 plan rows" in x for x in fc4["plan_problems"]))
+    ck("a merged row (no merge step) holds nothing up in the CPM bound, as in the engine",
+       bounds([dict(by2["QA-film1"]), dict(mk("D", [9], ["QA-film1"]), files=["d.tsx"])], Th, hr, {"film1": ["D"]})["film1"]["cpm_h"] == 5.5)
     ck("and every clustered open bug is still in exactly one row", coverage_problems(f2, rows2) == [])
     dup = json.loads(json.dumps(rows2)); dup.append(dict(dup[0], id="X-1", qa_rows=[1]))
     ck("a bug in two plan rows FAILs coverage", any("in 2 plan rows" in x for x in coverage_problems(f2, dup)))
@@ -1125,9 +1165,6 @@ def self_test():
     except RuntimeError as e:
         stop = str(e)
     ck("a missing clusters file stops the forecast with an error", "no bug rows" in stop)
-    with contextlib.redirect_stdout(io.StringIO()):
-        vc = verify("HEAD", now, added=[], fc=hf, plan=dict(hp, coverage_problems=["FAIL open bug QA-1 of a cluster is in no plan row"]), T=Th, res=hr)
-    ck("verify() FAILs a plan.json that records a coverage problem", vc == 1)
     f3 = json.loads(json.dumps(f))
     f3["open_prs"].append({"number": 13, "title": "screens: also QA-1", "draft": True, "head": "claude/y", "labels": [], "body": "QA-1",
                            "created_at": t(60), "updated_at": t(5), "files": [{"filename": A + "other.tsx", "status": "modified"}]})
@@ -1173,9 +1210,7 @@ def main():
     base = fc.pop("_baseline")
     if not baseline:
         json.dump(base, open(os.path.join(STATE, "forecast-baseline.json"), "w"), indent=1)
-    json.dump({"_what": "Plan rows (ESTIMATION.md). Rows from PRs and clusters are rebuilt each run; rows with source 'lead' are the Lead's, kept as written.",
-               "generated_by": fc["id"], "coverage_problems": [x for x in fc["plan_problems"] if "open bug QA-" in x], "rows": rows},
-              open(os.path.join(STATE, "plan.json"), "w"), indent=1)
+    json.dump(plan_doc(fc, rows, f), open(os.path.join(STATE, "plan.json"), "w"), indent=1)
     with open(os.path.join(STATE, "forecast.json"), "w") as w:
         json.dump(fc, w, indent=1, default=str); w.write("\n")
     with open(os.path.join(STATE, "forecast.md"), "w") as w:
