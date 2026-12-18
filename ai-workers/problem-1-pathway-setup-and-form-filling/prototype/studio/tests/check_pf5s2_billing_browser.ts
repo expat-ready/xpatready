@@ -95,7 +95,9 @@ trial("9 days - 1 hour");
   await q.context().close();
   trial("9 days - 1 hour");
   const c = await newPage(rTok); await rewriteBilling(c, () => ({ cardOnFile: true })); await open(c);
-  ok("PF-5s2 DW1 pass (M6): with a card on file the line says the card is saved and when the first payment is, with no \"add a card\"", await text(c, "[data-trial-line]") === `Card saved. Your first payment is on ${ends()}.` && (await text(c, "[data-stripe=card]")) === "Update card or pay", await text(c, "[data-trial-line]"));
+  // UI-7 (§13 G15): with a card on file and nothing owed, the Owner has no separate card button (Manage plan and billing
+  // changes the card); the card row says "On file".
+  ok("PF-5s2 DW1 pass (M6, UI-7 G15): with a card on file the line says the card is saved and when the first payment is, with no \"add a card\"; Payment card: On file", await text(c, "[data-trial-line]") === `Card saved. Your first payment is on ${ends()}.` && (await c.locator("[data-stripe=card]").count()) === 0 && await text(c, "[data-billing-card]") === "On file", await text(c, "[data-trial-line]"));
   await c.context().close();
   const d = await newPage(rTok); await rewriteBilling(d, () => ({ cardOnFile: null, billingAvailable: false })); await open(d);
   ok("PF-5s2 DW1 fail (card not known): Stripe unreachable → the days are shown but no claim about the card, and a warning says details may be out of date", (await text(d, "[data-trial-line]"))?.endsWith("Add a card before then to keep access.") === false && (await d.getByText("Card details may be out of date").count()) === 1, await text(d, "[data-trial-line]"));
