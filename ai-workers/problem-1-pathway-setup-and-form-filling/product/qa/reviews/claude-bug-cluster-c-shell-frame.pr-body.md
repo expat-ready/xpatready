@@ -63,6 +63,19 @@ Fresh reviewer (whole head, REVIEW.md §6) on fcb6d2b5cf0ce6d611307d5cb158c523c1
 * Nit 2 (/help set its tab title inline): fixed, `usePageTitle("Help")`.
 * Nit 3 (`sr-only`/`focus:not-sr-only` against `focus:fixed`, and the check read class names): fixed. The link is always `fixed` and moved off-screen until focus (one position rule), and the check now tests behaviour in the browser with the app's CSS.
 
+Fresh reviewer, round 2 (diff only): `git diff fcb6d2b5cf0c..2adaa111d82b`, head 2adaa111d82bc22a7b696022f731be7250326e2d
+
+**0 Important, 0 Nit, 0 Pre-existing (new).** I read only the diff. Each round-1 finding is checked below.
+* Important 1 (`shortName` cut role labels): **fixed, root cause.** `page-title.ts:50` takes `kind`, and "role" never cuts the words. Capital letters cannot tell a role from a name, so the caller now says which it is. Wiring step 5 (PR body) sets `kind` to "name" only when `personWords` returned the trimmed `displayName`, which is its plain path (`header-identity.ts:29-31`), and to "role" otherwise. The new check line runs every `ROLE_WORDS` label through `kind` "role". On the old code it fails ("Case M.", because the old function ignores the second argument), and it passes now: `["Owner","Admin","Case Manager","Case Officer","Billing and finance","Read only","Sales / Intake"]`.
+* Nit 2 (inline tab title): fixed. `help-page.tsx:48` now calls `usePageTitle("Help")`. The words are the same ("Help · ExpatReady"), and leaving the page now gives the tab back the app's name.
+* Nit 3 (two utilities both setting `position`; the check read class names): fixed. `skip-link.tsx:23` is always `fixed` and sits `-translate-y-[200%]` off-screen until `focus:translate-y-0`, so one rule sets `position`. The new browser line (`check_cluster_c_shell_frame.ts:100-113`) puts the markup into live /help with the app's CSS. It checks four things: the link is out of sight before focus; on focus it has `position: fixed`, is in view and is 44 px tall; Enter moves focus to `main#main-content`, set as in wiring step 2.
+* Rerun on a fresh isolated copy at :4492 (stopped after): **22/22, exit 0**. Both QA-1427 lines read `{"hiddenBefore":true,"pos":"fixed","inView":true,"height":44,"mainFocused":true}` at 1440 and 390 px. The /help lines and axe 0 still pass at both widths.
+* Also in the diff: the PR body's records and this file as committed. They are records and match what I wrote.
+
+Journey score unchanged: 9.5/10, pass. The /help journeys are untouched apart from the title hook. No Important is open.
+
+Fresh reviewer: Approve 2adaa111d82bc22a7b696022f731be7250326e2d (posted on the PR, with the `Reviewer: Approve` line for the gates). The round 2 notes live here, not in `screens/CL-C/review-fresh.md`, so the approved head keeps its approval (a qa/reviews-only commit is a records tail).
+
 ## Questions
 1. Question for the tech lead: QA-1303 expects "Pathway Configurator" on screen, but PRODUCT §4 and P-926 (and P-984) say that name is internal only and the set-up area reads "Content" on screen. Recommendation: one on-screen name, "Content" (`AREA_NAMES.studio`), as built; the row closes on "one name, and no link from the firm's pages" (the link part is already on main: `frame.tsx`'s "Content" link shows only to a Studio person). Taken, since it can be undone in one line.
 2. Question for the tech lead: QA-1128 has three parts; this PR fixes only /help. Recommendation: the qa retest lane closes the /help part and keeps the row open for the staff-nav parts until UI-2 (#7677) and UI-4b (#7786) merge.
