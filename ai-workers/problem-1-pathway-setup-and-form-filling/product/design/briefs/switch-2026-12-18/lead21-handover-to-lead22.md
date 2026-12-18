@@ -318,3 +318,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * QA-1428 and QA-1429 stay open; the QA lane is told that https://github.com/expat-ready/xpatready/pull/7807 is nothing to retest.
 * QA-1421 (https://github.com/expat-ready/xpatready/pull/7736) and QA-1420 (https://github.com/expat-ready/xpatready/pull/7741) are retested and closed: 38/38 twice, and 38/38 with 22/22 twice. Reports `qa/reports/after-merge-2026-12-18-2225.md` and `-2249.md`, on branch `claude/qa-after-merge-20261218-n1` (fc62ad54) until https://github.com/expat-ready/xpatready/pull/7791 is on main.
 * The desk asks: no test copies, installs or full clones on the Mac tonight.
+
+## 23:23 IST, 18 Dec (Lead 21), check done 23:21
+* Merged 22:57: https://github.com/expat-ready/xpatready/pull/7748. The retest lane B is told to retest it.
+* https://github.com/expat-ready/xpatready/pull/7749 left the queue at 22:57 (conflict with 7748 in `confirm-page.tsx`). Its lane is gone, so the Lead merged main in (6f8de95f, both sides kept) and posted the read line; CI runs on it.
+* https://github.com/expat-ready/xpatready/pull/7792 (CL-A): approved by a fresh reviewer, Lead read on a4a9670b. https://github.com/expat-ready/xpatready/pull/7785 (UI-1b): staged Approve posted on 0eea414f, so the opener can open it.
+* The review gate counts claude[bot]'s approval on the exact head (reviewer-gate.py, bot path). So https://github.com/expat-ready/xpatready/pull/7764 and https://github.com/expat-ready/xpatready/pull/7787 need only a slot. Drafts still need a "Reviewer: Approve" comment.
+* https://github.com/expat-ready/xpatready/pull/7779 (UI-10) is open; nothing left for the founder there.
