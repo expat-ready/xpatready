@@ -154,3 +154,4 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 ## 18:58 IST: two merges
 * https://github.com/expat-ready/xpatready/pull/7761 and https://github.com/expat-ready/xpatready/pull/7766 merged. The QA lane is told to push rounds 2-4 to its own branch `-n1` (no founder yes needed now). Night brief 14 (PR-TIDY-1218) can start.
 * https://github.com/expat-ready/xpatready/pull/7680: its c75 fix is on main, so the fresh run can be asked of the founder (his click, before 05:11 IST).
+  * **Which click on 7680:** "Close pull request", then "Reopen pull request". Not "Re-run failed jobs": that keeps the old run's plan. Closing and reopening keeps the same version, so its Approve stands, and starts every check new on today's main.
