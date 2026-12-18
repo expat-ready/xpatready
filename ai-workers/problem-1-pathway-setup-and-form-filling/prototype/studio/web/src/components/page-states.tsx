@@ -10,7 +10,7 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 import { Button, buttonVariants } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
-import { NO_ACCESS_ASK, NO_ACCESS_TITLE, permissionWords } from "@/components/ui/no-access";
+import { NO_ACCESS_ASK, NO_ACCESS_TITLE } from "@/components/no-access-words";   // not ui/no-access: it carries the staff contract into the first load (ADOPT-04)
 import { useRootTarget } from "@/modules/front-door/target";
 import { homePageHref } from "@/modules/front-door/root";
 
@@ -83,16 +83,17 @@ export function PageError({ title, error, words, onRetry, retrying, back, level,
   );
 }
 
-export type PageNoAccessProps = { title?: string; need?: string; words?: React.ReactNode; way?: Way; level?: Level; className?: string } & Marks;
+export type PageNoAccessProps = { title?: string; words?: React.ReactNode; way?: Way; level?: Level; className?: string } & Marks;
 /** A page this person may not open (a 403, or a page for another kind of person). Says whose page it is and gives one way
- *  to the person's own work; never Try again. Serves LMIA-FILE-NO-ACCESS too (a file the person may not open). */
-export function PageNoAccess({ title = NO_ACCESS_TITLE, need, words, way, level, className, ...marks }: PageNoAccessProps) {
+ *  to the person's own work; never Try again. Serves LMIA-FILE-NO-ACCESS too (a file the person may not open). A page that
+ *  names the missing permission passes `words` built with ui/no-access's `noAccessLine` (kept out of this file, ADOPT-04). */
+export function PageNoAccess({ title = NO_ACCESS_TITLE, words, way, level, className, ...marks }: PageNoAccessProps) {
   const home = useWayHome(), id = React.useId(), go = way ?? home;
   return (
     <section aria-labelledby={id} className={cn(box, "border-l-4 border-l-warn", className)} data-page-state="no-access" {...marks}>
       <Heading level={level} id={id} mark="page-state">{title}</Heading>
       <p className="mt-2 text-sm text-text-muted" data-page-state-words>
-        {words ?? <>{need ? <>It needs the <span className="font-medium text-text">"{permissionWords(need)}"</span> permission. </> : null}{NO_ACCESS_ASK}</>}
+        {words ?? NO_ACCESS_ASK}
       </p>
       <div className="mt-5 flex justify-center"><Link to={go.to} className={buttonVariants({ variant: "default" })} data-page-state-way>{go.label}</Link></div>
     </section>
@@ -109,8 +110,8 @@ export type PageFailedProps = {
   failedTitle: string;
   /** Heading and words for a 404 (defaults: "Page not found"). */
   notFound?: { title: string; words?: React.ReactNode; back?: Way };
-  /** For a 403: the permission it needs, or the words to show (default: the server's sentence when it has one). */
-  noAccess?: { need?: string; words?: React.ReactNode; title?: string; way?: Way };
+  /** For a 403: the words to show (default: the server's sentence when it has one). */
+  noAccess?: { words?: React.ReactNode; title?: string; way?: Way };
   back?: Way;
   level?: Level;
   className?: string;
@@ -121,7 +122,7 @@ export function PageFailed({ error, onRetry, retrying, failedTitle, notFound, no
   if (state === "not-found") return <PageNotFound title={notFound?.title ?? "Page not found"} words={notFound?.words} back={notFound?.back ?? back} level={level} className={className} {...marks} />;
   if (state === "no-access") {
     const said = failedWords(error), own = said !== FAILED_WORDS ? said : undefined;
-    return <PageNoAccess title={noAccess?.title} need={noAccess?.need} words={noAccess?.words ?? (noAccess?.need ? undefined : own)} way={noAccess?.way} level={level} className={className} {...marks} />;
+    return <PageNoAccess title={noAccess?.title} words={noAccess?.words ?? own} way={noAccess?.way} level={level} className={className} {...marks} />;
   }
   return <PageError title={failedTitle} error={error} onRetry={onRetry} retrying={retrying} back={back} level={level} className={className} {...marks} />;
 }

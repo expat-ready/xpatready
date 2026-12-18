@@ -9,8 +9,8 @@ import { keyWords } from "@/modules/platform/staff/contract";
 import { useRootTarget } from "@/modules/front-door/target";
 import { homePageHref } from "@/modules/front-door/root";
 
-export const NO_ACCESS_TITLE = "You don't have access to this";
-export const NO_ACCESS_ASK = "Ask your firm's Owner or Admin.";
+import { NO_ACCESS_ASK, NO_ACCESS_TITLE } from "@/components/no-access-words";   // CL-B: one copy of the words
+export { NO_ACCESS_ASK, NO_ACCESS_TITLE };
 /** The permission in words: "Invoice: show", never "agent/invoice:show". */
 export const permissionWords = (key: string) => keyWords(key);
 /** One sentence for a refusal after an action (a 403 answer): the same ask, with the permission when it is known. */
