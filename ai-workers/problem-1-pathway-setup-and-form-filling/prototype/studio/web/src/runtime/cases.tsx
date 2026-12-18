@@ -515,7 +515,7 @@ function CasePage() {
   const tab = tabFromSegment(segment);
   // UI-9: each tab is drawn once first opened and then kept (hidden while another tab shows), so it keeps what was opened.
   const [seen, setSeen] = React.useState<ReadonlySet<CaseTabKey>>(() => new Set(tab ? [tab] : []));
-  React.useEffect(() => { if (tab && !seen.has(tab)) setSeen((s) => new Set([...s, tab])); }, [tab, seen]);
+  if (tab && !seen.has(tab)) setSeen(new Set([...seen, tab])); // adjusted while rendering (React: no effect, no extra paint)
   const actor = useActorId();
   const view = useCaseView(id!, "agent");
   const firm = useFirm();
@@ -537,11 +537,11 @@ function CasePage() {
   useJumpOnLoad(loaded, hash);
   useOldAnchors(id!, tab ?? "overview"); // UI-9: IR-6's #documents-style addresses land on their tab
   useTabScroll(id!, tab ?? "overview", loaded); // UI-9: each tab keeps its scroll
-  const counts = useCaseTabCounts(id!, actor); // UI-9: the count badge
   // IR-6: the Overview's reads (each already read by a panel lower down: one request each).
   const stages = useStages(id!), decisions = useCaseDecisions(id!);
   // PL-1 (G1): the Overview's reads first; the sections below load once these answered, or when opened (case-lazy.tsx).
   const open = useOpenSections(!!view.data && !clientView.isLoading && !prep.isLoading && !rounds.isLoading && !stages.isLoading, hash);
+  const counts = useCaseTabCounts(id!, actor, open); // UI-9: the count badge, after the Overview's reads
   // UI-6: "New case from this case" is a More actions entry of the header (null: this person is not offered it).
   const vd = view.data?.case;
   const newCaseFrom = useNewCaseFromThisCase(id!, vd?.client_record?.id ?? null);
