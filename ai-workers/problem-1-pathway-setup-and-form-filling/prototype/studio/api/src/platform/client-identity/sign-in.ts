@@ -29,7 +29,7 @@ import { PlatformClock, type IdentityPort } from "../identity/port.ts";
 import { MIN_REFUSAL_MS, Tries, WINDOW_MS } from "../identity/session/sign-in.ts";
 import { CLIENT_CREDENTIAL_PORT, type ClientCredentialPort } from "./credential.ts";
 import { clientActorWord } from "./keys.ts";
-import { CLIENT_LOCAL_TTL_SECONDS, ClientLocalIdentity } from "./local.ts";
+import { ClientLocalIdentity } from "./local.ts";
 import { CLIENT_IDENTITY_PORT, clientEmailOf, refuseClientStatus } from "./service.ts";
 import { seatAccess } from "./staff/company-seats.ts";
 
@@ -118,7 +118,7 @@ export class ClientPasswordSignIn {
     }
     if ("refused" in out) return out.refused === "MERGED" ? problem(401, "Account moved", MERGED, { code: "CLIENT_MERGED" }) : refuseClientStatus(out.refused);
     this.tries.give(pair);
-    return { token: issuer.issue(a.id, { authTimeMs: out.at }), tokenType: "Bearer", expiresIn: CLIENT_LOCAL_TTL_SECONDS, firmKey: firm.key };
+    return { token: issuer.issue(a.id, { authTimeMs: out.at }), tokenType: "Bearer", expiresIn: issuer.ttlSeconds, firmKey: firm.key };
   }
 
   /** One audit line about the account, as the client (person:<id>, CLIENT; AG-15-38); never the password or the email. */
