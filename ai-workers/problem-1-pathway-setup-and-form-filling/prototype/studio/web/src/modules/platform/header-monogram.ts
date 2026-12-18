@@ -1,7 +1,7 @@
 // UI-4b (UI-SHELL-POLISH concept §2.2, §7, §8 row UI-4; P-1078, P-1079): the header's firm mark when the firm has no logo:
 // a tile with the firm's initials in the firm's brand colour (GET /platform/branding/header's `colour`, UI-4a). Pure rules:
 // no imports from the app but the token file, so a test reads them in Node (tests/check_ui4b_header_rules.ts).
-import TOKENS from "../../styles/tokens.tokens.json";
+import TOKENS from "../../styles/tokens.tokens.json" with { type: "json" };
 
 /** Words that name the kind of company, not the firm: never an initial ("Northbridge Immigration Inc." is "NI"). */
 const SUFFIXES = new Set(["inc", "inc.", "ltd", "ltd.", "llp", "llc", "corp", "corp.", "co", "co.", "limited", "incorporated", "corporation"]);
