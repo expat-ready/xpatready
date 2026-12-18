@@ -221,8 +221,8 @@ def judge(brief):
         return (0, warn(why.split(": build start refused: ")[-1].split(", so ")[0])) if open_ok(brief) else (3, why)
     if free <= 0:
         return 3, ("Rule P-1093: build start refused: %d build lanes are running (cap %d; finish-first). Fix: finish or end a "
-                   "build lane first; a brief with a `Tag: P-214` or `Kind: review|qa|evidence|main-red` line, or P-214 on "
-                   "its first line, is exempt." % (n, CAP))
+                   "build lane first; a brief with a `Tag: P-214` or `Kind: review|qa|evidence|main-red` line is "
+                   "exempt." % (n, CAP))
     try:   # the lane counts from now, before the desk's next snapshot shows it (fresh review I1)
         record(brief, float(os.environ.get("BUILD_NOW") or time.time()))
     except OSError as e:
@@ -273,6 +273,9 @@ def selftest():
     code, why = run(b, five)
     ok("5 build lanes running: a 6th build start is refused", code == 3 and "5 build lanes are running (cap 5" in why)
     ok("4 build lanes running: the 5th build start is allowed", run(b, four) == (0, ""))
+    code, why = run("/next runtime fix main red (P-214)", five)
+    ok("the 5-lane refusal does not call first-line P-214 exempt, and its advice (Tag: P-214) passes (fresh review I4)",
+       code == 3 and "first line" not in why and "Tag: P-214" in why and run("/next runtime fix main red (P-214)\nTag: P-214", five) == (0, ""))
     ok("5 running: a brief tagged P-214 is allowed", run("/next runtime main red\nTag: P-214", five) == (0, ""))
     ok("5 running: review, qa and evidence briefs are allowed", all(run(x, five) == (0, "") for x in ("Kind: review\nPR 7012", "/qa after-merge", "/next evidence E3")))
     ok("5 running: a Lead brief is allowed", run("Resume as Lead 15", five) == (0, ""))
