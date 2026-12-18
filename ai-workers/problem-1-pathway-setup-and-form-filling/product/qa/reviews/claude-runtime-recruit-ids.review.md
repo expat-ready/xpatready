@@ -23,3 +23,14 @@ Not applicable to this check: an API-only runtime fix with no screen change (the
 None. The 20-field cap and the duplicate-path rule are not tested directly here, but they come from `fieldsOf`, whose own tests cover them, and they are not part of this row's Done-when.
 
 Reviewer: Approve a5e0db6d5a9eb916e610f1012cd4ddc137664931
+
+## Round 2
+
+Diff read: `git diff a5e0db6d5a..68ac2ab86b` only (one commit, records only: `qa/reviews/claude-runtime-recruit-ids.pr-body.md` and this file). No code or test changed since round 1; origin/main is already in HEAD (`git log HEAD..origin/main`: 0). Round 1 had no Important. Checked against the repo: round-1 summary, verdict and SHA quoted correctly; Nit 1's answer and the Questions line match round 1's Nit and its suggested fix; `count-any.mjs --against origin/main` re-run: 413, base 413. No personal names.
+
+**1 Important, 1 Nit, 0 Pre-existing**
+
+1. **Important (false claim in the PR body, a check's result misreported).** `qa/reviews/claude-runtime-recruit-ids.pr-body.md:33` says `module-cards.py pr`: "0 modules touched", and `:47` says "Card unchanged: case-delivery/corporate is in no module card's paths". Both are wrong: `api/src/MODULE.cases.md:4` (module api-cases) lists `{…,case-delivery/corporate}/*.ts`, and re-running `module-cards.py pr <changed files> <pr-body>` prints "module api-cases: 1 file(s) changed (…/case-delivery/corporate/recruitment.ts)" and "1 module(s) touched". The gate still passes, because it needs only the `Card unchanged:` line, and the card does not need a change in substance: no entry point, table or test file in the card or in its `MODULE.cases.rows/CS-98c.md` fragment changes. But the record tells later lanes this file belongs to no module. Bug class: record contradicts the tool. Fix (symptom, records only): `:33` "1 module touched (api-cases)…", and `:47` "Card unchanged: api-cases (MODULE.cases.md, CS-98c fragment) covers case-delivery/corporate; no entry point, table, test file or invariant listed there changes."
+2. **Nit (wording).** `pr-body.md:40` says round 2 covers "records and the merge of main", but there is no merge commit in the range (the merge found nothing new). Fix: "records only".
+
+Reviewer round 2: Changes 68ac2ab86b2de98a2250b12c5ee9d0678a3b199d (records-only fix; a re-check of that push is diff only and needs the tech lead's `Lead allows round 3:` line, REVIEW.md §6)
