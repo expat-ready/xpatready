@@ -18,9 +18,9 @@ declare const lib: {
   openAccountSection(page: Page, path: string, opts?: ClickOpts): Promise<void>;
   waitForAccountSection(page: Page, path: string, timeout?: number): Promise<void>;
   accountSectionCount(page: Page, path: string): Promise<number>;
-  staffMenu(page: Page, opts?: { narrow?: boolean }): Locator;
+  staffMenu(page: Page | Locator, opts?: { narrow?: boolean }): Locator;
   shownStaffMenu(page: Page): Locator;
-  staffMenuLink(page: Page, path: string, opts?: { narrow?: boolean }): Locator;
+  staffMenuLink(page: Page | Locator, path: string, opts?: { narrow?: boolean }): Locator;
   waitForStaffMenu(page: Page, timeout?: number, opts?: { narrow?: boolean }): Promise<void>;
   readStaffMenu(page: Page, opts?: { narrow?: boolean; visibleOnly?: boolean }): Promise<StaffMenu>;
   staffMenuGroups(page: Page): Promise<(string | null)[]>;

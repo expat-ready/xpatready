@@ -133,11 +133,11 @@ try {
   ok("CORP-NAV Z pass: the employers read and an employer's own read answer 404 NOT_FOUND, naming nothing", z.list.status === 404 && z.one.status === 404 && z.list.body?.code === "NOT_FOUND" && !z.one.text.includes(EMPLOYER_NAME), [z.list.status, z.one.status, z.one.text.slice(0, 200)]);
   ok("CORP-NAV Z pass: a worker's case names no employer while the module is off", z.ofCase.status === 200 && z.ofCase.body?.employer === null, [z.ofCase.status, z.ofCase.body]);
   for (const width of [1440, 375]) {
-    const box = staffMenu(p, { narrow: width < 768 });
     const p = await tab(ownerZ, width);
+    const box = staffMenu(p, { narrow: width < 768 });
     await p.goto(`${BASE}/home`); await menuReady(p, box);
     const g = await menuGroups(box), h = await hrefs(box);
-    ok(`CORP-NAV Z pass (${width} px): the staff menu has no Corporate section and no Employers link`, !g.includes("corporate") && !h.some((x) => x.startsWith("/corporate")) && g.includes("clients") && !/Corporate|Employers/.test(await p.locator(box).innerText()), { g, h: h.filter((x) => x.startsWith("/corporate")) });
+    ok(`CORP-NAV Z pass (${width} px): the staff menu has no Corporate section and no Employers link`, !g.includes("corporate") && !h.some((x) => x.startsWith("/corporate")) && g.includes("clients") && !/Corporate|Employers/.test(await box.innerText()), { g, h: h.filter((x) => x.startsWith("/corporate")) });
     if (width === 1440) await p.screenshot({ path: join(SHOTS, "zero-home-1440.png") });
     await p.context().close();
   }
