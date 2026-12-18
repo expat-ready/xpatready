@@ -24,6 +24,7 @@ import { forbidden, problem } from "../identity/keys.ts";
 import { livePlanOf, type LivePlan } from "./live-plan.ts";
 import { BODY_MAX, subjectOf, type SupportService } from "../support/support.ts";
 import { SUPPORT_QUEUE, SUPPORT_TICKET } from "./support.bypass.ts";
+import { checkOnlyFirmSql } from "../check-only.ts";
 
 type Tx = Prisma.TransactionClient;
 /** SA-10 §10: "View the cross-firm support queue and tickets". */
@@ -125,7 +126,9 @@ export class SystemSupport {
     return out;
   }
 
-  /** Tickets with their firm, raiser's name, first message (the subject) and message count, in the queue's order. */
+  /** STAGING-NO-SEED-DEMO: the queue leaves a check-only firm's tickets out (staging's seeded firms, automated checks only);
+   *  one ticket asked for by its id is read whatever its firm's mark.
+   *  Tickets with their firm, raiser's name, first message (the subject) and message count, in the queue's order. */
   private rows(tx: Tx, w: { status: string | null; firm: string | null; id: string | null; offset: number }): Promise<Row[]> {
     return tx.$queryRaw<Row[]>`
       SELECT t.id::text AS id, t.firm_id::text AS "firmId", f.key AS "firmKey", f.operating_name AS "firmName", t.status::text AS status,
@@ -136,6 +139,7 @@ export class SystemSupport {
         JOIN platform_firm f ON f.id = t.firm_id
         LEFT JOIN platform_staff s ON s.firm_id = t.firm_id AND s.id = t.raised_by
        WHERE (${w.status}::text IS NULL OR t.status::text = ${w.status}) AND (${w.firm}::uuid IS NULL OR t.firm_id = ${w.firm}::uuid)
+         AND (${w.id}::uuid IS NOT NULL OR NOT ${checkOnlyFirmSql("f")})
          AND (${w.id}::uuid IS NULL OR t.id = ${w.id}::uuid)
        ORDER BY CASE t.status WHEN 'OPEN' THEN 0 WHEN 'WAITING_ON_SUPPORT' THEN 0 WHEN 'WAITING_ON_FIRM' THEN 1 ELSE 2 END, t.updated_at, t.id
        LIMIT ${QUEUE_PAGE_SIZE} OFFSET ${w.offset}`;
