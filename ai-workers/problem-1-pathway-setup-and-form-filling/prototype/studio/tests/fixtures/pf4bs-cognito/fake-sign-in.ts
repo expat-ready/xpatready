@@ -51,6 +51,24 @@
 // a REFRESH_TOKEN parameter with a valid refresh token as the value"), `AdminUserGlobalSignOutRequest` (UserPoolId,
 // Username), `RefreshTokenRotationType`, read in the installed 3.1161.0 on 4 Dec 2026. Not verified against a real pool:
 // that a refreshed access token keeps auth_time (AWS's token docs say auth_time is when the authentication happened).
+//
+// AG1-RECOVER adds a forgotten password and the Owner or Admin's two-step reset on the same people: ForgotPassword
+// (ClientId, Username = the email alias; a confirmed, enabled person gets a 6-digit code for 1 hour, a new one replacing the
+// old, handed to `onCustomEmail` as Cognito hands it to the custom email sender, `CustomEmailSender_ForgotPassword` with the
+// code "encrypted" (here base64, the test decrypts it); anybody else gets the same answer and no code, as a client with
+// preventUserExistenceErrors answers; the answer `CodeDeliveryDetails` {Destination masked, DeliveryMedium EMAIL,
+// AttributeName email}); ConfirmForgotPassword (ClientId, Username, ConfirmationCode, Password: a wrong code or nobody →
+// CodeMismatchException, past its hour → ExpiredCodeException, a password under the pool's policy → InvalidPasswordException;
+// 5 wrong codes end it; else the password is set and the code used); AdminGetUserAuthFactors (UserMFASettingList,
+// ConfiguredUserAuthFactors: PASSWORD, and SOFTWARE_TOKEN once an authenticator is set up) and AdminSetUserMFAPreference
+// (SoftwareTokenMfaSettings Enabled false → the authenticator is forgotten, so the next sign-in answers MFA_SETUP as a
+// pool that requires MFA does). Shapes: `ForgotPasswordRequest`, `ForgotPasswordResponse.CodeDeliveryDetails`,
+// `ConfirmForgotPasswordRequest` ("The new password that your user wants to set"), `AdminSetUserMFAPreferenceRequest`,
+// `AdminGetUserAuthFactorsResponse`, and the commands' @throws lists, read in the installed 3.1161.0 on 18 Dec 2026.
+// Not verified against a real pool: whether ConfirmForgotPassword itself ends the person's refresh tokens (the door
+// signs them out everywhere either way); that turning the TOTP preference off makes a pool with MFA required answer
+// MFA_SETUP at the next sign-in (the row's staging walk shows it); Cognito's code length and validity (6 digits, 1 hour
+// here, AWS's documented default for this code).
 import { createHmac, createSign, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
@@ -99,6 +117,8 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
   const live = (id: unknown, kind: Session["kind"]) => { const s = typeof id === "string" ? sessions.get(id) : undefined; return s && s.kind === kind && s.until > now() ? s : null; };
   const ended = () => error(400, "NotAuthorizedException", "Invalid session for the user, session is expired.");
   const refreshTokens = new Map<string, { email: string; auth: number }>();   // PF-4br: refresh token → person and sign-in time
+  const resets = new Map<string, { code: string; until: number; wrong: number }>();   // AG1-RECOVER: email → the newest reset code
+  let customEmail: ((e: { triggerSource: string; request: { code: string; userAttributes: Record<string, string> } }) => Promise<unknown> | unknown) | null = null;
   let rotating = false, oddRefresh: { laterBy?: number; sub?: string } | null = null;   // PF-4br review: the next refresh answers another sign-in time or person
   const newRefresh = (u: User, auth: number) => { const r = `refresh.${randomBytes(48).toString("base64url")}`; refreshTokens.set(r, { email: u.email, auth }); return r; };
   const tokens = (u: User) => { const auth = Math.floor(now() / 1000); return json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: accessToken(u, auth), ExpiresIn: 3600, TokenType: "Bearer", RefreshToken: newRefresh(u, auth), IdToken: `id.${randomBytes(48).toString("base64url")}` } }); };
@@ -184,6 +204,37 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
         for (const [r, k] of refreshTokens) if (k.email === u.email) refreshTokens.delete(r);
         return json(200, {});
       }
+      case "ForgotPassword": {
+        if (body.ClientId !== clientId) return error(400, "ResourceNotFoundException", "User pool client does not exist.");
+        const u = users.get(String(body.Username ?? "").toLowerCase());
+        const delivery = { CodeDeliveryDetails: { Destination: "e***@e***", DeliveryMedium: "EMAIL", AttributeName: "email" } };
+        if (!u || !u.enabled || u.status !== "CONFIRMED") return json(200, delivery);   // preventUserExistenceErrors: the same answer, no code
+        const code = String(randomBytes(4).readUInt32BE(0) % 1_000_000).padStart(6, "0");
+        resets.set(u.email, { code, until: now() + 60 * 60_000, wrong: 0 });
+        await customEmail?.({ triggerSource: "CustomEmailSender_ForgotPassword", request: { code: Buffer.from(code).toString("base64"), userAttributes: { sub: u.sub, email: u.email, email_verified: "true" } } });
+        return json(200, delivery);
+      }
+      case "ConfirmForgotPassword": {
+        if (body.ClientId !== clientId) return error(400, "ResourceNotFoundException", "User pool client does not exist.");
+        const u = users.get(String(body.Username ?? "").toLowerCase()), r = u && resets.get(u.email);
+        if (!u || !r || r.wrong >= 5 || r.code !== body.ConfirmationCode) { if (r) r.wrong++; return error(400, "CodeMismatchException", "Invalid verification code provided, please try again."); }
+        if (r.until <= now()) return error(400, "ExpiredCodeException", "Invalid code provided, please request a code again.");
+        const pw = String(body.Password ?? "");
+        if (pw.length < 12 || !/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/[0-9]/.test(pw)) return error(400, "InvalidPasswordException", "Password does not conform to policy: Password not long enough");
+        u.password = pw; resets.delete(u.email);
+        return json(200, {});
+      }
+      case "AdminGetUserAuthFactors": {
+        const name = String(body.Username ?? "").toLowerCase(), u = users.get(name) ?? [...users.values()].find((x) => x.sub === name);
+        if (!u) return error(400, "UserNotFoundException", "User does not exist.");
+        return json(200, { Username: u.sub, PreferredMfaSetting: u.secret && u.totp ? "SOFTWARE_TOKEN_MFA" : undefined, UserMFASettingList: u.secret && u.totp ? ["SOFTWARE_TOKEN_MFA"] : [], ConfiguredUserAuthFactors: u.secret ? ["PASSWORD", "SOFTWARE_TOKEN"] : ["PASSWORD"] });
+      }
+      case "AdminSetUserMFAPreference": {
+        const name = String(body.Username ?? "").toLowerCase(), u = users.get(name) ?? [...users.values()].find((x) => x.sub === name);
+        if (!u) return error(400, "UserNotFoundException", "User does not exist.");
+        if ((body as { SoftwareTokenMfaSettings?: { Enabled?: boolean } }).SoftwareTokenMfaSettings?.Enabled === false) { u.secret = null; u.totp = false; u.lastStep = -1; }
+        return json(200, {});
+      }
       case "SetUserMFAPreference": {
         // PF-4bp-stg2 (e): the person the access token names (its payload's sub; this fake's own tokens only) turns TOTP MFA
         // on; a person with no authenticator registered is refused.
@@ -227,6 +278,10 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
     slow(op: string, ms: number) { if (ms) slowOps.set(op, ms); else slowOps.delete(op); },
     /** Drops every error and hang still waiting (for calls a door never made). */
     clearForced() { forced.length = 0; forcedAt.length = 0; hang = 0; },
+    /** AG1-RECOVER: what Cognito hands the custom email sender on ForgotPassword (the code base64 "encrypted"). */
+    onCustomEmail(fn: typeof customEmail) { customEmail = fn; },
+    /** AG1-RECOVER: the person's current reset code, if any (tests that read it without the mail). */
+    resetCode(email: string) { return resets.get(email.toLowerCase())?.code ?? null; },
     /** A misconfigured pool: the password alone gives tokens, with no second step. */
     withoutMfa(on = true) { tokensWithoutMfa = on; },
     /** The next AdminInitiateAuth answers this challenge (e.g. NEW_PASSWORD_REQUIRED). */

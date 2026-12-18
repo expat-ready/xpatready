@@ -32,11 +32,12 @@
 // Not verified against a real pool (no AWS in this row; the staging proof is the founder's, not a merge gate): whether a
 // Session stays usable after a wrong code (if Cognito ends it, the next try is "expired" and the page starts again); the
 // real length of Cognito's Session (the fake's is 1,000 characters; the sealed attempt must stay under 2,000).
-import { AdminInitiateAuthCommand, AdminRespondToAuthChallengeCommand, AssociateSoftwareTokenCommand, CognitoIdentityProviderClient, SetUserMFAPreferenceCommand, VerifySoftwareTokenCommand,
+import { AdminInitiateAuthCommand, AdminRespondToAuthChallengeCommand, AssociateSoftwareTokenCommand, CognitoIdentityProviderClient, ConfirmForgotPasswordCommand, ForgotPasswordCommand, SetUserMFAPreferenceCommand, VerifySoftwareTokenCommand,
   type AuthenticationResultType, type CognitoIdentityProviderClientConfig } from "@aws-sdk/client-cognito-identity-provider";
 import { problem } from "../keys.ts";
 import type { IdentityConfig } from "../port.ts";
 import { COGNITO_DEADLINE_MS, mapProviderError } from "./provider.ts";
+import type { RecoverAnswer, RecoverPort } from "./recover.ts";
 import type { CodeAnswer, PasswordAnswer, Person, SignInPort, Step } from "./sign-in.ts";
 
 export type CognitoSignInOptions = {
@@ -59,7 +60,12 @@ const WRONG_CODE = new Set(["CodeMismatchException", "EnableSoftwareTokenMFAExce
 /** Error names a log line may print as they are; any other prints as "OtherError" (a name is provider text). */
 const KNOWN = new Set([...REFUSED, ...WRONG_CODE, "TooManyRequestsException", "LimitExceededException", "AccessDeniedException", "ResourceNotFoundException",
   "UnrecognizedClientException", "CredentialsProviderError", "InvalidParameterException", "InternalErrorException", "InvalidSignatureException", "ExpiredTokenException",
-  "TimeoutError", "AbortError", "InvalidUserPoolConfigurationException", "SoftwareTokenMFANotFoundException", "TooManyFailedAttemptsException"]);
+  "TimeoutError", "AbortError", "InvalidUserPoolConfigurationException", "SoftwareTokenMFANotFoundException", "TooManyFailedAttemptsException",
+  "InvalidPasswordException", "PasswordHistoryPolicyViolationException", "CodeDeliveryFailureException", "UserLambdaValidationException", "UnexpectedLambdaException", "InvalidLambdaResponseException"]);
+/** AG1-RECOVER: ConfirmForgotPassword's answers the door turns into its one "code didn't work" (the reason is never said). */
+const RESET_CODE = new Set(["CodeMismatchException", "ExpiredCodeException", "UserNotFoundException", "NotAuthorizedException", "UserNotConfirmedException"]);
+const RESET_RULE = new Set(["InvalidPasswordException", "PasswordHistoryPolicyViolationException"]);
+const RESET_SLOW = new Set(["TooManyFailedAttemptsException", "LimitExceededException"]);
 /** A provider answer this file handles itself (never leaves it). */
 class Said extends Error { constructor(readonly said: string) { super(said); } }
 const noSecondStep = (): never => problem(503, "Sign-in not set up", "Sign-in is refused: this server's sign-in pool did not ask for the second step, and every staff member must use two-step sign-in.", { code: "TWO_STEP_REQUIRED" });
@@ -67,7 +73,7 @@ const startAgain = (): never => problem(401, "Start again", "That took too long.
 const ENDED = new Set(["NotAuthorizedException"]);
 const odd = (): never => problem(502, "Sign-in provider error", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
 
-export class CognitoSignIn implements SignInPort {
+export class CognitoSignIn implements SignInPort, RecoverPort {
   readonly via = "cognito" as const;
   private readonly client: Pick<CognitoIdentityProviderClient, "send"> | null;
   private readonly notReady: string | null;
@@ -171,6 +177,32 @@ export class CognitoSignIn implements SignInPort {
       if (!(e instanceof Said)) throw e;
       // QA-833: ExpiredCodeException is a code already used: "old-code" (the same answer; only the refusal line's reason differs).
       return { ok: false, why: e.said === "NotAuthorizedException" ? "expired" : e.said === "ExpiredCodeException" ? "old-code" : "code" };
+    }
+  }
+
+  /** AG1-RECOVER (R1.5): ForgotPassword {ClientId, Username: the email (the pool's sign-in alias), UserContextData
+   *  {IpAddress}} on the public App client (no secret, so no SecretHash; preventUserExistenceErrors on: deploy/cdk/lib/service.ts).
+   *  Cognito makes the code and hands it to our custom email sender ("Reset your password", email-sender.ts), which mails
+   *  it through MailPort from the SES sender sign-up uses. Nothing comes back to the door: it answers the same words for
+   *  every email whatever happens here (no enumeration), so every error is logged by name and swallowed by the door. */
+  async forgot(email: string, from = "unknown"): Promise<{ localCode?: undefined }> {
+    this.send();
+    const signal = AbortSignal.timeout(this.deadlineMs);
+    await this.call("ForgotPassword", signal, (c, o) => c.send(new ForgotPasswordCommand({ ClientId: this.clientId, Username: email, UserContextData: { IpAddress: from } }), o), new Set());
+    return {};
+  }
+  /** AG1-RECOVER: ConfirmForgotPassword {ClientId, Username, ConfirmationCode, Password} ("The new password that your user
+   *  wants to set", SDK 3.1161.0 models_0.d.ts). A wrong, used or expired code, or nobody by that email → "code" (one answer);
+   *  a password the pool's policy refuses → "rule" (our words, never Cognito's); Cognito's own try limit → "slow". */
+  async confirmForgot(email: string, code: string, password: string, from = "unknown"): Promise<RecoverAnswer> {
+    this.send();
+    const signal = AbortSignal.timeout(this.deadlineMs);
+    try {
+      await this.call("ConfirmForgotPassword", signal, (c, o) => c.send(new ConfirmForgotPasswordCommand({ ClientId: this.clientId, Username: email, ConfirmationCode: code, Password: password, UserContextData: { IpAddress: from } }), o), new Set([...RESET_CODE, ...RESET_RULE, ...RESET_SLOW]));
+      return { ok: true };
+    } catch (e) {
+      if (!(e instanceof Said)) throw e;
+      return { ok: false, why: RESET_RULE.has(e.said) ? "rule" : RESET_SLOW.has(e.said) ? "slow" : "code" };
     }
   }
 

@@ -36,6 +36,7 @@ import { actorWord, auditStaff } from "../audit.ts";
 import { problem, unauthorized } from "../keys.ts";
 import { PlatformClock } from "../port.ts";
 import { FIRM_LOCKED, PlatformIdentity, emailOf } from "../service.ts";
+import { passwordBreaksRule } from "./provider.ts";
 
 export const SIGN_IN_PORT = Symbol("SIGN_IN_PORT");
 /** The secret box that seals attempts (null: not set up on this server, every sign-in answers 503). */
@@ -90,15 +91,32 @@ export class LocalSignIn implements SignInPort {
   readonly via = "local" as const;
   private readonly used = new Map<string, number>();   // username → the last step accepted
   private readonly enrolled = new Set<string>();
+  /** AG1-RECOVER: the stand-in's reset codes (email → code, expiry, wrong tries) and the passwords set with one (this process only). */
+  private readonly resets = new Map<string, { code: string; until: number; wrong: number }>();
+  private readonly resetTo = new Map<string, string>();
   /** `setByCallback` (PF-4bs part 4): the password a person set at the set-password callback on the stand-in, if any
    *  (provider.ts LocalIdentityAdmin.passwordOf); the Sample password keeps working beside it. */
   constructor(private readonly key: Buffer, private readonly now: () => number, private readonly setByCallback: (email: string) => string | undefined = () => undefined) {}
   secretOf(staffId: string) { return createHmac("sha256", this.key).update(`pf4bs totp ${staffId}`).digest().subarray(0, 20); }
   async password(email: string, password: string, person: Person | null): Promise<PasswordAnswer> {
-    const own = this.setByCallback(email);
+    const own = this.resetTo.get(email) ?? this.setByCallback(email);
     if (!(sameText(password, LOCAL_SAMPLE_PASSWORD) || (own !== undefined && sameText(password, own))) || !person) return { ok: false };
     const step: Step = this.enrolled.has(person.staffId) ? "code" : "set-up";
     return { ok: true, step, session: randomBytes(24).toString("base64url"), username: person.staffId, ...(step === "set-up" ? { key: base32(this.secretOf(person.staffId)) } : {}) };
+  }
+  /** AG1-RECOVER: as Cognito's ForgotPassword, a 6-digit code for 1 hour (a new one replaces the old), handed to the door,
+   *  which mails it through the same custom sender's words (email-sender.ts); Cognito mails it itself. */
+  async forgot(email: string): Promise<{ localCode: string }> {
+    const code = String(randomBytes(4).readUInt32BE(0) % 1_000_000).padStart(6, "0");
+    this.resets.set(email, { code, until: this.now() + RESET_CODE_MS, wrong: 0 }); return { localCode: code };
+  }
+  /** AG1-RECOVER: as ConfirmForgotPassword: the newest code, once, within its hour, at most 5 wrong tries; the pool's rule. */
+  async confirmForgot(email: string, code: string, password: string): Promise<{ ok: true } | { ok: false; why: "code" | "rule" | "slow" }> {
+    const r = this.resets.get(email);
+    if (!r || r.until <= this.now() || r.wrong >= 5) return { ok: false, why: "code" };
+    if (!sameText(code, r.code)) { r.wrong++; return { ok: false, why: "code" }; }
+    if (passwordBreaksRule(password)) return { ok: false, why: "rule" };
+    this.resets.delete(email); this.resetTo.set(email, password); return { ok: true };
   }
   async code(a: { username: string; step: Step }, code: string): Promise<CodeAnswer> {
     const s = this.secretOf(a.username), at = Math.floor(this.now() / 30_000), last = this.used.get(a.username) ?? -1;
@@ -139,6 +157,8 @@ export class Tries {
 }
 
 export const ATTEMPT_MS = 15 * 60_000, WINDOW_MS = 15 * 60_000;
+/** AG1-RECOVER: how long a reset code works (Cognito's forgot-password code: 1 hour). */
+export const RESET_CODE_MS = 60 * 60_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const LIMITS = { emailAddress: 5, email: 25, address: 25, codesPerPerson: 10, codesPerAttempt: 5 } as const;
 /** The least time a refused password answer takes (Sample), measured on the real clock, not the test clock. */

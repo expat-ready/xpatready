@@ -1,0 +1,2 @@
+Entry points: AG1-RECOVER: `POST /api/platform/session/forgot` (the same 200 and words for every email, never awaiting the provider) and `POST /api/platform/session/reset` (the emailed code and a new password; every session of the person ends; the authenticator is not reset), `RecoverDoor`, `RecoverPort` (Cognito ForgotPassword/ConfirmForgotPassword in `cognito-sign-in.ts`; the stand-in in `sign-in.ts`).
+Tests: `tests/check_ag1_recover.ts`, `tests/check_ag1_recover_browser.ts`.
