@@ -32,4 +32,6 @@ On the demo: open the family case: the Overview's Readiness card and Ready to fi
 
 Cost: US$0; live AI off.
 
+Completes: R1.82
+
 Questions for the tech lead: none yet.
