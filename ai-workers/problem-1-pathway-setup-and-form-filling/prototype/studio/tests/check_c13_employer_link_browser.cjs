@@ -104,6 +104,8 @@ const LMIA = "case.lmia_or_offer_number";
     await shot(p, "4-case-header-linked");
 
     // 4. The Agent view: the copied value with "To confirm" and the "Employer case" source side by side (m2).
+    // UI-9: the Agent view is on the case's People tab (/cases/:id/people).
+    await p.locator('[data-case-tab="people"]').click(T); await p.waitForURL(/\/people$/, T);
     const tabs = p.locator("#agent-view").getByRole("tablist", { name: "Whose answers" });
     await tabs.getByRole("tab", { name: /^Client A/ }).click(T);
     const value = p.locator("#agent-view").getByText("Sample Employer Ltd (Sample)", { exact: true }).first();
