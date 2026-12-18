@@ -1,15 +1,14 @@
 # PR #7785 (UI-1b): lines for the Lead to post (P-911)
 
-## Now (head 352d434, after the gates eslint fix)
+## Now (head 6a1af32, after the full-CI fixes)
 
-Fresh reviewer: Approve 352d434de6b49092fc507929a817e5096a8b5e38
+Reviewer: Approve 6a1af32b2fa7739357ff98094d8917950a57a55e
 
-Reviewer: Approve 352d434de6b49092fc507929a817e5096a8b5e38
+(Full CI on cd228af failed three parts on this PR's change: parts 21 `check_c69` (trail ended with the page), parts 1 `check_ui1a` S4 (Team's first focusable in main became the Settings menu, which draws its own ring), parts 17 `check_c44` axe target-size (the crumb row shifted the scroll so the passkey button sat under the case page's sticky index; main passed 33/33, the branch failed). Fixed in b86b68f and 6a1af32; each check passes on a fresh copy (c69 55/55, ui1a 46/46, c44 33/33, ui1b 47/47). The fresh reviewer whose "Fresh reviewer: Approve 352d434" you posted read 352d434..6a1af32: Approve, 0 Important; one Nit (a comment in ui1a says "Back first" where Team's first crumb control is "Settings"), carried to any later push rather than restarting CI. This is that reviewer's round 2 after its fresh count. Every commit after 6a1af32 touches only `qa/reviews/claude-ui-shell-d-ui1b-crumbs.*` (records tail).)
 
-(`gates` failed on 0eea414: eslint "'crumbTrail' is assigned a value but never used" in `tests/check_adopt05_nav_shell_browser.ts`, left by this PR's conversion. 352d434 removes that one name from the destructure; check_adopt05 43/43, full eslint no finding beyond the baseline. The fresh screen-reviewer that approved e75794e read 0eea414..352d434 and approved 352d434. The "Fresh reviewer:" line is there because the rounds already counted are two (round 1 Changes 8dac37a089; the Approve posted on 0eea414). Every commit after 352d434 touches only `qa/reviews/claude-ui-shell-d-ui1b-crumbs.*` (reviewer-gate records tail).)
+Then: the label `review: approved` (the lane does not label, P-911 and the brief).
 
-Then: the label `review: approved` (the PR is already ready; the lane does not label, P-911 and the brief).
+## Already posted by the Lead
 
-## Already posted by the Lead (18 Dec 17:50 UTC)
-
-Reviewer: Approve 0eea414fd35e927bf786448f723e486a5fad5c60 (the fresh reviewer's Approve of e75794e plus a records-only commit). Round 2's "Reviewer: Approve b6186be…" was not posted; it is not needed for the gate.
+* 18 Dec 17:50 UTC: Reviewer: Approve 0eea414…
+* 18 Dec 18:20 UTC: Reviewer / Fresh reviewer: Approve 352d434…
