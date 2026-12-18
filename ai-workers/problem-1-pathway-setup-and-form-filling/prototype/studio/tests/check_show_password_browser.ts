@@ -6,8 +6,9 @@
 //   sign-in      /home, signed out   the firm's sign-in card; POST session/sign-in is refused (the check never signs in)
 //   set-password /sign-in/callback#code=…   POST session/callback answers {step: "set-password"} for a made-up address
 // On each screen, for each password field, a pass and a fail:
-//   (1) a button named "Show password", aria-pressed="false", type="button", aria-controls naming the field; the field is
-//       type="password" (fail: no button, or the field shown before it is asked for);
+//   (1) a button named "Show password" by its own words (no aria-label), aria-pressed="false", type="button", aria-controls
+//       naming the field; the field is type="password"; the field's label, not exact, still finds the field alone (fail: no
+//       button, the field shown before it is asked for, or getByLabel("Password") finding two elements);
 //   (2) by keyboard: Tab from the field reaches it; Enter shows the value (type="text", aria-pressed="true", name "Hide
 //       password"); Space hides it again; a click does the same;
 //   (3) autocomplete, name and the typed value are the same before, while shown and after (fail: a change);
@@ -83,7 +84,8 @@ const toggleOf = async (p: Page, field: Locator): Promise<Locator> => {
   return id ? p.locator(`button[aria-controls="${id}"]`) : field.locator("xpath=following-sibling::button[1]");
 };
 const attrs = (f: Locator) => f.evaluate((e: HTMLInputElement) => ({ type: e.type, autocomplete: e.getAttribute("autocomplete"), name: e.getAttribute("name"), same: e.value }));
-const named = async (b: Locator) => (await b.count()) === 1 ? { name: await b.getAttribute("aria-label"), pressed: await b.getAttribute("aria-pressed"), type: await b.getAttribute("type") } : null;
+/** The button's accessible name (from its own words: visible "Show", " password" for screen readers), its state and type. */
+const named = async (b: Locator) => (await b.count()) === 1 ? { name: ((await b.textContent()) ?? "").replace(/\s+/g, " ").trim(), ariaLabel: await b.getAttribute("aria-label"), pressed: await b.getAttribute("aria-pressed"), type: await b.getAttribute("type") } : null;
 const axe = async (p: Page) => (await new AxeBuilder({ page: p }).withTags(TAGS).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(", ")}`);
 
 let browser: Browser | null = null;
@@ -108,7 +110,12 @@ try {
       const before = await attrs(f), b = await toggleOf(p, f), b0 = await named(b);
       const controls = (await b.count()) === 1 ? await b.getAttribute("aria-controls") : null;
       ok(`SHOW-PASSWORD (1) pass ${label}: a "Show password" button, aria-pressed false, type button, aria-controls naming the field`,
-        b0?.name === "Show password" && b0.pressed === "false" && b0.type === "button" && !!controls && controls === (await f.getAttribute("id")), b0);
+        b0?.name === "Show password" && b0.ariaLabel === null && b0.pressed === "false" && b0.type === "button" && !!controls && controls === (await f.getAttribute("id"))
+          && (await p.getByRole("button", { name: "Show password", exact: true }).count()) >= 1, b0);
+      // Walks fill the field by its label (getByLabel("Password"), not exact: j_19, j_90, j_100, check_signup_soon): the label
+      // still finds the field alone, never the button too (getByLabel also matches an aria-label).
+      const labelText = ((await p.locator(`label[for="${await f.getAttribute("id")}"]`).textContent()) ?? "").trim();
+      ok(`SHOW-PASSWORD (1) fail ${label}: the field's label "${labelText}", not exact, finds the field alone`, !!labelText && (await p.getByLabel(labelText).count()) === 1, await p.getByLabel(labelText).count());
       ok(`SHOW-PASSWORD (1) fail ${label}: the field is hidden (type password) until asked`, before.type === "password", before.type);
       if (!b0) continue;
       // (2) keyboard: Tab from the field reaches the button; Enter shows, Space hides; a click shows.
