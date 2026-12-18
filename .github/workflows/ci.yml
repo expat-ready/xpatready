@@ -435,6 +435,7 @@ jobs:
           python3 -I "$P/tools/finish-list.py" check --list "$P/finish-list.txt"   # P-1093: every line a PR number or a row id
           bash "$P/tools/check-build-lane-cap.sh"   # P-1093: a 6th build start is refused (lane-preflight hook); P-214, qa, review pass
           python3 -I "$P/tools/founder-click-list.py" --self-test   # P-1117: founder-click PRs green 10+ min go on the founder's list
+          python3 -I "$P/tools/finish-checks.py" --self-test   # P-1093: the Enforcer's C-briefs-ready and C-bug-retest-2h
           python3 -I "$P/tools/wip-cap.py" --self-test   # P-1093: 9 product PRs -> the newest outside the finish list fails wip-cap
           python3 -m venv "$RUNNER_TEMP/forecast-venv"   # ESTIMATE-STD (P-1118): the pinned engine, OR-Tools CP-SAT, in its own venv (python -I leaves out the user site pip falls back to)
           "$RUNNER_TEMP/forecast-venv/bin/pip" install --quiet --disable-pip-version-check -r "$P/tools/forecast-requirements.txt"
