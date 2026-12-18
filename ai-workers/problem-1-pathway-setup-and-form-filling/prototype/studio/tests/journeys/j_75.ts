@@ -23,6 +23,8 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import shell from "../lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { accountSection, openAccountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j75", Number(process.argv[3] ?? 4475)];
@@ -92,7 +94,7 @@ try {
   ok("J-75 W1: on the lead, Add a task (due today, \"Me\") puts the task on the lead's person with the lead as context, given to the Case Officer", row1[1] === O && row1[2] === "fo_person" && row1[3] === "LEAD" && toMe === O, row1);
 
   // W2 Tasks in the menu → My Tasks, Today
-  await o.goto(`${BASE}/home`); await o.locator('[data-account-section="/tasks"]').first().click({ timeout: 60_000 }); await tasksPage(o);
+  await o.goto(`${BASE}/home`); await openAccountSection(o, "/tasks", { timeout: 60_000 }); await tasksPage(o);
   const mineRow = o.locator(`[data-task-row="${row1[0]}"]`);
   const win = await mineRow.getAttribute("data-task-window", { timeout: 15_000 }).catch(() => null), words = await mineRow.textContent().catch(() => "");
   await shot(o, "W2-my-tasks");
@@ -118,7 +120,7 @@ try {
   await t.locator("[data-record-task]", { hasText: UTITLE }).waitFor({ timeout: 15_000 });
   const U = sql(`select id || '|' || coalesce(assignee_staff_id::text, 'none') from plat_task where title = '${UTITLE}'`).split("|");
   await t.goto(`${BASE}/tasks?tab=unassigned`); await tasksPage(t);
-  const badge = await t.locator('[data-account-section="/tasks"]').first().textContent();
+  const badge = await accountSection(t, "/tasks").textContent();
   await shot(t, "W5-unassigned-count");
   ok("J-75 W5: the Case Manager's task on the prospect has no owner, and the Tasks entry names the unassigned tasks in words", U[1] === "none" && /unassigned task/.test(badge ?? ""), { U, badge });
 

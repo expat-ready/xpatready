@@ -126,7 +126,7 @@ async function confirmAll(id) {
     let n = await next();
     ok("answers to confirm: the Next step reads \"Confirm the answers (N to confirm, in the Agent view)\"", /Confirm the answers \(\d+ to confirm, in the Agent view\)\./.test(n) && (await p.locator("[data-client-card=confirm]").count()) === 1 && !/Next:/.test(t), { t, n });
     await shot("02-confirm-the-answers");
-    await p.locator("[data-overview-next]").getByRole("link", { name: "Confirm the answers" }).click();
+    await p.locator("[data-case-header] a[data-case-primary=confirm]", { hasText: "Confirm the answers" }).click();   // UI-6: the next step's button is the case header's primary; the card keeps the words
     const inView = await p.waitForFunction(() => { const r = document.getElementById("agent-view")?.getBoundingClientRect(); return !!r && r.top >= -2 && r.top < window.innerHeight; }, null, { timeout: 5000 }).then(() => true, () => false);
     ok("its link brings the Agent view into view", inView);
     // 3. Every answer confirmed.

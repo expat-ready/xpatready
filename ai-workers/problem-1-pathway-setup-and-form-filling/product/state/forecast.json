@@ -1,0 +1,6553 @@
+{
+ "id": "F-20261218T1302Z",
+ "generated_at": "2026-12-18T13:02:28.054297+00:00",
+ "method": "ESTIMATION.md: reference classes, CPM with resource-constrained scheduling, Critical Chain (replaces P-1110 (4))",
+ "sources": {
+  "bugs": "origin/main",
+  "clusters": "origin/main"
+ },
+ "resources": {
+  "_what": "The real resource limits the schedule uses (ESTIMATION.md, method 2). One line each; a change is a records edit. Defaults set 18 Dec by the ESTIMATE-STD lane and put to the tech lead as a 'Question for the tech lead' on PR #7742; each source is named.",
+  "build_lanes": 10,
+  "_build_lanes": "the Lead's capacity page section 3 (about 10 building at once); P-1110 lets film-path lanes run outside the 5-lane cap",
+  "reviewer_lanes": 4,
+  "_reviewer_lanes": "assumption: no record names a reviewer-lane count (asked on the PR)",
+  "qa_lanes": 1,
+  "_qa_lanes": "one qa retest lane runs today (P-1110 (3))",
+  "lead_lanes": 1,
+  "_lead_lanes": "the Lead shapes rows and approves records PRs (P-385), one at a time",
+  "check_places": 2,
+  "_check_places": ".mergify.yml max_parallel_checks 2 (shared by every queue); runner cap 180 jobs (P-1104, P-1106)",
+  "batch_size": {
+   "product": 4,
+   "pipeline": 4,
+   "records": 6
+  },
+  "_batch_size": ".mergify.yml queues product (4), pipeline (4), records (6); docs PRs join records",
+  "approved_unmerged_cap": 8,
+  "_approved_unmerged_cap": "approved 18 Dec (founder via Desk 6): at most 8 approved PRs not yet merged",
+  "founder_hours_ist": [
+   9,
+   23
+  ],
+  "_founder_hours_ist": "assumption: the founder clicks between 09:00 and 23:00 IST (asked on the PR)"
+ },
+ "task_times": {
+  "build:S": {
+   "p50": 0.16,
+   "p90": 0.52,
+   "basis": "measured",
+   "n": 26,
+   "ids": [
+    "#7609",
+    "#7577",
+    "#7598",
+    "#7553",
+    "#7309",
+    "#7285"
+   ]
+  },
+  "review:S": {
+   "p50": 0.2,
+   "p90": 1.2,
+   "basis": "measured",
+   "n": 26,
+   "ids": [
+    "#7609",
+    "#7577",
+    "#7598",
+    "#7553",
+    "#7309",
+    "#7285"
+   ]
+  },
+  "checks:S": {
+   "p50": 0.23,
+   "p90": 0.41,
+   "basis": "measured",
+   "n": 22,
+   "ids": [
+    "run 50064237902",
+    "run 50025267887",
+    "run 50041641440",
+    "run 49987785878",
+    "run 49696606381",
+    "run 49608055704"
+   ]
+  },
+  "build:M": {
+   "p50": 0.35,
+   "p90": 3.84,
+   "basis": "measured",
+   "n": 40,
+   "ids": [
+    "#7595",
+    "#7593",
+    "#7599",
+    "#7589",
+    "#7590",
+    "#7594"
+   ]
+  },
+  "review:M": {
+   "p50": 0.49,
+   "p90": 1.05,
+   "basis": "measured",
+   "n": 40,
+   "ids": [
+    "#7595",
+    "#7593",
+    "#7599",
+    "#7589",
+    "#7590",
+    "#7594"
+   ]
+  },
+  "checks:M": {
+   "p50": 0.21,
+   "p90": 0.32,
+   "basis": "measured",
+   "n": 33,
+   "ids": [
+    "run 50047579084",
+    "run 50047583952",
+    "run 50049140310",
+    "run 50049159671",
+    "run 50049137899",
+    "run 50046608121"
+   ]
+  },
+  "build:L": {
+   "p50": 3.86,
+   "p90": 14.74,
+   "basis": "measured",
+   "n": 28,
+   "ids": [
+    "#7361",
+    "#6812",
+    "#6158",
+    "#5852",
+    "#5919",
+    "#5886"
+   ]
+  },
+  "review:L": {
+   "p50": 0.47,
+   "p90": 1.65,
+   "basis": "measured",
+   "n": 28,
+   "ids": [
+    "#7361",
+    "#6812",
+    "#6158",
+    "#5852",
+    "#5919",
+    "#5886"
+   ]
+  },
+  "checks:L": {
+   "p50": 0.2,
+   "p90": 0.26,
+   "basis": "measured",
+   "n": 25,
+   "ids": [
+    "run 49763397178",
+    "run 49105995672",
+    "run 48353982022",
+    "run 48041320789",
+    "run 48037418139",
+    "run 47959222067"
+   ]
+  },
+  "checks:pipeline": {
+   "p50": 0.23,
+   "p90": 0.32,
+   "basis": "measured",
+   "n": 17,
+   "ids": [
+    "run 49787928940",
+    "run 49130939947",
+    "run 49126783802",
+    "run 49100980752",
+    "run 48351020424",
+    "run 48308055369"
+   ]
+  },
+  "build:pipeline": {
+   "p50": 0.15,
+   "p90": 1.72,
+   "basis": "measured",
+   "n": 20,
+   "ids": [
+    "#7369",
+    "#6861",
+    "#6854",
+    "#6763",
+    "#6460",
+    "#6168"
+   ]
+  },
+  "checks:records": {
+   "p50": 0.14,
+   "p90": 0.25,
+   "basis": "measured",
+   "n": 28,
+   "ids": [
+    "run 49959335883",
+    "run 49955864554",
+    "run 49446000716",
+    "run 49100643512",
+    "run 49091601955",
+    "run 48966707856"
+   ]
+  },
+  "build:records": {
+   "p50": 0.01,
+   "p90": 0.91,
+   "basis": "measured",
+   "n": 85,
+   "ids": [
+    "#7514",
+    "#7506",
+    "#7382",
+    "#7201",
+    "#7183",
+    "#6821"
+   ]
+  },
+  "checks:docs": {
+   "p50": 0.21,
+   "p90": 0.32,
+   "basis": "measured, n<5",
+   "n": 3,
+   "ids": [
+    "run 47993593498",
+    "run 47970598609",
+    "run 47736285951"
+   ]
+  },
+  "build:docs": {
+   "p50": 0.0,
+   "p90": 0.38,
+   "basis": "measured",
+   "n": 14,
+   "ids": [
+    "#6623",
+    "#6603",
+    "#6257",
+    "#6243",
+    "#6218",
+    "#6205"
+   ]
+  },
+  "batch:product": {
+   "p50": 0.79,
+   "p90": 1.13,
+   "basis": "measured",
+   "n": 612,
+   "ids": [
+    "run 47415599820",
+    "run 47409046647",
+    "run 47403521634",
+    "run 47374424678",
+    "run 47371723893",
+    "run 47367144217"
+   ]
+  },
+  "batch:pipeline": {
+   "p50": 0.23,
+   "p90": 0.32,
+   "basis": "measured",
+   "n": 17,
+   "ids": [
+    "run 49787928940",
+    "run 49130939947",
+    "run 49126783802",
+    "run 49100980752",
+    "run 48351020424",
+    "run 48308055369"
+   ]
+  },
+  "batch:records": {
+   "p50": 0.14,
+   "p90": 0.25,
+   "basis": "measured",
+   "n": 28,
+   "ids": [
+    "run 49959335883",
+    "run 49955864554",
+    "run 49446000716",
+    "run 49100643512",
+    "run 49091601955",
+    "run 48966707856"
+   ]
+  },
+  "rereview": {
+   "p50": 0.13,
+   "p90": 1.5,
+   "basis": "measured",
+   "n": 33,
+   "ids": [
+    "#7608",
+    "#7592",
+    "#7493",
+    "#7433",
+    "#7181",
+    "#6813"
+   ]
+  },
+  "founder_click": {
+   "p50": 0.44,
+   "p90": 0.88,
+   "basis": "measured, n<5",
+   "n": 1,
+   "ids": [
+    "#5900"
+   ]
+  },
+  "shape": {
+   "p50": 0.5,
+   "p90": 1.0,
+   "basis": "proposed (no healthy sample)",
+   "n": 0,
+   "ids": []
+  },
+  "retest_row": {
+   "p50": 0.5,
+   "p90": 1.0,
+   "basis": "proposed (no healthy sample)",
+   "n": 0,
+   "ids": []
+  },
+  "lead_review": {
+   "p50": 0.25,
+   "p90": 0.5,
+   "basis": "proposed (no healthy sample)",
+   "n": 0,
+   "ids": []
+  }
+ },
+ "inventory": {
+  "to_shape": 8,
+  "ready": 65,
+  "building": 19,
+  "in_review": 15,
+  "founder_gate": 6,
+  "ci_queue": 11,
+  "merged_awaiting_qa_rows": 9,
+  "proven_works": "110/110",
+  "bugs_open": 233,
+  "by_type": {
+   "product": 92,
+   "test": 5,
+   "pipeline": 22,
+   "records": 5,
+   "docs": 0
+  }
+ },
+ "plan_problems": [],
+ "merged_awaiting_qa": [
+  509,
+  744,
+  1072,
+  1111,
+  1122,
+  1291,
+  1342,
+  1345,
+  1348
+ ],
+ "dates": {
+  "flight": {
+   "p50_h": 82.0,
+   "buffer_h": 13.66,
+   "bounds": {
+    "cpm_h": 5.28,
+    "resource_h": 17.5,
+    "resource": "qa",
+    "per_resource_h": {
+     "queue": 3.13,
+     "qa": 17.5,
+     "founder": 2.38,
+     "lead": 0.75,
+     "review": 3.58,
+     "build": 0.54
+    }
+   },
+   "engine_status": "OPTIMAL/OPTIMAL/FEASIBLE",
+   "bounds_ok": true,
+   "p50": "2026-12-21T23:02:28.054297+00:00",
+   "p90": "2026-12-22T12:41:51.455318+00:00",
+   "p50_ist": "Tue 22 Dec 04:32 IST",
+   "p90_ist": "Tue 22 Dec 18:11 IST"
+  },
+  "film1": {
+   "p50_h": 34.5,
+   "buffer_h": 10.48,
+   "bounds": {
+    "cpm_h": 7.53,
+    "resource_h": 34.5,
+    "resource": "qa",
+    "per_resource_h": {
+     "qa": 34.5,
+     "queue": 2.81,
+     "review": 2.82,
+     "founder": 0.54,
+     "build": 0.83,
+     "lead": 4.0
+    }
+   },
+   "engine_status": "OPTIMAL/OPTIMAL/FEASIBLE",
+   "bounds_ok": true,
+   "p50": "2026-12-19T23:32:28.054297+00:00",
+   "p90": "2026-12-20T10:01:02.242609+00:00",
+   "p50_ist": "Sun 20 Dec 05:02 IST",
+   "p90_ist": "Sun 20 Dec 15:31 IST"
+  },
+  "r1": {
+   "p50_h": 100.0,
+   "buffer_h": 14.58,
+   "bounds": {
+    "cpm_h": 33.9,
+    "resource_h": 100.0,
+    "resource": "qa",
+    "per_resource_h": {
+     "qa": 100.0,
+     "queue": 7.44,
+     "review": 7.37,
+     "founder": 0.65,
+     "build": 2.14,
+     "lead": 4.0
+    }
+   },
+   "engine_status": "OPTIMAL/OPTIMAL/FEASIBLE",
+   "bounds_ok": true,
+   "p50": "2026-12-22T17:02:28.054297+00:00",
+   "p90": "2026-12-23T07:37:06.621351+00:00",
+   "p50_ist": "Tue 22 Dec 22:32 IST",
+   "p90_ist": "Wed 23 Dec 13:07 IST"
+  },
+  "after": {
+   "p50_h": 116.5,
+   "buffer_h": 15.31,
+   "bounds": {
+    "cpm_h": 33.9,
+    "resource_h": 116.5,
+    "resource": "qa",
+    "per_resource_h": {
+     "qa": 116.5,
+     "queue": 8.72,
+     "review": 8.09,
+     "founder": 0.65,
+     "build": 2.37,
+     "lead": 4.5
+    }
+   },
+   "engine_status": "OPTIMAL/OPTIMAL/FEASIBLE",
+   "bounds_ok": true,
+   "p50": "2026-12-23T09:32:28.054297+00:00",
+   "p90": "2026-12-24T00:50:46.874611+00:00",
+   "p50_ist": "Wed 23 Dec 15:02 IST",
+   "p90_ist": "Thu 24 Dec 06:20 IST"
+  }
+ },
+ "critical_chain": {
+  "film1": [
+   {
+    "row": "QA-film1",
+    "task": "retest",
+    "start": 0.0,
+    "end": 2.5,
+    "res": "qa",
+    "why": "starts now"
+   },
+   {
+    "row": "PR-7748",
+    "task": "retest",
+    "start": 2.5,
+    "end": 7.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7756",
+    "task": "retest",
+    "start": 7.0,
+    "end": 8.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7749",
+    "task": "retest",
+    "start": 8.5,
+    "end": 9.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7736",
+    "task": "retest",
+    "start": 9.5,
+    "end": 10.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AD2",
+    "task": "retest",
+    "start": 10.0,
+    "end": 11.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-A",
+    "task": "retest",
+    "start": 11.0,
+    "end": 12.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AM",
+    "task": "retest",
+    "start": 12.0,
+    "end": 12.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7741",
+    "task": "retest",
+    "start": 12.5,
+    "end": 13.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-K",
+    "task": "retest",
+    "start": 13.0,
+    "end": 14.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-L",
+    "task": "retest",
+    "start": 14.0,
+    "end": 15.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7751",
+    "task": "retest",
+    "start": 15.5,
+    "end": 18.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-I-1",
+    "task": "retest",
+    "start": 18.0,
+    "end": 19.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7627",
+    "task": "retest",
+    "start": 19.5,
+    "end": 21.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7753",
+    "task": "retest",
+    "start": 21.0,
+    "end": 23.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-C",
+    "task": "retest",
+    "start": 23.0,
+    "end": 27.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-I-2",
+    "task": "retest",
+    "start": 27.0,
+    "end": 28.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AK",
+    "task": "retest",
+    "start": 28.0,
+    "end": 34.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   }
+  ],
+  "r1": [
+   {
+    "row": "QA-film1",
+    "task": "retest",
+    "start": 0.0,
+    "end": 2.5,
+    "res": "qa",
+    "why": "starts now"
+   },
+   {
+    "row": "PR-7748",
+    "task": "retest",
+    "start": 2.5,
+    "end": 7.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7756",
+    "task": "retest",
+    "start": 7.0,
+    "end": 8.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7749",
+    "task": "retest",
+    "start": 8.5,
+    "end": 9.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7736",
+    "task": "retest",
+    "start": 9.5,
+    "end": 10.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AD2",
+    "task": "retest",
+    "start": 10.0,
+    "end": 11.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-A",
+    "task": "retest",
+    "start": 11.0,
+    "end": 12.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AM",
+    "task": "retest",
+    "start": 12.0,
+    "end": 12.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7741",
+    "task": "retest",
+    "start": 12.5,
+    "end": 13.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-K",
+    "task": "retest",
+    "start": 13.0,
+    "end": 14.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-L",
+    "task": "retest",
+    "start": 14.0,
+    "end": 15.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7751",
+    "task": "retest",
+    "start": 15.5,
+    "end": 18.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-I-1",
+    "task": "retest",
+    "start": 18.0,
+    "end": 19.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7627",
+    "task": "retest",
+    "start": 19.5,
+    "end": 21.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7753",
+    "task": "retest",
+    "start": 21.0,
+    "end": 23.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-C",
+    "task": "retest",
+    "start": 23.0,
+    "end": 27.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-I-2",
+    "task": "retest",
+    "start": 27.0,
+    "end": 28.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AK",
+    "task": "retest",
+    "start": 28.0,
+    "end": 34.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7682",
+    "task": "retest",
+    "start": 34.5,
+    "end": 35.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AI",
+    "task": "retest",
+    "start": 35.0,
+    "end": 36.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-H-2",
+    "task": "retest",
+    "start": 36.0,
+    "end": 37.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AA1",
+    "task": "retest",
+    "start": 37.0,
+    "end": 39.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-F",
+    "task": "retest",
+    "start": 39.0,
+    "end": 40.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-J-4",
+    "task": "retest",
+    "start": 40.5,
+    "end": 41.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AP",
+    "task": "retest",
+    "start": 41.0,
+    "end": 42.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AO-4",
+    "task": "retest",
+    "start": 42.0,
+    "end": 43.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-J-2",
+    "task": "retest",
+    "start": 43.0,
+    "end": 44.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AB-1",
+    "task": "retest",
+    "start": 44.5,
+    "end": 46.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-M-3",
+    "task": "retest",
+    "start": 46.0,
+    "end": 46.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AB-4",
+    "task": "retest",
+    "start": 46.5,
+    "end": 47.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-J-1",
+    "task": "retest",
+    "start": 47.0,
+    "end": 48.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AB-2",
+    "task": "retest",
+    "start": 48.5,
+    "end": 50.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-X-1",
+    "task": "retest",
+    "start": 50.0,
+    "end": 51.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-R-2",
+    "task": "retest",
+    "start": 51.5,
+    "end": 52.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-N-2",
+    "task": "retest",
+    "start": 52.0,
+    "end": 53.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "QA-r1",
+    "task": "retest",
+    "start": 53.5,
+    "end": 54.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-N-1",
+    "task": "retest",
+    "start": 54.0,
+    "end": 55.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AD3",
+    "task": "retest",
+    "start": 55.5,
+    "end": 57.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-N-3",
+    "task": "retest",
+    "start": 57.0,
+    "end": 58.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-J-3",
+    "task": "retest",
+    "start": 58.5,
+    "end": 60.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-R-1",
+    "task": "retest",
+    "start": 60.0,
+    "end": 61.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-H-1",
+    "task": "retest",
+    "start": 61.5,
+    "end": 63.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-T-1",
+    "task": "retest",
+    "start": 63.0,
+    "end": 64.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-U",
+    "task": "retest",
+    "start": 64.5,
+    "end": 66.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-T-2",
+    "task": "retest",
+    "start": 66.5,
+    "end": 67.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-M-1",
+    "task": "retest",
+    "start": 67.0,
+    "end": 68.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AB-3",
+    "task": "retest",
+    "start": 68.5,
+    "end": 70.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-P",
+    "task": "retest",
+    "start": 70.0,
+    "end": 73.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AA2",
+    "task": "retest",
+    "start": 73.0,
+    "end": 74.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-V-3",
+    "task": "retest",
+    "start": 74.5,
+    "end": 76.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-V-2",
+    "task": "retest",
+    "start": 76.0,
+    "end": 77.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AC-2",
+    "task": "retest",
+    "start": 77.5,
+    "end": 79.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7484",
+    "task": "retest",
+    "start": 79.0,
+    "end": 82.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-Y",
+    "task": "retest",
+    "start": 82.0,
+    "end": 83.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AO-1",
+    "task": "retest",
+    "start": 83.5,
+    "end": 85.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-M-2",
+    "task": "retest",
+    "start": 85.0,
+    "end": 86.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AC-1",
+    "task": "retest",
+    "start": 86.5,
+    "end": 88.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AO-2",
+    "task": "retest",
+    "start": 88.0,
+    "end": 89.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-N-4",
+    "task": "retest",
+    "start": 89.5,
+    "end": 90.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-W-1",
+    "task": "retest",
+    "start": 90.0,
+    "end": 91.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-O",
+    "task": "retest",
+    "start": 91.5,
+    "end": 93.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AO-3",
+    "task": "retest",
+    "start": 93.0,
+    "end": 94.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-V-1",
+    "task": "retest",
+    "start": 94.5,
+    "end": 96.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-X-2",
+    "task": "retest",
+    "start": 96.0,
+    "end": 97.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-W-3",
+    "task": "retest",
+    "start": 97.5,
+    "end": 98.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-W-2",
+    "task": "retest",
+    "start": 98.5,
+    "end": 100.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   }
+  ]
+ },
+ "engine": {
+  "name": "OR-Tools CP-SAT (RCPSP)",
+  "status": "OPTIMAL/OPTIMAL/FEASIBLE",
+  "bounds": {
+   "flight": {
+    "cpm_h": 5.28,
+    "resource_h": 17.5,
+    "resource": "qa",
+    "per_resource_h": {
+     "queue": 3.13,
+     "qa": 17.5,
+     "founder": 2.38,
+     "lead": 0.75,
+     "review": 3.58,
+     "build": 0.54
+    }
+   },
+   "film1": {
+    "cpm_h": 7.53,
+    "resource_h": 34.5,
+    "resource": "qa",
+    "per_resource_h": {
+     "qa": 34.5,
+     "queue": 2.81,
+     "review": 2.82,
+     "founder": 0.54,
+     "build": 0.83,
+     "lead": 4.0
+    }
+   },
+   "r1": {
+    "cpm_h": 33.9,
+    "resource_h": 100.0,
+    "resource": "qa",
+    "per_resource_h": {
+     "qa": 100.0,
+     "queue": 7.44,
+     "review": 7.37,
+     "founder": 0.65,
+     "build": 2.14,
+     "lead": 4.0
+    }
+   },
+   "after": {
+    "cpm_h": 33.9,
+    "resource_h": 116.5,
+    "resource": "qa",
+    "per_resource_h": {
+     "qa": 116.5,
+     "queue": 8.72,
+     "review": 8.09,
+     "founder": 0.65,
+     "build": 2.37,
+     "lead": 4.5
+    }
+   }
+  },
+  "bounds_ok": true
+ },
+ "lane_starts": [
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "CL-AA1",
+   "task": "build",
+   "title": "Person matching at arrival and Find (4 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "CL-AH-1",
+   "task": "build",
+   "title": "Settings and console one-offs (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "CL-AM",
+   "task": "build",
+   "title": "Passkey on the staging pool (1 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "CL-Z-1",
+   "task": "build",
+   "title": "Server repeat and concurrency (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-6527",
+   "task": "build",
+   "title": "runtime: R1.1 DD-3 \u2014 compiled production image; migrations f"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-7371",
+   "task": "build",
+   "title": "pipeline: GOLDEN-BOTH-STATES \u2014 every PR's suites run the gol"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-7484",
+   "task": "build",
+   "title": "screens: bulk Minor fixes, group I (validation and limits) \u2014"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "review",
+   "row": "PR-7679",
+   "task": "review",
+   "title": "screens: UI-8 (UI-SHELL-POLISH) \u2014 Open a case becomes the ri"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-7747",
+   "task": "build",
+   "title": "runtime: R1.80 CORP-GOLDEN \u2014 the golden story's Sample emplo"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-7763",
+   "task": "build",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-A2 \u2014 the Tasks pill takes "
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-7764",
+   "task": "build",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-7 \u2014 Plan and billing as ca"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "qa",
+   "row": "QA-film1",
+   "task": "retest",
+   "title": "retest of 5 merged rows"
+  },
+  {
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.0,
+   "lane": "lead",
+   "row": "UI-3",
+   "task": "shape",
+   "title": "UI-SHELL-POLISH UI-3"
+  },
+  {
+   "at": "Fri 18 Dec 18:36 IST",
+   "h": 0.07,
+   "lane": "build",
+   "row": "CL-AI",
+   "task": "build",
+   "title": "Trust and pay-link state (2 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:36 IST",
+   "h": 0.07,
+   "lane": "build",
+   "row": "PR-7669",
+   "task": "build",
+   "title": "records: requirements copy 2026-12-18 (the team's 15 Dec set"
+  },
+  {
+   "at": "Fri 18 Dec 18:36 IST",
+   "h": 0.07,
+   "lane": "build",
+   "row": "PR-7732",
+   "task": "build",
+   "title": "screens: UI-9 (UI-SHELL-POLISH) \u2014 case tabs with their own a"
+  },
+  {
+   "at": "Fri 18 Dec 18:37 IST",
+   "h": 0.08,
+   "lane": "build",
+   "row": "PR-7588",
+   "task": "build",
+   "title": "runtime: SOCIAL-SIGN-IN part b \u2014 invited staff sign in with "
+  },
+  {
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.17,
+   "lane": "build",
+   "row": "CL-AC-1",
+   "task": "build",
+   "title": "Messages and consent (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.17,
+   "lane": "build",
+   "row": "CL-AD2",
+   "task": "build",
+   "title": "Sign-up verify page (2 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.17,
+   "lane": "build",
+   "row": "PR-6677",
+   "task": "build",
+   "title": "pipeline: STAGING-DISPATCH-ALLOW \u2014 the lane REST guard allow"
+  },
+  {
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.17,
+   "lane": "build",
+   "row": "PR-7464",
+   "task": "build",
+   "title": "runtime: RESET-POLL-WINDOW \u2014 the demo reset holds the won-pr"
+  },
+  {
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.17,
+   "lane": "build",
+   "row": "PR-7522",
+   "task": "build",
+   "title": "runtime: R1.1 STAGING-PRODUCTION-READY \u2014 staging's six peopl"
+  },
+  {
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.17,
+   "lane": "build",
+   "row": "PR-7765",
+   "task": "build",
+   "title": "pipeline: STALL-1218 \u2014 the Enforcer catches stalls it missed"
+  },
+  {
+   "at": "Fri 18 Dec 18:46 IST",
+   "h": 0.23,
+   "lane": "build",
+   "row": "CL-AA2",
+   "task": "build",
+   "title": "Booking background jobs (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:46 IST",
+   "h": 0.23,
+   "lane": "build",
+   "row": "PR-7039",
+   "task": "build",
+   "title": "runtime: RDS-OWNER-LOGIN-ROLE \u2014 the owner's address signs in"
+  },
+  {
+   "at": "Fri 18 Dec 18:46 IST",
+   "h": 0.23,
+   "lane": "build",
+   "row": "PR-7723",
+   "task": "build",
+   "title": "runtime: SE2-TEAM-REFUSAL-WORDS (C6.11) \u2014 the case team's re"
+  },
+  {
+   "at": "Fri 18 Dec 18:47 IST",
+   "h": 0.25,
+   "lane": "build",
+   "row": "PR-7057",
+   "task": "build",
+   "title": "runtime: RDS-ROTATION-INSIGHTS \u2014 RDS rotates the admin passw"
+  },
+  {
+   "at": "Fri 18 Dec 18:47 IST",
+   "h": 0.25,
+   "lane": "build",
+   "row": "PR-7677",
+   "task": "build",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-2 \u2014 the side menu's look ("
+  },
+  {
+   "at": "Fri 18 Dec 18:50 IST",
+   "h": 0.3,
+   "lane": "review",
+   "row": "PR-7747",
+   "task": "review",
+   "title": "runtime: R1.80 CORP-GOLDEN \u2014 the golden story's Sample emplo"
+  },
+  {
+   "at": "Fri 18 Dec 18:52 IST",
+   "h": 0.33,
+   "lane": "build",
+   "row": "PR-7546",
+   "task": "build",
+   "title": "UX-IA-PER-SCREEN (R1.80): what sits inside every screen, 69 "
+  },
+  {
+   "at": "Fri 18 Dec 18:53 IST",
+   "h": 0.35,
+   "lane": "build",
+   "row": "PR-7754",
+   "task": "build",
+   "title": "pipeline: WIP-CAP-APPROVED \u2014 wip-cap counts only approved pr"
+  },
+  {
+   "at": "Fri 18 Dec 18:55 IST",
+   "h": 0.38,
+   "lane": "review",
+   "row": "PR-7484",
+   "task": "review",
+   "title": "screens: bulk Minor fixes, group I (validation and limits) \u2014"
+  },
+  {
+   "at": "Fri 18 Dec 19:00 IST",
+   "h": 0.47,
+   "lane": "review",
+   "row": "CL-Z-1",
+   "task": "review",
+   "title": "Server repeat and concurrency (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:01 IST",
+   "h": 0.48,
+   "lane": "review",
+   "row": "PR-6527",
+   "task": "review",
+   "title": "runtime: R1.1 DD-3 \u2014 compiled production image; migrations f"
+  },
+  {
+   "at": "Fri 18 Dec 19:02 IST",
+   "h": 0.5,
+   "lane": "lead",
+   "row": "CL-AG",
+   "task": "shape",
+   "title": "Undo on delete (1 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:02 IST",
+   "h": 0.5,
+   "lane": "build",
+   "row": "UI-3",
+   "task": "build",
+   "title": "UI-SHELL-POLISH UI-3"
+  },
+  {
+   "at": "Fri 18 Dec 19:12 IST",
+   "h": 0.67,
+   "lane": "review",
+   "row": "PR-7749",
+   "task": "review",
+   "title": "screens: BUG-BATCH-B \u2014 film-path Minor batch B: QA-1313, QA-"
+  },
+  {
+   "at": "Fri 18 Dec 19:19 IST",
+   "h": 0.78,
+   "lane": "build",
+   "row": "CL-A",
+   "task": "build",
+   "title": "Shell route guard (2 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:19 IST",
+   "h": 0.78,
+   "lane": "review",
+   "row": "CL-AH-1",
+   "task": "review",
+   "title": "Settings and console one-offs (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:19 IST",
+   "h": 0.78,
+   "lane": "build",
+   "row": "CL-C",
+   "task": "build",
+   "title": "Shell frame (8 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:24 IST",
+   "h": 0.87,
+   "lane": "review",
+   "row": "CL-AI",
+   "task": "review",
+   "title": "Trust and pay-link state (2 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:30 IST",
+   "h": 0.97,
+   "lane": "review",
+   "row": "PR-7522",
+   "task": "review",
+   "title": "runtime: R1.1 STAGING-PRODUCTION-READY \u2014 staging's six peopl"
+  },
+  {
+   "at": "Fri 18 Dec 19:31 IST",
+   "h": 0.98,
+   "lane": "review",
+   "row": "CL-AA2",
+   "task": "review",
+   "title": "Booking background jobs (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:32 IST",
+   "h": 1.0,
+   "lane": "build",
+   "row": "CL-AG",
+   "task": "build",
+   "title": "Undo on delete (1 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:32 IST",
+   "h": 1.0,
+   "lane": "lead",
+   "row": "PR-7546",
+   "task": "review",
+   "title": "UX-IA-PER-SCREEN (R1.80): what sits inside every screen, 69 "
+  },
+  {
+   "at": "Fri 18 Dec 19:41 IST",
+   "h": 1.15,
+   "lane": "review",
+   "row": "PR-7620",
+   "task": "review",
+   "title": "qa: after-merge 17 Dec \u2014 carry over #7379's records (16 Dec "
+  },
+  {
+   "at": "Fri 18 Dec 19:43 IST",
+   "h": 1.18,
+   "lane": "review",
+   "row": "CL-A",
+   "task": "review",
+   "title": "Shell route guard (2 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:47 IST",
+   "h": 1.25,
+   "lane": "lead",
+   "row": "UI-A2",
+   "task": "shape",
+   "title": "UI-SHELL-POLISH UI-A2"
+  },
+  {
+   "at": "Fri 18 Dec 19:53 IST",
+   "h": 1.35,
+   "lane": "review",
+   "row": "PR-7371",
+   "task": "review",
+   "title": "pipeline: GOLDEN-BOTH-STATES \u2014 every PR's suites run the gol"
+  },
+  {
+   "at": "Fri 18 Dec 19:55 IST",
+   "h": 1.38,
+   "lane": "review",
+   "row": "PR-7585",
+   "task": "review",
+   "title": "deploy: SOCIAL-SIGN-IN part a \u2014 staff pool domain, Google pr"
+  },
+  {
+   "at": "Fri 18 Dec 19:59 IST",
+   "h": 1.45,
+   "lane": "review",
+   "row": "CL-AC-1",
+   "task": "review",
+   "title": "Messages and consent (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:59 IST",
+   "h": 1.45,
+   "lane": "build",
+   "row": "CL-AJ-1",
+   "task": "build",
+   "title": "Tests and tools only (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 20:06 IST",
+   "h": 1.57,
+   "lane": "build",
+   "row": "CL-Z-2",
+   "task": "build",
+   "title": "Server repeat and concurrency (1 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 20:09 IST",
+   "h": 1.62,
+   "lane": "review",
+   "row": "CL-AM",
+   "task": "review",
+   "title": "Passkey on the staging pool (1 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 20:11 IST",
+   "h": 1.65,
+   "lane": "build",
+   "row": "CL-K",
+   "task": "build",
+   "title": "Release numbered two ways (2 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 20:17 IST",
+   "h": 1.75,
+   "lane": "lead",
+   "row": "UI-10",
+   "task": "shape",
+   "title": "UI-SHELL-POLISH UI-10 (settings and My account, after part 1"
+  },
+  {
+   "at": "Fri 18 Dec 20:17 IST",
+   "h": 1.75,
+   "lane": "build",
+   "row": "UI-A2",
+   "task": "build",
+   "title": "UI-SHELL-POLISH UI-A2"
+  },
+  {
+   "at": "Fri 18 Dec 20:20 IST",
+   "h": 1.8,
+   "lane": "build",
+   "row": "CL-AH-2",
+   "task": "build",
+   "title": "Settings and console one-offs (1 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 20:21 IST",
+   "h": 1.82,
+   "lane": "build",
+   "row": "CL-AP",
+   "task": "build",
+   "title": "Signing and pay door pages (2 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 20:21 IST",
+   "h": 1.82,
+   "lane": "build",
+   "row": "CL-H-1",
+   "task": "build",
+   "title": "Wide tables at narrow widths (3 rows)"
+  }
+ ],
+ "resource_use_h": {
+  "qa": {
+   "test": 6.0,
+   "product": 102.5,
+   "pipeline": 1.5,
+   "records": 6.5
+  },
+  "queue:product": {
+   "test": 4.0,
+   "product": 73.6
+  },
+  "queue:records": {
+   "records": 0.5
+  },
+  "founder": {
+   "pipeline": 8.8
+  },
+  "queue:pipeline": {
+   "pipeline": 4.4
+  },
+  "lead": {
+   "records": 1.6,
+   "product": 3.5
+  },
+  "review": {
+   "pipeline": 8.0,
+   "product": 31.7,
+   "test": 1.0
+  },
+  "build": {
+   "pipeline": 0.8,
+   "product": 25.4,
+   "records": 0.0
+  },
+  "GitHub runners (PR checks)": {
+   "pipeline": 1.6,
+   "product": 16.2,
+   "records": 0.3
+  }
+ },
+ "levers": [
+  {
+   "lever": "+2 build lanes",
+   "film1_sooner_h": 0.0,
+   "r1_sooner_h": 0.0,
+   "cost": "two more cloud sessions (weekly plan), US$0 paid",
+   "quality_risk": "more PRs waiting for review and the queue; the cap of 8 holds them"
+  },
+  {
+   "lever": "+2 reviewer lanes",
+   "film1_sooner_h": 0.0,
+   "r1_sooner_h": 0.0,
+   "cost": "two more fresh reviewer sessions (weekly plan), US$0 paid",
+   "quality_risk": "none while each reviewer stays fresh (REVIEW.md \u00a76)"
+  },
+  {
+   "lever": "+1 check place (max_parallel_checks 3)",
+   "film1_sooner_h": 0.0,
+   "r1_sooner_h": 0.0,
+   "cost": "needs more runner jobs: 3 x 60 + 56 > the 180 cap (P-1104); larger runners are paid per minute (founder's question)",
+   "quality_risk": "a failed batch throws away more stacked work"
+  },
+  {
+   "lever": "+1 qa retest lane",
+   "film1_sooner_h": 16.7,
+   "r1_sooner_h": 49.7,
+   "cost": "one more cloud session (weekly plan), US$0 paid",
+   "quality_risk": "none: retests read only"
+  },
+  {
+   "lever": "founder clicks at any hour",
+   "film1_sooner_h": 0.0,
+   "r1_sooner_h": 0.0,
+   "cost": "the founder's night hours",
+   "quality_risk": "none"
+  }
+ ],
+ "rows": [
+  {
+   "id": "QA-film1",
+   "title": "retest of 5 merged rows",
+   "type": "test",
+   "stage": "merged",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1072,
+    1111,
+    1122,
+    1342,
+    1345
+   ],
+   "depends_on": [],
+   "files": 0,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 21:02 IST"
+  },
+  {
+   "id": "QA-r1",
+   "title": "retest of 1 merged rows",
+   "type": "test",
+   "stage": "merged",
+   "bar": "r1",
+   "size": null,
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    509
+   ],
+   "depends_on": [],
+   "files": 0,
+   "start": "Mon 21 Dec 00:02 IST",
+   "end": "Mon 21 Dec 00:32 IST"
+  },
+  {
+   "id": "QA-after",
+   "title": "retest of 3 merged rows",
+   "type": "test",
+   "stage": "merged",
+   "bar": "after",
+   "size": null,
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    744,
+    1291,
+    1348
+   ],
+   "depends_on": [],
+   "files": 0,
+   "start": "Tue 22 Dec 22:32 IST",
+   "end": "Wed 23 Dec 00:02 IST"
+  },
+  {
+   "id": "PR-7680",
+   "title": "tests: NIGHTLY-RED-1218 (GJ14) \u2014 the status-expiry date field's \"today\" is the browser's d",
+   "type": "test",
+   "stage": "ci_queue",
+   "bar": "flight",
+   "size": "S",
+   "size_assumed": null,
+   "pr": 7680,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 2,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:19 IST"
+  },
+  {
+   "id": "PR-7703",
+   "title": "runtime: STAGING-STAND-IN-SIGNING \u2014 staging (test) binds the stand-in signing page; produc",
+   "type": "product",
+   "stage": "ci_queue",
+   "bar": "flight",
+   "size": "M",
+   "size_assumed": null,
+   "pr": 7703,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 11,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:19 IST"
+  },
+  {
+   "id": "PR-7761",
+   "title": "qa: after-merge 18 Dec \u2014 person's walk of #7630, #7572, #7708 at 1440 and 390 px (tests/qa",
+   "type": "test",
+   "stage": "ci_queue",
+   "bar": "flight",
+   "size": "S",
+   "size_assumed": null,
+   "pr": 7761,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 2,
+   "start": "Fri 18 Dec 22:39 IST",
+   "end": "Fri 18 Dec 23:26 IST"
+  },
+  {
+   "id": "PR-7766",
+   "title": "qa: c75 fix \u2014 review round 1 recorded (Approve, 1 Nit)",
+   "type": "test",
+   "stage": "ci_queue",
+   "bar": "flight",
+   "size": "S",
+   "size_assumed": null,
+   "pr": 7766,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 2,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:19 IST"
+  },
+  {
+   "id": "PR-7770",
+   "title": "records: Lead 21 takes over; night list and 14 briefs; quiet PRs sorted; notes-check rows",
+   "type": "records",
+   "stage": "ci_queue",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7770,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 41,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 18:40 IST"
+  },
+  {
+   "id": "PR-7627",
+   "title": "screens: R1.80 FILM-MAJORS-FIX \u2014 an unknown client address under /cases shows Page not fou",
+   "type": "product",
+   "stage": "ci_queue",
+   "bar": "film1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": 7627,
+   "qa_rows": [
+    1340,
+    1341,
+    1343
+   ],
+   "depends_on": [],
+   "files": 6,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Sat 19 Dec 15:32 IST"
+  },
+  {
+   "id": "PR-7631",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-1a \u2014 shell tokens (P-1059 colour and elevation) and the ",
+   "type": "product",
+   "stage": "ci_queue",
+   "bar": "film1",
+   "size": "L",
+   "size_assumed": null,
+   "pr": 7631,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 30,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:19 IST"
+  },
+  {
+   "id": "PR-7748",
+   "title": "screens: bug cluster G \u2014 one formatter for dates, times and phones in the firm's zone (QA-",
+   "type": "product",
+   "stage": "ci_queue",
+   "bar": "film1",
+   "size": "L",
+   "size_assumed": null,
+   "pr": 7748,
+   "qa_rows": [
+    311,
+    330,
+    407,
+    613,
+    813,
+    922,
+    1129,
+    1310,
+    1365
+   ],
+   "depends_on": [],
+   "files": 35,
+   "start": "Fri 18 Dec 19:12 IST",
+   "end": "Sat 19 Dec 01:32 IST"
+  },
+  {
+   "id": "PR-7751",
+   "title": "screens: CL-B \u2014 one not-found, error and no-access state with a heading and Try again (QA-",
+   "type": "product",
+   "stage": "ci_queue",
+   "bar": "film1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": 7751,
+   "qa_rows": [
+    393,
+    1344,
+    1346,
+    1347,
+    1423
+   ],
+   "depends_on": [],
+   "files": 9,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Sat 19 Dec 12:32 IST"
+  },
+  {
+   "id": "PR-7753",
+   "title": "screens: CL-S bug cluster S (Add-person limits and filing rows) \u2014 QA-248: Add person says ",
+   "type": "product",
+   "stage": "ci_queue",
+   "bar": "film1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": 7753,
+   "qa_rows": [
+    248,
+    284,
+    313,
+    433
+   ],
+   "depends_on": [],
+   "files": 4,
+   "start": "Fri 18 Dec 19:12 IST",
+   "end": "Sat 19 Dec 17:32 IST"
+  },
+  {
+   "id": "PR-7682",
+   "title": "screens: NIGHTLY-RED-1218 (J-52) \u2014 the Messages card names WhatsApp only when a WhatsApp m",
+   "type": "product",
+   "stage": "ci_queue",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": 7682,
+   "qa_rows": [
+    1061
+   ],
+   "depends_on": [],
+   "files": 3,
+   "start": "Fri 18 Dec 20:20 IST",
+   "end": "Sun 20 Dec 05:32 IST"
+  },
+  {
+   "id": "PR-7691",
+   "title": "pipeline: ENFORCE-FINISH-FIRST 2/5 \u2014 the label finish-list follows product/finish-list.txt",
+   "type": "pipeline",
+   "stage": "founder_gate",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7691,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 7,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:12 IST"
+  },
+  {
+   "id": "PR-7692",
+   "title": "pipeline: ENFORCE-FINISH-FIRST 3/5 \u2014 a 6th build-lane start is refused (lane-preflight hoo",
+   "type": "pipeline",
+   "stage": "founder_gate",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7692,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 8,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:12 IST"
+  },
+  {
+   "id": "PR-7696",
+   "title": "pipeline: ENFORCE-FINISH-FIRST 4/5 \u2014 Enforcer checks C-briefs-ready and C-bug-retest-2h (P",
+   "type": "pipeline",
+   "stage": "founder_gate",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7696,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 6,
+   "start": "Fri 18 Dec 18:58 IST",
+   "end": "Fri 18 Dec 19:47 IST"
+  },
+  {
+   "id": "PR-7700",
+   "title": "runtime: AG1-RECOVER \u2014 staff \"Forgot your password?\": reset it with an emailed code; the O",
+   "type": "pipeline",
+   "stage": "founder_gate",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7700,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 20,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:33 IST"
+  },
+  {
+   "id": "PR-7752",
+   "title": "pipeline: MAIN-REVERT-AUTO \u2014 a 30-min grace before the main-red revert; the clean revert m",
+   "type": "pipeline",
+   "stage": "founder_gate",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7752,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 7,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:33 IST"
+  },
+  {
+   "id": "PR-7755",
+   "title": "pipeline: RECORDS-FIRST + FOUNDER-CLICK \u2014 records and pipeline PRs get priority high; foun",
+   "type": "pipeline",
+   "stage": "founder_gate",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7755,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 7,
+   "start": "Fri 18 Dec 18:58 IST",
+   "end": "Fri 18 Dec 19:38 IST"
+  },
+  {
+   "id": "PR-7021",
+   "title": "records: 14 Dec rows for the next lanes (P-1013 20:00 rows, runs-waiting jobs, firm-day pa",
+   "type": "records",
+   "stage": "in_review",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7021,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 2,
+   "start": "Fri 18 Dec 21:32 IST",
+   "end": "Fri 18 Dec 22:30 IST"
+  },
+  {
+   "id": "PR-7064",
+   "title": "tooling: decision-impact counts named backlog rows that cite a decision (unblocks #6986)",
+   "type": "pipeline",
+   "stage": "in_review",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7064,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 1,
+   "start": "Sat 19 Dec 01:10 IST",
+   "end": "Sat 19 Dec 09:40 IST"
+  },
+  {
+   "id": "PR-7182",
+   "title": "pipeline: Enforcer C22 + P-1030 \u2014 no idle standbys; auto-compaction with a fresh hand-over",
+   "type": "pipeline",
+   "stage": "in_review",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7182,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 2,
+   "start": "Fri 18 Dec 20:47 IST",
+   "end": "Fri 18 Dec 22:31 IST"
+  },
+  {
+   "id": "PR-7585",
+   "title": "deploy: SOCIAL-SIGN-IN part a \u2014 staff pool domain, Google provider and Social client (Cogn",
+   "type": "product",
+   "stage": "in_review",
+   "bar": "flight",
+   "size": "M",
+   "size_assumed": null,
+   "pr": 7585,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 8,
+   "start": "Fri 18 Dec 19:55 IST",
+   "end": "Fri 18 Dec 21:11 IST"
+  },
+  {
+   "id": "PR-7591",
+   "title": "screens: SOCIAL-SIGN-IN part c \u2014 \"Continue with Google\" on the staff sign-in card, the cod",
+   "type": "product",
+   "stage": "in_review",
+   "bar": "flight",
+   "size": "M",
+   "size_assumed": null,
+   "pr": 7591,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 8,
+   "start": "Sat 19 Dec 00:51 IST",
+   "end": "Sat 19 Dec 02:07 IST"
+  },
+  {
+   "id": "PR-7620",
+   "title": "qa: after-merge 17 Dec \u2014 carry over #7379's records (16 Dec round, main 0d4567bdf)",
+   "type": "test",
+   "stage": "in_review",
+   "bar": "flight",
+   "size": "L",
+   "size_assumed": null,
+   "pr": 7620,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 18,
+   "start": "Fri 18 Dec 19:41 IST",
+   "end": "Fri 18 Dec 20:56 IST"
+  },
+  {
+   "id": "PR-7635",
+   "title": "pipeline: STAGING-WALL-USER-ONE-LINE \u2014 staging-wall-user refuses a line break in firm_key ",
+   "type": "pipeline",
+   "stage": "in_review",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7635,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 4,
+   "start": "Fri 18 Dec 21:28 IST",
+   "end": "Fri 18 Dec 22:37 IST"
+  },
+  {
+   "id": "PR-7715",
+   "title": "runtime: STAGING-NO-SEED-DEMO \u2014 staging's seeded firms are check-only and never shown in a",
+   "type": "pipeline",
+   "stage": "in_review",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7715,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 9,
+   "start": "Sat 19 Dec 01:20 IST",
+   "end": "Sat 19 Dec 09:40 IST"
+  },
+  {
+   "id": "PR-7742",
+   "title": "ESTIMATE-STD: dates from capability and capacity, one engine (OR-Tools CP-SAT) checked by ",
+   "type": "pipeline",
+   "stage": "in_review",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7742,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 17,
+   "start": "Sat 19 Dec 00:00 IST",
+   "end": "Sat 19 Dec 09:40 IST"
+  },
+  {
+   "id": "PR-7679",
+   "title": "screens: UI-8 (UI-SHELL-POLISH) \u2014 Open a case becomes the right panel, with groups and a l",
+   "type": "pipeline",
+   "stage": "in_review",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7679,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 40,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:41 IST"
+  },
+  {
+   "id": "PR-7730",
+   "title": "screens + runtime: R1.80 UI-SHELL-POLISH UI-4a \u2014 the header read answers the firm's brand ",
+   "type": "product",
+   "stage": "in_review",
+   "bar": "film1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": 7730,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 6,
+   "start": "Sat 19 Dec 00:51 IST",
+   "end": "Sat 19 Dec 02:07 IST"
+  },
+  {
+   "id": "PR-7736",
+   "title": "runtime: QA-1421 \u2014 the client portal warns before it signs a client out, with Stay signed ",
+   "type": "pipeline",
+   "stage": "in_review",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7736,
+   "qa_rows": [
+    1421
+   ],
+   "depends_on": [],
+   "files": 26,
+   "start": "Fri 18 Dec 20:24 IST",
+   "end": "Sat 19 Dec 04:32 IST"
+  },
+  {
+   "id": "PR-7741",
+   "title": "runtime: QA-1420 \u2014 staff change their own password on My account \u203a Profile (current, new w",
+   "type": "product",
+   "stage": "in_review",
+   "bar": "film1",
+   "size": "L",
+   "size_assumed": null,
+   "pr": 7741,
+   "qa_rows": [
+    1420
+   ],
+   "depends_on": [],
+   "files": 18,
+   "start": "Sat 19 Dec 00:23 IST",
+   "end": "Sat 19 Dec 07:32 IST"
+  },
+  {
+   "id": "PR-7749",
+   "title": "screens: BUG-BATCH-B \u2014 film-path Minor batch B: QA-1313, QA-1344, QA-1346, QA-1431 fixed, ",
+   "type": "pipeline",
+   "stage": "in_review",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7749,
+   "qa_rows": [
+    1313,
+    1431
+   ],
+   "depends_on": [],
+   "files": 37,
+   "start": "Fri 18 Dec 19:12 IST",
+   "end": "Sat 19 Dec 04:02 IST"
+  },
+  {
+   "id": "PR-7756",
+   "title": "qa: after-merge retest QA-RETEST-1218 \u2014 closed QA-1340, QA-1341, QA-1363, QA-358; QA-360, ",
+   "type": "test",
+   "stage": "in_review",
+   "bar": "film1",
+   "size": "L",
+   "size_assumed": null,
+   "pr": 7756,
+   "qa_rows": [
+    358,
+    360,
+    1363
+   ],
+   "depends_on": [],
+   "files": 23,
+   "start": "Fri 18 Dec 20:50 IST",
+   "end": "Sat 19 Dec 03:02 IST"
+  },
+  {
+   "id": "PR-6527",
+   "title": "runtime: R1.1 DD-3 \u2014 compiled production image; migrations from a migrate image",
+   "type": "pipeline",
+   "stage": "building",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 6527,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 26,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 20:10 IST"
+  },
+  {
+   "id": "PR-6677",
+   "title": "pipeline: STAGING-DISPATCH-ALLOW \u2014 the lane REST guard allows three staging proof dispatch",
+   "type": "pipeline",
+   "stage": "building",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 6677,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 5,
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Fri 18 Dec 21:30 IST"
+  },
+  {
+   "id": "PR-7039",
+   "title": "runtime: RDS-OWNER-LOGIN-ROLE \u2014 the owner's address signs in as its own login role, not xr",
+   "type": "pipeline",
+   "stage": "building",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7039,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 7,
+   "start": "Fri 18 Dec 18:46 IST",
+   "end": "Fri 18 Dec 23:11 IST"
+  },
+  {
+   "id": "PR-7057",
+   "title": "runtime: RDS-ROTATION-INSIGHTS \u2014 RDS rotates the admin password, Performance Insights on, ",
+   "type": "product",
+   "stage": "building",
+   "bar": "flight",
+   "size": "M",
+   "size_assumed": null,
+   "pr": 7057,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 13,
+   "start": "Fri 18 Dec 18:47 IST",
+   "end": "Sat 19 Dec 01:20 IST"
+  },
+  {
+   "id": "PR-7371",
+   "title": "pipeline: GOLDEN-BOTH-STATES \u2014 every PR's suites run the golden story in both states (with",
+   "type": "pipeline",
+   "stage": "building",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7371,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 8,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 21:02 IST"
+  },
+  {
+   "id": "PR-7464",
+   "title": "runtime: RESET-POLL-WINDOW \u2014 the demo reset holds the won-prospect poll until its closing ",
+   "type": "product",
+   "stage": "building",
+   "bar": "flight",
+   "size": "S",
+   "size_assumed": null,
+   "pr": 7464,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 5,
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Fri 18 Dec 22:39 IST"
+  },
+  {
+   "id": "PR-7522",
+   "title": "runtime: R1.1 STAGING-PRODUCTION-READY \u2014 staging's six people become Film 1's people, each",
+   "type": "pipeline",
+   "stage": "building",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7522,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 13,
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Fri 18 Dec 20:39 IST"
+  },
+  {
+   "id": "PR-7588",
+   "title": "runtime: SOCIAL-SIGN-IN part b \u2014 invited staff sign in with Google (Microsoft per firm) th",
+   "type": "product",
+   "stage": "building",
+   "bar": "flight",
+   "size": "M",
+   "size_assumed": null,
+   "pr": 7588,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 15,
+   "start": "Fri 18 Dec 18:37 IST",
+   "end": "Fri 18 Dec 23:26 IST"
+  },
+  {
+   "id": "PR-7669",
+   "title": "records: requirements copy 2026-12-18 (the team's 15 Dec set) and the requirements diff pa",
+   "type": "records",
+   "stage": "building",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7669,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 90,
+   "start": "Fri 18 Dec 18:36 IST",
+   "end": "Fri 18 Dec 22:22 IST"
+  },
+  {
+   "id": "PR-7723",
+   "title": "runtime: SE2-TEAM-REFUSAL-WORDS (C6.11) \u2014 the case team's refusals name the missing duty a",
+   "type": "product",
+   "stage": "building",
+   "bar": "flight",
+   "size": "S",
+   "size_assumed": null,
+   "pr": 7723,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 5,
+   "start": "Fri 18 Dec 18:46 IST",
+   "end": "Fri 18 Dec 22:22 IST"
+  },
+  {
+   "id": "PR-7754",
+   "title": "pipeline: WIP-CAP-APPROVED \u2014 wip-cap counts only approved product PRs; a fix-own-red push ",
+   "type": "pipeline",
+   "stage": "building",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7754,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 4,
+   "start": "Fri 18 Dec 18:53 IST",
+   "end": "Sat 19 Dec 09:40 IST"
+  },
+  {
+   "id": "PR-7765",
+   "title": "pipeline: STALL-1218 \u2014 the Enforcer catches stalls it missed (C07/C08 needs_input, C16 bri",
+   "type": "pipeline",
+   "stage": "building",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7765,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 10,
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Fri 18 Dec 21:47 IST"
+  },
+  {
+   "id": "PR-7546",
+   "title": "UX-IA-PER-SCREEN (R1.80): what sits inside every screen, 69 mockups, one demo firm that ad",
+   "type": "records",
+   "stage": "building",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7546,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 100,
+   "start": "Fri 18 Dec 18:52 IST",
+   "end": "Fri 18 Dec 19:55 IST"
+  },
+  {
+   "id": "PR-7677",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-2 \u2014 the side menu's look (icons, 14/600 group headers, 3",
+   "type": "product",
+   "stage": "building",
+   "bar": "film1",
+   "size": "L",
+   "size_assumed": null,
+   "pr": 7677,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 18,
+   "start": "Fri 18 Dec 18:47 IST",
+   "end": "Sat 19 Dec 03:13 IST"
+  },
+  {
+   "id": "PR-7732",
+   "title": "screens: UI-9 (UI-SHELL-POLISH) \u2014 case tabs with their own addresses, sections with an \"On",
+   "type": "product",
+   "stage": "building",
+   "bar": "film1",
+   "size": "L",
+   "size_assumed": null,
+   "pr": 7732,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 16,
+   "start": "Fri 18 Dec 18:36 IST",
+   "end": "Fri 18 Dec 23:58 IST"
+  },
+  {
+   "id": "PR-7747",
+   "title": "runtime: R1.80 CORP-GOLDEN \u2014 the golden story's Sample employer: one LMIA file, two positi",
+   "type": "pipeline",
+   "stage": "building",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7747,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 13,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 19:59 IST"
+  },
+  {
+   "id": "PR-7763",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-A2 \u2014 the Tasks pill takes the shell's info tint (UI-1a t",
+   "type": "product",
+   "stage": "building",
+   "bar": "film1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": 7763,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 8,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Sat 19 Dec 03:19 IST"
+  },
+  {
+   "id": "PR-7764",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-7 \u2014 Plan and billing as cards, one primary in the header",
+   "type": "product",
+   "stage": "building",
+   "bar": "film1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": 7764,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 7,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 23:17 IST"
+  },
+  {
+   "id": "PR-7484",
+   "title": "screens: bulk Minor fixes, group I (validation and limits) \u2014 QA-365, QA-232, QA-334, QA-27",
+   "type": "product",
+   "stage": "building",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": 7484,
+   "qa_rows": [
+    232,
+    279,
+    334,
+    365,
+    832,
+    840
+   ],
+   "depends_on": [],
+   "files": 11,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Tue 22 Dec 04:32 IST"
+  },
+  {
+   "id": "CL-A",
+   "title": "Shell route guard (2 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "film1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1330,
+    1351
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7751",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/App.tsx"
+     ]
+    }
+   ],
+   "files": 4,
+   "start": "Fri 18 Dec 19:19 IST",
+   "end": "Sat 19 Dec 06:32 IST"
+  },
+  {
+   "id": "CL-AD2",
+   "title": "Sign-up verify page (2 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "film1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1428,
+    1429
+   ],
+   "depends_on": [],
+   "files": 1,
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Sat 19 Dec 05:32 IST"
+  },
+  {
+   "id": "CL-AM",
+   "title": "Passkey on the staging pool (1 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "film1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1059
+   ],
+   "depends_on": [],
+   "files": 1,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Sat 19 Dec 07:02 IST"
+  },
+  {
+   "id": "CL-C",
+   "title": "Shell frame (8 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "film1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1303,
+    1314,
+    1130,
+    1427,
+    426,
+    1331,
+    1460,
+    1128
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7631",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/frame.tsx"
+     ]
+    }
+   ],
+   "files": 2,
+   "start": "Fri 18 Dec 19:19 IST",
+   "end": "Sat 19 Dec 21:32 IST"
+  },
+  {
+   "id": "CL-I-1",
+   "title": "Build notes on screen (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "film1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1304,
+    1306,
+    1309
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/compliance/conflict/conflict-panel.tsx"
+     ]
+    },
+    {
+     "id": "PR-7736",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/portal/copy.ts"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
+     "id": "PR-7371",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/finished-story.ts"
+     ]
+    }
+   ],
+   "files": 9,
+   "start": "Fri 18 Dec 21:36 IST",
+   "end": "Sat 19 Dec 14:02 IST"
+  },
+  {
+   "id": "CL-I-2",
+   "title": "Build notes on screen (2 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "film1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    435,
+    1116
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/compliance/conflict/conflict-panel.tsx"
+     ]
+    },
+    {
+     "id": "PR-7736",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/portal/copy.ts"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
+     "id": "PR-7371",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/finished-story.ts"
+     ]
+    },
+    {
+     "id": "CL-I-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/finished-story.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/setup-strip.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/assessment/share/documents.tsx"
+     ]
+    }
+   ],
+   "files": 9,
+   "start": "Sat 19 Dec 00:07 IST",
+   "end": "Sat 19 Dec 22:32 IST"
+  },
+  {
+   "id": "CL-K",
+   "title": "Release numbered two ways (2 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "film1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    310,
+    408
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7627",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7753",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7679",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    }
+   ],
+   "files": 3,
+   "start": "Fri 18 Dec 20:11 IST",
+   "end": "Sat 19 Dec 08:32 IST"
+  },
+  {
+   "id": "CL-L",
+   "title": "Case and person display name (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "film1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1305,
+    1114,
+    412
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7627",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7753",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7679",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    }
+   ],
+   "files": 5,
+   "start": "Fri 18 Dec 21:34 IST",
+   "end": "Sat 19 Dec 10:02 IST"
+  },
+  {
+   "id": "CL-AA1",
+   "title": "Person matching at arrival and Find (4 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    804,
+    812,
+    810,
+    1264
+   ],
+   "depends_on": [],
+   "files": 7,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Sun 20 Dec 09:32 IST"
+  },
+  {
+   "id": "CL-AA2",
+   "title": "Booking background jobs (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    475,
+    571,
+    915
+   ],
+   "depends_on": [],
+   "files": 1,
+   "start": "Fri 18 Dec 18:46 IST",
+   "end": "Mon 21 Dec 21:02 IST"
+  },
+  {
+   "id": "CL-AB-1",
+   "title": "Front-office words and links (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    541,
+    618,
+    800
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/retainer-page.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    }
+   ],
+   "files": 6,
+   "start": "Fri 18 Dec 21:34 IST",
+   "end": "Sun 20 Dec 16:32 IST"
+  },
+  {
+   "id": "CL-AB-2",
+   "title": "Front-office words and links (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    845,
+    852,
+    853
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/retainer-page.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-AB-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/sales/web-form-settings.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/assessment/assessment-panel.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx"
+     ]
+    }
+   ],
+   "files": 6,
+   "start": "Fri 18 Dec 23:24 IST",
+   "end": "Sun 20 Dec 20:32 IST"
+  },
+  {
+   "id": "CL-AB-3",
+   "title": "Front-office words and links (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    854,
+    889,
+    523
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/retainer-page.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-AB-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/sales/web-form-settings.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/assessment/assessment-panel.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx"
+     ]
+    },
+    {
+     "id": "CL-AB-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/sales/web-form-settings.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/assessment/assessment-panel.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx"
+     ]
+    }
+   ],
+   "files": 6,
+   "start": "Sat 19 Dec 01:45 IST",
+   "end": "Mon 21 Dec 16:32 IST"
+  },
+  {
+   "id": "CL-AB-4",
+   "title": "Front-office words and links (1 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    796
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/retainer-page.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-AB-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/sales/web-form-settings.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/assessment/assessment-panel.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx"
+     ]
+    },
+    {
+     "id": "CL-AB-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/sales/web-form-settings.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/assessment/assessment-panel.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx"
+     ]
+    },
+    {
+     "id": "CL-AB-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/sales/web-form-settings.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/assessment/assessment-panel.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx"
+     ]
+    }
+   ],
+   "files": 6,
+   "start": "Sat 19 Dec 03:35 IST",
+   "end": "Sun 20 Dec 17:32 IST"
+  },
+  {
+   "id": "CL-AC-1",
+   "title": "Messages and consent (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    811,
+    603,
+    695
+   ],
+   "depends_on": [],
+   "files": 6,
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Tue 22 Dec 10:32 IST"
+  },
+  {
+   "id": "CL-AC-2",
+   "title": "Messages and consent (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    626,
+    627,
+    759
+   ],
+   "depends_on": [
+    {
+     "id": "CL-AC-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/messages/channels/email/bounces.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/messages/channels/email/local.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/messages/channels/email/ses.ts"
+     ]
+    }
+   ],
+   "files": 6,
+   "start": "Fri 18 Dec 21:15 IST",
+   "end": "Tue 22 Dec 01:32 IST"
+  },
+  {
+   "id": "CL-AD3",
+   "title": "Identity and permission checks (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    623,
+    609,
+    512
+   ],
+   "depends_on": [
+    {
+     "id": "PR-6527",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts"
+     ]
+    },
+    {
+     "id": "PR-7588",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/identity/cognito.ts"
+     ]
+    }
+   ],
+   "files": 5,
+   "start": "Fri 18 Dec 23:26 IST",
+   "end": "Mon 21 Dec 03:32 IST"
+  },
+  {
+   "id": "CL-AI",
+   "title": "Trust and pay-link state (2 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    912,
+    913
+   ],
+   "depends_on": [],
+   "files": 3,
+   "start": "Fri 18 Dec 18:36 IST",
+   "end": "Sun 20 Dec 06:32 IST"
+  },
+  {
+   "id": "CL-AO-1",
+   "title": "Configurator one-offs (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    217,
+    230,
+    238
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    }
+   ],
+   "files": 9,
+   "start": "Fri 18 Dec 22:57 IST",
+   "end": "Tue 22 Dec 07:32 IST"
+  },
+  {
+   "id": "CL-AO-2",
+   "title": "Configurator one-offs (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    213,
+    425,
+    224
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/answer-key-gate.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/answer-key-gate.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/pqr-picks.ts"
+     ]
+    }
+   ],
+   "files": 9,
+   "start": "Sat 19 Dec 00:58 IST",
+   "end": "Tue 22 Dec 12:02 IST"
+  },
+  {
+   "id": "CL-AO-3",
+   "title": "Configurator one-offs (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    185,
+    243,
+    321
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/answer-key-gate.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/answer-key-gate.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/pqr-picks.ts"
+     ]
+    },
+    {
+     "id": "CL-AO-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/answer-key-gate.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/answer-key-gate.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/pqr-picks.ts"
+     ]
+    }
+   ],
+   "files": 9,
+   "start": "Sat 19 Dec 02:48 IST",
+   "end": "Tue 22 Dec 17:02 IST"
+  },
+  {
+   "id": "CL-AO-4",
+   "title": "Configurator one-offs (2 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    335,
+    1163
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/answer-key-gate.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/answer-key-gate.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/pqr-picks.ts"
+     ]
+    },
+    {
+     "id": "CL-AO-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/answer-key-gate.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/answer-key-gate.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/pqr-picks.ts"
+     ]
+    },
+    {
+     "id": "CL-AO-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/answer-key-gate.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/answer-key-gate.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/pqr-picks.ts"
+     ]
+    }
+   ],
+   "files": 9,
+   "start": "Sat 19 Dec 04:38 IST",
+   "end": "Sun 20 Dec 13:32 IST"
+  },
+  {
+   "id": "CL-AP",
+   "title": "Signing and pay door pages (2 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    880,
+    923
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/signing/door.ts"
+     ]
+    }
+   ],
+   "files": 2,
+   "start": "Fri 18 Dec 20:21 IST",
+   "end": "Sun 20 Dec 12:32 IST"
+  },
+  {
+   "id": "CL-F",
+   "title": "Router and workspace state (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1422,
+    874,
+    280
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7631",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/workspace.tsx"
+     ]
+    },
+    {
+     "id": "PR-7751",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/App.tsx"
+     ]
+    },
+    {
+     "id": "CL-A",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/App.tsx"
+     ]
+    }
+   ],
+   "files": 5,
+   "start": "Fri 18 Dec 20:46 IST",
+   "end": "Sun 20 Dec 11:02 IST"
+  },
+  {
+   "id": "CL-H-1",
+   "title": "Wide tables at narrow widths (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    413,
+    505,
+    394
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7751",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/staff/team-page.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/review-items.tsx"
+     ]
+    }
+   ],
+   "files": 4,
+   "start": "Fri 18 Dec 20:21 IST",
+   "end": "Mon 21 Dec 09:32 IST"
+  },
+  {
+   "id": "CL-H-2",
+   "title": "Wide tables at narrow widths (2 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    282,
+    1115
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7751",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/staff/team-page.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/review-items.tsx"
+     ]
+    },
+    {
+     "id": "CL-H-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/client-money/statements/send-statement.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/staff/team-page.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/review-items.tsx"
+     ]
+    }
+   ],
+   "files": 4,
+   "start": "Fri 18 Dec 21:52 IST",
+   "end": "Sun 20 Dec 07:32 IST"
+  },
+  {
+   "id": "CL-J-1",
+   "title": "Raw keys and codes shown (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    171,
+    190,
+    260
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-AO-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    }
+   ],
+   "files": 7,
+   "start": "Sat 19 Dec 06:28 IST",
+   "end": "Sun 20 Dec 19:02 IST"
+  },
+  {
+   "id": "CL-J-2",
+   "title": "Raw keys and codes shown (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    266,
+    259,
+    442
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-AO-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-J-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/core.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    }
+   ],
+   "files": 7,
+   "start": "Sat 19 Dec 08:18 IST",
+   "end": "Sun 20 Dec 15:02 IST"
+  },
+  {
+   "id": "CL-J-3",
+   "title": "Raw keys and codes shown (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1143,
+    1367,
+    187
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-AO-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-J-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/core.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-J-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/core.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    }
+   ],
+   "files": 7,
+   "start": "Sat 19 Dec 10:08 IST",
+   "end": "Mon 21 Dec 06:32 IST"
+  },
+  {
+   "id": "CL-J-4",
+   "title": "Raw keys and codes shown (1 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    272
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-AO-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
+     "id": "CL-J-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/core.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-J-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/core.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-J-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/core.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    }
+   ],
+   "files": 7,
+   "start": "Sat 19 Dec 11:58 IST",
+   "end": "Sun 20 Dec 11:32 IST"
+  },
+  {
+   "id": "CL-M-1",
+   "title": "Questionnaire validation (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1142,
+    1366,
+    1144
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-J-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    },
+    {
+     "id": "CL-J-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    },
+    {
+     "id": "CL-J-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    },
+    {
+     "id": "CL-J-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    }
+   ],
+   "files": 5,
+   "start": "Sat 19 Dec 13:48 IST",
+   "end": "Mon 21 Dec 15:02 IST"
+  },
+  {
+   "id": "CL-M-2",
+   "title": "Questionnaire validation (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1320,
+    387,
+    389
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-J-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    },
+    {
+     "id": "CL-J-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    },
+    {
+     "id": "CL-J-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    },
+    {
+     "id": "CL-J-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    },
+    {
+     "id": "CL-M-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    }
+   ],
+   "files": 5,
+   "start": "Sat 19 Dec 15:11 IST",
+   "end": "Tue 22 Dec 09:02 IST"
+  },
+  {
+   "id": "CL-M-3",
+   "title": "Questionnaire validation (1 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    406
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-J-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    },
+    {
+     "id": "CL-J-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    },
+    {
+     "id": "CL-J-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    },
+    {
+     "id": "CL-J-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    },
+    {
+     "id": "CL-M-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    },
+    {
+     "id": "CL-M-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case.ts"
+     ]
+    }
+   ],
+   "files": 5,
+   "start": "Sat 19 Dec 16:34 IST",
+   "end": "Sun 20 Dec 17:02 IST"
+  },
+  {
+   "id": "CL-N-1",
+   "title": "Question wording and choice lists from form text (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    443,
+    298,
+    405
+   ],
+   "depends_on": [
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-J-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-J-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-J-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-J-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    }
+   ],
+   "files": 2,
+   "start": "Sat 19 Dec 13:48 IST",
+   "end": "Mon 21 Dec 02:02 IST"
+  },
+  {
+   "id": "CL-N-2",
+   "title": "Question wording and choice lists from form text (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    444,
+    253,
+    82
+   ],
+   "depends_on": [
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-J-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-J-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-J-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-J-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-N-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/client-parts.ts"
+     ]
+    }
+   ],
+   "files": 2,
+   "start": "Sat 19 Dec 15:11 IST",
+   "end": "Mon 21 Dec 00:02 IST"
+  },
+  {
+   "id": "CL-N-3",
+   "title": "Question wording and choice lists from form text (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1064,
+    1065,
+    432
+   ],
+   "depends_on": [
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-J-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-J-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-J-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-J-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-N-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/client-parts.ts"
+     ]
+    },
+    {
+     "id": "CL-N-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/client-parts.ts"
+     ]
+    }
+   ],
+   "files": 2,
+   "start": "Sat 19 Dec 16:34 IST",
+   "end": "Mon 21 Dec 05:02 IST"
+  },
+  {
+   "id": "CL-N-4",
+   "title": "Question wording and choice lists from form text (1 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    419
+   ],
+   "depends_on": [
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-J-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-J-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-J-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-J-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts"
+     ]
+    },
+    {
+     "id": "CL-N-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/client-parts.ts"
+     ]
+    },
+    {
+     "id": "CL-N-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/client-parts.ts"
+     ]
+    },
+    {
+     "id": "CL-N-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/fact-name.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/client-parts.ts"
+     ]
+    }
+   ],
+   "files": 2,
+   "start": "Sat 19 Dec 17:57 IST",
+   "end": "Tue 22 Dec 12:32 IST"
+  },
+  {
+   "id": "CL-O",
+   "title": "Own links and privacy state (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    357,
+    368,
+    369
+   ],
+   "depends_on": [
+    {
+     "id": "CL-I-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/privacy.tsx"
+     ]
+    },
+    {
+     "id": "CL-I-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/privacy.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    }
+   ],
+   "files": 5,
+   "start": "Sat 19 Dec 01:57 IST",
+   "end": "Tue 22 Dec 15:32 IST"
+  },
+  {
+   "id": "CL-P",
+   "title": "Library change lifecycle (6 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1368,
+    264,
+    220,
+    258,
+    257,
+    236
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-J-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-J-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-J-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-J-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    }
+   ],
+   "files": 5,
+   "start": "Sat 19 Dec 13:48 IST",
+   "end": "Mon 21 Dec 19:32 IST"
+  },
+  {
+   "id": "CL-R-1",
+   "title": "Focus after dialogs and errors (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    437,
+    292,
+    1141
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-M-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-M-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-M-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-O",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/person-link.ts"
+     ]
+    }
+   ],
+   "files": 5,
+   "start": "Sat 19 Dec 17:57 IST",
+   "end": "Mon 21 Dec 08:02 IST"
+  },
+  {
+   "id": "CL-R-2",
+   "title": "Focus after dialogs and errors (1 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    130
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-M-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-M-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-M-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-O",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/person-link.ts"
+     ]
+    },
+    {
+     "id": "CL-R-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/checklist.tsx"
+     ]
+    }
+   ],
+   "files": 5,
+   "start": "Sat 19 Dec 19:20 IST",
+   "end": "Sun 20 Dec 22:32 IST"
+  },
+  {
+   "id": "CL-T-1",
+   "title": "Submitted state not read (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    431,
+    386,
+    1364
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7627",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "PR-7753",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7679",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-M-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-M-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-M-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-O",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/person-link.ts"
+     ]
+    }
+   ],
+   "files": 7,
+   "start": "Sat 19 Dec 17:57 IST",
+   "end": "Mon 21 Dec 11:02 IST"
+  },
+  {
+   "id": "CL-T-2",
+   "title": "Submitted state not read (1 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    428
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7627",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "PR-7753",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7679",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-M-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-M-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-M-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-O",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/person-link.ts"
+     ]
+    },
+    {
+     "id": "CL-T-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-checklist.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts"
+     ]
+    }
+   ],
+   "files": 7,
+   "start": "Sat 19 Dec 19:47 IST",
+   "end": "Mon 21 Dec 13:32 IST"
+  },
+  {
+   "id": "CL-U",
+   "title": "Case stages (4 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    438,
+    371,
+    382,
+    374
+   ],
+   "depends_on": [
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    }
+   ],
+   "files": 3,
+   "start": "Fri 18 Dec 21:34 IST",
+   "end": "Mon 21 Dec 13:02 IST"
+  },
+  {
+   "id": "CL-V-1",
+   "title": "Readiness and review rounds (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1087,
+    346,
+    377
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "PR-7751",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/representative-review.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/findings.ts"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-M-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-M-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-M-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-T-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-T-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    }
+   ],
+   "files": 11,
+   "start": "Sat 19 Dec 21:37 IST",
+   "end": "Tue 22 Dec 18:32 IST"
+  },
+  {
+   "id": "CL-V-2",
+   "title": "Readiness and review rounds (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    378,
+    436,
+    447
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "PR-7751",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/representative-review.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/findings.ts"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-M-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-M-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-M-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-T-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-T-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-V-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/findings.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/review-rounds.ts"
+     ]
+    }
+   ],
+   "files": 11,
+   "start": "Sat 19 Dec 23:27 IST",
+   "end": "Tue 22 Dec 00:02 IST"
+  },
+  {
+   "id": "CL-V-3",
+   "title": "Readiness and review rounds (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    422,
+    1243,
+    385
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "PR-7751",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/representative-review.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/findings.ts"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-M-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-M-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-M-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-T-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-T-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "CL-V-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/findings.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/review-rounds.ts"
+     ]
+    },
+    {
+     "id": "CL-V-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/findings.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/review-rounds.ts"
+     ]
+    }
+   ],
+   "files": 11,
+   "start": "Sun 20 Dec 01:17 IST",
+   "end": "Mon 21 Dec 22:32 IST"
+  },
+  {
+   "id": "CL-W-1",
+   "title": "Case documents and checklist (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    155,
+    333,
+    254
+   ],
+   "depends_on": [
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/submission.tsx"
+     ]
+    },
+    {
+     "id": "CL-O",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/person-link.ts"
+     ]
+    },
+    {
+     "id": "CL-T-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-checklist.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case-checklist.ts"
+     ]
+    },
+    {
+     "id": "CL-T-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-checklist.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case-checklist.ts"
+     ]
+    }
+   ],
+   "files": 7,
+   "start": "Sat 19 Dec 21:37 IST",
+   "end": "Tue 22 Dec 14:02 IST"
+  },
+  {
+   "id": "CL-W-2",
+   "title": "Case documents and checklist (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    353,
+    380,
+    1212
+   ],
+   "depends_on": [
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/submission.tsx"
+     ]
+    },
+    {
+     "id": "CL-O",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/person-link.ts"
+     ]
+    },
+    {
+     "id": "CL-T-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-checklist.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case-checklist.ts"
+     ]
+    },
+    {
+     "id": "CL-T-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-checklist.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case-checklist.ts"
+     ]
+    },
+    {
+     "id": "CL-W-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-checklist.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-documents.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/case-documents.ts"
+     ]
+    }
+   ],
+   "files": 7,
+   "start": "Sat 19 Dec 23:27 IST",
+   "end": "Tue 22 Dec 22:32 IST"
+  },
+  {
+   "id": "CL-W-3",
+   "title": "Case documents and checklist (2 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    429,
+    521
+   ],
+   "depends_on": [
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/submission.tsx"
+     ]
+    },
+    {
+     "id": "CL-O",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/person-link.ts"
+     ]
+    },
+    {
+     "id": "CL-T-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-checklist.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case-checklist.ts"
+     ]
+    },
+    {
+     "id": "CL-T-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-checklist.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/case-checklist.ts"
+     ]
+    },
+    {
+     "id": "CL-W-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-checklist.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-documents.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/case-documents.ts"
+     ]
+    },
+    {
+     "id": "CL-W-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-checklist.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-documents.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/case-documents.ts"
+     ]
+    }
+   ],
+   "files": 7,
+   "start": "Sun 20 Dec 01:17 IST",
+   "end": "Tue 22 Dec 21:02 IST"
+  },
+  {
+   "id": "CL-X-1",
+   "title": "Case page one-offs (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    288,
+    320,
+    324
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7627",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7753",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7679",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-R-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-R-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-T-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-T-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    }
+   ],
+   "files": 6,
+   "start": "Sat 19 Dec 21:37 IST",
+   "end": "Sun 20 Dec 22:02 IST"
+  },
+  {
+   "id": "CL-X-2",
+   "title": "Case page one-offs (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    434,
+    411,
+    351
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7627",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7753",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7679",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-L",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-AO-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-R-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-R-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/forms.tsx"
+     ]
+    },
+    {
+     "id": "CL-T-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-T-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
+     "id": "CL-X-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/answer-sheet.tsx"
+     ]
+    }
+   ],
+   "files": 6,
+   "start": "Sat 19 Dec 23:27 IST",
+   "end": "Tue 22 Dec 20:02 IST"
+  },
+  {
+   "id": "CL-Y",
+   "title": "Cross-firm read through activity and releases (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "r1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    277,
+    273,
+    188
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7484",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-J-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-J-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-J-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-J-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    },
+    {
+     "id": "CL-P",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/document-supplies.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
+     ]
+    }
+   ],
+   "files": 6,
+   "start": "Sat 19 Dec 15:11 IST",
+   "end": "Tue 22 Dec 06:02 IST"
+  },
+  {
+   "id": "CL-AF",
+   "title": "Shared list basics (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "after",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1424,
+    1425,
+    1426
+   ],
+   "depends_on": [
+    {
+     "id": "CL-F",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/evidence/before-d279-d280/web-src/pages/programs.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/programs.tsx"
+     ]
+    }
+   ],
+   "files": 2,
+   "start": "Fri 18 Dec 22:15 IST",
+   "end": "Wed 23 Dec 09:02 IST"
+  },
+  {
+   "id": "CL-AH-1",
+   "title": "Settings and console one-offs (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "after",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    802,
+    873,
+    1088
+   ],
+   "depends_on": [],
+   "files": 4,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Wed 23 Dec 15:02 IST"
+  },
+  {
+   "id": "CL-AH-2",
+   "title": "Settings and console one-offs (1 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "after",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1251
+   ],
+   "depends_on": [
+    {
+     "id": "CL-AH-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/audit/activity-log-page.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/saas/plan-change-panel.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/signup/pricing-page.tsx"
+     ]
+    }
+   ],
+   "files": 4,
+   "start": "Fri 18 Dec 20:20 IST",
+   "end": "Wed 23 Dec 05:32 IST"
+  },
+  {
+   "id": "CL-AJ-1",
+   "title": "Tests and tools only (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "after",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    420,
+    326,
+    841
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7747",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh"
+     ]
+    }
+   ],
+   "files": 3,
+   "start": "Fri 18 Dec 19:59 IST",
+   "end": "Wed 23 Dec 03:32 IST"
+  },
+  {
+   "id": "CL-AJ-2",
+   "title": "Tests and tools only (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "after",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1086,
+    1280,
+    1292
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7747",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh"
+     ]
+    },
+    {
+     "id": "CL-AJ-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs"
+     ]
+    }
+   ],
+   "files": 3,
+   "start": "Fri 18 Dec 21:22 IST",
+   "end": "Wed 23 Dec 12:02 IST"
+  },
+  {
+   "id": "CL-AJ-3",
+   "title": "Tests and tools only (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "after",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    625,
+    755,
+    614
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7747",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh"
+     ]
+    },
+    {
+     "id": "CL-AJ-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs"
+     ]
+    },
+    {
+     "id": "CL-AJ-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs"
+     ]
+    }
+   ],
+   "files": 3,
+   "start": "Fri 18 Dec 22:51 IST",
+   "end": "Wed 23 Dec 10:32 IST"
+  },
+  {
+   "id": "CL-AJ-4",
+   "title": "Tests and tools only (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "after",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    607,
+    1290,
+    697
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7747",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh"
+     ]
+    },
+    {
+     "id": "CL-AJ-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs"
+     ]
+    },
+    {
+     "id": "CL-AJ-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs"
+     ]
+    },
+    {
+     "id": "CL-AJ-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs"
+     ]
+    }
+   ],
+   "files": 3,
+   "start": "Sat 19 Dec 00:14 IST",
+   "end": "Wed 23 Dec 01:32 IST"
+  },
+  {
+   "id": "CL-AJ-5",
+   "title": "Tests and tools only (2 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "after",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    775,
+    1190
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7747",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh"
+     ]
+    },
+    {
+     "id": "CL-AJ-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs"
+     ]
+    },
+    {
+     "id": "CL-AJ-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs"
+     ]
+    },
+    {
+     "id": "CL-AJ-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs"
+     ]
+    },
+    {
+     "id": "CL-AJ-4",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs"
+     ]
+    }
+   ],
+   "files": 3,
+   "start": "Sat 19 Dec 01:37 IST",
+   "end": "Wed 23 Dec 06:32 IST"
+  },
+  {
+   "id": "CL-E",
+   "title": "Repeat-press guard (browser) (2 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "after",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1160,
+    281
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7679",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/ui/controls.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    }
+   ],
+   "files": 4,
+   "start": "Fri 18 Dec 21:34 IST",
+   "end": "Wed 23 Dec 04:32 IST"
+  },
+  {
+   "id": "CL-Qm",
+   "title": "Client link one-offs (2 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "after",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    847,
+    319
+   ],
+   "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-K",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/runtime.ts"
+     ]
+    },
+    {
+     "id": "CL-M-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-M-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-M-3",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-O",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/person-link.ts"
+     ]
+    },
+    {
+     "id": "CL-R-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "CL-R-2",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    }
+   ],
+   "files": 2,
+   "start": "Sat 19 Dec 20:43 IST",
+   "end": "Wed 23 Dec 07:32 IST"
+  },
+  {
+   "id": "CL-Z-1",
+   "title": "Server repeat and concurrency (3 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "after",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    869,
+    615,
+    175
+   ],
+   "depends_on": [],
+   "files": 3,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Wed 23 Dec 13:32 IST"
+  },
+  {
+   "id": "CL-Z-2",
+   "title": "Server repeat and concurrency (1 rows)",
+   "type": "product",
+   "stage": "ready",
+   "bar": "after",
+   "size": "S",
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    914
+   ],
+   "depends_on": [
+    {
+     "id": "CL-Z-1",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/invoices/drafts.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/reports/exports.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/case-at-risk.ts"
+     ]
+    }
+   ],
+   "files": 3,
+   "start": "Fri 18 Dec 20:06 IST",
+   "end": "Wed 23 Dec 02:02 IST"
+  },
+  {
+   "id": "CL-AK",
+   "title": "Records rulings (13 rows)",
+   "type": "records",
+   "stage": "to_shape",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    592,
+    480,
+    500,
+    513,
+    1145,
+    381,
+    1083,
+    1084,
+    656,
+    657,
+    168,
+    1089,
+    696
+   ],
+   "depends_on": [],
+   "files": 0,
+   "start": "Fri 18 Dec 21:47 IST",
+   "end": "Sun 20 Dec 05:02 IST"
+  },
+  {
+   "id": "UI-10",
+   "title": "UI-SHELL-POLISH UI-10 (settings and My account, after part 1 #7572)",
+   "type": "product",
+   "stage": "to_shape",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": "M",
+   "pr": null,
+   "qa_rows": [],
+   "depends_on": [
+    {
+     "id": "PR-7572",
+     "why": "declared",
+     "on": []
+    }
+   ],
+   "files": 0,
+   "start": "Fri 18 Dec 20:17 IST",
+   "end": "Fri 18 Dec 22:39 IST"
+  },
+  {
+   "id": "UI-3",
+   "title": "UI-SHELL-POLISH UI-3",
+   "type": "product",
+   "stage": "to_shape",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": "M",
+   "pr": null,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 0,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 23:02 IST"
+  },
+  {
+   "id": "UI-5",
+   "title": "UI-SHELL-POLISH UI-5 (waits on #7631)",
+   "type": "product",
+   "stage": "to_shape",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": "M",
+   "pr": null,
+   "qa_rows": [],
+   "depends_on": [
+    {
+     "id": "PR-7631",
+     "why": "declared",
+     "on": []
+    }
+   ],
+   "files": 0,
+   "start": "Fri 18 Dec 22:47 IST",
+   "end": "Sat 19 Dec 01:09 IST"
+  },
+  {
+   "id": "UI-7",
+   "title": "UI-SHELL-POLISH UI-7",
+   "type": "product",
+   "stage": "to_shape",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": "M",
+   "pr": null,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 0,
+   "start": "Fri 18 Dec 20:47 IST",
+   "end": "Sat 19 Dec 02:55 IST"
+  },
+  {
+   "id": "UI-8b",
+   "title": "UI-SHELL-POLISH UI-8b (after UI-8 #7679)",
+   "type": "product",
+   "stage": "to_shape",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": "M",
+   "pr": null,
+   "qa_rows": [],
+   "depends_on": [
+    {
+     "id": "PR-7679",
+     "why": "declared",
+     "on": []
+    }
+   ],
+   "files": 0,
+   "start": "Fri 18 Dec 22:17 IST",
+   "end": "Sat 19 Dec 00:41 IST"
+  },
+  {
+   "id": "UI-A2",
+   "title": "UI-SHELL-POLISH UI-A2",
+   "type": "product",
+   "stage": "to_shape",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": "M",
+   "pr": null,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 0,
+   "start": "Fri 18 Dec 19:47 IST",
+   "end": "Sat 19 Dec 02:53 IST"
+  },
+  {
+   "id": "CL-AG",
+   "title": "Undo on delete (1 rows)",
+   "type": "product",
+   "stage": "to_shape",
+   "bar": "after",
+   "size": null,
+   "size_assumed": "M",
+   "pr": null,
+   "qa_rows": [
+    1430
+   ],
+   "depends_on": [],
+   "files": 0,
+   "start": "Fri 18 Dec 19:02 IST",
+   "end": "Wed 23 Dec 05:02 IST"
+  }
+ ],
+ "losses": {
+  "window_min": 10,
+  "availability": {
+   "min": 0,
+   "cause": "main red: 0 failed batches in runs of 2+",
+   "owner": "the Lead (stop the line: revert after 30 min red)",
+   "evidence": []
+  },
+  "performance": {
+   "min": 0,
+   "cause": "green batches over 60 min: 0 min (0); PR checks over 45 min: 0 min (0)",
+   "owner": "pipeline (the Lead)"
+  },
+  "quality": {
+   "min": 0,
+   "cause": "0 isolated failed batches; 0 Approve resets",
+   "owner": "the lane whose PR failed; the reviewer for resets",
+   "evidence": []
+  }
+ },
+ "date_list": [
+  "Sun 20 Dec 05:02 IST",
+  "Sun 20 Dec 15:31 IST",
+  "Thu 24 Dec 06:20 IST",
+  "Tue 22 Dec 04:32 IST",
+  "Tue 22 Dec 18:11 IST",
+  "Tue 22 Dec 22:32 IST",
+  "Wed 23 Dec 13:07 IST",
+  "Wed 23 Dec 15:02 IST"
+ ],
+ "buffer_status": {
+  "film1": {
+   "consumed": 0.02,
+   "complete": 0.0,
+   "zone": "green",
+   "baseline": "F-20261218T1252Z"
+  },
+  "r1": {
+   "consumed": 0.01,
+   "complete": 0.0,
+   "zone": "green",
+   "baseline": "F-20261218T1252Z"
+  }
+ },
+ "vs_actual": {
+  "previous_id": "F-20261218T1252Z",
+  "film1_p50_before": "Sun 20 Dec 04:52 IST",
+  "film1_p50_now": "Sun 20 Dec 05:02 IST",
+  "slip_min": 10,
+  "attributed_to": "unattributed (the Lead investigates)"
+ }
+}

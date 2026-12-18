@@ -169,11 +169,13 @@ try {
   const a0 = await axe(p); ok("PF-4bs3b: axe clean at 1440 on the set-password form", a0.length === 0, a0.join(" | ") || undefined);
   await p.screenshot({ path: join(SHOTS, "set-password-1440.png"), fullPage: true });
 
-  // show/hide
-  await p.locator("[data-new-password]").fill("Visible-Check-01"); await p.locator("[data-show-password]").check();
-  ok("PF-4bs3b pass: Show password shows both fields as text; unticked, they are hidden again",
-    (await p.locator("[data-new-password]").getAttribute("type")) === "text" && (await p.locator("[data-confirm-password]").getAttribute("type")) === "text"
-      && await p.locator("[data-show-password]").uncheck().then(() => p.locator("[data-new-password]").getAttribute("type")) === "password");
+  // show/hide (SHOW-PASSWORD: each field has its own "Show password" button, in place of one checkbox for both)
+  await p.locator("[data-new-password]").fill("Visible-Check-01");
+  const toggles = p.locator("[data-set-password] [data-password-toggle]");
+  await toggles.nth(0).click(); await toggles.nth(1).click();
+  ok("PF-4bs3b pass: Show password shows both fields as text; pressed again, they are hidden again",
+    (await toggles.count()) === 2 && (await p.locator("[data-new-password]").getAttribute("type")) === "text" && (await p.locator("[data-confirm-password]").getAttribute("type")) === "text"
+      && await toggles.nth(0).click().then(() => toggles.nth(1).click()).then(() => p.locator("[data-new-password]").getAttribute("type")) === "password");
 
   // (b) fail: two passwords that differ → said on the page, nothing sent
   const before = callbacks(p).length, pwOwner = good();

@@ -12,7 +12,8 @@
 // The account and role are read from the task's role ARN (ECS's container credentials endpoint; only RoleArn is kept,
 // the keys in that answer are dropped unread and never printed). No endpoint (not an ECS task) → refused.
 // Writes (Sample data only, AGENTS rule 4), each the app's own code, as the demo's reset and start.sh run them:
-//   a. the Sample firms, staff and grants (PF-3's seedSampleFirms; idempotent);
+//   a. the Sample firms, staff and grants (PF-3's seedSampleFirms; idempotent), each then marked check-only (STAGING-NO-SEED-DEMO,
+//      P-1100 (3): kept for automated checks, never shown in a demo; api/src/platform/check-only.ts; idempotent);
 //   b. their front office (seedSampleFirmsFrontOffice: pipeline stages, booking types, sales setup; idempotent);
 //   c. their seed settings (resetSampleFirmSettings: each change audited, actor "system", reason "demo reset");
 //   d. the five provincial streams through the app's own endpoints (loadStream, as tools/demo-provincial-streams.ts does on
@@ -207,7 +208,7 @@ export async function endContentSessions(db: SessionsDb, now = new Date()): Prom
 export function realSteps(db: PrismaClient, url: string, sessions: ContentSessions | string): ResetSteps {
   const sql = syncSql(url);
   return {
-    firms: async () => { const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts"); const r = await seedSampleFirms(db); return `${r.firmsAdded} firms, ${r.staffAdded} staff, ${r.grantsAdded} role grants added (the rest were there)`; },
+    firms: async () => { const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts"); const r = await seedSampleFirms(db); const { markCheckOnly } = await import("../api/src/platform/check-only.ts"); const marked = await markCheckOnly(db); return `${r.firmsAdded} firms, ${r.staffAdded} staff, ${r.grantsAdded} role grants added (the rest were there); ${marked.length ? `marked check-only: ${marked.join(", ")}` : "every seeded firm already check-only"}`; },
     frontOffice: async () => {
       const { seedSampleFirmsFrontOffice } = await import("../api/src/front-office/firm-seed.ts");
       const r = await seedSampleFirmsFrontOffice(db);

@@ -18,12 +18,14 @@
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import { ACCOUNT_SECTIONS, visibleSections, type AccountSection } from "../web/src/modules/platform/account-sections.ts";
 import { CORPORATE_MENU, WORK_MENU } from "../web/src/modules/platform/home/release-one-menu.ts";
 import { groupOf, navSections, placeCrumb } from "../web/src/modules/platform/nav-config.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { SEL, staffMenu, crumbTrail, readCrumbs } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4441), process.argv[3] ?? "xr_studio_adopt05"];
@@ -95,7 +97,7 @@ const tab = async (token: string, width: number) => {
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message)); return p;
 };
 /** The menu as drawn: each group landmark's name and its links' addresses, in order. */
-const readMenu = (p: Page, box: string) => p.locator(`${box} nav[data-nav-group]`).evaluateAll((navs) => navs.map((n) => ({ group: n.getAttribute("data-nav-group") ?? "", name: n.getAttribute("aria-label") ?? "",
+const readMenu = (box: Locator) => box.locator("nav[data-nav-group]").evaluateAll((navs) => navs.map((n) => ({ group: n.getAttribute("data-nav-group") ?? "", name: n.getAttribute("aria-label") ?? "",
   hrefs: [...n.querySelectorAll("a")].map((a) => new URL((a as HTMLAnchorElement).href).pathname) })));
 const serious = async (p: Page, include: string[]) => {
   let b = new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
@@ -107,12 +109,12 @@ try {
   for (const [who, person] of [["Owner", OWNER], ["Case officer", OFFICER]] as const) {
     const shown = [...visibleSections(ACCOUNT_SECTIONS, person.keys).map((s) => s.path).filter((x) => !HUB.includes(x)), ...WORK_MENU.filter((l) => !l.key || person.keys.includes(l.key)).map((l) => l.to), ...CORPORATE];   // BASICS-SWEEP-ROLES R-1: a keyed entry only for its key's holders
     for (const width of [1440, 1024, 375]) {
-      const narrow = width < 768, box = narrow ? "[data-staff-menu-small]" : "[data-staff-menu]";
-      const p = await tab(person.token, width);
-      await p.goto(`${BASE}/platform/team`); await p.locator(`${box} nav[data-nav-group]`).first().waitFor({ timeout: 60_000 });
-      if (CORPORATE.length) await p.locator(`${box} nav[data-nav-group="corporate"]`).waitFor({ timeout: 30_000 });   // CORP-NAV: the section arrives with the server's answer
+      const narrow = width < 768;
+      const p = await tab(person.token, width), box = staffMenu(p, { narrow });
+      await p.goto(`${BASE}/platform/team`); await box.locator("nav[data-nav-group]").first().waitFor({ timeout: 60_000 });
+      if (CORPORATE.length) await box.locator('nav[data-nav-group="corporate"]').waitFor({ timeout: 30_000 });   // CORP-NAV: the section arrives with the server's answer
       await p.waitForTimeout(300);
-      const menu = await readMenu(p, box), all = menu.flatMap((m) => m.hrefs);
+      const menu = await readMenu(box), all = menu.flatMap((m) => m.hrefs);
       const misplaced = menu.flatMap((m) => m.hrefs.filter((h) => groupIn(h) !== m.group).map((h) => `${h} in ${m.group}`));
       const names = menu.every((m) => m.name === (narrow ? `${LABEL[m.group as G]} sections` : LABEL[m.group as G]));
       ok(`ADOPT-05 BR-1 pass (${who}, ${width} px, ${narrow ? "narrow rows" : "side column"}): every entry the person may see appears exactly once, in its group's landmark, and nothing else`,
@@ -126,8 +128,8 @@ try {
         ok(`ADOPT-05 BR-2 fail (${width} px): Team, whose key (agent/staff:manage) the Case officer lacks, is not in the menu`, !person.keys.includes("agent/staff:manage") && !all.includes("/platform/team"));
       }
       if (narrow) ok(`ADOPT-05 (${who}, 375 px): no sideways scroll; each group is one line`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
-        && (await p.locator(`${box} nav[data-nav-group]`).evaluateAll((ns) => ns.every((n) => n.getBoundingClientRect().height <= 48))));
-      const v = await serious(p, narrow ? ["main"] : ["main", "[data-staff-menu]"]);
+        && (await box.locator("nav[data-nav-group]").evaluateAll((ns) => ns.every((n) => n.getBoundingClientRect().height <= 48))));
+      const v = await serious(p, narrow ? ["main"] : ["main", SEL.staffMenu]);
       ok(`ADOPT-05 axe (${who}, ${width} px): 0 serious or critical in the menu and the page`, v.length === 0, v);
       await p.screenshot({ path: join(SHOTS, `adopt05-${who === "Owner" ? "owner" : "officer"}-team@${width}.png`) });
       await p.context().close();
@@ -139,21 +141,21 @@ try {
   for (const [path, title] of [["/platform/team", "Team"], ["/platform/firm-profile", "Firm profile"], ["/platform/offices", "Offices"]] as const) {
     await p.goto(`${BASE}${path}`); await p.locator("main [data-page-scaffold] h1").waitFor({ timeout: 60_000 }); await p.waitForTimeout(200);
     const h1s = await p.locator("main h1").allInnerTexts();
-    const trail = await p.locator('[data-where] nav[aria-label="Path"] a, [data-where] nav[aria-label="Path"] span:not([aria-hidden])').allInnerTexts();
+    const trail = await readCrumbs(p).then((w) => w.crumbs);
     ok(`ADOPT-05 BR-5 pass (${title}): on the page scaffold, one h1, and the crumb trail ends at it: "${trail.join(" › ")}"`,
       (await p.locator("main [data-page-scaffold]").count()) === 1 && h1s.length === 1 && h1s[0].trim() === title && trail[trail.length - 1]?.trim() === title, { h1s, trail });
     ok(`ADOPT-05 Q2 pass (${title}): the trail's first crumb names the group, "Settings" (ADOPT-13)`, trail[0]?.trim() === "Settings", trail);
   }
-  await p.goto(`${BASE}/account/availability`); await p.locator('[data-where] nav[aria-label="Path"]').waitFor({ timeout: 60_000 }); await p.waitForTimeout(200);
-  const own = await p.locator('[data-where] nav[aria-label="Path"] a, [data-where] nav[aria-label="Path"] span:not([aria-hidden])').allInnerTexts();
+  await p.goto(`${BASE}/account/availability`); await crumbTrail(p).waitFor({ timeout: 60_000 }); await p.waitForTimeout(200);
+  const own = await readCrumbs(p).then((w) => w.crumbs);
   ok("ADOPT-05 Q2 pass (Availability): a My account page's trail still starts \"My account\"", own[0]?.trim() === "My account", own);
   await p.goto(`${BASE}/front-office/leads`); await p.locator("main").waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
-  const other = await p.locator('[data-where] nav[aria-label="Path"]').innerText();
+  const other = await crumbTrail(p).innerText();
   ok("ADOPT-05 Q2 fail: a page with its own area (Leads, the Sales area) keeps its own first crumb, not a menu group", !/^(Work|Settings|Clients and cases)\b/.test(other.trim()), other);
 
   // ---------------------------------------------------------------------------------------------- keyboard only
-  await p.goto(`${BASE}/home`); await p.locator("[data-staff-menu] a").first().waitFor({ timeout: 60_000 });
-  await p.locator("[data-staff-menu] a").first().focus();
+  await p.goto(`${BASE}/home`); await staffMenu(p).locator('a').first().waitFor({ timeout: 60_000 });
+  await staffMenu(p).locator('a').first().focus();
   let reached = false;
   for (let i = 0; i < 40 && !reached; i++) {
     reached = (await p.evaluate(() => new URL((document.activeElement as HTMLAnchorElement | null)?.href ?? "x:/").pathname)) === "/platform/settings";

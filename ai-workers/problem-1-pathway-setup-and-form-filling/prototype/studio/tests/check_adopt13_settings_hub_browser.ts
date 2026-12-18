@@ -25,6 +25,8 @@ import { ACCOUNT_SECTIONS, visibleSections, type AccountSection } from "../web/s
 import { hubGroups, hubPaths, hubSectionOf, underSettings } from "../web/src/modules/platform/settings/hub-sections.ts";
 import { navSections, placeCrumb } from "../web/src/modules/platform/nav-config.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { accountSection, staffMenu, crumbTrail, readCrumbs } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4443), process.argv[3] ?? "xr_studio_adopt13"];
@@ -99,7 +101,7 @@ const path = (p: Page) => new URL(p.url()).pathname;
 const readHub = (p: Page) => p.locator("[data-settings-hub] [data-settings-group]").evaluateAll((gs) => gs.map((g) => [g.querySelector("h2")?.textContent?.trim() ?? "",
   [...g.querySelectorAll("[data-settings-section]")].map((a) => a.getAttribute("data-settings-section") ?? "")] as [string, string[]]));
 const marked = (p: Page) => p.locator("[data-settings-menu] [aria-current]").evaluateAll((as) => as.map((a) => `${a.getAttribute("data-settings-section")}=${a.getAttribute("aria-current")}`));
-const trail = (p: Page) => p.locator('[data-where] nav[aria-label="Path"] a, [data-where] nav[aria-label="Path"] span:not([aria-hidden])').allInnerTexts();
+const trail = (p: Page) => readCrumbs(p).then((w) => w.crumbs);
 const serious = async (p: Page) => (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).include("main").analyze()).violations
   .filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} (${v.nodes.length})`);
 const openAt = async (p: Page, to: string, wait = "main h1") => { await p.goto(`${BASE}${to}`); await p.locator(wait).first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(250); };
@@ -151,11 +153,11 @@ try {
   for (const [to, section] of subs) { await openAt(p, to, "[data-settings-menu]"); const m = await marked(p); if (JSON.stringify(m) !== JSON.stringify([`${section}=true`])) subMissed.push(`${to}: ${m.join(",")}`); }
   ok("ADOPT-13 DW3 pass: a page under a section (Timings, New import, Activity log) marks that section aria-current=\"true\"", subMissed.length === 0, subMissed);
   await openAt(p, "/platform/team", "[data-settings-menu]");
-  const side = p.locator('[data-staff-menu] [data-account-section="/platform/settings"]');
+  const side = accountSection(p, "/platform/settings");
   ok("ADOPT-13 DW3 pass (Team): the side menu's \"Settings\" entry is marked (aria-current=\"true\"); the trail is \"Settings › Team\", its first crumb linking to the hub",
     (await side.getAttribute("aria-current")) === "true" && JSON.stringify(await trail(p)) === '["Settings","Team"]'
-    && (await p.locator('[data-where] nav[aria-label="Path"] a').first().getAttribute("href")) === "/platform/settings", await trail(p));
-  const sideHubEntries = await p.locator("[data-staff-menu] a").evaluateAll((as, hub) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname).filter((x) => (hub as string[]).includes(x)), ALL);
+    && (await crumbTrail(p).locator("a").first().getAttribute("href")) === "/platform/settings", await trail(p));
+  const sideHubEntries = await staffMenu(p).locator('a').evaluateAll((as, hub) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname).filter((x) => (hub as string[]).includes(x)), ALL);
   ok("ADOPT-13 DW3 fail: the side menu holds no hub entry (QA-1315: Notifications and Help & support are My account's only, not in the hub)", sideHubEntries.length === 0, sideHubEntries);
   await p.screenshot({ path: join(SHOTS, "adopt13-owner-team@1440.png") });
   const navNames = await p.locator("nav[aria-label]").evaluateAll((ns) => ns.filter((n) => (n as HTMLElement).offsetParent !== null).map((n) => n.getAttribute("aria-label")));
@@ -184,7 +186,7 @@ try {
     await openAt(q, "/account/licence", "main h1"); const before = await q.locator("main").evaluate((m) => m.getBoundingClientRect().width);
     await openAt(q, "/platform/team", "main h1"); const after = await q.locator("main").evaluate((m) => m.getBoundingClientRect().width);
     ok(`ADOPT-13 DW3 fail (${width} px): below 1280 px the hub's menu is not shown and the page keeps today's width; the trail's "Settings" leads to the hub`,
-      !(await q.locator("[data-settings-menu]").isVisible()) && Math.abs(before - after) < 1 && (await q.locator('[data-where] nav[aria-label="Path"] a').first().getAttribute("href")) === "/platform/settings", { before, after });
+      !(await q.locator("[data-settings-menu]").isVisible()) && Math.abs(before - after) < 1 && (await crumbTrail(q).locator("a").first().getAttribute("href")) === "/platform/settings", { before, after });
     const v = await serious(q);
     ok(`ADOPT-13 axe (Owner, Team, ${width} px): 0 serious or critical`, v.length === 0, v);
     await q.screenshot({ path: join(SHOTS, `adopt13-owner-team@${width}.png`) });
