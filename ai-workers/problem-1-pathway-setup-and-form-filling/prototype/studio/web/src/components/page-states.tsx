@@ -20,7 +20,8 @@ type Marks = { [k: `data-${string}`]: string | boolean | undefined };
 
 /** The words when the server gave none of its own, or only a raw status title. */
 export const FAILED_WORDS = "Something went wrong on our side. Nothing was changed. Try again in a moment.";
-const RAW_TITLE = /^(\d{3}\b|internal server error|bad gateway|service unavailable|gateway time-?out|not found|forbidden|failed to fetch|networkerror|load failed)/i;
+// The whole message is a status or a stock title (fresh review n1: a person's sentence that merely starts "Not found…" is kept).
+const RAW_TITLE = /^(\d{3}\b.*|networkerror.*|(internal server error|bad gateway|service unavailable|gateway time-?out|not found|forbidden|failed to fetch|load failed)\.?)$/i;
 
 /** The status of a failed read, from any of the app's error classes (ApiError, StaffApiError, a Problem). */
 export const statusOf = (e: unknown): number | null => {
@@ -108,6 +109,8 @@ export type PageFailedProps = {
   retrying?: boolean;
   /** Heading for a failed read: "Your team could not be loaded". */
   failedTitle: string;
+  /** The failed read's words, when the page marks them (default: failedWords). */
+  failedWords?: React.ReactNode;
   /** Heading and words for a 404 (defaults: "Page not found"). */
   notFound?: { title: string; words?: React.ReactNode; back?: Way };
   /** For a 403: the words to show (default: the server's sentence when it has one). */
@@ -117,12 +120,12 @@ export type PageFailedProps = {
   className?: string;
 } & Marks;
 /** One call for a page's failed read: picks PageNotFound, PageNoAccess or PageError from the answer's status. */
-export function PageFailed({ error, onRetry, retrying, failedTitle, notFound, noAccess, back, level, className, ...marks }: PageFailedProps) {
+export function PageFailed({ error, onRetry, retrying, failedTitle, failedWords: said, notFound, noAccess, back, level, className, ...marks }: PageFailedProps) {
   const state = pageStateOf(error);
   if (state === "not-found") return <PageNotFound title={notFound?.title ?? "Page not found"} words={notFound?.words} back={notFound?.back ?? back} level={level} className={className} {...marks} />;
   if (state === "no-access") {
     const said = failedWords(error), own = said !== FAILED_WORDS ? said : undefined;
     return <PageNoAccess title={noAccess?.title} words={noAccess?.words ?? own} way={noAccess?.way} level={level} className={className} {...marks} />;
   }
-  return <PageError title={failedTitle} error={error} onRetry={onRetry} retrying={retrying} back={back} level={level} className={className} {...marks} />;
+  return <PageError title={failedTitle} error={error} words={said} onRetry={onRetry} retrying={retrying} back={back} level={level} className={className} {...marks} />;
 }
