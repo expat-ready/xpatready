@@ -12,6 +12,8 @@
   (c) ENF-943 (P-943): CURRENT-LEAD.md's current_lead id is not the one session titled "▶ CURRENT Lead…", or two
       sessions carry "▶ CURRENT" for one role. Titles come from the saved app view and, when the Lead saved it, a
       list_sessions TSV (<session id>\\t<title>); unreadable or absent: a warn line, never a pass.
+      Ids of different kinds (a local_ id against a cse_/session_ id: one session's desktop and claude.ai ids) are
+      compared by the title's "Lead <n>" instead (SETUP-DRIFT-ENF943, Lead 12, 17 Dec).
 
   python3 -I product/tools/lead-blockers.py --view <app-view.json> --pulls <open-pulls.json> --current <CURRENT-LEAD.md>
       [--sessions <sessions.tsv>] [--repo <dir>] [--now <ISO>]
@@ -29,6 +31,13 @@ BLOCK_MIN = 30
 def key(sid):
     """local_e34e…, session_01…, cse_01… → the part after the prefix, so one session's ids compare equal."""
     return re.sub(r"^(local|session|cse)_", "", str(sid or "").strip())
+
+
+def kind(sid):
+    """ENF-943: local_ ids are the desktop app's, cse_ and session_ ids claude.ai's; one session can carry one of each.
+    None for an id with neither prefix (compared by key alone, as before)."""
+    s = str(sid or "").strip()
+    return "local" if s.startswith("local_") else "cloud" if re.match(r"^(cse|session)_", s) else None
 
 
 def load_json(path):
@@ -102,17 +111,17 @@ def part_b(pulls, repo, out):
 
 
 def titles(view, sessions_path, out):
-    """[(id key or None, title)] from the saved app view and the Lead's saved list_sessions TSV; None when neither reads."""
+    """[(id key or None, title, id kind or None)] from the saved app view and the Lead's saved list_sessions TSV; None when neither reads."""
     got, read = [], False
     if isinstance(view, dict) and isinstance(view.get("lanes"), list) and not view.get("unreadable"):
         read = True
-        got += [(key(l.get("session_id")) or None, str(l.get("title") or "")) for l in view["lanes"]]
+        got += [(key(l.get("session_id")) or None, str(l.get("title") or ""), kind(l.get("session_id"))) for l in view["lanes"]]
     if sessions_path:
         try:
             with open(sessions_path, encoding="utf-8") as f:
                 rows = [l.rstrip("\n").split("\t", 1) for l in f if "\t" in l]
             read = True
-            got += [(key(i) or None, t) for i, t in rows]
+            got += [(key(i) or None, t, kind(i)) for i, t in rows]
         except OSError:
             out.append(f"warn  (c) ENF-943: the saved session list {sessions_path} is not readable; the app view alone is read")
     return got if read else None
@@ -128,13 +137,16 @@ def part_c(view, sessions_path, current_path, out):
     if not m:
         out.append("ACT   RED ENF-943: CURRENT-LEAD.md has no \"current_lead: <id> Lead <n>\" line (L-PIPE8 P6c)")
         return 1
-    want_id, want_name = key(m.group(1)), m.group(2)
+    want_id, want_name, want_kind = key(m.group(1)), m.group(2), kind(m.group(1))
     t = titles(view, sessions_path, out)
     if t is None:
         out.append("warn  (c) ENF-943: no session titles readable (saved app view or list_sessions TSV): not checked")
         return 0
     marked = {}
-    for sid, title in t:
+    kinds = {}
+    for sid, title, k in t:
+        if sid and k:
+            kinds.setdefault(sid, k)
         g = re.match(r"^\s*▶\s*CURRENT\s+(.+?)(?:\s+\d+|\s+·|$)", title)
         if g:
             role = g.group(1).strip().lower()
@@ -156,7 +168,12 @@ def part_c(view, sessions_path, current_path, out):
         out.append(f"ACT   RED ENF-943: no session is titled \"▶ CURRENT Lead\" while CURRENT-LEAD.md names {want_name} ({m.group(1)[:20]}…) (L-PIPE8 P6c)")
     elif len(leads) == 1:
         sid, title = leads[0]
-        same = (sid == want_id) if sid else (re.search(rf"\b{re.escape(want_name)}\b", title) is not None)
+        by_title = re.search(rf"\b{re.escape(want_name)}\b", title) is not None
+        # ENF-943: CURRENT-LEAD.md may hold the desktop app's local_ id while the view shows the claude.ai cse_/session_
+        # id of the same session (or the reverse); ids of different kinds never compare equal, so the title's
+        # "Lead <n>" decides. Same kind (or a kind unknown): the ids decide, as before.
+        mixed = bool(sid and want_kind and kinds.get(sid) and kinds[sid] != want_kind)
+        same = (by_title if mixed else sid == want_id) if sid else by_title
         if not same:
             n += 1
             out.append(f"ACT   RED ENF-943: CURRENT-LEAD.md names {want_name} ({m.group(1)[:20]}…) but the session titled "
