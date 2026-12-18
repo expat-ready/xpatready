@@ -90,8 +90,9 @@ export function parentsOf(crumbs: Crumb[], pathname: string, groups: ReadonlySet
   const bare = (x: string) => x.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
   const here = bare(pathname);
   const kept = above.filter((c) => !!c.to && c.to !== pathname && !(bare(c.to) === here && !/[?#]/.test(c.to)) && !groups.has(c.label) && !AREA_WORDS.has(c.label));
-  // Two crumbs that open the same page show once, by the nearer one's words ("Sales › Leads" both open Leads: "Leads").
-  const once = kept.filter((c, i) => kept[i + 1]?.to !== c.to);
+  // Two crumbs may open the same address and both stay: a combination opened from the list has "Content" and "Retail" both
+  // opening that list (UI-1b, check_screen01: Back to Content keeps the view). "Sales" (Sales › Leads) goes as an area word.
+  const once = kept;
   // The title names the page: a last crumb with the title's own words is the page, even when it links (a combination's last
   // level opens the list filtered to it), so it goes (review round 1, I3; Carbon: "should not include the current page").
   const named = title?.trim();

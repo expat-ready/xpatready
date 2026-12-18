@@ -41,13 +41,15 @@ ok("UI-1b C1 pass: Cases under its menu group (Clients and cases › Cases) and 
   parentsOf([{ label: "Clients and cases", to: "/clients" }, { label: "Cases" }], "/cases").length === 0 && parentsOf([{ label: "Shared library" }, { label: "Fields" }], "/library/fields").length === 0);
 ok("UI-1b C1 pass: a settings section keeps Settings; a deeper page keeps both parents (Settings › Advanced)",
   JSON.stringify(parentsOf([{ label: "Settings", to: "/platform/settings" }, { label: "Advanced", to: "/platform/advanced" }, { label: "Timings" }], "/platform/advanced/timings").map((c) => c.label)) === '["Settings","Advanced"]');
-ok("UI-1b C1 pass: a lead's trail (Sales › Leads › the lead, Sales and Leads both opening Leads) shows \"Leads\" once; Pipeline (Sales › Pipeline) none",
+ok("UI-1b C1 pass: a lead's trail (Sales › Leads › the lead) shows \"Leads\" (Sales is the area's name); Pipeline (Sales › Pipeline) none",
   JSON.stringify(parentsOf([{ label: "Sales", to: "/front-office/leads" }, { label: "Leads", to: "/front-office/leads" }, { label: "Avery Sample" }], "/front-office/leads/1").map((c) => c.label)) === '["Leads"]'
   && parentsOf([{ label: "Sales", to: "/front-office/leads" }, { label: "Pipeline" }], "/front-office/pipeline").length === 0);
 const levels = [{ label: "Content", to: "/content" }, { label: "Temporary residence", to: "/content?p=1" }, { label: "Visitor visa", to: "/content?p=2" }];
 ok("UI-1b C1 pass: a combination's levels all link, so each is a parent and stays", parentsOf(levels, "/c/1").length === 3);
 ok("UI-1b C1 pass (review I3): the last level with the title's own words is the page, so it goes; fail: another title keeps it",
   JSON.stringify(parentsOf(levels, "/c/1", undefined, "Visitor visa").map((c) => c.label)) === '["Content","Temporary residence"]' && parentsOf(levels, "/c/1", undefined, "Transit visa").length === 3);
+ok("UI-1b C1 pass: two levels opening the same list both stay (a combination opened from the list: Content and Retail open it); fail: dropping one",
+  JSON.stringify(parentsOf([{ label: "Content", to: "/content?f=all&sel=v" }, { label: "Retail", to: "/content?f=all&sel=v" }, { label: "Visitors", to: "/content?prog=v" }], "/c/1", undefined, "Visitor visa").map((c) => c.label)) === '["Content","Retail","Visitors"]');
 // The fail side: the old trail (everything, the page itself last) is exactly what the rule must not give.
 ok("UI-1b C1 fail: the old trail, which ended with the page itself, is not what the rule gives", JSON.stringify(parentsOf(caseTrail, "/cases/x")) !== JSON.stringify(caseTrail));
 
@@ -155,7 +157,7 @@ try {
       { const g = await geometry(p), k = await readCrumbs(p);
         const menuFoot = await p.locator("[data-staff-menu-small]").first().evaluate((e) => e.getClientRects().length ? e.getBoundingClientRect().bottom : null).catch(() => null);
         ok(`UI-1b C3 ${W} Plan and billing: "Settings" 12 px above the title${width < 768 ? ", below the menu rows" : ""}`, JSON.stringify(k.crumbs) === '["Settings"]' && !!g.row && Math.abs(g.h1.top - g.row.bottom - 12) <= 1
-          && Math.abs(g.row.left - g.h1.left) <= 1 && (menuFoot === null || g.row.top >= menuFoot), { k: k.crumbs, row: g.row, h1: g.h1.top, menuFoot });
+          && Math.abs(g.row.left - g.h1.left) <= 1 && (width < 768 ? menuFoot !== null && g.row.top >= menuFoot : menuFoot === null || g.row.top >= menuFoot), { k: k.crumbs, row: g.row, h1: g.h1.top, menuFoot });
         if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/ui1b-billing-${W}.png` }); }
       await open(p, "/platform/team");
       const g = await geometry(p), k = await readCrumbs(p);
