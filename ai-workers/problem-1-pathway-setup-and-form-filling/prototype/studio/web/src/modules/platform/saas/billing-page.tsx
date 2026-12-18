@@ -221,7 +221,8 @@ function Summary({ invoices }: { invoices: boolean }) {
   const nothingOwed = b.cardOnFile === true && (b.status === "TRIAL" || b.status === "ACTIVE") && b.firmStatus !== "PAYMENT_HOLD";
   const ownerCard = canPortal && cardButton && !nothingOwed ? cardButton : null;
   const primary = portalButton ?? cardButton;
-  const hint = portalButton ? HINT.owner : HINT.admin;
+  // Review r1 N-1: the Owner is told to use Manage plan and billing only where no card button of its own is shown.
+  const hint = portalButton && !ownerCard ? HINT.owner : HINT.admin;
   const seatsPct = b.seatsLimit ? Math.min(100, Math.round((b.seatsUsed / b.seatsLimit) * 100)) : null;
   const cardOnFile = b.cardOnFile === true ? "On file" : b.cardOnFile === false ? "Not on file" : null;   // null: not known (Stripe unreachable), no claim
   const StatusIcon = STATUS_ICON[status.tone];
@@ -276,7 +277,8 @@ function Summary({ invoices }: { invoices: boolean }) {
         {savedNote ? <Notice tone={savedNote.tone} className="mt-3"><span data-address-saved>{savedNote.text}</span></Notice> : null}
       </section>
       {/* SA4-TAXNUM: its own file draws the section; this card gives it the page's card look (UI-7). */}
-      <div className={`${CARD} [&>section]:mt-0 [&_#sa4-tax-h]:font-heading [&_#sa4-tax-h]:text-lg`} data-tax-card><TaxNumbersSection t={b.taxNumbers} canEdit={isPortal} onSaved={reread} /></div>
+      {/* Review r1 I-1: the section draws nothing where tax numbers are not asked (a firm outside Canada): then no empty card. */}
+      {b.taxNumbers?.asked ? <div className={`${CARD} [&>section]:mt-0 [&_#sa4-tax-h]:font-heading [&_#sa4-tax-h]:text-lg`} data-tax-card><TaxNumbersSection t={b.taxNumbers} canEdit={isPortal} onSaved={reread} /></div> : null}
       {invoices ? <InvoiceList first={firstInvoice(b)} /> : null}
       </div>
       {canChange ? <PlanChangePanel open={changing} onOpenChange={setChanging} current={b.plan} period={st.data?.period ?? null} returnFocus={() => (changeNote ? noteBox.current : changeButton.current)}

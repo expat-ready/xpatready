@@ -103,6 +103,25 @@ try {
     const m = await measure(p);
     ok("UI-7 B3: no card: the plan card says \"Payment card\" \"Not on file\"", (await txt(p, "[data-billing-card]")) === "Not on file");
     ok("UI-7 B1: no card: still one filled button; FILM-BILLING-WALK's [data-stripe=card] (Add a card) is on the page, outlined", onePrimary(m) && (await txt(p, "[data-stripe=card]")) === "Add a card", m.filled);
+    // Review r1 N-1: with its own card button shown, the Owner is not told to use Manage plan and billing for the card.
+    ok("UI-7 B3: no card: the note under the plan does not send the Owner to Manage plan and billing for the card",
+      (await txt(p, "[data-stripe-hint]")) === "It opens our payment provider's secure page in this tab. You come back here when you finish.", await txt(p, "[data-stripe-hint]"));
+    await c.close();
+  }
+  // --------------------------------------------------------------------------- 1440, the Owner owes something (review r1 I-2)
+  for (const [name, patch] of [["overdue", { status: "OVERDUE", cardOnFile: true }], ["on payment hold", { status: "ACTIVE", firmStatus: "PAYMENT_HOLD", cardOnFile: true }]] as const) {
+    const { c, p } = await signedIn(b, 1440, { cardPayments: true, ...patch });
+    await open(p);
+    const m = await measure(p);
+    ok(`UI-7 B3 (G15): ${name} with a card on file: the Owner keeps "Update card or pay", outlined, and the header's one filled button`,
+      onePrimary(m) && (await txt(p, "[data-stripe=card]")) === "Update card or pay" && !!(await p.locator("[data-stripe=card]").first().evaluate((e) => !!e.closest("[data-plan-actions]")).catch(() => false)), { filled: m.filled, card: await txt(p, "[data-stripe=card]") });
+    await c.close();
+  }
+  // --------------------------------------------------------------------------- 1440, tax numbers not asked (review r1 I-1)
+  {
+    const { c, p } = await signedIn(b, 1440, { cardPayments: true, cardOnFile: true, taxNumbers: { asked: false, quebec: false, addressSaved: true, gstHstNumber: null, qstNumber: null, notRegistered: false, recorded: false, version: null, formats: { gstHst: "", qst: "" } } });
+    await open(p);
+    ok("UI-7 B2: tax numbers not asked (a firm outside Canada): no empty tax card", (await p.locator("[data-tax-card]").count()) === 0 && (await p.locator("[data-address-card]").count()) === 1);
     await c.close();
   }
   // --------------------------------------------------------------------------- 390

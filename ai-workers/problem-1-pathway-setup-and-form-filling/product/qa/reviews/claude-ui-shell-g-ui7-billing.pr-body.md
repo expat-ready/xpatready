@@ -23,12 +23,19 @@ What could break: (1) The Owner's separate "Update card or pay" button is gone w
 
 | Where | Result |
 | --- | --- |
-| this head fedaa11a3e | 14/15, exit 1: only "B1 at 390 the one filled button is the header's first full-width row" (183 px wide; UI-1a's G1) |
-| this head + #7631 at 7984455df2 (scratch merge, not pushed) | **15/15, exit 0** |
+| fedaa11a3e (before review r1) | 14/15, exit 1: only "B1 at 390 the one filled button is the header's first full-width row" (183 px wide; UI-1a's G1) |
+| after review r1's fixes + #7631 at 7984455df2 (scratch merge, not pushed) | **19/19, exit 0** (adds: the Owner overdue and on payment hold keeps "Update card or pay" outlined; the no-card note; no empty tax card where tax numbers are not asked) |
 
-Also, on this head: `check_billing_no_customer.ts` 27/27, `check_copy_c2_billing_words.ts` 18/18 (exit 0). With #7631 merged in: `check_pf5s2_billing_browser.ts` 55/55 (exit 0).
+Also, after review r1's fixes: `check_billing_no_customer.ts` 27/27, `check_copy_c2_billing_words.ts` 18/18 (exit 0). With #7631 merged in: `check_pf5s2_billing_browser.ts` 55/55 (exit 0).
+
+Known red: `pr-suites` runs `check_ui7_billing_browser.ts`, which fails B1 at 390 until #7631 is on main (cause: UI-1a's G1 phone layout of `PageScaffold`).
 
 US$0, live AI off, no model call, no Stripe call. Sample firm and Sample staff only.
+
+## Review
+Round 1 (fresh reviewer, 295025468f): Changes, 2 Important, 1 Nit; all fixed in the next commit, each with a check: **I-1** the tax card frame is drawn only where tax numbers are asked (a firm outside Canada got an empty box; the new check fails on the old code); **I-2** Owner overdue and on payment hold, each with a card on file, keep "Update card or pay" outlined beside Change plan and the header's one filled button (new checks); **N-1** the Owner's note names Manage plan and billing for the card only where no card button of its own is shown. Record: `product/qa/reviews/ui-shell-g-ui7-review-r1.md`.
+
+Question for the tech lead (from the review): a FILM-BILLING-WALK rerun on a staging firm that already has a card and owes nothing finds no `[data-stripe=card]` (G15, by design). It needs a no-card firm (the film's state, checked here) or a fallback to `[data-stripe=portal]`.
 
 ## Before and after
 Pending: taken once #7631 is on main (brief W2-3), at 1440 and 390, side by side with `design/mockups/billing-{1440,390}.png`.
