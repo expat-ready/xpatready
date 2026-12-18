@@ -95,3 +95,17 @@ BIC-01 to BIC-10 and BIC-12 to BIC-17 are **N/A**: this is shell chrome, with no
 Journey test: `journey-test-reviewer-ui-2-2026-12-18.md`. **Score 9/10, a pass.**
 
 Reviewer: Approve 9fb6f161e006219c3f401b75777574a853214389
+
+## Round 2 (diff only: `git diff 9fb6f161e0..8e2a0b650f`, REVIEW.md §6)
+**1 Important, 0 Nit, 0 Pre-existing.** Ran on fresh isolated copy `rev_ui2r2` :4456 (stopped after). Probe at 1440 × 900 and 1440 × 1400, Owner / Case Officer / Admin, recording on and off.
+* Nit 1 **fixed** (`frame.tsx` `head` removed; the now-unused suppression pruned in `eslint-suppressions.json`, a tighter gate).
+* Nit 2 **fixed at 900 px**: `--sample-ribbon-h` falls to 0 once the band scrolls away, so the column measures 819 px at the top (top 81, foot 900) and 844 px scrolled (top 56, foot 900); the last entry is reachable by the column's own scroll (foot 871-876) for every role, on and off.
+* Nit 3 **fixed** (M5 now checks the foot in the window and `overflow-y: auto`).
+
+R2-1. **Important · layout regression (root cause of Nit 2 fixed, new symptom added)** · `web/src/modules/platform/frame.tsx:197`: `md:h-[…]` became `md:max-h-[…]`. With `self-start`, a menu shorter than the window now ends at its last entry: at 1440 × 1400 the Owner's white column and its 1 px border stop at y = 1104 and the page's grey runs under it to 1400 (Case Officer, recording off: 1215). Concept §2.1 and `home-1440.png` draw a full-height column; 9fb6f161e0 had one. Today this shows on windows taller than about 1100 px; after UI-3 (the Owner's menu "fits 900 px with no scroll", §8) it shows at 1440 × 900 itself. M5 checks only `bottom ≤ innerHeight + 1`, so the test does not catch it. Fix: keep the new calc but as `md:h-[calc(100dvh-var(--ws-top,3.5rem)-var(--sample-ribbon-h,0px))]` (the ribbon var already tracks the scroll, so `h` gives foot = window at the top and scrolled), and make M5 assert `Math.abs(bottom - innerHeight) <= 1`, ideally also at a 1400 px-high window.
+
+The two review files committed by the builder are mine as written in round 1; the PR body line is consistent.
+
+Round 2 ends with an open Important: per REVIEW.md §6 this is a **Block** and the tech lead decides (a one-line fix; a diff-only check of it needs the tech lead's `Lead allows round 3:` line or a fresh reviewer).
+
+Reviewer: Block 8e2a0b650f0151ebdc680fc2ade509365eb1cb05
