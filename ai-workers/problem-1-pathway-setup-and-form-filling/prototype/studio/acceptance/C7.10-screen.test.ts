@@ -37,16 +37,17 @@ await main("C7.10", "Readiness figure by screens (Ready to file and the case hea
     const HEADER = "main h1 >> xpath=../.."; // the case header block (reference, pills, team, the readiness pill)
     const row = () => page.locator(`[data-figure="${fid}"]`);
     const open = async () => { await page.goto(`/cases/${c.id}`); await w.settle(page, "the case page"); await row().waitFor({ timeout: 20_000 }); };
-    const shown = async () => ({ state: await row().getAttribute("data-figure-state"), score: Number(await row().getAttribute("data-figure-score")), text: (await row().innerText()).replace(/\s+/g, " ") });
+    // R1.82 (founder P-1095 (2)): the screen shows the state and what blocks it, never a percentage; the API keeps `score`.
+    const shown = async () => ({ state: await row().getAttribute("data-figure-state"), text: (await row().innerText()).replace(/\s+/g, " ") });
     const pill = async () => (await page.locator("[data-case-figure]").innerText()).replace(/\s+/g, " ");
 
     await open();
     let s = await shown(), g = fig();
-    ok("C7.10-s1 pass (BR-5): the case header shows the case's readiness in words and figure, as the server gives it",
-      !!v?.case_figure && (await pill()).includes(`Readiness: ${WORDS[v.case_figure.state]}`) && (await pill()).includes(`${v.case_figure.score}%`), { pill: await pill(), server: v?.case_figure });
+    ok("C7.10-s1 pass (BR-5, R1.82): the case's chip shows the case's readiness as a state with what blocks it, as the server gives it, and no percentage",
+      !!v?.case_figure && (await pill()).includes(`Readiness: ${WORDS[v.case_figure.state]}`) && (await pill()).includes("Blocking: ") && !/%/.test(await pill()), { pill: await pill(), server: v?.case_figure });
     await shot("01-case-header", HEADER);
-    ok("C7.10-s2 fail (BR-1, BR-4): Ready to file shows the filing Not ready under 100 with \"n of m done\", the same as the server",
-      !!g && s.state === g.state && s.score === g.score && g.state === "not_ready" && g.score < 100 && s.text.includes(`${g.score}%`) && s.text.includes(`${g.done} of ${g.countable} done`) && s.text.includes("Not ready"), { shown: s, server: g });
+    ok("C7.10-s2 fail (BR-1, R1.82): Ready to file shows the filing Not ready with what blocks it and \"n of m done\", the same as the server, and no percentage",
+      !!g && s.state === g.state && g.state === "not_ready" && s.text.includes(`${g.done} of ${g.countable} done`) && s.text.includes("Not ready") && s.text.includes("Blocking: ") && !/%/.test(s.text), { shown: s, server: g });
     await row().locator("[data-figure-how] summary").click();
     const items = await row().locator("[data-figure-item]").count(), rule = await row().locator("[data-figure-rule]").innerText();
     ok("C7.10-s3 pass (BR-7): \"How this is worked out\" opens by its summary and lists every counted item with Done or Not done, then the rule in words",
@@ -63,14 +64,14 @@ await main("C7.10", "Readiness figure by screens (Ready to file and the case hea
     await page.locator(`[data-figure="${fid}"] [data-figure-count]`, { hasText: "passed with a reason" }).waitFor({ timeout: 15_000 });
     await w.settle(page, "after the pass");
     v = await view(); g = fig(); s = await shown();
-    ok(`C7.10-s4 pass (BR-3): a warning (${code}) passed with a reason by screens counts as done: the figure rises, "1 passed with a reason" shows, screen and server agree`,
-      !!code && !!g && g.score > before.score && g.passed === before.passed + 1 && s.score === g.score && s.text.includes(`${g.passed} passed with a reason`), { before: before.score, after: g?.score, shown: s.text });
+    ok(`C7.10-s4 pass (BR-3): a warning (${code}) passed with a reason by screens counts as done: the done count rises, "1 passed with a reason" shows, screen and server agree`,
+      !!code && !!g && g.done > before.done && g.passed === before.passed + 1 && s.text.includes(`${g.done} of ${g.countable} done`) && s.text.includes(`${g.passed} passed with a reason`) && !/%/.test(s.text), { before: before.done, after: g?.done, shown: s.text });
     await shot("03-after-pass", `[data-readiness-filing="${fid}"]`);
     await page.locator(`[data-readiness-filing="${fid}"] [data-mark-ready]`).click();
     await page.locator(`[data-readiness-filing="${fid}"] [data-refusal]`).waitFor({ timeout: 15_000 });
     s = await shown();
-    ok("C7.10-s5 fail (BR-6): under 100 the person presses Ready to file and is refused with the lines; the figure stays under 100 (it never gates, it agrees)",
-      s.score < 100 && (await page.locator(`[data-readiness-filing="${fid}"] [data-refusal]`).innerText()).includes("Not ready to file"), s);
+    ok("C7.10-s5 fail (BR-6): not Ready, the person presses Ready to file and is refused with the lines; the state stays not Ready (it never gates, it agrees)",
+      s.state !== "ready" && (await page.locator(`[data-readiness-filing="${fid}"] [data-refusal]`).innerText()).includes("Not ready to file"), s);
 
     // Set-up, as C7.6's own packs do by the product's routes: the barcode copy validated, the hand-signed form signed and
     // scanned, the representative's review, every other warning passed with a reason. The person then presses Ready to file.
@@ -83,8 +84,8 @@ await main("C7.10", "Readiness figure by screens (Ready to file and the case hea
     for (const l of readinessOf(await view(), fid)?.warns ?? []) await call("POST", `/runtime/filings/${fid}/warnings/${l.code}/pass`, { reason: "Passed for the walk (Sample)", key: l.key }, officer);
     await open();
     v = await view(); g = fig(); s = await shown();
-    ok("C7.10-s6 pass (BR-1, BR-4): with nothing left open, Ready to file shows Ready at 100 and the header reads Ready · 100%, as the server",
-      g?.state === "ready" && g.score === 100 && readinessOf(v, fid)?.ready === true && s.state === "ready" && s.score === 100 && (await pill()).includes("Readiness: Ready · 100%"), { shown: s, pill: await pill() });
+    ok("C7.10-s6 pass (BR-1, R1.82): with nothing left open, Ready to file shows Ready and the chip reads Ready with nothing standing, as the server, and no percentage",
+      g?.state === "ready" && g.score === 100 && readinessOf(v, fid)?.ready === true && s.state === "ready" && s.text.includes("Nothing stands before Ready to file") && (await pill()).includes("Readiness: Ready") && (await pill()).includes("Nothing stands before Ready to file") && !/%/.test(s.text + (await pill())), { shown: s, pill: await pill() });
     await shot("04-ready-100", `[data-readiness-filing="${fid}"]`);
     await page.locator(`[data-readiness-filing="${fid}"] [data-mark-ready]`).click();
     await page.locator(`[data-readiness-filing="${fid}"][data-status="ready_to_file"]`).waitFor({ timeout: 15_000 });

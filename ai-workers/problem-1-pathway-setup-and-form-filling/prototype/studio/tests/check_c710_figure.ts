@@ -105,7 +105,7 @@ ok("C7.10 BR-4 pass: 3 of 5 = 60 exactly", f.score === 60, f);
 
 // BR-7 Rule shown; BR-8 C7.6 unchanged; a figure for the wrong filing is refused.
 f = fig(done());
-ok("C7.10 BR-7 pass: the rule in words travels with every figure and names what is not counted here", f.rule === FIGURE_RULE && /rounded down/.test(f.rule) && /passed with a reason, or a finding closed with a reason, counts as done/.test(f.rule) && /retainer/.test(f.rule) && f.items.every((i) => i.label.length > 3));
+ok("C7.10 BR-7 pass (R1.82: the rule explains the states, never a percentage): the rule in words travels with every figure and names what is not counted here", f.rule === FIGURE_RULE && /^Not ready: a block, a CRITICAL warning or a CRITICAL finding is open\. Attention: only other warnings are open\. Ready: nothing is open/.test(f.rule) && /an item not done is what is blocking/.test(f.rule) && !/%|percent|rounded|figure|share/i.test(f.rule) && /passed with a reason, or a finding closed with a reason, counts as done/.test(f.rule) && /retainer/.test(f.rule) && f.items.every((i) => i.label.length > 3));
 { const x = done({ reviewed: false }), r = filingReadiness(x), before = JSON.stringify(r);
   readinessFigure(x, r);
   ok("C7.10 BR-8 pass: working out the figure leaves C7.6's result as it was (no field added, no \"%\")", JSON.stringify(r) === before && !/%/.test(before) && !("figure" in r)); }
