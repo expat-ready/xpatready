@@ -176,3 +176,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * App view: `app-view-read` takes only app-view.js's own wording, so the first line must say UNREADABLE although the sidebar was read and the browser is signed in. LR-154 then asks for a sign-in push each time; one went out at 19:05. The fix is a pipeline change (a third state, "read by hand"), after Sunday.
 * **19:28 IST: the closing list of what is only on this Mac is written but NOT on GitHub:** the push guard refused it ("possible secret", line 14 of the list). It is in this Mac's folder `history/account-handover-2026-12-18/`, file round4. Not retried in another form (desk 7's rule). The local branch holds that commit (5a7e2753), so a plain push to l21b is refused: push single files on top of the remote head until the desk decides.
 * https://github.com/expat-ready/xpatready/pull/7679 waits for: its test parts (15 of 24 green, none failed at 19:28), UI-8's 20 runs (about 19:50), then a fresh reviewer Approve on f5c376ea.
+
+## 19:33 IST check
+* https://github.com/expat-ready/xpatready/pull/7770 merged 19:29. Records since then are on l21b and need their own records PR: open it once #7631 (batch 7776) has merged.
+* **All six Film 1 PRs (#7736, #7741, #7748, #7749, #7751, #7753) are green and lack only a merge slot.**
+* `check_c616_privacy_browser.cjs` has now passed only on retry 3 times (newest #7770): it joins the retry list, after Sunday unless it bounces a Film 1 batch.
+* lead-watch's "max_parallel_checks to 12" is not taken: P-1104 holds (180 runner jobs).
