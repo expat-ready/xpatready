@@ -34,9 +34,9 @@ export function ChangePassword() {
   const [open, setOpen] = React.useState(false);
   const [current, setCurrent] = React.useState(""), [next, setNext] = React.useState("");
   const [errors, setErrors] = React.useState<{ current?: string | null; next?: string | null }>({});
-  const [error, setError] = React.useState<string | null>(null), [done, setDone] = React.useState(false), [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<{ words: string; unconfirmed?: boolean } | null>(null), [done, setDone] = React.useState(false), [busy, setBusy] = React.useState(false);
   const opener = React.useRef<HTMLButtonElement>(null), currentField = React.useRef<HTMLInputElement>(null), nextField = React.useRef<HTMLInputElement>(null);
-  const formId = React.useId(), ruleId = React.useId();
+  const formId = React.useId();
   const close = (changed: boolean) => {
     setOpen(false); setCurrent(""); setNext(""); setErrors({}); setError(null); setDone(changed);
     requestAnimationFrame(() => opener.current?.focus());
@@ -56,24 +56,24 @@ export function ChangePassword() {
     } catch (x) {
       if (x instanceof StaffApiError && x.field("currentPassword")) { setCurrent(""); setErrors({ current: x.field("currentPassword") }); requestAnimationFrame(() => currentField.current?.focus()); }
       else if (x instanceof StaffApiError && x.field("newPassword")) { setErrors({ next: x.field("newPassword") }); requestAnimationFrame(() => nextField.current?.focus()); }
-      else setError(x instanceof StaffApiError ? x.message : CHANGE_PAGE_WORDS.failed);
+      else setError({ words: x instanceof StaffApiError ? x.message : CHANGE_PAGE_WORDS.failed, unconfirmed: x instanceof StaffApiError && x.problem.code === "PASSWORD_CHANGE_UNCONFIRMED" });
     } finally { setBusy(false); }
   };
   return (
     <div data-change-password>
       {!open ? <>
         <p className="text-text-muted">{CHANGE_PAGE_WORDS.about}</p>
-        <Button ref={opener} type="button" variant="secondary" size="sm" className="mt-2" aria-expanded={false} aria-controls={formId} onClick={() => { setDone(false); setOpen(true); requestAnimationFrame(() => currentField.current?.focus()); }} data-change-password-open>{CHANGE_PAGE_WORDS.open}</Button>
+        <Button ref={opener} type="button" variant="secondary" size="sm" className="mt-2" onClick={() => { setDone(false); setOpen(true); requestAnimationFrame(() => currentField.current?.focus()); }} data-change-password-open>{CHANGE_PAGE_WORDS.open}</Button>
       </> : (
-        <form id={formId} className="flex max-w-md flex-col gap-3" onSubmit={(e) => void submit(e)} noValidate aria-describedby={ruleId} data-change-password-form>
-          <p id={ruleId} className="text-sm" data-change-password-rule><span className="font-medium">{CHANGE_PAGE_WORDS.ruleFirst}</span> {PASSWORD_RULE_WORDS}</p>
+        <form id={formId} className="flex max-w-md flex-col gap-3" onSubmit={(e) => void submit(e)} noValidate data-change-password-form>
+          <p className="text-sm" data-change-password-rule><span className="font-medium">{CHANGE_PAGE_WORDS.ruleFirst}</span> {PASSWORD_RULE_WORDS}</p>
           <Field label={CHANGE_PAGE_WORDS.current} error={errors.current}>
             <PasswordInput ref={currentField} value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" maxLength={1000} readOnly={busy} data-current-password />
           </Field>
           <Field label={CHANGE_PAGE_WORDS.next} hint={errors.next ? undefined : PASSWORD_RULE_WORDS} error={errors.next}>
             <PasswordInput ref={nextField} value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" maxLength={1000} readOnly={busy} data-new-password />
           </Field>
-          {error ? <Notice tone="danger" title="Not changed"><span data-change-password-error>{error}</span></Notice> : null}
+          {error ? <Notice tone={error.unconfirmed ? "warn" : "danger"} title={error.unconfirmed ? "Not confirmed" : "Not changed"}><span data-change-password-error>{error.words}</span></Notice> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" busy={busy} data-change-password-save>{CHANGE_PAGE_WORDS.save}</Button>
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => close(false)} data-change-password-cancel>{CHANGE_PAGE_WORDS.cancel}</Button>

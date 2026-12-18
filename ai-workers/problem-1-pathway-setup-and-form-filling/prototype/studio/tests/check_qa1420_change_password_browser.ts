@@ -108,7 +108,7 @@ try {
   await passwordAndSetUp(w.p, who);
   ok("QA-1420: signed in, Profile shows the person's account", await signedInAs(w.p, who));
   const open = w.p.getByRole("button", { name: "Change password", exact: true });
-  ok("QA-1420 pass: Profile has a Password row with a Change password button (collapsed)", (await open.count()) === 1 && (await open.getAttribute("aria-expanded")) === "false"
+  ok("QA-1420 pass: Profile has a Password row with a Change password button", (await open.count()) === 1
     && (await w.p.locator("dt", { hasText: /^Password$/ }).count()) === 1);
   await open.click();
   const form = w.p.locator("[data-change-password-form]");

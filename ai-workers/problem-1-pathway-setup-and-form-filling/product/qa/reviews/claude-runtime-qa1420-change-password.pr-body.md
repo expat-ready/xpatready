@@ -16,7 +16,11 @@ Fixes QA-1420
   - **One transaction under the firm's lock** (`PlatformSession.inFirm`, which re-checks that the person is active, not signed out and has the same roles):
     1. One revocation row 1 ms before this session's sign-in time, reason `password-changed`. Every older session ends, both its token and its refresh cookie. This session goes on.
     2. One `platform.staff.password_changed` line on the firm's trail. It holds no password, no email and no token.
+    0. First the person's own row lock (`FOR UPDATE`, the lock a sign-in elsewhere takes) and the newest revocation read again under it: a session ended meanwhile gets 401 SESSION_REVOKED and nothing changes (breaker B1).
     3. The provider's change, last. If the provider refuses, steps 1 and 2 roll back.
+  - **Unknown outcome (review r1 Important, breaker B4):** if Cognito times out (3 s deadline, no retry) or answers 5xx, the password may have changed. We then end **every** session, this one too (reason `password-unconfirmed`, under the same row lock, at or after the latest sign-in), write one `platform.staff.password_change_unconfirmed` line, and say 503 PASSWORD_CHANGE_UNCONFIRMED: "We couldn't confirm the change with the sign-in service, so we signed you out everywhere, this device too, to be safe. Sign in again: try your new password first; if it is refused, use your current one." The screen shows it as a "Not confirmed" warning.
+  - **A current password no password can be** (over 256 characters, a space at either end) is a wrong current password before Cognito is asked (breaker B3).
+  - **Left as is, with a reason:** a sign-in that Cognito authenticated before the change but that our server records after it can survive (the Cognito tokens were issued with the old password; closing it needs Cognito's GlobalSignOut, an extra call; Question 4). Breaker B2 (a refused token reads as a wrong password) is Question 3.
   - **A wrong current password** writes one `platform.staff.password_change_refused` line.
   - **Local stand-in:** the sign-in port itself checks the current password (`LocalSignIn.password`, the sign-in page's rule). `LocalIdentityAdmin.changePassword` keeps the new one. That method is the one addition to `provider.ts`.
   - **Cognito:** `ChangePassword {PreviousPassword, ProposedPassword, AccessToken}` with the session's own access token. There is no Admin call. Errors are mapped by name only:
@@ -33,7 +37,7 @@ Fixes QA-1420
 - **Show password field** (`web/src/components/ui/password-input.tsx`): byte-identical to #7678 SHOW-PASSWORD's file (git blob ff003d3205), so when both PRs merge, git sees two identical adds and they do not conflict. See Questions.
 
 **Checks and results** (this cloud copy, 18 Dec):
-- `tsx studio/tests/check_qa1420_change_password.ts`: exit 0, 30 passed, 0 failed.
+- `tsx studio/tests/check_qa1420_change_password.ts`: exit 0, 36 passed, 0 failed (round 1 adds 6: the race with a sign-in elsewhere, the unknown outcome twice, this session ended after it, the throttle, an impossible current password).
   - Local over HTTP:
     - no session → 401;
     - each field refusal, with an unknown field refused too;
@@ -62,7 +66,7 @@ Fixes QA-1420
     - the new password passes the password step.
   - axe 0 serious or critical with the form open and an error, at 1440 and at 390. No sideways scroll at 390, Show is 36 px tall, no page error.
 - `run-suites.sh --changed` selected every suite, because a new feature file is imported by no suite. As the skill says, I ran the suites of the touched files: `run-suites.sh --only` on 8 suites, exit 0, all PASS:
-  - `check_qa1420_change_password` 30/0 and `check_qa1420_change_password_browser` 19/19;
+  - `check_qa1420_change_password` 36/0 and `check_qa1420_change_password_browser` 19/19;
   - `check_features_registry` 27/0, `check_pf4b_session_reads` 57/0, `check_pf4bs_callback` 35/0;
   - `check_pf4bp_passkey_page_browser` 42/42, `check_pf4bp_passkey_list_browser` 22/22, `check_pf4bs_signin_page_browser` 32/32.
 - **Fails on main** (`7a08605c`, the same test files copied into a worktree of main):
@@ -83,10 +87,14 @@ Explainer: staff could not change their own password. Now My account › Profile
 
 **Cost:** US$0. No model call and no AWS call (recorded answers only). Live AI off.
 
+**Round 1** (reviewer Block at c1fb6319, breaker 1 Must): Important 1 / B4 unknown outcome → fixed (fail-safe, above); B1 race → fixed (row lock, fail test "QA-1420 fail (breaker B1)…" was red before); B3 → fixed with a test; Nit rule read 2–3x / B5 → `aria-describedby` dropped, the rule is read once as the field hint; Nit static `aria-expanded` → removed; Pre-existing Sample password → Question 2; B2 → Question 3.
+
 **Questions** (each with my recommendation):
 1. **Question for the tech lead: the shared Show password field.** #7678 SHOW-PASSWORD (open) adds `components/ui/password-input.tsx`. This PR adds the same file byte for byte (blob ff003d3205), because a builder does not build on an unmerged PR. If #7678 changes that file before it merges, whichever PR merges second gets a conflict on that one file, settled by taking #7678's version. Recommendation: keep it as is. The other way: I wait for #7678 and drop my copy.
 2. **Question for the tech lead: the local stand-in's Sample password.** On a local server, `LocalSignIn` accepts the Sample password beside a person's own password (`sign-in.ts`, which is AG1-RECOVER's file, so I did not touch it). After a local change, the old *own* password stops working, but "Sample-pass-01" still signs in. Cognito has no such stand-in. AG1-RECOVER (#7700) also adds `resetTo` in `LocalSignIn`, which takes precedence over `LocalIdentityAdmin.passwordOf`. So on the stand-in, a change made after a reset would not be read until the next reset. Recommendation: after #7700 merges, a small follow-up in `sign-in.ts` makes a local change also update `resetTo` (or clear it), and stops accepting Sample once a person has set their own password. That is local only, so not a blocker here.
 3. **Question for the tech lead: Cognito's NotAuthorizedException.** Cognito uses this one error both for a wrong previous password and for a refused token, and we never read its message. The guard has already checked the token and our revocation rows, so this PR reads it as a wrong current password (counted as a try, with a refusal line). Recommendation: confirm in the staging walk with a real pool. Unconfirmed against a live pool, and so is which error a pool sends after repeated wrong tries.
+
+4. **Question for the tech lead: a sign-in in flight during the change.** One authenticated at Cognito before the change but recorded after it keeps its session. My recommendation: accept for now (narrow window, same person) and file a follow-up for GlobalSignOut after a change.
 
 Duplicate check: searched open PRs ("change password", "QA-1420", "my-account": #7700 AG1-RECOVER is forgot-password, #7678 SHOW-PASSWORD is the toggle, #7572 and #7591 touch the account page for other rows), branches (none), `BACKLOG*.md` (no row), `main`'s code (no staff change route; the portal's `client-identity/password.ts` is for clients only) and `qa/BUGS.md` (QA-1420 itself); none. AG1-RECOVER's files (`recover.ts`, `sign-in.ts`, `cognito-sign-in.ts`, `recover-pages.tsx`, `password-sign-in.tsx`, `routes.tsx`, `tests/fixtures/pf4bs-cognito/fake-sign-in.ts`) are not touched. `account-page.tsx` is also touched by #7591 (2 added lines here, an import and a row), and `features/platform-staff-read.ts` and `session/routes.ts` are left alone.
 

@@ -7,6 +7,8 @@
 //     - PreviousPassword is the user's (else NotAuthorizedException, counted);
 //     - ProposedPassword meets the pool's policy (the CDK's: 12+, upper, lower, digit; else InvalidPasswordException);
 //     - ProposedPassword is not among the last `history` passwords (else PasswordHistoryPolicyViolationException).
+//   Unknown outcomes (review r1 Important 1): `applyThenFail(type)` changes the password and then answers that error once;
+//     `applyThenHang(ms)` changes it and answers only after `ms` (past the adapter's deadline, so the SDK aborts).
 //   Any other operation → a 400 UnknownOperationException, so an Admin call would show in `seen` and fail the check.
 // Shapes: the SDK's models in the installed 3.1161.0 (ChangePasswordRequest, ChangePasswordCommand.d.ts's errors), read
 // 18 Dec 2026. Not captured from a live pool: which error a real pool sends after repeated wrong previous passwords is
@@ -26,8 +28,8 @@ const policyOk = (p: string) => p.length >= 12 && /[A-Z]/.test(p) && /[a-z]/.tes
 export function fakeCognitoChangePassword(o: { limit?: number; history?: number } = {}) {
   const limit = o.limit ?? 5, history = o.history ?? 3;
   const users = new Map<string, User>(), byToken = new Map<string, User>(), seen: { op: string; body: Body; target: string }[] = [];
-  let failNext: string | null = null;
-  function answer(req: HttpRequest) {
+  let failNext: string | null = null, afterApply: string | null = null, hangMs = 0;
+  async function answer(req: HttpRequest, signal?: AbortSignal) {
     const raw = typeof req.body === "string" ? req.body : req.body ? new TextDecoder().decode(req.body as Uint8Array) : "";
     const target = String(req.headers["x-amz-target"] ?? req.headers["X-Amz-Target"] ?? ""), op = target.split(".")[1] ?? "", body: Body = raw ? JSON.parse(raw) : {};
     seen.push({ op, body, target });
@@ -41,6 +43,14 @@ export function fakeCognitoChangePassword(o: { limit?: number; history?: number 
     if (!policyOk(next)) return error(400, "InvalidPasswordException", "Password does not conform to policy.");
     if (u.passwords.slice(0, history).includes(next)) return error(400, "PasswordHistoryPolicyViolationException", "Password has previously been used.");
     u.passwords.unshift(next); u.wrong = 0;
+    if (afterApply) { const t = afterApply; afterApply = null; return error(t === "InternalErrorException" ? 500 : 400, t, "Refused."); }
+    if (hangMs) {   // as a real handler: the SDK's abortSignal ends the wait with an AbortError (the change already made)
+      const ms = hangMs; hangMs = 0;
+      await new Promise<void>((resolve, reject) => {
+        const t = setTimeout(resolve, ms);
+        signal?.addEventListener("abort", () => { clearTimeout(t); reject(Object.assign(new Error("Request aborted"), { name: "AbortError" })); }, { once: true });
+      });
+    }
     return json(200, {});
   }
   return {
@@ -49,6 +59,8 @@ export function fakeCognitoChangePassword(o: { limit?: number; history?: number 
     add(email: string, password: string) { const u: User = { email, token: `access.${randomBytes(24).toString("base64url")}`, passwords: [password], wrong: 0 }; users.set(email, u); byToken.set(u.token, u); return u; },
     passwordOf(email: string) { return users.get(email)?.passwords[0]; },
     failOnce(type: string) { failNext = type; },
-    requestHandler: { async handle(req: HttpRequest) { return answer(req); }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
+    applyThenFail(type: string) { afterApply = type; },
+    applyThenHang(ms: number) { hangMs = ms; },
+    requestHandler: { async handle(req: HttpRequest, o?: { abortSignal?: AbortSignal }) { return answer(req, o?.abortSignal); }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
   };
 }

@@ -22,10 +22,20 @@
 //        you have not used before"; LimitExceededException or TooManyRequestsException → 429 TOO_MANY_TRIES; anything else
 //        → provider.ts mapProviderError (busy, not set up, unreachable, provider error). Cognito's other refresh tokens stay
 //        live at Cognito, but our refresh refuses them (refresh.ts: a revocation at or after the session's sign-in time).
+// An unknown outcome (review r1 Important 1: Cognito timed out, the call was aborted, no HTTP status, or a 5xx; Cognito may
+// have changed the password already) fails safe: 503 PASSWORD_CHANGE_UNCONFIRMED in plain words, and in a transaction of its
+// own, under the person's row lock, a `password-unconfirmed` revocation at now (or the latest sign-in, if later) that ends
+// every session, this one too (so a sign-in racing it cannot outlive it), and one line `platform.staff.password_change_unconfirmed`.
+// A refusal Cognito answered with a 4xx changed nothing.
+// Breaker B1: a sign-in elsewhere takes only the person's row (service.ts recordSignIn), so the change locks that row too
+// (as PlatformSession.endSessions) and reads the newest revocation again under it: a session ended meanwhile → 401
+// SESSION_REVOKED, nothing changed. A current password no password can be (over 256 characters, or a space at either end:
+// the rule every password was set under) is a wrong one, counted, before the provider is asked (breaker B3).
 // A wrong current password writes one `platform.staff.password_change_refused` line (why: wrong current password) in its own
 // transaction. No password, token or email on any line, log or answer. Unconfirmed: no counsel.
 import { Body, Controller, HttpCode, Header, Inject, Injectable, Post, Req } from "@nestjs/common";
 import { ChangePasswordCommand, CognitoIdentityProviderClient, type CognitoIdentityProviderClientConfig } from "@aws-sdk/client-cognito-identity-provider";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { Db } from "../../../core.ts";
 import { firmScope, withFirm } from "../../firm-scope.ts";
@@ -50,12 +60,14 @@ export const CHANGE_WORDS = {
   email: "Choose a password that is not your email address.",
   used: "Choose a password you have not used before.",
   tooMany: "Too many tries. Wait 15 minutes and try again.",
+  unconfirmed: "We couldn't confirm the change with the sign-in service, so we signed you out everywhere, this device too, to be safe. Sign in again: try your new password first; if it is refused, use your current one.",
   rule: PASSWORD_RULE_WORDS,
 } as const;
 const fieldError = (field: "currentPassword" | "newPassword", words: string, code = "INVALID"): never =>
   problem(FIELD_ERROR_STATUS, "Check the details", `One field needs a change: ${field}: ${words} Nothing was saved.`, { code, fields: { [field]: words } });
 export const currentWrong = (): never => fieldError("currentPassword", CHANGE_WORDS.currentWrong, "CURRENT_PASSWORD_WRONG");
 export const ruleBroken = (): never => fieldError("newPassword", CHANGE_WORDS.rule, "PASSWORD_RULE");
+export const unconfirmed = (): never => problem(503, "Change not confirmed", CHANGE_WORDS.unconfirmed, { code: "PASSWORD_CHANGE_UNCONFIRMED" });
 const tooMany = (): never => problem(429, "Too many tries", CHANGE_WORDS.tooMany, { code: "TOO_MANY_TRIES" });
 /** A blank-insensitive, case-insensitive form, for "not your email address" (as the portal's loosePassword). */
 const loose = (v: string) => v.normalize("NFC").replace(/[\s\p{Cf}]/gu, "").toLowerCase();
@@ -119,6 +131,10 @@ export class CognitoPasswordChange implements PasswordChangePort {
       if (name === "InvalidPasswordException" || name === "InvalidParameterException") return ruleBroken();
       if (name === "PasswordHistoryPolicyViolationException") return fieldError("newPassword", CHANGE_WORDS.used, "PASSWORD_USED_BEFORE");
       if (name === "LimitExceededException" || name === "TooManyRequestsException") return tooMany();
+      if (name === "AbortError" || name === "TimeoutError" || !status || status >= 500) {
+        console.warn(`password-change: Cognito ChangePassword outcome unknown (${name}${status ? ` ${status}` : ""})`);
+        return unconfirmed();
+      }
       console.warn(`password-change: Cognito ChangePassword refused (${name}${status ? ` ${status}` : ""})`);
       return mapProviderError(name, status);
     }
@@ -134,6 +150,14 @@ export class StaffPasswordChange {
   constructor(@Inject(Db) private readonly db: Db, @Inject(PASSWORD_CHANGE_PORT) private readonly port: PasswordChangePort,
     @Inject(PlatformSession) private readonly session: PlatformSession, @Inject(PlatformClock) private readonly clock: PlatformClock) {}
 
+  /** Breaker B1: the person's row lock (a sign-in elsewhere takes it, service.ts recordSignIn), then the newest revocation
+   *  read again under it: a session ended meanwhile is refused, nothing changed. */
+  private async lockPerson(tx: Prisma.TransactionClient, actor: StaffContext) {
+    await tx.$queryRaw`select id from platform_staff where id = ${actor.staffId}::uuid and firm_id = ${firmScope(actor.firmId).firmId}::uuid for update`;
+    const rev = await tx.platformSessionRevocation.findFirst({ where: firmScope(actor.firmId, { staffId: actor.staffId }), orderBy: { revokedAt: "desc" }, select: { revokedAt: true } });
+    if (rev && actor.authTime * 1000 <= rev.revokedAt.getTime()) unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
+  }
+
   async change(actor: StaffContext, token: string, input: unknown) {
     const body = parseInput(ChangeInput, input), current = body.currentPassword ?? "", next = body.newPassword ?? "";
     if (!current) return fieldError("currentPassword", CHANGE_WORDS.currentNeeded);
@@ -146,6 +170,8 @@ export class StaffPasswordChange {
         const me = await tx.platformStaff.findFirst({ where: firmScope(actor.firmId, { id: actor.staffId }), select: { email: true } });
         if (!me) return unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
         if (loose(next) === loose(me.email)) return fieldError("newPassword", CHANGE_WORDS.email);
+        await this.lockPerson(tx, actor);   // breaker B1: a sign-in elsewhere that committed meanwhile is seen here
+        if (current.length > 256 || current.trim() !== current) return currentWrong();   // breaker B3
         await tx.platformSessionRevocation.create({ data: { firmId: actor.firmId, staffId: actor.staffId, revokedAt: new Date(Math.round(actor.authTime * 1000) - 1), reason: "password-changed" } });
         await auditStaff(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), action: "platform.staff.password_changed", entityKey: actor.staffId,
           summary: "a staff member changed their own password; their other sessions were ended", detail: { staffId: actor.staffId, via: this.port.via },
@@ -159,6 +185,17 @@ export class StaffPasswordChange {
         await withFirm(actor.firmId, () => this.db.$transaction((tx) => auditStaff(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId),
           action: "platform.staff.password_change_refused", entityKey: actor.staffId, summary: "a staff member's password change was refused (wrong current password)",
           detail: { staffId: actor.staffId, why: "wrong current password" }, before: null, after: null })));
+      } else if (code === "PASSWORD_CHANGE_UNCONFIRMED") {
+        // Fail safe (review r1 I1): the password may have changed, so the other sessions end all the same, with one line.
+        await withFirm(actor.firmId, () => this.db.$transaction(async (tx) => {
+          await tx.$queryRaw`select id from platform_staff where id = ${actor.staffId}::uuid and firm_id = ${firmScope(actor.firmId).firmId}::uuid for update`;
+          const last = (await tx.platformStaff.findFirst({ where: firmScope(actor.firmId, { id: actor.staffId }), select: { lastSignInAt: true } }))?.lastSignInAt?.getTime() ?? 0;
+          await tx.platformSessionRevocation.create({ data: { firmId: actor.firmId, staffId: actor.staffId, revokedAt: new Date(Math.max(this.clock.now(), last, Math.round(actor.authTime * 1000))), reason: "password-unconfirmed" } });
+          await auditStaff(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), action: "platform.staff.password_change_unconfirmed", entityKey: actor.staffId,
+            summary: "a staff member's password change could not be confirmed by the sign-in service; every session of theirs was ended to be safe", detail: { staffId: actor.staffId, via: this.port.via },
+            before: null, after: { sessionsEnded: "password-unconfirmed" } });
+        }));
+        this.tries.give(actor.staffId);
       } else this.tries.give(actor.staffId);   // not a wrong password (busy, a rule, the session ended): the try is given back
       throw e;
     }

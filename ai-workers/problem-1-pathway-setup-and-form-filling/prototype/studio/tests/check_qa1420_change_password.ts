@@ -14,7 +14,7 @@ import { HttpException, Module } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -86,7 +86,7 @@ try {
   };
   const lines = (action: string, id: string) => Number(sql(`select count(*) from audit_event where action = '${action}' and detail->>'staffId' = '${id}'`));
   const lineText = (action: string, id: string) => sql(`select coalesce(summary,'') || ' ' || coalesce(detail::text,'') from audit_event where action = '${action}' and detail->>'staffId' = '${id}'`);
-  const ended = (id: string) => Number(sql(`select count(*) from platform_session_revocation where staff_id = '${id}' and reason = 'password-changed'`));
+  const ended = (id: string, reason = "password-changed") => Number(sql(`select count(*) from platform_session_revocation where staff_id = '${id}' and reason = '${reason}'`));
 
   // =================================================================================== local, over HTTP
   const localId = new LocalIdentity("qa1420-check-signing-key-0123456789abcdef", () => clock.now());
@@ -150,6 +150,19 @@ try {
   const stale = await change(tb, { currentPassword: N1, newPassword: N3 });
   ok("QA-1420 fail: the old password is no longer the current one (422 CURRENT_PASSWORD_WRONG)", stale.status === 422 && stale.body.code === "CURRENT_PASSWORD_WRONG", stale.body);
 
+  // ---------------------------------------------------- breaker B1 (Must): a sign-in elsewhere commits while the change waits
+  {
+    const B = person("race"), tA = await signIn(B.email), later = new Date(clock.now() + 5_000).toISOString();
+    // Sign-in B as the real one does it (service.ts recordSignIn): the person's row locked, the sign-in and an another-device revocation, then commit.
+    const signInB = spawn(join(BIN, "psql"), [urlOf(DB), "-v", "ON_ERROR_STOP=1", "-q", "-c", `begin; select id from platform_staff where id = '${B.id}' for update; select pg_sleep(1.2); update platform_staff set last_sign_in_at = '${later}' where id = '${B.id}'; insert into platform_session_revocation (id, firm_id, staff_id, revoked_at, reason) values (gen_random_uuid(), '${firm}', '${B.id}', timestamptz '${later}' - interval '1 millisecond', 'another-device'); commit;`], { stdio: "ignore" });
+    const doneB = new Promise((r) => signInB.on("exit", r));
+    await new Promise((r) => setTimeout(r, 400));   // B holds the row now
+    const raced = await change(tA, { currentPassword: SAMPLE, newPassword: N1 });
+    await doneB;
+    ok("QA-1420 fail (breaker B1): a sign-in elsewhere that ends this session while the change waits → 401 SESSION_REVOKED; the password unchanged, no line, nothing more ended",
+      raced.status === 401 && raced.body.code === "SESSION_REVOKED" && localAdmin.passwordOf(B.email) === undefined && lines("platform.staff.password_changed", B.id) === 0 && ended(B.id) === 0, raced.body);
+  }
+
   // ---------------------------------------------------- too many tries
   const T = person("tries"), tt = await signIn(T.email), tries = [];
   for (let i = 0; i < CP.CHANGE_TRIES; i++) tries.push(await change(tt, { currentPassword: `Wrong-guess-${i}0A`, newPassword: N1 }));
@@ -189,10 +202,39 @@ try {
     ok("QA-1420 fail (Cognito): InvalidPasswordException → 422 PASSWORD_RULE with our rule's words; nothing written", pol.status === 422 && pol.body.code === "PASSWORD_RULE" && pol.body.fields?.newPassword === PASSWORD_RULE_WORDS && lines("platform.staff.password_changed", C.id) === 1, pol.body);
     const hist = await run(C.id, u.token, { currentPassword: N2, newPassword: N1 });
     ok("QA-1420 fail (Cognito): PasswordHistoryPolicyViolationException → 422 PASSWORD_USED_BEFORE on newPassword in plain words", hist.status === 422 && hist.body.code === "PASSWORD_USED_BEFORE" && hist.body.fields?.newPassword === CP.CHANGE_WORDS.used, hist.body);
-    fake.failOnce("InternalErrorException");
+    fake.failOnce("ForbiddenException");
     const down = await run(C.id, u.token, { currentPassword: N2, newPassword: N3 });
-    ok("QA-1420 fail (Cognito): a provider error → 502 SIGN_IN_PROVIDER_ERROR in our words (Cognito's never passed on); nothing written",
+    ok("QA-1420 fail (Cognito): a 4xx Cognito refusal before any change (WAF ForbiddenException) → 502 SIGN_IN_PROVIDER_ERROR in our words (Cognito's never passed on); nothing written",
       down.status === 502 && down.body.code === "SIGN_IN_PROVIDER_ERROR" && !JSON.stringify(down.body).includes("Refused.") && lines("platform.staff.password_changed", C.id) === 1 && ended(C.id) === 1, down.body);
+    // Review r1 Important 1: an unknown outcome (Cognito changed the password, then a 5xx or a timeout) still ends the other sessions.
+    const U = person("cog-unknown"), uu = fake.add(U.email, N1);
+    clock.t += 1000;
+    fake.applyThenFail("InternalErrorException");
+    const unk = await run(U.id, uu.token, { currentPassword: N1, newPassword: N2 });
+    ok("QA-1420 fail→safe (Cognito, review r1 I1): changed at Cognito, then a 500 → 503 PASSWORD_CHANGE_UNCONFIRMED in plain words; every session is ended anyway (this one too) and one line says the outcome is unknown",
+      unk.status === 503 && unk.body.code === "PASSWORD_CHANGE_UNCONFIRMED" && unk.body.detail === CP.CHANGE_WORDS.unconfirmed && fake.passwordOf(U.email) === N2
+        && ended(U.id, "password-unconfirmed") === 1 && lines("platform.staff.password_change_unconfirmed", U.id) === 1 && lines("platform.staff.password_changed", U.id) === 0, unk.body);
+    const slowPort = new CP.CognitoPasswordChange({ userPoolId: "ca-central-1_Qa1420Example", clientId: "qa1420client", mfaRequired: true } as never, { requestHandler: fake.requestHandler as never, credentials: KEYS, deadlineMs: 300 });
+    const slowSvc = new CP.StaffPasswordChange(db as never, slowPort, session, clock);
+    const H = person("cog-hang"), hu = fake.add(H.email, N1);
+    clock.t += 1000;
+    fake.applyThenHang(1_500);
+    let hang: { status: number; body: Body };
+    try { hang = { status: 200, body: await withFirm(firm, () => slowSvc.change(actorOf(H.id), hu.token, { currentPassword: N1, newPassword: N2 })) as Body }; }
+    catch (e) { hang = e instanceof HttpException ? { status: e.getStatus(), body: e.getResponse() as Body } : { status: 0, body: { error: String(e) } }; }
+    ok("QA-1420 fail→safe (Cognito, review r1 I1): changed at Cognito, then past the deadline (aborted) → 503 PASSWORD_CHANGE_UNCONFIRMED; the other sessions ended; one unknown-outcome line",
+      hang.status === 503 && hang.body.code === "PASSWORD_CHANGE_UNCONFIRMED" && fake.passwordOf(H.email) === N2 && ended(H.id, "password-unconfirmed") === 1 && lines("platform.staff.password_change_unconfirmed", H.id) === 1, hang.body);
+    const hangSelf = await run(H.id, hu.token, { currentPassword: N2, newPassword: N3 });
+    ok("QA-1420 fail→safe (Cognito, review r1 I1): after an unknown outcome this session is ended too → 401 SESSION_REVOKED; nothing more written", hangSelf.status === 401 && hangSelf.body.code === "SESSION_REVOKED" && fake.passwordOf(H.email) === N2 && ended(H.id) === 0, hangSelf.body);
+    const T = person("cog-busy"), tu = fake.add(T.email, N1);
+    clock.t += 1000;
+    fake.failOnce("TooManyRequestsException");
+    const busyR = await run(T.id, tu.token, { currentPassword: N1, newPassword: N3 });
+    ok("QA-1420 fail (Cognito): a refusal Cognito gave before changing anything (a throttle) → 429; ends nothing and writes no unknown-outcome line", busyR.status === 429 && fake.passwordOf(T.email) === N1 && ended(T.id) === 0 && ended(T.id, "password-unconfirmed") === 0 && lines("platform.staff.password_change_unconfirmed", T.id) === 0, busyR.body);
+    const W = person("cog-shape"), wu = fake.add(W.email, N1), w0 = fake.seen.length;
+    const longCur = await run(W.id, wu.token, { currentPassword: "A1a".repeat(90), newPassword: N2 }), spaced = await run(W.id, wu.token, { currentPassword: ` ${N1}`, newPassword: N2 });
+    ok("QA-1420 fail (breaker B3): a current password no password can be (over 256, a space at an end) → 422 CURRENT_PASSWORD_WRONG on currentPassword, Cognito never asked",
+      [longCur, spaced].every((r) => r.status === 422 && r.body.code === "CURRENT_PASSWORD_WRONG") && fake.seen.length === w0 && lines("platform.staff.password_change_refused", W.id) === 2, [longCur.body.code, spaced.body.code]);
     const L = person("cog-limit"), v = fake.add(L.email, N1);
     await run(L.id, v.token, { currentPassword: GUESS_A, newPassword: N2 }); await run(L.id, v.token, { currentPassword: GUESS_B, newPassword: N2 });
     const lim = await run(L.id, v.token, { currentPassword: N1, newPassword: N2 });
