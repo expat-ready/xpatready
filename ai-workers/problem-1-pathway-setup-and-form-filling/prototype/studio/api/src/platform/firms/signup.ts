@@ -161,7 +161,11 @@ export class FirmSignUp {
     return {
       plans: plans.map((p) => ({ code: p.code, name: p.name, seatsLimit: p.seatsLimit, trialDays: p.trialDays,
         monthly: price(p.stripeMonthlyPrice, p.monthlyPriceCents, p.currency, "month"), yearly: price(p.stripeYearlyPrice, p.yearlyPriceCents, p.currency, "year"),
-        limits: p.limits.map((l) => ({ metric: l.metric, limit: l.limitValue })) })),
+        limits: p.limits.map((l) => ({ metric: l.metric, limit: l.limitValue })),
+        // PRICING-APPLY (P-1044): the plan's prepared-application allowance a month and the price of one above it, from the
+        // plan table (null = not set: no line, never a guessed one). Shown only; nothing charges the overage here.
+        includedApplications: p.includedApplications,
+        overage: p.overagePriceCents === null ? null : { amountCents: p.overagePriceCents, currency: p.currency.toUpperCase() } })),
       pricesAvailable: got !== null, taxNote: TAX_NOTE, defaultPlan: "team", defaultPeriod: "MONTHLY",
       terms: (await this.currentTerms()).map((t) => ({ id: t.id, kind: t.kind, version: t.version, url: t.url })),
       formStamp: this.stamp(this.ports.clock.now()),

@@ -48,6 +48,20 @@ export function sesSenderOf(raw: unknown, noDomain: boolean, domain: string): st
   return raw;
 }
 
+/** SIGNUP-NO-EMAIL (Lead 13, 18 Dec): with no domain, `-c xr:sesIdentity=<domain>` names a domain identity verified in SES
+ *  ca-central-1 outside this stack (staging: its retained domain identity, Easy DKIM), so the sender is an address of that
+ *  domain and its mail is DKIM-aligned. Sending as the founder's own hand-verified address, the sign-up email reached his
+ *  own mailbox From himself through SES and never showed (#7667). Optional: without it the grant stays on the address
+ *  alone. Refused with a domain (that stack verifies and grants its own domain), off-shape, or when the sender is not @it. */
+export const SES_IDENTITY_PATTERN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+export function sesIdentityOf(raw: unknown, noDomain: boolean, sender: string): string | null {
+  if (raw === undefined) return null;
+  if (!noDomain) throw new Error("xr:sesIdentity is only for xr:domain=none: a domain stack sends on the domain identity it verifies");
+  if (typeof raw !== "string" || !SES_IDENTITY_PATTERN.test(raw)) throw new Error("xr:sesIdentity must be one lower-case domain name verified in Amazon SES in ca-central-1, such as staging.example.com");
+  if (!sender.toLowerCase().endsWith(`@${raw}`)) throw new Error(`xr:sesSender must be an address @${raw} when xr:sesIdentity names that domain (e.g. no-reply@${raw})`);
+  return raw;
+}
+
 /** The values PF-24's loader requires in production that are unknown at synth: each one a Secrets Manager secret named
  *  `xr/<stage>/<NAME>`, supplied at deploy (deploy/RUNBOOK-secrets.md). The Cognito ids and the SES region are known
  *  here, so they are plain settings. PF-12 as the team's code has it: every request's query runs as the app role xr_app
@@ -144,6 +158,8 @@ export interface AppServiceProps {
   webAclArn?: string;
   /** SES-SENDER: the SES-verified From address (xr:sesSender): required with no domain, else default no-reply@<domain>. */
   sesSender?: string;
+  /** SIGNUP-NO-EMAIL: with no domain, the SES domain identity the sender belongs to (xr:sesIdentity; sesIdentityOf). */
+  sesIdentity?: string;
   /** The service's task count (xr:serviceTasks): 0, 1 (staging only) or 2, default 2. */
   serviceTasks?: string | number;
   /** PF-23c's app log group (`/xr/<stage>/app`): both containers send stdout and stderr here (PF-8b F1). Required, so a
@@ -186,6 +202,7 @@ export class AppService extends Construct {
     const base = props.domain ?? DEFAULT_DOMAIN;
     const domain = stage === "production" ? base : `staging.${base}`;
     const sender = sesSenderOf(props.sesSender, noDomain, domain); // SES-SENDER (R1.1)
+    const sesIdentity = sesIdentityOf(props.sesIdentity, noDomain, sender); // SIGNUP-NO-EMAIL: null keeps the address-only grant
     // Lead 13 ruling (3): staging runs as `test`, which PF-24's loader holds to test-mode Stripe keys (a live key refused)
     const platformEnv = stage === "production" ? "production" : "test";
 
@@ -392,8 +409,11 @@ export class AppService extends Construct {
       identity.grantSendEmail(this.task.taskRole);
     } else {
       // SES-SENDER (R1.1): no domain identity here; the task may send only as the one address the deploy named, which SES
-      // verified by hand (PF-4bv). No other identity, no other SES action.
-      this.task.taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: [...SES_SEND_ACTIONS], resources: [Stack.of(this).formatArn({ service: "ses", resource: "identity", resourceName: sender })] }));
+      // verified by hand (PF-4bv). No other identity, no other SES action. SIGNUP-NO-EMAIL: with xr:sesIdentity, also that
+      // sender's own domain identity (verified outside the stack): SES authorises an address it has not verified on its
+      // domain's identity (Unconfirmed: AWS's SES identity docs; both are granted so either reading works).
+      const identityArn = (name: string) => Stack.of(this).formatArn({ service: "ses", resource: "identity", resourceName: name });
+      this.task.taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: [...SES_SEND_ACTIONS], resources: [identityArn(sender), ...(sesIdentity ? [identityArn(sesIdentity)] : [])] }));
     }
 
     // --- network: load balancer in the public subnets, tasks in the app subnets, the database reachable from both tasks

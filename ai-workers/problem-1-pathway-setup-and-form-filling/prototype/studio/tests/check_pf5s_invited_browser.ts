@@ -183,7 +183,8 @@ try {
   const k = await newPage(375);
   await k.goto(`${BASE}${l5.path}`); await form(k);
   await noSideways("the form at 375 px", k); await axe("the form at 375 px", k); await shot(k, "iv5-form-375");
-  await k.getByLabel("Password").focus(); await k.keyboard.type(PASS_WORDS); await k.keyboard.press("Tab"); await k.keyboard.type(`Sample Keyboard Firm ${run}`);
+  // SHOW-PASSWORD: from the password, the first Tab reaches its Show button, the second the firm name.
+  await k.getByLabel("Password").focus(); await k.keyboard.type(PASS_WORDS); await k.keyboard.press("Tab"); await k.keyboard.press("Tab"); await k.keyboard.type(`Sample Keyboard Firm ${run}`);
   const tabTo = async (sel: string) => { for (let i = 0; i < 30 && !(await k.evaluate((x) => !!document.activeElement?.matches(x), sel)); i++) await k.keyboard.press("Tab"); };
   await k.keyboard.press("Enter"); await k.locator("[data-signup-terms-error]").waitFor({ timeout: 10_000 });
   await noSideways("the refused form at 375 px", k); await axe("the refused form at 375 px", k);

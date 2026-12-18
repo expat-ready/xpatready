@@ -36,7 +36,7 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 | C06 | Release 1 Works today vs 15 a day, honest gap | qa/CAPABILITIES.md on main, now vs 00:00 IST | Lead |
 | C07 | A Lead is alive: `current_lead` matches a live session | CURRENT-LEAD.md (the Lead's copy, else main) + list_sessions | red, founder "no live Lead: say take over now to the standby" |
 | C08 | Founder desk alive: not archived, active in 60 min or idle with no unanswered founder message | `current_desk` in CURRENT-LEAD.md + list_sessions + list_events | Lead (no `current_desk` line: Lead adds it) |
-| C09 | Merge queue not held by checks, main not red (incl. pr-suites on the newest push to main, PIPE-MAIN-SMOKE); every merge on main in 24 h made by Mergify or a records/pipeline merge P-214 allows (QUEUE-ONLY-MERGE) | queue-blocked.py, queue-only-merge.py (also CI on each push to main) | red; a merge around the queue alone: Lead |
+| C09 | Merge queue not held by checks, main not red (incl. pr-suites on the newest push to main, PIPE-MAIN-SMOKE); every merge on main in 24 h made by Mergify or a records/pipeline merge P-214 allows (QUEUE-ONLY-MERGE); main red with main-revert.yml's revert PR open names that PR (MAIN-GREEN-3); one INFO line per pr-suites quarantine entry | queue-blocked.py, queue-only-merge.py, main-green.py (also CI on each push to main) | red; a merge around the queue alone: Lead |
 | C10 | No "Question for the tech lead" over 20 min | sle-watch.py Q | Lead |
 | C11 | No lane PR with work left quiet 90 min to 3 days | sle-watch.py L | Lead |
 | C12 | No open PR adds a migration older than main's newest | PR files | Lead (re-date message) |

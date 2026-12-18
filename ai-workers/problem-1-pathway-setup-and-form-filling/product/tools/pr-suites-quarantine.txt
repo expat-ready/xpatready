@@ -13,4 +13,10 @@
 # check_fo8_prospect_won.ts: its cause (the copy's own prospect.won poll delivering between the suite's steps, QA-753) was
 # fixed by 843d2d3b5 (on main 23 Nov 21:35 UTC, #3280); all 8 of its first-try failures in CI's retry records (22 Nov
 # 15:08 to 23 Nov 20:45 UTC) ran without it, none since; 5 green runs in a row on 27 Nov. The list is empty.
-# <suite>|<owner lane>|<fix by, yyyy-mm-dd>|p822
+# MAIN-GREEN-3 (P-1099, 18 Dec): the one reviewed quarantine list, read from MAIN's copy by pr-suites' verdict
+# (tools/main-green.py; a PR cannot quarantine its own red) and printed one line per entry by the Enforcer (C09). A
+# quarantined suite is no longer skipped: it RUNS on every PR and its row shows; red, it does not fail pr-suites until its
+# expiry, then it blocks again. An entry is added or changed only in a reviewed PR and may last at most 24 h from that
+# PR's run (pr-suites refuses a longer one); money, sign-in and permissions, migrations and schema suites (risk-suites.tsv)
+# can never be quarantined. The merge queue and the nightly full set are unchanged by this list.
+# <suite>|<owner row>|<expires, UTC, yyyy-mm-ddThh:mmZ>|<reviewer>|<reason>

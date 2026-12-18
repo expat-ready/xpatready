@@ -100,7 +100,11 @@ try {
         Number(m) > 0 && soloM.price === cad(m) && /per month, CAD/.test(soloM.text) && soloM.text.includes("+ applicable taxes") && soloY.price === cad(y) && /per year, CAD/.test(soloY.text) && await q.locator("[data-prices-unavailable]").count() === 0, { soloM, soloY });
       // team's own seats and trial days, and (PL-3) its stored limits as "What's included" writes them (pricing-included.ts)
       const teamLimits = included({ seatsLimit: null, limits: JSON.parse(sql("select coalesce(json_agg(json_build_object('metric', l.metric::text, 'limit', l.limit_value)), '[]') from platform_plan_limit l join platform_plan p on p.id = l.plan_id where p.code = 'team'")) }).flatMap((i) => i.words.match(/\d+/g) ?? []);
-      const digits = (t: string) => (t.match(/\d+/g) ?? []).filter((d) => !["5", "14", ...teamLimits].includes(d));
+      // PRICING-APPLY (P-1044): team's band name ("Up to 4 users") and its allowance line ("Up to 20 prepared applications
+      // a month, then CAD 29 each") are its own facts too, read from the plan table: their digits are not a price.
+      const tf = JSON.parse(sql("select json_build_object('name', name, 'seats', seats_limit, 'apps', included_applications, 'over', overage_price_cents, 'cur', currency) from platform_plan where code = 'team'"));
+      const teamOwn = [...(String(tf.name).match(/\d+/g) ?? []), ...included({ seatsLimit: tf.seats, includedApplications: tf.apps, overage: tf.over === null ? null : { amountCents: tf.over, currency: tf.cur } }).flatMap((i) => i.words.match(/\d+/g) ?? [])];
+      const digits = (t: string) => (t.match(/\d+/g) ?? []).filter((d) => !["5", "14", ...teamLimits, ...teamOwn].includes(d));
       ok("R1.89 QA-741 fail: a plan with no cents shows no price and no other digit, Monthly or Yearly (team: \"Price not shown\")",
         teamM.price === null && teamY.price === null && teamM.text.includes("Price not shown") && digits(teamM.text).length === 0 && digits(teamY.text).length === 0, { teamM, teamY });
       ok("R1.89 QA-742 fail: a plan with 0 trial days is not offered as a free trial (no trial line, the button reads \"Sign up\", the page's lead does not say every plan has one)",
@@ -117,7 +121,8 @@ try {
   await p.getByRole("radio", { name: "Yearly" }).check({ force: true });
   await p.locator('[data-start="team"]').click();
   await p.locator("[data-signup]").waitFor({ timeout: 20_000 });
-  ok("PF-5s1 DW1 (BR-1, m7): Start free trial opens Sign up with that plan and period carried", (await p.locator("[data-signup-plan-line]").innerText()).toLowerCase().includes("team") && (await p.locator("[data-signup-plan-line]").innerText()).includes("yearly"), await p.locator("[data-signup-plan-line]").innerText());
+  const teamName = sql("select name from platform_plan where code = 'team'").toLowerCase();   // PRICING-APPLY: the band's name ("Up to 4 users")
+  ok("PF-5s1 DW1 (BR-1, m7): Start free trial opens Sign up with that plan and period carried", (await p.locator("[data-signup-plan-line]").innerText()).toLowerCase().includes(teamName) && (await p.locator("[data-signup-plan-line]").innerText()).includes("yearly"), await p.locator("[data-signup-plan-line]").innerText());
   ok("PF-5s1 DW1 (BR-2): Canada is shown fixed with 'can't be changed later'; no web address, address or card asked", (await p.locator("[data-signup-country]").innerText()) === "Canada" && (await p.getByText("can't be changed later").count()) === 1 && (await p.locator("[data-signup] form > div:not([aria-hidden]) input:not([type=checkbox])").count()) === 3);
   const termLinks = await p.locator("[data-signup-term]").allInnerTexts();
   const current = sql("select string_agg(version, ',') from (select distinct on (kind) kind, version from platform_terms_version where published_at <= now() order by kind, published_at desc) v");
@@ -231,7 +236,8 @@ try {
     await k.goto(`${BASE}/sign-up`); await k.locator("[data-signup-agree]").waitFor({ timeout: 20_000 });
     await k.keyboard.press("Tab");
     for (let i = 0; i < 40 && !(await k.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type === "email")); i++) await k.keyboard.press("Tab");
-    await k.keyboard.type(email); await k.keyboard.press("Tab"); await k.keyboard.type(PASS_WORDS); await k.keyboard.press("Tab"); await k.keyboard.type(`Sample Keyboard Firm ${run}`);
+    // SHOW-PASSWORD: from the password, the first Tab reaches its Show button, the second the firm name.
+    await k.keyboard.type(email); await k.keyboard.press("Tab"); await k.keyboard.type(PASS_WORDS); await k.keyboard.press("Tab"); await k.keyboard.press("Tab"); await k.keyboard.type(`Sample Keyboard Firm ${run}`);
     const tabTo = async (sel: string) => { for (let i = 0; i < 30 && !(await k.evaluate((x) => !!document.activeElement?.matches(x), sel)); i++) await k.keyboard.press("Tab"); };
     if (held) await k.evaluate(() => (window as unknown as { __pf5s1Arm: () => void }).__pf5s1Arm());
     await k.keyboard.press("Enter");   // from the firm name: the form is sent, the tick still unticked

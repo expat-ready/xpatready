@@ -592,8 +592,9 @@ export function bypassFindings(stacks: SynthStack[]): string[] {
         // SES-SENDER (R1.1): with no domain, the task sends as the one SES identity it is told to send from (an address
         // verified outside the stack, PF-4bv): only SES's two send actions, only on this account's and home region's
         // identity of an address the stack's own task sets as PLATFORM_SES_SENDER (which address: service-checks.ts senderFindings)
+        // or that address's own domain (xr:sesIdentity, SIGNUP-NO-EMAIL)
         const senderOwn = (x: unknown) => list(st.Action).length > 0 && list(st.Action).every((act) => (SES_SEND_ACTIONS as readonly string[]).includes(act))
-          && sesSenders(s.template).some((addr) => json(x) === json({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, `:ses:${HOME}:`, { Ref: "AWS::AccountId" }, `:identity/${addr}`]] }));
+          && sesSenders(s.template).some((addr) => [addr, addr.slice(addr.lastIndexOf("@") + 1)].some((name) => json(x) === json({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, `:ses:${HOME}:`, { Ref: "AWS::AccountId" }, `:identity/${name}`]] })));
         if (!tokenOnly && !res.every((x) => !!x && typeof x === "object" && (own(x) || scanOwn(x) || senderOwn(x)))) out.push(`${at}: allows on ${json(st.Resource)}, not a resource this stack defines`);
       }
     }

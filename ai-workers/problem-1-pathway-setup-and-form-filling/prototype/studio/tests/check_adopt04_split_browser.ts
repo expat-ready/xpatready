@@ -18,6 +18,8 @@ import { chromium } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { whereLine } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2]), DBNAME = process.argv[3] ?? "";
 if (!PORT || !/^xr_studio_[a-z0-9_]+$/.test(DBNAME)) { console.log("usage: <port of an isolated copy, never 4400> <its database, xr_studio_<name>>"); process.exit(2); }
@@ -124,7 +126,7 @@ const simulated = async (who: string) => {
 const pickerOf = (p: import("playwright").Page) => p.locator('header select[aria-label="Simulated person"]');
 {
   const ctx = await simulated("user-A"); const p = await ctx.newPage(); let release!: () => void; const gate = new Promise<void>((r) => { release = r; });
-  await p.goto(BASE + "/content"); await p.locator("[data-where]").first().waitFor({ timeout: 15000 });
+  await p.goto(BASE + "/content"); await whereLine(p).first().waitFor({ timeout: 15000 });
   await p.route(/\/assets\/.*\.js$/, async (r) => { await gate; await r.continue().catch(() => undefined); });   // every chunk not yet here is held
   await pickerOf(p).selectOption("user-O");
   await p.waitForURL((u) => u.pathname === "/cases", { timeout: 15000 });

@@ -106,6 +106,10 @@ try {
   await new Promise<void>((r) => w.listen(0, "127.0.0.1", () => r()));
   const BASE = `http://127.0.0.1:${(w.address() as AddressInfo).port}`;
   await seedSampleFirms(db);
+  // PRICING-APPLY (P-1044): the Team plan is the "Up to 4 users" band now; the Sample firm seeds 4 people on it, and this
+  // suite's first Owner and its invitations was written for its old 5 seats, so on this suite's own database the plan is lent its fifth seat back
+  // (as PF-17 and the seat helper do; the database owner may, the app's roles may not). Idempotent.
+  sql(`update platform_plan set seats_limit = 5 where code = 'team' and seats_limit < 5`);
   const appDb = nest.get(Db);
   const firmA = await db.platformFirm.findFirstOrThrow({ where: { key: "sample-firm" }, select: { id: true } });
   const deps = { db: appDb, mail, admin, environment: "test", now: () => clock.now(), env: { STUDIO_PUBLIC_URL: PUBLIC } as NodeJS.ProcessEnv };
@@ -165,11 +169,13 @@ try {
   const a0 = await axe(p); ok("PF-4bs3b: axe clean at 1440 on the set-password form", a0.length === 0, a0.join(" | ") || undefined);
   await p.screenshot({ path: join(SHOTS, "set-password-1440.png"), fullPage: true });
 
-  // show/hide
-  await p.locator("[data-new-password]").fill("Visible-Check-01"); await p.locator("[data-show-password]").check();
-  ok("PF-4bs3b pass: Show password shows both fields as text; unticked, they are hidden again",
-    (await p.locator("[data-new-password]").getAttribute("type")) === "text" && (await p.locator("[data-confirm-password]").getAttribute("type")) === "text"
-      && await p.locator("[data-show-password]").uncheck().then(() => p.locator("[data-new-password]").getAttribute("type")) === "password");
+  // show/hide (SHOW-PASSWORD: each field has its own "Show password" button, in place of one checkbox for both)
+  await p.locator("[data-new-password]").fill("Visible-Check-01");
+  const toggles = p.locator("[data-set-password] [data-password-toggle]");
+  await toggles.nth(0).click(); await toggles.nth(1).click();
+  ok("PF-4bs3b pass: Show password shows both fields as text; pressed again, they are hidden again",
+    (await toggles.count()) === 2 && (await p.locator("[data-new-password]").getAttribute("type")) === "text" && (await p.locator("[data-confirm-password]").getAttribute("type")) === "text"
+      && await toggles.nth(0).click().then(() => toggles.nth(1).click()).then(() => p.locator("[data-new-password]").getAttribute("type")) === "password");
 
   // (b) fail: two passwords that differ → said on the page, nothing sent
   const before = callbacks(p).length, pwOwner = good();

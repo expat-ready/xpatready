@@ -150,7 +150,13 @@ try {
   const trialLine = async () => { await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 }); return (await p.locator("[data-trial-line]").count()) ? (await p.locator("[data-trial-line]").innerText()).replace(/\s+/g, " ") : "(no trial line)"; };
   const line14 = await trialLine();
   ok(`R1.90 W3: Plan and billing shows the trial counting days: '${trialDays} days left' with the end date, status Trial`, line14.includes(`Free trial: ${trialDays} days left`) && (await p.locator("[data-billing-status='TRIAL']").count()) === 1, line14);
-  ok("R1.90 W3: the page says nothing was charged and offers adding a card as a choice, not a wall", /add a card/i.test(await p.locator("[data-billing-summary]").innerText()), (await p.locator("[data-billing-summary]").innerText()).replace(/\s+/g, " ").slice(0, 300));
+  // BILLING-NO-CUSTOMER (#7530, main 17 Dec): where card payments are not set up (this copy's fake BillingPort, a plan with
+  // no Stripe price), the page offers no Add a card and no Stripe button and says so; where they are set up, the card
+  // offer is checked as before. Same branch as j_21 (#7617, 3de84e28cf). Nightly 18 Dec, run 50185395768.
+  const cardsOff = (await p.locator("[data-card-payments-off]").count()) === 1;
+  if (cardsOff) ok("R1.90 W3 (card payments not set up here): the trial is not a wall: no Add a card and no Stripe button, and the page says card payments are not set up",
+    (await p.locator("[data-stripe]").count()) === 0 && /Card payments are not set up for this firm yet\./.test(await p.locator("[data-card-payments-off]").innerText()), await p.locator("[data-card-payments-off]").innerText());
+  else ok("R1.90 W3: the page says nothing was charged and offers adding a card as a choice, not a wall", /add a card/i.test(await p.locator("[data-billing-summary]").innerText()), (await p.locator("[data-billing-summary]").innerText()).replace(/\s+/g, " ").slice(0, 300));
   await shot(p, "w3-billing-trial-1440");
   sql(`update platform_subscription set trial_ends_at = now() + interval '2 days 12 hours' where firm_id = ${F} returning id`);
   const line3 = await trialLine();
@@ -207,7 +213,9 @@ try {
 
   // ------------------------------------------------------------------------------------------ W5: R1.91's first step
   await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });
-  ok("R1.90 W5: the walk ends at R1.91's first step: Plan and billing offers the Owner 'Manage plan and billing'", (await p.locator("[data-stripe='portal']").count()) === 1 && await p.locator("[data-stripe='portal']").isEnabled());
+  if (cardsOff) ok("R1.90 W5 (card payments not set up here): the walk ends at R1.91's first step as far as this copy goes: no Stripe button, and the page says card payments are not set up (BILLING-NO-CUSTOMER)",
+    (await p.locator("[data-stripe]").count()) === 0 && (await p.locator("[data-card-payments-off]").count()) === 1);
+  else ok("R1.90 W5: the walk ends at R1.91's first step: Plan and billing offers the Owner 'Manage plan and billing'", (await p.locator("[data-stripe='portal']").count()) === 1 && await p.locator("[data-stripe='portal']").isEnabled());
 
   // ------------------------------------------------------------------------------------------ W6: sizes and axe
   for (const [name, path, ready, page] of [["pricing", "/pricing", "[data-plan]", null], ["sign-up", `/sign-up?plan=${plan}`, "[data-signup]", null], ["billing", "/settings/billing", "[data-billing-summary]", p]] as const) {

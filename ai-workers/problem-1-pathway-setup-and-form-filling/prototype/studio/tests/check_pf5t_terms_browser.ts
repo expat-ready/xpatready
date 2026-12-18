@@ -16,6 +16,8 @@ import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/a
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { goSection, sectionMenuHas } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { openAccountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4544), DBNAME = process.argv[3] ?? "xr_studio_screens_pf5tui";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -146,7 +148,7 @@ ok("PF-5t part 2 fail: the Terms entry is hidden from a person without agent/set
 
 // ------------------------------------------------------- a version published while signed in asks at the next move (428)
 const pn2 = publish("PRIVACY_NOTICE");
-await p.locator('[data-staff-menu] [data-account-section="/account"]').click(); await termsPage(p);
+await openAccountSection(p, "/account"); await termsPage(p);
 ok("PF-5t DW6 pass: a privacy notice published while the Owner is signed in shows the terms page at their next click", JSON.stringify(await items(p)) === '["PRIVACY_NOTICE"]' && !accepted(R.id, pn2));
 await p.locator("[data-terms-accept]").click(); await p.locator("[data-account]").waitFor({ timeout: 20_000 });
 ok("PF-5t DW7 (review m2): after I accept, the focus moves to the returned page's heading", accepted(R.id, pn2) && (await p.evaluate(() => document.activeElement?.tagName === "H1" && document.activeElement.textContent === "Profile")));
@@ -205,8 +207,10 @@ const pn4 = publish("PRIVACY_NOTICE");
 await p.goto(`${BASE}/account`); await termsPage(p);
 
 // ------------------------------------------------------------------------- DW9: Sign out from the terms page while pending
-await p.locator("[data-terms-sign-out]").click(); await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 });
-ok("PF-5t DW9 pass: Sign out on the terms page ends the session (the sign-in card shows; the old token answers 401)", (await call(rTok, "/platform/me")).status === 401);
+// SIGNIN-LANDING (R1.80, P-1073; nightly 18 Dec run 50185395768): Sign out opens the front door `/`, no longer the
+// sign-in card, as AUD-4s DW1b and PF-31 B1 were amended in e4621b23b3; this check was missed then.
+await p.locator("[data-terms-sign-out]").click(); await p.locator("[data-door-sign-in]").first().waitFor({ timeout: 15_000 });
+ok("PF-5t DW9 pass: Sign out on the terms page ends the session (the front door shows at /; the old token answers 401)", new URL(p.url()).pathname === "/" && (await call(rTok, "/platform/me")).status === 401, { url: p.url() });
 ok("PF-5t DW9 fail: signing out accepted nothing", !accepted(R.id, pn4));
 ok("PF-5t: no page error in any browser", errors.length === 0, errors);
 } finally {

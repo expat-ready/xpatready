@@ -1,0 +1,1 @@
+Tests: BUG-BATCH-A: `tests/check_bug_batch_a.ts` (the rules of QA-358, QA-360 and QA-407 in `bug-batch-a.ts`, each wired in its screen), `tests/check_bug_batch_a_browser.cjs` (QA-358 on the adult's own link, QA-360 on the officer's row), `tests/check_c616_privacy_browser.cjs` (the person's dead-link page keeps its words)

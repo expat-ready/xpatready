@@ -28,6 +28,8 @@ export function whereFromAddress(area: Area, path: string): Where {
   }
   if (area === "cases") {
     // CS-K1s: /clients is the case area's other first page (no Back); a client's page names the client with useWhere.
+    // CS-98s1a (FIX-7659): /clients/lmia-files/<case id> is an LMIA file, opened from a company client's page.
+    if (s[0] === "clients" && s[1] === "lmia-files" && s[2] && !s[3]) return { crumbs: [{ label: "Clients", to: "/clients" }, { label: "LMIA file" }] };
     if (s[0] === "clients") return !s[1] ? { crumbs: [{ label: "Clients" }], back: null } : !s[2] ? { crumbs: [{ label: "Clients", to: "/clients" }, { label: "Client" }] } : { crumbs: [{ label: "Clients", to: "/clients" }, { label: "No such page" }] };
     if (!s[1]) return { crumbs: [{ label: "Cases" }], back: null };
     // BK-3 PR 3 (challenge M2): /cases/clients/<login> is a client page, never a case (case ids are UUIDs); the page names
