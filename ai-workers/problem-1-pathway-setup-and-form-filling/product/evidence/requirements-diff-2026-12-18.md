@@ -1,0 +1,112 @@
+# Requirements diff: 19 Nov set → 15 Dec set (read 18 Dec 2026)
+
+Brief SNAPSHOT-1218 (Lead 13; the founder's ask of 18 Dec via Desk 5: "are the requirements current?"). Answer: **they were not.** Our newest copy (`domain/requirements-2026-12-08/`, same content as the 11 Dec snapshot) held the team's 19 Nov files. On 16 Dec (~01:22 UTC) the partner team re-created the three requirement folders on Drive (FINAL-Agent-FR, FINAL-SuperAdmin-FR, FINAL-ClientPortal-FR) with new versions dated 12–15 Dec and moved the old sets to "Do not use-Old Version".
+
+**Evidence (read-only; Drive listed and downloaded only):**
+
+* Snapshot `sources/drive-snapshot-2026-12-18-0650/` on the Mac (80 files + `manifest.json` + `manifest.md`: Drive id, modifiedTime, size, SHA-256, "since 11 Dec" column). Not copied: the 13.2 MB Product Guide HTML (over the connector's 10 MB limit; the team's note says the guide is older than the requirements anyway).
+* Name-free copy `domain/requirements-2026-12-18/` (81 files; push-guard name pattern: 0 hits), made by `tools/sync-requirements.sh`.
+* `python3 product/tools/trace-requirements.py --refresh domain/requirements-2026-12-08 domain/requirements-2026-12-18`: **ids 2,390 → 2,395; 683 changed, 5 added (AG-1-79, AG-2-100, AG-7-127, AG-16-79, AG-16-80), 0 removed, 0 renumbered.** Its full output (changed ids with old→new hashes, and the BACKLOG rows each hits) is reproduced by the same command.
+* Sources quoted below: `00-er-v2-root/00-READ-FIRST_note_2026-12-15.md` (§ numbers "RF §n"), `00-er-v2-root/BUILD-PLAN_v1.8_2026-12-15.md` ("BP §n"), `agent/99-Phasing-and-Glossary_v1.32_2026-12-15.md` (Release 1 row), and each module's document-control line.
+
+## 1. What is new in the set
+
+| Item | What it is |
+|---|---|
+| **00-READ-FIRST note (15 Dec)** | The team's one-page instruction: what replaced what, the 20 rules that changed, the task list order, what is still open. |
+| **BUILD-PLAN v1.8 (15 Dec)** | Build order by packages and stages (was v1.6 of 30 Nov, never in our copy). |
+| **ENGINE-ARCHITECTURE v1.2 (15 Dec)** | The forms/questionnaire/document-reading engine as ten modules and what each owns (BUILD-61). New to us. |
+| **MINI-EPICS** (34 packets + indexes) | Build packets: AG-02 (7), AG-07 (7), AG-09 (7, new), SA-01B (10, new). One packet = one PR on the team's side. Skipped in the 11 Dec snapshot; captured now. |
+| **CP-01 v1.4** | Client portal grew from v0.16 (a draft) to a full card set (v1.0 of 25 Nov, then 1.1–1.4). |
+| Dropped from the folders | SCOPE-TRIAGE (5 Oct), the October dev-handover notes, SA-01B v2.0 side notes, SA-06 change note, complexity register, writer brief, build-card standard (18 files; still in the 11 Dec snapshot). |
+
+Unchanged in content since 19 Nov: AG-08 (retired pointer), SA-09, SA-10, SA-12 (same SHA-256). AG-04, AG-20 and SA-04 changed only in wording or citations.
+
+## 2. What changed, per module, in plain words
+
+**Cases and forms (AG-07 v3.16 → v3.27, 110 cards changed; SA-01B v2.8 → v2.16, 147 changed; SA-01 v2.11 → v2.17, 52 changed)**: the biggest change.
+* A case **prepares** a file; it no longer **judges** it: no eligibility check, no score on a case (AG07-D49). Card AG-7-127 (new since our 8 Dec copy, already withdrawn; its number stays reserved) and SA-1B-204 are withdrawn. A case reads only two government figures: the fee and how long a document stays valid. No IRCC processing times anywhere (SA1B-D223).
+* Readiness is a **state** (Not ready / Attention / Ready with what blocks it), **never a percentage** (AG07-D51). Levels read Must fix, Should fix, Minor, Note (AG07-D54).
+* **Red lines** replace most CRITICAL warnings: listed once at Record submission, passed with one recorded "Submit anyway" click and **no reason** (SA1B-D218/219/230/231, AG07-D55–D59). Only a withdrawn-version warning still needs a reason.
+* "Use newer rules" is one Confirm with no reason and moves the whole filing and its forms, including approved or signed ones (which then need approval and signature again) (SA1B-D205/D211, AG07-D50, AC25).
+* Each fact is asked once per person in a case, in one home section; household facts once per household (SA1B-D186/187/189/212).
+* Forms: the team builds its own server writer and form viewer; the XFA engine is a finished proof of concept to reuse (BUILD-62/63/65). Every form edition must pass a **copy test** against signed answer keys before firms get it; viewer switched on per edition by trial; barcode forms stay on Adobe Reader until read-back matches (gate G1); every code release re-checks all editions (SA1B-D195/D210/D229/D233–D236).
+* A waiting form refreshes itself on a changed value; an approved/signed form shows "Out of date · Update form"; a filed form never changes (AG07-D57–D59).
+* New: **restoration date** suggestion 90 days after a temporary status ends without a timely extension; "Maintained status since" otherwise (AG07-D60/D61).
+* New: the date box of a signature always stays empty (SA1B-D238).
+* An old edition with no IRCC last date turns red the day the new one is published (SA1B-D237).
+
+**Pathway assessment (AG-03 v2.2 → v2.7)**: assessment stays before a case (prospect questionnaire, Assess), but a client's Assessment tab only shows the locked result, with no button (AF1, AG03-D13). New "reference and checker area" outside any case holds government figures (funds, wage thresholds) (SA1B-D228). "Calculate score" is removed from cases and from the every-plan list (SA-03 v2.35, AG-02 v2.18).
+
+**Corporate / LMIA (AG-17 v0.17 → v0.25, 40 cards changed)**: refusal-area and cap checks leave the file; staff choose the stream and type the prevailing wage, and an offered wage below it is a red line (AG17-D94). Ads are steps with dates and proof: **no advertising clock, no worked-out submission date, no length check** (AG17-D95; AG-17-24 and AG-17-38 withdrawn). LMIA costs are never billed to the worker; the $230 employer fee never shows on the worker's estimate (AG17-D96/D97; AG-05 v2.11, AG-06 v2.11).
+
+**Documents (AG-09 v2.1 → v2.10)**: an identity document never goes to an AI model, only to a specialised reader, and staff confirm each value (SA1B-D197/D216); a too-old document is a red line with "Ask client to renew" (SA1B-D219); a file's language is one tick "Not in English or French" (AG09-D23); a document's owner may be anyone on the case (AG09-D22); HEIC accepted and kept, Download only, no server conversion (BVA-Q3, pending counsel on HEVC licensing).
+
+**AI everywhere (00-Overview v1.39, AG-10 v2.9, AG-16 v1.36, AG-18 v2.10, SA-08 v2.20, SA-11 v2.23)**: an AI step that opens a client's document runs **only in Canada, or not at all**; until a Canadian-hosted model is in place staff do the step by hand; text-only steps (sorting an email) may run in the US (SA1B-D240). A new AI-terms version no longer stops a firm's AI (AE1 (f)).
+
+**Leads and sales (AG-02 v2.10 → v2.19, 57 cards changed)**: the 30 Nov mockup rulings (one Sales item with Leads | Pipeline | Reports tabs, person screen tabs by record type, a Temperature field AG-2-100), custom fields on lead forms, bot challenge, fr-CA-ready data. The AG-11 Notification Doer must land before or with AG02-ME2: **Release 1 does not go live without notices** (AG02-D31).
+
+**Firm set-up and settings (AG-01 v1.35, AG-16 v1.36, SA-02 v2.29)**: firm and office street in three boxes (AG01-34); staff may switch their own screens to French, clients stay English (AG16-109); Google and Microsoft sign-in for staff (AG-1-79, AG-16-79/80 added).
+
+**Retainer, billing (AG-05 v2.4 → v2.11, AG-06 v2.5 → v2.11; 34 + 30 cards changed)**: rule wording rewritten across most money cards, plus the LMIA billing rules above; whether a fee may be paid from trust before it is invoiced goes to counsel (AG17-D96). *Unconfirmed: no counsel.*
+
+**Automation, templates, tasks (AG-11 v1.24 → v1.31, AG-12 v3.2 → v3.8, AG-13 v2.3 → v2.6)**: reminders pause while a case is On hold with "Also pause reminders" (AG07-D43); restoration and Express Entry reminders; documents watched until the PR landing step (SA1B-D239); an officer change moves their open tasks (AG07-D44).
+
+**Client portal (CP-01 v0.16 → v1.4, AG-15 v2.2 → v2.4)**: full card set; Review & sign is sent even with the portal switched off (CP1-D33); "You confirmed on <date> ✓" survives a staff correction (AG07-D46/D48); 44 × 44 px touch targets (X-10).
+
+**Super Admin (SA-05 v3.19, SA-06 v3.26, SA-07 v2.23, SA-03 v2.35)**: nobody who edited a pack draft may approve it (SA1B-D184); assessment-summary disclaimer drafted, counsel to check once before launch (SA11-D17, *Unconfirmed: no counsel*); one open role question (SA-06 OQ 35).
+
+## 3. What the READ-FIRST note and BUILD-PLAN v1.8 say about phasing and Release 1
+
+* **No dates.** BP header: "Dates do not drive this plan." The Stage 0 closing date is "not yet recorded". No Release 1 or go-live date appears in the set; the team plans by **stages and gates**, not dates.
+* **Stages (BP §5):** Stage 0 prepare (cross-repo CI, AG07-ME1 merged to `dev` closes it) → Stage 1 walking skeleton (lead by hand, end to end) → Stage 2 finish the lead journey (AG02-ME2…ME7, AG-03) → Stage 3 two tracks: money (retainer → paid) and cases (AG07-ME1…ME7, forms J7) → Stage 4 automation, reports, AI Doers (J9) and **corporate/LMIA, PDF Studio breadth (J10) last**. Lanes C (content configuration, SA-01B) and L (launch readiness; L6 is the go-live gate) run alongside.
+* **Release 1 scope (99-Phasing Release 1 row):** unchanged headline ("Individual journey and full LMIA, one country") with three additions since 19 Nov: **custom fields** (up to 50 per record type, field sets per programme, on forms, lists, exports, merge tags), **Google and Microsoft staff sign-in** (OIDC; SAML not in Release 1), and the **developer API screen stays** (no new public API, no SDK). HEIC: accepted and kept, not converted.
+* **Go-live gates named:** no go-live without the Notification Doer (AG02-D31); AG-18 import Core before the first firm goes live (AG18-D45); every default-off switch on before launch (BUILD-57); each form edition passes its copy test before firms get it; **Google verification at least 10 weeks before launch, plus CASA**, Microsoft, Zoom, Stripe, Meta/WhatsApp and SES production access, started in Stage 0 (BP §5 Stage 0, risk 10).
+* **Studio (our `xpatready` reference app) is a reference only, no longer the team's test oracle** (BUILD-62, D-26 narrowed 15 Dec): where Studio differs from the epics, the team builds the epic and QA tests against the epic (RF §2.16, BP §11 risk 4).
+* **Team's built status (code read of 11 Dec, nothing run):** Built 472, Partial 343, Not built 1,231 of 2,485 cards (RF §6; their claim, not tested by us).
+* **Still open on their side (RF §4):** 12 AG-07 technical questions, the reference/checker area design, the staff main menu, custom fields before F6, Google/Microsoft sign-in before L1, consent wording, AG-10 D7 build details.
+
+## 4. Changes that move a Must, a cut or a date in `design/completion-register.md`
+
+The register was built from the 8 Dec copy (its §0 says "no requirement module changed after the snapshot"; that is no longer true). Its rows cite capability ids (R1.x, C-) and BACKLOG ids, so the match below is by the BACKLOG rows the trace hits and by the 15 Dec rulings, read row by row. **Nothing in the register is changed by this page**: each line is a proposal for the Lead.
+
+### 4a. Date movers
+
+| Row | Today in the register | What changed | Effect |
+|---|---|---|---|
+| CR-735 (founder step), CR-1201 | Submit Google (CASA) and Microsoft verification; ETA "est. 14 Dec 11:00 IST" | Staff Google/Microsoft sign-in is now Release 1 scope, and BP says Google verification takes **at least 10 weeks before launch** | For the register's 28 Feb 2027 launch, submission is due by about **20 Dec 2026**; the 14 Dec ETA has passed. Date mover, red. |
+| CR-636 (Dropped) | "Google and Microsoft app verification … long lead times" dropped | Same | Re-open or point it to CR-735. |
+| §2 finish line, §3 burn-down | Release 1 complete 28 Feb 2027, RC freeze 15 Jan 2027 | The team's set carries **no date**; nothing moves our date by itself, but the forms copy-test gate, the notice gate and the external approvals are go-live gates | No date change forced; the 28 Feb date now depends on the outside clocks above. |
+| §0 freshness line | "No requirement module changed after the snapshot" | 683 card texts changed, 5 added | Rebase the register on `requirements-2026-12-18` (DRIVE-SYNC row). |
+
+### 4b. Must rows that move (the team's rule now differs from what we built or planned)
+
+| Row(s) | Register today | Team's rule since 13–15 Dec | Proposal |
+|---|---|---|---|
+| CR-283 (Done) | Case check from confirmed facts: Qualifies · Can't tell yet · Does not qualify (P-236) | A case has **no eligibility check and no score** (AG07-D49; AG-7-127, SA-1B-204 withdrawn) | Founder decision (AGENTS rule 2: team requirement vs our P-236): keep as our product choice or retire. |
+| CR-292 (Done), CR-1174 (Done), CR-095 (Done) | Readiness **figure** per filing; Film 1 checks "Not ready" followed by a **percentage** | Readiness is a state, never a percentage (AG07-D51, AC41) | Re-open as a change row; Film 1 check must change with it. |
+| CR-291, CR-288 (Done) | CRITICAL warning on Ready to file, passable with a recorded **reason** | Red line, listed once at Record submission, one click "Submit anyway", **no reason** (SA1B-D218/D219/D230/D231, AG07-D55–D59) | Change row; founder decides if our reason box stays (audit value vs team rule). |
+| CR-1244, CR-543 | LMIA file without a signed retainer carries a CRITICAL warning | Same red-line model | Align wording when shaped. |
+| CR-1119, CR-1139, CR-192 (P-992 Must LMIA set; "0 of 23 Must employer rows built") | CS-98c (ads, AG-17-24) and CS-98d (AG-17-38) in the Must set | AG-17-24 and AG-17-38 **withdrawn**; no ad clock, no refusal-area/cap checks; prevailing wage typed, below it is a red line (AG17-D94/D95) | **The Must set shrinks**: recount the 23 rows against AG-17 v0.25 before R198-REOPEN is shaped. |
+| CR-440 (Ready) | Quick LMIA check: location, occupation, hourly wage … | Cap and refusal-area checks leave the file; wage thresholds move to the reference/checker area (SA1B-D228) | Re-shape against AG-03 Chapter 4 before build. |
+| CR-593 (Dropped) | "LMIA file shape, the two clocks …" | The ad clock no longer exists | Dropped stays right; update the reason. |
+| CR-482 (Dropped) | Employer often pays for an LMIA file | LMIA costs are **never** billed to the worker; $230 fee never on the worker's estimate (AG17-D96/D97) | Becomes a Must rule for any LMIA billing row (CS-98, FO-7). |
+| CR-846, CR-847 (founder steps) | Where client data may go to a model (Canada only, or Canada or US); launch model for document reading | Team ruled: a client document is opened by AI **only in Canada, or not at all**; identity documents never go to an LLM, only to a specialised reader (SA1B-D240, SA1B-D197/D216) | Founder still decides for our product; recommendation: align (Canada only; specialised reader for identity documents). |
+| CR-286, CR-982, CR-1239 (Done); CR-585 (Dropped) | Adobe Validate + barcodes; viewer for 18 editions; edition trial dropped (P-955) | Copy test per edition before release, viewer per edition by trial, barcode read-back gate G1, re-check at each code release (SA1B-D195/D229/D233–D236) | CR-585's drop conflicts with the team's go-live gate; founder decision. |
+| CR-090 (Done), CR-179 | Pinned release on the case; design: pin moves to the filing | "Use newer rules" moves the whole filing, one Confirm, no reason; no rules version in the case header (AC45, AC46) | CR-179 is confirmed by the team; shape it. |
+| CR-039 (Done) | Custom fields and saved views | Custom fields are **Release 1** with a fuller spec (50 per type, field sets, merge tags, Restricted fields, one permission key) | Re-test CR-039 against FIELD-STANDARD v0.4 cards; may re-open. |
+| CR-892, CR-370 (Not shaped, "after the demo, if kept") | Developer page, API keys, webhooks | Developer API screen **stays in Release 1** (BVA-Q18) | Moves from "if kept" to Release 1 Must. |
+| CR-403 (Not shaped) | Previews of HEIC … by conversion | No server HEIC conversion until counsel clears HEVC licensing (BVA-Q3) | HEIC part cut; CR-643 (accept and keep) is the rule. |
+| (no row) | — | Restoration date (AG07-D60/D61); empty signature-date box (SA1B-D238); one fact asked once per person (SA1B-D186–D212); identity documents to a specialised reader | New rows needed. |
+| CR-840 – CR-842 (team-code comparison) | Studio measured as the reference | The team now treats Studio as a reference only, not its test oracle (BUILD-62) | Comparison method should say so. |
+
+### 4c. BACKLOG rows whose source cards changed (re-check the Done when)
+
+The trace names 111 BACKLOG rows whose cited cards changed text: FO-1a/2/3/4 (leads, AG-2-*), FO-5/6 (retainer, AG-5-*), FO-7* (billing, AG-6-*), FO-9 (AG-2-96), FO-12 (AG-2-31/39/56/90/91), FO-14/15 (AG-3-*, AG-15-54), CS-98* (LMIA, AG-17-*), PF-3/4/5/6/8/10/18/19/20/22/23/25/26/29 (settings, portal, messaging, import, tasks, audit), AUD-3b/5, J-36, AS-1m/2c. A changed hash means the wording moved, not that the rule moved: each row's owner re-reads its card at the new hash before its next build or qa run. Command to list them: `python3 product/tools/trace-requirements.py --refresh domain/requirements-2026-12-08 domain/requirements-2026-12-18`.
+
+## 5. Not verified
+
+* The Product Guide HTML (13.2 MB) was not downloaded (connector limit).
+* "Changed" counts are text hashes; no card-by-card reading of all 683 was done. Section 4 reads the rulings the team itself lists as the ones that change the most screens (RF §2).
+* The team's sheet "Full Build in Two Sprints" changed on Drive on 17 Dec 23:00 UTC; it is outside this brief and was not captured.
+* The completion register itself was not edited; its row mapping above is proposed for the Lead.
