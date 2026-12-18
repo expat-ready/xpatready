@@ -1,0 +1,18 @@
+# wip-cap, part 1 of 2 (P-1093, P-1090): a product-PR event that can change the open-PR count or a head starts this
+# no-op run; its completion starts wip-cap.yml, which runs MAIN's copy of its file and script with checks: write. This
+# file runs the PR's own copy, so it holds no permission and names no secret (write-token.py W0-W6; the qa-pr-trigger.yml
+# pattern). Events: opened, reopened, ready_for_review and converted_to_draft, closed (the count), synchronize (a new
+# head needs its check), labeled and unlabeled (the label finish-list changes the answer).
+name: wip-cap-trigger
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, converted_to_draft, synchronize, closed, labeled, unlabeled]
+    branches: [main]
+permissions: {}
+jobs:
+  noted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: noted (wip-cap.yml recounts every open product PR when this completes)
+        run: echo "wip-cap recount requested"
