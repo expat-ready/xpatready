@@ -612,7 +612,6 @@ function CasePage() {
           the row never follows the scroll. Each tab's panels are drawn once first opened and kept (hidden while another tab
           shows); IR-6's ids and hooks stay on the same panels (BR-5). */}
       <CaseTabRow caseId={c.id} current={tab} counts={counts} />
-      {open ? <ReleaseNotice caseId={c.id} /> : null}
       <CaseTab tab="overview" current={tab} seen={seen}>
       <div ref={homeArea} className="flex flex-col gap-5" data-case-home-area>
       <CaseOverview caseId={c.id} step={step} onRetry={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}
@@ -637,6 +636,8 @@ function CasePage() {
           </div>
       } />
       </div>
+      {/* Where main had it: under the Overview's home area (K5: the first screen stays within its words). */}
+      {open ? <ReleaseNotice caseId={c.id} /> : null}
       {/* C6.17 stages; CS-DL3 part 2 (R1.74, QA-591): IRCC's steps with the due date on its letter, under the stage deadline. */}
       <div id="steps" tabIndex={-1} className="space-y-5 outline-none" data-case-section="steps">
         <LazySection open={open} label="Steps"><StageStrip caseId={c.id} />
