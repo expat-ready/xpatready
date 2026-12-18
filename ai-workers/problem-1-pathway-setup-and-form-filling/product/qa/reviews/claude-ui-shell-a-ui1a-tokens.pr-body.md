@@ -1,6 +1,6 @@
 Title: screens: R1.80 UI-SHELL-POLISH UI-1a — shell tokens (P-1059 colour and elevation) and the page scaffold's look
 
-No migration; no shared contract changed. App code: `web/src/styles/shell.css` (new), `styles/index.css` (one import, the focus ring and scroll padding read the new tokens), `components/frame.tsx` (`PageScaffold`, new `PageSection`/`PageSections`, the main column's gutter).
+No migration; no shared contract changed. App code: `web/src/styles/shell.css` (new), `styles/index.css` (one import, the focus ring and scroll padding read the new tokens), `components/frame.tsx` (`PageScaffold`, new `PageSection`/`PageSections`, the main column's gutter), `components/workspace.tsx` (one line: where a panel's backdrop starts; see below).
 
 Duplicate check: searched BACKLOG rows (UI-SHELL-POLISH, PF-127, UI-BAR-ENFORCE), open PRs ("UI-1a", "UI-SHELL": #7623, #7616, #7617, #7572, #7546, #7595), `main`'s code (`shell.css`, `PageSection`, `--focus-ring`, `--color-border-input`), `qa/BUGS.md`; none. #7572 (SETTINGS-NO-TAB) changes the line next to this PR's `<main>` line in `frame.tsx`: whichever merges second takes both (a one-line merge).
 
@@ -18,6 +18,32 @@ Lane UI-SHELL-A, PR 1 of 5 (UI-1a → UI-2 → UI-4 → UI-1b → UI-3; concept 
 * **Gutter:** the main column is 16 / 24 / 32 px (was 16 / 24); the where-line keeps its full-bleed band at each width.
 
 Not in this PR (by the concept's split): the side menu look (UI-2), the header (UI-4), crumbs into the page header (UI-1b), menu behaviour (UI-3); the pages' own headers (Home, Leads, billing, case: lanes B and C).
+
+## After the first Approve (head a365d7f5c2): CI's pr-suites failed, and the fix
+CI's `pr-suites` failed two suites on a365d7f5c2.
+
+* **`check_pf31_multitab_browser.ts`: caused by this PR. Fixed.**
+  * Main passes it 76/76; a365d7f5c2 failed it locally too.
+  * At the page's top the Sample ribbon (25 px) sits above the workspace strip, so the strip is at 81 px.
+  * A panel's backdrop starts at `--ws-top`, which `workspace.tsx` set to 56 + the strip's height, 99 px. That covers the tabs' lower part.
+  * On main, Playwright's scroll-into-view (72 px scroll padding) scrolls the ribbon away before the click, so the strip sticks at 56 and the tab is clear.
+  * With this PR's 112 px padding (G3) the page stays at 0, and the click lands on the backdrop.
+  * The gap was there before this PR: a person at the page's top could not click a tab's lower half while a panel was open.
+  * Fix: `--ws-top` is the strip's real foot. It is updated on resize and scroll, and is never less than before.
+* **`check_pf5t_terms_browser.ts`: not this PR.** Main's nightly red, fixed by #7689 ("nightly-red-1218-pf5t-front-door"). It passes 35/35 locally on this head.
+
+The head now merges main (a merge commit, not a rebase: no force-push). On the new head:
+
+| Check | Result |
+| --- | --- |
+| pf31 | **76/76** |
+| pf5t | 35/35 |
+| `check_ui1a_page_scaffold_browser.ts` | 46/46 |
+| `check_ui1a_shell_tokens.ts` | 18/18 |
+| Axe journey | 250/250 |
+| `run-suites --changed --direct` | 29 chosen, **28 PASS**, 1 quarantined (`check_screen01_api.ts`), exit 0. The suites that name `workspace.tsx` are among them: pf31, `check_ir15_confirm_dialog_browser.ts`, both `check_qa1078_*`, `check_route_error_residuals_browser.ts`, `check_basics_nav_empty_next_browser.ts` |
+
+These commits clear the earlier Approve: the reviewer reads this head again.
 
 ## Checks and results
 * `tests/check_ui1a_shell_tokens.ts` (new, no server): **18/18**. T1 sheet loaded after tokens.css and holds every token §3/§11.2 name; T2 no raw colour or corner (fail: a planted hex is caught); T3 every status text on its tint ≥ 4.5:1, light and dark (light: info 7.28, done 7.27, needs you 9.47, error 7.21, AI 6.31; dark: info 4.74 … ; fail: a 60% tint is caught); T4 control edge and focus ring ≥ 3:1 both sheets (input on white 3.36, on the page grey 3.14; fail: the old neutral-300 edge, 1.84, is caught); T5 heading font Inter; T6 focus ring and scroll padding. The check found one real gap while building: the dark selected tint at 22% put link text at 4.04:1; it is now 12% (4.74:1).
