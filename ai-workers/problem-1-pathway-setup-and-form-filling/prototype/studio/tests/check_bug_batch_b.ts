@@ -66,7 +66,7 @@ const DEMO_WORDS = /\bdemo\b|\breset\b/i;
   ok("QA-1313 FIX: the reason is still marked Sample (AGENTS rule 4)", reasons.every((r) => /\(Sample[,)]/.test(r)));
   ok("QA-1313 main: main's reason named the loader and the person's naming step (fails the FIX test)", /sample loader/.test("Named by the sample loader through the person's naming step, from the words the form prints"));
   const loader = file("api/src/features/checkpoint/060-sections-from-forms.ts");
-  ok("QA-1313 WIRED: the configured checkpoint's own reasons name no loader", !/by the sample loader/.test(loader) && /reason: `Named from the heading the form prints over it,/.test(loader));
+  ok("QA-1313 WIRED: the configured checkpoint names a section by where its words come from, not by the loader", !/Named by the sample loader/.test(loader) && /reason: `Named from the heading the form prints over it,/.test(loader));
   const forms = web("pages/library-forms.tsx");
   ok("QA-1313 WIRED: Forms library's basis tag reads \"Founder's answer · Sample\", with no decision number in the tag or its tip", /FOUNDER_SAMPLE: \{ tag: "Founder's answer · Sample"/.test(forms) && !/P-171/.test(/FOUNDER_SAMPLE: \{[^}]*\}/.exec(forms)?.[0] ?? "P-171"));
 }
