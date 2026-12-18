@@ -96,6 +96,11 @@ Run on the head before this body commit (601790e2, the same app and test code), 
 * `check_adopt04_split_browser.ts`: "the staff header stays while Leads loads" counted every `<header>`, including Home's own page header, which the loading page has not drawn yet. It now counts the staff header only (`header:not([data-page-scaffold])`). 61/61.
 * No app code changed.
 
+## pr-suites on 30813379: `check_pf22s_views_browser.ts` (fixed in the next commit)
+* The test opened Leads with nothing narrowed and waited for the Views menu. Views now sits under Filters, so it opens Filters first, as a person does, with `openLeadFilters` (two places, lines 246 and 294).
+* The visit narrowed in the address (`?cf.…`) already arrives with Filters open, so it is unchanged.
+* 50/50. Every other suite passed on 30813379. Only `wip-cap` waits for a slot (Lead 21: it recounts by itself).
+
 ## Before and after (1440 and 390, the Sample firm's Owner, recording on)
 Files: `design/before/ui-5/` and `design/after/ui-5/` (`<page>-<1440|390>.png`). The Sample firm's Owner, recording on, the same seeded data on both copies (two leads added by screens for the filled Leads). The concept's own before shots in `design/before/` are untouched. Mockups: `design/mockups/`.
 

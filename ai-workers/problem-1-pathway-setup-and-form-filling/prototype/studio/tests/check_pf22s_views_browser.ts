@@ -29,6 +29,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { openLeadFilters } from "./lib/lead-filters.ts";
 import { readValue, trimText as serverTrim } from "../ports/custom-fields.ts";
 import { cfProblem, cfWords, type CustomField } from "../web/src/modules/platform/saved-views/contract.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -242,7 +243,7 @@ const a2 = await api(tok.R, "POST", SV, { requestId: randomUUID(), list: LEADS, 
 const LEFT = `Leaver's view ${run}`;
 const a3 = await api(tok.L, "POST", SV, { requestId: randomUUID(), list: LEADS, name: LEFT, filter: { from: "2026-03-01" }, shared: true });
 sql(`update platform_staff set status = 'DEACTIVATED' where id = '${LEAVER}' returning 1`);
-await officer.goto(`${BASE}/front-office/leads`); await officer.locator("[data-views-open]").waitFor({ timeout: 30_000 }); await words(officer);
+await officer.goto(`${BASE}/front-office/leads`); await openLeadFilters(officer); await officer.locator("[data-views-open]").waitFor({ timeout: 30_000 }); await words(officer);   // UI-5: Views sit under Filters
 const lm = await menuText(officer);
 ok("PF-22s BR-15 pass: two views called \"Unassigned leads\" both list on Leads, one Yours, one Shared · made by the Owner",
   a1.status === 201 && a2.status === 201 && (lm.match(new RegExp(SAME, "g")) ?? []).length === 2 && /Yours/.test(lm) && lm.includes(`made by ${R.name}`), lm.slice(0, 400));
@@ -290,7 +291,7 @@ await officer.unroute("**/api/platform/saved-views?*");
 // Break r1 M3: a shared Leads view of "Unassigned leads" opened by someone without that chip shows nothing, named, never their Mine.
 const UNASSIGNED = `Only unassigned ${run}`;
 await api(tok.R, "POST", SV, { requestId: randomUUID(), list: LEADS, name: UNASSIGNED, filter: { view: "unassigned" }, shared: true });
-await officer.goto(`${BASE}/front-office/leads`); await officer.locator("[data-views-open]").waitFor({ timeout: 30_000 }); await words(officer);
+await officer.goto(`${BASE}/front-office/leads`); await openLeadFilters(officer); await officer.locator("[data-views-open]").waitFor({ timeout: 30_000 }); await words(officer);   // UI-5: Views sit under Filters
 t = await applyView(officer, UNASSIGNED);
 ok("PF-22s BR-13 fail (break M3): the Case Officer (no Unassigned leads chip) opening a shared Unassigned view sees no lead, and the part is named",
   (await officer.locator("[data-lead-row]").count()) === 0 && t.includes("This view filters by which leads in a way you cannot use here"), t);
