@@ -81,6 +81,28 @@ Retest started at 23:54 IST, 10 min after the merge. Main merged into the branch
 
 No new bug.
 
+## Round 4 (01:05 to 01:40 IST 19 Dec): #7749 merged, main 904105d638 (merged 01:02 IST), branch `claude/qa-retest-film1-b-1218-n3`
+Retest started at 01:04 IST. Main merged into the branch to test it; web rebuilt.
+
+| # | Command (from `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/`) | Exit |
+|---|---|---|
+| 11 | `studio/node_modules/.bin/tsx --tsconfig studio/api/tsconfig.json studio/tests/check_bug_batch_b.ts` | **0**: 26/26 |
+| 12 | `zsh studio/tools/isolated.sh qa_rbd1 4474 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on PLATFORM_ENVIRONMENT=local && trap '… stop' EXIT && (cd studio && bash tools/demo-golden.sh 4474) && tsx studio/tests/check_bug_batch_b_browser.ts 4474 xr_studio_qa_rbd1` | **0** (golden 0): 29/29 |
+| 13 | the same on a second fresh copy, `qa_rbd2` :4475 | **0** (golden 0): 29/29 |
+| 14 | `zsh studio/tools/isolated.sh qa_rbg 4477 start --ttl 60 PLATFORM_IDENTITY=local AI_LIVE=off && trap '… stop' EXIT && tsx studio/tests/qa/check_qa_gj10_portal_screens.ts 4477 xr_studio_qa_rbg` | **0**: 51/51 |
+| 15 | `cd studio && zsh tools/isolated.sh qa_rbs 4476 start --ttl 90 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on PLATFORM_ENVIRONMENT=local && trap '… stop' EXIT && bash tools/demo-golden.sh 4476 && node tests/qa/check_stray_addresses_1216.cjs 4476` | **0**: COUNTED 0 of 659; 110 of 659 show a fault (16 Dec: 252) |
+| 16 | `cd studio && npx tsx tests/qa/check_qa1313_first_look.ts 4478 <report folder>` on a fresh golden copy `qa_rbq` (new check), then once more on :4476 after a fix to its own place-line reading | **1** (my check read the place line wrongly: "Content › Retail" was on screen, see the shot), then **0**: 8/8 |
+
+| Bug | Result | Evidence |
+|---|---|---|
+| QA-1344 | **Closed.** As the Configuration author, the row's 14 addresses each read "Page not found" with the area's way back, no demo or reset words, 1440 and 390 px | cmd 12, 13 |
+| QA-1431 | **Closed.** From the portal the signing page names "Engagement agreement (Sample)" under its heading and in the tab; its foot is "Back to your portal"; the emailed link keeps its own foot | cmd 12, 13, 14 |
+| QA-1313 | **Closed.** Whole card paths, "Content › Retail › …" place line, none of the row's demo or loader words on the Visitor visa page, "Founder's answer · Sample" in Forms library. "Smart questionnaire (SQR)" stays as the product's name (P-271) | cmd 11, 16 |
+| QA-1346 | **Still open, part fixed.** Offices, conflict checks and a booking with a UUID id read "<Thing> not found" with a way back; `/front-office/bookings/zz-not-real-1` and `…/zz-unknown` still open the Bookings frame with no word (2 addresses; 16 Dec: 7) | cmd 12, 13, 15 |
+| QA-1347 | **Not retested:** #7749 left it out ((a) fixed on main by #7494; (b) waits on the tech lead's question there). The replay still lists 9 addresses under a firm that does not exist | cmd 15 |
+
+Question for the tech lead (recommendation first, taken since it can be undone): the replay lists 53 addresses under QA-1344, all as the firm's **Owner**, who now reads "Content is not one of your firm's pages" for any Content address. That is a no-access state with words and a way on, not the row's ten messages, so I closed QA-1344 on its own steps (as the Configuration author). **Recommended:** the replay's QA-1344 rule accepts that state for the Owner. Otherwise it needs a row of its own. The rule is in `tests/qa/check_stray_addresses_1216.cjs`; I have not changed it.
+
 ## Prepared for the merges still to come
 * #7751: run `tests/check_cluster_b_not_found_state.ts`, walk the review-round address, a Studio page as the Case officer, and Team with a failed read (QA-393 (a)(b), QA-1423 Team). The PR itself says QA-393 (b) case-not-found, (c) and QA-1423's Cases list stay open (in `runtime/cases.tsx`); QA-1344, 1346, 1347 are not in its diff (#7749 fixes QA-1344 and 1346; QA-1347 (a) was fixed on main by #7494, (b) waits on a tech-lead question).
 * #7748: `tests/check_cluster_g_one_formatter.ts`, `check_one_formatter.ts`; walk the lead's Arrived (QA-613), Ready to file's out-of-date line (QA-330), the case page's phone (QA-1129), a prospect's timeline (QA-407), the Times-in caption (QA-1310 part). QA-813 is not in its diff ("#7005 had it").
