@@ -70,3 +70,20 @@ The fixes that would raise it, most valuable first:
 
 ## Could not test
 A real screen reader. 200 % zoom at 1024 px. An intended user's unaided walk (D17 and D20 stay with the founder).
+
+## Round 2 (head `57f75e4c1652275a2cb2e4c97fe64e160dd5f3e2`, diff since `7b8ca53f`)
+Copy: isolated :4496 (`rev182b`, planted Visitor visa case; restarted with `PLATFORM_IDENTITY=local` for IR-6). Never :4400. Live AI off, US$0.
+* **Journey 4 re-walked (waiting for the representative): held.** Forms validated and signed, the other CRITICAL lines passed, only the review open. The row read "Not ready Blocking: The representative's review 2 of 8 done"; the chip read "Not ready (Visitor visa: Sample Client R) Blocking: The representative's review", at 1440 and 390 px. The forms with plain warnings are no longer named.
+* Journey 1 (main path) on the new chip: "Not ready (Visitor visa: Kiran Raman)" then "Blocking: IMM 5257 for Kiran Raman; The representative's review" on its own line, inside the card headed "Readiness" (pictures `scene10-after-overview-1440.png`, `-390.png`). IMM 5257 carries a real block and a CRITICAL "signed in pen" line, so both named items block.
+* Replays: r182 24/24, c710 42/42, IR-6 46/46, PL-22-K5 26/26 (first screen at 1440 px within 120 words), C7.10-screen 8/8.
+* Not rerun: `check_film_scene10` (my run was cut off when the session restarted). Its `READINESS` pattern is unchanged in this diff; only one sample string in S1 moved to the new chip words.
+
+| Criterion | Round 1 | Round 2 | Evidence |
+|---|---|---|---|
+| Next step obvious | ½ | 1 | Journey 4 names the review, the one blocker. |
+| Correct data | ½ | 1 | The server marks `blocking` with the state's own test; the screen names only those. |
+| Visual quality | ½ | 1 | The 1440 px pictures now show the readiness row before and after. |
+| Every other criterion | as round 1 | as round 1 | Unchanged by the diff. |
+| **Total** | **8.5** | **10** | |
+
+**Verdict: 10 / 10, passes the journey bar.** Could not test: unchanged (a real screen reader, 200 % zoom at 1024 px, an intended user's unaided walk).

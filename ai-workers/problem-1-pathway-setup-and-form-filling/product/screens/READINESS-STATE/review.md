@@ -80,3 +80,47 @@ Only a display change to one element, so most checks are N/A.
 A real screen reader (only aria-label, title and sr-only text were read). 200 % zoom at 1024 px (390 px covers the narrow layout). An intended user's unaided walk (D17 and D20 stay with the founder). CI on GitHub.
 
 Reviewer: Changes 7b8ca53f0525334ba93369dba36686ecd6c83182
+
+## Round 2 (diff only, P-277): `7b8ca53f..57f75e4c`
+Reviewed head `57f75e4c1652275a2cb2e4c97fe64e160dd5f3e2`; read only `git diff 7b8ca53f0525334ba93369dba36686ecd6c83182 57f75e4c1652275a2cb2e4c97fe64e160dd5f3e2`. The PR body's answers were checked against the code and my own runs, not taken as proof.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round).
+
+### What I ran (isolated :4496 `rev182b`, never :4400; live AI off, US$0)
+* `check_c710_figure.ts`: 42/42. `check_r182_readiness_state_browser.ts`: 24/24 (the new review-only step at 1440 and 390 px included).
+* Restarted with `PLATFORM_IDENTITY=local`: `check_ir6_case_overview_browser.ts` 46/46, `check_pl22_k5_case_home_browser.ts` 26/26 (first screen at 1440 px within 120 words), `acceptance/C7.10-screen.test.ts` 8/8.
+* Mutation (engine): marking every open line's items `blocking`, not only the state's lines, makes c710 fail 3 lines (the review-only case, the Attention case and the new property). Reverted; tree clean.
+* Not rerun: `check_film_scene10.ts` (my run was cut off when the session restarted). The diff leaves its `READINESS` pattern unchanged and only swaps one sample string in S1 for the new chip words; the after pictures show scene 10's row.
+
+### Round-1 findings
+1. **I1 ("Blocking" named items not blocking): fixed, root cause.**
+   * `engine/runtime/readiness-figure.ts:104-107`: one `critical` predicate is used for both `it.blocking` and `state`, and blocks always count. So the `blocking` flag uses the same test as the state. The items come from the same `targets(l)` that sets `done`.
+   * The new property (`check_c710_figure.ts:150`) holds over random filings: Not ready exactly when some item is blocking, and every blocking item is not done. So the "A block is open" fallback cannot be reached on server data.
+   * `web/src/runtime/readiness-figure.tsx:32-39`: for Not ready, `blockingOf` names only the `blocking` items. Attention and Ready are unchanged.
+   * The rule text (`FIGURE_RULE`) now says what blocking means, and BR-7 checks the new sentence.
+   * No existing API field changed. `FigureItem` gains `blocking` and nothing else changes. `score`, `done`, `countable` and `passed` stay (r182 S3). `openapi.json` and `contracts/` have no figure schema to update. The web type marks the field optional.
+   * The tests fail on the old behaviour:
+     * c710: my engine mutation fails 3 lines.
+     * r182 review-only step: with the old `blockingOf` the row reads "Blocking: IMM 5476 …; IMM 5257 … and N more". That fails `row.includes("Blocking: The representative's review")` and the not-followed-by-";"/"and" check (`check_r182…:78`).
+     * The `plant … held only by the review` line also checks the server's `blocking` flags directly.
+2. **I2 (1440 px pictures without the row): fixed.**
+   * `scene10-before-readiness-1440.png` shows main's "Not ready 77% 7 of 9 done".
+   * `scene10-after-readiness-1440.png` shows "Not ready Blocking: IMM 5257 for Kiran Raman; The representative's review 7 of 9 done". Both have the row in view.
+   * The new before-overview pictures and the after-overview pictures (1440 and 390) show the card without the ring.
+3. **Nit (Overview check could pass empty): fixed.** `check_r182…:74` now also needs `overview.length > 0`.
+
+### The change between rounds (the chip without "Readiness:" and "·")
+* `readiness-figure.tsx:85-86`: the chip reads "<state> (<filing>)", with the reason on its own line. It sits only inside the Overview card headed "Readiness" (`data-case-figure` is in that one place: IR-6 BR-2). So the state is still labelled.
+* Every test that read "Readiness: …" from the chip was updated: `C7.10-screen.test.ts:47,88`, `check_r182…:79` and the S1 sample in `check_film_scene10.ts:38`. A search finds no other reader of the old words.
+* PL-22-K5 is within budget (26/26).
+
+### D1 to D20, after round 2
+* D1, D4, D9 and D16 go from Partly to Met: the screen names the items that block, and the tests prove it.
+* BIC on "what blocks it": Met.
+* Everything else is as in round 1.
+
+Journey score: **10 / 10** (round 2 section of `journey-test-reviewer-2026-12-18.md`).
+
+Verdict: **Approve.** No Important is open. This is not a risky PR (no money, permissions, schema, migration, CI or merge rules).
+
+Reviewer: Approve 57f75e4c1652275a2cb2e4c97fe64e160dd5f3e2
