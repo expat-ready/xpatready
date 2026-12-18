@@ -2,7 +2,7 @@
 
 current_lead: local_234553b7-d877-4532-a177-afb5230cd7c8 Lead 14 · 18 Dec 06:4x IST (took over from Lead 13 local_3fb1bac3 at 80% context, P-1043/P-973, on the founder's typed go relayed by Desk 5; hand-over: side-session notes lead13-handover-2026-12-18.md; check e28f44d9 at :13/:43)
 
-updated: 2026-12-18 06:4x IST (current_lead = Lead 14 local_234553b7; P-1086 UI-SHELL re-shot mockups look-OK; P-1085 narration voice, FILM1-NARRATION; current_lead = Lead 13 local_3fb1bac3; the earlier chain of this line word for word in `history/STATE-2026-12-18-0620-lead13-moved-lines.md`)
+updated: 2026-12-18 07:48 IST (records PR #7683: current_desk Desk 6, P-1085..P-1095; before, 06:4x IST: current_lead = Lead 14 local_234553b7; P-1086 UI-SHELL re-shot mockups look-OK; P-1085 narration voice, FILM1-NARRATION; current_lead = Lead 13 local_3fb1bac3; the earlier chain of this line word for word in `history/STATE-2026-12-18-0620-lead13-moved-lines.md`)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
