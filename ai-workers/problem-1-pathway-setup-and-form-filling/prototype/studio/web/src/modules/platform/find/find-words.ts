@@ -13,7 +13,7 @@ export const GROUP_OF: Readonly<Record<string, string>> = { person: "Leads and p
 export const OTHER = "Other";
 
 /** What matched, in words (BR-4). */
-export const MATCHED_WORDS = { NAME: "Name", EMAIL: "Email", PHONE: "Phone", NUMBER: "File number" } as const;
+export const MATCHED_WORDS = { NAME: "Name", EMAIL: "Email", PHONE: "Phone", NUMBER: "Case number" } as const;
 
 /** One finder answers at most this many hits (PF-30a's FINDER_MAX_HITS) and one answer at most FIND_MAX_HITS. */
 export const FINDER_CAP = 8, ANSWER_CAP = 20;
@@ -28,11 +28,11 @@ export function capped(a: FindAnswer): boolean {
 }
 
 export const WORDS = {
-  label: "Find a person, company or file",
+  label: "Find a person, company or case",
   open: "Find",
-  placeholder: "Find a person or file",
+  placeholder: "Find a person or case",
   searching: "Searching…",
-  empty: "No matches. Try an email, phone or file number",
+  empty: "No matches. Try an email, phone or case number.",
   emptyPartial: "No matches in what loaded.",
   tooLong: "Type 2 to 100 characters to search.",
   error: "Search is not available right now. Try again.",

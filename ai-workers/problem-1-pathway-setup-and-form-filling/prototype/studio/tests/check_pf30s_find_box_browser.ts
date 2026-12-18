@@ -115,7 +115,7 @@ try {
   await o.waitForURL(`**/front-office/leads/${LENA_LEAD}`, { timeout: 15_000 }).catch(() => undefined); await onSales(o);
   ok("PF-30s F1 pass (BR-5): Enter opens the first row, the lead's page, and the box is cleared", o.url().endsWith(`/front-office/leads/${LENA_LEAD}`) && (await box(o).inputValue()) === "", o.url());
   await find(o, `Zzqx${run}`);
-  ok("PF-30s F1 fail: a name nobody has shows \"No matches. Try an email, phone or file number\" and no row",
+  ok("PF-30s F1 fail: a name nobody has shows \"No matches. Try an email, phone or case number.\" and no row",
     (await hits(o).count()) === 0 && (await o.locator("[data-find-line='done']").innerText()) === WORDS.empty);
   await o.screenshot({ path: join(SHOTS, "pf30s-02-empty-1440.png") });
 
@@ -123,7 +123,7 @@ try {
   await home(o);
   await find(o, PNUM.toLowerCase());
   const prow = o.locator("[data-find-hit='prospect']").first();
-  ok("PF-30s F2 pass: the prospect's file number (typed in lower case) lists it, \"Matched: File number\"", (await prow.count()) === 1 && (await prow.innerText()).includes(PNUM) && (await prow.innerText()).includes("Matched: File number"), await prow.innerText().catch(() => ""));
+  ok("PF-30s F2 pass: the prospect's file number (typed in lower case) lists it, \"Matched: Case number\" (copy audit C-1 row 32)", (await prow.count()) === 1 && (await prow.innerText()).includes(PNUM) && (await prow.innerText()).includes("Matched: Case number"), await prow.innerText().catch(() => ""));
   await o.screenshot({ path: join(SHOTS, "pf30s-03-by-number-1440.png") });
   await prow.click();
   await o.waitForURL(`**/front-office/prospects/${PID}`, { timeout: 15_000 }).catch(() => undefined); await onSales(o);
