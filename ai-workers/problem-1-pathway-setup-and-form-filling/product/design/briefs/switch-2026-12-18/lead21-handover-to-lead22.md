@@ -219,3 +219,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7763 and https://github.com/expat-ready/xpatready/pull/7764 have their reviewer's Approve (posted 20:22 with the founder's go-ahead in that session) and are out of draft; their checks run.
 * https://github.com/expat-ready/xpatready/pull/7788 (ELIG-OFF-CASE): both questions answered, yes: the case export and the release-update notice stay. C6.9 needs a qa re-score after it merges. It waits for #7679 by itself.
 * Nothing has merged since 19:58. #7679 and #7715 have one check left each in batches 7783 and 7782. #7680 still had 25 checks running at 20:24.
+
+## 20:40 IST: the founder's "Yes to all three" (typed to the desk, relayed 20:26)
+* **P-1119 recorded:** shell polish not merged by Sat 19 Dec 20:00 IST is left out of Film 1. The list, the pairs and the 18:00 check: `night/plan-2026-12-18-night.md` section 6.
+* **OR-Tools is installed** by the desk in `.tools/forecast-venv` (ENVIRONMENT.md). To refresh: extract main's tools, state, reports, contracts and web/api/engine sources into a scratch folder with `git archive`, set GIT_DIR to this repository, run `forecast.py --dump facts.json --no-write`, then `night/forecast-adjust-2026-12-18.py <scratch> facts.json out.json`. No git checkout (hook SB-1).
+* Adjusted forecast F-20261218T1506Z: Film 1 P50 Sat 15:23, P90 Sat 19:21; Release 1 P50 Sun 21:53, P90 Mon 05:44. It needs lanes for clusters C, I, K, L, AD2 and AM at Sat 09:00.
+* The pipeline batch's `finish-list.txt` was empty and would have removed the label; the lane filled it with the seven the founder approved (seen on its branch 20:36). #7763 and #7764 are not in it: the label on those two needs the founder's yes.
+* #7788 holds no merge slot: its wip-cap check is red and it has no Approve.
+* Slots held by PRs that are not Film 1 work: #7703, #7700, #7635, #7691. Drafting #7700, #7635 and #7691 would free three slots; that needs the founder's yes.

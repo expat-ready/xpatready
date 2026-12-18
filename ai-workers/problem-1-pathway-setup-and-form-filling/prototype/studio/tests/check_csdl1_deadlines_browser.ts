@@ -78,10 +78,10 @@ const run = Date.now().toString(36).slice(-4);
 try {
   // Open a case on the work permit with the study permit done before (the C6.17 journey), firm A's officer.
   await p.goto(`${BASE}/cases`); await settle(); await p.getByRole("button", { name: "Open a case" }).click();
-  const sel = p.getByLabel("Combination (released)"); await sel.selectOption((await sel.locator("option", { hasText: "LMIA" }).first().getAttribute("value"))!);
+  const sel = p.getByLabel("Program", { exact: true }); await sel.selectOption((await sel.locator("option", { hasText: "LMIA" }).first().getAttribute("value"))!);
   await p.getByLabel("Study permit valid until (optional)").fill("2027-02-03");
-  await p.getByLabel("Your own reference (optional)").fill(`CSDL1-${run}`); await p.getByLabel("Principal applicant's name").fill("Sample Client A");
-  await p.getByRole("button", { name: "Open case" }).click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/); await p.locator("[data-stage-strip]").waitFor();
+  await p.getByLabel("Your reference (optional)").fill(`CSDL1-${run}`); await p.getByLabel("Principal applicant's name").fill("Sample Client A");
+  await p.getByRole("button", { name: "Open the case" }).click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/); await p.locator("[data-stage-strip]").waitFor();
   const caseId = p.url().split("/").pop()!;
   ok("setup: the case is firm A's (sample-firm)", sql(`select firm_key from runtime_case where id = '${caseId}'`) === "sample-firm");
 
