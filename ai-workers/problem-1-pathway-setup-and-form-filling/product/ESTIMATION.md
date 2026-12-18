@@ -2,7 +2,7 @@
 
 **The rule.** Every founder-facing date or number comes from `tools/forecast.py`. It uses the standard times below, never the last 24 h of measured speed. A broken day is a **loss**, measured and owned. It is never the plan. The tool writes `state/forecast.json`. Any line that states a forecast quotes `forecast:<id>` and only dates from that file. CI fails a PR that does otherwise, or whose `forecast.json` is over 2 h old (§ Enforcement).
 
-This page builds on the Lead's `reports/2026-12-18-standard-capacity-model.md` (on lead/2026-12-17): its stages, standard times, constraint and loss split stay. Only the P90 buffer changes: a fixed standard replaces the 24 h loss rate.
+This page builds on the Lead's reports/2026-12-18-standard-capacity-model.md (on lead/2026-12-17): its stages, standard times, constraint and loss split stay. Only the P90 buffer changes: a fixed standard replaces the 24 h loss rate.
 
 ## Industry practice, and what we take from it
 | Practice (source) | What it says | What fits a Claude-lane factory with a merge queue |
@@ -26,7 +26,7 @@ The stages are: to shape, building, in review, CI/queue, founder gate, merged aw
 - **Merged awaiting qa:** open QA rows named by a PR merged in the last 3 days.
 - **Proven:** Release 1 Works in `qa/CAPABILITIES.md`.
 
-Bugs are counted by root-cause cluster and by R1 bar (`reports/2026-12-18-bug-clusters.md`). The founder approved the bar on 18 Dec: before Film 1 is 14 clusters / 65 rows; before R1 is 23 / 135; after R1 is 7 / 33. A cluster with one shared cause is 1 PR. Otherwise one PR covers each 3 open rows; that 3 is the Lead's to confirm.
+Bugs are counted by root-cause cluster and by R1 bar (reports/2026-12-18-bug-clusters.md (on lead/2026-12-17)). The founder approved the bar on 18 Dec: before Film 1 is 14 clusters / 65 rows; before R1 is 23 / 135; after R1 is 7 / 33. A cluster with one shared cause is 1 PR. Otherwise one PR covers each 3 open rows; that 3 is the Lead's to confirm.
 
 ## (b) Standard time per stage when healthy — **APPROVED by the founder 18 Dec 2026, 16:1x IST** (Desk 6)
 The machine copy is `state/standards.json`. `forecast.py --self-test` fails if this table and that file differ.

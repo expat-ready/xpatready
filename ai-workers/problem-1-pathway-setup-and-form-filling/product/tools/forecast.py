@@ -278,9 +278,11 @@ def compute(f, std, lanes=None, prev=None):
     rows_in = lambda b: sum(x["open_rows"] for x in bars.get(b, []))
     acc, dates, scope = list(flight), {}, {}
     dates["in_flight"] = plan(acc, len(awaiting_qa))
+    rows_acc = len(awaiting_qa)
     for b in ("film1", "r1", "after"):
         acc += [("to_shape", it) for it in inv["to_shape"] if it["bar"] == b]
-        dates[b] = plan(acc, len(awaiting_qa) + rows_in(b))
+        rows_acc += rows_in(b)                            # every open row of the bar needs its retest
+        dates[b] = plan(acc, rows_acc)
     inventory = {k: len(v) for k, v in inv.items()}
     inventory["to_shape_items"] = sum(it["items"] for it in inv["to_shape"])
     inventory["merged_awaiting_qa_rows"] = len(awaiting_qa)
@@ -479,7 +481,8 @@ def self_test():
     # lane work: building 2+0.75+1.75 = 4.5; in review (breaker) 2.75 -> 7.25 h / 2 lanes = 3.625; queue 4/4 = 1 + founder 1
     check("in-flight lane hours 3.62 h, P50 = now + 3.625 + 1 + 2", abs(iso(d["p50"]) - (now + timedelta(hours=6.625))).total_seconds() < 60)
     check("P90 = now + (P50 - now) / 0.85", abs((iso(d["p90"]) - now).total_seconds() - 6.625 * 3600 / 0.85) < 60)
-    check("dates only grow with the bar", iso(fc["dates"]["film1"]["p50"]) >= iso(d["p50"]) and iso(fc["dates"]["r1"]["p50"]) >= iso(fc["dates"]["film1"]["p50"]))
+    check("dates only grow with the bar", iso(fc["dates"]["film1"]["p50"]) >= iso(d["p50"]) and iso(fc["dates"]["r1"]["p50"]) >= iso(fc["dates"]["film1"]["p50"])
+          and iso(fc["dates"]["after"]["p50"]) >= iso(fc["dates"]["r1"]["p50"]))
     prev = json.loads(json.dumps(fc)); prev["id"] = "F-20261218T0700Z"; prev["generated_at"] = (now - timedelta(hours=3)).isoformat()
     prev["dates"]["film1"]["p50"] = (iso(fc["dates"]["film1"]["p50"]) - timedelta(minutes=90)).isoformat()
     fc2 = compute(f, std, lanes=2, prev=prev)
