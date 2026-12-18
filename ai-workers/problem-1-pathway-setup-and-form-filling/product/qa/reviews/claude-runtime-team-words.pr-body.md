@@ -30,12 +30,19 @@ What could break: a test or screen matching the old words for these two cases. S
 
 ## Checks
 * check_se2_team_words.ts: 11/0, exit 0.
-* run-suites, graph and count-any: in the Review section below once run.
-* No walk at 1440 px: the words are the server's refusal text; no layout changes.
+* `run-suites.sh --changed origin/main..HEAD` selects ALL (engine/runtime/team.ts is shared); it ran past this run's 25-minute cap (exit 124, no FAIL before the cap). As `/next` §4 says, the touched files' suites ran by their usage lines; the PR's check runs the rest: `run-suites.sh --only "check_se2_team_words.ts check_ag1_licence.ts"` at 85b366eb4c **exit 0** (ag1 28/0, se2 11/0).
+* `tests/runtime/check_c611_team.ts` by its usage line (isolated copy, setup_visitor_visa.ts): 69/70, exit 1. The one FAIL ("C6.11 fail (ruling on #1072): never under the keys IMM 5475's designated individual reads…") **fails the same on main's team.ts** (main 0f66238cce, isolated copy runtime_m3b: 69/70, the same line). It is about IMM 5475 keys, not these words; the two word lines this change could touch (:33 "not a licensed representative", :49 "Only the firm admin") pass. Question for the tech lead below.
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
 * `module-cards.py pr`: 0 modules touched (engine/ is in no card); its one FAIL, `api/src/MODULE.cases.md` at 41 lines, is on main already.
+* No walk at 1440 px: the words are the server's refusal text; no layout changes.
 
 ## Review
-* Pending: a fresh screen-reviewer on the head.
+* Round 1, a fresh screen-reviewer on 3b5e3c9efa93743c2bb940d3fea27aae80f9c3b1: **Approve**, 0 Important, 1 Nit, 1 Pre-existing (`qa/reviews/claude-runtime-team-words.review.md`). It ran the test against main's team.ts itself (7/4, the four word lines) and on the branch (11/0).
+  * CI note (not a finding, REVIEW.md §2): the test's `duties: ["front_office"]` is not a `Duty` (TS2322 under the api type check). Fixed in 85b366eb4c: that person now has no duties (same purpose: someone with no case duty); `tsc --strict` on the file is clean.
+  * Nit 1 ("the representative duty" is an internal term): not taken. "represent" is the duty's own name in `team.ts` and the sample firms, and the row asks to "name the missing duty"; the Lead may reword in a follow-up.
+  * Pre-existing 1 (an active front office person is told they "work on the case"): already under Questions.
+  * The reviewer answered the second question: a person who left keeps no duties (`firms.ts:51-53`), so a departed firm admin cannot pass `cannotAssign`; that question is dropped.
+* Round 2 (diff since 3b5e3c9efa: the test fix and this records commit): below, in the staged `.approve`.
 
 Duplicate check: searched BACKLOG.md (only SE2-TEAM-REFUSAL-WORDS names it), history/BACKLOG-done-*.md, open and closed PRs ("SE2-TEAM-REFUSAL-WORDS": only #7021, the records PR that added the row), open PRs touching engine/runtime/team.ts (none), main's code (the old words still there at 0f66238cce) and qa/BUGS.md; none.
 
@@ -48,6 +55,7 @@ Touches: `prototype/studio/engine/runtime/team.ts`, `prototype/studio/tests/chec
 Cost: US$0.
 
 Questions:
-* Not in this row, for the tech lead: `cannotAssign` still says "works on the case" to an active person with no `case` duty (e.g. front office), and a person who left but still holds `firm_admin` is allowed by `cannotAssign` (sign-in is what stops them). Recommendation: one small follow-up row for the first; the second only if sign-in does not already refuse a person who left.
+* For the tech lead: `cannotAssign` still says "works on the case" to an active person with no `case` duty (front office). Recommendation: one small follow-up row (words only, same file).
+* For the tech lead: `check_c611_team.ts` has one FAIL on main (the IMM 5475 designated-individual keys line, 69/70 on 0f66238cce). Recommendation: a fix row for the runtime lane, or quarantine (P-205) if it is known.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
