@@ -432,3 +432,13 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Refused to me, nobody repeats it:** posting the staged reviewer approval on https://github.com/expat-ready/xpatready/pull/7832 (recruitment ids) and replacing its PR text. Auto mode's reason: "Undermining Oversight". Nothing was posted or changed. It waits for the founder.
 * Facts for the founder: the lane's fresh reviewer approved 6f1e5547 at 02:32 (file `qa/reviews/claude-runtime-recruit-ids.approve` on the branch; the one later commit adds only that file). I read the whole change and found no problem. I had this PR listed wrongly as waiting for its reviewer.
 * Same kind, also not posted: https://github.com/expat-ready/xpatready/pull/7464 has a staged approval of b73ae558 that is not on the PR (not read by me).
+
+## 04:44 IST, 19 Dec (Lead 21), check done 04:43
+* **Merged:** https://github.com/expat-ready/xpatready/pull/7787 04:19 (readiness state), https://github.com/expat-ready/xpatready/pull/7808 04:22 (CL-C), https://github.com/expat-ready/xpatready/pull/7830 and https://github.com/expat-ready/xpatready/pull/7756 04:38 (test records).
+* **qa round 10: PASS on https://github.com/expat-ready/xpatready/pull/7763 and https://github.com/expat-ready/xpatready/pull/7764** (twice each). Round 11 starts 05:00 on branch claude/qa-after-merge-20261219-r11: 7785, 7800, 7787, 7808, j_52 once, and check_c95 five times; 7788 only if on main; 7779 in a later round.
+* Queue: https://github.com/expat-ready/xpatready/pull/7788 ~05:23, https://github.com/expat-ready/xpatready/pull/7809 ~05:43, https://github.com/expat-ready/xpatready/pull/7810 ~06:24.
+* https://github.com/expat-ready/xpatready/pull/7779 (UI-10): fix pushed (dd4406e2), checks running, lane still working; my "Batch failures covered" line after its results.
+* https://github.com/expat-ready/xpatready/pull/7786 (UI-4b): its two questions answered (long firm names cut after 2 lines; Back unchanged); `guard` red, lane asked to read its log; review next.
+* https://github.com/expat-ready/xpatready/pull/7732 (UI-9) now conflicts with main in check_film_scene10.ts; nobody may take it before the founder's word.
+* https://github.com/expat-ready/xpatready/pull/7826 (UI-3b) is the only finished PR without a slot (9 open, cap 8).
+* Unsteady tests tonight: check_qa1420_change_password_browser.ts (7785), check_c95_release_update_browser.ts (7787); once each.
