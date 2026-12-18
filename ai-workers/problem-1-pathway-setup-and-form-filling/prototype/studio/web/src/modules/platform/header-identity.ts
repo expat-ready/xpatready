@@ -6,8 +6,9 @@
 import { z } from "zod";
 import { roleLabel } from "./staff/contract.ts";
 
-/** GET /api/platform/branding/header: the firm's name and its logo's link (null: no logo). */
-export const HeaderFirm = z.object({ name: z.string(), logo: z.string().nullable() });
+/** GET /api/platform/branding/header: the firm's name, its logo's link (null: no logo) and its brand colour (UI-4a: always a
+ *  #rrggbb, the firm's own or the brand primary; the header's monogram is drawn in it). */
+export const HeaderFirm = z.object({ name: z.string(), logo: z.string().nullable(), colour: z.string().regex(/^#[0-9a-fA-F]{6}$/, "a colour as #rrggbb") });
 export type HeaderFirm = z.infer<typeof HeaderFirm>;
 
 export const NO_FIRM_NAME = "Your firm";

@@ -1,4 +1,4 @@
-// IR-3: the header's read of the person's own firm (name and logo link), GET /api/platform/branding/header. Its own file
+// IR-3: the header's read of the person's own firm (name, logo link and, UI-4a, brand colour), GET /api/platform/branding/header. Its own file
 // with its own staffApi import, so the frame's shared session import line can change (PF-4br's sign-out) without it.
 import { useQuery } from "@tanstack/react-query";
 import { HeaderFirm } from "./header-identity";
