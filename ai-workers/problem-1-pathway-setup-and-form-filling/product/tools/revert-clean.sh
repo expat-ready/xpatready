@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # PIPE-CLEAN-REVERT (recovery d, 8 Dec): a revert holds only the revert. When a merge turns main red, the fix is a plain
 # `git revert` of that merge; nothing else rides inside it (a flaky suite outside it is re-run, not fixed in it).
-# pr-rules runs this on every PR event. A PR whose title does not start with "Revert" passes at once. A "Revert" PR:
+# pr-rules runs this on every PR event. A PR whose title does not start with "Revert" passes at once, unless its head
+# branch is claude/main-green-revert-* (main-revert.sh's, HEAD_REF): that branch merges with no reviewer line (P-1116,
+# MAIN-REVERT-AUTO), so it is held to this rule whatever its title, and a hand edit there fails. A "Revert" PR:
 #   1. names exactly one merge on main, found in this order: a "This reverts commit <sha>" line in the branch's commit
 #      messages (git revert writes it) or the body, else a 7-40 hex sha in the title, else "#N" in the title or a
 #      "Reverts owner/repo#N" line in the body (GitHub's Revert button), read as main's "Merge pull request #N from"
@@ -10,7 +12,7 @@
 #      both diffs are taken with no context lines and no line numbers or blob ids, so a merge reverted after main moved
 #      on elsewhere still passes; one extra, missing or changed line, file or mode fails, and the step names the files.
 # Fails closed (LR-043): a fetch, a read or a sha that is not here is exit 1, never a pass.
-#   TITLE=<pr title> BODY=<pr body> [PR_BASE=<base branch, default main>] bash product/tools/revert-clean.sh <pr-head-sha>
+#   TITLE=<pr title> BODY=<pr body> [PR_BASE=<base branch, default main>] [HEAD_REF=<pr head branch>] bash product/tools/revert-clean.sh <pr-head-sha>
 # Env (tests): RC_REMOTE (default origin), RC_NO_FETCH=1 (the fixture already holds main and the head).
 # Exit 0 clean or not a revert · 1 refused or could not run. Test: check-revert-clean.sh. Reads git only, US$0.
 set -uo pipefail
@@ -18,9 +20,11 @@ REMOTE="${RC_REMOTE:-origin}"
 BASE_REF="${PR_BASE:-main}"   # the PR's base branch (pr-rules passes it); "main" below means this branch
 TITLE="${TITLE:-}"; BODY="${BODY:-}"
 err() { echo "::error title=clean revert (PIPE-CLEAN-REVERT)::$1"; exit 1; }
+auto=""; [[ "${HEAD_REF:-}" == claude/main-green-revert-* ]] && auto=1   # P-1116: main-revert.sh's branch, no reviewer line
 case "$TITLE" in
   [Rr]evert[[:space:]]*|[Rr]evert:*|[Rr]evert\"*) ;;
-  *) echo "PASS  clean revert: not a revert PR (the title does not start with \"Revert\")"; exit 0;;
+  *) [ -n "$auto" ] || { echo "PASS  clean revert: not a revert PR (the title does not start with \"Revert\")"; exit 0; }
+     echo "clean revert: branch ${HEAD_REF} (main-revert.sh's, merges with no reviewer line, P-1116): held to the rule whatever the title";;
 esac
 head="${1:-}"
 [[ "$head" =~ ^[0-9a-f]{7,40}$ ]] || err "want the PR head sha, not '${head}' (fails closed)"
@@ -76,4 +80,4 @@ changed=$(comm -12 "$TMPD/wf" "$TMPD/gf" | while IFS= read -r f; do
   cmp -s <(git diff --no-renames --binary -U0 "$target" "$target^1" -- "$f" | norm) <(git diff --no-renames --binary -U0 "$base" "$head" -- "$f" | norm) || echo "$f"; done | head -20 | paste -sd' ' -)
 echo "The PR's diff against the inverse of ${target:0:12} (- the inverse, + the PR; no context):"
 diff "$TMPD/want" "$TMPD/got" | head -60
-err "a revert holds only the revert: this PR is not exactly the inverse of ${target:0:12} ($subj).${extra:+ Files not in the merge: $extra.}${missing:+ Files of the merge left out: $missing.}${changed:+ Files that differ from the inverse: $changed.} Fix: a plain git revert -m 1 ${target:0:12}, nothing else; a flaky suite is re-run, a fix goes in its own PR"
+err "${auto:+branch $HEAD_REF (claude/main-green-revert-*, merges with no reviewer, P-1116): }a revert holds only the revert: this PR is not exactly the inverse of ${target:0:12} ($subj).${extra:+ Files not in the merge: $extra.}${missing:+ Files of the merge left out: $missing.}${changed:+ Files that differ from the inverse: $changed.} Fix: a plain git revert -m 1 ${target:0:12}, nothing else; a flaky suite is re-run, a fix goes in its own PR"

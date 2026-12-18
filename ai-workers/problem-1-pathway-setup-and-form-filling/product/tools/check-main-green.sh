@@ -52,6 +52,10 @@ case "\$1 \$2" in
   "api repos/o/r/actions/runs/2") echo "2026-12-18T02:00:00Z";;
   "api repos/o/r/actions/workflows/pr-suites.yml/runs?event=push&branch=main&status=completed&per_page=30")
     echo '[{"id":1,"created_at":"2026-12-18T01:00:00Z","conclusion":"success","head_sha":"$c0"}]';;
+  "api repos/o/r/actions/workflows/pr-suites.yml/runs?event=push&branch=main&per_page=30")   # after the grace (P-1116)
+    q=""; while [ \$# -gt 0 ]; do [ "\$1" = --jq ] && q=\$2; shift; done
+    jq "{workflow_runs: .}" "$T/newer.json" | jq "\$q";;
+  "api repos/o/r/issues/9/comments") echo "\$*" >> "$T/comment.log";;
   "api repos/o/r/pulls?state=open&head=o:"*) echo 0;;
   "api repos/o/r/pulls") echo 41; echo "\$*" >> "$T/pr.log"; echo opened >> "$T/pr.count";;
   "api repos/o/r/issues/41/labels") echo "\$*" >> "$T/label.log";;
@@ -65,10 +69,15 @@ cat > "$T/pick" <<'EOF'
 git diff --name-only "$1" | grep -q '^b.txt$' && echo check_b.ts; echo check_smoke.ts
 EOF
 chmod +x "$T/pick"
-run() { RED_RUN=$1 RED_SHA=$2 REPO=o/r MR_GH="$T/gh" MR_PICK="$T/pick" MR_NO_PUSH_AUTH=1 GITHUB_STEP_SUMMARY=/dev/stdout bash "$TOOLS/main-revert.sh" 2>&1; }
+echo '[]' > "$T/newer.json"   # main's push runs after the red one (none: still red after the grace)
+RED_END=$(date -u -d 2026-12-18T02:00:00Z +%s)   # the fake red run ends 02:00 UTC; MR_NOW is the clock, MR_SLEEP=true
+run() { RED_RUN=$1 RED_SHA=$2 REPO=o/r MR_GH="$T/gh" MR_PICK="$T/pick" MR_NO_PUSH_AUTH=1 MR_NOW="${NOW:-$RED_END}" MR_SLEEP=true GITHUB_STEP_SUMMARY=/dev/stdout bash "$TOOLS/main-revert.sh" 2>&1; }
 o=$(run 2 "$m1"); r=$?
 br=claude/main-green-revert-${m1:0:12}
 ok "a simulated red push opens one revert PR, labelled urgent" "$([ $r = 0 ] && [ "$(grep -c . "$T/pr.count" 2>/dev/null)" = 1 ] && grep -q "head=$br" "$T/pr.log" && grep -q 'title=Revert "Merge pull request #9' "$T/pr.log" && grep -q 'labels\[\]=urgent' "$T/label.log" && echo 1)" "exit $r: $o"
+ok "P-1116: red for 30+ min (no newer run) -> it waited the 30-min grace first, then opened the PR" "$(grep -q 'grace: waiting 30 min, to 02:30 UTC' <<<"$o" && grep -q 'still red after the grace: no newer' <<<"$o" && echo 1)" "$o"
+ok "P-1116: the PR body says no reviewer line is needed and pr-rules proves the inverse" "$(grep -q 'no reviewer line is needed' "$T/pr.log" && ! grep -q 'a reviewer still posts' "$T/pr.log" "$TOOLS/main-revert.sh" && echo 1)"
+ok "P-1116: the reverted PR (#9) is told: the red suite, the run id, re-open with the fix" "$(grep -q 'check_b.ts' "$T/comment.log" && grep -q 'actions/runs/2' "$T/comment.log" && grep -q 'Re-open with the fix' "$T/comment.log" && grep -q 'reverted in #41' "$T/comment.log" && echo 1)" "$(cat "$T/comment.log" 2>/dev/null)"
 git fetch -q origin "$br" 2>/dev/null
 ok "... its branch is a plain git revert of that merge (main's tree before it, one commit)" "$([ "$(git rev-parse "FETCH_HEAD^{tree}")" = "$(git rev-parse "$c0^{tree}")" ] && [ "$(git rev-list --count "$m1..FETCH_HEAD")" = 1 ] && git log -1 --format=%B FETCH_HEAD | grep -q "This reverts commit $m1" && echo 1)"
 rh=$(git rev-parse FETCH_HEAD)
@@ -78,6 +87,34 @@ ok "... and the PR body names the reverted merge (PIPE-CLEAN-REVERT can read it)
 gc checkout -q main
 o=$(run 2 "$m1"); r=$?
 ok "a second run for the same red opens no second PR" "$([ $r = 0 ] && [ "$(grep -c . "$T/pr.count")" = 1 ] && grep -q 'already exists' <<<"$o" && echo 1)" "exit $r: $o"
+# P-1116 grace cases: fresh state each (no branch, no PR yet)
+fresh() { gc checkout -q main; git branch -q -D "$br" 2>/dev/null; git push -q origin --delete "$br" 2>/dev/null; rm -f "$T/pr.log" "$T/pr.count" "$T/comment.log"; }
+fresh; echo '[{"id":3,"head_branch":"main","created_at":"2026-12-18T02:10:00Z","status":"completed","conclusion":"success","head_sha":"'"$m1"'"}]' > "$T/newer.json"
+o=$(run 2 "$m1"); r=$?
+ok "P-1116: red, then a green push run on main within 30 min -> no revert PR, the summary says why" "$([ $r = 0 ] && [ ! -s "$T/pr.count" ] && grep -q 'main went green again within the grace (pr-suites run 3' <<<"$o" && echo 1)" "exit $r: $o"
+fresh; echo '[{"id":4,"head_branch":"main","created_at":"2026-12-18T02:10:00Z","status":"completed","conclusion":"failure","head_sha":"'"$m1"'"}]' > "$T/newer.json"; mkrows "$A/4" failure check_b.ts=FAIL check_a.ts=PASS
+o=$(run 2 "$m1"); r=$?
+ok "P-1116: a newer run still red on the same suite after 30 min -> the revert PR now" "$([ $r = 0 ] && [ "$(grep -c . "$T/pr.count" 2>/dev/null)" = 1 ] && grep -q 'still red on the same suite after the grace: newer run 4' <<<"$o" && echo 1)" "exit $r: $o"
+fresh; mkrows "$A/4" failure check_b.ts=PASS check_a.ts=FAIL check_c.ts=FAIL
+o=$(run 2 "$m1"); r=$?
+ok "P-1116: a newer red run on a different suite -> no PR here (its own run decides)" "$([ $r = 0 ] && [ ! -s "$T/pr.count" ] && grep -q 'newer red run 4 does not pick' <<<"$o" && echo 1)" "exit $r: $o"
+fresh; echo '[{"id":5,"head_branch":"main","created_at":"2026-12-18T02:20:00Z","status":"in_progress","conclusion":null,"head_sha":"'"$m1"'"}]' > "$T/newer.json"
+o=$(MR_POLL=600 run 2 "$m1"); r=$?
+ok "P-1116: a newer run still running -> reads again, at most 30 more min, then opens the PR" "$([ $r = 0 ] && [ "$(grep -c 'still running; reading again' <<<"$o")" = 3 ] && [ "$(grep -c . "$T/pr.count" 2>/dev/null)" = 1 ] && grep -q 'waited 60 min in all' <<<"$o" && echo 1)" "exit $r: $o"
+fresh; echo '[]' > "$T/newer.json"
+o=$(NOW=$((RED_END + 3600)) run 2 "$m1"); r=$?
+ok "P-1116: a job that starts after the grace has passed waits no more" "$([ $r = 0 ] && ! grep -q 'grace: waiting' <<<"$o" && [ "$(grep -c . "$T/pr.count" 2>/dev/null)" = 1 ] && echo 1)" "exit $r: $o"
+git fetch -q origin "$br" 2>/dev/null; rh=$(git rev-parse FETCH_HEAD)
+gc checkout -q -b edited "$rh"; echo extra > z.txt; git add z.txt; gc commit -q -m "edit by hand"; eh=$(git rev-parse HEAD); gc checkout -q main
+o=$(TITLE="Fix main" BODY="" HEAD_REF="$br" RC_NO_FETCH=1 bash "$TOOLS/revert-clean.sh" "$eh" 2>&1); r=$?
+ok "P-1116: a revert branch edited by hand fails pr-rules even with a title that is not \"Revert\" (it never merges without a person)" "$([ $r = 1 ] && grep -q 'claude/main-green-revert-' <<<"$o" && echo 1)" "exit $r: $o"
+o=$(TITLE="Revert \"Merge pull request #9 from o/feat\"" BODY="" HEAD_REF="$br" RC_NO_FETCH=1 bash "$TOOLS/revert-clean.sh" "$eh" 2>&1); r=$?
+ok "P-1116: ... and with its Revert title (an extra file)" "$([ $r = 1 ] && grep -q 'Files not in the merge: z.txt' <<<"$o" && echo 1)" "exit $r: $o"
+o=$(TITLE="Fix main" BODY="" HEAD_REF="$br" RC_NO_FETCH=1 bash "$TOOLS/revert-clean.sh" "$rh" 2>&1); r=$?
+ok "P-1116: the untouched revert branch passes whatever its title" "$([ $r = 0 ] && echo 1)" "exit $r: $o"
+ok "P-1116: pr-rules passes the head branch to revert-clean.sh" "$(grep -A6 'PIPE-CLEAN-REVERT)$' "$W/pr-rules.yml" | grep -q 'HEAD_REF: "\${{ github.event.pull_request.head.ref }}"' && echo 1)"
+ok "P-1116: main-revert.yml: grace 30 + extra 30, job time-out above both" "$(grep -q 'GRACE_MIN: "30"' "$W/main-revert.yml" && grep -q 'EXTRA_MIN: "30"' "$W/main-revert.yml" && grep -qE 'timeout-minutes: (7[5-9]|[89][0-9])' "$W/main-revert.yml" && echo 1)"
+echo '[]' > "$T/newer.json"; fresh
 mkrows "$A/1" failure check_b.ts=FAIL check_a.ts=PASS; rm -f "$T/pr.log" "$T/pr.count"
 git push -q origin --delete "$br" 2>/dev/null
 o=$(run 2 "$m1"); r=$?
