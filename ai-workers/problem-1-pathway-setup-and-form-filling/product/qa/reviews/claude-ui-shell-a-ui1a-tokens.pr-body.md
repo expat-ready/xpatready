@@ -45,6 +45,21 @@ The head now merges main (a merge commit, not a rebase: no force-push). On the n
 
 These commits clear the earlier Approve: the reviewer reads this head again.
 
+## After the second Approve (head c97cb9561d): the conflict with #7572, cleared
+#7572 (SETTINGS-NO-TAB) merged at 09:55 UTC and changed the line next to this PR's `<main>` in `frame.tsx`, so the PR left the queue ("conflict with base branch"). As expected above, the head now merges origin/main (05cf50c940; a merge commit, no rebase, no force-push) and takes both sides: main's `data-workspace-open="menu"` on the menu wrapper (`workspace.tsx` reads it to tell a menu link from a record link) and this PR's gutter comment and `xl:px-8` on `<main>`. No other file conflicted; `git merge-tree origin/main <head>` is clean.
+
+On the merge head, each browser check on a fresh isolated copy (`AI_LIVE=off`, `PLATFORM_IDENTITY=local`), web rebuilt first:
+
+| Check | Result |
+| --- | --- |
+| `check_ui1a_shell_tokens.ts` | 18/18, exit 0 |
+| `check_ui1a_page_scaffold_browser.ts` | 46/46, exit 0 |
+| `check_pf31_multitab_browser.ts` | 76/76, exit 0 |
+| `check_tab_row.ts` (#7572's own) | 25/25, exit 0 |
+| `run-suites --changed 05cf50c940..HEAD --direct` | 29 chosen, **28 PASS**, 1 quarantined (`check_screen01_api.ts`, P-205), exit 0 |
+
+Batch failures: the only batch that held this PR, #7720, is already covered (comment of 08:41 UTC: `check_launch_options.ts`, main's own, fixed by #7725). The later dequeue was the conflict, not a batch failure, so no new "Batch failures covered:" line is owed.
+
 ## Checks and results
 * `tests/check_ui1a_shell_tokens.ts` (new, no server): **18/18**. T1 sheet loaded after tokens.css and holds every token §3/§11.2 name; T2 no raw colour or corner (fail: a planted hex is caught); T3 every status text on its tint ≥ 4.5:1, light and dark (light: info 7.28, done 7.27, needs you 9.47, error 7.21, AI 6.31; dark: info 4.74 … ; fail: a 60% tint is caught); T4 control edge and focus ring ≥ 3:1 both sheets (input on white 3.36, on the page grey 3.14; fail: the old neutral-300 edge, 1.84, is caught); T5 heading font Inter; T6 focus ring and scroll padding. The check found one real gap while building: the dark selected tint at 22% put link text at 4.04:1; it is now 12% (4.74:1).
 * `tests/check_ui1a_page_scaffold_browser.ts` (new, isolated copy, Owner, recording on): **46/46**. S1 title/purpose/actions-right on Settings, Team, Firm profile, Offices at 1440 (fail: a planted 20 px title); S2 at 390 each action full width, 44 px, primary first (fails: a 120 px action, a secondary above the primary); S3 **scrollWidth = 320 at 320** on the 4 scaffold pages and Film 1's Home, Leads, Plan and billing, Cases, Clients, Tasks, Profile (fail: a planted 400 px box); S4 focus ring 2 px solid at 2 px offset in the ring colour, scroll-padding-top 112 px; S5 axe 0 serious or critical on the scaffold pages at 1440 and 390.
