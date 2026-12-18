@@ -55,8 +55,8 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   step("BR-1 fail → redirect: the old Sources and forms address opens Forms", /\/c\/[^/]+\/forms$/.test(p.url()), p.url());
   await p.goto(`${BASE}/c/${C}/configuration?area=documents`); await p.waitForURL(/\/documents/);
   step("BR-1: the old Configuration › Documents address opens Documents", /\/documents/.test(p.url()), p.url());
-  await p.goto(`${BASE}/c/${C}/pqr`); await p.waitForURL(/\/overview/);
-  step("BR-1 fail: an unknown tab opens Overview", /\/overview/.test(p.url()), p.url());
+  await p.goto(`${BASE}/c/${C}/pqr`); await p.locator("[data-not-found]").first().waitFor({ timeout: 15000 }).catch(() => {});
+  step("BR-1 fail: an unknown tab shows Page not found and stays put (QA-1344)", await p.locator("[data-not-found]").count() > 0 && /\/pqr$/.test(p.url()), p.url());
 
   // ======================================================== Overview only reports (BR-2, P-118 Q5)
   await go("overview");

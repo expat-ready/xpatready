@@ -1,6 +1,5 @@
 // BUG-BATCH B (P-1109, P-1102; film path, screens and runtime words; screens lane): the rules of the batch's Minor fixes,
-// read without a server. Per row a FIX line on the rule, a "main" line that runs main's own words or expression (copied
-// here) against the same test and shows it fails, and WIRED lines that read the screen's source and fail if the screen
+// read without a server. Per row a FIX line on the rule and WIRED lines that read the screen's source and fail if the screen
 // does not use the rule. On main this file fails at once: web/src/pages/bug-batch-b.ts and signTitle are not there.
 // No server, no database, no model call (US$0).
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_bug_batch_b.ts
@@ -22,8 +21,6 @@ const DEMO_WORDS = /\bdemo\b|\breset\b/i;
   ok("QA-1344 FIX: a combination's tab is known (none, each tab, the two old names) and a made-up one is not",
     [undefined, "overview", "forms", "questionnaires", "documents", "review", "configuration", "sources"].every(B.knownTab) && !B.knownTab("zz-unknown") && !B.knownTab("Overview"));
   ok("QA-1344 FIX: each Content area's way back names a real place and no \"demo\" or \"reset\"", Object.values(B.CONTENT_BACK).every((b) => b.to.startsWith("/") && /^Back to /.test(b.label) && !DEMO_WORDS.test(b.label)));
-  const mainTab = (t: string | undefined) => (t === "configuration" ? "forms" : t === "sources" ? "forms" : ["overview", "forms", "questionnaires", "documents", "review"].includes(t ?? "") ? t : "overview");
-  ok("QA-1344 main: main moves /c/<id>/zz-unknown to Overview without a word (fails the FIX test)", mainTab("zz-unknown") === "overview");
   const pages: [string, RegExp[]][] = [
     ["pages/combination.tsx", [/if \(!knownTab\(given\)\) return <NotFoundBody back=\{CONTENT_BACK\.content\} \/>;/, /if \(isNotFound\(o\.error\)\) return <NotFoundBody back=\{CONTENT_BACK\.content\} \/>;/]],
     ["pages/job.tsx", [/if \(isNotFound\(j\.error\)\) return <NotFoundBody back=\{CONTENT_BACK\.content\} \/>;/]],
@@ -55,7 +52,6 @@ const DEMO_WORDS = /\bdemo\b|\breset\b/i;
   const panel = web("modules/front-office/booking/calendar/detail-panel.tsx");
   ok("QA-1346 (d) WIRED: a booking address that names no booking says \"Booking not found\" in the panel (Close goes back to the calendar)",
     /BOOKING_NOT_FOUND = \{ title: "Booking not found"/.test(panel) && /title=\{BOOKING_NOT_FOUND\.title\}/.test(panel) && !/This booking is not available\./.test(panel));
-  ok("QA-1346 main: main's words fail the qa sweep's rule (no \"not found\", \"no such\" or \"does not exist\")", !/not found|no such|does not exist/i.test("This booking is not available. It may have been moved to someone else, or you may not see it."));
 }
 
 // ---- QA-1313: the Configurator's first look in plain words (the tab's name, Smart questionnaire (SQR), is PRODUCT §4's)
@@ -64,7 +60,6 @@ const DEMO_WORDS = /\bdemo\b|\breset\b/i;
   const reasons = [namedReason(held("printed")), namedReason(held("sample"))];
   ok("QA-1313 FIX: a section's naming reason says where the words come from, not how the sample was loaded", reasons.every((r) => !/sample loader|naming step/.test(r) && /^Named /.test(r)), reasons);
   ok("QA-1313 FIX: the reason is still marked Sample (AGENTS rule 4)", reasons.every((r) => /\(Sample[,)]/.test(r)));
-  ok("QA-1313 main: main's reason named the loader and the person's naming step (fails the FIX test)", /sample loader/.test("Named by the sample loader through the person's naming step, from the words the form prints"));
   const loader = file("api/src/features/checkpoint/060-sections-from-forms.ts");
   ok("QA-1313 WIRED: the configured checkpoint names a section by where its words come from, not by the loader", !/Named by the sample loader/.test(loader) && /reason: `Named from the heading the form prints over it,/.test(loader));
   const forms = web("pages/library-forms.tsx");
