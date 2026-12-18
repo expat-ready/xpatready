@@ -154,6 +154,33 @@ Steps 1-4 name the sign-up screens as the desk expects to find them; the sign-up
 3. **Records mismatch for the Lead:** `design/accounts-register.md` row 8 records the company mailbox as "Expat Ready's own" Workspace (29 Nov); the brief says the domain is a secondary domain in the other company's account. The register needs the Lead's correction (not changed here: records-only, one file).
 4. `product/BACKLOG.md` has no GOOGLE-ORG-SETUP row on `main` (see header).
 
+## 7. Follow-up (Founder desk 6, 10:4x IST): create the project in the other company's organisation now, move it later?
+
+All quotes read 18 Dec 2026.
+
+| # | Question | Google's words | Source |
+|---|---|---|---|
+| F1 | (a) Can it move? | "You can migrate a Google Cloud project between organization resources, or move a standalone project … into an organization resource." | https://docs.cloud.google.com/resource-manager/docs/perform-migration |
+| F2 | (a) Roles | Project IAM Admin on the project, Project Mover on its parent, Project Creator on the destination organisation; "These roles must be granted to the same user account in both the source and destination organizations." | same page |
+| F3 | (a) Organisation policies | "By default, project migration is restricted. You must explicitly allow the export and import by setting organization policies at the root of both organizations … you must have the roles/orgPolicy.policyAdmin role on the parent and the destination organization." Source: `constraints/resourcemanager.allowedExportDestinations`; destination: `constraints/resourcemanager.allowedImportSources`. "If these policies are not enforced, the migration command returns a FAILED_PRECONDITION error." | same page |
+| F4 | (a) Undo | "migrations between organizations don't automatically roll back … you must manually perform a rollback." Back to "No organization" needs Cloud Customer Care (§2). | same page; https://docs.cloud.google.com/resource-manager/docs/project-migration |
+| F5 | (a) What changes | Project ID and number, direct IAM roles and billing stay; "Roles granted at the source organization or folder level are lost"; "Source constraints are replaced by destination constraints." | https://docs.cloud.google.com/resource-manager/docs/project-migration |
+| F6 | (a) Billing | "Moving a project from one organization resource to another doesn't impact billing. Charges continue against the old billing account." | https://docs.cloud.google.com/resource-manager/docs/create-migration-plan |
+| F7 | (b) OAuth after the move | Only one case is covered: "If your project uses an Internal OAuth consent screen, only destination organization resource members can authorize requests after migration. This change can take up to 24 hours". Whether an **External** consent screen, its **brand verification status** and its **OAuth clients** survive the move unchanged, or verification must be redone: **not stated by Google**. Project ID and number stay (F5), so the client IDs' project is unchanged. | https://docs.cloud.google.com/resource-manager/docs/handle-special-cases |
+| F8 | (c) Who controls it meanwhile | "Organization administrators control all resources centrally. They can view and manage all project resources in your company." "You can also grant roles at the organization level, which all project and folder resources under the organization resource inherit." Also every domain user gets Project Creator and Billing Account Creator on the organisation by default (O3). | https://docs.cloud.google.com/resource-manager/docs/cloud-platform-resource-hierarchy |
+| F9 | (a) The console's "can't be changed later" | Wording of that console note: **not on the pages read**, so its exact meaning is not stated by Google. Read with F1-F4, it means the project settings page cannot change the parent; the change is a migration (F1-F3). | — |
+
+**Effort and risk compared with route A Phase 1:**
+
+| | Other company's organisation now, move later | Route A Phase 1 now |
+|---|---|---|
+| Cost | US$0 now | US$8.40 a month (P1) |
+| Mail impact | none now | none |
+| Later effort | Both organisations: one account with roles in both (F2), policy admins set export and import (F3), the other company's admin clicks; re-check inherited roles and policies (F5); move billing separately (F6) | none: the project is already ours |
+| Risks | Their admins can view and manage it until moved (F8); brand verification after the move is not stated by Google (F7); the move needs their cooperation at a time we do not control; the later route A still needs its own Workspace account anyway | the 48-hour mail window, later and at a time we choose (§3) |
+
+**Recommendation: do not create it in the other company's organisation.** Route A Phase 1 costs US$8.40 a month, has no mail impact, and makes the move unnecessary. If the founder cannot spend before investor approval, the lower-risk interim is a project under **"No organization"** from the founder's own account: it moves into our organisation later with our permissions only ("To move a standalone project, you only need the required IAM permissions on the project and destination organization resource, along with the necessary organization policies on the destination", F1 page). Brand verification after that move is also not stated by Google.
+
 ## For the tech lead (one screen for the founder)
 
 - **What we need:** our own Google account so Google Cloud projects belong to Expat Ready, not to the other company.
