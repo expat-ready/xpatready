@@ -2,7 +2,7 @@ Title: runtime: SIGNUP-NO-EMAIL (PF-5cog, R1.1) — diagnosis first: why the sta
 
 For the tech lead (Lead 13). Brief SIGNUP-NO-EMAIL, 18 Dec. Rows: PF-5cog (R1.1), FILM-1-READY lines 15 and 27. Decisions: P-1051, P-1045, P-566, P-502.
 
-**State: step 4 (desk read) asked; no fix yet.** P-502: the cause is not proven from code alone, so this PR holds the trace and the question. The fix (step 5) comes once the desk's read names the cause.
+**State (07:2x IST, after Founder desk 6's read): no code fault shown on our side.** The 202 at 00:58:24Z was followed by the platform send job `done` at 00:58:26Z on the new copy 17bfc9cf (started 00:48:04Z), with no error line. SES (production access) shows 1 send and 0% bounces. So D1 to D5 below are ruled out for this attempt, and the email most likely left SES. Leading cause, not yet proven: on no-domain staging the email goes out From the founder's own hand-verified address (PF-4bv) through SES with no DMARC alignment, so his mailbox junks or quarantines it as a spoof of its own domain. Asked on the PR (desk read 2): the SES `Send` metric by minute, whether the sign-up address is the sender identity, and the founder's spam/quarantine with the `Authentication-Results` verdicts. If confirmed, the cause is configuration only: a `deploy/cdk` change so no-domain staging sends from the verified staging domain identity (founder-merged), and no app-code change.
 
 ## 1. The send path, traced in code (main at 5aea3d8)
 
