@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 const base = 'http://localhost:4471';
 const say = (...a) => console.log(...a);
 (async () => {
-  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage();
+  const b = await chromium.launch(require(require('path').join(__dirname, '../../../acceptance/lib/launch-options.cjs')).launchOptions({ headless: true })); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage();
   await p.goto(base + '/home', { waitUntil: 'networkidle' });
   await p.locator('input').nth(2).fill('sample-firm'); await p.locator('input[type=email]').fill('representative@sample-firm.example.com');
   await p.getByRole('button', { name: 'Sign in', exact: true }).click(); await p.waitForTimeout(2500);
