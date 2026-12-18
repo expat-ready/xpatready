@@ -102,8 +102,9 @@ export class RecoverDoor {
     if (!p || !p.active || p.locked) return;
     const r = await port.forgot(email, address);
     if (r.localCode) {
-      const sent = await handleCustomEmail({ triggerSource: "CustomEmailSender_ForgotPassword", request: { code: r.localCode, userAttributes: { email } } },
-        { decrypt: async (c) => c, mail: this.mail, firmOf: async () => p.firmId });
+      // As the person's firm: the real MailPort writes its outbox row under the walls (PF-12), and this work has no request firm.
+      const sent = await withFirm(p.firmId, () => handleCustomEmail({ triggerSource: "CustomEmailSender_ForgotPassword", request: { code: r.localCode, userAttributes: { email } } },
+        { decrypt: async (c) => c, mail: this.mail, firmOf: async () => p.firmId }));
       if (!sent.sent) console.warn("recover: the stand-in's reset code was not mailed");
     }
     await this.line(p, "platform.staff.password_reset_asked", "a staff member asked for a code to reset their password", null, null);

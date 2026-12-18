@@ -73,6 +73,11 @@ const cogId = new CognitoIdentity(cfg); cogId.cacheJwks(fake.jwks as never);
 const admin = new CognitoIdentityAdmin(cfg, { requestHandler: fake.requestHandler as never, credentials: KEYS, box, now: () => clock.now() });
 const cogPort = new CognitoSignIn(cfg, { requestHandler: fake.requestHandler as never, credentials: KEYS, serverName: "studio.example.test" });
 const mail = fakeMail();
+// The real MailPort (MessagesMail) writes the outbox row as the caller's firm under the walls (PF-12): with no firm it finds no
+// firm and refuses. The fake records the firm each send ran as, so a send outside the person's firm is caught here too.
+const { currentFirm } = await import("../api/src/platform/firm-scope.ts");
+const sentAs: { to: string; firm: string | undefined }[] = [];
+{ const send = mail.send.bind(mail); mail.send = async (m) => { sentAs.push({ to: String(m.to), firm: currentFirm() }); return send(m); }; }
 
 type Res = { status: number; body: any; ms: number };
 const appOf = async (o: { identity: unknown; admin: unknown; signIn: unknown }) => {
@@ -300,6 +305,8 @@ try {
   const lCode = codeIn(Q.email);
   ok("AG1-RECOVER stand-in pass: forgot mails the code with the same sender's words; an unknown email gets the same answer and no mail",
     lk.status === 200 && JSON.stringify(lk.body) === JSON.stringify(lu.body) && /^\d{6}$/.test(lCode) && mail.inbox("nobody.local@example.com").length === 0, [lk.body, lu.body]);
+  ok("AG1-RECOVER stand-in pass: the code's mail is written as the person's firm (the real MailPort refuses a send with no firm under the walls)",
+    sentAs.filter((x) => x.to === Q.email).length === 1 && sentAs.find((x) => x.to === Q.email)?.firm === await firmOf(Q), sentAs.filter((x) => x.to === Q.email).map((x) => !!x.firm));
   const lWrong = await L.call("POST", "/api/platform/session/reset", { body: { email: Q.email, code: String((Number(lCode) + 7) % 1_000_000).padStart(6, "0"), password: strong() } });
   const L_PW = strong(), lDone = await L.call("POST", "/api/platform/session/reset", { body: { email: Q.email, code: lCode, password: L_PW } });
   const lIn = await L.call("POST", "/api/platform/session/sign-in", { body: { email: Q.email, password: L_PW } });

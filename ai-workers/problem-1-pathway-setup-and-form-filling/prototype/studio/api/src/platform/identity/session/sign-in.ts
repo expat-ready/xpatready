@@ -226,7 +226,6 @@ export class SignInDoor {
     if (!s || s.firm.status === "DELETED") return null;
     return { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" };
   }
-  /** The person an attempt was opened for (its staff id), read as their firm, or null (QA-833's line on a wrong code). */
   /** Whether every session of this person was ended at or after `since` (a revocation row other than another device's sign-in). */
   private async endedSince(staffId: string | null | undefined, since: number): Promise<boolean> {
     const p = await this.personOf(staffId);
@@ -234,6 +233,7 @@ export class SignInDoor {
     const r = await withFirm(p.firmId, () => this.db.platformSessionRevocation.findFirst({ where: firmScope(p.firmId, { staffId: p.staffId, revokedAt: { gte: new Date(since) }, reason: { not: "another-device" } }), select: { revokedAt: true } }));
     return !!r;
   }
+  /** The person an attempt was opened for (its staff id), read as their firm, or null (QA-833's line on a wrong code). */
   async personOf(staffId: string | null | undefined): Promise<Person | null> {
     if (!staffId || !UUID_RE.test(staffId)) return null;
     const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f;
