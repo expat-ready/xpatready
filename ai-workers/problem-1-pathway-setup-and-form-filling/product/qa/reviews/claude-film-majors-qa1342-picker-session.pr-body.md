@@ -45,5 +45,8 @@ Duplicate check: open PRs searched over REST for QA-1342, "picker" and "stray": 
 
 Cost: US$0.
 
+## Merge of main (18 Dec, P-270)
+Merged origin/main 850c565338 for GitHub's conflict. Only `qa/BUGS.md` conflicted: main closed QA-1350 and changed QA-1351; this branch changed only QA-1340 and QA-1341 (Lead 11's ruling note). Kept main's QA-1351 and no QA-1350, plus this branch's QA-1340 and QA-1341; against main the file differs only in those two rows. The code merged by itself. Main's STAGING-NO-PICKER and SIGNIN-LANDING touch the same sign-in path: the picker's `signInSimulatedStaff` settles its own landing (`settleArrival`), so a picked Case officer still lands on /cases. Re-run on the merged head: `check_qa1342_picker_session_browser.ts` 59/59, `check_bk4a_browser.cjs` 48/48, `check_bk4a.ts` 22/22, `check_se2_front_office_person.ts` 27/27, `check_signin_landing_browser.ts` 22/22, `check_staging_no_picker_browser.ts` 17/17, `check_stray_signin_gate_browser.ts` 99/99; typecheck no new errors; eslint exit 0. Tries: 1.
+
 ## Review findings, each answered once
 REVIEW
