@@ -31,9 +31,10 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
 * **`check_tab_row.ts`, 59 lines.** Results are under "Runs" below.
 * **It fails on main for the new rules.** Run as it is against main's code, it stops at load: main's `workspace-tabs.ts` exports none of `fitCount`, `recordOf` and the rest. Run with the rules file taken from head (so the browser lines can run) against main's app, see "Runs".
 * **Its breaker lines fail on c2f59a7 and pass now.** On the head before the fix round, 54/59: S0 LMIA, R6 M2 (Undo makes a 13th), R6 M1 (Back makes a 13th), R6 M3 (a typed address closes a pinned tab) and R7 failed. On e9a4a243: 59/59.
-* **Shots**, from the second fresh run, in `screens/UI-SHELL-POLISH/screenshots/`:
-  * `ui10-side-by-side@1440.png` and `ui10-side-by-side@390.png`: the mockup on the left, the app on the right. Both show a pinned first tab with a pin icon, the 24 px ×, "+N", "Close all" at the right end and the six-item tab menu.
-  * `ui10-tabs@1440.png`, `ui10-tabs@390.png`, `ui10-cap-undo@1440.png` (the cap's message with Undo).
+* **Shots.** `check_tab_row.ts` writes `ui10-tabs@1440.png`, `ui10-tabs@390.png` and `ui10-cap-undo@1440.png` to `SHOTS_DIR`. They are not committed: screenshots under `product/screens` stay on the copy that made them (`.gitignore`, P-674).
+  * From the second fresh run, each was put beside its mockup (`design/mockups/tabs-1440.png`, `tabs-390.png`) and looked at. Both widths show what the mockups show: a pinned first tab with a pin icon, the 24 px ×, "+N", "Close all" at the right end and the six-item tab menu.
+  * At 390 the menu is shown open, so it covers part of the row.
+  * Any run of the check makes the shots again.
 
 ### Runs
 * **`run-suites.sh --only` on e9a4a243 (cloud session, 18 Dec):** each of these 14 suites ran on its own fresh copy and passed.
