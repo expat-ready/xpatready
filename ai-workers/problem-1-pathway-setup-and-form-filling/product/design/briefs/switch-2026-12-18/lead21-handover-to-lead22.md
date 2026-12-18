@@ -349,3 +349,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 ## 00:19 IST, 19 Dec (Lead 21), check done 00:18
 * https://github.com/expat-ready/xpatready/pull/7753 and https://github.com/expat-ready/xpatready/pull/7749 rejoined the queue by themselves (est. 02:51 and 01:45). No requeue needed.
 * https://github.com/expat-ready/xpatready/pull/7793 (UI-5): part 1 red on check_fo7r_statement.ts (fetch failed, no code cause by the lane's evidence). The re-run was refused to the lane, so the Lead does not press it; on the founder's list.
+
+## 00:44 IST, 19 Dec (Lead 21), check of 00:41
+* Merged: https://github.com/expat-ready/xpatready/pull/7677 (UI-2) 00:26, https://github.com/expat-ready/xpatready/pull/7813 00:28, https://github.com/expat-ready/xpatready/pull/7791 00:29.
+* https://github.com/expat-ready/xpatready/pull/7753: its test is proven in the run (24 of 24, part 3 of run 50355110365); "Batch failures covered" line posted. In the queue.
+* https://github.com/expat-ready/xpatready/pull/7785 (UI-1b): three red parts fixed, Approve on 6a1af32b posted, full run going. It and https://github.com/expat-ready/xpatready/pull/7730 are all UI-4b still waits for; that lane checks by itself.
+* https://github.com/expat-ready/xpatready/pull/7817: Lead read on c2be25e8 posted. The ready-opener should open it; no one needs to press Ready.
+* https://github.com/expat-ready/xpatready/pull/7756: the Lead merges main by hand AFTER https://github.com/expat-ready/xpatready/pull/7814 (both change the bug list). Keep main's lane-B paragraph and the QA-RETEST-1218 paragraph; drop the QA-1363 and QA-1365 rows from BUGS.md (both closed); keep both blocks in BUGS-CLOSED.md.
+* https://github.com/expat-ready/xpatready/pull/7822 holds all of https://github.com/expat-ready/xpatready/pull/7818. New: https://github.com/expat-ready/xpatready/pull/7826 (UI-3b), https://github.com/expat-ready/xpatready/pull/7820 (film run 2).
