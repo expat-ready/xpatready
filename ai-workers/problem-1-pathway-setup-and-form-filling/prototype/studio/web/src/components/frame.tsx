@@ -70,7 +70,7 @@ function WhereLine({ area, where, staff }: { area: Area; where: Where; staff: bo
     // QA-1303: the firm's pages never link to Content (our own staff's area); only a Studio person sees the way back.
     : area === "cases" && isStudioPerson(me) ? { to: "/content", label: "Content", title: "Set up and release the combinations firms open cases on" } : null;
   return (
-    <div className="-mx-4 -mt-5 mb-5 flex items-center gap-x-3 border-b border-border bg-surface-raised px-4 py-1.5 text-sm text-text-muted md:-mx-6 md:px-6" data-where={area}>
+    <div className="-mx-4 -mt-5 mb-5 flex items-center gap-x-3 border-b border-border bg-surface-raised px-4 py-1.5 text-sm text-text-muted md:-mx-6 md:px-6 xl:-mx-8 xl:px-8" data-where={area}>
       {/* The name says where Back goes ("Back: To review"); the menu is hidden below 768 px, so Back is the way out there. */}
       {back ? <Link to={back.to} aria-label={`Back: ${back.label}`} title={`Back to ${back.label}`} data-where-back className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg pr-1 font-medium text-text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><ArrowLeft className="size-3.5" aria-hidden />Back</Link> : null}
       {back ? <span className="h-4 w-px shrink-0 bg-border" aria-hidden /> : null}
@@ -153,7 +153,8 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
       {band}
       <div className="flex flex-1">
         {menu && workspace ? <div className="contents" data-workspace-open>{menu}</div> : menu}
-        <main className="min-w-0 flex-1 px-4 py-5 md:px-6">
+        {/* UI-1a (concept §3): the page gutter, 16 px on a phone, 24 px from 768 px, 32 px from 1280 px (--gutter in shell.css). */}
+        <main className="min-w-0 flex-1 px-4 py-5 md:px-6 xl:px-8">
           <WhereCtx.Provider value={setOwn}>
             <WhereLine area={area} where={where} staff={staff} />
             {/* ADOPT-03: a page that fails shows its error here, inside the frame; the menus stay usable. */}
@@ -167,16 +168,50 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
 }
 
 /** ADOPT-05 (CR-870): the page scaffold new pages use: one h1 (the crumb trail, the frame's own line above, ends at the same
- *  words), an optional intro under it and an actions slot on the right that wraps below the heading at narrow widths. The
- *  page's body follows it. `headingRef` lets a page move focus to its heading (offices, firm profile). */
+ *  words), an optional intro under it and an actions slot on the right. The page's body follows it. `headingRef` lets a
+ *  page move focus to its heading (offices, firm profile).
+ *  UI-1a (UI-SHELL-POLISH concept §2.3, §3, §13 G1; P-1078): the title is 24 px / 600 in the heading font, line 32 px,
+ *  -0.01 em; the intro is the page's one line of purpose (14 px, muted); the actions sit on the right, primary last.
+ *  Below 768 px each action takes its own full-width row of at least 44 px, primary first (the row is reversed, so the
+ *  last action, the primary, comes first), so nothing runs past the screen at 320 px (WCAG 1.4.10; Polaris Page). */
 export function PageScaffold({ title, intro, actions, headingRef, focusable = false }: { title: string; intro?: React.ReactNode; actions?: React.ReactNode;
   headingRef?: React.Ref<HTMLHeadingElement>; /** The heading takes focus from script (tabIndex -1). */ focusable?: boolean }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3" data-page-scaffold>
-      <div className="min-w-0"><h1 ref={headingRef} tabIndex={focusable || headingRef ? -1 : undefined} className="text-2xl font-semibold outline-none">{title}</h1>{intro}</div>
-      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2" data-page-actions>{actions}</div> : null}
+    <header className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between" data-page-scaffold>
+      <div className="min-w-0">
+        <h1 ref={headingRef} tabIndex={focusable || headingRef ? -1 : undefined} className="font-heading text-2xl leading-8 font-semibold tracking-[-0.01em] outline-none [overflow-wrap:anywhere]">{title}</h1>
+        {intro ? <div className="text-sm text-text-muted" data-page-purpose>{intro}</div> : null}
+      </div>
+      {actions ? <div className="flex shrink-0 flex-col-reverse gap-2 max-md:[&>*]:min-h-11 max-md:[&>*]:w-full md:flex-row md:flex-wrap md:items-center md:justify-end" data-page-actions>{actions}</div> : null}
     </header>
   );
+}
+
+/** UI-1a (concept §2.3, §3; P-1059 level 2): a section of a page as a card: white, 1 px border, 12 px corners, 24 px inside
+ *  (16 on a phone), with its 18 px / 600 heading, an optional muted line and its own one action at the top right; on a
+ *  phone the action wraps under the heading. Sections stand 24 px apart (`PageSections`). */
+export function PageSection({ title, description, action, children, className, ...rest }: { title?: React.ReactNode; description?: React.ReactNode; action?: React.ReactNode;
+  children?: React.ReactNode; className?: string } & Omit<React.ComponentProps<"section">, "title">) {
+  const id = React.useId();
+  return (
+    <section aria-labelledby={title ? id : undefined} className={cn("rounded-xl border border-border bg-surface-raised p-4 md:p-6", className)} data-page-section {...rest}>
+      {title || action ? (
+        <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div className="min-w-0">
+            {title ? <h2 id={id} className="font-heading text-lg font-semibold [overflow-wrap:anywhere]">{title}</h2> : null}
+            {description ? <div className="mt-1 text-sm text-text-muted">{description}</div> : null}
+          </div>
+          {action ? <div className="flex shrink-0 flex-wrap items-center gap-2" data-section-action>{action}</div> : null}
+        </div>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+/** The sections of a page, 24 px apart (16 on a phone). */
+export function PageSections({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn("flex flex-col gap-4 md:gap-6", className)}>{children}</div>;
 }
 
 /** IR-3: the firm's logo in the header, decorative (the firm's name is written beside it); gone if the image does not load. */
