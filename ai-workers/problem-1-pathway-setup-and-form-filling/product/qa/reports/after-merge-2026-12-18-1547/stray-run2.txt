@@ -1,0 +1,53 @@
+PASS  setup: a case on the copy  ({"cases":[{"id":"0be9e33a-3c16-4f6f-9daf-4b6a9ce9791c","case_number":"C-2026-00004","reference":"SAMPLE-VV-READY-1","combination":"Visitor visa","status":"OPEN","created_at":"2026-12-18T10:45:59.208Z")
+PASS  setup: the Owner's local session
+PASS  1440 S1 staging signed out /cases: firm sign-in card "Cases"  (run2-1440-S1cases.png)
+PASS  1440 S1 staging signed out /cases/: firm sign-in card "Cases"
+PASS  1440 S1 staging signed out /Cases: firm sign-in card "Cases"
+PASS  1440 S1 staging signed out /cases/clients: firm sign-in card "Cases"
+PASS  1440 S1 staging signed out /cases/<id>: firm sign-in card "Cases"
+PASS  1440 S1 staging signed out /cases/<id>/eligibility: firm sign-in card "Cases"  (run2-1440-S1cases_id_eligibility.png)
+PASS  1440 S1 staging signed out /cases/<id>/review: firm sign-in card "Cases"
+PASS  1440 S1 staging signed out /cases/<id>/questionnaire: firm sign-in card "Cases"
+PASS  1440 S1 staging signed out /content: firm sign-in card "Content"  (run2-1440-S1content.png)
+PASS  1440 S1 staging signed out /review: firm sign-in card "Content"  (run2-1440-S1review.png)
+PASS  1440 S1 staging signed out /release: firm sign-in card "Content"
+PASS  1440 S1 staging signed out /releases: firm sign-in card "Content"
+PASS  1440 S1 staging signed out /structure: firm sign-in card "Content"
+PASS  1440 S1 staging signed out /start: firm sign-in card "Content"
+PASS  1440 S1 staging signed out /library/fields: firm sign-in card "Content"
+PASS  1440 S1 staging signed out /library/forms: firm sign-in card "Content"
+PASS  1440 S1 staging signed out /ai: firm sign-in card "Content"
+PASS  1440 S1 staging signed out /activity: firm sign-in card "Content"
+PASS  1440 S1 staging signed out /content/: firm sign-in card "Content"
+PASS  1440 S2 staging Owner /content: firm frame, "Content is not one of your firm's pages"  (run2-1440-S2-owner-content.png)
+PASS  1440 S2 staging Owner /review: firm frame, "Content is not one of your firm's pages"
+PASS  1440 S2 staging Owner /library/fields: firm frame, "Content is not one of your firm's pages"
+PASS  1440 S2 staging Owner /cases: the case area in the firm's frame  (run2-1440-S2-ownercases.png)
+PASS  1440 S2 staging Owner /cases/<id>: the case area in the firm's frame  (run2-1440-S2-ownercases_id.png)
+PASS  1440 S3 local signed out /cases: the simulated case area as before, no card  ({"goal":"","picker":1,"acting":true})
+PASS  390 S1 staging signed out /cases: firm sign-in card "Cases"  (run2-390-S1cases.png)
+PASS  390 S1 staging signed out /cases/: firm sign-in card "Cases"
+PASS  390 S1 staging signed out /Cases: firm sign-in card "Cases"
+PASS  390 S1 staging signed out /cases/clients: firm sign-in card "Cases"
+PASS  390 S1 staging signed out /cases/<id>: firm sign-in card "Cases"
+PASS  390 S1 staging signed out /cases/<id>/eligibility: firm sign-in card "Cases"  (run2-390-S1cases_id_eligibility.png)
+PASS  390 S1 staging signed out /cases/<id>/review: firm sign-in card "Cases"
+PASS  390 S1 staging signed out /cases/<id>/questionnaire: firm sign-in card "Cases"
+PASS  390 S1 staging signed out /content: firm sign-in card "Content"  (run2-390-S1content.png)
+PASS  390 S1 staging signed out /review: firm sign-in card "Content"  (run2-390-S1review.png)
+PASS  390 S1 staging signed out /release: firm sign-in card "Content"
+PASS  390 S1 staging signed out /releases: firm sign-in card "Content"
+PASS  390 S1 staging signed out /structure: firm sign-in card "Content"
+PASS  390 S1 staging signed out /start: firm sign-in card "Content"
+PASS  390 S1 staging signed out /library/fields: firm sign-in card "Content"
+PASS  390 S1 staging signed out /library/forms: firm sign-in card "Content"
+PASS  390 S1 staging signed out /ai: firm sign-in card "Content"
+PASS  390 S1 staging signed out /activity: firm sign-in card "Content"
+PASS  390 S1 staging signed out /content/: firm sign-in card "Content"
+PASS  390 S2 staging Owner /content: firm frame, "Content is not one of your firm's pages"  (run2-390-S2-owner-content.png)
+PASS  390 S2 staging Owner /review: firm frame, "Content is not one of your firm's pages"
+PASS  390 S2 staging Owner /library/fields: firm frame, "Content is not one of your firm's pages"
+PASS  390 S2 staging Owner /cases: the case area in the firm's frame  (run2-390-S2-ownercases.png)
+PASS  390 S2 staging Owner /cases/<id>: the case area in the firm's frame  (run2-390-S2-ownercases_id.png)
+PASS  390 S3 local signed out /cases: the simulated case area as before, no card  ({"goal":"","picker":1,"acting":false})
+PASS  QA-1340/QA-1341 retest: 52/52 checks

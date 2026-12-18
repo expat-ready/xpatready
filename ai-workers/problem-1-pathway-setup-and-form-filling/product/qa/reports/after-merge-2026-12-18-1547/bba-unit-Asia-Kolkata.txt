@@ -1,0 +1,18 @@
+PASS  QA-358 FIX: on the person's own link no answer words name the officer or the "Confirm section" — ["Answered for you by the person who started the application: it fills your forms now. Keep it as your answer, or change it","Answered for you by the person who started the application: it fills your forms now. Keep it as your answer, or change it","Answered f
+PASS  QA-358 FIX: the principal's answer for them says who gave it and that they keep or change it — "Answered for you by the person who started the application: it fills your forms now. Keep it as your answer, or change it"
+PASS  QA-358 FIX: the qa check's words are gone ("is confirmed before filing")
+PASS  QA-358 fail side: the person's own words pass through unchanged
+PASS  QA-358 main: main shows the staff words on the link as they are (fails the FIX test)
+PASS  QA-358 WIRED: the part's answer words use linkAnswerWords in link mode only
+PASS  QA-360 FIX: the officer's row never says "Ask whoever sent it" or "Use the newest email" — ["This link was taken back on 9 Nov. Send a new link to let them answer on their own again.","This link was replaced by a newer one sent on 9 Nov. Only the newest link works.","Too many wrong codes. This link no longer works. Send a new link to let them answer
+PASS  QA-360 FIX: after a take back the officer reads when, and what staff can do — "This link was taken back on 9 Nov. Send a new link to let them answer on their own again."
+PASS  QA-360 FIX (review round 1, finding 1): a link ended as not an adult never tells staff to send a new one — "This link no longer works: the person cannot have their own link (under 18, or no date of birth)."
+PASS  QA-360 fail side: the person's own dead-link page keeps its words (BR-10)
+PASS  QA-360 main: main shows the dead-link words to the officer as they are (fails the FIX test)
+PASS  QA-360 WIRED: the officer's row shows officerLinkWhy(p.link.why)
+PASS  QA-407 FIX: Ready to file's record line and the review show the same approval in the same words — "Nov 13, 2026, 09:04 p.m."
+PASS  QA-407 FIX: the time is Toronto's, whatever the browser's zone (13 Nov, 9:04 p.m. for 02:04 UTC on 14 Nov) — "Nov 13, 2026, 09:04 p.m."
+PASS  QA-407 main: in a UTC browser main's Ready to file line differs from the review (fails the FIX test) — ["Nov 14, 2026, 07:34 a.m.","Nov 13, 2026, 09:04 p.m."]
+PASS  QA-407 WIRED: Ready to file and the Representative's review both format with torontoWhen
+
+16/16 passed
