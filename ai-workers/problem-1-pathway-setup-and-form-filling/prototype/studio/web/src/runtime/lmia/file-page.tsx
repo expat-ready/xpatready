@@ -1,5 +1,5 @@
 // CS-98s1a (R1.98; concept screens/CS-98-lmia/concept.md r2 §4 "File (4, 5)", BR-11): the LMIA file page at
-// /case-delivery/corporate/files/:id with its Recruitment step only: the clock strip ("day X of Y" for each required
+// /clients/lmia-files/:id (inside ClientsApp's staff frame) with its Recruitment step only: the clock strip ("day X of Y" for each required
 // channel, its state, the earliest recruitment-complete and latest submission dates), Channels (log one), Candidates
 // (record one, with its outcome and rejection reason, the same-name offer), the recruitment warnings, and the report.
 // Reads and writes are CS-98b's and CS-98c's routes with the staff session; the day is the server's (RECRUITMENT_CLOCK),
@@ -12,7 +12,7 @@ import { useWhere } from "@/components/frame";
 import { Button, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { staffApi, StaffApiError, staffToken, useStaffToken } from "@/modules/platform/session";
-import { CaseStaffFrame, useCaseMe } from "@/runtime/clients";
+import { useCaseMe } from "@/runtime/clients";
 import { CLOCK_STATE, SAMPLE_OUTCOMES, SAMPLE_REASONS, SAMPLE_TIP, channelRun } from "./words";
 
 type Item = { code: string; label: string; sample: boolean; hired?: boolean; rejected?: boolean; needsRejectionReason?: boolean };
@@ -28,11 +28,8 @@ type Record_ = {
 type File = { case: { id: string; caseNumber: string; status: string }; job: { occupationRef: string; positionsRequested: number; stream: string; location: { label: string; address: string; province: string } | null }; currentStep: string | null; submitted: boolean };
 const STEP: Record<string, string> = { SET_UP: "Set-up", EMPLOYER_ONBOARDING: "Employer onboarding", EMPLOYER_DOCUMENTS: "Employer documents", ADVERTISING_RECRUITMENT: "Advertising & recruitment", PREPARATION_QUALITY_CHECK: "Preparation & quality check", SUBMITTED: "Submitted", DECISION: "Decision", WORKERS_PERMITS: "Workers & permits", COMPLIANCE: "Compliance" };
 
+/** Routed by ClientsApp (/clients/lmia-files/:id), inside its CaseStaffFrame. */
 export function LmiaFilePage() {
-  return <CaseStaffFrame><FileBody /></CaseStaffFrame>;
-}
-
-function FileBody() {
   const { id = "" } = useParams();
   const token = useStaffToken();
   const file = useQuery({ queryKey: ["pf", "lmia-file", token, id], retry: false, queryFn: () => staffApi<File>(`/runtime/cases/${encodeURIComponent(id)}/corporate`) });

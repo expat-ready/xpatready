@@ -260,7 +260,7 @@ try {
     if (await owner.locator("[data-lmia-prevailing-wage]").count()) { await owner.locator("[data-lmia-prevailing-wage]").fill("30.00"); await owner.locator("[data-lmia-prevailing-source]").fill("Sample: Job Bank wage page, read for this journey"); }
     await owner.locator("[data-lmia-proposal]").waitFor({ timeout: 10_000 }).catch(() => undefined);
     await owner.locator("[data-open-lmia-submit]").click();
-    await owner.waitForURL(/\/case-delivery\/corporate\/files\/[0-9a-f-]{36}/, { timeout: 20_000 }).catch(() => undefined);
+    await owner.waitForURL(/\/clients\/lmia-files\/[0-9a-f-]{36}/, { timeout: 20_000 }).catch(() => undefined);
     FILE = /\/files\/([0-9a-f-]{36})/.exec(owner.url())?.[1] ?? "";
     w7 = !!FILE && await owner.locator("[data-lmia-file]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
   }
@@ -273,7 +273,7 @@ try {
   const jobBank = "[data-clock-line='high_wage.job_bank']";
   let w8a = false, w8fail = false, w8b = false, w8c = false, w8words = "", w8mark = "";
   if (FILE) {
-    await owner.goto(`${BASE}/case-delivery/corporate/files/${FILE}#recruitment`);
+    await owner.goto(`${BASE}/clients/lmia-files/${FILE}#recruitment`);
     await owner.locator("[data-clock-strip]").waitFor({ timeout: 15_000 }).catch(() => undefined);
     const today = (await owner.locator("[data-clock-today]").innerText().catch(() => "")).trim();
     // The fail: end before start, nothing written.
@@ -297,7 +297,15 @@ try {
     }
     ok("J-98 W8 fail (screen): an end date before the start shows \"The end date is before the start date.\" on the end-date field; nothing is written", w8fail);
     ok("J-98 W8 pass (screen, keyboard): a Job Bank channel logged from today shows \"day 0 of 28\" with its mark (Sample, or cited from ESDC with the release's source)", w8a, { w8words, w8mark });
-    const adv = await rt("POST", "/demo/clock", { advanceDays: 28 }, null);
+    // FIX-7659: moving the day needs a signed-in staff member with agent/case:edit. Fail first: no session, then a
+    // read-only staff member; the day stays. Then the Owner moves it.
+    const ro = sql(`select id from platform_staff where actor_id = 'j98-ro'`) || sql(`insert into platform_staff (id, firm_id, actor_id, email, display_name, updated_at) values (gen_random_uuid(), '${A}', 'j98-ro', 'j98-ro@sample.invalid', 'Sample read-only', now()) returning id`).split("\n")[0].trim();
+    if (sql(`select count(*) from platform_role_grant where staff_id = '${ro}'`) === "0") sql(`insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), '${A}', '${ro}', 'READ_ONLY', 'seed:j98')`);
+    const roTok = ((await (await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: "j98-ro", secondStep: true }) })).json()) as { token?: string }).token ?? null;
+    const dayBefore = (await rt("GET", "/demo/clock", undefined, null)).body?.today;
+    const noSession = await rt("POST", "/demo/clock", { advanceDays: 28 }, null), readOnly = roTok ? await rt("POST", "/demo/clock", { advanceDays: 28 }, roTok) : null;
+    ok("J-98 W8 fail (route, FIX-7659): POST /api/demo/clock with no staff session is 401 and with a read-only staff member (no agent/case:edit) 403; the day stays", noSession.status === 401 && readOnly?.status === 403 && (await rt("GET", "/demo/clock", undefined, null)).body?.today === dayBefore, [noSession.status, readOnly?.status, noSession.text.slice(0, 120)]);
+    const adv = await rt("POST", "/demo/clock", { advanceDays: 28 });
     await owner.reload();
     await owner.locator("[data-clock-strip]").waitFor({ timeout: 15_000 }).catch(() => undefined);
     const st = await owner.locator(jobBank).getAttribute("data-clock-state").catch(() => null);
@@ -359,7 +367,7 @@ try {
   const sizes: string[] = [];
   for (const width of [400, 1024, 1440]) {
     await owner.setViewportSize({ width, height: 900 });
-    if (FILE) { await owner.goto(`${BASE}/case-delivery/corporate/files/${FILE}#recruitment`); await owner.locator("[data-candidate]").first().waitFor({ timeout: 15_000 }).catch(() => undefined); }
+    if (FILE) { await owner.goto(`${BASE}/clients/lmia-files/${FILE}#recruitment`); await owner.locator("[data-candidate]").first().waitFor({ timeout: 15_000 }).catch(() => undefined); }
     const v1 = FILE ? await axe(owner) : ["no file"]; const s1 = FILE ? await noSideways(owner) : false;
     await owner.goto(`${BASE}/clients/${CLIENT}`); await owner.locator("[data-open-lmia]").waitFor({ timeout: 15_000 }).catch(() => undefined);
     await owner.locator("[data-open-lmia]").click().catch(() => undefined); await owner.locator("[data-open-lmia-panel]").waitFor({ timeout: 10_000 }).catch(() => undefined);
@@ -370,7 +378,7 @@ try {
   ok("J-98 W7-W9 pass (a11y): axe-core finds no WCAG 2.2 A/AA violation and nothing scrolls sideways on the file page and the open panel at 400, 1024 and 1440", sizes.length === 0, sizes);
 
   // The clock route is demo-only: a bad body is refused, and it never goes back.
-  const back = await rt("POST", "/demo/clock", { advanceDays: -1 }, null);
+  const back = await rt("POST", "/demo/clock", { advanceDays: -1 });
   ok("J-98 W8 fail (route): the clock never goes back (advanceDays -1 is 400) and the day stays", back.status === 400 && (await rt("GET", "/demo/clock", undefined, null)).body?.today === (await rt("GET", "/demo/clock", undefined, null)).body?.today, [back.status, back.text.slice(0, 160)]);
   await ctx.close();
 } finally {

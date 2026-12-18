@@ -8,8 +8,12 @@
 //   * The app refuses to start with CLOCK_FIXTURE=on when PLATFORM_ENVIRONMENT is anything but local (test is staging,
 //     production is production): one log line naming the two settings, never a value of any other (main.ts).
 //   * Only the recruitment clock moves (Lead's smallest slice). A copy-wide fixture for every ClockPort is a later row.
+//   * FIX-7659 (Lead 13): moving the day is a write, so POST also needs a signed-in staff member holding agent/case:edit
+//     (the platform guard: 401 without a session, 403 without the key), on top of the switch. The controller is
+//     registered only when the switch is on (features/demo-clock.ts), so a copy without it has no such route at all.
 import { Body, Controller, Get, HttpCode, HttpException, Post } from "@nestjs/common";
 import { FakeClock, type ClockPort } from "../../ports/clock.ts";
+import { PermissionKeys } from "./platform/identity/keys.ts";
 
 type Env = Record<string, string | undefined>;
 const DEMO_PORT = 4400;
@@ -54,7 +58,7 @@ export class DemoClockController {
   }
 
   /** POST /api/demo/clock {"advanceDays": n}: moves the recruitment clock forward n whole days (1 to 366); never back. */
-  @Post() @HttpCode(200)
+  @Post() @HttpCode(200) @PermissionKeys("agent/case:edit")   // FIX-7659: staff who may edit a case's recruitment, and only on a flagged copy
   async advance(@Body() b: unknown) {
     if (!clockFixtureOn() || !fixture) return gone();
     const n = (b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>) : {}).advanceDays;

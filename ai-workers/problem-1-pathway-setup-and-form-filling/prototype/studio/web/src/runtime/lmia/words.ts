@@ -1,6 +1,6 @@
 // CS-98s1a: the LMIA screens' shared words (concept screens/CS-98-lmia/concept.md r2 §5) and the file page's address.
 /** The file page (concept §4 Routes): the Recruitment step is this slice's only step. */
-export const filePath = (caseId: string) => `/case-delivery/corporate/files/${encodeURIComponent(caseId)}#recruitment`;
+export const filePath = (caseId: string) => `/clients/lmia-files/${encodeURIComponent(caseId)}#recruitment`;
 /** Concept §5: the Sample tooltip. */
 export const SAMPLE_TIP = "Not read from ESDC yet. Shown so the flow can be tried; the real figure comes from ESDC's page with its date.";
 /** BR-11's channel states, in the concept's words. */

@@ -34,7 +34,8 @@ import { ClientNotesPanel, Timeline } from "./case-notes"; // CS-NT1t, CS-NT1n
 import { FoldOut } from "@/components/fold-out";
 import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
 import { LINK_FROM_WORDS, type LinkFromKind } from "./case-links";   // RQ-07 part 2
-import { OpenLmiaFile } from "@/modules/case-delivery/corporate/open-file";   // CS-98s1a
+import { OpenLmiaFile } from "./lmia/open-file";   // CS-98s1a
+const LmiaFilePage = React.lazy(() => import("./lmia/file-page").then((m) => ({ default: m.LmiaFilePage })));   // CS-98s1a: its own chunk
 
 const SHOW = "agent/case:show", CREATE = "agent/case:create", EDIT = "agent/case:edit";
 /** SALES-ROLE (P-1049): the client list's own key (the server's, features/clients.ts). Sales / Intake holds it without
@@ -84,6 +85,7 @@ export function ClientsApp() {
     <CaseStaffFrame>
       <Routes>
         <Route index element={<ClientListPage />} />
+        <Route path="lmia-files/:id" element={<React.Suspense fallback={<Skeleton className="h-40 w-full" />}><LmiaFilePage /></React.Suspense>} />   {/* CS-98s1a: the LMIA file page */}
         <Route path=":id" element={<ClientPage />} />
         <Route path="*" element={<NotFoundBody back={{ to: "/clients", label: "Back to clients" }} />} />   {/* IR-12 BR-6 */}
       </Routes>
@@ -91,7 +93,7 @@ export function ClientsApp() {
   );
 }
 
-/** The case area's staff frame and sign-in (CS-98s1a: shared with the LMIA file page, modules/case-delivery/). */
+/** The case area's staff frame and sign-in (CS-98s1a: around the LMIA file page too, runtime/lmia/). */
 export function CaseStaffFrame({ children }: { children: React.ReactNode }) {
   const firm = useFirmFrame();
   // QA-1302: signed in, the firm's own frame (its name, the signed-in person, Sign out, the Work and Settings menu), as
