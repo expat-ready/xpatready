@@ -218,7 +218,7 @@ try {
     const vTicket = await axe(q, "main"), wideTicket = await q.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
     // UI-4b (UI-SHELL-POLISH §2.2 Phone; #7786): below 768 px the "?" is at the top of the menu drawer, beside Search.
     if (w < 768) await openPhoneMenu(q);
-    const hasHelp = await help(q).first().isVisible();
+    const hasHelp = (await q.locator("[data-help-button]:visible").count()) === 1;   // one "?" shown: the header's, or below 768 px the drawer's
     if (w < 768) await closePhoneMenu(q);
     ok(`PF-18s DW6: at ${w} px the list and a ticket have no WCAG 2.2 A/AA violation, no sideways scroll, and the "?" stays in the header${w < 768 ? " (in its menu drawer)" : ""}`, !vList.length && !vTicket.length && wideList && wideTicket && hasHelp, { list: ids(vList), ticket: ids(vTicket), wideList, wideTicket, hasHelp });
     if (w !== 1440) await shot(q, `6-ticket-${w}`);
