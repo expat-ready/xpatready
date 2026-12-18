@@ -270,7 +270,7 @@ function ClientPage() {
           {mayOpen && !panel ? <Button ref={newCaseRef} size="sm" variant="secondary" onClick={() => { if (link) setLink(null); setNewCase(true); }} data-new-case>New case</Button> : null}
         </div>
         {/* Review r1 N1: Cancel puts the focus back on New case, never on <body>. */}
-        {panel ? <NewCasePanel clientId={c.id} clientName={c.display_name} link={link} close={closePanel} /> : null}
+        {panel ? <NewCasePanel clientId={c.id} clientName={c.display_name} link={link} close={closePanel} done={() => { setNewCase(false); setLink(null); }} /> : null}
         {c.cases.length ? <ul className="space-y-1" aria-label={`${c.display_name}'s cases`}>{c.cases.map((k) => (
           <li key={k.id}><Link className="inline-flex min-h-6 items-center font-semibold tabular-nums text-text-link hover:underline" to={`/cases/${k.id}`} data-client-case={k.case_number}>{k.case_number}</Link></li>))}</ul>
           : <p className="text-sm text-text-muted" data-no-cases>{o && !o.offer && o.reason === "NO_OFFER" ? "This client has no cases yet, and no case waiting to be opened from a won prospect." : "No cases yet."}</p>}
@@ -331,6 +331,7 @@ function OfferCard({ clientId, clientName, offer, canOpen, reread, refreshCases 
   const sending = React.useRef(false);
   const [busy, setBusy] = React.useState(false);
   const [refusal, setRefusal] = React.useState<{ code: string | null; text: string } | null>(null);
+  const [opened, setOpened] = React.useState(false);
   // A refusal that pressing again cannot change turns the button off (breaker m6: NO_CASE_USER too).
   const done = refusal?.code === "OFFER_USED" || refusal?.code === "OFFER_WITHDRAWN" || refusal?.code === "NO_CASE_USER";
   const alertRef = React.useRef<HTMLParagraphElement>(null);
@@ -384,8 +385,11 @@ function OfferCard({ clientId, clientName, offer, canOpen, reread, refreshCases 
       const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/open-case`, { method: "POST", json: { clientActor: QUESTIONNAIRE_LOGIN, ...(askName ? { principal: { displayName: name } } : {}), ...(company ? { principalContactId: chosen, ...(choosePrograms ? { combinationId: program } : {}) } : {}) } });
       for (const queryKey of [["runtime"], ["pf", "clients"], ["pf", "client"], ["pf", "client-offer"]]) void qc.invalidateQueries({ queryKey });
       toast.push({ tone: "ok", text: company ? `Case ${made.case_number} opened for ${clientName}.` : `Case ${made.case_number} opened` });
+      // UI-10: the case opens in its own tab and this page stays behind it; the card goes away at once (the offer is used,
+      // and the offer and client are read again), so Back shows no busy card and nothing is sent twice.
+      setOpened(true);
       nav(`/cases/${made.id}`);
-      return;   // leaving the page: the button stays off, so nothing more is sent
+      return;
     } catch (e) {
       const code = e instanceof StaffApiError ? e.problem.code ?? null : null;
       // A refusal shows under the button in the server's words: the card applies the contract's rules for the name first
@@ -398,6 +402,7 @@ function OfferCard({ clientId, clientName, offer, canOpen, reread, refreshCases 
     }
     sending.current = false; setBusy(false);
   }
+  if (opened) return null;
   return (
     <section aria-labelledby="open-a-case" className="max-w-2xl rounded-xl border border-border border-l-4 border-l-primary bg-surface-raised p-4 shadow-sm" data-offer-card>
       <h2 id="open-a-case" className="text-lg font-semibold">Open a case?</h2>
@@ -461,7 +466,7 @@ function OfferCard({ clientId, clientName, offer, canOpen, reread, refreshCases 
  *  client's own name (typed only when that name is outside a principal's limits) or, for a company, one of its contacts;
  *  the server opens it through the same opening as every case (plan limit, conflict check, case number). One
  *  create-request key per panel, so a double click opens one case. A refusal shows in the server's words. */
-function NewCasePanel({ clientId, clientName, link, close }: { clientId: string; clientName: string; link?: LinkPreset | null; close: () => void }) {
+function NewCasePanel({ clientId, clientName, link, close, done }: { clientId: string; clientName: string; link?: LinkPreset | null; close: () => void; done: () => void }) {
   const token = useStaffToken();
   const nav = useNavigate();
   const qc = useQueryClient();
@@ -505,6 +510,9 @@ function NewCasePanel({ clientId, clientName, link, close }: { clientId: string;
       for (const queryKey of [["runtime"], ["pf", "clients"], ["pf", "client"], ["pf", "client-offer"]]) void qc.invalidateQueries({ queryKey });
       if (link) void qc.invalidateQueries({ queryKey: ["pf", "case-links"] });
       toast.push({ tone: "ok", text: link ? `Case ${made.case_number} opened for ${clientName}, linked to ${fromNumber ?? "the earlier case"}.` : `Case ${made.case_number} opened for ${clientName}.` });
+      // UI-10: the new case opens in its own tab and this page stays behind it, so the panel closes (and its link goes)
+      // before the move: Back shows the client page ready to use, with New case. The panel unmounts, so nothing is sent twice.
+      done();
       nav(`/cases/${made.id}`);
       return;
     } catch (e) {

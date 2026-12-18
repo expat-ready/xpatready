@@ -126,7 +126,7 @@ function LeadBody({ id }: { id: string }) {
   const engage = useMutation({
     mutationFn: async (as: EngageAs) => as.kind === "INDIVIDUAL" ? Prospect.parse(await staffApi(`/front-office/leads/${id}/engage`, { method: "POST" }))
       : Engaged.parse(await staffApi(`/front-office/leads/${id}/engage/corporate`, { method: "POST", json: as.companyId ? { companyId: as.companyId, companyName: company.trim() } : { companyName: company.trim(), ...(as.newCompany ? { newCompany: true } : {}) } })),
-    onSuccess: (p) => { toast.push({ tone: "ok", text: p.message ?? `Prospect ${p.number} started in ${p.stage.label}.` }); void qc.invalidateQueries({ queryKey: ["fo"] }); go(`/front-office/prospects/${p.id}`); },
+    onSuccess: (p) => { toast.push({ tone: "ok", text: p.message ?? `Prospect ${p.number} started in ${p.stage.label}.` }); void qc.invalidateQueries({ queryKey: ["fo"] }); setEngaging(false); go(`/front-office/prospects/${p.id}`); },   // UI-10: the lead stays in its tab, so the panel closes first
     onError: (e) => {
       // AG-2-79 rule 7: a name on file is offered, never linked; the person chooses in the panel (one box).
       if (e instanceof StaffApiError && e.problem.code === "COMPANY_MATCH") { const o = CompanyOffers.safeParse(e.problem.offers); if (o.success) { setOffers(o.data); engage.reset(); return; } }
