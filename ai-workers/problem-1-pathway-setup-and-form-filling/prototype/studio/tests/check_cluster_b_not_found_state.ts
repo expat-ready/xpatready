@@ -80,8 +80,7 @@ for (const W of [1440, 390]) {
     ok(`CL-B QA-393 a fail side (${W}px): never "This review could not be loaded" nor the server's "No such case."`, !/This review could not be loaded|No such case/.test(s.text), s.text.slice(0, 300));
     const axe = await serious(p);
     ok(`CL-B K (${W}px) QA-393 a: axe 0 serious or critical, no sideways scroll`, axe.length === 0 && !(await sideways(p)), axe);
-    await p.locator("[data-page-state-way]").click();
-    await p.waitForURL((u) => u.pathname === `/cases/${real.id}`, { timeout: 30_000 });
+    if (s.way) { await p.locator("[data-page-state-way]").click(); await p.waitForURL((u) => u.pathname === `/cases/${real.id}`, { timeout: 30_000 }).catch((e) => errors.push(`${W}: ${(e as Error).message}`)); }
     ok(`CL-B QA-393 a way (${W}px): "Back to the case" opens the case`, new URL(p.url()).pathname === `/cases/${real.id}`, p.url());
     await ctx.close();
   }
@@ -102,8 +101,8 @@ for (const W of [1440, 390]) {
     const axe = await serious(p);
     ok(`CL-B K (${W}px) QA-393 b1: axe 0 serious or critical, no sideways scroll`, axe.length === 0 && !(await sideways(p)), axe);
     failing = false; const before = reads;
-    await p.locator("[data-page-state-retry]").click();
-    const moved = await p.locator('[data-page-state="not-found"]').waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    if (s.retry) await p.locator("[data-page-state-retry]").click();
+    const moved = s.retry > 0 && await p.locator('[data-page-state="not-found"]').waitFor({ timeout: 30_000 }).then(() => true, () => false);
     ok(`CL-B QA-393 b1 Try again (${W}px): it reads the round again, and the page shows what the api now answers`, moved && reads > before, { moved, reads, before });
     await ctx.close();
   }
@@ -132,8 +131,8 @@ for (const W of [1440, 390]) {
     const axe = await serious(p);
     ok(`CL-B K (${W}px) QA-1423: axe 0 serious or critical, no sideways scroll`, axe.length === 0 && !(await sideways(p)), axe);
     failing = false;
-    await p.locator("[data-page-state-retry]").click();
-    const back = await p.locator("[data-seat-line]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    if (s.retry) await p.locator("[data-page-state-retry]").click();
+    const back = s.retry > 0 && await p.locator("[data-seat-line]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
     ok(`CL-B QA-1423 Try again (${W}px): once the api answers, Try again loads the team (the seat line shows)`, back && (await p.locator('[data-page-state="error"]').count()) === 0);
     await ctx.close();
   }
