@@ -29,7 +29,7 @@ import { problem } from "../identity/keys.ts";
 import { PlatformClock, type IdentityPort } from "../identity/port.ts";
 import { CLIENT_CREDENTIAL_PORT, type ClientCredentialPort, type Prepared } from "./credential.ts";
 import { clientActorWord } from "./keys.ts";
-import { CLIENT_LOCAL_TTL_SECONDS, ClientLocalIdentity } from "./local.ts";
+import { ClientLocalIdentity } from "./local.ts";
 import { CLIENT_IDENTITY_PORT } from "./service.ts";
 
 /** The words of every dead link (BACKLOG PF-4pa). */
@@ -102,7 +102,7 @@ export class ClientActivation {
         return { at };
       });
       if (!out) return dead();
-      return { token: issuer.issue(link.accountId, { authTimeMs: out.at }), tokenType: "Bearer", expiresIn: CLIENT_LOCAL_TTL_SECONDS, firmKey: firm.key };
+      return { token: issuer.issue(link.accountId, { authTimeMs: out.at }), tokenType: "Bearer", expiresIn: issuer.ttlSeconds, firmKey: firm.key };
     });
   }
 

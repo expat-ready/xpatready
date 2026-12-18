@@ -23,7 +23,7 @@ import { Loading } from "@/modules/front-office/sales/loading";
 import { KEEPS_SESSION, type Problem } from "./contract";
 import { COPY } from "./copy";
 import { PageHeading } from "./frame";
-import { portalApi } from "./session";
+import { keepAcrossStay, portalApi } from "./session";
 import type { SignedIn } from "./states";
 
 /** `GET /api/portal/cases` and `/cases/:id` (PF-4p part 1, CaseSummaryPort's shape). */
@@ -102,7 +102,7 @@ export function instantWords(iso: string): string {
   return Number.isNaN(t.getTime()) ? "" : `${t.getDate()} ${MONTHS[t.getMonth()]} ${t.getFullYear()}`;
 }
 
-const portalRead = { retry: false, refetchOnWindowFocus: true } as const;
+const portalRead = { retry: false, refetchOnWindowFocus: true, placeholderData: keepAcrossStay } as const;   // QA-1421: kept across "Stay signed in"
 export function usePortalCases({ firmKey, token }: SignedIn) {
   return useQuery({ ...portalRead, queryKey: ["portal", firmKey, "cases", token], queryFn: async () => z.array(PortalCase).parse(await portalApi("/cases", { token })) });
 }

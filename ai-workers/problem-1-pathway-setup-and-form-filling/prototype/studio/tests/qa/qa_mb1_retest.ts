@@ -52,7 +52,7 @@ try {
     // QA-140, QA-158: Open a case at this width.
     await as(page, OFFICER, "/cases");
     await page.getByRole("button", { name: "Open a case" }).click();
-    const select = page.getByLabel("Combination (released)");
+    const select = page.getByLabel("Program", { exact: true });
     await select.waitFor({ timeout: 20_000 });
     const options = (await select.locator("option").allInnerTexts()).map((s) => s.trim()).filter((s) => s && !/^Choose/i.test(s));
     ok(`QA-140${w} every release in Open a case reads "Release N", none "release N" or "version N"`, options.length > 0 && options.every((o) => /Release \d+/.test(o) && !/\brelease \d|version \d/.test(o)), options.slice(0, 6));

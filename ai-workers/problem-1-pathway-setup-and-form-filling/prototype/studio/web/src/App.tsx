@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, getActor, isSessionPerson, personChosen, useAction, useActorId, useApi, useDemoOn, useToast } from "@/lib/api";
 import { setRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
 import { Button, Dialog, Input, Notice, Pill, Table } from "@/components/ui/controls";
+import { PageNoAccess } from "@/components/page-states";   // CL-B
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { ReturnStrip } from "@/components/return-strip";
@@ -194,7 +195,9 @@ function Shell() {
         : !session.isPending && !session.data?.actor ? <Notice tone="danger" title="The studio answered without a person">Something between this page and the studio changed its answer. Reload this page; if it stays, restart the studio.</Notice> : null}
       {/* C2.12: a page opened from a form's guided path keeps the way back (?form=&c=). */}
       {!casePerson ? <ReturnStrip /> : null}
-      {view === "not-found" ? <NotFoundBody /> : casePerson ? <Notice tone="warn" title="This page is for the configuration people" action={<Link className="whitespace-nowrap text-text-link underline" to="/cases">Open your cases</Link>}>{me.name} (simulated) works on cases. Programs, forms and rules are set up here by the configuration people; your work is in Cases.</Notice> : <React.Suspense fallback={<PageLoading />}><Routes>
+      {/* CL-B (QA-393 b): the refusal is the page, so it has the page's heading (components/page-states.tsx). CL-A (QA-1345): only on a
+          Content page that exists (lib/shell-route-guard.ts); any other address is Page not found. */}
+      {view === "not-found" ? <NotFoundBody /> : casePerson ? <PageNoAccess title="This page is for the configuration people" data-studio-refused way={{ to: "/cases", label: "Open your cases" }} words={<>{me.name} (simulated) works on cases. Programs, forms and rules are set up here by the configuration people; your work is in Cases.</>} /> : <React.Suspense fallback={<PageLoading />}><Routes>
         <Route path="/content" element={<ProgramsPage />} />
         <Route path="/start" element={<StartPage />} />
         <Route path="/review" element={<ToReviewPage />} />

@@ -51,15 +51,15 @@ const api = async (method, url, body, actor = "user-O") => { const r = await fet
       await p.goto(`${BASE}/cases`);
       await p.getByRole("button", { name: "Open a case" }).click(T);
       const dlg = p.getByRole("dialog");
-      const sel = dlg.getByLabel("Combination (released)");
+      const sel = dlg.getByLabel("Program", { exact: true });
       await sel.locator("option", { hasText: comboLabel }).first().waitFor({ state: "attached", ...T });
       const label = (await sel.locator("option").allTextContents()).map((t) => t.trim()).find((t) => t.startsWith(comboLabel));
       if (!label) throw new Error(`no released option starts with ${comboLabel}`);
       await sel.selectOption({ label }, T);
       if ((await sel.locator("option:checked").textContent()).trim() !== label) throw new Error(`the combination picked is not ${label}`);
-      await dlg.getByLabel("Your own reference (optional)").fill(ref);
+      await dlg.getByLabel("Your reference (optional)").fill(ref);
       await dlg.getByLabel("Principal applicant's name").fill(NAME);
-      await dlg.getByRole("button", { name: "Open case" }).click();
+      await dlg.getByRole("button", { name: "Open the case" }).click();
       await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
       await p.waitForLoadState("networkidle");
       return p.url().split("/").pop();

@@ -181,12 +181,12 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.waitForURL((u) => u.pathname === "/cases" && u.searchParams.get("open") === ID, { timeout: 15000 });
   const dlg = p.getByRole("dialog", { name: "Open a case" });
   await dlg.waitFor({ timeout: 15000 });
-  const sel = dlg.getByLabel("Combination (released)");
+  const sel = dlg.getByLabel("Program", { exact: true });
   step("4. BR-4: lands on the Open a case dialog with the Visitor visa chosen, as the Case officer", await sel.inputValue() === ID && await who() === "user-O", await sel.inputValue());
   await shot("4-open-a-case-dialog-1440");
-  await dlg.getByLabel("Your own reference (optional)").fill("BK4B-WALK");
+  await dlg.getByLabel("Your reference (optional)").fill("BK4B-WALK");
   await dlg.getByLabel("Principal applicant's name").fill("Sample Applicant");
-  await dlg.getByRole("button", { name: "Open case" }).click();
+  await dlg.getByRole("button", { name: "Open the case" }).click();
   await p.waitForURL((u) => /^\/cases\/[0-9a-f-]{36}$/.test(u.pathname), { timeout: 30000 });
   const caseId = new URL(p.url()).pathname.split("/")[2];
   const made = (await api(`/runtime/cases/${caseId}/questionnaire?mode=agent`, { actor: "user-O" })).body?.case;
