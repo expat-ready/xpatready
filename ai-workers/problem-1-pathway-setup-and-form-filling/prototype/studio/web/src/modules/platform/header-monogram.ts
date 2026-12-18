@@ -1,6 +1,7 @@
 // UI-4b (UI-SHELL-POLISH concept §2.2, §7, §8 row UI-4; P-1078, P-1079): the header's firm mark when the firm has no logo:
 // a tile with the firm's initials in the firm's brand colour (GET /platform/branding/header's `colour`, UI-4a). Pure rules:
-// no imports from the app, so a test reads them in Node (tests/check_ui4b_header_rules.ts).
+// no imports from the app but the token file, so a test reads them in Node (tests/check_ui4b_header_rules.ts).
+import TOKENS from "../../styles/tokens.tokens.json";
 
 /** Words that name the kind of company, not the firm: never an initial ("Northbridge Immigration Inc." is "NI"). */
 const SUFFIXES = new Set(["inc", "inc.", "ltd", "ltd.", "llp", "llc", "corp", "corp.", "co", "co.", "limited", "incorporated", "corporation"]);
@@ -29,10 +30,15 @@ export function contrast(a: string, b: string): number {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
-/** The app's brand primary (tokens.css --erv2-primary-600; the read's own fallback, UI-4a HEADER_COLOUR_FALLBACK). */
-export const BRAND_PRIMARY = "#0862c5";
-/** The text colour of the light theme (tokens.css --erv2-neutral-900), for a light firm colour. */
-export const DARK_INK = "#111827";
+// The colours come from the token file, never written here (PL-22c: no raw hex colour in web/src).
+type Tok = { $value: { hex: string } };
+const T = TOKENS as unknown as { erv2: { primary: Record<string, Tok>; neutral: Record<string, Tok> }; color: Record<string, Tok> };
+/** The app's brand primary (tokens --erv2-primary-600; the read's own fallback, UI-4a HEADER_COLOUR_FALLBACK). */
+export const BRAND_PRIMARY = T.erv2.primary["600"]!.$value.hex.toLowerCase();
+/** The text colour of the light theme (tokens --erv2-neutral-900, --color-text), for a light firm colour. */
+export const DARK_INK = T.erv2.neutral["900"]!.$value.hex.toLowerCase();
+/** White letters (tokens --color-primary-contrast). */
+export const WHITE_INK = T.color["primary-contrast"]!.$value.hex.toLowerCase();
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** The monogram's tile and letters: the firm's colour (else the brand primary) and white letters on it when they reach
@@ -41,6 +47,6 @@ const HEX = /^#[0-9a-f]{6}$/i;
  *  neither, so the better of the two is drawn). */
 export function monogramColours(colour: string | null | undefined): { tile: string; ink: string } {
   const tile = colour && HEX.test(colour) ? colour.toLowerCase() : BRAND_PRIMARY;
-  const white = contrast(tile, "#ffffff");
-  return { tile, ink: white >= 4.5 || white >= contrast(tile, DARK_INK) ? "#ffffff" : DARK_INK };
+  const white = contrast(tile, WHITE_INK);
+  return { tile, ink: white >= 4.5 || white >= contrast(tile, DARK_INK) ? WHITE_INK : DARK_INK };
 }
