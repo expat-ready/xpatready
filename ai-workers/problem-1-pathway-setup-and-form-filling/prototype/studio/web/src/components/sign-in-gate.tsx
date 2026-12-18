@@ -9,7 +9,7 @@
 // a Content address gets the firm's frame and its Content-is-not-yours body.
 import * as React from "react";
 import { Link } from "react-router-dom";
-import { getActor, personChosen, useActorId, useLocalCopy } from "@/lib/api";
+import { pickedPerson, useActorId, useLocalCopy } from "@/lib/api";
 import { isStudioPerson } from "@/lib/simulated-people";
 import { buttonVariants } from "@/components/ui/controls";
 import { pickerMade, staffHandle, useStaffToken } from "@/modules/platform/session";
@@ -31,7 +31,7 @@ export function SignInGate({ goal, children }: { goal: GateGoal; children: React
   // QA-1341 (its signed-in half, on a local copy too): a firm member signed in (not by the person picker) at a Content
   // address stays in the firm's frame and is told Content is not one of their firm's pages, never handed the Studio as the
   // simulated Configuration author; a Studio person picked on purpose on the sign-in page still opens Content.
-  if (local && goal === "Content" && signedIn && !(personChosen() && isStudioPerson(getActor()))) return <PlatformFrame crumbs={[{ label: goal }]}><ContentNotForFirm /></PlatformFrame>;
+  if (local && goal === "Content" && signedIn && !isStudioPerson(pickedPerson() ?? "")) return <PlatformFrame crumbs={[{ label: goal }]}><ContentNotForFirm /></PlatformFrame>;
   if (local) return children;
   // A firm sign-in opens the case area, which draws the firm's own frame for it (runtime/session-restored.tsx useFirmFrame).
   if (goal === "Cases" && signedIn) return children;
