@@ -172,10 +172,17 @@ try {
   const mine = one(`select id from case_milestone where case_id = '${X}' and milestone_key = 'status_expiry' and cancelled_at is null`);
   await staff("POST", `/runtime/cases/${X}/milestones/${mine}/cancel`, owner, { reason: "Checking a correction (Sample)." });
   await page.reload(); await page.locator("[data-case-title]").waitFor({ timeout: 60_000 }); await offer.waitFor({ timeout: 30_000 });
+  // NIGHTLY-RED-1218 (nightly 18 Dec, run 50185395768 part 21): "today" is the browser's day when the dialog opens (the
+  // dialog reads the device's date, milestones.tsx ExpiryDialog), not this script's UTC day at its start: the suite started
+  // at 23:58:04 UTC on 17 Dec and reached e4 after midnight, so the dialog rightly said 2026-12-18 against the script's
+  // 2026-12-17 (and on a Mac in IST the two differ every night before 05:30). Read just before and just after the
+  // opening, so a midnight between them allows either day; min and max must still match one day exactly.
+  const dayBefore = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
   await offer.click(); await ed.waitFor({ timeout: 10_000 });
+  const dayAfter = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+  const [minAt, maxAt] = [await ed.locator("[data-gov-field='expiresOn']").getAttribute("min"), await ed.locator("[data-gov-field='expiresOn']").getAttribute("max")];
   ok("GJ14-FIX e4 pass: the date field offers from today to 10 years ahead (breaker m2)",
-    await ed.locator("[data-gov-field='expiresOn']").getAttribute("min") === today && await ed.locator("[data-gov-field='expiresOn']").getAttribute("max") === `${Number(today.slice(0, 4)) + 10}${today.slice(4)}`,
-    [await ed.locator("[data-gov-field='expiresOn']").getAttribute("min"), await ed.locator("[data-gov-field='expiresOn']").getAttribute("max")]);
+    [dayBefore, dayAfter].some((d) => minAt === d && maxAt === `${Number(d.slice(0, 4)) + 10}${d.slice(4)}`), { min: minAt, max: maxAt, dayBefore, dayAfter });
   const filing = one(`select filing_id from case_decision where id = '${D}'`), fid = one(`select firm_id from case_decision where id = '${D}'`);
   sql(`insert into case_decision (id, firm_id, case_id, filing_id, kind, outcome, decided_on, recorded_by) values (gen_random_uuid(), '${fid}', '${X}', '${filing}', 'DECISION', 'REFUSED', '${letterDay}', 'staff:seed-gj14fix')`);
   await ed.locator("[data-gov-field='expiresOn']").fill(expiresOn);
