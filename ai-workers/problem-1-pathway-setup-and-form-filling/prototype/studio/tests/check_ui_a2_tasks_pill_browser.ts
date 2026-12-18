@@ -50,7 +50,8 @@ const measure = (p: Page) => p.evaluate(() => {
     contrast: Math.round(ratio(s.color, s.backgroundColor) * 100) / 100, title: pill.title, sr: pill.querySelector(".sr-only")?.textContent ?? "" };
 });
 type M = NonNullable<Awaited<ReturnType<typeof measure>>>;
-const pillOk = (m: M | null) => !!m && m.bg === m.wantBg && m.fg === m.wantFg && m.size === "12px" && m.weight === "600" && Math.round(m.h) === 20 && m.w >= 22
+// A missing token resolves to no fill on both sides: a transparent fill never passes (review r1 nit 2).
+const pillOk = (m: M | null) => !!m && m.bg !== "rgba(0, 0, 0, 0)" && m.bg === m.wantBg && m.fg === m.wantFg && m.size === "12px" && m.weight === "600" && Math.round(m.h) === 20 && m.w >= 22
   && m.radius >= m.h / 2 && m.centred && m.contrast >= 4.5;
 const wordsOk = (m: M | null) => !!m && /unassigned (task|case)/.test(m.title) && m.sr.includes(m.title);
 const axeBad = async (p: Page) => (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze())
