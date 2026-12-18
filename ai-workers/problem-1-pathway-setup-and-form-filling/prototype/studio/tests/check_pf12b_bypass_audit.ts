@@ -176,7 +176,7 @@ try {
   // Sample firms are put on one plan for the case, then firm B goes back to its own.
   const LC = "platform.entitlements.limit-change", ours = fakeStaff({ keys: [LIMIT_CHANGE_KEY] }, clock);
   sql(`update platform_subscription set status = 'ENDED' where firm_id = '${B}' and status <> 'ENDED'; insert into platform_subscription (id, firm_id, plan_id, status, updated_at) select gen_random_uuid(), '${B}', id, 'ACTIVE', now() from platform_plan where code = 'team'`);
-  const changeRows = () => sql(`select count(*) from platform_limit_change`);
+  const changeRows = () => sql(`select count(*) from platform_limit_change where approved_by <> 'system:migration-pricing-apply'`);   // not PRICING-APPLY's two band seat changes
   const wasLC = onBypassAudit(fakeAudit({ failOn: (e) => e.action === "platform.bypass" && e.firmId === B }));
   const lcErr = await errOf(() => new PlanLimitChanges({ db, audit: auditEvent, mail: null }).change(ours, { plan: "team", metric: "active_individual_cases", value: 140, reason: "Sample lowering, PF-12b" }));
   onBypassAudit(wasLC);

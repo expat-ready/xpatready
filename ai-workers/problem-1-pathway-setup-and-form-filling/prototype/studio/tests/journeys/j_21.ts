@@ -6,7 +6,7 @@
 // worked out from the firm's saved address by the billing stand-in (the fake BillingPort on a local copy); the tax shows
 // on the invoice, its read and the Plan and billing list, and the invoice opens and downloads; no Stripe call, US$0.
 //   W1 (by screens): a new firm's Owner (signed up by the public door) signs in and opens Plan and billing: prices are
-//       said to be plus applicable taxes; the business address is "needed before your first invoice: we use it to
+//       said to be plus tax (copy batch C-2); the business address is "needed before your first invoice: we use it to
 //       work out tax"; Invoices says "No invoices yet."
 //   W2 (the address the tax is worked out from): Add a card with no address opens the address first (never a card
 //       before the address); an empty address is refused on its fields; an Ontario address saves, is shown on the
@@ -76,14 +76,22 @@ try {
   await openFromHub(p, "/settings/billing");   // ADOPT-13: Settings in the side menu, then Plan and billing on the hub
   await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 });
   const page1 = (await p.locator("main").innerText()).replace(/\s+/g, " ");
-  ok("R1.21 W1: Plan and billing (reached from the menu) says prices are plus applicable taxes and why the address is needed", /plus applicable taxes/i.test(page1) && /work out tax/i.test(page1), page1.slice(0, 200));
+  ok("R1.21 W1: Plan and billing (reached from the menu) says prices are in Canadian dollars, plus tax (copy batch C-2, row 41), and why the address is needed", /Prices are in Canadian dollars, plus tax\./.test(page1) && !/applicable taxes/.test(page1) && /work out tax/i.test(page1), page1.slice(0, 200));
   ok("R1.21 W1 fail (before the address, P-606): the address is missing, no address audit line, and Invoices says 'No invoices yet.'", (await p.locator("[data-address-missing]").count()) === 1 && (await p.locator("[data-invoices-empty]").count()) === 1 && sql(`select count(*) from audit_event where firm_id = ${F} and action = 'platform.firm.address_changed'`) === "0");
   await shot(p, "w1-billing-no-address-1440");
 
   // ------------------------------------------------------------------------------------------ W2: the address first
-  await p.locator("[data-stripe='card']").click();
+  // BILLING-NO-CUSTOMER (main, 17 Dec): where card payments are not set up (this copy's fake BillingPort, a plan with
+  // no Stripe price), the page offers no Add a card and says so; the address is then opened by its own button. Where
+  // they are set up, Add a card still opens the address first. (#7617: this walk crashed here at c959d70.)
+  const cardsOff = (await p.locator("[data-card-payments-off]").count()) === 1;
+  if (cardsOff) {
+    ok("R1.21 W2 (card payments not set up here): no Add a card and no Stripe button; the page says card payments are not set up",
+      (await p.locator("[data-stripe]").count()) === 0 && /Card payments are not set up for this firm yet\./.test(await p.locator("[data-card-payments-off]").innerText()), await p.locator("[data-card-payments-off]").innerText());
+    await p.locator("[data-address-edit]").click();
+  } else await p.locator("[data-stripe='card']").click();
   await p.locator("[data-address-form]").waitFor({ timeout: 15_000 }).catch(() => undefined);
-  ok("R1.21 W2: Add a card with no address asks for the business address first; no Stripe page is opened", (await p.locator("[data-address-form]").count()) === 1 && stripe.length === 0, { stripe });
+  ok(`R1.21 W2: ${cardsOff ? "Add address" : "Add a card with no address"} opens the business address form first; no Stripe page is opened`, (await p.locator("[data-address-form]").count()) === 1 && stripe.length === 0, { stripe, cardsOff });
   await shot(p, "w2-address-first-1440");
   await p.locator("[data-address-save]").click(); await wait(600);
   const emptyWords = (await p.locator("[data-address-form]").innerText()).replace(/\s+/g, " ");
@@ -133,7 +141,9 @@ try {
   ok("R1.21 W4 fail: the invoices read is refused with no session (401)", anon.status === 401, anon.status);
 
   // ------------------------------------------------------------------------------------------ W5: R1.22's first step
-  ok("R1.21 W5: the walk ends at R1.22's first step: Plan and billing offers the Owner 'Manage plan and billing' (cancel)", (await p.locator("[data-stripe='portal']").count()) === 1 && await p.locator("[data-stripe='portal']").isEnabled());
+  if (cardsOff) ok("R1.21 W5 (card payments not set up here): the walk ends at R1.22's first step as far as this copy goes: no Stripe button, and the page says card payments are not set up (BILLING-NO-CUSTOMER)",
+    (await p.locator("[data-stripe]").count()) === 0 && (await p.locator("[data-card-payments-off]").count()) === 1);
+  else ok("R1.21 W5: the walk ends at R1.22's first step: Plan and billing offers the Owner 'Manage plan and billing' (cancel)", (await p.locator("[data-stripe='portal']").count()) === 1 && await p.locator("[data-stripe='portal']").isEnabled());
   for (const width of [400, 1024, 1440]) {
     await p.setViewportSize({ width, height: 900 }); await p.goto(`${BASE}/settings/billing`); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 }); await wait(300);
     const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

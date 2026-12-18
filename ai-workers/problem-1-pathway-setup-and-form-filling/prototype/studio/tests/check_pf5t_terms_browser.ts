@@ -205,8 +205,10 @@ const pn4 = publish("PRIVACY_NOTICE");
 await p.goto(`${BASE}/account`); await termsPage(p);
 
 // ------------------------------------------------------------------------- DW9: Sign out from the terms page while pending
-await p.locator("[data-terms-sign-out]").click(); await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 });
-ok("PF-5t DW9 pass: Sign out on the terms page ends the session (the sign-in card shows; the old token answers 401)", (await call(rTok, "/platform/me")).status === 401);
+// SIGNIN-LANDING (R1.80, P-1073; nightly 18 Dec run 50185395768): Sign out opens the front door `/`, no longer the
+// sign-in card, as AUD-4s DW1b and PF-31 B1 were amended in e4621b23b3; this check was missed then.
+await p.locator("[data-terms-sign-out]").click(); await p.locator("[data-door-sign-in]").first().waitFor({ timeout: 15_000 });
+ok("PF-5t DW9 pass: Sign out on the terms page ends the session (the front door shows at /; the old token answers 401)", new URL(p.url()).pathname === "/" && (await call(rTok, "/platform/me")).status === 401, { url: p.url() });
 ok("PF-5t DW9 fail: signing out accepted nothing", !accepted(R.id, pn4));
 ok("PF-5t: no page error in any browser", errors.length === 0, errors);
 } finally {

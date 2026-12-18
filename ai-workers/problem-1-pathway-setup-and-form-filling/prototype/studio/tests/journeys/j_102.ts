@@ -16,7 +16,7 @@
 //      (People on cases); none of firm B's.
 //   W2 by email: the lead's email lists the lead, "Matched: Email", and the case principal by the same email; firm B's
 //      lead with the same email is never listed to firm A, and firm B's own search finds it.
-//   W3 by file number: firm A's case number (typed in lower case) lists the case, "Matched: File number"; Enter opens the
+//   W3 by file number: firm A's case number (typed in lower case) lists the case, "Matched: Case number"; Enter opens the
 //      case page (/cases/<id>), which shows that number: the next capability's first step. Firm B's first case has the same number
 //      (numbers are per firm): firm A's search names only firm A's case, firm B's only firm B's.
 //   W4 within the person's rights: user-O never finds Hidden<tag> (user-T's lead; each person sees their own), and the
@@ -175,7 +175,7 @@ try {
   // Case numbers are per firm: the two Sample firms' first cases carry the same number, so this is a real test of the firm.
   ok(`J-102 W3: firm A's ${NUM} and firm B's ${NUMB} are the same number; firm A's search names only firm A's case, firm B's search only firm B's`,
     NUM === NUMB && has(d3, caseHere) && !has(d3, caseThere) && has(d3s, caseThere) && !has(d3s, caseHere), { NUM, NUMB, firmA: d3 ?? "no find door", firmB: d3s ?? "no find door" });
-  ok(`J-102 W3: by file number, ${NUM.toLowerCase()} lists case ${NUM} first, "Matched: File number"`, !!first && first.kind === "case" && first.text.includes(NUM) && first.text.includes("Matched: File number"), w3?.hits.map((h) => `${h.kind}: ${h.text.slice(0, 60)}`) ?? "no find box");
+  ok(`J-102 W3: by file number, ${NUM.toLowerCase()} lists case ${NUM} first, "Matched: Case number" (copy audit C-1 row 32)`, !!first && first.kind === "case" && first.text.includes(NUM) && first.text.includes("Matched: Case number"), w3?.hits.map((h) => `${h.kind}: ${h.text.slice(0, 60)}`) ?? "no find box");
   await shot(o, "w3-by-number-1440");
   if (w3 && w3.hits.length) {
     await o.locator("[data-find-input]").press("Enter");

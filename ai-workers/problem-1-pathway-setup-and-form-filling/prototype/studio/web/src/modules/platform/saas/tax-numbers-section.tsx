@@ -40,9 +40,9 @@ export function TaxNumbersSection({ t: read, canEdit, onSaved }: { t: T | undefi
       } else if (x instanceof StaffApiError) {
         setError(x);
         const bad = Object.keys(x.problem.fields ?? {}).filter((k) => k in LABEL);
-        setFailed(bad.length ? `Please check: ${bad.map((k) => LABEL[k]).join(", ")}.` : x.message);
+        setFailed(bad.length ? `Check these: ${bad.map((k) => LABEL[k]).join(", ")}.` : x.message);
         if (bad.length) window.setTimeout(() => form.current?.querySelector<HTMLElement>(`[data-tax-field="${bad[0]}"]`)?.focus(), 0);
-      } else setFailed("Could not save your tax numbers. Please try again.");
+      } else setFailed("Your tax numbers were not saved. Try again in a minute.");
     } finally { setBusy(false); }
   };
   const shown = t.notRegistered ? <p data-tax-shown>{TAX_WORDS.notRegistered.replace("My firm is", "Your firm declared it is")}.</p>
@@ -54,7 +54,7 @@ export function TaxNumbersSection({ t: read, canEdit, onSaved }: { t: T | undefi
     <section aria-labelledby="sa4-tax-h" className="mt-6" data-tax-numbers>
       <div className="flex flex-wrap items-center gap-3">
         <h2 id="sa4-tax-h" className="text-base font-semibold">Sales tax numbers</h2>
-        {canEdit && t.addressSaved && !editing ? <Button ref={editButton} variant="outline" size="sm" onClick={open} data-tax-edit>{t.recorded ? "Edit" : "Add numbers"}</Button> : null}
+        {canEdit && t.addressSaved && !editing ? <Button ref={editButton} variant="outline" size="sm" onClick={open} data-tax-edit>{t.recorded ? "Edit tax numbers" : "Add numbers"}</Button> : null}
       </div>
       <p className="mt-1 text-sm text-text-muted">{TAX_WORDS.why}</p>
       {!t.addressSaved ? <p className="mt-1 text-sm text-text-muted" data-tax-address-first>{TAX_WORDS.addressFirst}</p>

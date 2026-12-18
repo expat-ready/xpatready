@@ -35,13 +35,14 @@ const CATALOGUES = new Set(["platform_plan", "platform_role_permission", "platfo
 
 // prisma migrate diff from a database to the schema folder: the lines that name a PF-3 table or type (main's own known
 // drift, listed in tests/check_prisma_schema.ts KNOWN, is not this row's).
-function platformDiff(db: string): string[] {
+function platformDiff(db: string, raw = false): string[] {
   mkdirSync(WORK, { recursive: true });
   const cfg = join(WORK, `prisma.${db}.config.ts`);
   writeFileSync(cfg, `import { defineConfig } from "prisma/config";\nexport default defineConfig({ schema: ${JSON.stringify(SCHEMA)}, migrations: { path: ${JSON.stringify(MIG)} }, datasource: { url: ${JSON.stringify(urlOf(db))} } });\n`);
   const r = spawnSync(join(STUDIO, "node_modules", ".bin", "prisma"), ["migrate", "diff", "--config", cfg, "--from-config-datasource", "--to-schema", SCHEMA, "--exit-code"], { cwd: STUDIO, encoding: "utf8" });
   if (r.status !== 0 && r.status !== 2) throw new Error(`migrate diff: ${r.stdout}${r.stderr}`);
-  return `${r.stdout}`.split("\n").filter((l) => /platform|webhook_receipt|module_event|Platform/.test(l));
+  const lines = `${r.stdout}`.split("\n");
+  return raw ? lines : lines.filter((l) => /platform|webhook_receipt|module_event|Platform/.test(l));   // raw: every line (PRICING-APPLY's column check)
 }
 // The tables (of a list) with no index whose first column is firm_id (platform_firm: its id is the firm id).
 const tablesWithoutFirmFirst = (db: string, tables: string[]) => sql(db, `select coalesce(string_agg(t, ',' order by t), '') from unnest(array[${tables.map((t) => `'${t}'`).join(",")}]) t
@@ -79,9 +80,18 @@ try {
   ok("PF-3 pass: the migration applies to a demo-data copy and leaves its rows as they were", sql(DEMO, `select (select count(*) from runtime_case) || ':' || (select count(*) from audit_event) || ':' || (select string_agg(firm_key || '/' || case_number, ',' order by id) from runtime_case)`) === before, before);
   // The demo copy stops before CS-W1 part 2, so a later migration's own tables and types are absent here by design (PF-26
   // part 2's platform_person_export, re-stamped after it): left out of this diff by name. The empty database above gets
-  // every migration and its diff still names them all.
-  const notOnDemo = all.filter((x) => x >= CSW1_PART2).flatMap((d) => [...readFileSync(join(MIG, d, "migration.sql"), "utf8").matchAll(/CREATE\s+(?:TABLE|TYPE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?/gi)].map((m) => m[1]));
-  const demoDiff = platformDiff(DEMO).filter((l) => !notOnDemo.some((n) => new RegExp(`\\b${n}\\b`).test(l)));
+  // every migration and its diff still names them all. SALES-ROLE: so is a type a later migration alters (PlatformRole's
+  // SALES_INTAKE value, 20261217100000).
+  // PRICING-APPLY (review r1 N1): a later migration's added COLUMNS are absent here too; only those columns are left out:
+  // a "Changed the `t` table" line is dropped only when every change under it adds one of them.
+  const later = all.filter((x) => x >= CSW1_PART2).map((d) => readFileSync(join(MIG, d, "migration.sql"), "utf8"));
+  const notOnDemo = later.flatMap((t) => [...t.matchAll(/(?:CREATE\s+(?:TABLE|TYPE)\s+(?:IF\s+NOT\s+EXISTS\s+)?|ALTER\s+TYPE\s+)"?(\w+)"?/gi)].map((m) => m[1]));
+  const laterCols = new Set(later.flatMap((t) => [...t.matchAll(/ALTER\s+TABLE\s+"?(\w+)"?\s+ADD\s+COLUMN\s+"?(\w+)"?/gi)].map((m) => `${m[1]}.${m[2]}`)));
+  const raw = platformDiff(DEMO, true), onlyLaterCols = new Set<string>();
+  raw.forEach((l, i) => { const t = /^\[\*\] Changed the `(\w+)` table/.exec(l.trim()); if (!t) return;
+    const subs: string[] = []; for (let j = i + 1; j < raw.length && /^\s+\S/.test(raw[j]) && !/^\[/.test(raw[j]); j++) subs.push(raw[j].trim());
+    if (subs.length && subs.every((x) => { const c = /^\[\+\] Added column `(\w+)`$/.exec(x); return !!c && laterCols.has(`${t[1]}.${c[1]}`); })) onlyLaterCols.add(t[1]); });
+  const demoDiff = platformDiff(DEMO).filter((l) => !notOnDemo.some((n) => new RegExp(`\\b${n}\\b`).test(l)) && !(/Changed the `(\w+)` table/.test(l) && onlyLaterCols.has(/`(\w+)`/.exec(l)![1])));
   ok("PF-3 pass: migrate diff after it on the demo-data copy names no PF-3 table or type (tables and types of migrations not applied here left out)", demoDiff.length === 0, demoDiff);
 
   // ------------------------------------------------------------------------------------------------- catalogues (data)
@@ -89,7 +99,7 @@ try {
   // each adding row asserts its own rows exactly. A row that adds keys extends this list (never a wider filter).
   const ADDED_BY_LATER_ROWS = ["agent/complaint:", "agent/identity-check:", "agent/conflict:", "agent/custom-field:", "agent/firm-data-export:list"];   // PF-21: agent/complaint:record, agent/complaint:read; FO-13i: agent/identity-check:record; FO-13c: agent/conflict:check; PF-22a: agent/custom-field:manage; PF-11: agent/firm-data-export:list (its :request is SA-06's)
   const laterKeys = ADDED_BY_LATER_ROWS.map((p) => `permission_key not like '${p}%'`).join(" and ");
-  const perRole = sql(DEMO, `select string_agg(role || ':' || n, ',' order by role) from (select role::text, count(*) n from platform_role_permission where ${laterKeys} group by role) x`);
+  const perRole = sql(DEMO, `select string_agg(role || ':' || n, ',' order by role) from (select role::text, count(*) n from platform_role_permission where ${laterKeys} and role::text <> 'SALES_INTAKE' group by role) x`);   // SALES-ROLE (SA6-D12) adds the seventh role later; tests/check_sales_role.ts asserts its rows exactly
   ok("PF-3 pass: the starter roles' keys per role equal SA-06 v3.15 Appendix C (Owner 231, Admin 213, Case Manager 145, Case Officer 99, Billing / Finance 46, Read-only 40)",
     perRole === "ADMIN:213,BILLING_FINANCE:46,CASE_MANAGER:145,CASE_OFFICER:99,OWNER:231,READ_ONLY:40", perRole);
   ok("PF-3 pass: every seeded key is a firm (agent/*) key; Owner-only keys are on Owner alone (SA6-D5)",
@@ -110,8 +120,10 @@ try {
   sql(DEMO, `update platform_staff set display_name = 'Renamed by the firm' where actor_id = 'user-O'`);
   await seedSampleFirms(db);
   ok("PF-3 fail: a change a person made to a Sample row is not undone by the seed", sql(DEMO, `select display_name from platform_staff where actor_id = 'user-O'`) === "Renamed by the firm");
+  // PRICING-APPLY: the plans are hidden by renaming their codes, not deleted: PF-15's change rows (the bands' seats) keep
+  // a plan row (ON DELETE RESTRICT) and are never removed.
   ok("PF-3 fail: the seed into a database without the Sample plans is refused in words, and writes nothing",
-    await throwsLike(async () => { const e = client(EMPTY); dbs.push(e); await e.$executeRawUnsafe(`delete from platform_plan`); await seedSampleFirms(e); }, (e) => /Sample plans are missing/.test(String(e))) && sql(EMPTY, `select count(*) from platform_firm`) === "0");
+    await throwsLike(async () => { const e = client(EMPTY); dbs.push(e); await e.$executeRawUnsafe(`update platform_plan set code = code || '-gone'`); await seedSampleFirms(e); }, (e) => /Sample plans are missing/.test(String(e))) && sql(EMPTY, `select count(*) from platform_firm`) === "0");
   ok("PF-3 pass: after the seed every case's firm key matches a platform firm", first.unmatchedCaseFirmKeys.length === 0 && (await unmatchedCaseFirmKeys(db)).length === 0);
   sql(DEMO, `set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, firm_key, case_number) values ('${u(13)}', '${W}', '${CMB}', 'user-P', 'user-O', 'other-firm', 'C-2026-00009')`);
   ok("PF-3 fail: a case whose firm key no platform firm has is named", (await seedSampleFirms(db)).unmatchedCaseFirmKeys.join(",") === "other-firm");

@@ -220,7 +220,7 @@ const groups: Record<string, [number, number, number, number]> = {};
 for (const r of rolesApi) groups[r.role] = [await groupCount(r.role, "MONEY"), r.moneyKeys, await groupCount(r.role, "LICENCE"), r.licenceKeys];
 await shot(owner, "P2-W1-compare-roles-1440");
 ok("J-6 W1 step 1: the Owner's Team → Invite people → Compare roles shows each role's money permissions and licence actions in their own groups, counted as PF-6r's classes (Billing and finance 12 money; Case Manager 3 licence)",
-  rolesApi.length === 6 && Object.values(groups).every(([m, mApi, l, lApi]) => m === mApi && l === lApi) && groups.BILLING_FINANCE?.[0] === 12 && groups.CASE_MANAGER?.[2] === 3, groups);
+  rolesApi.length === 7 && Object.values(groups).every(([m, mApi, l, lApi]) => m === mApi && l === lApi) && groups.BILLING_FINANCE?.[0] === 12 && groups.CASE_MANAGER?.[2] === 3, groups);
 await owner.keyboard.press("Escape"); await owner.waitForTimeout(300);
 // W1 step 2: the Owner invites a Billing and finance person; the money line shows before Send.
 const BF = `j6-billing-${run}@sample-firm.example.com`;

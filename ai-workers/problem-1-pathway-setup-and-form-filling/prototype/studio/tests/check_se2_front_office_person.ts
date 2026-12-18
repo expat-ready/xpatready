@@ -82,7 +82,9 @@ try {
   // ---------------------------------------------------------------- S2 seats by the app's own count
   const firmId = (await q<{ id: string }>("select id::text as id from platform_firm where key = 'sample-firm'"))[0]!.id;
   const used = await withFirm(firmId, () => seatsUsed(db, firmId)), limit = (await withFirm(firmId, () => seatLimitOf(db, firmId))).limit;
-  ok("SE-2 S2 pass: sample-firm uses 4 of its 5 seats (the Team (Sample) plan), by the app's own count", used === 4 && limit === 5, { used, limit });
+  // PRICING-APPLY (P-1044): the Team plan is the "Up to 4 users" band, so its seats are read from the plan table, never typed.
+  const teamSeats = Number((await q<{ n: string }>("select seats_limit::text as n from platform_plan where code = 'team'"))[0]!.n);
+  ok(`SE-2 S2 pass: sample-firm uses 4 of its ${teamSeats} seats (the Team plan, as stored), by the app's own count`, used === 4 && limit === teamSeats, { used, limit, teamSeats });
   ok("SE-2 S2 fail side: the solo firm's count is unchanged (1 person)", (await q<{ n: string }>("select count(*)::text as n from platform_staff s join platform_firm f on f.id = s.firm_id where f.key = 'sample-solo'"))[0]!.n === "1");
 
   // ---------------------------------------------------------------- S3 the others are unchanged

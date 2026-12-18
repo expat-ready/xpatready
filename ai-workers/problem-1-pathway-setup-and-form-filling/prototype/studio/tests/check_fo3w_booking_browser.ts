@@ -118,7 +118,9 @@ try {
     await axe("empty list", p);
     const nf: string[] = [];
     for (const path of ["/book/no-such-firm", "/book/maple/hidden-call", "/book/maple/retired-call", "/book/maple/no-such-type", `/book/maple/${F.id}`, `/book/${M.id}`]) { await open(p, path); nf.push(await mainText(p)); }
-    ok("FO-3w BR-2: an unknown firm, hidden, retired or unknown type and a UUID give the identical \"This page is not available.\"", nf.every((t) => t === "This page is not available."), nf);
+    // QA-1347 (MINOR-BATCH-K): the page keeps its one sentence as the h1 and adds why and one way on; BR-2's rule is that
+    // every not-found reads the same, so nothing tells a hidden or retired type from one that never existed.
+    ok("FO-3w BR-2: an unknown firm, hidden, retired or unknown type and a UUID give the identical page: \"This page is not available.\", why, and \"Go to the home page\"", nf.every((t) => t === nf[0]) && nf[0] === "This page is not available. The link may be old or mistyped. Ask the firm for its booking link. Go to the home page", nf);
     await axe("not found", p);
     await ctx.close();
   }

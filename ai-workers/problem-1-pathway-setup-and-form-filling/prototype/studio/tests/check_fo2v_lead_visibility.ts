@@ -3,7 +3,7 @@
 // own; no Owner/Admin override. Take on a lead the person cannot see answers the same 404 as GET (AG-2-86 rule 3 edge
 // case), except the real race of rule 3: an Unassigned lead taken by someone else within 10 minutes (Sample) → 409 naming
 // who, never their id. One named case per Done when line, a pass and a fail each:
-//   DW1 the six seeded roles, the setting on and off, and a role copy without view.all · DW3 Take: 404 / the race 409.
+//   DW1 the seven seeded roles, the setting on and off, and a role copy without view.all · DW3 Take: 404 / the race 409.
 // (DW2, the sweep, is in check_pf6b_permission_rules.ts; DW4 is the other suites.) One scratch database with every
 // migration and the Sample seeds; no server, no browser, no model call (US$0). The database is dropped at the end.
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_fo2v_lead_visibility.ts
@@ -50,9 +50,9 @@ try {
   const leads = new Leads(db, ports);
   const setAll = async (on: boolean) => writeSetting(db, { firmId: A, key: EVERYONE_SEES_ALL.key, value: on, by: "system:test", workspaceId: await platformAuditWorkspaceId(db as never) });
 
-  // One staff member per seeded role (the six starter roles), each owning one open lead; one Unassigned lead.
+  // One staff member per seeded role (the seven starter roles), each owning one open lead; one Unassigned lead.
   const ROLES = sql(`select string_agg(distinct role::text, ',' order by role::text) from platform_role_permission`).split(",");
-  ok("FO-2v setup: the six seeded roles", ROLES.length === 6 && ["OWNER", "ADMIN", "CASE_MANAGER", "CASE_OFFICER", "BILLING_FINANCE", "READ_ONLY"].every((r) => ROLES.includes(r)), ROLES);
+  ok("FO-2v setup: the seven seeded roles (SALES-ROLE, P-1049, adds Sales / Intake)", ROLES.length === 7 && ["OWNER", "ADMIN", "CASE_MANAGER", "CASE_OFFICER", "BILLING_FINANCE", "READ_ONLY", "SALES_INTAKE"].every((r) => ROLES.includes(r)), ROLES);
   const keysOf = (role: string) => sql(`select string_agg(permission_key, ',') from platform_role_permission where role::text = '${role}'`).split(",");
   let n = 700;
   const person = () => { const p = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Client ${++n}', 'Sample', 'fo2v${n}@example.com', 'test', now()) returning id`); return p; };

@@ -94,7 +94,7 @@ try {
   // The same path signed out: Back lands on the callback page with no session → the refusal and the sign-in card.
   await p.goto(`${BASE}${link}`); await p.locator("[data-callback-refused]").waitFor({ timeout: 15_000 });
   await p.getByRole("link", { name: "Open My account" }).click(); await profileShown(p, T);
-  await p.locator("header").getByRole("button", { name: "Sign out" }).click(); await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 });
+  await p.locator("header").getByRole("button", { name: "Sign out" }).click(); await p.locator("[data-door-sign-in]").first().waitFor({ timeout: 15_000 });   // SIGNIN-LANDING (R1.80): the front door in My account's place
   await p.goBack();
   const outStuck = await stuck(p);
   ok("PF-6f DW1 fail: the same path signed out → the refusal and the sign-in card, never left on \"Signing you in…\"",

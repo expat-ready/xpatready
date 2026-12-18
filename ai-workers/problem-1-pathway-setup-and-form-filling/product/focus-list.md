@@ -220,3 +220,10 @@ The item cell names the R1 items the rows extend (P-733 format); these rows are 
 | R1.80 | CORP-LINK-UI | Lead 2 | link a worker case to an employer position (P-1040) |
 | R1.80 | PL-22c | Lead 8 | PL-22c part 4 of 4 (https://github.com/expat-ready/xpatready/pull/7443): fresh review done, then merge; PRICING-APPLY waits on it (17 Dec) |
 | R1.1 | PF-5cog, STAGING-FIRM-BY-HAND, STAGING-HUMAN-REPLAY | Lead 8 | P-1051 (17 Dec): staging firms made like a human; sign-up on Cognito first, then the hand walk, then its replay |
+| R1.98 | CS-98s1a | Lead 11 | GJ7 (QA-1072): open an LMIA file and its Recruitment step, plus the demo clock fixture (CLOCK_FIXTURE; 404 when off; staging/production refuse it); row on claude/qa-gj7-r198, brief lead11-brief-cs-98s1a.md (17 Dec) |
+| R1.69 | CS-D6-W3K | Lead 11 | end the CS-D6 W3 keyboard quarantine (known-failures csd6-w3-keyboard, past its fix-by date 14 Dec) |
+| R1.64 | J64-DONE-ATTACHED | Lead 11 | QA-1396: j_64/j_66 wait on the done state, not the hidden words (after QA-847); Film 1 line 6 |
+| R1.80 | STAGING-NO-PICKER | Lead 11 | QA-1395: staging /sign-in shows no pretend-person picker (P-1045) |
+| R1.1 | STAGING-WALL-USER-ONE-LINE, STAGING-FILM1-MEMBER | Lead 11 | staging-wall-user: refuse a newline in firm_key/owner_email (Lead 11's read of #7614); then B3's agent sign-in into the existing Film 1 firm (film1-member kind; founder's morning decision) |
+| R1.80 | UI-SHELL-POLISH, UI-SHELL-A, UI-SHELL-B, UI-SHELL-C, SETTINGS-NO-TAB | Lead 13 | Film 1 line 21 and 23: UI-1a #7631 and UI-6 #7634 to a fresh review, then UI-SHELL-B; SETTINGS-NO-TAB #7572 fix (P-1059, P-1063, P-1078, P-1083; 18 Dec) |
+| R1.1 | SIGNUP-NO-EMAIL, SHOW-PASSWORD | Lead 13 | the founder's staging sign-up sent no email (Film 1 lines 15, 27); Show password on sign-up, sign-in, set-password (founder's bug, 18 Dec) |

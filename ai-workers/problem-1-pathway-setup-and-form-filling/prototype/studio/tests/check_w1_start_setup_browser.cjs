@@ -188,7 +188,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
 
   // ======================================================== the end of the New combination page (M2)
   await p.goto(`${BASE}/new`); await p.waitForTimeout(600);
-  step("M2: the New combination address is gone ('Page not found', with the way back)", await p.getByText("Page not found").count() === 1);
+  step("M2: the New combination address is gone ('Page not found', with the way back)", await p.getByRole("heading", { name: "Page not found" }).count() === 1);   // the heading once: the where-line also names the place (copy audit C-1 row 25)
   step("no script error on any page", errs.length === 0, errs.join(" | "));
   await b.close();
   console.log(`\n${pass} passed, ${fail} failed`);

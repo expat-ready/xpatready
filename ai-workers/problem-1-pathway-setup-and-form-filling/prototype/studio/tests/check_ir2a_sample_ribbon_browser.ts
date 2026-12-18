@@ -107,7 +107,7 @@ const newPage = async (staffSession: boolean): Promise<Page> => {
 const firm = await newPage(true), client_ = await newPage(false);
 const SCREENS: { n: string; page: Page; path: string; ready: RegExp }[] = [
   { n: "3 Home", page: firm, path: "/home", ready: /./ },
-  { n: "3 Plan and billing", page: firm, path: "/settings/billing", ready: /applicable taxes/ },
+  { n: "3 Plan and billing", page: firm, path: "/settings/billing", ready: /plus tax\./ },   // copy batch C-2, row 41: the lead line's words
   { n: "4 Pipeline", page: firm, path: "/front-office/pipeline", ready: new RegExp(`Ribbon${run}`) },
   { n: "4 Leads", page: firm, path: "/front-office/leads", ready: /./ },
   { n: "5 Prospect", page: firm, path: `/front-office/prospects/${prId}`, ready: new RegExp(`Ribbon${run}`) },
@@ -131,7 +131,7 @@ for (const s of SCREENS) {
   ok(`IR-2a pass, screen ${s.n} (${s.path.replace(/[0-9a-f]{32}\.[\w-]{43}/, "<token>")}): exactly one Sample data ribbon, visible, with its words`, visible && words === `Sample data · ${SAMPLE_RIBBON}`, { count, words, url: s.page.url() });
   // Lead 46 on #5613: Plan and billing dropped "(Sample)" from its price line, so the ribbon on that page must say the
   // prices are made up (plan prices are Sample, AGENTS rule 4, P-170).
-  if (s.path === "/settings/billing") ok("IR-2a pass (Lead 46): on Plan and billing the ribbon says the prices are made up", /\bprices\b[^.]*\bmade up\b/.test(words) && /plus applicable taxes/.test(text), { words });
+  if (s.path === "/settings/billing") ok("IR-2a pass (Lead 46): on Plan and billing the ribbon says the prices are made up", /\bprices\b[^.]*\bmade up\b/.test(words) && /plus tax\./.test(text), { words });
   ok(`IR-2a pass, screen ${s.n}: none of the removed "(Sample)" suffixes is on the page`, left.length === 0, left);
   if (!ribbonAxe && visible) {
     const axe = await new AxeBuilder({ page: s.page }).include("[data-sample-ribbon]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

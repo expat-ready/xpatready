@@ -115,7 +115,6 @@ export const ALLOW = {
   "web/src/modules/platform/saas/billing-contract.ts|sample": 1,
   "web/src/modules/platform/settings/help-button.tsx|sample": 1,
   "web/src/modules/platform/signup/invited-page.tsx|sample": 1,
-  "web/src/modules/platform/signup/pricing-page.tsx|sample": 1,
   "web/src/modules/platform/signup/signup-page.tsx|example": 1,
   "web/src/modules/platform/signup/signup-page.tsx|sample": 1,
   "web/src/modules/platform/trust/claims.ts|code": 5,

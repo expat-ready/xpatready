@@ -90,7 +90,7 @@ try {
   // P4 Unmatched → Link → learn → the next files itself
   const pr = (await api(O, "POST", `/front-office/leads/${(await api(O, "POST", "/front-office/leads", { requestId: crypto.randomUUID(), givenNames: "Client D", familyName: "Sample", email: "client-d@sample.example", source: "Referral" })).body.id}/engage`)).body as { id: string; number: string };
   const d2 = await api(O, "POST", "/platform/fake-mailbox/deliver", { mailboxId: MB, from: "cousin-d@sample.example", subject: "For Client D", text: "Sending this for my cousin." });
-  await p.goto(`${BASE}/account`); await p.getByRole("link", { name: "Unmatched", exact: true }).first().click();
+  await p.goto(`${BASE}/account`); await p.getByRole("link", { name: "Unmatched emails", exact: true }).first().click();
   await p.locator("[data-unmatched-row]").first().waitFor({ timeout: 20_000 });
   await p.locator("[data-unmatched-link]").first().click();
   await p.getByRole("dialog").waitFor({ timeout: 20_000 });
@@ -106,7 +106,7 @@ try {
   // P10 reload and back keep the page whole
   await p.reload(); await p.locator("[data-unmatched-empty]").waitFor({ timeout: 20_000 });
   await p.goBack(); await p.waitForLoadState("networkidle").catch(() => undefined);
-  ok("R1.52 P10: reload after Link keeps the row gone; back lands on a whole page (no error)", (await p.locator("main").count()) === 1 && !(await p.locator("main").innerText()).includes("Something went wrong"));
+  ok("R1.52 P10: reload after Link keeps the row gone; back lands on a whole page (no error)", (await p.locator("main").count()) === 1 && (await p.locator("[data-route-error], [data-error-page]").count()) === 0);
 
   // P5 reply: from the page (a person, R1.52-F2), then the send underneath
   await p.goto(`${BASE}/front-office/leads/${lead.id}`); await p.locator("[data-email-thread-toggle]").first().click({ timeout: 20_000 });
