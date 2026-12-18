@@ -167,6 +167,7 @@ ok("UI-9: its button opens the Forms tab", path(p) === `${here}/forms` && (await
 ok("UI-9 (breaker m1): after \"Go to Forms\" by keyboard, focus is on the Forms tab, not lost to the page", await p.evaluate(() => document.activeElement?.getAttribute("data-case-tab")) === "forms", await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
 // Breaker M1: Eligibility's links to an answer line (/cases/:id#a-<subject>-<fact>) land on People at that line.
 await p.goto(`${CASE}/documents`); await waitFor(p, "#eligibility", 30_000);
+await waitFor(p, "[data-case-tab-panel=documents] a[href*='#a-']", 30_000); // Eligibility draws its links once its own read answers
 const lineLinks = await p.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>("[data-case-tab-panel=documents] a[href*='#a-']")].map((a) => a.getAttribute("href")!));
 // Each link once (at most 6); one line (custody) is not drawn on People at all, which predates UI-9 (breaker M1's note).
 const visits: { id: string; at: string; tab: string | null; top: number | null; h: number; focused: boolean }[] = [];
