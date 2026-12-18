@@ -51,3 +51,36 @@ Journeys: (1) the Case officer mistypes a Content address and goes home; (2) the
 Note for the builder: this checkout had 13 modified `screens/SIGNIN-LANDING/screenshots/*.png` before my review (probably the neighbour-suite run). I did not touch them. Do not stage them on this branch (rule 12).
 
 Reviewer: Approve 532a29b3adaacbe8cb9cd9ce9ac4a929ecb46f9f
+
+## Round 2 (diff only: `git diff 532a29b3ad..fcdbe72f69`, head `fcdbe72f6904b40641625e2fea624fee8c76a13a`)
+Reviewer: a fresh Opus context that did not build it. Root `REVIEW.md` governs. Round 2 is diff only (P-277, P-293); nothing outside the diff is raised.
+
+**0 Important, 2 Nit, 0 Pre-existing.**
+
+### What I ran
+* Own isolated copy `rev2_cla` :4521 (`PLATFORM_IDENTITY=local`, `AI_LIVE=off`, US$0; stopped afterwards, database and files removed): `tests/check_cluster_a_shell_route_guard.ts 4521 xr_studio_rev2_cla` **run 1 28/28 exit 0, run 2 28/28 exit 0** (1440 and 390 px, axe 0 serious or critical, no sideways scroll, no page error). This includes the new "Go to your home" words line and the tech lead's sign-in-again line.
+
+### Round 1 findings
+* **n1 (weak assertion): fixed.** `tests/check_cluster_a_shell_route_guard.ts:106-108` reads `[data-not-found-home]` and requires `innerText === "Go to your home"`, so the "Go to the home page" variant (`not-found-page.tsx:25`) would fail.
+* **n2 (state never cleared): fixed.** `web/src/runtime/session-restored.tsx:43-44`: `leaving = leftAt === pathname && !fresh`, and `leftAt` is cleared in render whenever it is set and not leaving.
+* **Pre-existing (Content shell's configuration reads):** unchanged and still a follow-up, as stated in the PR body.
+
+### The question asked: can `leaving` now turn false while the front door has not yet replaced the page, so the simulated area draws and stores the Case officer again (QA-1330's bug)?
+No. On the Sign-out address there is now only one new way for `leaving` to turn false: `fresh` becomes true, which needs a token that differs from the handle the Sign out left and that the picker did not make. In that same render `if (fresh && !seen) setSeen(true)` runs, so `firm` is true. The simulated branch (`!firm && !leaving && ...`, line 45) cannot run. `seen` is only set back to false by `onForget`, and that same callback sets `leftAt` again (line 37). So on the address where Sign out was made, `leaving || firm` holds from Sign out until another address is open. At any other address the behaviour is the same as at 532a29b3ad (`leftAt === pathname` was already false there), so the diff adds no new state that draws the simulated area. The ordinary path (the session ends, token null, `fresh` false) keeps `leaving` true until `startAlone` changes the address, as before. Both render-phase updates are guarded (`leftAt !== null`, `!seen`), so render cannot loop. The check's QA-1330 lines (front door, `xr-actor` unset) pass at both widths on my copy.
+
+### The breaker's S1: is it fair to leave it out of this PR?
+Yes, as a Should with a reason. S1 needs a simulated person picked earlier in the same browser (`xr-actor` stored), and it happens on a local copy only. The landing is then that picked person's own simulated home, which is SIGNIN-LANDING's accepted behaviour (IR-12 BR-1: `/` hands a chosen person on to their home; `check_qa1302` FF8 and FF9 accept it). There is no "no longer valid" card and nothing of the Owner. QA-1330's repro (BUGS.md: sign in as the Owner, open a case, Sign out) stores no person, and the PR fixes that repro. Forgetting a deliberately picked simulated person on a firm Sign out changes P-484 (3)'s picker, which is new scope for this cluster. The step's 3 tries are also used up (stop rule). The recommendation (its own follow-up row) can be undone. Weight for films: a recording copy where the picker was used before signing in would show the simulated home after Sign out. The tech lead should decide this before Film 1 (P-1114), and it is not a blocker for this PR. See Nit 1 on where the row is recorded.
+
+### Findings
+1. **Nit, deferral not recorded in the repository (P-557, always committed):** `product/screens/CL-A/break-report.md:14-27` (S1) and PR comment 7845741866 say S1 becomes "its own small follow-up row", but no row exists in `product/qa/BUGS.md` or `BACKLOG.md` on this branch or in the diff. Fix: log S1 as a QA row (local copy, SIGNIN-LANDING area, the question to the tech lead attached), or name the tech lead's row in the PR body when the tech lead assigns one.
+2. **Nit, the tech lead's line does not test the n2 change:** `tests/check_cluster_a_shell_route_guard.ts:168-175` signs in again through `/account` after the front door has replaced the case page. The case area is mounted again, so its `leftAt` starts as null whether or not line 44 exists, and the line passes either way. It proves the tech lead's promise (firm frame, no simulated person), which is what was asked, but not the n2 change. Fix (optional): note this in the check's header, or add a probe where the same area instance comes back to the address (in-app Back before `startAlone`). Walk B in round 1 showed this is hard to reach, so a note is enough.
+
+### Other parts of the diff
+* `break-report.md`: 0 Must. The tech lead's off-local proof is shown: `/api/demo/status` is a bare 404 with 0 bytes for every header and path variant on a copy run as staging. S2 and S3 are Minor and are answered in the PR comment with reasons (local copy only and no new reach; `useRootTarget` unchanged). I accept both.
+* PR body: the round 1 summary matches `review.md`. The check counts (28/28 twice) match my runs. The neighbour-suite results replace "running".
+
+### Journey test (reviewer role, round 2)
+Journeys from round 1, plus (7): the Owner signs out on a case, signs in again as the same person and opens the same case. Result: the firm's frame with Sign out, `xr-actor` null, no simulated area (check line, both widths). No criterion changes from round 1. Speed was still not timed.
+**Score 9.5/10: pass.**
+
+Reviewer: Approve fcdbe72f6904b40641625e2fea624fee8c76a13a
