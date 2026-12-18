@@ -4,7 +4,7 @@
 // at phone width (QA-1331, QA-426). Pure functions plus one hook; no package. The frame's wiring is in the CL-C PR body.
 //
 // Words (PRODUCT §4, P-926, P-984): on screen the app is "ExpatReady" with the area's name beside it ("ExpatReady · Content",
-// "ExpatReady · Cases", "ExpatReady · Console"). "Pathway Configurator" is the set-up module's name in our records only, never
+// "ExpatReady · Cases", "ExpatReady · Console"). The set-up module's internal name (PRODUCT §4) stays in our records only, never
 // on screen, so the set-up area's one on-screen name is "Content".
 import * as React from "react";
 
