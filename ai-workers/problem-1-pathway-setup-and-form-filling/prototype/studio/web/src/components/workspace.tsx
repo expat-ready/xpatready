@@ -182,7 +182,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   // Terms tab opened earlier came back with its first page of acceptances from before).
   const firstShow = React.useRef(true);
   React.useEffect(() => { if (firstShow.current) { firstShow.current = false; return; } void queryClient.refetchQueries({ type: "active", stale: true }); }, [active]);
-  React.useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(null), notice.undo ? 10_000 : 6000); return () => clearTimeout(t); }, [notice]);
+  React.useEffect(() => { if (!notice || notice.undo) return; const t = setTimeout(() => setNotice(null), 6000); return () => clearTimeout(t); }, [notice]);   // breaker m3 (WCAG 2.2.1): a message with Undo stays until the next one
 
   // Each history entry keeps its router state ({ ws, usr }, as BrowserRouter keeps `usr`): Back and a reload give a page the
   // state it stamped (Lead 13: the activity log's owner stamp, BR-13, was lost and Back after another sign-in kept filters).

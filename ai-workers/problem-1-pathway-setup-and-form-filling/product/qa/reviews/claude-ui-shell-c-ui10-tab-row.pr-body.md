@@ -1,0 +1,95 @@
+Title: screens: UI-10 (R1.80, F11) — the tab row opens records only (clients, cases and leads)
+
+## What and why
+**UI-10 (R1.80; brief `design/briefs/switch-2026-12-18/lead17-speed-brief-UI-10.md` on `lead/2026-12-18-l20-handover`; concept `screens/UI-SHELL-POLISH/concept.md` §11.4, §11.5 F11, §13 item 6; mockups `design/mockups/tabs-1440.png`, `tabs-390.png`; P-1063).** Film 1 path (P-1107). SETTINGS-NO-TAB (#7572) did the first part: settings and My account pages stopped making tabs. This PR does the rest. Only a case, a client or a lead opens as a tab. Every other page shows in one view, and the row never draws that view.
+
+**The rules, each held by `tests/check_tab_row.ts`:**
+* **Menu clicks replace the page.** A click in the side menu shows its page in the view. The view gets a fresh router, so the old page never stays hidden in the DOM while the new page's code loads (ADOPT-03, QA-860). Unsaved changes on the page being replaced are asked about first.
+* **Only records are tabs.** A case and its own pages (`/cases/<id>/**`), a client (`/cases/clients/<login>`, `/clients/<id>`) and a lead (`/front-office/leads/<id>`) each get one tab. Labels read "<client> · <case number>" (the client's name comes from the case already read, never a sign-in id) and "Lead · <name>". The same record never opens twice. A Ctrl-click or middle-click on a record opens its tab in the background. On any other page it keeps the browser's own behaviour.
+* **Close.** Each tab has a 24 × 24 px ×. A middle-click or Alt+Shift+W closes the tab. A tab with unsaved changes shows a dot and asks before it closes (one question covers all such tabs).
+* **Right-click menu** (`workspace-tab-menu.tsx`, new): Close, Close others, Close to the right, Close all, Pin tab, Copy link. Shift+F10 and the ContextMenu key also open it; it stays inside the window; Escape gives focus back to the tab.
+* **"Close all"**, a 28 px button, from 3 open tabs. It keeps a pinned tab.
+* **At most 12.** A 13th record closes the least recently used tab that is unpinned, not shown and has nothing unsaved. A message says so, with "Undo". Undo brings that tab back and closes the 13th. After the breaker's and the reviewer's round, the same rule holds on every path: a link, Back or Forward, Undo, a typed address and a reload. When every tab is pinned or unsaved, nothing closes. A link then opens nothing; a typed address shows the record's list in the view. Either way the message says why.
+* **"+N".** Tabs that do not fit fold into "+N", measured against the row's width. The list opens on its first item.
+* **Pinned tabs** stay first, with a pin icon (an svg, never an emoji).
+* The row shows at every width, the phone's included (concept §11.4). The old phone "Open items" menu is gone.
+
+**Files.** App: `web/src/components/workspace.tsx`, `workspace-tabs.ts` (the rules with no React: `recordOf`, `isRecord`, `sameItem`, `rowOf`, `roomFrom`, `recordTitle`, `fitCount`, `oneView`), `workspace-tab-menu.tsx` (new). Checks: `tests/check_tab_row.ts` (rewritten). Module rows: `MODULE.rows/UI-10.md` (new), `MODULE.rows/PF-31.md` (its entry-point words follow the new rule). `frame.tsx`, `runtime/cases.tsx`, `case-index.tsx`, `modules/platform/*` and `controls.tsx` are untouched.
+
+**Not following the brief silently.** These suites are outside the brief's file list. I edited them because each one asserted the rule UI-10 replaces (a page as a tab), and they failed on this head:
+* `check_pf31_multitab_browser.ts`: the multi-tab lines (T1–T3, T6, T7, the cap, 375 px) now walk two leads. The office lines (T4, T5, T5b, T5c, Close) walk an office shown in the view. The B1 and round 3/5 lines reach the office by its address rather than its tab.
+* `check_basics_nav_page_crumb_browser.ts` R3, `check_basics_nav_record_name_browser.ts` N9 R2/R3 ("Lead · name"), `check_basics_nav_tab_title_browser.ts` R2 (the menu's Home in place of Home's tab), `check_qa860_find_slash_tabs.ts` T3s (a lead's tab; the check makes its own lead).
+* `check_ir12_front_door_browser.ts` BR-7: a list kept from before UI-10 with two pages loads as one view. The reviewer found the first version of this edit weaker than before (I3). It now holds the original claim on a record's tab: a lead's tab keeps its typed phone, the same element, while the view fails at `/_throw`.
+* `check_adopt13_settings_hub_browser.ts` DW4 and `check_qa1078_typed_address_tabs_browser.ts`: the background tabs are leads.
+
+The fresh reviewer read each edit for intent. Its verdict: all keep their intent except IR-12 BR-7, which is fixed as described above.
+
+Card unchanged: `web/src/components/MODULE.md`. No entry point, invariant, table or test on the card changes; the row items are in `MODULE.rows/UI-10.md`.
+
+## Done when, with evidence
+Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400). Live AI off, US$0, no model call.
+* **`check_tab_row.ts`, 59 lines.** Results are under "Runs" below.
+* **It fails on main for the new rules.** Run as it is against main's code, it stops at load: main's `workspace-tabs.ts` exports none of `fitCount`, `recordOf` and the rest. Run with the rules file taken from head (so the browser lines can run) against main's app, see "Runs".
+* **Its breaker lines fail on c2f59a7 and pass now.** On the head before the fix round, 54/59: S0 LMIA, R6 M2 (Undo makes a 13th), R6 M1 (Back makes a 13th), R6 M3 (a typed address closes a pinned tab) and R7 failed. On e9a4a243: 59/59.
+* **Shots**, from the second fresh run, in `screens/UI-SHELL-POLISH/screenshots/`:
+  * `ui10-side-by-side@1440.png` and `ui10-side-by-side@390.png`: the mockup on the left, the app on the right. Both show a pinned first tab with a pin icon, the 24 px ×, "+N", "Close all" at the right end and the six-item tab menu.
+  * `ui10-tabs@1440.png`, `ui10-tabs@390.png`, `ui10-cap-undo@1440.png` (the cap's message with Undo).
+
+### Runs
+* **`run-suites.sh --only` on e9a4a243 (cloud session, 18 Dec):** each of these 14 suites ran on its own fresh copy and passed.
+
+  | Suite | Result |
+  |---|---|
+  | check_tab_row.ts | 59/59 |
+  | check_pf31_multitab_browser.ts | 77/77 |
+  | check_adopt03_error_boundary_browser.ts | 88/88 |
+  | check_adopt13_settings_hub_browser.ts | 45/45 |
+  | check_basics_nav_page_crumb_browser.ts | 20/20 |
+  | check_basics_nav_record_name_browser.ts | 7/7 |
+  | check_basics_nav_tab_title_browser.ts | 26/26 |
+  | check_ir12_front_door_browser.ts | 57/57 |
+  | check_qa1078_typed_address_tabs_browser.ts | 10/10 |
+  | check_qa1078_join_kept.ts | 10/10 |
+  | check_qa860_find_slash_tabs.ts | 7 passed |
+  | check_pf6a_frame_browser.ts | 52/52 |
+  | check_signin_landing_browser.ts | 22/22 |
+  | check_x1_tabs_focus_browser.cjs | 48/48 |
+* **`check_tab_row.ts` twice on two fresh copies** (tr1 and tr2), on the final code (e9a4a243 plus the m3 change): 59/59 both times.
+* **On main** (main's `workspace.tsx` and `workspace-tabs.ts` in place, no tab menu; 69cecc30d2):
+  * As it is, the check stops at load with `SyntaxError: … does not provide an export named 'fitCount'`.
+  * With the rules file taken from head, 17/26, and then it stops. The FAIL lines:
+    * R1: a menu entry and a reload of Email make tabs.
+    * R2: there is no "Lead · name" label; Home does not replace the page; a lead opens a second time; Ctrl-click on Calendar makes an in-app tab.
+    * R4: Alt+Shift+W.
+    * R5: there is no "Close all" button, and the check stops there.
+
+## Review round 1 (fresh reviewer, head c2f59a7): Changes, 3 Important, 3 Nit, 1 Pre-existing
+`screens/UI-SHELL-POLISH/review-ui10.md`; journey 8/10.
+* I1 two LMIA files shared one tab: an LMIA file (`/clients/lmia-files/**`) is no longer a client record. It shows in the view, like the LMIA list. S0 holds this.
+* I2 the cap was checked only on a link: fixed on Back, Undo and a typed address or reload (see the rules above). R6 holds each case.
+* I3 IR-12 BR-7 weakened: rewritten on a lead's tab (above).
+* N1 `MODULE.rows/PF-31.md` words updated; `MODULE.rows/UI-10.md` lists `check_tab_row.ts`.
+* N2 "+N" opens on its first item.
+* N3 a tab opened in the background counted as least recently used: it now counts as just used.
+* P1 (pre-existing): see the question below.
+
+## Break round 1 (screen-breaker, head c2f59a7): 3 Must, 4 Should, 4 Minor
+`screens/UI-SHELL-POLISH/break-report-ui10.md`.
+* M1 Back, M2 Undo and M3 a typed address at the cap: fixed (review I2).
+* S1 background tab used first: fixed (N3). S2 a reload forgot the used order: the order is now kept with the tabs. S3 LMIA: fixed (I1).
+* S4 is pre-existing and needs the tech lead's ruling; see below.
+* m1: a kept list from before UI-10 shows old labels until each tab is opened. m2: the same client can open under two addresses (`/cases/clients/<login>` and `/clients/<id>`). m4: a sign-in can count the shown page against the 12 (`joinKept`, read in code only). All three are left as they are, named here; they belong to a later row.
+* m3: the Undo message no longer goes away by itself (WCAG 2.2.1).
+
+## Question for the tech lead
+Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?
+
+## Risk
+The tab list's stored form gains `used` (the order). A list kept before UI-10 loads as its records plus one view (S0 "one view", QA-1078 join). Rollback is reverting this PR.
+
+## Hand-over
+(added at the end)
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiU4feAcvbqYqMNDVTS
