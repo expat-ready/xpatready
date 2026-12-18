@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_6bbba36d-77cd-4ee4-bccf-6403ce6ff48a Lead 17 · 18 Dec 11:1x IST (took over from Lead 16 local_fca679e1 at 250k context, P-446; hand-over: side-session notes lead16-handover-2026-12-18.md, section HAND-OVER TO LEAD 17; check 3407a70b at :07/:37)
+current_lead: local_109f4940-5ec1-4255-b199-f7625f595457 Lead 18 · 18 Dec 12:0x IST (took over from Lead 17 local_6bbba36d at 70% context, P-973 (e); hand-over: side-session notes lead17-handover-2026-12-18.md, section HAND-OVER TO LEAD 18; check d0ce9f7c at :22/:52)
 
-updated: 2026-12-18 11:31 IST (Lead 17: #7667 read, #7700 (b), briefs; before, 11:2x: lanes started by Desk 6; before, 11:16: Lead 17 took over from Lead 16; the earlier chain of this line word for word in `history/STATE-2026-12-18-1116-lead17-moved-lines.md`)
+updated: 2026-12-18 12:09 IST (Lead 18 took over from Lead 17, check d0ce9f7c; before, 11:31, Lead 17: #7667 read, #7700 (b), briefs; before, 11:2x: lanes started by Desk 6; before, 11:16: Lead 17 took over from Lead 16; the earlier chain of this line word for word in `history/STATE-2026-12-18-1116-lead17-moved-lines.md`)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
