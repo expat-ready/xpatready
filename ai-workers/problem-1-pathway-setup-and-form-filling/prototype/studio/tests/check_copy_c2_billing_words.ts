@@ -35,8 +35,9 @@ ok("C-2 row 81: a firm with no plan is told we could not find its plan and where
   thrown?.detail === "We could not find your firm's plan. Ask us through Help (the ? at the top of the page).", thrown);
 
 // ------------------------------------------------------------------------------------------------ page and panel words (source)
-ok("C-2 row 41: the page's lead line says payment card, Canadian dollars and plus tax",
-  page.includes(">Your firm's plan, payment card and invoices. Prices are in Canadian dollars, plus tax.</p>") && !page.includes("applicable taxes"));
+// UI-7 (UI-SHELL-POLISH §2.3, design/mockups/billing-*, founder look-OK P-1078): the purpose line names what the page holds.
+ok("C-2 row 41: the page's lead line says plan, seats, address, invoices, Canadian dollars and plus tax",
+  page.includes(">Your plan, seats, business address and invoices. Prices are in Canadian dollars, plus tax.</p>") && !page.includes("applicable taxes"));
 ok("C-2 row 44: the plan read's failure says what happened and what to do",
   page.includes('title="Plan not loaded"><span data-billing-refused>{refusal(q.error, "We could not load your plan. Reload the page in a minute.")}') && !page.includes('title="Not available"'));
 ok("C-2 row 45: the invoices read's failure says what happened and what to do",
@@ -48,9 +49,11 @@ ok("C-2 row 50: the payment-provider notice leads with what it means for the fir
   page.includes('title="Card details may be out of date" className="mb-4">We could not reach our payment provider. Reload the page in a few minutes.</Notice>') && !page.includes("Stripe didn't answer"));
 ok("C-2 row 51: a failed plan change says it was the plan change, nothing changed, and when to try again",
   panel.includes('refusal(e, "We could not change your plan. Nothing was changed. Try again in a few minutes.")') && !panel.includes("Something went wrong"));
-ok("C-2 row 56: a failed address save says so with no \"Please\"", address.includes('setFailed("The address was not saved. Try again in a minute.")') && !/Please/.test(address));
-ok("C-2 row 57 (and the same line in the tax numbers form): the fields to check are listed with no \"Please\"",
-  address.includes("`Check these: ${bad.map((k) => LABEL[k]).join(\", \")}.`") && tax.includes("`Check these: ${bad.map((k) => LABEL[k]).join(\", \")}.`"));
+ok("C-2 row 56: a failed address save says so with no \"Please\"", address.includes('{ message: "The address was not saved. Try again in a minute." }') && !/Please/.test(address));
+// UI-8b (UI-SHELL-POLISH §11.1): the address panel lists each field to check under "There is a problem", with that
+// field's own words naming the field (review I1), each a link to it; the tax numbers form keeps its one line.
+ok("C-2 row 57 (and the tax numbers form): the fields to check are listed with no \"Please\"",
+  address.includes("bad.map((k) => ({ message: named(k, x.field(k) ?? \"\"), target: idOf(k), key: k }))") && tax.includes("`Check these: ${bad.map((k) => LABEL[k]).join(\", \")}.`"));
 ok("C-2 row 58: a failed tax numbers save says so with no \"Please\"", tax.includes('setFailed("Your tax numbers were not saved. Try again in a minute.")') && !/Please/.test(tax));
 ok("C-2 row 59: a plan with no seat limit says \"Unlimited seats\"", panel.includes('x.seatsLimit === null ? "Unlimited seats"') && !panel.includes("Seats not limited"));
 ok("C-2 row 83: a plan change with no active plan says so and where to ask (title and words), on both of its paths",

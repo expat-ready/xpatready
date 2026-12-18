@@ -40,6 +40,7 @@ import { signingNotifications, signingPort } from "./handlers.ts";
 import { sendSigningCode } from "./link-mail.ts";
 import { SigningEnded, SigningNotFound } from "./port.ts";
 import { NEUTRAL_BRAND, publicBrandOf } from "../../platform/branding/images.ts";
+import { RETAINER_TITLE } from "./portal.ts";   // QA-1431
 import { publicBaseUrl } from "../../platform/branding/image-setting.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -223,10 +224,17 @@ export class SigningDoor {
       if (e?.state === "SIGNED") { const p = await this.payStep(f); if (p) return { ...p, brand }; }
       if (e) return { ...e, firm: f.firm, brand };
       const what = WHAT[f.request.documentKind], codeRequired = await emailCodeOn(this.db, f.firmId);
-      return { state: "WAITING", message: `${f.firm} has sent you a ${what} to sign.`, firm: f.firm, document: what, version: f.request.documentVersion,
+      return { state: "WAITING", message: `${f.firm} has sent you a ${what} to sign.`, firm: f.firm, document: what, title: await this.title(f), version: f.request.documentVersion,
         codeRequired, consentText: CONSENT_TEXT, consentTextVersion: CONSENT_TEXT_VERSION, brand,
         summary: await this.summary(f, this.liveSession(f, cookies, codeRequired)) };
     });
+  }
+
+  /** QA-1431: the agreement's own name, as the client's portal to-do names it (portal.ts): an uploaded document's title,
+   *  the retainer's "Retainer agreement"; null for a consultation agreement (its kind already names it). Read as the token's firm. */
+  private async title(f: Found): Promise<string | null> {
+    if (f.request.documentKind === "OTHER") return (await this.db.foSigningDocument.findFirst({ where: { firmId: f.firmId, id: f.request.documentId }, select: { title: true } }))?.title ?? null;
+    return f.request.documentKind === "RETAINER" ? RETAINER_TITLE : null;
   }
 
   /** IR-7 BR-7, BR-8: the token's firm's brand (never a key from the address); a failed read is the neutral brand. */

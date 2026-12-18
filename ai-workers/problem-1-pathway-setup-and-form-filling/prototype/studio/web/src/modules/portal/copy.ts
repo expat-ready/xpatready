@@ -42,6 +42,13 @@ export const COPY = {
   devicesButton: "Sign out of all devices",
   backToSignIn: "Back to sign in",
   signInAgain: "Please sign in again.",
+  // QA-1421 (WCAG 2.2 SC 2.2.1): the warning before the session ends, and Sign in's words when it ran out.
+  timeoutTitle: "You'll be signed out soon",
+  timeoutWords: (at: string) => `To keep your account safe, you'll be signed out at ${at}. Choose Stay signed in to keep working; what you've typed stays on the page.`,
+  timeoutLeft: (left: string) => `Time left: ${left}`,
+  staySignedIn: "Stay signed in",
+  stayFailed: "We couldn't keep you signed in. Try again.",
+  timedOut: (minutes: number) => `You were signed out after ${minutes === 1 ? "1 minute" : `${minutes} minutes`}. Sign in again to carry on.`,
   signedOut: "You've signed out on all your devices.",
   signedOutHere: "You've signed out on this device. We couldn't reach the portal, so you may still be signed in on others.",
   signOut: "Sign out",

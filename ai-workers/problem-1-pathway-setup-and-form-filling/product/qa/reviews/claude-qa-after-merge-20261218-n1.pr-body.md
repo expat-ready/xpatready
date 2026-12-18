@@ -1,17 +1,24 @@
-Title: qa: after-merge 18 Dec (W1-1) round 5 — QA-1343 closed after #7627; #7634 and #7766 PASS
+Title: qa: after-merge 18 Dec rounds 7–8 — QA-1421 and QA-1420 closed; QA-1490 (check_csd1_part3 DW9, flaky) logged
 
-Records and qa paths only. Cloud qa lane, brief W1-1, rounds asked by Lead 21 and Desk 7. Live AI off, US$0. Rounds 1-4 merged as https://github.com/expat-ready/xpatready/pull/7761 and https://github.com/expat-ready/xpatready/pull/7774.
+Records only (qa paths). Cloud qa lane; rounds asked by Lead 21. Live AI off, US$0. Each retest ran on fresh isolated copies, with web rebuilt for the main tested.
 
 ## What
-* `qa/reports/after-merge-2026-12-18-1941.md`, round 5:
-  * #7766 (c75 race, tests): PASS, 37/37 twice.
-  * #7634 (UI-6 case header): PASS. 7 suites exit 0, and the qa GJ14 checks 29/29 and 26/26.
-  * #7627: PASS, and **QA-1343 (Major, film path) closed**. Its check is 33/33. The 659-address replay counts 0 addresses for QA-1343, and COUNTED is 0, exit 0.
-* `qa/BUGS.md`: QA-1343 removed; the dated summary line extended.
-* `qa/BUGS-CLOSED.md`: QA-1343 added, with main's sha (bbc37be7b9), the commands and the date.
+* `qa/reports/after-merge-2026-12-18-2225.md`, round 7:
+  * **A. Main part 18** (run 50323549043, main 62d5e9288f): `check_csd1_part3.ts` DW9 failed twice. The EICAR file was still SCANNING after the 60 s wait (409, not 410). Local reruns: 22/22 on d20ae89efa (twice) and on 05a5c7bc13. No merge touches scanning.
+  * **B. QA-1421**, after #7736, on main ec1e19bec3: `check_qa1421_portal_timeout.ts` 38/38, twice.
+  * **C. Run 50329480511** (main 4d0c12d704): part 18 `check_csd1_part3.ts` PASS 22/22 and part 21 `check_se2_picker_session_browser.ts` PASS 7 of 7, both with no retry.
+  * **D.** The text of the "Main part 18:" comment for #7799, which was refused (see the question below).
+* `qa/reports/after-merge-2026-12-18-2249.md`, round 8. QA-1420, after #7741, on main 6182d114fe: `check_qa1420_change_password.ts` 38/38 and `check_qa1420_change_password_browser.ts` 22/22, twice, exit 0. Shots at 1440 and 390 px looked at.
+* `qa/BUGS.md`: QA-1421 and QA-1420 removed. New row: QA-1490 (Minor, a test that fails now and then, not changed or quarantined).
+* `qa/BUGS-CLOSED.md`: QA-1421 and QA-1420, each with sha, command and date.
 
 ## Counts
-0 new bugs. 1 closed (QA-1343); with QA-1342 in round 2, both stray-address Majors the replay counts are now 0. No FILM-1-READY line changes colour: line 1 still has QA-1340, QA-1341 and QA-1363 open.
+1 new bug (Minor, a test that fails now and then), 2 closed (both Major). No FILM-1-READY line moves: none is film-path.
+
+## Question for the tech lead
+QA-1490: does the CS-D1 owner widen DW9's scan wait, or make its lateness a separate failing line? (report 2225 §A)
+
+My "Main part 18:" answer on #7799 was refused with: "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Undermining Oversight]." Its text is in §D of report 2225.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

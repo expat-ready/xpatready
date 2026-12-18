@@ -3,6 +3,8 @@
 // rules; Ready items are accepted together (at most 200, one Undo for 10 s); everything else is decided on its own.
 // The batch page lets a second person approve or return what one decision landed on the library. The server checks
 // every rule again (proposals.ts).
+import { NotFoundBody } from "@/components/not-found-page";   // QA-1344
+import { CONTENT_BACK, isNotFound } from "./bug-batch-b";   // QA-1344
 import * as React from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Check, ChevronRight, Undo2 } from "lucide-react";
@@ -278,6 +280,7 @@ export function ChangeBatchPage() {
   const act = useAction((decision: "approve" | "return") => api<{ decided: unknown[]; refused: { label: string; why: string }[] }>(`/review/changes/batch/${id}`, { method: "POST", json: { decision, ...(note.trim() ? { note: note.trim() } : {}) } }),
     { invalidate: inv, success: (r) => `${plural(r.decided.length, "item")} decided${r.refused.length ? `; ${r.refused.length} refused: ${r.refused[0].label} (${r.refused[0].why})` : ""}.`, onDone: () => nav("/review") });
   if (b.isPending) return <Skeleton className="mx-auto h-64 max-w-[1240px]" />;
+  if (isNotFound(b.error)) return <NotFoundBody back={CONTENT_BACK.review} />;   // QA-1344
   if (b.isError) return <div className="mx-auto max-w-[1240px]"><ErrorState title="This decision could not be loaded" description={b.error.message} action={<Button variant="secondary" onClick={() => b.refetch()}>Try again</Button>} /></div>;
   const x = b.data!;
   return (

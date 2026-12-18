@@ -22,6 +22,10 @@ export class PortalController {
   @Post("session/local") @HttpCode(200) @PortalSignIn("the sign-in door: there is no session yet")
   local(@Body() b: unknown) { return this.id.localSignIn(b); }
 
+  /** QA-1421: "Stay signed in" from the portal's warning, before the session runs out (service.ts stay). */
+  @Post("session/stay") @HttpCode(200) @Header("Cache-Control", "no-store") @PortalClient("a client keeps their own session going, before it runs out")
+  stay(@Req() r: R) { return this.id.stay(clientOf(r)); }
+
   @Post("session/end") @HttpCode(200) @PortalClient("a client ends their own sessions")
   end(@Req() r: R) { return this.id.signOut(clientOf(r)); }
 

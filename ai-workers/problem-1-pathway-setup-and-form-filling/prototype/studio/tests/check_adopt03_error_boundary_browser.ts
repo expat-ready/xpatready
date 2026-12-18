@@ -9,7 +9,7 @@
 //         under a staff area (/money/pay/…/x) and /no-such-page stay the public not-found page;
 //   keyboard: Tab reaches "Try again" and Enter recovers; axe-core WCAG 2.2 A/AA on the error state, 0 violations.
 // Mutations (the PR body): the Frame's RouteBoundary removed → "/pricing fails inside its own frame" fails (the tab-wide page shows);
-// PlatformFrame's RouteBoundary removed → the "Work › Tasks" and small-menu lines fail (review I1 on bd4bf68c).
+// PlatformFrame's RouteBoundary removed → the "names Tasks" and small-menu lines fail (review I1 on bd4bf68c).
 // Sample firms; live AI off, US$0, no model or vendor call.
 //   zsh studio/tools/isolated.sh screens_adopt03 4463 start PLATFORM_IDENTITY=local AI_LIVE=off && tsx studio/tests/check_adopt03_error_boundary_browser.ts 4463 xr_studio_screens_adopt03
 import "reflect-metadata";
@@ -83,10 +83,13 @@ for (const c of CASES) {
     const chrome = await Promise.all(c.chrome.map(async (s) => (await p.locator(s).count()) > 0));
     ok(`ADOPT-03 pass (${width} px): ${c.name}'s frame stays drawn around it (${c.chrome.join("; ")})`, chrome.every(Boolean), chrome);
     if (c.staff) {
-      // Review I1 on bd4bf68c: the staff frame's own boundary catches it (not the shared Frame's around it): its place line
-      // still names the page ("Work › Tasks") and, at 375 px, its small menu (drawn above the page) is still there with links.
-      const where = await whereLine(p).innerText().catch(() => "");
-      ok(`ADOPT-03 pass (${width} px): ${c.name}: the staff frame's own boundary holds it: the place line still reads "Work › Tasks"`, /Work/.test(where) && /Tasks/.test(where), where);
+      // Review I1 on bd4bf68c: the staff frame's own boundary catches it (not the shared Frame's around it): its place (the
+      // staff frame's Place) still names the page and, at 375 px, its small menu (drawn above the page) is still there with links.
+      // UI-1b: Tasks is a top-level page, so it draws no crumb row (parents only, none on top-level pages); the place it names
+      // is read from the browser tab, which the frame names after the place's last crumb ("Tasks · ExpatReady"; without the
+      // staff frame's Place the address alone names it "Your questions").
+      const where = await p.title();
+      ok(`ADOPT-03 pass (${width} px): ${c.name}: the staff frame's own boundary holds it: the place still names Tasks (the tab reads "Tasks · ExpatReady"), no crumb row on a top-level page`, /^Tasks · /.test(where) && await whereLine(p).count() === 0, where);
       if (width < 768) ok(`ADOPT-03 pass (${width} px): ${c.name}: the small staff menu stays, its links there`, await staffMenu(p, { narrow: true }).locator('a[data-account-section], a[data-work-link]').count() > 0);
     }
     if (width === 1440) {
@@ -167,7 +170,8 @@ for (const width of [1440, 375]) {
   const menu = staffMenu(p, { narrow: width !== 1440 });
   ok(`ADOPT-03 pass (${width} px): signed in, /platform/no-such-page is the not-found body inside the staff shell, its menu there`, nf && await menu.locator("a[data-work-link]").count() > 0 && await p.locator("[data-staff-name]").count() === 1 && await p.locator("[data-public-footer]").count() === 0);
   if (width === 1440) {
-    ok("ADOPT-03 pass (review N2): the place line names it \"Page not found\"", (await whereLine(p).innerText()).includes("Page not found"));
+    // UI-1b: no crumb row on a page with no parents; the place itself (the tab's words) names it.
+    ok("ADOPT-03 pass (review N2): the place names it \"Page not found\"", (await p.locator("main[data-place-name]").getAttribute("data-place-name")) === "Page not found" && (await p.title()).startsWith("Page not found"));
     ok("ADOPT-03 pass: the not-found body names the address and leads back to Home", (await p.locator("[data-not-found-address]").innerText()) === "/platform/no-such-page" && await p.locator("[data-not-found-back]").getAttribute("href") === "/home");
     const axe = await axeOn(p, "[data-not-found]");
     ok("ADOPT-03 pass: the not-found body in the shell has no axe-core violation", axe.length === 0, axe);

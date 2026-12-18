@@ -80,7 +80,8 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await link.click(); await p.waitForURL(/\/cases\/clients\/user-P$/, { timeout: 15000 }); await p.locator("[data-client-case]:visible").first().waitFor({ timeout: 30000 }); await settled();
     step(`${W}: the client link leaves the person acting as the case officer (BR-6)`, (await actorNow()) === "user-O", await actorNow());
     const line = (await p.locator('nav[aria-label="Path"]').innerText()).replace(/\s+/g, " ").trim();
-    step(`${W}: the line reads "Cases › Client A"`, line === "Cases › Client A", line);
+    // UI-1b: the trail above the title lists the parents only ("Cases"); the place is named "Client A" (main[data-place-name]).
+    step(`${W}: the trail reads "Cases" above the page, whose place is "Client A"`, line === "Cases" && (await p.locator("main[data-place-name]").getAttribute("data-place-name")) === "Client A", line);
     step(`${W}: Back goes to Cases`, (await p.locator("[data-where-back]").getAttribute("href")) === "/cases", await p.locator("[data-where-back]").getAttribute("href"));
     step(`${W}: one read of the case list for the page view (BR-5, STANDARDS §5)`, listReads.length === 1 && /client=user-P/.test(listReads[0]), listReads);
     const shown = await p.locator("[data-client-case]:visible").evaluateAll((rs) => rs.map((r) => r.getAttribute("data-client-case")));

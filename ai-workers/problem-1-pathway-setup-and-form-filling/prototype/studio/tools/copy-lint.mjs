@@ -127,7 +127,6 @@ export const ALLOW = {
   "web/src/pages/combination.tsx|sample": 2,
   "web/src/pages/field-scope.tsx|sample": 1,
   "web/src/pages/history.tsx|sample": 2,
-  "web/src/pages/library-forms.tsx|code": 2,
   "web/src/pages/library-forms.tsx|sample": 11,
   "web/src/pages/library-rules.tsx|sample": 1,
   "web/src/pages/library.tsx|sample": 2,

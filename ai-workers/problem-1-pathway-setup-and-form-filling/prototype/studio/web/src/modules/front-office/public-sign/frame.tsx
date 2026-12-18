@@ -6,6 +6,7 @@
 // page's own address (`samePath`) and simply go away if they stop answering. No brand (not found, no answer): the plain
 // header, as before. Reuses the booking pages' brand helpers, read only.
 import * as React from "react";
+import { Link } from "react-router-dom";   // QA-1431
 import { BrandImage, brandStyle, samePath, useFavicon } from "../booking-public/brand";
 import type { Brand } from "./contract";
 
@@ -19,7 +20,8 @@ function useHeadMeta(name: string, content: string) {
 }
 
 /** `reply` false: the page's own next step already says to reply to the firm (QA-1112), so the footer is not said twice. */
-export function SignFrame({ firm, brand, title, reply = true, children }: { firm?: string; brand?: Brand | null; title: string; reply?: boolean; children: React.ReactNode }) {
+/** `back` (QA-1431): the page was opened from the client's portal, so its foot leads back there, not to an email. */
+export function SignFrame({ firm, brand, title, reply = true, back = null, children }: { firm?: string; brand?: Brand | null; title: string; reply?: boolean; back?: string | null; children: React.ReactNode }) {
   useHeadMeta("referrer", "no-referrer");
   useHeadMeta("robots", "noindex, nofollow");
   React.useEffect(() => { document.title = title; }, [title]);
@@ -40,7 +42,8 @@ export function SignFrame({ firm, brand, title, reply = true, children }: { firm
         </div>
       </header>
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-6 sm:py-8">{children}</main>
-      {firm && reply ? <footer className="mx-auto w-full max-w-2xl px-4 pb-6 text-sm text-text-muted [overflow-wrap:anywhere]" data-sign-footer>Reply to <bdi>{firm}</bdi>&apos;s email.</footer> : null}
+      {back ? <footer className="mx-auto w-full max-w-2xl px-4 pb-6 text-sm" data-sign-footer="portal"><Link to={back} className="inline-flex min-h-11 items-center text-text-link underline" data-sign-footer-back>Back to your portal</Link></footer>
+        : firm && reply ? <footer className="mx-auto w-full max-w-2xl px-4 pb-6 text-sm text-text-muted [overflow-wrap:anywhere]" data-sign-footer>Reply to <bdi>{firm}</bdi>&apos;s email.</footer> : null}
     </div>
   );
 }

@@ -1,0 +1,2 @@
+Entry points: UI-2 (UI-SHELL-POLISH): the side menu's look in `modules/platform/frame.tsx` (`menuItemClass`: 16 px icon, 36 px entry, 3 px bar, selected tint; group headers 14/600 with the current group blue), its icons named per address in `modules/platform/nav-config.ts` (`NAV_ICONS`, `SELECTED_BG`), and the settings hub's labels in `modules/platform/settings/settings-menu.tsx`
+Tests: tests/check_ui2_menu_look_browser.ts, tests/check_adopt05_nav_shell_browser.ts, tests/check_adopt13_settings_hub_browser.ts

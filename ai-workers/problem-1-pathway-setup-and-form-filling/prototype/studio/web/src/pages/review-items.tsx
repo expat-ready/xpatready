@@ -2,6 +2,8 @@
 // maps and portal captures, are parked with the browser extension, W1-02). Each says what is
 // waiting, who made it and what a decision does; the person who made it sees it read-only (the server refuses their
 // decision too, BR-9). Every decision returns to To review with a toast.
+import { NotFoundBody } from "@/components/not-found-page";   // QA-1344
+import { CONTENT_BACK, isNotFound } from "./bug-batch-b";   // QA-1344
 import * as React from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, useAction, useActorId, useApi } from "@/lib/api";
@@ -75,6 +77,7 @@ export function LibraryChangePage() {
   // P-116 words for a delete, retire or restore (contracts/lifecycle.ts); S4: what IRCC accepts is applied, and a form delete that could not be applied says why.
   const act = useAction((v: { d: "approve" | "return"; note?: string }) => api<LibraryChangeView>(`/library/changes/${id}/${v.d}`, { method: "POST", json: { note: v.note } }), { success: (r) => (r.status === "RELEASED" ? (r.action === "DELETE" ? SAY.approvedDeleted(r.label) : `"${r.label}" approved and applied`) : r.status === "RETURNED" && /^Not /.test(r.decision_note ?? "") ? `"${r.label}" could not be applied: ${r.decision_note}` : r.status === "APPROVED" ? (r.action === "RETIRE" || r.action === "RESTORE" ? SAY.approvedWaits(r.action, r.label) : SAY.approvedNow(r.label)) : SAY.returned(r.label, r.proposed_by)), invalidate: [...inv, ["library-change", id]], onDone: () => nav("/review") });
   if (c.isLoading) return <Spinner label="Loading the change" />;
+  if (isNotFound(c.error)) return <NotFoundBody back={CONTENT_BACK.review} />;   // QA-1344
   if (c.isError) return <ErrorState title="This change could not be opened" description={(c.error as Error).message} action={<Link className="text-text-link underline" to="/review">Back to To review</Link>} />;
   const x = c.data!, mine = x.proposed_by_id === me.id;
   return (
@@ -297,6 +300,7 @@ export function MergeReviewPage() {
   const approve = useAction((note?: string) => api(`/library/merges/${id}/approve`, { method: "POST", json: { ...(note ? { note } : {}), expected: check.data?.fingerprint } }), { success: "Merged: the field that goes away now redirects", invalidate: [...inv, ["merge", id]], onDone: () => nav("/review") });
   const reject = useAction((note: string) => api(`/library/merges/${id}/reject`, { method: "POST", json: { note } }), { success: "Merge rejected", invalidate: [...inv, ["merge", id]], onDone: () => nav("/review") });
   React.useEffect(() => { if (approve.error instanceof ApiError && approve.error.problem.title === "Look again") { setStale(true); void check.refetch(); } }, [approve.error]);
+  if (isNotFound(m.error)) return <NotFoundBody back={CONTENT_BACK.review} />;   // QA-1344
   const side = (f: MergeSide, word: string) => (
     <div className="flex-1 rounded-lg border border-border p-3 text-sm">
       <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">{word}</p>
@@ -336,7 +340,8 @@ export function HeldFilePage() {
   const reject = useAction((note: string) => api(`/intake/held/${id}/reject`, { method: "POST", json: { note } }), { success: "Rejected: the file is not used", invalidate: [["held"], ...inv], onDone: () => nav("/review") });
   if (list.isLoading) return <Spinner label="Loading the held file" />;
   const h = list.data?.find((x) => x.id === id);
-  if (list.isError || !h) return <ErrorState title="This held file is not waiting any more" description={list.isError ? (list.error as Error).message : "Someone decided it, or the demo was reset."} action={<Link className="text-text-link underline" to="/review">Back to To review</Link>} />;
+  if (!list.isError && !h) return <NotFoundBody back={CONTENT_BACK.review} />;   // QA-1344: not (or no longer) held
+  if (list.isError || !h) return <ErrorState title="This held file could not be opened" description={(list.error as Error | null)?.message ?? "No answer from the studio."} action={<Link className="text-text-link underline" to="/review">Back to To review</Link>} />;
   const mine = h.uploadedBy === me.id;
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -383,6 +388,7 @@ export function EditionImpactPage() {
   const untilSeen = r.data?.previous_accepted_source && r.data.library_edition ? r.data.previous_accepted_until : null;
   const accept = useAction(() => api<ImpactAccepted & { previous_accepted_until?: { edition: string; until: string } }>(`/intake/held/${id}/impact/accept`, { method: "POST", json: { expected: r.data?.counts.form_fields, ...(recordUntil && untilSeen ? { previous_accepted_until: untilSeen } : {}) } }), { success: (x) => `${x.edition} accepted: ${x.carried} form fields carried, ${x.for_a_person} left for a person. The change is in the shared draft.${x.previous_accepted_until ? ` ${x.previous_accepted_until.edition} is recorded as accepted by IRCC until ${x.previous_accepted_until.until}.` : ""}`, invalidate: [...inv, ["impact", id]], onDone: () => nav("/review") });
   if (r.isLoading) return <Spinner label="Comparing the editions (no AI)" />;
+  if (isNotFound(r.error)) return <NotFoundBody back={CONTENT_BACK.review} />;   // QA-1344
   if (r.isError) return (
     <div className="mx-auto max-w-3xl space-y-5">
       <Crumbs here="New edition" />
@@ -446,6 +452,7 @@ export function FormFieldsPage() {
   // knows: neutral while loading, the error state when the edition cannot be read.
   const q = useApi<{ fields: { outcome: string; background?: boolean }[] }>(["edition-form-fields", id!], `/editions/${id}/form-fields`);
   const undecided = (q.data?.fields ?? []).some((f) => f.outcome === "unresolved" || (!!f.background && (f.outcome === "not_a_fact" || f.outcome === "never_filled")));
+  if (isNotFound(q.error)) return <NotFoundBody back={CONTENT_BACK.review} />;   // QA-1344
   if (q.isError && !q.data) return <div className="mx-auto max-w-5xl space-y-5"><Crumbs here="Form fields" /><ErrorState title="These form fields could not be opened" description={(q.error as Error).message} action={<span className="flex items-center gap-3"><Button variant="secondary" onClick={() => void q.refetch()}>Try again</Button><Link className="text-text-link underline" to="/review">Back to To review</Link></span>} /></div>;
   return (
     <div className="mx-auto max-w-5xl space-y-5">

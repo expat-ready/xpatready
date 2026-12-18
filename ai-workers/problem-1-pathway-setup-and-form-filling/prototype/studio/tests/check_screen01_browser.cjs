@@ -216,7 +216,7 @@ const step = (name, ok, detail) => { lastStep = name; log.push({ name, ok: !!ok,
   const vvRowStep = (await row("Visitor visa").locator("[data-step-cell]").innerText()).trim();
   await row("Visitor visa").click(); await onCombination("Visitor visa");
   const crumbs = await p.getByRole("navigation", { name: "Path" }).getByRole("link").allTextContents();
-  step("P-50, QA-1313: the page header carries the full path from its Pathway type, every level a link (Content › Retail › Temporary residence › Visitors › Visitor visa)", crumbs.join(" › ") === "Content › Retail › Temporary residence › Visitors › Visitor visa", crumbs.join(" › "));
+  step("P-50, QA-1313: the page header carries the full path from its Pathway type, every level a link (Content › Retail › Temporary residence › Visitors, then the title Visitor visa; UI-1b)", crumbs.join(" › ") === "Content › Retail › Temporary residence › Visitors" && (await p.locator("main h1").first().innerText()).split("\n")[0].trim() === "Visitor visa", crumbs.join(" › "));   // UI-1b (review I3): the last level is the title, not a crumb
   // Lead check item 1: one next step on the page. X1 slice C3: the setup strip replaced the missing list; the header's step
   // and the strip's Forms row name the same one form found.
   await p.locator('[data-step-row="forms"] [data-open-item="forms:sources"]').waitFor();

@@ -1,6 +1,7 @@
 // PF-5t part 2: the shapes of PF-5t part 1's three routes (api/src/platform/terms/routes.ts) and their words. The texts
 // and versions are Sample. Unconfirmed: no counsel.
 import { z } from "zod";
+import { dateTimeWords, zoneWords as zoneCaption } from "../../../lib/format.ts";   // the one formatter (cluster G); relative and pure, so a test still reads this file in Node
 
 export const TermsVersion = z.object({ id: z.string(), kind: z.string(), version: z.string(), url: z.string(), publishedAt: z.string() });
 export type TermsVersion = z.infer<typeof TermsVersion>;
@@ -30,10 +31,9 @@ export const versionWords = (version: string) => {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).replace("Sept", "Sep");
 };
 /** QA-922: a moment in words in the firm's zone, "8 Dec 2026, 20:34" (never the browser's all-number toLocaleString()). */
-export const momentWords = (iso: string, zone: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone })
-  .format(new Date(iso)).replace("Sept", "Sep").replace(" at ", ", ");
+export const momentWords = (iso: string, zone: string) => dateTimeWords(iso, zone);
 /** "Toronto time" for America/Toronto, "UTC" for UTC: the zone named once under the table. */
-export const zoneWords = (zone: string) => (zone === "UTC" || zone === "Etc/UTC" ? "UTC" : `${(zone.split("/").pop() ?? zone).replace(/_/g, " ")} time`);
+export const zoneWords = (zone: string) => zoneCaption(zone);
 /** Only an https link, or a path on this site (never "//host", break m2), is shown as a link: a stored url is data. */
 export const safeUrl = (url: string) => {
   if (/^\/(?![/\\])./.test(url)) return url;
