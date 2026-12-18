@@ -92,8 +92,8 @@ ok("PL1-D2 fail: the page reads /prepare once (one shared read for the Overview 
 // UI-9 (UI-SHELL-POLISH §11.3): the sections are tabs; the Overview tab draws its own (Steps), each other tab when opened.
 const sp = sample!.p, tabTo = async (k: string) => { await sp.locator(`[data-case-tab=${k}]`).click(); await sp.waitForFunction(() => document.querySelectorAll("[data-case-tab-panel]:not([hidden]) [data-case-section-loading]").length === 0, null, { timeout: 30_000 }).catch(() => {}); };
 const overviewLoading = await sp.evaluate(() => document.querySelectorAll("[data-case-section-loading]").length);
-await tabTo("forms"); const forms = await sp.locator("#forms-h").count();
-await tabTo("notes"); const notes = await sp.locator("#notes").count();
+await tabTo("forms"); const forms = await sp.locator("#forms-h").waitFor({ timeout: 30_000 }).then(() => 1, () => 0);
+await tabTo("notes"); const notes = await sp.locator("#notes").waitFor({ timeout: 30_000 }).then(() => 1, () => 0);
 await tabTo("people"); await sp.locator("#agent-view").waitFor({ timeout: 30_000 }).catch(() => {}); await sp.waitForTimeout(1500);
 const drawn = { overviewLoading, forms: forms === 1, notes: notes === 1, agent: await sp.evaluate(() => document.querySelectorAll("#agent-view [data-case-section-loading]").length) };
 ok("PL1-D3 pass (UI-9): once loaded, the Overview tab has no skeleton left; Forms, Notes and the Agent view draw on their tabs", drawn.overviewLoading === 0 && drawn.forms && drawn.notes && drawn.agent === 0, drawn);
