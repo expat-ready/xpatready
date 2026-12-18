@@ -24,7 +24,7 @@ const path = (id: string) => `/front-office/conflict-checks/${encodeURIComponent
 const useCheck = (id: string) => useQuery({ queryKey: ["fo", "conflict-check", id], retry: false, queryFn: async () => ForConfirmation.parse(await staffApi(`${path(id)}/for-confirmation`)) });
 
 function ConfirmBody({ id }: { id: string }) {
-  const qc = useQueryClient(), key = ["fo", "conflict-check", id];
+  const qc = useQueryClient();
   const one = useCheck(id);
   const [result, setResult] = React.useState(""), [disclosure, setDisclosure] = React.useState(""), [errors, setErrors] = React.useState<Record<string, string>>({}), [general, setGeneral] = React.useState<string | null>(null);
   const [done, setDone] = React.useState<string | null>(null), [ended, setEnded] = React.useState<string | null>(null);
