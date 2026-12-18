@@ -127,7 +127,9 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
   // Lead 13: an address typed or opened in this browser tab shows there, as a browser does (it never stacks a new tab on
   // every page load). UI-10: a page that is not a record replaces the view's page; a record gets its own tab.
   if (!isRecord(cur)) {
-    const view = tabs.find(offRow);
+    // FO-6cs (review round 2 nit): a client's signing link never takes over the kept view (its own tab is never stored);
+    // IR-12 (break m4): nor does the front door while it shows the landing (a signed-in person's `/` hands over in that tab).
+    const view = SIGN_LINK.test(itemOf(cur)) || (isFrontDoor(itemOf(cur)) && rootTargetNow() === null) ? undefined : tabs.find(offRow);
     if (view) { view.path = cur; view.title = guess(cur); view.state = usr; return { tabs, active: view.id, dropped: false }; }
     const v: Tab = { id: newId(), path: cur, title: guess(cur), nav: 0, type: NavigationType.Pop, scroll: 0, state: usr };
     return { tabs: [...tabs, v], active: v.id, dropped: false };
@@ -215,18 +217,26 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     if (!background) show(t.id);
     return t;
   }, [show, unsaved]);
-  /** UI-10: a page that is not a record replaces the view's page (a menu click asks first when it has unsaved changes). */
-  const toView = React.useCallback((path: string, how: "push" | "replace" = "push", state?: unknown, ask = false) => {
-    const view = now.current.tabs.find(offRow);
+  /** UI-10: a page that is not a record replaces the view: a new view takes the old one's place (its own router, as a new
+   *  tab had before UI-10, so the old page never lingers while the new one's code loads: ADOPT-03, QA-860). The same page
+   *  only moves (its filters in the address). Unsaved changes on the page being replaced are asked about first. */
+  const toView = React.useCallback((path: string, how: "push" | "replace" = "push", state?: unknown) => {
+    const { tabs: ts, active: a } = now.current, view = ts.find((t) => t.id === a && offRow(t)) ?? ts.find(offRow);   // the shown page's own tab first
     if (!view) { add(path, false, state); return; }
-    if (ask && !sameItem(view.path, path) && !mayDiscard(view, "This page has unsaved changes. Leave it and discard them?")) return;
-    show(view.id, path, how, state);
+    if (sameItem(view.path, path)) { show(view.id, path, how, state); return; }
+    if (!mayDiscard(view, "This page has unsaved changes. Leave it and discard them?")) return;
+    const v: Tab = { id: newId(), path, title: guess(path), nav: 0, type: NavigationType.Push, scroll: 0, state: state ?? null, used: ++usedNow.current }, scroll = window.scrollY;
+    now.current = { tabs: ts.map((t) => (t.id === view.id ? v : t)), active: v.id };
+    setWs((s) => ({ active: v.id, tabs: s.tabs.map((t) => (t.id === view.id ? v : t.id === a ? { ...t, scroll } : t)) }));
+    setMounted((m) => { const c = new Set(m); c.delete(view.id); return c.add(v.id); });
+    window.history[how === "push" ? "pushState" : "replaceState"]({ ws: v.id, usr: state ?? null }, "", path);
+    requestAnimationFrame(() => window.scrollTo(0, 0));
   }, [add, show, mayDiscard]);
-  const open = React.useCallback((path: string, focus: boolean, menu = false) => {
+  const open = React.useCallback((path: string, focus: boolean) => {
     const has = now.current.tabs.find((t) => !offRow(t) && sameItem(t.path, path));
     if (has) { if (focus) show(has.id, path); return; }
     if (isRecord(path)) { add(path, !focus); return; }
-    if (focus) toView(path, "push", undefined, menu);
+    if (focus) toView(path);
   }, [show, add, toView]);
   /** Which tab comes forward when `gone` close: the nearest one the row draws (right, then left), else the view, else a new
    *  view on the closed record's list (review N1 on #7572: never a page out of sight). */
@@ -307,8 +317,8 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   // any other page (review I1 on #7572: an older page's entry never moves a record's tab).
   React.useEffect(() => {
     const pop = () => {
-      const cur = here(), { tabs: ts } = now.current, usr = (window.history.state as { usr?: unknown } | null)?.usr ?? null;
-      const t = isRecord(cur) ? ts.find((x) => !offRow(x) && sameItem(x.path, cur)) : ts.find(offRow);
+      const cur = here(), { tabs: ts, active: a } = now.current, usr = (window.history.state as { usr?: unknown } | null)?.usr ?? null;
+      const t = isRecord(cur) ? ts.find((x) => !offRow(x) && sameItem(x.path, cur)) : ts.find((x) => x.id === a && offRow(x)) ?? ts.find(offRow);
       if (!t) {
         const n: Tab = { id: newId(), path: cur, title: guess(cur), nav: 0, type: NavigationType.Pop, scroll: 0, state: usr, used: ++usedNow.current };
         now.current = { tabs: [...ts, n], active: n.id }; setWs({ tabs: [...ts, n], active: n.id }); setMounted((m) => new Set(m).add(n.id)); return;
@@ -330,7 +340,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
       const opens = e.type === "click" && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !!a.closest("[data-workspace-open]");
       if (!background && !opens) return;
       e.preventDefault(); e.stopPropagation();
-      open(path, opens, opens && !!a.closest('[data-workspace-open="menu"]'));
+      open(path, opens);
     };
     const onKey = (e: KeyboardEvent) => {
       if (!e.altKey || e.ctrlKey || e.metaKey || !document.querySelector("[data-workspace]")) return;
