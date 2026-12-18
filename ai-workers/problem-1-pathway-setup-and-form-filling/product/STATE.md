@@ -2,7 +2,7 @@
 
 current_lead: local_6bbba36d-77cd-4ee4-bccf-6403ce6ff48a Lead 17 · 18 Dec 11:1x IST (took over from Lead 16 local_fca679e1 at 250k context, P-446; hand-over: side-session notes lead16-handover-2026-12-18.md, section HAND-OVER TO LEAD 17; check 3407a70b at :07/:37)
 
-updated: 2026-12-18 11:16 IST (Lead 17 took over from Lead 16; the earlier chain of this line word for word in `history/STATE-2026-12-18-1116-lead17-moved-lines.md`)
+updated: 2026-12-18 11:19 IST (Lead 17: lanes started by Desk 6; before, 11:16: Lead 17 took over from Lead 16; the earlier chain of this line word for word in `history/STATE-2026-12-18-1116-lead17-moved-lines.md`)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
@@ -26,7 +26,7 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 
 ## Start here (next Lead)
 
-⏱ **Lead 17 in flight, 11:1x IST 18 Dec (took over from Lead 16, P-446).** Owed, in order: (1) 🔴 ACCOUNT SWITCH ~17:30 IST: by 17:00 push STATE, RESUME-ON-NEW-ACCOUNT.md, every lane's work; (2) read https://github.com/expat-ready/xpatready/pull/7652, ack RESET-SIX-TIMING; (3) 10 briefs in `briefs/ready/` before 21:00; (4) records PR after #7686: P-1106, MERGIFY-JOBS-COMMENT, GOOGLE-ORG-SETUP (+ accounts-register row 8); (5) before 20:00 re-check heads #7690 #7691 #7692 #7696 #7698 #7635 + route-sweep gate PR for #7700; (6) SHARDS 48: propose 24 if today's runs wait. Lead 16's line and the updated: chain word for word in `history/STATE-2026-12-18-1116-lead17-moved-lines.md`.
+⏱ **Lead 17 in flight, 11:1x IST 18 Dec (took over from Lead 16, P-446).** Owed, in order: (1) 🔴 ACCOUNT SWITCH ~17:30 IST: by 17:00 push STATE, RESUME-ON-NEW-ACCOUNT.md, every lane's work; (2) read https://github.com/expat-ready/xpatready/pull/7652, ack RESET-SIX-TIMING; (3) 10 briefs in `briefs/ready/` before 21:00; (4) records PR after #7686: P-1106, MERGIFY-JOBS-COMMENT, GOOGLE-ORG-SETUP (+ accounts-register row 8); (5) before 20:00 re-check heads #7690 #7691 #7692 #7696 #7698 #7635 + route-sweep gate PR for #7700; (6) SHARDS 48: propose 24 if today's runs wait. Lanes started by Desk 6, 11:4x IST (cloud): STRAY-SIGNIN-GATE cse_018BSQJqrvZ1vEgA5UrkxgHv, STAGING-RECORDING-CONFIG cse_018BSQJoFmeSccXsBMynyrH1, SHOW-PASSWORD review of #7678 cse_018BSQJnwz54t3mJLdrBZKcR, UI-SHELL-B cse_018BSQJsFbaskhzcDiyZYV1o, REVIEW-7631 cse_018BSQJpRfEWujpGHsTbtTMZ; briefs lead16-/lead17-brief-*.md in the desk's notes folder. Desk 6 session id local_5bdb515f (its notes folder is local_94cf754f; CURRENT-LEAD keeps the session id). Lead 16's line and the updated: chain word for word in `history/STATE-2026-12-18-1116-lead17-moved-lines.md`.
 
 🎯 **P-1102 (18 Dec, to Sun 20 Dec): only what is in a film or what an investor touches.** NOW: main green + https://github.com/expat-ready/xpatready/pull/7667 on staging; Maple by screens (trial + test-card subscription); golden case by screens; STAGING-RECORDING-CONFIG; starter Sat 19, Parts 1-3 Sun 20; SHOW-PASSWORD, UI shell, AG1-RECOVER, TEAM-INVITE-MAIL-PROOF; GJ-RESCORE-SCREENS; GOOGLE-VERIFY-PREP; STAGING-NO-SEED-DEMO. AFTER SUNDAY: HUMAN-ONBOARDING-JOURNEY (automated), NO-TRIGGER-OFF-SQL, PRICING-STRIPE-SETUP-GUIDE, J91-PORTAL, BB-C..BB-F; BB-A/BB-B film-path bugs only.
 
