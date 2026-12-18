@@ -23,3 +23,25 @@ Follow-ups left open (not blocking, for the Lead's backlog):
 * Round 1 Nit 3: the empty wrapper comment.
 * R2 Nit 1 and breaker follow-up: Bookings' own menu (`booking/area.tsx`) keeps its old look and has no gap above the page below 1280 px.
 * Breaker m2: no current entry on a lead's own page (UI-3a). Breaker m3: Tab stops, no skip link (before this PR).
+
+Reviewer: Approve ae3d086b7001f20cfe54f85ca08b98d8e1010af8
+(Round 3, a fresh reviewer, diff bf0ec0a7ec..ae3d086b70 only: two tests, no app code. 0 Important, 0 Nit, 0 Pre-existing. Its notes, copied here because review-ui-3b.md cannot change in the staging commit:)
+
+## Round 3 (fresh reviewer; diff only: `bf0ec0a7ec..ae3d086b70`, two test files)
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.** It fixes the root cause: both suites read the old Sales frame, which UI-3b removed. The diff changes no app code. Round 2's Approve of 6d1f6ee164 still covers the app. `6d1f6ee164..bf0ec0a7ec` adds only the two staged approve files.
+
+**What I ran.** I used a fresh isolated copy for each run (`rev3` 4481, `AI_LIVE=off PLATFORM_IDENTITY=local`) and stopped each one afterwards:
+* `check_fo7s3b_tomove_browser.ts`: 32/32. T8 fail reads `{"off":"Money\n\nThis page is not available for your firm.\n\nGo to your home"}`.
+* `check_pf30s_find_box_browser.ts`: 101/101.
+* `check_pf30s_find_box_browser.ts` again on a new copy with `PF30S_CPU_SLOWDOWN=6`, which replays the race `onSales()` closes: 101/101.
+
+**`check_fo7s3b_tomove_browser.ts:323` (T8): honest.** The scope is the same as before UI-3b. Then the Money menu sat in the side column outside `<main>`, so the old `main` read never included it. The new read takes `[data-area-page]` (`frame.tsx:304`), which is the page with its RouteBoundary and nothing else. The `main:not(:has([data-area-page]))` fallback keeps the old read on a page with no area menu. The check itself has not changed: the 404 sentence must be present and `/trust/i` must be absent from the page text. A trust word drawn by the page would still fail it.
+
+**T8 as product: acceptable, and nothing is wrong with the product.** The test mocks only the to-move read. The Money menu's Trust, To move and Monthly check items are gated on the shortfall read (`client-money/area.tsx:26` `TrustOnly`, `useShortfall().isSuccess`), and that read still answers 200 for this firm in the test. So the menu correctly says this firm has trust. For a firm where trust really does not show, the shortfall read returns 404 and those items are absent. This is the behaviour origin/main had in the side column. Only where the menu sits has changed.
+
+**`check_pf30s_find_box_browser.ts:91` (`onSales`): honest.** The old marker (`header[data-app-name$=" · Sales"]`) is gone, because Sales now draws in PlatformFrame (`sales-frame.tsx:61` `SALES_AREA`, label "Sales"). The new wait is for the place line's Path nav to name Sales. On /home that nav reads "Work" (`nav-config.ts:16`), so it cannot match the old page. The Path is set from the new page's `Place` (`frame.tsx:218`, `useWhere`), which runs only after the Sales tree has committed, so the /home find box is already unmounted. The following `box(p).waitFor` therefore finds the new box. The slowed run passing confirms the race stays closed.
+
+**Journey score.** No new journey score. This round changes tests only and nothing a person sees, so the reviewer journey score in `journey-test-reviewer-ui-3b-2026-12-18.md` still holds.
+
+**Verdict: Approve** (no open Important) for ae3d086b7001f20cfe54f85ca08b98d8e1010af8.
+
