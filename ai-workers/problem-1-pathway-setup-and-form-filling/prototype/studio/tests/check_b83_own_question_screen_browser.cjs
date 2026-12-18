@@ -296,8 +296,8 @@ const WHY = "The form asks this Yes/No itself before its details (walk)";
   await down.close();
   const wrong = await slow.newPage();
   await wrong.goto(`${BASE}/review/form-fields/00000000-0000-0000-0000-000000000000`, { waitUntil: "domcontentloaded" });
-  await wrong.getByText("These form fields could not be opened").waitFor({ timeout: 30_000 });
-  ok("review F1 fail test: an edition that does not exist is the error state, never \"Decided\"", !/Decided/.test(await chips(wrong)));
+  await wrong.locator("[data-not-found]").waitFor({ timeout: 30_000 });   // QA-1344 (BUG-BATCH-B): a wrong id is the one Page not found
+  ok("review F1 fail test: an edition that does not exist is Page not found, never \"Decided\"", !/Decided/.test(await chips(wrong)) && (await wrong.locator("[data-not-found]").count()) === 1);
   await wrong.close();
   const none = await slow.newPage();
   await none.route(`**/api/editions/${edId}/form-fields`, async (rt) => { const r = await rt.fetch(); const j = await r.json(); await rt.fulfill({ response: r, json: { ...j, fields: j.fields.filter((f) => f.outcome !== "unresolved" && !f.background) } }); });
