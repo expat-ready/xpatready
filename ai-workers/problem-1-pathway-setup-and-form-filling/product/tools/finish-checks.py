@@ -77,6 +77,11 @@ def briefs_verdict(n_ready, why_due, refused):
                % (n_ready, why_due, extra))
 
 
+def ready_files(names):
+    """The brief files among ls-tree's names of product/briefs/ready/: every .md but the folder's README.md."""
+    return [f for f in (names or "").split() if f.endswith(".md") and f.lower() != "readme.md"]
+
+
 def briefs_ready(ref, now):
     sys.path.insert(0, TOOLS)
     import importlib.util
@@ -87,7 +92,7 @@ def briefs_ready(ref, now):
     landed = (git("log", "-1", "--format=%ct", "-G^current_lead:", ref, "--", ":(top)%s/CURRENT-LEAD.md" % REL) or "").strip()
     if lead is None:
         return 2, "FAIL C-briefs-ready: cannot read CURRENT-LEAD.md at %s" % ref
-    files = [f for f in (names or "").split() if f.endswith(".md")]
+    files = ready_files(names)
     ready, refused = 0, []
     for f in files:
         p = "%s/briefs/ready/%s" % (REL, f)
@@ -186,6 +191,8 @@ def selftest():
     code, line = briefs_verdict(9, "09:00 IST", ["a.md: MISSING: Done when"])
     ok("9 ready at 09:00: FAIL with the count and the folder", code == 1 and line.startswith("FAIL C-briefs-ready: 9 ready briefs at 09:00 IST") and "briefs/ready/" in line)
     ok("10 ready at 21:00: PASS", briefs_verdict(10, "21:00 IST", [])[0] == 0)
+    ok("the folder's README.md is not a brief (Lead 15: the folder lands with a README)",
+       ready_files("README.md\nb1.md\nb2.md\n") == ["b1.md", "b2.md"] and ready_files(None) == [] and ready_files("readme.md") == [])
     ok("3 ready but not due: PASS", briefs_verdict(3, None, [])[0] == 0)
     # briefs_ready end to end on throwaway git repos: brief-check.sh judges each file; a refused one is not counted.
     good = "/next runtime\nModel: Opus 5.5, effort: medium\nDone when: check-x.sh exits 0; stop after 3 tries.\nDo it yourself: git, gh, Read/Edit.\n"
