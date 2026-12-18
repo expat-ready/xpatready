@@ -38,7 +38,7 @@ export function TabMenu({ at, items, label, onClose }: { at: { x: number; y: num
           {it.rule ? <div role="separator" className="my-1 h-px bg-border" /> : null}
           <button type="button" role="menuitem" disabled={it.disabled} data-ws-menu-item={it.key}
             onClick={() => { onClose(it.key === "pin" || it.key === "copy"); it.run(); }}
-            className="flex min-h-8 w-full items-center justify-between gap-6 rounded px-2.5 text-left outline-none hover:bg-text/5 focus-visible:bg-text/5 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:text-text-muted disabled:hover:bg-transparent">
+            className="flex min-h-8 w-full items-center justify-between gap-6 rounded px-3 text-left outline-none hover:bg-text/5 focus-visible:bg-text/5 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:text-text-muted disabled:hover:bg-transparent">
             <span>{it.label}</span>{it.hint ? <span className="text-xs text-text-muted">{it.hint}</span> : null}
           </button>
         </React.Fragment>

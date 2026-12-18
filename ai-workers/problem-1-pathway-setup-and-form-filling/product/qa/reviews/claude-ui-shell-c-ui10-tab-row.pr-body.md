@@ -150,6 +150,11 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
 * Record: `product/qa/reviews/claude-ui-shell-c-ui10-tab-row.review-r7.md`; posted on the PR as `Reviewer: Approve 3acdc237c2c546495aecfde59fdd9ee7e9a9d34d`.
 * `wip-cap`: the tech lead answered that no change is needed here; a slot comes as merges land.
 
+## CI `parts (2)` on a71e16d4: spacing ratchet, fixed
+* `check_pl10_tokens.ts` (UI-BAR-ENFORCE): spacing off the 4 px grid in web/src was 616, above SPACE_BASELINE 613. This branch's row files had 7 (main 4), so +3 were ours.
+* All 7 are now on the grid: `pt-2`, `gap-2` (×2), `-mr-2`, `px-3` (×3: "+N", Close all, the tab menu items). web/src now counts 609. I left SPACE_BASELINE as it is (`tools/type-scale.mjs` is outside the brief).
+* Locally: check_pl10_tokens 81/81, `tsc` and `eslint` clean; on a fresh copy check_tab_row 63/63 and check_pf31_multitab 77/77.
+
 ## Question for the tech lead
 Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?
 

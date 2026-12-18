@@ -594,7 +594,7 @@ export function WorkspaceStrip() {
     <div ref={box} className="pointer-events-auto sticky top-14 z-20 border-b border-border bg-surface" data-workspace-strip>
       <div className="flex min-w-0 items-end">
         {/* Break M3: each tab is `relative`, so its absolutely placed sr-only text stays inside the strip and never widens the page. */}
-        <nav aria-label="Open items" ref={nav} className="flex min-w-0 flex-1 items-end gap-1 overflow-hidden px-3 pt-1.5" data-ws-strip>
+        <nav aria-label="Open items" ref={nav} className="flex min-w-0 flex-1 items-end gap-1 overflow-hidden px-3 pt-2" data-ws-strip>
           {shown.map((t) => {
             const on = t.id === active, dirty = ws.dirty.has(t.id);
             return (
@@ -604,7 +604,7 @@ export function WorkspaceStrip() {
                 onClick={() => { ws.activate(t.id); focusTab(t.id); }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); ws.close(t.id); } }}
                 onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }} onKeyDown={(e) => onKey(e, t.id)}
                 onContextMenu={(e) => { e.preventDefault(); openMenu(t.id, { x: e.clientX, y: e.clientY }); }}
-                className={cn("group relative flex h-9 max-w-60 min-w-24 shrink-0 items-center gap-1.5 rounded-t-lg border border-b-0 px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                className={cn("group relative flex h-9 max-w-60 min-w-24 shrink-0 items-center gap-2 rounded-t-lg border border-b-0 px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                   on ? "border-border bg-surface-raised font-medium text-text" : "border-transparent text-text-muted hover:bg-text/5")}>
                 {t.pinned ? <Pin aria-hidden data-ws-pin className="size-3.5 shrink-0" /> : null}
                 {dirty ? <span aria-hidden data-ws-dirty className="size-2 shrink-0 rounded-full bg-primary" /> : null}
@@ -612,22 +612,22 @@ export function WorkspaceStrip() {
                 <span className="sr-only">{t.pinned ? ", pinned" : ""}{dirty ? ", unsaved changes" : ""}</span>
                 {/* §13 G6: a 24 × 24 px close target (WCAG 2.5.8); a pinned tab closes from its menu, Delete or a middle-click. */}
                 {t.pinned ? null : <span aria-hidden data-ws-close title="Close (Alt+Shift+W)" onClick={(e) => { e.stopPropagation(); ws.close(t.id); }}
-                  className="-mr-1.5 ml-auto grid size-6 shrink-0 place-items-center rounded hover:bg-text/10"><X className="size-3.5" /></span>}
+                  className="-mr-2 ml-auto grid size-6 shrink-0 place-items-center rounded hover:bg-text/10"><X className="size-3.5" /></span>}
               </button>
             );
           })}
           {folded.length ? <div ref={moreBox} className="relative mb-1 shrink-0 self-center">
             <button type="button" aria-expanded={more} aria-label={`${folded.length} more open ${folded.length === 1 ? "item" : "items"}`} data-ws-more onClick={() => setMore((m) => !m)}
-              className="h-7 min-w-11 rounded-full border border-border bg-surface-raised px-2.5 text-xs font-semibold text-text outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50">+{folded.length}</button>
+              className="h-7 min-w-11 rounded-full border border-border bg-surface-raised px-3 text-xs font-semibold text-text outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50">+{folded.length}</button>
           </div> : null}
         </nav>
         {row.length >= 3 ? <button type="button" data-ws-close-all title={`Close all${pinnedNote}`} onClick={() => ws.closeMany(loose(row))} disabled={!loose(row).length}
-          className="mr-3 mb-1 h-7 shrink-0 self-center rounded-lg px-2.5 text-xs font-semibold text-primary outline-none hover:bg-primary/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:text-text-muted">Close all</button> : null}
+          className="mr-3 mb-1 h-7 shrink-0 self-center rounded-lg px-3 text-xs font-semibold text-primary outline-none hover:bg-primary/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:text-text-muted">Close all</button> : null}
       </div>
       {more && folded.length ? <ul ref={moreList} aria-label="More open items" data-ws-more-list className="absolute right-3 top-full z-30 mt-1 max-h-96 w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-lg border border-border bg-surface-raised p-1 shadow-lg">
         {folded.map((t) => <li key={t.id} className="flex items-center gap-1">
           <button type="button" data-ws-more-item={t.id} data-ws-path={t.path} onClick={() => { setMore(false); ws.activate(t.id); focusTab(t.id); }}
-            className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded px-2 text-left text-sm hover:bg-text/5">
+            className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded px-2 text-left text-sm hover:bg-text/5">
             {ws.dirty.has(t.id) ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary" /> : null}<span className="truncate">{t.title}</span><span className="sr-only">{ws.dirty.has(t.id) ? ", unsaved changes" : ""}</span></button>
           {t.pinned ? null : <button type="button" aria-label={`Close ${t.title}`} onClick={() => ws.close(t.id)} className="grid size-8 shrink-0 place-items-center rounded hover:bg-text/10"><X className="size-3.5" aria-hidden /></button>}
         </li>)}
