@@ -199,3 +199,180 @@ The 22:2x IST audit (`qa/audits/film1-ready-2026-12-17.md`, 6/30) was updated wi
 * **Rates and durations are measured** (the 17 Dec merges, today's nightly). The 2-4 h sweep times and the "about 3 build days" for UI-SHELL-POLISH are estimates from 16-17 Dec rounds and are marked "about".
 * **The box rule is mechanical.** Items 2 and 3 of "The founder confirms" are where it may be wrong, so they are put to him. The ⟳ marks count ids, not content: the SNAPSHOT-1218 diff is the only way to know which rows actually move.
 * **No immigration value** (program, form, fee, threshold) is stated on this page. Legal points are not judged.
+
+---
+
+## 4. Film plan v2 (P-1091)
+
+Addendum v2 from Lead 14 (relayed by Desk 6, 18 Dec 07:1x IST). It replaces the "Dated plan" and "All films by Friday" parts of §2 wherever the two differ.
+
+The founder decisions it applies (DECISIONS.md on `lead/2026-12-17`):
+* **P-1087:** Film 1 shows everything proven: every golden journey, 15 once all are proven, plus new GJs for built work worth showing.
+* **P-1091:** no drafts that need rework; every video passes one quality gate before he sees it; a **starter video first**.
+* **P-1088, in part:** part by part; the final journey film on **Sun 20 Dec** has the shell, social sign-in and forgot password once merged.
+* **P-1085:** Kokoro af_heart narration, regenerated from the script.
+* **P-1092:** weigh several views, then give one recommendation.
+
+Read on main `dd930072` (18 Dec 07:09 IST) and through the GitHub API at 07:1x IST. Since §2 was written, **#7610 PRICING-APPLY** (Film 1 line 14) and **#7617** (UI-SHELL copy C-2) have merged (07:06-07:09 IST).
+
+### 4.0 The one finding that shapes everything below
+
+**No golden journey has yet been walked signed in on staging.** The two staging walks on record are:
+* the post-deploy walk, `studio/tests/check_r15_staging_walk.ts`, run by `staging-walk.yml` after every deploy and green on the last 13 runs, e.g. https://github.com/expat-ready/xpatready/actions/runs/50195989571 on `5aea3d87`. It covers sign-in with an authenticator code, adding a passkey, signing in with the passkey, opening a case, removing the passkey. That is R1.5 and one step of a case, not a journey.
+* DEMO-READY (`qa/reports/demo-ready-2026-12-17.md`): staging walked **signed out only** (`/`, `/pricing`, `/trust` and their 13 links). Its own words: "Staging, signed in as the Owner: NOT walked."
+
+Three more things are missing on staging:
+* Maple & Harbour is not yet built by hand there (STAGING-FIRM-BY-HAND, CR-1265: only step 1, #7614, has merged);
+* the golden family case is not there (STAGING-GOLDEN-CASE, CR-1262, not shaped);
+* recording mode does not hide the Sample labels there (STAGING-RECORDING-CONFIG, CR-1268, not shaped; DEMO-READY finding 7: the Sample band shows on `/`, `/pricing`, `/trust`).
+
+So by the addendum's three-part test (GJ proven, walked on staging, no open Major or film-path bug), **no journey part is filmable at final quality today.** The starter video is the closest, because most of it is not app screens (§4.1).
+
+### 4.1 Starter video ("What ExpatReady is"), about 2:00, functional language
+
+Rules:
+* every spoken fact has its source in the repository, named in the last column;
+* every screen shown is staging, at 1440 px, with recording mode on;
+* nothing is claimed that is not proven: no load-test or scale claim (SEC-3 is not done), no "compliant" claim, and legal points are marked **Unconfirmed: no counsel**;
+* no immigration value is spoken.
+
+| # | Time | On screen | Narration (facts only) | Source in the repo |
+|---|---|---|---|---|
+| S1 | 0:00-0:10 | Title card. One line: "The firm, the people and the data in this video are fictional." (P-1047, P-1048) | "ExpatReady runs a Canadian immigration firm end to end, and asks each fact once." | `product/PRODUCT.md` (product line); the demo script, scene 1 |
+| S2 | 0:10-0:25 | Staging `/`, then `/pricing` (real screens, signed out; walked on staging in DEMO-READY) | "Three parts: a Pathway Configurator to set up programs and forms, a Case workspace for the firm, and a Client link for the family." | `CLAUDE.md` / `PRODUCT.md`: modules Pathway Configurator, Case workspace, Client link |
+| S3 | 0:25-0:45 | Architecture slide (drawn from STANDARDS §1 and §4, no screenshot): browser → React app → NestJS modular monolith (one module per area) → PostgreSQL; jobs worker; AWS, Canada (ca-central-1) | "It is one modular application in TypeScript: React and Vite in the browser; NestJS with Prisma on PostgreSQL behind it; shared, checked contracts between the two. It is hosted, with its data, backups and logs, in Canada." | `product/STANDARDS.md` §1 ("NestJS, Prisma, PostgreSQL; zod contracts…; React 19 + Vite; TypeScript strict") and §4 (modular monolith); `qa/CAPABILITIES.md` R1.1 Works (staging, 10 Dec) |
+| S4 | 0:45-1:10 | **Security proof, real output:** (a) a migration's policy line, e.g. `CREATE POLICY "pf12_firm" … USING ("firm_id" = platform_session_firm())`; (b) the walls check on staging printing one PASS line per wall and "N of N walls held" (SEC-1) | "Firms are walled off from each other inside the database itself: row-level security on every firm table, keyed to the signed-in firm. Each deploy to staging checks the walls live: one firm tries to read and change another's records, and is refused." | `prototype/studio/prisma/migrations/`: 81 migrations enable row-level security, with 120 `CREATE POLICY` statements on the firm key (counted on main 18 Dec); `tools/deploy-smoke.sh` check 8 and `tests/check_sec1_walls_smoke.ts`; SEC-1 proven on staging (#6775, STATE proven counts) |
+| S5 | 1:10-1:25 | Staging sign-in with the authenticator code, landing on Home (FILM-STAGING-SIGNIN video, re-filmed as Maple & Harbour's Owner) | "Staff sign in with two-step, or a passkey. Permissions deny by default." | R1.5 Works (staging, 13 Dec; post-deploy walk above); R1.6 Works |
+| S6 | 1:25-1:35 | `/platform/trust` › Verify now: the audit chain verified | "Every step goes on an audit chain nobody can edit; Verify checks it live." | R1.97, R1.3 Works; demo script scene 11 (words as qa reworded them, QA-1083) |
+| S7 | 1:35-1:50 | A card naming the journeys, ticked only where proven on the take day (13 or 14 of 15 today), in the part order of §4.2 | "Each film that follows walks one journey a real firm runs, on the real product." | `qa/golden-journeys-2026-12-15.md` (and -18 when written) |
+| S8 | 1:50-2:00 | Card: "AI assists, a person decides" and, labelled **Concept: not built**, "AI workers" | "Where AI helps, a person decides, and the record says who. AI workers come next, inside the same guardrails." | Demo script, "AI in this demo" (P-989, P-990); C6.5 and C7.5 Works behind the guardrail; register §7 |
+
+Not in the starter, on purpose:
+* backups and restore. SEC-4's restore drill (12 Dec) is proven, but showing it needs AWS console screens, which this lane does not use. It can be added as one card citing the drill.
+* scale and load (SEC-3 open).
+* any regulator claim.
+
+**What blocks the starter at final quality:**
+* STAGING-RECORDING-CONFIG, so the Sample band does not show in S2;
+* the S5 sign-in re-filmed as Maple & Harbour's Owner (Film 1 line 5);
+* the quality gate (§4.3).
+
+The slides in S3, S4 and S7 do not wait on any merge. **Earliest final starter: Sat 19 Dec**, if STAGING-RECORDING-CONFIG is shaped and merged on Fri 18.
+
+### 4.2 Journey parts, in story order (revenue first)
+
+Two notes before the table:
+* "Proven" comes from the latest scorecard, `qa/golden-journeys-2026-12-15.md` (13/15; GJ10's check is #7665, queued). There is no -18 scorecard on main yet.
+* "Walked on staging": **none** (§4.0).
+
+| Part | Story | Golden journeys | Capability rows (Works) | Proven? | Staging walk | Open Major / film-path bug touching it | Filmable today at final quality? | What still blocks it |
+|---|---|---|---|---|---|---|---|---|
+| 1 | **Enquiry → lead → booking (Meet link) → conflict and identity check → retainer → paid engagement** | GJ4 | R1.30, R1.31, R1.37, R1.43, R1.108, R1.110, R1.112, R1.52, R1.53 | GJ4 yes | none | QA-1363 (conflict panel words; #7473 merged, retest owed); QA-1340, QA-1341, QA-1342, QA-1343 (stray addresses and sign-in) | **No** | The Major retests and fixes (#7627, #7630, #7638); Maple & Harbour built by hand; Google connected (Calendar, Meet, Gmail: founder steps, P-1077 A or B); a staging walk of GJ4 signed in |
+| 2 | **Client pays and signs in the portal** | GJ10 (and GJ4's paid end) | R1.54, R1.55, R1.57, R1.61, R1.62 | **No:** GJ10 is checked by #7665 (queued) | none | none open on these screens | **No** | #7665 green; the Stripe test checkout on staging (FILM-BILLING-WALK, its `film_billing` patch is the founder's merge); a staging walk |
+| 3 | **Won client → family case → asked once → forms fill → readiness → submitted** | GJ5, GJ11 | R1.72, R1.101, C6.2, C7.1, R1.80, C6.12, R1.82, C8.3, R1.77, C8.2 | GJ5, GJ11 yes | none | none open (QA-1361/1362 closed on the golden copy; recheck on staging) | **No** | The golden family case on staging (STAGING-GOLDEN-CASE, not shaped; P-1051 says by hand or by the replay of the hand walk); a staging walk |
+| 4 | **Decision, then renewal or extension** | GJ5 (decision), GJ14 | R1.77, C10.x | yes | none | none | **No** | Part 3's case on staging; a staging walk |
+| 5 | **Money and trust** (invoices, payments, trust ledger) | GJ6 | R1.57-R1.61 (money), the trust rows | yes | none (DEMO-READY finding 5: a trust 404 in the console on the local copy, row L-60-s) | none Major | **No** | L-60-s; a staging walk |
+| 6 | **Documents: rejected and asked again** | GJ12 | R1.101, C6.14 | yes | none | none | **No** | a staging walk |
+| 7 | **Rules change and recovery** (a new release; what changes for this case) | GJ9 | C9.5, C7.6 | yes | none | none Major (QA-1240-FIX, QA-1241-FIX are rows) | **No** | a staging walk; a second release on staging |
+| 8 | **Employer and LMIA** | GJ7 | R1.98 (Partial) | **No** | none | QA-1072 (Major, "the LMIA path stops after the employer case opens") | **No** | #7659 (CS-98s1a, not approved yet); qa GJ7 walk ("days of waiting" in its own steps); CORP-GOLDEN |
+| 9 | **The firm itself: sign-up, ready to work, sell and bill a firm** | GJ2, GJ3 | R1.89, R1.90, R1.20, R1.92, R1.91 | yes | none signed in; sign-up **broken on staging** (no email: #7667) | none Major | **No** | #7667 and the founder's staging sign-up (Film 1 lines 15 and 27); SHOW-PASSWORD; social sign-in |
+| 10 | **Set-up: launch Canada in the Pathway Configurator** | GJ1 | C1.x-C5.x, C11.x (studio) | yes | none (DEMO-READY finding 4: `/content` signed out on staging shows 401s in the console, Major) | DEMO-READY #4 (Major, not yet in BUGS) | **No** | content staff walk on staging (they sign in as themselves: Film 1 line 16 green); finding 4 fixed |
+| 11 | **People and privacy: staff off-boarding, privacy and rights, data export on exit** | GJ13, GJ8, GJ15 | R1.75, the privacy rows, PF-11x | yes | none | none Major | **No** | a staging walk; the leaver must not show on staging (STAGING-DISABLE-GRANT, CR-1269) |
+
+**New golden journeys proposed (P-1087).** For built work worth showing that has no GJ; the Lead names them and qa proves each before it is filmed:
+* **GJ16 "A connected firm":** Google Calendar busy times block slots, a booking lands with a Meet link, an outside email is filed on the lead, a Stripe test checkout. Built: #7539, #7562, #7577, #7608, #7552.
+* **GJ17 "A person decides":** field mapping, document reading and form review replayed at US$0, with "Prepared by · Reviewed by". Built: C3.x, C6.5, C7.5, C7.10.
+* **GJ18 "The corporate view":** the Corporate menu, the filters, an employer page with its linked workers' cases. Built: CORP-NAV, CORP-FILTERS. It can be folded into GJ7 once R1.98 is Works.
+
+### 4.3 The quality gate (one checklist; every video, every part, before the founder sees it)
+
+A video passes only when every line is ticked by someone who did not make it. Any 🔴 sends it back; nothing is shown "nearly done".
+
+1. **Script frozen**: the scene table is committed at a named sha, and the narration is regenerated from that exact text with Kokoro af_heart (P-1085). The audio file's script hash matches.
+2. **Recorded on staging** at a sha equal to `origin/main` at take time (P-1045, FILM-PIN), at **1440 × 900**.
+3. **Fictional only**: the Maple & Harbour firm and Film 1's cast (P-1048, P-1050). No `example.com`, "(Sample)" or smoke-user name anywhere in the frame. The line "the firm and people shown are fictional" is said **once** (P-1047).
+4. **Recording mode on**: no Sample band, badge or ribbon visible (P-1047, STAGING-RECORDING-CONFIG).
+5. **Nothing broken on screen**:
+   * no error page, error notice or red toast;
+   * no spinner or skeleton longer than **2 s**;
+   * no stray address, "not built here", Stand-in chip or demo chrome;
+   * no placeholder text, and no browser console window.
+6. **Every claim matched**: each spoken sentence maps to a capability **Works** in `qa/CAPABILITIES.md` or to a proven GJ, or else to a repo fact named in the script's source column. Legal points say "Unconfirmed: no counsel". No immigration value is spoken (AGENTS rule 4).
+7. **The part's journey was walked on staging** signed in, and that walk is cited, before the take.
+8. **No open Blocker or Major** on any screen in the video (qa/BUGS.md at the take sha).
+9. **Sound and timing**: the narration sits on its scene, with no clipped words, and the length is within ±10% of the script.
+10. **Independent sign-off**: a reviewer session that neither built nor recorded the part watches the **whole** video, ticks lines 1-9 with timestamps for anything it checked, and writes "Signed off: <video> <sha>" in the part's PR. Only then does the desk show it to the founder.
+
+### 4.4 Must merge by Sun 20 Dec
+
+The measured queue rate (addendum): median **2.2 h** from queued to merged, and **33-41% of batches do not merge** and go round again. So plan **about 3.5 h** per PR from "approved and green" to merged (2.2 h ÷ 0.63). Two checks run at once, which gives roughly **13-14 merges a day** if the queue never starves. **The queue is not the constraint for Sunday; review, rebase, founder merges and unbuilt lanes are.** Dates below are IST and assume the owner acts at once.
+
+| # | PR / row | What it adds | Owner | State now (07:1x IST) | Merged by (planned) |
+|---|---|---|---|---|---|
+| 1 | https://github.com/expat-ready/xpatready/pull/7627 | QA-1343: an unknown address under /cases shows the one Page not found (Film 1 lines 1, 3) | lane FILM-MAJORS-FIX → queue | approved; blocked (checks) | **Fri 18, ~12:00** |
+| 2 | https://github.com/expat-ready/xpatready/pull/7630 | QA-1342: a picker person is signed in to the firm | lane FILM-MAJORS-FIX (rebase) → queue | approved but **conflicting** (dirty) | **Fri 18, ~18:00** after a rebase and fresh Approve |
+| 3 | https://github.com/expat-ready/xpatready/pull/7638 | STAGING-NO-PICKER: off a local copy, /sign-in is the firm's sign-in (QA-1340/1341 path) | queue | approved; queued | **Fri 18, ~11:00** |
+| 4 | https://github.com/expat-ready/xpatready/pull/7631 | UI-1a: shell tokens (colour, elevation) | queue (Lead: to Ready after fresh review) | approved; a check unstable | **Fri 18, ~14:00** |
+| 5 | https://github.com/expat-ready/xpatready/pull/7634 | UI-6: case page header, one primary | its lane, then a fresh reviewer, then the **founder's Ready click** (user-authored draft) | draft, no Approve | **Sat 19, ~12:00** |
+| 6 | UI-SHELL-B (no PR) | the next shell parts in concept §12's order | a new screens lane (Lead 13/14 focus list) | **not started** | **Sat 19 evening** if it starts by Fri 18 12:00 |
+| 7 | UI-SHELL-C (no PR) | the last shell parts | a new screens lane after B (same shell files) | **not started** | **Sun 20 evening at best: at risk** |
+| 8 | https://github.com/expat-ready/xpatready/pull/7585 | SOCIAL-SIGN-IN (a): Cognito domain, Google provider, Social client (CDK) | the **founder's merge** (deploy path), then a deploy | open; blocked (review) | **Fri 18 evening** if he merges after its Approve |
+| 9 | https://github.com/expat-ready/xpatready/pull/7588 | SOCIAL-SIGN-IN (b): the API side for invited staff | its lane (draft → fresh review), then queue | **draft** | **Sat 19, ~15:00** |
+| 10 | https://github.com/expat-ready/xpatready/pull/7591 | SOCIAL-SIGN-IN (c): "Continue with Google" on the staff sign-in card | queue after (b) | open; blocked (review) | **Sat 19 evening** |
+| 11 | Staff **forgot password** (no row, no PR) | firm staff reset their own password (only the client portal has it today: `web/src/modules/portal/sign-in-page.tsx`; our console's is SA7-AUTH, Should) | the Lead shapes a row; a runtime + screens lane | **no row, not started** | **Sun 20 only if a lane starts by Fri 18 15:00: at risk** |
+| 12 | SHOW-PASSWORD (row, no PR) | a Show/Hide password toggle on sign-up, sign-in, set-password (founder's bug, 18 Dec) | a screens lane | row shaped, **not started** | **Sat 19, ~12:00** if started this morning (S size) |
+| 13 | https://github.com/expat-ready/xpatready/pull/7659 | CS-98s1a: open an LMIA file from the company client (the GJ7 path; QA-1072) | its lane: Approve needed, then queue; then a **qa GJ7 walk** | open; blocked (no Approve) | merge **Sat 19**; **GJ7 proven Sun 20 at best**: its walk has waits built in |
+| 14 | https://github.com/expat-ready/xpatready/pull/7667 | SIGNUP-NO-EMAIL: why the staging sign-up sent no email, and the fix (lines 15, 27) | its lane, then queue; then the **founder's staging sign-up** | open; queued | **Fri 18, ~12:00**; sign-up proof the same day |
+| 15 | https://github.com/expat-ready/xpatready/pull/7665 | qa GJ10 check: signing door, 390 px | queue | queued | **Fri 18, ~11:00** (then GJ 14/15) |
+| 16 | `scenes` and `gmail_filing` workflow patches (`qa/reviews/claude-confident-bohr-fk7uxn.workflow.patch`; #7577's patch) | the recorder's staging dry run and the Gmail-filing proof (lines 7, 18, 20, 24) | the **founder's merge** (pipeline files) | patches only, not on main | **Fri 18**, if he merges today |
+| 17 | STAGING-RECORDING-CONFIG, STAGING-GOLDEN-CASE (rows, no PR) | Sample labels hidden on staging; the family case on staging | the Lead shapes them; a runtime lane | **not shaped** | **Sat 19** if shaped this morning |
+
+Already merged since §2: #7610 (Option B prices), #7617 (billing words), #7604 (sign-in lands on Home), #7608 (calendar busy), #7614 (film firm step 1).
+
+### 4.5 Master and cuts (A20): two options weighed, one recommendation
+
+| | (a) One master take per part, cut into versions | (b) Separate recordings per audience |
+|---|---|---|
+| Time | one take and one gate per part; a cut is an edit plus narration regenerated from that cut's frozen script (Kokoro: minutes, US$0) | each audience is a new take, staging set-up and gate: about ×2-3 the takes for investor, demo and starter |
+| Quality | one consistent product state and cast across every version; the gate's 10 lines are run on the master once, and on each cut only for lines 1, 6, 9, 10 | each take can drift: a deploy between takes changes a screen, so versions disagree |
+| Rework risk | one product change means one part re-taken, then every cut re-edited from it (scripted) | one product change means re-recording every audience's version of that screen |
+| Weak spot | a cut can show a seam; pacing for a 3-minute investor version differs from a long demo | none on seams, but most exposed to "a draft that needs rework" (P-1091) |
+
+Other views weighed:
+* **Investor:** wants pace, so a cut from a slower master may feel stitched.
+* **Customer demo:** wants every step, which the master has.
+* **Lane cost:** (a) is cheapest.
+* **The founder's rule P-1091:** (a) gates once at the source.
+
+**Recommendation: (a), with two guards:**
+1. Record the master **scene by scene**: the staging recorder already captures per scene (`capture-staging.ts`, `capture.json`). Cuts are then made at scene boundaries, never mid-scene.
+2. Give each cut **its own frozen script and narration** (P-1085) and its own independent sign-off (gate line 10).
+
+The starter stays its own short recording, because most of it is slides and proof output, not journey screens.
+
+### 4.6 Not reachable by Sun 20 Dec, said plainly, and what would make it reachable
+
+**Not reachable as asked:**
+* **"Every golden journey on film" (P-1087) by Sunday.** GJ7 is not proven. #7659 has no Approve yet, and the GJ7 walk itself takes days. And **no** journey has been walked signed in on staging (§4.0), so under the gate (line 7) no part can be filmed until its staging walk exists.
+* **Forgot password (firm staff) in the Sunday film.** There is no row and no PR; only the client portal has it.
+* **The whole shell (UI-SHELL-B and C) in the Sunday film.** Neither lane has started. C shares B's files, so it follows B; C merged by Sunday evening is the best case, with no slack for the gate.
+* **Social sign-in, end to end.** It is three PRs in order: (a) is a CDK change the founder merges and deploys, and (b) is still a draft. Sunday is possible only if (a) merges today.
+
+**Reachable by Sun 20 Dec, if the steps below happen today:**
+* the **starter video** (Sat 19);
+* **Part 1**, enquiry to paid engagement (GJ4);
+* **Part 2**, portal pay and sign (GJ10, once #7665 is green);
+* **Part 3**, family case to forms (GJ5, GJ11), if the golden case reaches staging by Saturday.
+
+That is revenue first, as asked. Each is shown only after the gate.
+
+**What would make more reachable:**
+1. **A staging journey walker today.** The founder merges the `scenes` workflow patch, so `capture-staging.ts` can walk a part signed in on staging. Each part's walk is then its staging proof **and** its master take, one run, gate line 7.
+2. **The founder's sitting today**, prepared by the desk:
+   * the staging sign-up after #7667;
+   * Google connect as Maple & Harbour's Owner;
+   * merging #7585 and the two workflow patches;
+   * the Ready click on #7634.
+3. **Three rows shaped this morning and started by noon:** STAGING-RECORDING-CONFIG, STAGING-GOLDEN-CASE, staff FORGOT-PASSWORD. Also start the UI-SHELL-B and SHOW-PASSWORD lanes now.
+4. **A reviewer now for #7659 and #7634**, and a rebase of #7630.
+5. **Accept "final on Sunday" as "every part that passes the gate on Sunday".** P-1091 already allows part by part. The rest (GJ7 and the parts whose staging walk is not ready: 4-11) follow one by one as each passes, with no draft shown.
