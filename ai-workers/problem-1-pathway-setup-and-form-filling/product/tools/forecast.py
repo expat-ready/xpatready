@@ -201,8 +201,9 @@ def gather(now, since):
     f["open_prs"] = []
     for p in pulls:
         k = keep(p)
-        if k["head"].startswith(("mergify/", "dependabot/")) or now - iso(k["updated_at"]) > timedelta(days=4):
-            continue                                       # batches, bots and PRs quiet 4 days (parked) are not planned
+        if k["head"].startswith(("mergify/", "dependabot/")) or now - iso(k["updated_at"]) > timedelta(days=4) or \
+                (now - iso(k["created_at"]) > timedelta(days=7) and "review: approved" not in k["labels"]):
+            continue                                       # batches, bots, PRs quiet 4 days, and PRs open 7+ days without an Approve: parked
         try:
             k["files"] = [{"filename": x["filename"], "status": x["status"]} for x in gh(f"repos/{{owner}}/{{repo}}/pulls/{k['number']}/files?per_page=100")]
         except RuntimeError:
@@ -267,7 +268,8 @@ def build_plan(f, manual):
         for i, part in enumerate(parts, 1):
             fl = [{"filename": x, "status": "modified"} for x in c.get("paths", [])]
             rows.append({"id": f"CL-{key}" + (f"-{i}" if len(parts) > 1 else ""), "title": f"{c['name']} ({len(part)} rows)",
-                         "pr": None, "type": "product", "stage": "ready" if fl else "to_shape", "bar": where,
+                         "pr": None, "type": "records" if c.get("files") and all(x.endswith((".md", "script")) for x in c["files"]) else "product",
+                         "stage": "ready" if fl else "to_shape", "bar": where,
                          "size": ST.size_class(c["name"], fl) if fl else None, "files": c.get("paths", []),
                          "qa_rows": part, "source": "cluster", "depends_on": []})
     have = {r["id"] for r in rows}
@@ -336,110 +338,6 @@ def tasks_of(r, T):
     return seq
 
 
-def in_window(t_abs, res):
-    w = res.get("founder_hours_ist", [9, 23])
-    return w[0] <= t_abs.astimezone(IST).hour < w[1]
-
-
-def schedule(rows, T, res, now, max_h=1500):
-    """Serial schedule generation, tick by tick (Kolisch 1996): finish what ends; form merge batches on free check places
-    (queues in .mergify.yml order, up to each queue's batch size); start ready tasks by priority on free resources.
-    Each task keeps what its start waited for (its own previous task, a dependency's merge, or the task that freed the
-    resource), so the critical chain is traced back from the end."""
-    cap = {"build": res["build_lanes"], "review": res["reviewer_lanes"], "qa": res["qa_lanes"], "lead": res["lead_lanes"]}
-    busy, last_rel = {k: 0 for k in cap}, {k: None for k in cap}
-    places, place_rel, bsize = res["check_places"], None, res["batch_size"]
-    R = {r["id"]: {"row": r, "seq": tasks_of(r, T), "i": 0, "ready": 0.0, "why": ("start", None), "log": [], "end": None,
-                   "run": None, "queued": False} for r in rows}
-    deps = {rid: [d["id"] for d in x["row"].get("depends_on", []) if d["id"] in R] for rid, x in R.items()}
-    merged_at, batches, waiting = {}, [], {q: [] for q in QUEUE_PRIORITY}
-    approved = sum(1 for x in R.values() if x["row"]["stage"] in ("ci_queue", "founder_gate"))
-    order = sorted(R, key=lambda k: rank(R[k]["row"]))
-    finished = lambda x: x["i"] >= len(x["seq"])
-    t = 0.0
-    while t < max_h and not all(finished(x) for x in R.values()):
-        for rid in order:                                  # 1 finish tasks
-            x = R[rid]
-            if x["run"] and x["run"]["end"] <= t + 1e-9:
-                e = x["run"]; x["log"].append(e); x["run"] = None
-                if e["res"] in cap:
-                    busy[e["res"]] -= 1; last_rel[e["res"]] = (rid, e["task"])
-                x["ready"], x["why"], x["i"] = e["end"], ("prev", (rid, e["task"])), x["i"] + 1
-                if e["task"] == "review":
-                    approved += 1
-                if finished(x):
-                    x["end"] = e["end"]
-        for b in [b for b in batches if b["end"] <= t + 1e-9]:
-            batches.remove(b); place_rel = (b["members"][0], "merge")
-            for rid in b["members"]:
-                x = R[rid]
-                x["log"].append({"task": "merge", "start": b["start"], "end": b["end"], "res": "queue:" + b["queue"], "why": b["why"][rid]})
-                x["ready"], x["why"], x["i"], x["queued"] = b["end"], ("prev", (rid, "merge")), x["i"] + 1, False
-                merged_at[rid] = b["end"]; approved -= 1
-                if finished(x):
-                    x["end"] = b["end"]
-        for rid in order:                                  # 2 join the queue
-            x = R[rid]
-            if not x["run"] and not x["queued"] and not finished(x) and x["ready"] <= t + 1e-9 and x["seq"][x["i"]][0] == "merge":
-                waiting[x["seq"][x["i"]][1][6:]].append(rid); x["queued"] = True
-        while len(batches) < places:                       # 3 batches on free check places
-            q = next((q for q in QUEUE_PRIORITY if waiting[q]), None)
-            if not q:
-                break
-            members, waiting[q] = waiting[q][:bsize[q]], waiting[q][bsize[q]:]
-            dur = max(R[m]["seq"][R[m]["i"]][2] for m in members)
-            why = {m: (("res", place_rel) if place_rel and t > R[m]["ready"] + 1e-9 else R[m]["why"]) for m in members}
-            batches.append({"queue": q, "members": members, "start": t, "end": t + dur, "why": why})
-        for rid in order:                                  # 4 start tasks by priority
-            x = R[rid]
-            if x["run"] or x["queued"] or finished(x) or x["ready"] > t + 1e-9:
-                continue
-            name, kind, p50, p90 = x["seq"][x["i"]]
-            if kind and kind.startswith("queue:"):
-                continue
-            if name in ("build", "shape") and x["why"][0] == "start":
-                if any(d not in merged_at for d in deps[rid]):
-                    continue
-                if deps[rid]:
-                    last = max(deps[rid], key=lambda d: merged_at[d])
-                    x["why"], x["ready"] = ("dep", (last, "merge")), max(x["ready"], merged_at[last])
-                    if x["ready"] > t + 1e-9:
-                        continue
-            if name == "review" and approved >= res["approved_unmerged_cap"]:
-                continue
-            if name == "founder" and not in_window(now + timedelta(hours=t), res):
-                continue
-            if kind in cap:
-                if busy[kind] >= cap[kind]:
-                    continue
-                busy[kind] += 1
-            why = x["why"] if t <= x["ready"] + 1e-9 else (("res", last_rel[kind]) if kind in cap and last_rel[kind] else ("wait", None))
-            x["run"] = {"task": name, "start": t, "end": t + p50, "res": kind, "why": why}
-        t = round(t + TICK, 4)
-    return R
-
-
-def critical_chain(R, target_ids):
-    """From the latest-ending row among target_ids back through what each start waited for. -> (end_h, chain)."""
-    ends = [(R[i]["end"], i) for i in target_ids if i in R and R[i]["end"] is not None]
-    if not ends:
-        return 0.0, []
-    end, rid = max(ends)
-    chain, cur, seen = [], (rid, R[rid]["log"][-1]["task"]), set()
-    while cur and cur not in seen:
-        seen.add(cur)
-        x = R.get(cur[0])
-        ent = next((e for e in reversed(x["log"]) if e["task"] == cur[1]), None) if x else None
-        if not ent:
-            break
-        s = next((s for s in x["seq"] if s[0] == cur[1]), None)
-        chain.append({"row": cur[0], "task": cur[1], "start": round(ent["start"], 2), "end": round(ent["end"], 2), "res": ent["res"],
-                      "p50": s[2] if s else ent["end"] - ent["start"], "p90": s[3] if s else ent["end"] - ent["start"]})
-        kind, ref = ent["why"]
-        cur = tuple(ref) if kind in ("prev", "dep", "res") and ref else None
-    return end, list(reversed(chain))
-
-
 def ssq_buffer(chain):
     """Critical Chain project buffer: square root of the sum of squares of each chain task's (p90 - median) (Leach 2000)."""
     return math.sqrt(sum(max(0.0, c["p90"] - c["p50"]) ** 2 for c in chain))
@@ -451,6 +349,220 @@ def fever(consumed, complete):
     if consumed <= 0.10 + 0.60 * complete:
         return "green"
     return "amber" if consumed <= 0.30 + 0.60 * complete else "red"
+
+
+def night_blocks(now, horizon_min, res):
+    """Founder-unavailable minutes (outside founder_hours_ist), as (start, end) offsets from now."""
+    w, out, m = res.get("founder_hours_ist", [9, 23]), [], 0
+    if w == [0, 24]:
+        return out
+    while m < horizon_min:
+        h = (now + timedelta(minutes=m)).astimezone(IST).hour
+        if not (w[0] <= h < w[1]):
+            s = m
+            while m < horizon_min and not (w[0] <= (now + timedelta(minutes=m)).astimezone(IST).hour < w[1]):
+                m += 60 - (now + timedelta(minutes=m)).astimezone(IST).minute
+            out.append((s, m))
+        else:
+            m += 60 - (now + timedelta(minutes=m)).astimezone(IST).minute
+    return out
+
+
+SLOTS = 12                                                 # one check place = 12 units: a product/pipeline PR uses 3 (batch 4), a records PR 2 (batch 6)
+
+
+def demand_of(kind, res):
+    q = kind[6:]
+    return SLOTS // res["batch_size"][q]
+
+
+def model_rows(rows, T):
+    """-> tasks [{row, i, name, res, dur (min), p50, p90}], deps {row: [row]}."""
+    tasks, deps = [], {}
+    ids = {r["id"] for r in rows}
+    for r in rows:
+        for i, (name, kind, p50, p90) in enumerate(tasks_of(r, T)):
+            tasks.append({"row": r["id"], "i": i, "name": name, "res": kind, "dur": max(1, int(round(p50 * 60))), "p50": p50, "p90": p90})
+        deps[r["id"]] = [d["id"] for d in r.get("depends_on", []) if d["id"] in ids]
+    return tasks, deps
+
+
+def capacity(kind, res):
+    if kind and kind.startswith("queue:"):
+        return SLOTS * res["check_places"]
+    return {"build": res["build_lanes"], "review": res["reviewer_lanes"], "qa": res["qa_lanes"], "lead": res["lead_lanes"],
+            "founder": 4}.get(kind)
+
+
+def bounds(rows, T, res, targets):
+    """Two textbook lower bounds on each target's finish (hours): (a) the critical-path length of the dependency graph with
+    unlimited resources (longest path, CPM); (b) the resource bound: for each resource, its standard work for the target's
+    rows (and the rows they depend on) divided by its capacity; the largest."""
+    tasks, deps = model_rows(rows, T)
+    by = {}
+    for t in tasks:
+        by.setdefault(t["row"], []).append(t)
+    order = [r["id"] for r in sorted(rows, key=rank)]
+    fin, merged = {}, {}
+    for rid in order:                                      # deps always point to earlier-ranked rows (a DAG)
+        start = max([merged.get(d, 0) for d in deps[rid]] or [0])   # a row starts when its predecessors have merged
+        ts = by.get(rid, [])
+        upto = next((k for k, t in enumerate(ts) if t["name"] == "merge"), len(ts) - 1)
+        merged[rid] = start + sum(t["dur"] for t in ts[:upto + 1])
+        fin[rid] = start + sum(t["dur"] for t in ts)
+    out = {}
+    for b, ids in targets.items():
+        need, stack = set(), list(ids)
+        while stack:
+            x = stack.pop()
+            if x not in need:
+                need.add(x); stack += deps.get(x, [])
+        cpm = max([fin[i] for i in ids if i in fin] or [0]) / 60
+        load, tgt = {}, set(ids)
+        for t in tasks:                                    # a predecessor's work counts only up to its merge
+            if t["row"] in need and t["res"] and (t["row"] in tgt or t["i"] <= next(k for k, x in enumerate(by[t["row"]]) if x["name"] == "merge")):
+                k = "queue" if t["res"].startswith("queue:") else t["res"]
+                d = demand_of(t["res"], res) if t["res"].startswith("queue:") else 1
+                load[k] = load.get(k, 0) + t["dur"] * d
+        caps = {k: (SLOTS * res["check_places"] if k == "queue" else capacity(k, res)) for k in load}
+        per = {k: round(load[k] / caps[k] / 60, 2) for k in load}
+        lim = max(per, key=per.get) if per else None
+        out[b] = {"cpm_h": round(cpm, 2), "resource_h": per.get(lim, 0.0), "resource": lim, "per_resource_h": per}
+    return out
+
+
+def engine(rows, T, res, now, targets, time_limit=None):
+    """OR-Tools CP-SAT on the RCPSP: every task an interval on its resource (cumulative), the row's tasks in order, a row's
+    first task after its dependencies' merges, the approved-unmerged cap as a cumulative of 8 over review-end..merge-end,
+    the founder's clicks outside his night blocks, the merge queue's check places as a cumulative of places x 12 slots.
+    Objective, one stage per goal (lexicographic): Film 1's finish; then R1's with Film 1's held; then every task as early as
+    possible with both held. 8 workers, a fixed seed and a time limit per stage (resources.json engine_seconds): a stage
+    that stops at the limit reports FEASIBLE, not OPTIMAL, and the bounds check still holds it."""
+    from ortools.sat.python import cp_model
+    tasks, deps = model_rows(rows, T)
+    H = sum(t["dur"] for t in tasks) + 4 * 24 * 60
+    m = cp_model.CpModel()
+    for t in tasks:
+        t["s"] = m.NewIntVar(0, H, ""); t["e"] = m.NewIntVar(0, H, "")
+        t["iv"] = m.NewIntervalVar(t["s"], t["dur"], t["e"], "")
+    by = {}
+    for t in tasks:
+        by.setdefault(t["row"], []).append(t)
+    for rid, ts in by.items():
+        for a, b in zip(ts, ts[1:]):
+            m.Add(b["s"] >= a["e"])
+        for d in deps[rid]:
+            mg = next(x for x in by[d] if x["name"] == "merge")
+            m.Add(ts[0]["s"] >= mg["e"])
+    groups = {}
+    for t in tasks:
+        if t["res"]:
+            groups.setdefault(t["res"] if not t["res"].startswith("queue:") else "queue", []).append(t)
+    for k, ts in groups.items():
+        if k == "queue":
+            m.AddCumulative([t["iv"] for t in ts], [demand_of(t["res"], res) for t in ts], SLOTS * res["check_places"])
+        elif k == "founder":
+            nb = night_blocks(now, H, res)
+            ivs = [t["iv"] for t in ts] + [m.NewFixedSizeIntervalVar(s, e - s, "") for s, e in nb]
+            m.AddCumulative(ivs, [1] * len(ts) + [4] * len(nb), 4)
+        else:
+            m.AddCumulative([t["iv"] for t in ts], [1] * len(ts), capacity(k, res))
+    cap_iv = []
+    rowstage = {r["id"]: r["stage"] for r in rows}
+    for rid, ts in by.items():
+        mg = next(x for x in ts if x["name"] == "merge")
+        rv = next((x for x in ts if x["name"] == "review"), None)
+        st = rv["e"] if rv else (0 if rowstage[rid] in ("ci_queue", "founder_gate") else None)
+        if st is None:
+            continue
+        sv = st if not isinstance(st, int) else m.NewConstant(st)
+        size = m.NewIntVar(0, H, "")
+        cap_iv.append(m.NewIntervalVar(sv, size, mg["e"], ""))
+    if cap_iv:                                             # already over the cap now: no new approval until it drains below today's count
+        pre = sum(1 for r in rows if r["stage"] in ("ci_queue", "founder_gate"))
+        m.AddCumulative(cap_iv, [1] * len(cap_iv), max(res["approved_unmerged_cap"], pre))
+    ends = {}
+    for b, ids in targets.items():
+        ends[b] = m.NewIntVar(0, H, "")
+        m.AddMaxEquality(ends[b], [by[i][-1]["e"] for i in ids if i in by] or [m.NewConstant(0)])
+    secs = time_limit or res.get("engine_seconds", 20)
+    def solve(objective, hint=None):
+        m.ClearObjective(); m.Minimize(objective)
+        if hint:
+            m.ClearHints()
+            for t in tasks:
+                m.AddHint(t["s"], hint[id(t)])
+        sv = cp_model.CpSolver()
+        sv.parameters.max_time_in_seconds = secs
+        sv.parameters.num_workers = 8
+        sv.parameters.random_seed = 7
+        st = sv.Solve(m)
+        if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            raise RuntimeError(f"CP-SAT found no schedule ({sv.StatusName(st)})")
+        return sv, st
+    # lexicographic, one stage per goal: Film 1's finish, then R1's (Film 1 held), then every task early (both held)
+    status = []
+    sv, st = solve(ends["film1"]); status.append(sv.StatusName(st))
+    m.Add(ends["film1"] <= sv.Value(ends["film1"]))
+    hint = {id(t): sv.Value(t["s"]) for t in tasks}
+    sv, st = solve(ends["r1"], hint); status.append(sv.StatusName(st))
+    m.Add(ends["r1"] <= sv.Value(ends["r1"]))
+    hint = {id(t): sv.Value(t["s"]) for t in tasks}
+    sv, st = solve(sum(t["e"] for t in tasks), hint); status.append(sv.StatusName(st))
+    status = "/".join(status)
+    for t in tasks:
+        t["start"], t["end"] = sv.Value(t["s"]), sv.Value(t["e"])
+    return tasks, deps, status
+
+
+def explain_chain(tasks, deps, target_ids):
+    """The chain behind a finish: from the target's last task, step back to what it waited for: its own previous task,
+    a dependency's merge, or a task on the same resource that ended when it started. -> (end_h, chain)."""
+    by = {}
+    for t in tasks:
+        by.setdefault(t["row"], []).append(t)
+    lasts = [by[i][-1] for i in target_ids if i in by]
+    if not lasts:
+        return 0.0, []
+    cur, chain, seen = max(lasts, key=lambda t: t["end"]), [], set()
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        why = "starts now"
+        nxt = None
+        own = by[cur["row"]][cur["i"] - 1] if cur["i"] > 0 else None
+        if own is not None and own["end"] == cur["start"]:
+            nxt, why = own, "after its own previous step"
+        if nxt is None and cur["i"] == 0:
+            for d in deps[cur["row"]]:
+                mg = next(x for x in by[d] if x["name"] == "merge")
+                if mg["end"] == cur["start"]:
+                    nxt, why = mg, f"after {d} merges (shared file or contract)"
+                    break
+        if nxt is None and cur["res"] and cur["start"] > 0:
+            k = cur["res"] if not cur["res"].startswith("queue:") else "queue:"
+            same = [x for x in tasks if x is not cur and x["res"] and x["res"].startswith(k) and x["end"] == cur["start"]]
+            if same:
+                nxt, why = same[0], f"waits for a free {cur['res']} (limiting resource)"
+        if nxt is None and cur["start"] > 0:
+            why = "waits for its predecessor or the founder's click hours"
+            nxt = own
+        chain.append({"row": cur["row"], "task": cur["name"], "start": round(cur["start"] / 60, 2), "end": round(cur["end"] / 60, 2),
+                      "res": cur["res"], "why": why, "p50": cur["p50"], "p90": cur["p90"]})
+        cur = nxt
+    return max(lasts, key=lambda t: t["end"])["end"] / 60, list(reversed(chain))
+
+
+def run_schedule(rows, T, res, now, targets, time_limit=None):
+    tasks, deps, status = engine(rows, T, res, now, targets, time_limit)
+    bd = bounds(rows, T, res, targets)
+    out = {}
+    for b, ids in targets.items():
+        end, chain = explain_chain(tasks, deps, ids)
+        buf = ssq_buffer(chain)
+        ok = end + 1e-6 >= max(bd[b]["cpm_h"], bd[b]["resource_h"])
+        out[b] = {"p50_h": round(end, 2), "buffer_h": round(buf, 2), "chain": chain, "bounds": bd[b], "engine_status": status,
+                  "bounds_ok": ok, "p50": (now + timedelta(hours=end)).isoformat(), "p90": (now + timedelta(hours=end + buf)).isoformat()}
+    return tasks, out
 
 
 # ---------- losses (measured, beside the plan, never in it) ----------
@@ -496,17 +608,6 @@ LEVERS = [("build_lanes", 2, "+2 build lanes", "two more cloud sessions (weekly 
           ("founder_24h", 0, "founder clicks at any hour", "the founder's night hours", "none")]
 
 
-def run_schedule(rows, T, res, now, targets):
-    R = schedule(rows, T, res, now)
-    out = {}
-    for b, ids in targets.items():
-        end, chain = critical_chain(R, ids)
-        buf = ssq_buffer(chain)
-        out[b] = {"p50_h": round(end, 2), "buffer_h": round(buf, 2), "chain": chain,
-                  "p50": (now + timedelta(hours=end)).isoformat(), "p90": (now + timedelta(hours=end + buf)).isoformat()}
-    return R, out
-
-
 def compute(f, std, meas, res, manual=None, prev=None, baseline=None, levers=True):
     now = iso(f["now"])
     T = task_times(std, meas)
@@ -518,16 +619,19 @@ def compute(f, std, meas, res, manual=None, prev=None, baseline=None, levers=Tru
     targets = {"flight": [r["id"] for r in rows if r["stage"] in INFLIGHT], "film1": pick(("film1",)),
                "r1": pick(("film1", "r1")), "after": pick(("film1", "r1", "after"))}
     R, dates = run_schedule(rows, T, res, now, targets)
+    title = {r["id"]: r["title"] for r in rows}
+    rs = {}
+    for t in R:
+        rs.setdefault(t["row"], []).append(t)
     for d in dates.values():
         d["p50_ist"], d["p90_ist"] = ist(iso(d["p50"])), ist(iso(d["p90"]))
-    starts = sorted([{"at": ist(now + timedelta(hours=e["start"])), "h": round(e["start"], 2), "lane": e["res"], "row": rid, "task": e["task"],
-                      "title": R[rid]["row"]["title"][:60]} for rid, x in R.items() for e in x["log"] if e["task"] in ("shape", "build", "review", "retest")],
-                    key=lambda s: (s["h"], s["row"]))
+    starts = sorted([{"at": ist(now + timedelta(minutes=t["start"])), "h": round(t["start"] / 60, 2), "lane": t["res"], "row": t["row"], "task": t["name"],
+                      "title": title[t["row"]][:60]} for t in R if t["name"] in ("shape", "build", "review", "retest")], key=lambda s: (s["h"], s["row"]))
     use = {}
-    for x in R.values():
-        for e in x["log"]:
-            k = e["res"] or "GitHub runners (PR checks)"
-            use.setdefault(k, {}); use[k][x["row"]["type"]] = round(use[k].get(x["row"]["type"], 0) + e["end"] - e["start"], 1)
+    rtype = {r["id"]: r["type"] for r in rows}
+    for t in R:
+        k = t["res"] or "GitHub runners (PR checks)"
+        use.setdefault(k, {}); use[k][rtype[t["row"]]] = round(use[k].get(rtype[t["row"]], 0) + t["dur"] / 60, 1)
     lever_rows = []
     if levers:
         for key, add, name, cost, risk in LEVERS:
@@ -536,7 +640,7 @@ def compute(f, std, meas, res, manual=None, prev=None, baseline=None, levers=Tru
                 r2["founder_hours_ist"] = [0, 24]
             else:
                 r2[key] = res[key] + add
-            _, d2 = run_schedule(rows, T, r2, now, {"film1": targets["film1"], "r1": targets["r1"]})
+            _, d2 = run_schedule(rows, T, r2, now, {"film1": targets["film1"], "r1": targets["r1"]}, time_limit=res.get("lever_seconds", 10))
             lever_rows.append({"lever": name, "film1_sooner_h": round(dates["film1"]["p50_h"] - d2["film1"]["p50_h"], 1),
                                "r1_sooner_h": round(dates["r1"]["p50_h"] - d2["r1"]["p50_h"], 1), "cost": cost, "quality_risk": risk})
     stamp = now.astimezone(timezone.utc)
@@ -549,11 +653,13 @@ def compute(f, std, meas, res, manual=None, prev=None, baseline=None, levers=Tru
                "by_type": {t: sum(1 for r in rows if r["type"] == t) for t in ST.TYPES}},
            "plan_problems": plan_problems(rows), "merged_awaiting_qa": awaiting,
            "dates": {b: {k: v for k, v in d.items() if k != "chain"} for b, d in dates.items()},
-           "critical_chain": {b: [{k: c[k] for k in ("row", "task", "start", "end", "res")} for c in dates[b]["chain"]] for b in ("film1", "r1")},
+           "critical_chain": {b: [{k: c[k] for k in ("row", "task", "start", "end", "res", "why")} for c in dates[b]["chain"]] for b in ("film1", "r1")},
+           "engine": {"name": "OR-Tools CP-SAT (RCPSP)", "status": dates["film1"]["engine_status"],
+                      "bounds": {b: d["bounds"] for b, d in dates.items()}, "bounds_ok": all(d["bounds_ok"] for d in dates.values())},
            "lane_starts": starts[:60], "resource_use_h": use, "levers": lever_rows,
            "rows": [{k: r.get(k) for k in ("id", "title", "type", "stage", "bar", "size", "size_assumed", "pr", "qa_rows", "depends_on")} |
-                    {"files": len(r["files"]), "start": ist(now + timedelta(hours=R[r["id"]]["log"][0]["start"])) if R[r["id"]]["log"] else None,
-                     "end": ist(now + timedelta(hours=R[r["id"]]["end"])) if R[r["id"]]["end"] is not None else None} for r in rows],
+                    {"files": len(r["files"]), "start": ist(now + timedelta(minutes=rs[r["id"]][0]["start"])) if rs.get(r["id"]) else None,
+                     "end": ist(now + timedelta(minutes=rs[r["id"]][-1]["end"])) if rs.get(r["id"]) else None} for r in rows],
            "losses": losses(f, std)}
     out["date_list"] = sorted({d[k] for d in out["dates"].values() for k in ("p50_ist", "p90_ist")})
     out["buffer_status"] = {}
@@ -594,7 +700,16 @@ def table(fc):
                  (f"{z['zone']} ({z['consumed']:.0%} used, {z['complete']:.0%} done)" if z else "-") + " |")
     for b in ("film1", "r1"):
         ch = fc["critical_chain"][b]
-        o.append(f"critical chain to {b} ({len(ch)} tasks): " + " -> ".join(f"{c['row']}:{c['task']}" for c in ch[-14:]))
+        lim = {}
+        for c in ch:
+            if c["why"].startswith("waits for a free"):
+                lim[c["res"]] = lim.get(c["res"], 0) + 1
+        o.append(f"critical chain to {b} ({len(ch)} tasks; limiting resource: {max(lim, key=lim.get) if lim else 'none, the dependency chain'}): "
+                 + " -> ".join(f"{c['row']}:{c['task']}" for c in ch[-14:]))
+    for b in ("film1", "r1"):
+        bd = fc["dates"][b]["bounds"]
+        o.append(f"bounds for {b}: engine {fc['dates'][b]['p50_h']} h >= CPM {bd['cpm_h']} h and >= resource bound {bd['resource_h']} h ({bd['resource']}): "
+                 + ("PASS" if fc["dates"][b]["bounds_ok"] else "FAIL"))
     o.append("next starts: " + "; ".join(f"{s['at'][4:-4]} {s['lane']} {s['row']} {s['task']}" for s in fc["lane_starts"] if s["task"] in ("build", "shape", "retest"))[:600])
     o.append("levers (hours sooner, Film 1 / R1): " + "; ".join(f"{l['lever']} {l['film1_sooner_h']}/{l['r1_sooner_h']}" for l in fc["levers"]))
     o.append(f"losses over {L['window_min']} min (beside the plan, never in it): availability {L['availability']['min']} min ({L['availability']['cause']})"
@@ -641,6 +756,20 @@ def verify_lines(added, fc, ref_time):
     return fails, any_fc
 
 
+def bound_problems(fc):
+    """The engine's finish must be at or after both textbook bounds (CPM longest path; work / capacity per resource)."""
+    bad = []
+    for b, d in (fc.get("dates") or {}).items():
+        bd = d.get("bounds") or {}
+        if not bd:
+            continue
+        floor = max(bd.get("cpm_h", 0), bd.get("resource_h", 0))
+        if d.get("p50_h", 0) + 1e-6 < floor:
+            bad.append(f"FAIL engine finish for {b} is {d['p50_h']} h, under its bound {floor} h (CPM {bd.get('cpm_h')} h, "
+                       f"resource {bd.get('resource')} {bd.get('resource_h')} h): the schedule is wrong, do not quote it")
+    return bad
+
+
 def founder_facing(path):
     return path in FOUNDER_FILES or (path.startswith(FOUNDER_DIRS) and path.endswith(".md"))
 
@@ -664,6 +793,7 @@ def verify(base, now):
         fails.append("FAIL a founder-facing forecast line was added but state/forecast.json is missing")
     plan = jload("plan.json", {"rows": []})
     fails += plan_problems(plan.get("rows", []))
+    fails += bound_problems(fc)
     for x in fails:
         print(x)
     print(f"forecast check: {len(added)} added founder-facing lines, {len(plan.get('rows', []))} plan rows read, "
@@ -705,6 +835,7 @@ def self_test():
          "merged_prs": [], "runs": [], "approves": {}, "imports": {A + "list.tsx": [W + "case.ts"]}}
     res = jload("resources.json")
     fc, rows = compute(f, std, meas, res, levers=False)
+
     by = {r["id"]: r for r in rows}
     ck("types by files: PR-10 product, PR-11 pipeline, PR-12 records", (by["PR-10"]["type"], by["PR-11"]["type"], by["PR-12"]["type"]) == ("product", "pipeline", "records"))
     ck("stages: PR-10 building, PR-11 founder gate, PR-12 CI/queue", (by["PR-10"]["stage"], by["PR-11"]["stage"], by["PR-12"]["stage"]) == ("building", "founder_gate", "ci_queue"))
@@ -721,6 +852,12 @@ def self_test():
     ck("non-product work is on the schedule: records and pipeline batches use the check places",
        "records" in fc["resource_use_h"].get("queue:records", {}) and "pipeline" in fc["resource_use_h"].get("queue:pipeline", {}))
     ck("the founder's click is on the pipeline row's path", "pipeline" in fc["resource_use_h"].get("founder", {}))
+    for b in ("film1", "r1"):
+        bd = fc["dates"][b]["bounds"]
+        ck(f"engine finish for {b} >= CPM bound and >= resource bound", fc["dates"][b]["bounds_ok"] and fc["dates"][b]["p50_h"] + 1e-6 >= max(bd["cpm_h"], bd["resource_h"]))
+    bad_fc = json.loads(json.dumps(fc)); bad_fc["dates"]["film1"]["p50_h"] = 0.1
+    ck("the check fails a finish under its bound", any("under its bound" in x for x in bound_problems(bad_fc)))
+    ck("every chain step says why it waited", all(c.get("why") for c in fc["critical_chain"]["film1"]))
     ck("fever chart: 50% used at 20% done is red; 20% used at 50% done is green", fever(0.5, 0.2) == "red" and fever(0.2, 0.5) == "green")
     ck("a ready row without files fails the plan check", any("lacks files" in x for x in plan_problems([{"id": "UI-9", "stage": "ready", "type": "product", "size": "S", "files": [], "depends_on": []}])))
     ck("a ready row without size fails", any("size" in x for x in plan_problems([{"id": "UI-9", "stage": "ready", "type": "product", "files": ["a"], "depends_on": []}])))

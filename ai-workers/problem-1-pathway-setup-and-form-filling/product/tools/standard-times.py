@@ -17,6 +17,9 @@ Measures per healthy PR (hours):
   review     the approved head commit -> the Approve comment
   queue      the `review: approved` label -> merged
   founder    pipeline/tooling PRs: the label -> merged (the founder's click is the merge)
+Checks: the longest green ci.yml run on the approved head (a re-run that reports an earlier verdict ends in seconds;
+runs under 2 min are not counted). Batch: green merge-queue runs of 15 min or more (code batches; a records batch ends in
+minutes). Build starts at the first commit: the reading before it leaves no trace on GitHub (ESTIMATION.md, cannot know).
 Re-review (never in a healthy PR by definition): PRs with exactly one Changes round then an Approve, main green: the
 approved head commit -> the Approve. Batch: green merge-queue ci runs in green-main stretches, start -> end.
 Writes product/state/standards-measured.json: per measure and class, the median, p90, n and the PR numbers or run
@@ -167,9 +170,10 @@ def measure_pr(p, stretches):
         rec["rereview_h"] = rec["review_h"]
     try:
         runs = gh(f"repos/{{owner}}/{{repo}}/actions/workflows/ci.yml/runs?head_sha={head['sha']}&event=pull_request")["workflow_runs"]
-        ok = [r for r in runs if r.get("conclusion") == "success" and r.get("run_started_at")]
-        if ok:
-            r = ok[-1]
+        dur = lambda r: (iso(r["updated_at"]) - iso(r["run_started_at"])).total_seconds()
+        ok = [r for r in runs if r.get("conclusion") == "success" and r.get("run_started_at") and dur(r) >= 120]
+        if ok:                                             # the full run: a re-run that reports an earlier verdict ends in seconds
+            r = max(ok, key=dur)
             rec["checks_h"] = round((iso(r["updated_at"]) - iso(r["run_started_at"])).total_seconds() / 3600, 2)
             rec["checks_run"] = r["id"]
     except RuntimeError:
@@ -217,6 +221,7 @@ def summarise(recs, batch_runs, stretches, window):
     G = [r for r in recs if r.get("healthy") and r.get("type") == "pipeline" and r.get("queue_h") is not None]
     out["measures"]["founder_click"] = stat([r["queue_h"] for r in G], [f"#{r['number']}" for r in G])
     green_b = [r for r in batch_runs if r.get("conclusion") == "success" and r.get("run_started_at")
+               and (iso(r["updated_at"]) - iso(r["run_started_at"])).total_seconds() >= 15 * 60   # a code batch (records batches end in minutes)
                and not overlaps(iso(r["run_started_at"]), iso(r["updated_at"]), stretches)]
     out["measures"]["batch"] = stat([(iso(r["updated_at"]) - iso(r["run_started_at"])).total_seconds() / 3600 for r in green_b],
                                     [f"run {r['id']}" for r in green_b])

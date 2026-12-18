@@ -430,7 +430,9 @@ jobs:
           bash "$P/tools/switch.sh" --self-test   # caps review (#7358, question 3; Lead 2, 16 Dec): the account-switch gate
           python3 -I "$P/tools/start-cap-guard.py" --self-test   # caps review (#7358): the turn cap
           python3 -I "$P/tools/lab-cap.py" --self-test   # caps review (#7358): wip and lab are report lines
-          python3 -I "$P/tools/forecast.py" --self-test   # ESTIMATE-STD (P-1111): standards match ESTIMATION.md; hand-typed or stale forecast lines fail
+          python3 -m pip install --quiet -r "$P/tools/forecast-requirements.txt"   # ESTIMATE-STD (P-1111): the pinned engine, OR-Tools CP-SAT
+          python3 -I "$P/tools/forecast.py" --self-test   # ESTIMATE-STD (P-1111): engine >= both bounds; plan rows shaped; hand-typed or stale forecast lines fail
+          python3 -I "$P/tools/standard-times.py" --self-test   # ESTIMATE-STD: size classes and PR types by countable facts
           node "$S/tools/check-gate-b.mjs"
           node "$S/tools/check-works-set.mjs"
       - name: every port's fake and real adapters run one shared contract (studio/tools/check-port-contracts.mjs, timed)
@@ -845,10 +847,13 @@ jobs:
       - name: founder-facing dates come from the latest forecast (forecast.py --verify; ESTIMATE-STD, P-1111; pull requests only)
         # ESTIMATION.md: a forecast line added to STATE.md, design/release-1-plan.md, the completion register's ETA or a
         # report must quote forecast:<id> of state/forecast.json and only its dates, and forecast.json must be under 2 h
-        # older than the test merge. Self-test first (planted hand-typed and stale lines fail, fresh output passes).
+        # older than the test merge; every plan row past "to shape" has size, files and depends_on; the engine's finish is
+        # at or after both textbook bounds. Self-tests first (planted cases fail, fresh output passes).
         if: env.MODE != 'same' && (env.ROUTE == 'docs') && needs.kind.outputs.queue != 'true' && github.event_name != 'merge_group'
         run: |
+          python3 -m pip install --quiet -r "$P/tools/forecast-requirements.txt"   # the pinned engine (STANDARDS §1 gate in ESTIMATION.md)
           python3 -I "$P/tools/forecast.py" --self-test
+          python3 -I "$P/tools/standard-times.py" --self-test
           python3 -I "$P/tools/forecast.py" --verify --base HEAD^1
       # ---- route full: the type check's result (P-291); docs and tooling: skipped on purpose (fast route, P-847)
       - name: the type check's result
