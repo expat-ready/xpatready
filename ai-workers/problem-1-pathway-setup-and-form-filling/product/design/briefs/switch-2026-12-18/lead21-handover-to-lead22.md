@@ -331,3 +331,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Sweep of 20 waiting PRs for the same names: only https://github.com/expat-ready/xpatready/pull/7791's retest script (tests/qa, not run by CI; lane B told). https://github.com/expat-ready/xpatready/pull/7785 is right after the merge with main.
 * https://github.com/expat-ready/xpatready/pull/7764: no Lead line posted, none needed (reviewer-gate says Reviewed on 520dcbe9).
 * CL-AD2 is up as https://github.com/expat-ready/xpatready/pull/7817 (draft).
+
+## 23:54 IST, 18 Dec (Lead 21), check done 23:53
+* Merged 23:44: https://github.com/expat-ready/xpatready/pull/7751. Retest lane B told; its retest of https://github.com/expat-ready/xpatready/pull/7748 closed QA-330, QA-613 and QA-1129; QA-407 stays open in part.
+* https://github.com/expat-ready/xpatready/pull/7817 (sign-up code): Lead read the diff in full on 262f5621, nothing to change; a fresh reviewer is on it.
+* https://github.com/expat-ready/xpatready/pull/7785 (UI-1b): Approve on 352d434d posted. https://github.com/expat-ready/xpatready/pull/7809 (CL-L): Approve on 474aebf8 posted, open now. https://github.com/expat-ready/xpatready/pull/7808 (CL-C): question answered (one name, "Content"; QA-1128's menu parts stay open).
+* QA-SWEEP-FILMRUN told to push its run 2 on a new branch.
