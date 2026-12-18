@@ -275,6 +275,33 @@ try {
   ok("AG1-RECOVER (4) pass: after the Owner's two-step reset the next sign-in asks to set up two-step (step set-up, a new key)",
     next.status === 200 && next.body.step === "set-up" && /^[A-Z2-7]{16,}=*$/.test(String(next.body.key)) && next.body.key !== keys.get(P.email), next.body);
 
+  // ------------------------------------------------------------------ fresh review Important 1: a locked firm or a deactivated person
+  // holding a valid code: the provider is asked alike, but nothing is set, and the record says refused truly.
+  let rId = "";
+  {
+    const R = staff(`select s.id, s.email from platform_staff s join platform_firm f on f.id = s.firm_id where f.key = 'sample-firm' and s.status = 'ACTIVE' and s.id not in ('${owner.id}', '${P.id}', '${deactivated.id}') order by s.email limit 1`);
+    rId = R.id;
+    const R_PW = strong(), u = fake.add(R.email, R_PW); sql(`update platform_staff set identity_subject = '${u.sub}' where id = '${R.id}'`);
+    await forgot(R.email, "198.51.100.200"); await C.door.idle();
+    const rCode = codeIn(R.email);
+    const firmWas = sql(`select status from platform_firm where key = 'sample-firm'`);
+    const asks = () => fake.seen.filter((x) => x.op === "ConfirmForgotPassword").length;
+    const lines = () => Number(sql(`select count(*) from audit_event where action = 'platform.staff.password_reset' and detail->>'staffId' = '${R.id}'`)) + Number(sql(`select count(*) from platform_session_revocation where staff_id = '${R.id}' and reason = 'password-reset'`));
+    for (const [what, lock, undo] of [
+      ["a firm under security lock", `update platform_firm set status = 'SECURITY_LOCK' where key = 'sample-firm'`, `update platform_firm set status = '${firmWas}' where key = 'sample-firm'`],
+      ["a deactivated person", `update platform_staff set status = 'DEACTIVATED' where id = '${R.id}'`, `update platform_staff set status = 'ACTIVE' where id = '${R.id}'`],
+    ] as const) {
+      sql(lock);
+      const before = asks(), r = await reset(R.email, rCode, strong(), "198.51.100.201");
+      sql(undo);
+      ok(`AG1-RECOVER (2) fail: ${what} with the right code → the same 401 as a wrong code, the provider asked (alike in time) but the password unchanged, the code still unused, no reset line or revocation`,
+        /^\d{6}$/.test(rCode) && r.status === 401 && JSON.stringify(r.body) === JSON.stringify(wrong.body) && asks() === before + 1 && fake.users.get(R.email)?.password === R_PW && fake.resetCode(R.email) === rCode && lines() === 0,
+        [what, r.status, asks() - before, fake.users.get(R.email)?.password === R_PW, lines()]);
+    }
+    const rOk = await reset(R.email, rCode, strong(), "198.51.100.202");
+    ok("AG1-RECOVER (2) pass: once active again, the same code resets the password (the refusals set nothing and used nothing)", rOk.status === 200 && fake.users.get(R.email)?.password !== R_PW && lines() === 2, rOk.body);
+  }
+
   // ------------------------------------------------------------------ (5) no route sets another person's password (AG-1-11)
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? files(join(dir, d.name)) : d.name.endsWith(".ts") ? [join(dir, d.name)] : []);
   /** Each route line (an HTTP method decorator) whose path or why names a password: a person's own door with no session
@@ -299,7 +326,7 @@ try {
   const local = new LocalIdentity("ag1-recover-check-signing-key-0123456789", () => clock.now());
   const localAdmin = new LocalIdentityAdmin(() => clock.now()), localPort = new SI.LocalSignIn(randomBytes(32), () => clock.now(), (e) => localAdmin.passwordOf(e));
   const L = await appOf({ identity: local, admin: localAdmin, signIn: localPort }); apps.push(L.nest);
-  const Q = staff(`select s.id, s.email from platform_staff s join platform_firm f on f.id = s.firm_id where f.key = 'sample-firm' and s.status = 'ACTIVE' and s.id not in ('${owner.id}', '${P.id}') order by s.email limit 1`);
+  const Q = staff(`select s.id, s.email from platform_staff s join platform_firm f on f.id = s.firm_id where f.key in ('sample-firm', 'sample-solo') and f.status = 'ACTIVE' and s.status = 'ACTIVE' and s.id not in ('${owner.id}', '${P.id}', '${rId}') order by s.email limit 1`);
   const lk = await L.call("POST", "/api/platform/session/forgot", { body: { email: Q.email } }), lu = await L.call("POST", "/api/platform/session/forgot", { body: { email: "nobody.local@example.com" } });
   await L.door.idle();
   const lCode = codeIn(Q.email);

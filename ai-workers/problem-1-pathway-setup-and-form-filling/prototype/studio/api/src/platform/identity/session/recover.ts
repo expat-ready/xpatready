@@ -11,7 +11,7 @@
 //   sender sign-up uses; the local stand-in hands the door its code and the door sends it through the same sender's words.
 // * The reset door checks the pool's password rule first (the code stays usable), then asks ConfirmForgotPassword for every
 //   email alike (break B1: no shortcut for unknown people), then the person (not staff, not active, firm locked: the code's
-//   one refusal). On success every session of the person ends: our
+//   one refusal; their provider call carries a password the pool refuses, so nothing is ever set). On success every session of the person ends: our
 //   revocation row (the guard refuses every token signed in at or before it, refreshed ones too: they keep their sign-in
 //   time) and the provider's global sign-out (its refresh tokens). Two-step sign-in is not reset here: the next sign-in
 //   asks for the password and the authenticator code (only an Owner or Admin resets two-step, service.ts resetTwoStep).
@@ -55,6 +55,9 @@ export const RECOVER_WORDS = {
 export const MIN_FORGOT_MS = 400;
 /** The least time a refused reset takes (as the sign-in door's MIN_REFUSAL_MS). */
 export const MIN_RESET_REFUSAL_MS = 250;
+/** What the reset door sends for a person who may not reset: refused by the pool's policy (no capital, no digit), so the
+ *  provider never sets it, and passwordBreaksRule says so too. */
+const NEVER_SET = "never-set-for-an-inactive-or-locked-person";
 export const RECOVER_LIMITS = { forgotAddress: 10, forgotEmail: 3, resetAddress: 25, resetEmail: 5 } as const;
 const settle = async (since: number, ms: number) => { const left = ms - (performance.now() - since); if (left > 0) await new Promise((r) => setTimeout(r, left)); };
 export const ForgotInput = strict({ email: z.string().max(320) });
@@ -126,11 +129,15 @@ export class RecoverDoor {
     if (!/^\d{6}$/.test(code)) return refuse(p, p ? "reset code refused" : null);
     // break B1: the provider is asked for every email alike (Cognito answers a wrong code for nobody by that email, the app
     // client prevents user-existence errors), so time, attempt limit and a busy provider tell no staff email from another.
-    // A person who is not active, or whose firm is locked, never resets here: Cognito's answer is then the code's refusal.
+    // A person who is not active, or whose firm is locked, never resets here (fresh review, Important 1): the provider is
+    // still asked, alike in time, but with a password its policy refuses, so it can never set one; the answer is the code's
+    // refusal whatever the provider says.
+    const eligible = !!p && p.active && !p.locked;
     let r: RecoverAnswer;
-    try { r = await port.confirmForgot(email, code, body.password, address); }
+    try { r = await port.confirmForgot(email, code, eligible ? body.password : NEVER_SET, address); }
     catch (e) { if (notChecked(e)) this.resetByEmail.give(email); throw e; }
-    if (!r.ok && r.why === "rule") { this.resetByEmail.give(email); return passwordRule(); }
+    if (!eligible && r.ok) throw new Error("recover: the provider accepted a password its policy refuses");
+    if (!r.ok && r.why === "rule" && eligible) { this.resetByEmail.give(email); return passwordRule(); }
     if (!r.ok && r.why === "slow") { await settle(since, MIN_RESET_REFUSAL_MS); return slow(); }
     if (!r.ok || !p || !p.active || p.locked) return refuse(p, p ? "reset code refused" : null);
     this.resetByAddress.give(address); this.resetByEmail.give(email);
