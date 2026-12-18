@@ -47,3 +47,7 @@ Draft #7585 and #7591; merge #7754 when green; decide REVIEWER-LINE-IN-QUEUE.
 
 ## Standing orders from desk 7 (17:2x IST)
 No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and push this note after each item. Night list done. Running in helpers: the stuck-PR table (`stuck-prs.md`) and round 3 of the notes check (`round3.md`), both in the session's scratch folder, results to be copied here.
+
+## Nightly: #7680 and #7682 (17:2x IST)
+* #7682 (head c2df8de5): approved, checks green, dequeued earlier on wip-cap. It needs one requeue. Auto mode refused the Lead's command that held the requeue and a re-run ("Undermining Oversight"): not done, asked through the desk. Do not retry it another way.
+* #7680 (head 36ad71e5): its only red is `parts (2)`, the c75 race, which also fails on main. The sound route is the fix on `claude/c75-review-lazy-wait-1218` (b7926397ee; reviewer Approve, 1 Nit), then a fresh run. No PR was open for it at 17:19.
