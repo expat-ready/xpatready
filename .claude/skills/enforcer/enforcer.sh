@@ -598,6 +598,11 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   is "$(c09qs 1 "$(printf 'OK    aaa #1: mergify\nFLAG  bbb #2: by hand, 1 product file, e.g. x\nFLAG  ccc #3: by hand, 12 product files, e.g. y\nqueue-only-merge: 2 flagged of 3')")" \
     "; around the queue in 24 h: #2 by hand (1 product file), #3 by hand (12 product files)" "C09 queue-only-merge: flagged merges named on C09's line"
   is "$(c09qs 2 'queue-only-merge: unreadable: no .mergify.yml')" "; queue-only-merge unreadable: queue-only-merge: unreadable: no .mergify.yml" "C09 queue-only-merge: unreadable is said, never silent"
+  if [ -f "$R/main-green.py" ]; then   # C09's quarantine lines (MAIN-GREEN-3): one per entry, an expired one says it blocks
+    printf 'check_q.ts|ROW-1|2026-12-18T20:00Z|reviewer-agent|a wait\ncheck_z.ts|ROW-2|2026-12-18T03:00Z|lead|y\n' > "$d/q.txt"
+    ql=$(python3 -I "$R/main-green.py" quarantine --quarantine "$d/q.txt" --now 2026-12-18T04:00:00Z)
+    is "$(grep -c '^quarantine check_' <<<"$ql")|$(grep -c 'EXPIRED .*blocks again' <<<"$ql")" "2|1" "C09 quarantine: one line per entry, the expired one says it blocks again"
+  else echo "skip    C09 quarantine: no product tools at $R"; fi
   if [ -f "$R/queue-only-merge.py" ]; then   # C09's QUEUE-ONLY-MERGE part: the tool's own made-up history
     qt=$(python3 -I "$R/queue-only-merge.py" --self-test 2>&1); qrc=$?
     [ "$qrc" -eq 0 ] && echo "ok      C09 queue-only-merge: of a Mergify, a manual product, a records and a pipeline merge, only the manual product one is flagged" \
@@ -868,7 +873,9 @@ qb=$(python3 -I "$T/queue-blocked.py" 2>&1); rc=$?
 # one P-214 allows by hand (Mergify's own "records" and "pipeline" queues: every file a record, or a pipeline path or a
 # record) is named on C09's line; a C09 that would pass is a FAIL for the Lead (queue-only-merge.py, also CI on main).
 qo=$(python3 -I "$T/queue-only-merge.py" --since-hours 24 --ref HEAD 2>&1); qs=$(c09qs "$?" "$qo")
-if grep -q '^ACT   main red' <<<"$qb"; then red C09 queue-held "$(grep -m1 '^ACT   main red' <<<"$qb" | sed 's/^ACT *//' | cut -c1-220)$qs -> Lead: open a plain git revert of the merge that broke main now"
+# MAIN-GREEN-3 (revert first): when main-revert.yml has opened the revert PR, the line names it and asks only for its review.
+if grep -q '^ACT   main red.*: revert PR #[0-9]* is open' <<<"$qb"; then red C09 queue-held "$(grep -m1 '^ACT   main red' <<<"$qb" | sed 's/^ACT *//' | cut -c1-260)$qs -> reviewer: approve the revert PR's head (it merges on its checks)"
+elif grep -q '^ACT   main red' <<<"$qb"; then red C09 queue-held "$(grep -m1 '^ACT   main red' <<<"$qb" | sed 's/^ACT *//' | cut -c1-220)$qs -> Lead: open a plain git revert of the merge that broke main now"
 elif grep -q '^ACT' <<<"$qb"; then red C09 queue-held "$(grep '^ACT' <<<"$qb" | head -2 | sed 's/^ACT *//' | cut -c1-140 | tr '\n' ' ')$qs -> Lead: read and merge the check-only fix"
 elif grep -q '^checks .*not held' <<<"$qb" && [ -n "$qs" ]; then fail C09 queue-held "main's guards green, no failed batch or dequeue in 2 h$qs -> Lead: ask the founder why each was merged by hand, outside P-214, and record it"
 elif grep -q '^checks .*not held' <<<"$qb"; then pass C09 queue-held "main's guards green, no failed batch or dequeue in 2 h; every merge in 24 h by Mergify or P-214"
@@ -878,6 +885,10 @@ else fail C09 queue-held "unreadable (queue-blocked.py exit $rc): $(tail -1 <<<"
 if [ "$SLE_OK" -eq 0 ]; then fail C10 question-20 "unreadable: sle-watch.py gave no dump -> Lead: run sle-watch.py"
 else q=$(sed -nE 's/^sle +(miss|due) Q (#[0-9]+): .*unanswered ([0-9]+) min.*/\2 \3/p' <<<"$sle" | awk '$2 > 20 {printf "%s %sm ", $1, $2}')
   [ -n "$q" ] && fail C10 question-20 "unanswered over 20 min: $q-> Lead: answer on the PR" || pass C10 question-20 "no question over 20 min"; fi
+
+# C09's quarantine lines (MAIN-GREEN-3, P-1099): one line per entry of pr-suites-quarantine.txt (main-green.py, the list
+# pr-suites reads), not a check of its own (no PASS/FAIL count): owner row, reviewer, hours left or EXPIRED (it blocks again).
+while IFS= read -r ql; do [ -n "$ql" ] && emit "INFO C09 $ql"; done <<<"$(python3 -I "$T/main-green.py" quarantine --quarantine "$T/pr-suites-quarantine.txt" 2>&1 || true)"
 
 # C11 a lane PR with work left, quiet 90 min to 3 days (older ones are SLE's stale list, not a live lane).
 if [ "$SLE_OK" -eq 0 ]; then fail C11 lane-silent-90 "unreadable: sle-watch.py gave no dump -> Lead: run sle-watch.py"
@@ -977,6 +988,7 @@ echo "TO: lead $LEAD_ID desk $DESK_ID (CURRENT-LEAD.md; SKILL.md steps 8 and 10 
 echo "🟢 automatic ($pn): $(grep '^PASS' <<<"$LINES" | awk '{sub(":", "", $3); printf "%s %s · ", $2, $3}')"
 echo "🟡 still manual, Lead by hand ($((fails - reds))):"; [ -n "$yl" ] && sed -E 's/^FAIL (C[0-9]+) ([^:]+): .* -> (.*)$/  \1 \2 -> \3/' <<<"$yl"
 echo "🔴 needs action ($reds):"; [ -n "$rl" ] && sed -E 's/^FAIL (C[0-9]+) red ([^:]+): (.*) -> (.*)$/  \1 \2: \4/' <<<"$rl"
+echo "🧪 pr-suites quarantine (MAIN-GREEN-3, one line per entry):"; grep '^INFO C09 ' <<<"$LINES" | sed 's/^INFO C09 /  /'   # every line, so a main-green.py fault shows too (review nit)
 echo "📋 founder pending, oldest first ($(grep -c . <<<"$PENDING")):"; [ -n "$PENDING" ] && sed 's/^/  /' <<<"$PENDING"   # C19, every report
 [ -n "$FINISHED" ] && [ "$FINISHED" != "?" ] && echo "🗄 finished Enforcer sessions, the Lead archives ($(wc -w <<<"$FINISHED" | tr -d ' ')): $FINISHED"   # C20, read-only
 slot=0; case "$H" in 09|13|17|21) m=$((10#$MIN)); [ "$m" -ge 5 ] && [ "$m" -le 25 ] && slot=1;; esac   # the scheduled :14 run only

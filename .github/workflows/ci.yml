@@ -397,6 +397,7 @@ jobs:
           bash "$P/tools/check-npm-audit-report.sh"   # L-PIPE9 P7: npm audit --block fails a new finding, fails closed
           bash "$P/tools/check-quality-gates.sh"   # L-PIPE9 P7: job gates is blocking, eslint-report.py, the route-sweep baseline
           bash "$P/tools/check-risk-suites.sh"   # L-PIPE9 P10: run-suites.sh --changed adds each risk class's suites (risk-suites.tsv)
+          bash "$P/tools/check-main-green.sh"   # MAIN-GREEN-3 (P-1099): only new reds block, quarantine with expiry, never-relaxed risk suites, revert first
           bash "$P/tools/check-main-smoke.sh"   # PIPE-MAIN-SMOKE: a red pr-suites push run on main is an ACT line (Enforcer C09 red)
           bash "$P/tools/check-after-read-owed.sh"   # ENF-C13-AUTHOR: C13 counts a LEAD_LOGINS author's read; empty keeps the author rule; queue-blocked.py reads the organization variable
           node "$P/tools/ci-and-lists.mjs"
@@ -429,6 +430,7 @@ jobs:
           bash "$P/tools/switch.sh" --self-test   # caps review (#7358, question 3; Lead 2, 16 Dec): the account-switch gate
           python3 -I "$P/tools/start-cap-guard.py" --self-test   # caps review (#7358): the turn cap
           python3 -I "$P/tools/lab-cap.py" --self-test   # caps review (#7358): wip and lab are report lines
+          python3 -I "$P/tools/wip-cap.py" --self-test   # P-1093: 9 product PRs -> the newest outside the finish list fails wip-cap
           node "$S/tools/check-gate-b.mjs"
           node "$S/tools/check-works-set.mjs"
       - name: every port's fake and real adapters run one shared contract (studio/tools/check-port-contracts.mjs, timed)
