@@ -641,8 +641,8 @@ function AddPersonDialog({ caseId, line, close }: { caseId: string; line: CanAdd
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`Add ${/^[aeiou]/i.test(line.label) ? "an" : "a"} ${lower(line.label)}`} description="Within the limits of this case's release. Their questions are added to the Client questionnaire at once."
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button busy={add.isPending} onClick={submit}>Add</Button></>}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <Field label="Name" hint="Sample names only in the prototype" error={error}><Input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} autoFocus /></Field>
-        {bio ? <p className="mt-3 text-sm text-text-muted" data-biometrics-waits>{bio}</p> : null}
+        {/* QA-248 review Nit 2: the biometrics line is in the hint, so the Name box's aria-describedby reads it too */}
+        <Field label="Name" hint={bio ? <>Sample names only in the prototype.<span className="mt-1 block text-sm" data-biometrics-waits>{bio}</span></> : "Sample names only in the prototype"} error={error}><Input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} autoFocus /></Field>
         <button type="submit" hidden />
       </form>
     </Dialog>

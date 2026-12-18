@@ -78,6 +78,9 @@ const addPerson = (caseId: string, role: string, name: string) => call("POST", `
       await line.waitFor({ timeout: 10000 }).catch(() => undefined);
       const words = (await line.count()) ? await line.innerText() : "";
       ok(`QA-248 FIX (${W}): Add spouse or partner says "${BIO}" under the one Name field`, words.startsWith(BIO) && (await dlg.getByRole("textbox").count()) === 1, words || "no line");
+      // Review Nit 2: the line is read with the Name box (its aria-describedby), not only in reading mode.
+      const described = await dlg.getByLabel("Name", { exact: true }).evaluate((el) => (el.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join(" "));
+      ok(`QA-248 FIX (${W}): the Name box's description includes "${BIO}"`, described.includes(BIO), described);
       await axe("the Add a spouse or partner dialog");
       await dlg.getByLabel("Name", { exact: true }).fill(`Sample Spouse ${width}`);
       await dlg.getByRole("button", { name: "Add", exact: true }).click();

@@ -23,6 +23,7 @@ Duplicate check: searched `qa/BUGS.md`, the 46 open PRs (titles, bodies, changed
 * `tests/check_cluster_s_add_person_limits.ts` (new, browser, 1440 and 390 px, axe): one line per row.
 
 ## Follow-up row (for the tech lead to write)
+* **Add person: biometrics line keyed on the release's age-limited rule** (review Nit 1 on 84ab1752f4). Today the line shows when the case's prepare read lists a biometrics step. It would be exact if GET …/prepare said whether the release's biometrics rule has age limits. It is true on today's data: the one biometrics fee line has an `exempt` block.
 * **Add person: date of birth.** The Add spouse and Add child dialogs ask for a date of birth, so the biometrics step can be decided at once (QA-248's first expected option). This is a data change: the people route and its contract take a date of birth. It is outside this cluster under P-1114.
 
 ## Done when; stop after 3 tries
