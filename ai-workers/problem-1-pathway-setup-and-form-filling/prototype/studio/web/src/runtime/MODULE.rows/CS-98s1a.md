@@ -1,0 +1,2 @@
+Entry points: CS-98s1a: a company client's page shows "LMIA files" with Open an LMIA file (`web/src/runtime/lmia/open-file.tsx`); ClientsApp routes `/clients/lmia-files/:id` to the LMIA file page with its Recruitment step (`web/src/runtime/lmia/file-page.tsx`, its own chunk; concept screens/CS-98-lmia r2); `useCaseMe` (clients.tsx) gives it the signed-in staff member.
+Tests: tests/journeys/j_98.ts
