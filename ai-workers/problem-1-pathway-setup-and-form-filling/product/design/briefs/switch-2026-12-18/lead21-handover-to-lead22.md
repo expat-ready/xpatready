@@ -27,7 +27,7 @@ Answered today: #7627, #7631, #7732, #7747, #7748. Both diff reads are posted (#
 
 ## Owed
 1. The #7667 staging diff, before any deploy.
-2. L10: 11 of the 13 records rulings (cluster AK). Ruled 18 Dec: QA-1084 is settled by the rewritten scene 7 (one part is opened on the family member's link), qa closes it; QA-1083: the script's "shows" column now says what Verify really answers, and the spoken line "Verify checks it, live" is true only when the filmed firm was set up through the screens. Desk asked to confirm the filmed firm.
+2. L10: 11 of the 13 records rulings (cluster AK). Ruled 18 Dec: QA-1084 is settled by the rewritten scene 7 (one part is opened on the family member's link), qa closes it; QA-1083: the script's "shows" column now says what Verify really answers, and the spoken line "Verify checks it, live" is true only when the filmed firm was set up through the screens. Desk 7 confirmed Maple, with two conditions now in the script's scene 11 row.
 3. Nightly: #7680 and #7682 must merge before tonight's run for FILM-1-READY line 6. J-21's cause is not proven (one 30 s click time-out at `j_21.ts:84`).
 4. `cycle-plan.json` (16 Dec), and the R1.107 and human-sample lines of the full check.
 5. `BACKLOG.md` has PANEL-CANCEL-DIRTY twice (same text).
@@ -50,4 +50,5 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 
 ## Nightly: #7680 and #7682 (17:2x IST)
 * #7682 (head c2df8de5): approved, checks green, dequeued earlier on wip-cap. It needs one requeue. Auto mode refused the Lead's command that held the requeue and a re-run ("Undermining Oversight"): not done, asked through the desk. Do not retry it another way.
-* #7680 (head 36ad71e5): its only red is `parts (2)`, the c75 race, which also fails on main. The sound route is the fix on `claude/c75-review-lazy-wait-1218` (b7926397ee; reviewer Approve, 1 Nit), then a fresh run. No PR was open for it at 17:19.
+* #7680 (head 36ad71e5): its only red is `parts (2)`, the c75 race, which also fails on main. The sound route is the fix on `claude/c75-review-lazy-wait-1218` (b7926397ee; reviewer Approve, 1 Nit), then a fresh run. It is now https://github.com/expat-ready/xpatready/pull/7766 (ready, same head; checks running at 17:20, no queue label yet). Desk 7 agrees: no re-run of #7680 before it merges, and the #7682 requeue goes to the founder as a click.
+* Maple on staging: the rows name the desk as owner (DEMO-FIRM-MAPLE; STAGING-FIRM-BY-HAND says qa and desk). No record in the repository says the walk has started. The rows disagree on the firm's name: "Maple Immigration" (DEMO-FIRM-MAPLE) and "Maple & Harbour" (P-1050).
