@@ -1,11 +1,13 @@
 // PF-6 part 2b (concept pf-6-staff r2 §4 "Security", BR-9 option (a); founder question 3, P-567): for
 // agent/security-policy:manage, only the read-only line. GET /api/platform/settings/two-step answers the fixed setting;
 // there is no switch. A person without the key sees the server's refusal.
+// SOCIAL-SIGN-IN part c: below it, the firm's "Sign-in with Google or Microsoft" setting (agent/staff:manage; social-sign-in.tsx).
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { Notice } from "@/components/ui/controls";
 import { PlatformFrame } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
+import { SignInProvidersSetting } from "../social-sign-in";
 
 const Setting = z.object({ required: z.boolean(), changeable: z.boolean() }).passthrough();
 
@@ -22,6 +24,7 @@ export function SecurityPage() {
     <PlatformFrame crumbs={[{ label: "Security" }]}>
       <h1 className="mb-4 text-2xl font-semibold">Security</h1>
       <Body />
+      <SignInProvidersSetting />
     </PlatformFrame>
   );
 }
