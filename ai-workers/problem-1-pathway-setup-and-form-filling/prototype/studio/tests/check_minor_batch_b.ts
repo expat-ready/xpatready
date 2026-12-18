@@ -74,7 +74,8 @@ const src = (p: string) => readFileSync(fileURLToPath(new URL(`../web/src/${p}`,
     && B.filingWho({ applicants: [{ label: "Sample Spouse", subject: "s", mode: "applying" }, { label: "Sample Principal S", subject: "p", mode: "applying" }], owner: { subject: "p", label: "Sample Principal S" } }, "this") === "Sample Principal S");
   const mainWho = (f: { applicants: { label: string; mode?: string }[] }) => f.applicants.find((a) => a.mode === "applying")?.label ?? f.applicants[0]?.label ?? "A person";
   ok("QA-412 main: main names the sponsor's filing \"A person\" (fails the FIX test)", mainWho(sponsor) === "A person");
-  ok("QA-412 WIRED: submission.tsx and forms.tsx name a filing through filingWho", /filingWho\(f, "A person"\)/.test(src("runtime/submission.tsx")) && /filingWho\(f, "this"\)/.test(src("runtime/forms.tsx")));
+  // CL-L (bug cluster L): the screens now name a filing through the one helper, lib/display-name.ts filingDisplayName.
+  ok("QA-412 WIRED: submission.tsx and forms.tsx name a filing through the one display-name helper (CL-L)", /filingDisplayName\(f\)/.test(src("runtime/submission.tsx")) && /filingDisplayName\(f\)/.test(src("runtime/forms.tsx")));
 }
 
 // ---- QA-288
