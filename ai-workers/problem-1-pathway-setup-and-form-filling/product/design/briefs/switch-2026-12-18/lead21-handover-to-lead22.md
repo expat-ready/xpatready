@@ -81,3 +81,6 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **#7680 waits for #7766 by agreement.** #7766 is ready and queues by itself once pr-suites is green; then a fresh pr-suites run on #7680 before 05:11 IST.
 * **Lead reads owed, in order:** #7691, #7692, #7696, #7752, #7755, #7742, #7679, #7765.
 * Round 3 notes check: helper still running.
+* **17:33 IST:** Lead read of #7691 posted on 6b05d0f006 (two follow-up notes: one waiting run per concurrency group; the recount is skipped when a label write fails). After it merges: seed `finish-list.txt` in a records PR. **Next read: #7692.**
+* STATE row A640 now lists the founder's clicks, so Enforcer C19 stops saying "nothing pending". Tick each part there when it is done.
+* App view: `app-view.js` is refused in the built-in browser; the founder got one push (17:3x IST). It is a permission, not a sign-in. Archived two finished Enforcer sessions (9001d7bd, dfb7da67).
