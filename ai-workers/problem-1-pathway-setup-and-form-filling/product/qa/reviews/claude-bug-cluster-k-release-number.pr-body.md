@@ -25,7 +25,22 @@ In `web/src/runtime/cases.tsx`, Open a case panel (main ec1e19bec3, lines 391 an
 `tests/check_cluster_k_release_number.ts` passes twice on a fresh isolated copy (exit 0) at 1440 and 390 px, and fails on main for the part in scope; CI green; a fresh Opus reviewer approves the head.
 
 ## Checks and results
-(filled as they run)
+* `tests/check_cluster_k_release_number.ts` on fresh isolated copies of the branch (`isolated.sh` start and stop in one command, AI_LIVE=off): run 1 **22/22, exit 0**; run 2 **22/22, exit 0**. Covers 1440 and 390 px (header pill, timeline "Case opened" line opened, axe WCAG 2.2 A/AA on the notes and timeline panel: 0 serious or critical; no sideways scroll at 390).
+* Same check with `api/src/runtime.ts` and `contracts/runtime.ts` put back to main ec1e19bec3: **12/22, exit 1**; the 10 FAILs are every K1, K2 and K3 row line (main's line: `opened case … on "Visitor visa" released version 2`, while the header says Release 7).
+* Neighbouring suites on their own isolated copies: `check_v3b1_openable.ts` 25/25 exit 0; `check_s5_slice2_browser.cjs` 63/63 exit 0 (the Open a case list still offers "With an LMIA · Release 2": `combination` is unchanged).
+* `npm run typecheck`: PASS, no new type errors (15 known on main, 0 new). `graph.mjs --check` exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now.
+* `run-suites.sh --changed origin/main..HEAD` chose 1066 suites (a shared contract changed), so per `/next` §4 only the touched files' suites ran here; the PR's GitHub check runs the rest.
+* Mutation: put back `released version ${release!.version}` → K2 and K3 fail (as on main); drop `place` → K1 fails (as on main).
+
+## Other places that print a release number (brief: "if you finish early"; not changed here, none reads `api/src/runtime.ts`)
+Each says the combination's own counter, not the pack's "Release N" (P-1028); for the retest lane and QA-310's remaining part:
+* `api/src/case-stages.ts:323` — the "started the next stage" audit line, `on release ${rel.version}` (the Start next stage dialog itself uses `releaseLabel`).
+* `api/src/finished-story.ts:208` — the checkpoint story, "the Visitor visa's release ${moved.version}".
+* `api/src/form-uses.ts:27-28`, `api/src/library-items.ts:104` — "Used by" lines, `<trail> · release ${version}`.
+* `api/src/lifecycle.ts:192` — "Used by" line, `<trail> · Release ${c.releases[0].version}` (own counter in the pack's wording).
+* `api/src/lines-bulk.ts:351` — the "Released since" refusal, `release ${released.version}`.
+* `web/src/runtime/cases.tsx:672` — the case header's fallback `Release ${c.pin.release_version}` (header lane; see the patch note).
+* `web/src/pages/review.tsx:124` ("released version N"), `web/src/ChangePreview.tsx:42` ("release N"), `web/src/App.tsx:237` ("Firms use Release N"), `web/src/modules/front-office/assessment/run-sheet.tsx:129` and `assessment-panel.tsx:111` (assessment program version): candidates read from the code, not walked on screen.
 
 ## Duplicate check
 Duplicate check: searched open PRs (61, by file `api/src/runtime.ts` and `contracts/runtime.ts`: none), branches (`*cluster-k*`, `*release-number*`: none), `qa/BUGS.md` rows QA-310 and QA-408, main ec1e19bec3; none. Desk 7 at 22:13 IST and Lead 21 at 21:02 IST found none either.
