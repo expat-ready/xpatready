@@ -70,7 +70,7 @@ export async function employerOf(db: PrismaClient, workspaceId: string, g: Emplo
     const ids = [...new Set([...positions.map((p) => p.linkedCaseId!), ...links.map((l) => l.toCaseId)])].filter((id) => !fileIds.includes(id));
     const refs = ids.length ? await db.case.findMany({ where: { id: { in: ids }, firmId }, select: { caseNumber: true, reference: true } }) : [];
     const workerCases = refs.map((c) => c.reference ?? c.caseNumber).sort();
-    return { ...out, clients: clients.length, files: files.length, workerCases, ok: clients.length === 1 && files.length === 1 && workerCases.length === g.workers.length };
+    return { ...out, clients: clients.length, files: files.length, workerCases, ok: clients.length === 1 && files.length === 1 && workerCases.join(",") === g.workers.map((w) => w.reference).sort().join(",") };   // review Q2: the story's own workers, not any two
   });
 }
 

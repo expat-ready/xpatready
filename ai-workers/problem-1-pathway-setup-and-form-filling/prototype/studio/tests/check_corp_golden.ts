@@ -84,7 +84,7 @@ ok("CORP-GOLDEN pass (release): the LMIA file runs on lm.high_wage's release, th
 // ------------------------------------------------------------------------------------------------ Film 1 unchanged, Sample
 const film1 = sql(`select string_agg(reference, ',' order by reference) from runtime_case where reference in ('SAMPLE-VV-THIN-1', 'SAMPLE-VV-DOCS-1', 'SAMPLE-VV-READY-1')`);
 const touched = sql(`select count(*) from runtime_case r where r.reference like 'SAMPLE-VV-%' and (exists (select 1 from corp_position p where p.linked_case_id = r.id) or exists (select 1 from corp_case_link l where l.to_case_id = r.id or l.from_case_id = r.id))`);
-ok("CORP-GOLDEN pass (Film 1): the thin, docs and ready Visitor visa cases are still there, and no corporate row names a Visitor visa case", film1 === "SAMPLE-VV-DOCS-1,SAMPLE-VV-READY-1,SAMPLE-VV-THIN-1" && touched === "0", { film1, touched });
+ok("CORP-GOLDEN pass (Film 1 cases): the thin, docs and ready Visitor visa cases are still there, and no corporate row names a Visitor visa case (only this: Film 1's client codes are not checked here, see the PR body)", film1 === "SAMPLE-VV-DOCS-1,SAMPLE-VV-READY-1,SAMPLE-VV-THIN-1" && touched === "0", { film1, touched });
 ok("CORP-GOLDEN pass (P-1019): the employer's and workers' names are fictional words, no \"Sample\" word, no residue pattern; references start SAMPLE-",
   ![g.company, ...g.workers.map((w) => w.principal)].some((n) => residueHit(n)) && g.workers.every((w) => w.reference.startsWith("SAMPLE-")), [g.company, g.workers.map((w) => w.principal)]);
 
@@ -95,13 +95,31 @@ let f = await finish();
 ok("CORP-GOLDEN pass (golden check): employer 2 of 2 linked worker cases, and the check passes", f.status < 300 && f.body?.check?.employer?.ok === true && f.body.check.employer.workerCases.length === 2 && f.body.ok === true, [f.status, f.body?.check?.employer, f.body?.ok]);
 
 const W2 = W[1]!, POS2 = sql(`select id from corp_position where case_id = '${FILE}' and sequence = 2`), FIRM = sql(`select firm_id from corp_job where case_id = '${FILE}'`);
-sql(`delete from corp_case_link where from_case_id = '${FILE}' and to_case_id = '${W2.id}'; update corp_position set status = 'APPROVED', linked_case_id = null where id = '${POS2}'`);
-const cut = (await api(T, "GET", "/runtime/corporate/employers")).body?.employers?.find((e: { id: string }) => e.id === CO);
-f = await finish();
-ok("CORP-GOLDEN fail (mutation: one worker's link taken away): the employer reads 1 worker case and the golden check FAILS on its employer line",
-  cut?.worker_cases === 1 && f.body?.check?.employer?.ok === false && f.body.check.employer.workerCases.length === 1 && f.body.ok === false, [cut, f.body?.check?.employer, f.body?.ok]);
-sql(`update corp_position set status = 'CASE_LINKED', linked_case_id = '${W2.id}' where id = '${POS2}'; insert into corp_case_link (firm_id, from_case_id, to_case_id, kind, created_by) values ('${FIRM}', '${FILE}', '${W2.id}', 'WORKER_PERMIT', 'demo:corp-golden')`);
+// Review nit 3: the link is put back even if a step in between throws.
+try {
+  sql(`delete from corp_case_link where from_case_id = '${FILE}' and to_case_id = '${W2.id}'; update corp_position set status = 'APPROVED', linked_case_id = null where id = '${POS2}'`);
+  const cut = (await api(T, "GET", "/runtime/corporate/employers")).body?.employers?.find((e: { id: string }) => e.id === CO);
+  f = await finish();
+  ok("CORP-GOLDEN fail (mutation: one worker's link taken away): the employer reads 1 worker case and the golden check FAILS on its employer line",
+    cut?.worker_cases === 1 && f.body?.check?.employer?.ok === false && f.body.check.employer.workerCases.length === 1 && f.body.ok === false, [cut, f.body?.check?.employer, f.body?.ok]);
+} finally {
+  sql(`update corp_position set status = 'CASE_LINKED', linked_case_id = '${W2.id}' where id = '${POS2}'; insert into corp_case_link (firm_id, from_case_id, to_case_id, kind, created_by) values ('${FIRM}', '${FILE}', '${W2.id}', 'WORKER_PERMIT', 'demo:corp-golden')`);
+}
 f = await finish();
 ok("CORP-GOLDEN pass (put back): 2 of 2 again and the golden check passes", f.body?.check?.employer?.ok === true && f.body.ok === true, [f.body?.check?.employer, f.body?.ok]);
+
+// Review Q2: two linked cases that are not the story's own workers do not pass (the link to WP-2 is pointed at another case).
+const OTHER = sql(`select id from runtime_case where id not in ('${FILE}', ${W.map((w) => `'${w.id}'`).join(", ")}) order by reference limit 1`);   // a Film 1 case for a moment, put back in finally
+if (!OTHER) throw new Error("CORP-GOLDEN: no other case to point the link at");
+try {
+  sql(`update corp_case_link set to_case_id = '${OTHER}' where from_case_id = '${FILE}' and to_case_id = '${W2.id}'; update corp_position set linked_case_id = '${OTHER}' where id = '${POS2}'`);
+  f = await finish();
+  ok("CORP-GOLDEN fail (mutation: one link points at a case that is not the story's worker): the golden check FAILS on its employer line",
+    !!OTHER && f.body?.check?.employer?.ok === false && f.body.check.employer.workerCases.length === 2 && f.body.ok === false, [OTHER, f.body?.check?.employer, f.body?.ok]);
+} finally {
+  sql(`update corp_case_link set to_case_id = '${W2.id}' where from_case_id = '${FILE}' and to_case_id = '${OTHER}'; update corp_position set linked_case_id = '${W2.id}' where id = '${POS2}'`);
+}
+f = await finish();
+ok("CORP-GOLDEN pass (put back again): the story's own two workers, and the golden check passes", f.body?.check?.employer?.ok === true && f.body.ok === true, [f.body?.check?.employer, f.body?.ok]);
 
 summary();
