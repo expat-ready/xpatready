@@ -6,7 +6,7 @@ Title: screens: SETTINGS-NO-TAB (UI-10 part 1, F11) — settings and My account 
 **Cause.** The frame wraps its whole side menu in `data-workspace-open` (`components/frame.tsx`). So every menu click, settings and My account included, went through `open()` in `components/workspace.tsx` and opened or focused its own tab.
 
 **Fix (3 app files and 1 new check).**
-* `components/workspace-tabs.ts`: `isSettingsPage(path)` covers My account (`/account/**`, so Calendar and Email), the settings hub, every hub section and its sub-pages (via `hub-sections.ts`), Plan and billing, Help & support, and `/front-office/settings/**` and `/money/settings/**`. `offRow(tab)` is true for the view tab while it shows such a page. `Tab` gets an optional `view` flag.
+* `components/workspace-tabs.ts`: `isSettingsPage(path)` covers My account (`/account/**`, so Calendar and Email), the settings hub, every hub section and its sub-pages (a written-out list, `SETTINGS_PREFIXES` and `SETTINGS_EXACT`, held to `hub-sections.ts` by S0; see round 3), Plan and billing, Help & support, and `/front-office/settings/**` and `/money/settings/**`. `offRow(tab)` is true for the view tab while it shows such a page. `Tab` gets an optional `view` flag.
 * `components/frame.tsx`: the menu wrapper is now `data-workspace-open="menu"`, so the workspace can tell a menu click from a record's own link.
 * `components/workspace.tsx`:
   * A menu click on a settings page replaces the view. It shows in the one **view tab**, which the row never draws on such a page. The view tab is reused while it is on a settings page; otherwise the shown tab is taken if it is on a settings page with nothing unsaved; otherwise a view tab is made.
@@ -50,12 +50,28 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
   * On head `a2eba4e0` the three S7 lines **fail (19/22)**; with the fix, **22/22**.
 * **Rerun on the fixed code, each suite on a fresh isolated copy:** `check_pf6a_frame_browser.ts` 52/52, `check_pf31_multitab_browser.ts` 76/76, `check_qa1078_typed_address_tabs_browser.ts` 10/10, `check_qa1078_join_kept.ts` 10/10, `check_adopt13_settings_hub_browser.ts` 45/45, `check_ir12_front_door_browser.ts` 55/55, `check_x1_tabs_focus_browser.cjs` 48/48. tsc and eslint clean.
 
+## Review 17 Dec 16:51 UTC (fresh reviewer, whole head 3aab246a vs main): Changes, 1 Important, 3 Nit; all fixed (Lead 13, L13-4)
+* **I1, `fast` and `parts (1)` red: `check_adopt04_chunks.ts` FAIL 3 "the first load holds no page beyond routes.tsx and ENTRY_ALLOW".**
+  * **Evidence:** CI job 154298803257 (`fast`): "FAIL check_adopt04_chunks.ts … passes on main (base e9ab03e31cd8), fails with this change". Rerun here on 3aab246a, the check names both files: "the first load (index.html) holds src/modules/platform/account-sections.ts" and "… src/modules/platform/settings/hub-sections.ts".
+  * **Root cause:** `components/workspace-tabs.ts` is in the entry chunk (workspace.tsx → frame.tsx). This PR made it import `hubSectionOf`, `normPath` and `SETTINGS_PATH` from `settings/hub-sections.ts`, which imports `account-sections.ts`. Both landed in the first load. No settings page itself was imported eagerly; the hub's data modules were.
+  * **Fix:** `workspace-tabs.ts` imports nothing from `src/modules`. `isSettingsPage` reads a written-out list: `SETTINGS_PREFIXES` (each address with everything under it) and `SETTINGS_EXACT` (the hub, Help & support, the Activity log: matched alone, as before, so a support ticket `/platform/support/<id>` still makes a tab). ENTRY_ALLOW is unchanged.
+  * **Drift guard:** new S0 line in `check_tab_row.ts` compares `isSettingsPage` with the old rule built from `hub-sections.ts` (`hubSectionOf`) on every ACCOUNT_SECTIONS path, every hub section, a sub-page of each, and S0's own lists (49 addresses): all agree. Removing `/platform/trust` from the list fails it (`/platform/trust`, `/platform/trust/abc`).
+  * `check_adopt04_chunks.ts`: **FAIL 3 on 3aab246a, PASS on the new head.**
+* **N1, closing a record could bring back the hidden settings page.** `close()` now brings forward the nearest tab the row draws (right, then left), the view tab only when nothing else is left. New S8: Home › Calendar › Leads, close Leads → Home.
+* **N2, the take-over could absorb a tab the person asked for.** A tab opened by Ctrl/Cmd- or middle-click is marked `asked` (kept in sessionStorage like `view`) and is never taken over as the view tab. New S9: Ctrl-click Licence, make it active, click Calendar → Licence keeps its tab.
+* **N3, Back did not update `view`.** The popstate handler now sets `view: !!x.view && isSettingsPage(cur)`, as `move` and `load` do. No visible effect while `offRow` hides it, so it is read, not walked.
+* **Failing-first:** with 3aab246a's `workspace.tsx` and the new check, **23/25** (S8 and S9 fail); on the new head **25/25** (fresh isolated copies :4796/:4797, never :4400, stopped after).
+* Also on the new head: `check_adopt04_chunks.ts` PASS, `check_qa1078_join_kept.ts` 10/10, `tsc -p web --noEmit` clean, eslint clean on the three files. The other browser suites are left to CI's `pr-suites`.
+
 ## Risk
 Low to medium: it touches the workspace's open path.
 * A hidden view tab with unsaved changes shows no dot, because it is not drawn. Closing it with Alt+Shift+W still asks first, and a full page leave still warns.
 * At most one extra (view) tab sits beyond the 12-tab cap.
 
-## Hand-over (17:5x IST, 17 Dec; Desk 4 for the tech lead)
+## Hand-over (18 Dec, L13-4 for the tech lead, Lead 13)
+* **State:** the 16:51 UTC review's I1 and N1–N3 fixed (section above); branch `claude/settings-no-tab`, the new head is the commit that adds this section. **Next:** CI green on that head, then a diff-only round 3 asked of the tech lead on the PR.
+
+## Earlier hand-over (17:5x IST, 17 Dec; Desk 4 for the tech lead)
 * **State:** REVIEW-7572's one Important fixed and every suite above green. Branch `claude/settings-no-tab`; the new head is the commit that adds this section.
 * **PR:** https://github.com/expat-ready/xpatready/pull/7572. It is ready rather than a draft, because ready-opener marked it ready on the earlier Approve of `a2eba4e0`. That Approve no longer names the head. No label added, nothing marked ready, no Approve posted by the lane.
 * **Review:** REVIEW-7572 asked for changes on `a2eba4e0` (comment 7803070669). A diff-only round 2 (`a2eba4e0..` the new head) is asked of the tech lead as "Question for the tech lead: Lead allows round 2" on this PR.

@@ -15,7 +15,10 @@
 //   S6 (review I2) plain clicks: the menu's Leads, from Home and from a settings page, makes its own tab (the settings page
 //      stays in the hidden view tab), and a lead opened from that list keeps a tab;
 //   S7 (REVIEW-7572, EXPERIENCE §M12 roving tabindex) keyboard: with a settings page in the hidden view tab, Tab reaches the
-//      row (its first tab takes tabIndex 0) and Enter on the lead's tab brings the lead back; no page error anywhere.
+//      row (its first tab takes tabIndex 0) and Enter on the lead's tab brings the lead back;
+//   S8 (review N1) Home › Calendar › Leads, closing Leads brings Home forward, not the hidden Calendar;
+//   S9 (review N2) a tab opened by Ctrl-click on Licence and made active is not taken over by the next settings menu link;
+//      no page error anywhere. (Review N3, Back recomputing `view`, has no visible effect while offRow hides it: read, not walked.)
 // Sample firm only, fresh copy. US$0, no model call. Arguments: the isolated copy's port and database:
 //   zsh studio/tools/isolated.sh ui10_tabs 4796 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_tab_row.ts 4796 xr_studio_ui10_tabs
 import { randomUUID } from "node:crypto";
@@ -216,6 +219,28 @@ try {
     ok("S7 Tab from the top of the page reaches the row (the way back to the record), within 80 presses", reached === LEAD_PATH, { reached });
     if (reached) { await p.keyboard.press("Enter"); }
     ok("S7 Enter on the lead's tab brings the lead back", await until(async () => at(p) === LEAD_PATH, 15_000), { at: at(p) });
+    await p.context().close();
+  }
+  // ---------------------------------------------------------------------------------------------- S8: close (review N1)
+  {
+    const p = await page(1440);
+    await p.goto(`${BASE}${START}`); await p.locator("[data-staff-menu] [data-account-section]").first().waitFor({ timeout: 60_000 });
+    await p.locator("[data-staff-menu] [data-account-section='/account/calendar']").click(); await until(async () => at(p) === "/account/calendar", 15_000); await p.waitForTimeout(300);
+    await p.locator("[data-staff-menu] [data-work-link='/front-office/leads']").click(); await until(async () => at(p) === "/front-office/leads", 15_000); await p.waitForTimeout(300);
+    await p.locator(`[data-workspace]:visible [data-ws-strip] [data-ws-tab][data-ws-path="/front-office/leads"] [data-ws-close]`).click();
+    ok("S8 Home › Calendar › Leads, then close Leads: Home comes forward, never the hidden Calendar (review N1)", await until(async () => at(p) === START, 15_000), { at: at(p), row: await rowPaths(p), kept: await kept(p) });
+    await p.context().close();
+  }
+  // ---------------------------------------------------------------------------------------------- S9: an asked tab (review N2)
+  {
+    const p = await page(1440);
+    await p.goto(`${BASE}${START}`); await p.locator("[data-staff-menu] [data-account-section]").first().waitFor({ timeout: 60_000 });
+    await p.locator("[data-staff-menu] [data-account-section='/account/licence']").click({ modifiers: ["Control"] });
+    const licTab = p.locator(`[data-workspace]:visible [data-ws-strip] [data-ws-tab][data-ws-path="/account/licence"]`);
+    await licTab.waitFor({ timeout: 15_000 }); await licTab.click(); await until(async () => at(p) === "/account/licence", 15_000); await p.waitForTimeout(300);
+    await p.locator("[data-staff-menu] [data-account-section='/account/calendar']").click(); await until(async () => at(p) === "/account/calendar", 15_000); await p.waitForTimeout(300);
+    const row = await rowPaths(p);
+    ok("S9 a tab the person opened by Ctrl-click (Licence), made active, keeps its tab when a settings menu link is clicked next (review N2)", row.includes("/account/licence") && !row.includes("/account/calendar"), { row, kept: await kept(p) });
     await p.context().close();
   }
   ok("no page error in any tab", errors.length === 0, errors);
