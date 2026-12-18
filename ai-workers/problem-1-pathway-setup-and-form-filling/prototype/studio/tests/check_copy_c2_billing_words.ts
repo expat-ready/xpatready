@@ -48,7 +48,7 @@ ok("C-2 row 50: the payment-provider notice leads with what it means for the fir
   page.includes('title="Card details may be out of date" className="mb-4">We could not reach our payment provider. Reload the page in a few minutes.</Notice>') && !page.includes("Stripe didn't answer"));
 ok("C-2 row 51: a failed plan change says it was the plan change, nothing changed, and when to try again",
   panel.includes('refusal(e, "We could not change your plan. Nothing was changed. Try again in a few minutes.")') && !panel.includes("Something went wrong"));
-ok("C-2 row 56: a failed address save says so with no \"Please\"", address.includes('setFailed("The address was not saved. Try again in a minute.")') && !/Please/.test(address));
+ok("C-2 row 56: a failed address save says so with no \"Please\"", address.includes('{ message: "The address was not saved. Try again in a minute." }') && !/Please/.test(address));
 // UI-8b (UI-SHELL-POLISH §11.1): the address panel lists each field to check under "There is a problem", with that
 // field's own words, each a link to it; the tax numbers form keeps its one line.
 ok("C-2 row 57 (and the tax numbers form): the fields to check are listed with no \"Please\"",
