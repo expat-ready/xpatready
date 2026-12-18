@@ -41,8 +41,19 @@ crash "/next runtime fix main red (P-214)"
 ok "the cap's script crashes: a P-214 start goes on with a WARNING line (fail open, Lead 15)" "$(! denied "P-1093" && grep -q "WARNING (P-1093" <<<"$out" && grep -q "could not run" <<<"$out" && echo 1)" "$out"
 hook "$T/missing.json" "/next runtime fix main red: api/src/x.ts (P-214)"
 ok "no sessions-live.json: a P-214 start goes on with a WARNING line (fail open, Lead 15)" "$(! denied "P-1093" && grep -q "WARNING (P-1093" <<<"$out" && grep -q "not found" <<<"$out" && echo 1)" "$out"
-hook "$T/missing.json" "Resume as Lead 15. Then start /next screens lanes."
+hook "$T/missing.json" "Resume as Lead 15.
+Then start /next screens lanes."
 ok "no sessions-live.json: a Lead start goes on (a Lead start is never a build)" "$(! grep -q "P-1093" <<<"$out" && echo 1)" "$out"
+crash "/next runtime PF-9
+Its route registers in its own feature file (P-214)."
+ok "the cap's script crashes: P-214 cited below the first line does not open it (review round 2, I2)" "$(denied "could not run" && echo 1)" "$out"
+hook "$T/missing.json" "/next runtime PF-9
+Its route registers in its own feature file (P-214)."
+ok "no sessions-live.json: P-214 cited below the first line is refused, refresh first (review round 2, I2)" "$(denied "refresh first" && echo 1)" "$out"
+hook "$T/five.json" "Lead 15's read: /next runtime R12 add the queue"
+ok "5 build lanes: a first line naming Lead 15 and /next runtime is a build, refused (review round 2, I1)" "$(denied "5 build lanes are running" && echo 1)" "$out"
+crash "Lead 15's read: /next runtime R12 add the queue"
+ok "the cap's script crashes: a first line naming Lead 15 and /next runtime is denied (review round 2, I1)" "$(denied "could not run" && echo 1)" "$out"
 hook "$T/five.json" "/qa after-merge"
 ok "5 build lanes: a qa start passes this rule" "$(! grep -q "P-1093" <<<"$out" && echo 1)" "$out"
 hook "$T/old.json" "Kind: review

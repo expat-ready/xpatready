@@ -12,10 +12,11 @@ in IST): rows not archived, running or active in the last 20 min, whose title is
 (enforcer.sh C16's NOTLANE, after its status mark) and names no review, evidence or P-214. The file must be fresh: the
 older of its fetched_at and its file time at most 20 min old; missing, unreadable or older -> the build start is refused
 with "refresh first" (never counted as 0 lanes).
-Fail open for P-214 and Lead starts (Lead 15's read): a Lead start (first line /lead, /desk, "Resume as Lead", "Lead <n>"
-or a `Kind: lead` line) is never a build. When the lanes cannot be counted (file missing, stale or unreadable, or this
-script crashes), a brief that names P-214 anywhere is allowed with a WARNING line instead of refused; any other build
-start is still refused. A crash before the script can judge (a syntax error, no python3) is handled the same way by
+Fail open for P-214 and Lead starts (Lead 15's read): a Lead start (first line /lead, /desk or "Resume as Lead", or a
+`Kind: lead` line; never with /next screens|forms|runtime on the first line) is never a build. When the lanes cannot be
+counted (file missing, stale or unreadable, or this script crashes), a brief with P-214 on its FIRST line is allowed
+with a WARNING line instead of refused (P-214 cited further down does not count: 20 of 84 real build briefs do);
+any other build start is still refused. A crash before the script can judge (a syntax error, no python3) is handled the same way by
 lane-preflight.sh (open_ok in shell) and night-list.py.
 File: BUILD_LIVE, else the newest of ~/Library/Application Support/Claude/side-session-notes/{,*/}sessions-live.json.
   python3 -I build-lane-cap.py hook         brief on stdin: exit 0 allowed (silent, or a WARNING line on stdout when it
@@ -38,14 +39,28 @@ FIRST_EXEMPT = re.compile(r"^[ \t*>#`-]*(/qa\b|/next\s+evidence\b)", re.I)
 NOTLANE = re.compile(r"^(Lead\b|Founder (desk|chat)\b|Desk\b|Strategy desk|Enforcer\b|qa\b|CTO\b|canary\b)", re.I)
 STATUSMARK = re.compile(r"^[^\w]*\s*(?:(CURRENT|LIVE|ACTIVE|STANDBY|ENDED|DONE|PAUSED)\b)?[\s·:|-]*")
 NOBUILD = re.compile(r"\breview|\bevidence\b|\bP-214\b", re.I)
-LEAD = re.compile(r"^[ \t*>#`-]*(/lead\b|/desk\b|Resume as Lead\b|Lead \d+\b)|^[ \t*>-]*Kind\**:\**[ \t*]*lead\b", re.I | re.M)
-MAINRED = re.compile(r"\bP-214\b")
+# Lead start (review round 2, I1): the first line starts /lead, /desk or "Resume as Lead", or a `Kind: lead` line; never
+# when the first line names /next screens|forms|runtime. Main-red for fail-open (I2): P-214 on the FIRST line, or a
+# `Kind:`/`Tag:` line naming P-214 or main-red (those are exempt anyway). Word edges [A-Za-z0-9_] as in lane-preflight.sh.
+LEAD_FIRST = re.compile(r"^[ \t*>#`-]*(/lead|/desk|Resume as Lead)(?![A-Za-z0-9_])", re.I)
+LEAD_KIND = re.compile(r"^[ \t*>-]*Kind\**:\**[ \t*]*lead(?![A-Za-z0-9_])", re.I | re.M)
+BUILD_FIRST = re.compile(r"/next\s+(screens|forms|runtime)(?![A-Za-z0-9_])", re.I)
+MAINRED = re.compile(r"(?<![A-Za-z0-9_])P-214(?![A-Za-z0-9_])")
+
+
+def first_line(brief):
+    return next((l for l in (brief or "").splitlines() if l.strip()), "")
+
+
+def is_lead(brief):
+    first = first_line(brief)
+    return not BUILD_FIRST.search(first) and bool(LEAD_FIRST.match(first) or LEAD_KIND.search(brief or ""))
 
 
 def open_ok(brief):
-    """True for a start that fails open when the lanes cannot be counted: a Lead start or a brief naming P-214."""
-    first = next((l for l in (brief or "").splitlines() if l.strip()), "")
-    return bool(LEAD.match(first) or re.search(r"^[ \t*>-]*Kind\**:\**[ \t*]*lead\b", brief or "", re.I | re.M) or MAINRED.search(brief or ""))
+    """True for a start that fails open when the lanes cannot be counted: a Lead start, P-214 on the first line, or a
+    Kind:/Tag: line naming P-214 or main-red. P-214 cited in passing further down does not count (round 2, I2)."""
+    return is_lead(brief) or bool(MAINRED.search(first_line(brief))) or kind_exempt(brief)
 
 
 def warn(why):
@@ -53,11 +68,14 @@ def warn(why):
             "P-214 (fail open); refresh sessions-live.json." % why)
 
 
+def kind_exempt(brief):
+    return bool(EXEMPT.search(brief or "") or FIRST_EXEMPT.match(first_line(brief)))
+
+
 def kind(brief):
-    first = next((l for l in (brief or "").splitlines() if l.strip()), "")
-    if LEAD.match(first) or re.search(r"^[ \t*>-]*Kind\**:\**[ \t*]*lead\b", brief or "", re.I | re.M):
+    if is_lead(brief):
         return "lead"
-    if EXEMPT.search(brief or "") or FIRST_EXEMPT.match(first):
+    if kind_exempt(brief):
         return "exempt"
     return "build" if BUILD.search(brief or "") else "other"
 
@@ -208,11 +226,19 @@ def selftest():
     bad = os.path.join(tmp, "bad.json"); open(bad, "w").write("{")
     ok("an unreadable file: refused", run(b, bad)[0] == 3)
     miss = os.path.join(tmp, "missing.json")
-    code, why = run("/next runtime fix main red: api/src/x.ts (P-214)", miss)
-    ok("no file: a brief naming P-214 (even in passing) is allowed with a WARNING line (fail open, Lead 15)", code == 0 and why.startswith("WARNING") and "not found" in why)
-    code, why = run("/next runtime fix main red (P-214)", stale)
+    code, why = run("/next runtime fix main red (P-214): api/src/x.ts", miss)
+    ok("no file: P-214 on the first line is allowed with a WARNING line (fail open, Lead 15)", code == 0 and why.startswith("WARNING") and "not found" in why)
+    ok("no file: P-214 cited further down is refused (round 2, I2)", run("/next runtime PF-9\nRoute registers in its file (P-214).", miss)[0] == 3)
+    texts = [open(f, encoding="utf-8", errors="replace").read() for f in corpus]
+    texts = [t for t in texts if kind(t) == "build"]
+    let = [i for i, t in enumerate(texts) if run(t, miss)[0] != 3 and not MAINRED.search(first_line(t))]
+    ok("no file: every real build brief without P-214 on its first line is refused (%d briefs)" % len(texts), len(texts) >= 50 and not let)
+    ok("a first line starting 'Lead 15' with /next runtime is a build, refused at 5 lanes (round 2, I1)",
+       kind("Lead 15's read: /next runtime R12") == "build" and run("Lead 15's read: /next runtime R12", five)[0] == 3
+       and kind("/next screens FO-7\nKind: lead") == "build" and kind("# Lead 15 brief\n/next forms F9") == "build")
+    code, why = run("/next runtime fix main red (P-214)", stale)  # P-214 on the first line
     ok("a stale file: a P-214 brief is allowed with a WARNING", code == 0 and "WARNING" in why and "25 min old" in why)
-    ok("no file: a Lead start that names /next screens is no build: allowed silently", run("Resume as Lead 15.\nStart /next screens lanes.", miss) == (0, "")
+    ok("no file: a Lead start that names /next screens further down is no build: allowed silently", run("Resume as Lead 15.\nStart /next screens lanes.", miss) == (0, "")
        and kind("/lead\n/next runtime") == "lead" and kind("Kind: lead\n/next forms x") == "lead")
     ok("with a fresh file, P-214 in passing still counts (the strict exemption is unchanged)", run("/next runtime x (P-214)", five)[0] == 3)
     os.environ["BUILD_CRASH"] = "1"

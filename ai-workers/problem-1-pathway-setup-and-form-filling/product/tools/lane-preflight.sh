@@ -33,9 +33,15 @@ if [ "${1:-}" = --hook ]; then
     3) bdeny "${bc:-Rule P-1093: build start refused.}" ;;
     *) # it crashed before it could judge (a syntax error, a bad BUILD_CAP, no python3): open only for Lead and P-214
       first=$(printf '%s\n' "$brief" | awk 'NF {print; exit}')
-      if printf '%s\n' "$brief" | grep -qE '(^|[^A-Za-z0-9-])P-214([^0-9]|$)' \
-        || printf '%s\n' "$first" | grep -qiE '^[[:space:]*>#`-]*(/lead|/desk|Resume as Lead|Lead [0-9]+)([^A-Za-z0-9]|$)' \
-        || printf '%s\n' "$brief" | grep -qiE '^[[:space:]*>-]*Kind[*]*:[*]*[[:space:]*]*lead([^A-Za-z]|$)'; then
+      # build-lane-cap.py's open_ok, word edges [A-Za-z0-9_]: P-214 on the first line, a Kind:/Tag: line naming P-214 or
+      # main-red, or a Lead start (first line /lead, /desk, "Resume as Lead", or a Kind: lead line) whose first line
+      # names no /next screens|forms|runtime (review round 2, I1, I2).
+      nb='[^A-Za-z0-9_]'
+      if printf '%s\n' "$first" | grep -qE "(^|$nb)P-214($nb|\$)" \
+        || printf '%s\n' "$brief" | grep -qiE "^[[:space:]*>-]*(Kind|Tags?)[*]*:[*]*.*(^|$nb)(P-214|main-red)($nb|\$)" \
+        || { ! printf '%s\n' "$first" | grep -qiE "/next[[:space:]]+(screens|forms|runtime)($nb|\$)" \
+             && { printf '%s\n' "$first" | grep -qiE "^[[:space:]*>#\`-]*(/lead|/desk|Resume as Lead)($nb|\$)" \
+                  || printf '%s\n' "$brief" | grep -qiE "^[[:space:]*>-]*Kind[*]*:[*]*[[:space:]*]*lead($nb|\$)"; }; }; then
         warn="WARNING (P-1093, Lead 15): build-lane cap NOT checked: build-lane-cap.py could not run (exit $bcx: $(printf '%s' "$bc" | tail -1 | cut -c1-120)). Allowed because the brief is a Lead start or names P-214 (fail open)."
       else
         bdeny "Rule P-1093: build-lane-cap.py could not run (exit $bcx: $(printf '%s' "$bc" | tail -1 | cut -c1-160)), so nothing was checked; only a Lead start or a P-214 brief goes on."

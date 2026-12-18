@@ -111,7 +111,12 @@ def held_rows(src, rows):
             if not re.search(r"/next\s+(screens|forms|runtime)\b|^[ \t*>-]*Kind\**:\**[ \t*]*build\b", b, re.I | re.M):
                 continue
             first = next((l for l in b.splitlines() if l.strip()), "")
-            if re.search(r"(^|[^A-Za-z0-9-])P-214([^0-9]|$)", b) or re.match(r"^[ \t*>#`-]*(/lead\b|/desk\b|Resume as Lead\b|Lead \d+\b)", first, re.I):
+            nb = r"[^A-Za-z0-9_]"   # build-lane-cap.py's open_ok (review round 2, I1, I2, N2), as in lane-preflight.sh
+            if (re.search(r"(^|%s)P-214(%s|$)" % (nb, nb), first)
+                    or re.search(r"^[ \t*>-]*(Kind|Tags?)\**:\**.*(^|%s)(P-214|main-red)(%s|$)" % (nb, nb), b, re.I | re.M)
+                    or (not re.search(r"/next\s+(screens|forms|runtime)(%s|$)" % nb, first, re.I)
+                        and (re.match(r"^[ \t*>#`-]*(/lead|/desk|Resume as Lead)(%s|$)" % nb, first, re.I)
+                             or re.search(r"^[ \t*>-]*Kind\**:\**[ \t*]*lead(%s|$)" % nb, b, re.I | re.M)))):
                 print("WARNING (P-1093, Lead 15): row %s: build-lane cap NOT checked: %s; not held (Lead or P-214, fail open)" % (r["n"], why), file=sys.stderr)
             else:
                 held[r["n"]] = "Rule P-1093: build start refused: %s, so nothing was checked." % why
