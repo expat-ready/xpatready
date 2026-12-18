@@ -9,7 +9,7 @@ Title: screens: UI-10 (R1.80, F11) — the tab row opens records only (clients, 
 * **Close.** Each tab has a 24 × 24 px ×. A middle-click or Alt+Shift+W closes the tab. A tab with unsaved changes shows a dot and asks before it closes (one question covers all such tabs).
 * **Right-click menu** (`workspace-tab-menu.tsx`, new): Close, Close others, Close to the right, Close all, Pin tab, Copy link. Shift+F10 and the ContextMenu key also open it; it stays inside the window; Escape gives focus back to the tab.
 * **"Close all"**, a 28 px button, from 3 open tabs. It keeps a pinned tab.
-* **At most 12.** A 13th record closes the least recently used tab that is unpinned, not shown and has nothing unsaved. A message says so, with "Undo". Undo brings that tab back and closes the 13th. After two review rounds and one break round, the same rule holds on a link, Back or Forward, Undo, a typed address and a reload. A record opened by its typed address counts as just used (review r2 I1). The Undo message stays until it is dismissed (×) or replaced. It is withdrawn once the tab that made room is closed, one by one or by Close all (review r2 I2). A tab closed to make room on Back also comes with Undo; on a typed address or a reload the message has no Undo (the page was loaded fresh). When every tab is pinned or unsaved, nothing closes. A link then opens nothing; a typed address shows the record's list in the view. Either way the message says why.
+* **At most 12.** A 13th record closes the least recently used tab that is unpinned, not shown and has nothing unsaved. A message says so, with "Undo". Undo brings that tab back and closes the 13th. After two review rounds and one break round, the same rule holds on a link, Back or Forward, Undo, a typed address and a reload. A record opened by its typed address counts as just used (review r2 I1). The Undo message stays until it is dismissed (×) or replaced. Its Undo is live only while the tab that made room is still open. Closing that tab, one by one or by Close all, withdraws the message (review r2 I2). A sign-out or a change of person clears it too, so the next person never sees the last person's record (review r3 I1). A tab closed to make room on Back also comes with Undo; on a typed address or a reload the message has no Undo (the page was loaded fresh). When every tab is pinned or unsaved, nothing closes. A link then opens nothing; a typed address shows the record's list in the view. Either way the message says why.
 * **"+N".** Tabs that do not fit fold into "+N", measured against the row's width. The list opens on its first item.
 * **Pinned tabs** stay first, with a pin icon (an svg, never an emoji).
 * The row shows at every width, the phone's included (concept §11.4). The old phone "Open items" menu is gone.
@@ -28,7 +28,7 @@ Card unchanged: `web/src/components/MODULE.md`. No entry point, invariant, table
 
 ## Done when, with evidence
 Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400). Live AI off, US$0, no model call.
-* **`check_tab_row.ts`, 62 lines** (59 at e9a4a243; R6b's 3 lines and a stricter M2 line came with review round 2). Results are under "Runs" below.
+* **`check_tab_row.ts`, 63 lines.** It had 59 at e9a4a243. Review round 2 added R6b's 3 lines and made the M2 line stricter; round 3 added R6b's sign-out line. Results are under "Runs" below.
 * **It fails on main for the new rules.** Run as it is against main's code, it stops at load: main's `workspace-tabs.ts` exports none of `fitCount`, `recordOf` and the rest. Run with the rules file taken from head (so the browser lines can run) against main's app, see "Runs".
 * **Its breaker lines fail on c2f59a7 and pass now.** On the head before the fix round, 54/59: S0 LMIA, R6 M2 (Undo makes a 13th), R6 M1 (Back makes a 13th), R6 M3 (a typed address closes a pinned tab) and R7 failed. On e9a4a243: 59/59.
 * **Shots.** `check_tab_row.ts` writes `ui10-tabs@1440.png`, `ui10-tabs@390.png` and `ui10-cap-undo@1440.png` to `SHOTS_DIR`. They are not committed: screenshots under `product/screens` stay on the copy that made them (`.gitignore`, P-674).
@@ -104,6 +104,15 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
 * N1: the M2 line pressed Undo only if it was there. It now asserts that Undo is offered while the 13th is open and withdrawn once it is closed.
 * N2: Back that closes a tab now offers Undo. N3: the "every path" claim is reworded and the hand-over is filled in.
 * Proof: on 027cbeb's `workspace.tsx` the check gives 58/62. The 4 FAIL lines are the M2 line and the three R6b lines. With the fix: 62/62.
+
+## Review round 3 (fresh reviewer, whole head e14184d): Changes, 1 Important, 1 Nit
+`screens/UI-SHELL-POLISH/review-ui10-r3.md`; journey 9/10. Round 2's fixes were confirmed at the root.
+* I1: the Undo message outlived a sign-out. The next person saw the last person's lead, and Undo put it in their row. Two fixes:
+  * The message is cleared on a sign-out and on every change of person.
+  * Undo is live only while its new tab is open, both when the message is drawn and in `undo()`. This also covers a tab removed without `closeMany`.
+
+  R6b holds it: sign out with Undo showing, sign in as another person, open a lead. Expected: no Undo, no earlier title, one tab. On e14184d's `workspace.tsx` this line fails (62/63); with the fix the check passes 63/63.
+* N1: dismissing the message now puts focus on the shown tab (or the row's first tab), and the button is named "Dismiss message".
 
 ## Question for the tech lead
 Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?

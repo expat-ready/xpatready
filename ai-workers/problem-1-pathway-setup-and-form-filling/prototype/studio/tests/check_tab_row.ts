@@ -22,7 +22,8 @@
 //      the oldest was shown again), says so with "Undo", and Undo brings it back and closes the 13th;
 //      (breaker on c2f59a7) Undo after the room was filled again, Back to a closed record's page and a typed 13th address
 //      with every tab pinned never make a 13th tab nor close a pinned one;
-//   R6b a record opened by its typed address counts as just used; the Undo message can be dismissed and goes with Close all;
+//   R6b a record opened by its typed address counts as just used; the Undo message can be dismissed and goes with Close all
+//      and with a sign-out (the next person sees none of it);
 //   R7 tabs that do not fit fold into "+N": the shown tabs and N add up to the open records, the row never widens the page,
 //      and "+N" opens a list of the folded ones; a folded one chosen from it comes forward;
 //   R8 a dot marks unsaved changes (a lead's phone being typed) and closing that tab asks first (dismissed: it stays);
@@ -48,6 +49,7 @@ import { client, recorder } from "./runtime/api.ts";
 import { call, firms, openCase } from "../acceptance/lib/m3.ts";   // a real case, opened as A24-2 does
 import { tabs, until } from "./lib/multi-view.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs";   // UI-SHELL-TESTS: Sign out through the user menu
 
 const [PORT, DBNAME] = [Number(process.argv[2]), process.argv[3] ?? ""];
 if (!PORT || !/^xr_studio_[a-z0-9_]+$/.test(DBNAME)) { console.log("usage: <port of an isolated copy, never 4400> <its database, xr_studio_<name>>"); process.exit(2); }
@@ -88,7 +90,9 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgre
 await seedSampleFirmsFrontOffice(db); await db.$disconnect();
 const signIn = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: "user-R", secondStep: true }) }).then((r) => r.json()) as { token?: string };
 if (!signIn.token) { console.error("STOP  local sign-in refused (start the copy with PLATFORM_IDENTITY=local)"); process.exit(2); }
-const TOKEN = signIn.token, run = Date.now().toString(36).slice(-4);
+let TOKEN = signIn.token;   // renewed after R6b's sign-out (the Owner's session ends there)
+const run = Date.now().toString(36).slice(-4);
+const ownerToken = async () => ((await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: "user-R", secondStep: true }) }).then((r) => r.json())) as { token?: string }).token ?? "";
 const addLead = async (given: string) => (await fetch(`${BASE}/api/front-office/leads`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
   body: JSON.stringify({ requestId: randomUUID(), source: "Phone call", givenNames: given, familyName: "Sample", email: `${given.toLowerCase()}@ui10.example`, phone: "+1 416 555 0100", confirmedNew: true }) }).then((r) => r.json()) as { id?: string }).id ?? "";
 const LEADS: { id: string; path: string; name: string }[] = [];
@@ -106,7 +110,7 @@ const errors: string[] = [];
 const page = async (width: number) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE }).catch(() => undefined);
-  await ctx.addInitScript((t) => { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, TOKEN);
+  await ctx.addInitScript((t) => { if (!sessionStorage.getItem("xr-staff-session") && !sessionStorage.getItem("ui10-own-sign-in")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, TOKEN);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e).slice(0, 300)));
   return p;
 };
@@ -276,6 +280,28 @@ try {
     await p.locator(`${STRIP} [data-ws-close-all]`).click(); await p.waitForTimeout(400);
     await follow(p, LEADS[13].path); await until(async () => at(p) === LEADS[13].path, 15_000); await p.waitForTimeout(300);
     ok("R6b (review r2 I2) after Close all no old Undo comes back", (await note.locator("[data-ws-undo]").count()) === 0 && (await recs()).length === 1, { recs: await recs(), note: await note.innerText().catch(() => "") });
+    // Review r3 I1 on e14184d: a sign-out with an Undo message showing; the next person signing in here sees none of it.
+    for (const l of LEADS.slice(0, 12)) { await follow(p, l.path); await until(async () => at(p) === l.path, 15_000); }
+    await p.waitForTimeout(300);
+    const lastTitle = ((await note.innerText().catch(() => "")).match(/“([^”]+)”/) ?? [])[1] ?? "";
+    const undoShown = await note.locator("[data-ws-undo]").count();
+    await p.evaluate(() => sessionStorage.setItem("ui10-own-sign-in", "1"));   // from here this tab signs in by the form
+    await shell.signOutViaUserMenu(p);
+    const other = sql("select email from platform_staff where actor_id = 'user-T' limit 1");
+    for (let i = 0; i < 40 && !(await p.locator("[data-stand-in-sign-in] input").count()); i++) {
+      if (await p.locator("[data-door-sign-in]").count()) await p.locator("[data-door-sign-in]").first().click().catch(() => undefined);
+      await p.waitForTimeout(250);
+    }
+    await p.locator("[data-stand-in-sign-in] input").first().fill("sample-firm");
+    await p.locator('[data-stand-in-sign-in] input[type="email"]').fill(other);
+    await p.locator('[data-stand-in-sign-in] button[type="submit"]').click();
+    await p.locator("[data-staff-name]").waitFor({ timeout: 30_000 });
+    await p.locator("[data-workspace] main").first().waitFor({ timeout: 30_000 });
+    const fresh = LEADS.find((l) => !lastTitle.includes(l.name))!;   // a lead other than the one the message named
+    await follow(p, fresh.path); await until(async () => at(p) === fresh.path, 15_000); await p.waitForTimeout(500);
+    const body = await p.locator("body").innerText();
+    ok("R6b (review r3 I1) after a sign-out with Undo showing, the next person sees no Undo, no earlier title and one tab", undoShown === 1 && !!lastTitle && (await p.locator("[data-ws-undo]").count()) === 0 && !body.includes(lastTitle) && (await rowPaths(p)).length === 1, { undoShown, lastTitle, row: await rowPaths(p), note: await note.innerText().catch(() => "") });
+    TOKEN = await ownerToken();   // the Owner signs in again for the checks after this one
     await p.context().close();
   }
 

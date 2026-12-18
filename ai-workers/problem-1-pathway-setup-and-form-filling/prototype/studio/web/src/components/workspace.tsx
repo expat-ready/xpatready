@@ -281,6 +281,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   const undo = React.useCallback(() => {
     const u = notice?.undo; setNotice(null); if (!u) return;
     const { tabs: ts } = now.current, opened = ts.find((t) => t.id === u.opened);
+    if (!opened) return;   // review r3 I1: Undo is live only while the tab that made room is open
     if (opened && unsaved(opened)) { setNotice({ text: "The new tab has unsaved changes, so it stays open. Close a tab to bring the other back." }); return; }
     const rest = ts.filter((t) => t.id !== u.opened), back = [...rest.slice(0, u.at), u.tab, ...rest.slice(u.at)];
     if (back.some((t) => t !== u.tab && sameItem(t.path, u.tab.path))) { setNotice({ text: `“${u.tab.title}” is open already.` }); return; }
@@ -392,6 +393,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     if (at) window.history.replaceState({ ws: t.id, usr: null }, "", at);
     now.current = { tabs: [t], active: t.id };
     dirtyOwners.current.clear(); setDirtySet(new Set()); setMounted(new Set([t.id])); setWs({ tabs: [t], active: t.id });
+    setNotice(null);   // review r3 I1: no message (a closed record's name, its Undo) outlives the person
   }, []);
   const lastScope = React.useRef(staffScope());
   React.useEffect(() => onStaffChange(() => {
@@ -409,6 +411,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
         try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(`${STORE}:`) && k !== storeOf(owner) && k !== storeOf("local")) sessionStorage.removeItem(k); } catch { /* none kept */ }
         const held = new Set([...mountedNow.current, now.current.active]), joined = joinKept(now.current.tabs, held, keptTabsOf(owner)), tabs = joined && oneView(joined, held);   // UI-10: one view
         if (tabs) { now.current = { ...now.current, tabs }; setWs((st) => ({ ...st, tabs })); }
+        setNotice(null);
         return;
       }
       if (owner === "local" && sessionEndReason()) return;   // ended by itself: the screen stays as it is
@@ -416,6 +419,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
       shownOwner.current = owner;
       if (owner !== "local") try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(`${STORE}:`) && k !== storeOf(owner) && k !== storeOf("local")) sessionStorage.removeItem(k); } catch { /* none kept */ }
       const next = load();
+      setNotice(null);   // review r3 I1: the last person's message goes with their tabs
       now.current = { tabs: next.tabs, active: next.active };
       dirtyOwners.current.clear(); setDirtySet(new Set()); setMounted(new Set([next.active])); setWs({ tabs: next.tabs, active: next.active });
     }), []);
@@ -630,9 +634,9 @@ export function WorkspaceStrip() {
       </ul> : null}
       {menu && menuTab ? <TabMenu at={menu.at} items={items(menuTab)} label={`${menuTab.title}: tab actions`} onClose={closeMenu} /> : null}
       {/* Breaker N3 on 30ab3cde2: the notice floats just under the strip, so the strip never grows and the page never moves under the pointer. */}
-      {ws.notice ? <p role="status" data-ws-notice className="absolute inset-x-0 top-full flex flex-wrap items-center gap-x-3 border-b border-border bg-surface px-4 py-1 text-sm text-warning-foreground shadow-sm">
+      {ws.notice && (!ws.notice.undo || ws.tabs.some((t) => t.id === ws.notice?.undo?.opened)) ? <p role="status" data-ws-notice className="absolute inset-x-0 top-full flex flex-wrap items-center gap-x-3 border-b border-border bg-surface px-4 py-1 text-sm text-warning-foreground shadow-sm">
         <span>{ws.notice.text}</span>{ws.notice.undo ? <button type="button" data-ws-undo onClick={ws.undo} className="font-semibold text-primary underline underline-offset-2">Undo</button> : null}
-        {ws.notice.undo ? <button type="button" aria-label="Dismiss" data-ws-notice-dismiss onClick={ws.dismiss} className="ml-auto grid size-6 place-items-center rounded hover:bg-text/10"><X className="size-3.5" aria-hidden /></button> : null}</p> : null}
+        {ws.notice.undo ? <button type="button" aria-label="Dismiss message" data-ws-notice-dismiss onClick={() => { ws.dismiss(); const back = ws.tabs.find((t) => t.id === ws.active && !offRow(t)) ?? rowOf(ws.tabs)[0]; if (back) focusTab(back.id); }} className="ml-auto grid size-6 place-items-center rounded hover:bg-text/10"><X className="size-3.5" aria-hidden /></button> : null}</p> : null}
     </div>
   );
 }
