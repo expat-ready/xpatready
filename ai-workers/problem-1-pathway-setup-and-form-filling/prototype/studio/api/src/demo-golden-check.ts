@@ -22,6 +22,7 @@ import { isDemoWorkspace, STUDIO, VAR_ROOT } from "./core.ts";
 import { ownerContext, readDemoFrontOffice, type DemoFrontOfficeFile } from "./demo-front-office.ts";
 import { personKey as nameKey, storySample } from "./finished-story.ts";
 import { firmIdByKey } from "./firms.ts";
+import { readEmployerStory, type EmployerStory } from "./demo-employer-story.ts";
 import { sampleFirmKeys } from "./platform/seed-sample-firms.ts";
 import { firmScope, withFirm } from "./platform/firm-scope.ts";
 import type { Leads } from "./front-office/sales/leads.ts";
@@ -47,7 +48,31 @@ export const readResidue = (file = RESIDUE_NAMES): RegExp[] =>
 export const residueHit = (name: string, pats: RegExp[]) => pats.some((p) => p.test(name));
 const nameOf = (p: { givenNames: string | null; familyName: string | null } | null) => [p?.givenNames, p?.familyName].filter(Boolean).join(" ");
 
-export type GoldenCheck = { valuedStages: string[]; submitted: number; filings: number; residueLeft: string[]; twiceAsClient: string[]; thinCase: ThinCase; familyClient: FamilyClient; ok: boolean; outOfDate?: string[]; readiness?: FamilyReadiness };
+export type GoldenCheck = { valuedStages: string[]; submitted: number; filings: number; residueLeft: string[]; twiceAsClient: string[]; thinCase: ThinCase; familyClient: FamilyClient; employer: GoldenEmployer; ok: boolean; outOfDate?: string[]; readiness?: FamilyReadiness };
+
+// ---- CORP-GOLDEN (R1.80; P-1040): the story's Sample employer (samples/employer-cases.json `golden`) in its firm, with the
+// worker cases its LMIA files link, each case once, from both records (a CASE_LINKED position's case and a WORKER_PERMIT
+// link), as the employer page lists them (case-delivery/corporate/employers.ts pairs). It reads well with exactly one
+// employer of that name, one LMIA file and one linked worker case per worker the file names.
+export type GoldenEmployer = { name: string; firm: string; clients: number; files: number; workerCases: string[]; expected: number; ok: boolean };
+export async function employerOf(db: PrismaClient, workspaceId: string, g: EmployerStory = readEmployerStory()): Promise<GoldenEmployer> {
+  const out: GoldenEmployer = { name: g.company, firm: g.firmKey, clients: 0, files: 0, workerCases: [], expected: g.workers.length, ok: false };
+  const firmId = await firmIdByKey(db, g.firmKey);
+  if (!firmId) return out;
+  return withFirm(firmId, async () => {
+    const clients = await db.caseClient.findMany({ where: { workspaceId, firmId, displayKind: "COMPANY", displayName: g.company }, select: { id: true } });
+    const files = clients.length ? await db.corpJob.findMany({ where: { firmId, case: { workspaceId, firmId, clientId: { in: clients.map((c) => c.id) } } }, select: { caseId: true } }) : [];
+    const fileIds = files.map((f) => f.caseId);
+    const [positions, links] = await Promise.all([
+      db.corpPosition.findMany({ where: { firmId, caseId: { in: fileIds }, status: "CASE_LINKED", linkedCaseId: { not: null } }, select: { linkedCaseId: true } }),
+      db.corpCaseLink.findMany({ where: { firmId, kind: "WORKER_PERMIT", fromCaseId: { in: fileIds } }, select: { toCaseId: true } }),
+    ]);
+    const ids = [...new Set([...positions.map((p) => p.linkedCaseId!), ...links.map((l) => l.toCaseId)])].filter((id) => !fileIds.includes(id));
+    const refs = ids.length ? await db.case.findMany({ where: { id: { in: ids }, firmId }, select: { caseNumber: true, reference: true } }) : [];
+    const workerCases = refs.map((c) => c.reference ?? c.caseNumber).sort();
+    return { ...out, clients: clients.length, files: files.length, workerCases, ok: clients.length === 1 && files.length === 1 && workerCases.length === g.workers.length };
+  });
+}
 
 // ---- GOLDEN-PRIYA-WON (QA-1362): the family whose case the film opens is a won, signed client. The case page names the
 // case's client (client_record), Clients holds that client with its won prospect (prospect_id) and the case, and the
@@ -204,10 +229,11 @@ export async function checkGolden(db: PrismaClient, workspaceId: string, familyC
     });
   }
   const familyClient = await familyClientOf(db, workspaceId, file.firmKey, bestCase);
-  const base = valuedStages.length >= MIN_VALUED_STAGES && best.submitted >= MIN_SUBMITTED && residueLeft.length === 0 && twice.length === 0 && thinCase.opened && familyClient.won;
+  const employer = await employerOf(db, workspaceId);
+  const base = valuedStages.length >= MIN_VALUED_STAGES && best.submitted >= MIN_SUBMITTED && residueLeft.length === 0 && twice.length === 0 && thinCase.opened && familyClient.won && employer.ok;
   // QA-1081: without the routes (a unit read) the two reads are not made and say so; the server always makes them.
   const fam = read && bestCase ? await readFamily(read, bestCase) : null;
-  return { valuedStages, ...best, residueLeft, twiceAsClient: twice, thinCase, familyClient, ...(fam ?? {}), ok: base && (!read || (!!fam && familyReads(fam))) };
+  return { valuedStages, ...best, residueLeft, twiceAsClient: twice, thinCase, familyClient, employer, ...(fam ?? {}), ok: base && (!read || (!!fam && familyReads(fam))) };
 }
 
 /** GOLDEN-PRIYA-WON: the family case's client, as the case page, Clients and the Prospects board read it, in the firm. */

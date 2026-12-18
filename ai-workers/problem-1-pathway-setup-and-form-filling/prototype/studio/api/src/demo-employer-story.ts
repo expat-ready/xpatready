@@ -159,16 +159,17 @@ export async function loadEmployerStory(db: Db, workspaceId: string, svc: Employ
       for (const [i, caseId] of out.workerCaseIds.entries()) {
         const pos = positions[i]!;
         const principal = await tx.caseParticipant.findFirst({ where: { caseId, role: "principal" }, select: { subjectId: true } });
-        const party = principal ? await tx.party.findFirst({ where: { id: principal.subjectId, firmId }, select: { id: true } }) : null;
-        const now = await tx.corpPosition.findFirst({ where: { id: pos.id, firmId }, select: { status: true, linkedCaseId: true } });
-        if (now?.status !== "CASE_LINKED" || now.linkedCaseId !== caseId)
-          await tx.corpPosition.update({ where: { id: pos.id }, data: { status: "CASE_LINKED", linkedCaseId: caseId, workerPartyId: party?.id ?? null } });
+        // The worker's person: the principal's answer subject names its party.
+        const worker = principal ? (await tx.answerSubject.findFirst({ where: { id: principal.subjectId, firmId }, select: { partyId: true } }))?.partyId ?? null : null;
+        const now = await tx.corpPosition.findFirst({ where: { id: pos.id, firmId }, select: { status: true, linkedCaseId: true, workerPartyId: true } });
         const link = await tx.corpCaseLink.findFirst({ where: { fromCaseId: kase.id, toCaseId: caseId, kind: "WORKER_PERMIT" }, select: { id: true } });
+        const moved = now?.status !== "CASE_LINKED" || now.linkedCaseId !== caseId || now.workerPartyId !== worker;
+        if (moved) await tx.corpPosition.update({ where: { id: pos.id }, data: { status: "CASE_LINKED", linkedCaseId: caseId, workerPartyId: worker } });
         if (!link) await tx.corpCaseLink.create({ data: { firmId, fromCaseId: kase.id, toCaseId: caseId, kind: "WORKER_PERMIT", createdBy: "demo:corp-golden" } });
-        if (now?.status !== "CASE_LINKED" || now.linkedCaseId !== caseId || !link)
+        if (moved || !link)
           await new Audit(tx as never).log(kase.workspaceId, `staff:${ctx.staffId}`, "lmia_file.position.linked", "case", kase.id,
             `${kase.caseNumber}: Position ${pos.sequence} linked to the worker's permit case (Sample, the finished story's employer)`.slice(0, 600),
-            { positionId: pos.id, sequence: pos.sequence, workerCaseId: caseId, kind: "WORKER_PERMIT", firmId, by: "demo:corp-golden" });
+            { positionId: pos.id, sequence: pos.sequence, workerCaseId: caseId, workerPartyId: worker, kind: "WORKER_PERMIT", firmId, by: "demo:corp-golden" });
         n++;
       }
       await recomputeStep(tx, kase.id);
