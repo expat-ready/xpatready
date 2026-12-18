@@ -44,7 +44,9 @@ const placeWhen = async (pg: Page, h1: string | RegExp) => {
   const drawn = await pg.locator("main h1").filter({ hasText: h1 }).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);   // a timeout is the caller's FAIL
   await pg.waitForTimeout(400);   // the trail is set in an effect after the read is in
   const trail = (await pg.locator('nav[aria-label="Path"]').first().locator("a, span:not([aria-hidden])").allTextContents()).map((s) => s.trim());
-  return { drawn, trail, h1: ((await pg.locator("main h1").first().textContent()) ?? "").trim() };
+  // UI-1b: the trail lists the parents only (the title names the record); the place's last item, the record's name, is what
+  // names the browser tab and the workspace tab ("<name> · ExpatReady"), so `tab` is read from the browser tab.
+  return { drawn, trail, h1: ((await pg.locator("main h1").first().textContent()) ?? "").trim(), tab: (await pg.title()).split(" · ")[0] };
 };
 const tabs = async () => (await p.locator("[data-ws-tab]").allTextContents()).map((s) => s.trim());
 const addLead = async (given: string, family: string) => {
@@ -61,11 +63,11 @@ try {
   // R1
   await addLead("Avery", FAMILY);
   const a = await placeWhen(p, new RegExp(`^Avery ${FAMILY}$`));
-  ok("BASICS-NAV N9 R1: the new lead's page ends its place line with its heading, \"Avery Sample\"", a.drawn && a.trail.at(-1) === `Avery ${FAMILY}` && a.trail.at(-1) === a.h1, a);
+  ok("BASICS-NAV N9 R1: the new lead's page names its place by its heading, \"Avery Sample\" (the tab); the trail above the title is its parents (UI-1b)", a.drawn && a.tab === `Avery ${FAMILY}` && a.tab === a.h1 && a.trail.at(-1) === "Leads" && !a.trail.includes(a.h1), a);
   // R2
   await addLead("Blake", FAMILY);
   const b = await placeWhen(p, new RegExp(`^Blake ${FAMILY}$`));
-  ok("BASICS-NAV N9 R2: the second lead's place line ends \"Blake Sample…\"", b.drawn && b.trail.at(-1) === `Blake ${FAMILY}`, b);
+  ok("BASICS-NAV N9 R2: the second lead's place is named \"Blake Sample…\"", b.drawn && b.tab === `Blake ${FAMILY}` && !b.trail.includes(b.h1), b);
   await p.goBack(); await p.goBack(); await placeWhen(p, new RegExp(`^Avery ${FAMILY}$`));   // Back to the first lead, so both have been shown
   const t = await tabs();
   ok("BASICS-NAV N9 R2: the workspace tab of the lead shown reads its name", t.includes(`Avery ${FAMILY}`), t);
@@ -76,12 +78,12 @@ try {
   await p.getByRole("dialog").getByRole("button", { name: /^Engage/ }).last().click();
   const pr = await placeWhen(p, new RegExp(`^Avery ${FAMILY}$`));
   const onProspect = /\/front-office\/prospects\//.test(p.url());
-  ok("BASICS-NAV N9 R3: Engage opens the prospect, whose place line ends with its heading \"Avery Sample\"", onProspect && pr.drawn && pr.trail.at(-1) === pr.h1 && pr.trail.includes("Pipeline"), { url: p.url().replace(BASE, ""), ...pr });
+  ok("BASICS-NAV N9 R3: Engage opens the prospect, whose place line ends with its heading \"Avery Sample\"", onProspect && pr.drawn && pr.tab === pr.h1 && !pr.trail.includes(pr.h1) && pr.trail.includes("Pipeline"), { url: p.url().replace(BASE, ""), ...pr });
   await p.screenshot({ path: join(SHOTS, "owner-prospect@1440.png") });
   // R4
   await p.goto(`${BASE}/front-office/leads/00000000-0000-4000-8000-000000000000`);
   const nf = await placeWhen(p, /Lead not found|Could not load the lead/);
-  ok("BASICS-NAV N9 R4 fail guard: a lead that does not exist keeps \"Lead\" at the end of its trail", nf.drawn && nf.trail.at(-1) === "Lead", nf);
+  ok("BASICS-NAV N9 R4 fail guard: a lead that does not exist keeps \"Lead\" as its place's name (the tab)", nf.drawn && nf.tab === "Lead", nf);
   ok("BASICS-NAV N9: no page error on the way", errs.length === 0, errs.slice(0, 3));
 } finally {
   await browser.close();

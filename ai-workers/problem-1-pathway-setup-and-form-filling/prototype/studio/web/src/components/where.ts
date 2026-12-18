@@ -76,6 +76,9 @@ export function backOf(w: Where): { to: string; label: string } | null {
  *  the frame keeps the menu config out of every page's first load (check_adopt04_chunks.ts); check_ui1b_crumbs_browser.ts
  *  fails when the two lists differ. */
 export const MENU_GROUPS: ReadonlySet<string> = new Set(["Work", "Clients and cases", "Corporate", "Firm", "My account"]);
+/** An area's own name at the head of its trail (the Sales frame's "Sales", sales-frame.tsx) is not a page either: it opens Leads,
+ *  which has its own name. */
+export const AREA_WORDS: ReadonlySet<string> = new Set(["Sales"]);
 
 /** UI-1b (UI-SHELL-POLISH concept §2.3, §13 G8; P-1079; Carbon breadcrumb [C3]): the crumbs a page shows are its parents
  *  only. The title names the current page, so the last crumb goes when it is the page itself (it links nowhere); a menu
@@ -86,5 +89,7 @@ export function parentsOf(crumbs: Crumb[], pathname: string, groups: ReadonlySet
   const above = crumbs.length && !crumbs[crumbs.length - 1].to ? crumbs.slice(0, -1) : crumbs;
   const bare = (x: string) => x.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
   const here = bare(pathname);
-  return above.filter((c) => !!c.to && c.to !== pathname && !(bare(c.to) === here && !/[?#]/.test(c.to)) && !groups.has(c.label));
+  const kept = above.filter((c) => !!c.to && c.to !== pathname && !(bare(c.to) === here && !/[?#]/.test(c.to)) && !groups.has(c.label) && !AREA_WORDS.has(c.label));
+  // Two crumbs that open the same page show once, by the nearer one's words ("Sales › Leads" both open Leads: "Leads").
+  return kept.filter((c, i) => kept[i + 1]?.to !== c.to);
 }

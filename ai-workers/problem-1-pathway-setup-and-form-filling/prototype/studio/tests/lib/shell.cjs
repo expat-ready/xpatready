@@ -93,15 +93,17 @@ const crumbTrail = (page) => page.locator('[data-where] nav[aria-label="Path"]')
 /** Waits until the line is drawn. */
 async function waitForCrumbs(page, timeout = 30_000) { await whereLine(page).first().waitFor({ timeout }); }
 /** Reads the crumb row as a person sees it: the area it belongs to, the crumbs' words (the page's parents, in order), the
- *  crumb links, every crumb's place (data-place), Back's name (null: no Back), the other area's link words (null: none), the
- *  row's whole text and the page's title (`title`: the page's first h1, the words the trail's last crumb named before
- *  UI-1b). `{ count }` is how many rows the page draws (0: none, a top-level page). */
+ *  crumb links, every crumb's place (data-place), Back's name (null: no Back), the other area's link words (null: none),
+ *  the row's whole text, the page's title (`title`: the page's first h1) and the place's own name (`place`: the words the
+ *  trail's last crumb showed before UI-1b, which name the browser tab; the frame keeps them on main[data-place-name]).
+ *  `{ count }` is how many rows the page draws (0: none, a top-level page). */
 async function readCrumbs(page) {
   const line = whereLine(page);
   const count = await line.count();
   const title = await page.locator("main h1").first().innerText({ timeout: 1000 }).then((t) => t.trim()).catch(() => null);
-  if (!count) return { count: 0, area: null, crumbs: [], links: [], places: [], back: null, backTo: null, other: null, text: "", title };
-  return { count, title, ...(await line.first().evaluate((el) => {
+  const place = await page.locator("main[data-place-name]").first().getAttribute("data-place-name", { timeout: 1000 }).catch(() => null);
+  if (!count) return { count: 0, area: null, crumbs: [], links: [], places: [], back: null, backTo: null, other: null, text: "", title, place };
+  return { count, title, place, ...(await line.first().evaluate((el) => {
     const path = el.querySelector('nav[aria-label="Path"]');
     const parts = path ? [...path.querySelectorAll("a, span:not([aria-hidden])")] : [];
     const back = el.querySelector("[data-where-back]"), other = el.querySelector("[data-where-area]");

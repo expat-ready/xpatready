@@ -39,6 +39,9 @@ ok("UI-1b C1 pass: Cases under its menu group (Clients and cases › Cases) and 
   parentsOf([{ label: "Clients and cases", to: "/clients" }, { label: "Cases" }], "/cases").length === 0 && parentsOf([{ label: "Shared library" }, { label: "Fields" }], "/library/fields").length === 0);
 ok("UI-1b C1 pass: a settings section keeps Settings; a deeper page keeps both parents (Settings › Advanced)",
   JSON.stringify(parentsOf([{ label: "Settings", to: "/platform/settings" }, { label: "Advanced", to: "/platform/advanced" }, { label: "Timings" }], "/platform/advanced/timings").map((c) => c.label)) === '["Settings","Advanced"]');
+ok("UI-1b C1 pass: a lead's trail (Sales › Leads › the lead, Sales and Leads both opening Leads) shows \"Leads\" once; Pipeline (Sales › Pipeline) none",
+  JSON.stringify(parentsOf([{ label: "Sales", to: "/front-office/leads" }, { label: "Leads", to: "/front-office/leads" }, { label: "Avery Sample" }], "/front-office/leads/1").map((c) => c.label)) === '["Leads"]'
+  && parentsOf([{ label: "Sales", to: "/front-office/leads" }, { label: "Pipeline" }], "/front-office/pipeline").length === 0);
 const levels = [{ label: "Content", to: "/content" }, { label: "Temporary residence", to: "/content?p=1" }, { label: "Visitor visa", to: "/content?p=2" }];
 ok("UI-1b C1 pass: a combination's levels all link, so each is a parent and stays", parentsOf(levels, "/c/1").length === 3);
 // The fail side: the old trail (everything, the page itself last) is exactly what the rule must not give.

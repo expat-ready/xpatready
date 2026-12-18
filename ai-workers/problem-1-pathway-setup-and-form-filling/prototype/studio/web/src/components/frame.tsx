@@ -193,7 +193,8 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
       <div className="flex flex-1">
         {menu && workspace ? <div className="contents" data-workspace-open="menu">{menu}</div> : menu}
         {/* UI-1a (concept §3): the page gutter, 16 px on a phone, 24 px from 768 px, 32 px from 1280 px (--gutter in shell.css). */}
-        <main className="min-w-0 flex-1 px-4 py-5 md:px-6 xl:px-8">
+        {/* UI-1b: the place's own name (the trail's last crumb, which the title now shows instead) stays readable for the tab and checks. */}
+        <main className="min-w-0 flex-1 px-4 py-5 md:px-6 xl:px-8" data-place-name={page}>
           <WhereCtx.Provider value={setOwn}><PlaceCtx.Provider value={place}><ClaimCtx.Provider value={setClaims}>
             {claims ? null : <FrameCrumbs />}
             {/* ADOPT-03: a page that fails shows its error here, inside the frame; the menus stay usable. */}

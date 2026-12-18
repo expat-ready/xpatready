@@ -56,8 +56,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const open = async (url, actor) => {
     if (actor) { await p.goto(`${BASE}/inbox`); await as(actor); }
     await p.goto(`${BASE}${url}`);
-    await whereLine(p).first().waitFor({ timeout: 30000 });
-    await p.waitForFunction((S) => { const m = document.querySelector("main"), w = document.querySelector(S.where); return !!m && !!w && m.innerText.trim().length > w.innerText.trim().length + 5 && !document.querySelector('[aria-busy="true"]') && !document.querySelector("main .animate-spin"); }, SEL, { timeout: 30000 });
+    // UI-1b: the crumbs are a row above the page's title (none on a top-level page with no Back): wait for the page itself.
+    await p.locator("main[data-place-name]").first().waitFor({ timeout: 30000 });
+    await p.waitForFunction((S) => { const m = document.querySelector("main"), w = document.querySelector(S.where); return !!m && m.innerText.trim().length > (w ? w.innerText.trim().length : 0) + 5 && !document.querySelector('[aria-busy="true"]') && !document.querySelector("main .animate-spin"); }, SEL, { timeout: 30000 });
     await p.waitForTimeout(300);
   };
   /** The line as the page shows it. */
@@ -67,8 +68,8 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     const crumbs = el ? [...el.querySelectorAll('nav[aria-label="Path"] a, nav[aria-label="Path"] span:not([aria-hidden])')].map((x) => x.textContent.trim()).filter(Boolean) : [];
     const back = el?.querySelector(S.whereBack), backName = back?.getAttribute("aria-label") ?? null, other = el?.querySelector(S.whereArea);
     const seen = (x) => !!x && x.getClientRects().length > 0 && x.getBoundingClientRect().width > 0;
-    const r = el?.getBoundingClientRect();
-    return { lines: w.length, paths: paths.length, inLine: el ? el.querySelectorAll('nav[aria-label="Path"]').length : 0, crumbs, top: r ? Math.round(r.top) : null,
+    const r = el?.getBoundingClientRect(), h1 = document.querySelector("main h1")?.getBoundingClientRect();
+    return { place: document.querySelector("main[data-place-name]")?.getAttribute("data-place-name") ?? "", aboveTitle: !r || !h1 || r.bottom <= h1.top + 1, lines: w.length, paths: paths.length, inLine: el ? el.querySelectorAll('nav[aria-label="Path"]').length : 0, crumbs, top: r ? Math.round(r.top) : null,
       back: seen(back) ? back.getAttribute("href") : null, backName, other: seen(other) ? other.textContent.trim() : null, here: location.pathname, sideways: document.documentElement.scrollWidth > window.innerWidth + 1, scrollWidth: document.documentElement.scrollWidth,
       lineFits: !!r && r.right <= window.innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1,
       // LR-188: what runs past the right edge (the three deepest elements by right edge, none inside a parent that clips
@@ -91,10 +92,13 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     for (const [url, actor, kind] of ROUTES) {
       await open(url, actor);
       // A case page names the case once its data is in (fails loudly when it never does).
-      if (actor === O && url.startsWith(`/cases/${caseId}`) && kind !== "not found") await p.waitForFunction(([r, S]) => (document.querySelector(`${S.where} nav`)?.textContent ?? "").includes(r), [ref, SEL], { timeout: 15000 });
+      if (actor === O && url.startsWith(`/cases/${caseId}`) && kind !== "not found") await p.waitForFunction(([r, S]) => `${document.querySelector(`${S.where} nav`)?.textContent ?? ""} ${document.querySelector("main[data-place-name]")?.getAttribute("data-place-name") ?? ""}`.includes(r), [ref, SEL], { timeout: 15000 });
       const x = await line();
       const name = `BK-3 ${width} ${url}${actor ? ` as ${actor}` : ""}`;
-      step(`${name}: one "where am I" line at the top, naming the place (${x.crumbs.join(" › ")})`, x.lines === 1 && x.inLine === 1 && x.paths === 1 && x.crumbs.length >= 1 && x.top !== null && x.top < 200 && (kind === "not found" ? x.crumbs.at(-1) === "No such page" : x.crumbs.at(-1) !== "No such page"), x);
+      // UI-1b (concept §2.3, §13 G8): no band; at most one crumb row, above the page's title, listing the parents only (a
+      // trail never ends with the page itself); the place is still named (main[data-place-name], the browser tab's words).
+      step(`${name}: at most one crumb row, above the title (${x.crumbs.join(" › ") || "no crumbs"}), and the place named (${x.place})`, x.lines <= 1 && x.inLine === (x.crumbs.length ? 1 : 0) && x.paths === x.inLine && x.aboveTitle && (x.lines === 0 || (x.top !== null && x.top < 200)) && !!x.place && !x.crumbs.includes(x.place)
+        && (kind === "not found" ? x.place === "No such page" : x.place !== "No such page"), x);
       if (kind === "not found") step(`${name}: "Page not found" once, in the page's notice (the line does not repeat it)`, x.notFoundTimes === 1, x.notFoundTimes);
       if (kind === "home") step(`${name}: an area's first page (no Back needed)`, x.back === null, x.back);
       else {
@@ -102,7 +106,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
         step(`${name}: Back's name says where it goes (${x.backName})`, /^Back: \S/.test(x.backName ?? ""), x.backName);
       }
       // Every case page names the case by its number (F-10, QA-1305; was its reference, review m3), and never "No such page" for the client (m2).
-      if (actor === O && url.startsWith(`/cases/${caseId}`) && kind !== "not found") step(`${name}: the line names the case ${ref}`, x.crumbs[0] === "Cases" && x.crumbs[1] === ref, x.crumbs);
+      if (actor === O && url.startsWith(`/cases/${caseId}`) && kind !== "not found") step(`${name}: the place names the case ${ref} (a crumb above a case's own page, the place on the case)`, x.crumbs[0] === "Cases" && (x.crumbs[1] === ref || (x.crumbs.length === 1 && x.place === ref)), { crumbs: x.crumbs, place: x.place });
       const staff = actor === S || actor === O;
       if (actor === S) step(`${name}: the other area is on the line (${x.other})`, x.other === "Cases (as Case officer)", x.other); // BK-4a: the link names who it acts as
       // QA-1303: the firm's pages never link firm staff to Content (our own staff's area).
@@ -126,7 +130,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.setViewportSize({ width: 1440, height: 900 });
   for (const [to, actor] of targets) {
     await open(to, actor); const x = await line();
-    step(`BK-3 Back target ${to}: a real page with its line (${x.crumbs.join(" › ")})`, !x.notFound && x.lines === 1, x);
+    step(`BK-3 Back target ${to}: a real page, its place named (${x.place})`, !x.notFound && x.lines <= 1 && !!x.place, x);
   }
   // Back clicked like a person, on three screens.
   for (const [url, actor, to] of [[`/c/${vv}/forms`, S, "/content"], [`/library/fields/${encodeURIComponent(field)}`, S, "/library/fields"], [`/cases/${caseId}/review`, O, `/cases/${caseId}`]]) {
