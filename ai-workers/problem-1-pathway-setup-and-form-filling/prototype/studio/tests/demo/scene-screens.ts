@@ -40,6 +40,16 @@ const inView = async (p: Page, sel: string, ms: number) => (await shows(p, sel, 
   const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
 }).catch(() => false));
 type Screen = { what: string; seen: (p: Page) => Promise<boolean> };
+/** UI-9 (UI-SHELL-POLISH §11.3): the case page's tabs each have an address (/cases/:id, /cases/:id/forms …); a case scene
+ *  passes on any of them. */
+const CASE_PAGE = /^\/cases\/[^/]+(?:\/(?:overview|people|documents|forms|findings|submission|notes))?$/;
+/** UI-9: open one of the case page's tabs by its tab (a person's click), when the page has tabs; a page without them (an
+ *  older build) is left as it is, so the same capture runs on both. */
+export async function caseTab(p: Page, key: string): Promise<void> {
+  const t = p.locator(`[data-case-tab="${key}"]`).first();
+  if (!(await t.count()) || (await t.getAttribute("aria-current")) === "page") return;
+  await t.click(); await p.locator(`[data-case-tab="${key}"][aria-current=page]`).waitFor({ timeout: 15_000 }).catch(() => undefined);
+}
 const path = (p: Page, re: RegExp) => { try { return re.test(new URL(p.url()).pathname); } catch { return false; } };
 const shows = async (p: Page, sel: string | RegExp, ms: number) => {
   const l = typeof sel === "string" ? p.locator(sel).first() : p.getByText(sel).first();
@@ -53,14 +63,14 @@ export const SCREENS: Record<number, (ms: number) => Screen> = {
   3: (ms) => ({ what: "the prospect with its conflict check \"No conflict\"", seen: async (p) => path(p, /^\/front-office\/prospects\/[^/]+$/) && await shows(p, "[data-conflict-panel]", ms) && await shows(p, /No conflict/, ms) }),
   4: (ms) => ({ what: "the retainer, sent", seen: async (p) => path(p, /^\/front-office\/retainers\//) && (await p.locator("[data-retainer-status]").filter({ hasText: "Sent" }).first().waitFor({ timeout: ms }).then(() => true, () => false)) }),
   5: (ms) => ({ what: "the client's signing link at \"Agree to sign electronically\"", seen: async (p) => path(p, /^\/sign\//) && await shows(p, /Agree to sign electronically/, ms) }),
-  6: (ms) => ({ what: "the family's case page", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await shows(p, "[data-case-section]", ms) }),
+  6: (ms) => ({ what: "the family's case page", seen: async (p) => path(p, CASE_PAGE) && await shows(p, "[data-case-section]", ms) }),
   // "✓ Saved" shows only on a part that already has answers (questionnaire.tsx, the part's status): the golden family has
   // answered every part, so the scene's frame carries it (review r1 Nit).
   7: (ms) => ({ what: "the client's questions on their link: one part, \"Why we ask\" beside a question, its saved state", seen: async (p) =>
     path(p, /^\/link$/) && await shows(p, /^These are your own questions\./, ms) && await shows(p, "[data-why-we-ask]", ms) && await shows(p, /^Part \d+ of \d+ · /, ms) && await shows(p, /^✓ Saved$/, ms) }),
-  8: (ms) => ({ what: "the case's Forms, in the window", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await inView(p, "#forms", ms) }),
-  9: (ms) => ({ what: "Submission's \"Prepared by · Reviewed by\", in the window", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await inView(p, "[data-prepared-reviewed]", ms) }),
-  10: (ms) => ({ what: "the Submission section, in the window", seen: async (p) => path(p, /^\/cases\/[^/]+$/) && await shows(p, "#review", ms) && await inView(p, "[data-submission]", ms) }),
+  8: (ms) => ({ what: "the case's Forms, in the window", seen: async (p) => path(p, CASE_PAGE) && await inView(p, "#forms", ms) }),
+  9: (ms) => ({ what: "Submission's \"Prepared by · Reviewed by\", in the window", seen: async (p) => path(p, CASE_PAGE) && await inView(p, "[data-prepared-reviewed]", ms) }),
+  10: (ms) => ({ what: "the Submission section, in the window", seen: async (p) => path(p, CASE_PAGE) && await inView(p, "[data-submission]", ms) }),
   11: (ms) => ({ what: "My account › Trust with Verify now", seen: async (p) => path(p, /^\/platform\/trust$/) && await shows(p, "[data-trust-verify]", ms) }),
   12: (ms) => ({ what: "the \"Next: AI workers\" title card", seen: async (p) => shows(p, /^Next: AI workers$/, ms) }),
   // RECORDER-ON-STAGING line 29: the live connections, staging only (before → Connect → after; the step proves the change)
@@ -84,6 +94,7 @@ export async function missingScreen(p: Page, n: number, ms = 10_000): Promise<st
 export const READINESS = /\bNot ready\s*(?:·\s*)?(?:Readiness\s*)?(?:100|\d{1,2})%/;
 /** null when a readiness figure reading "Not ready" and a percentage is in the window; else what the frame lacks. */
 export async function readinessMissing(p: Page, ms = 10_000): Promise<string | null> {
+  await caseTab(p, "forms");   // UI-9: the readiness figure is on Forms (Ready to file)
   const fig = p.locator("[data-figure]").filter({ hasText: READINESS }).first();
   if (await fig.waitFor({ state: "visible", timeout: ms }).then(() => true, () => false)) {
     const inWindow = await fig.evaluate((e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; }).catch(() => false);
@@ -94,12 +105,14 @@ export async function readinessMissing(p: Page, ms = 10_000): Promise<string | n
 }
 /** Scene 10's step: the readiness figure in the window and checked, then the Submission section (as the script says). */
 export async function readinessFrame(p: Page, hold: (ms?: number) => Promise<void>): Promise<string[]> {
+  await caseTab(p, "forms");   // UI-9: the readiness figure is on Forms (Ready to file)
   const fig = p.locator("[data-figure]").filter({ hasText: READINESS }).first();
   await fig.waitFor({ timeout: 30_000 }).catch(() => undefined);   // readinessMissing words a figure that never came
   await fig.evaluate((e) => e.scrollIntoView({ block: "center" })).catch(() => undefined);
   const off = await readinessMissing(p, 5_000); if (off) throw new Error(off);
   const shown = (await fig.innerText()).split("\n").slice(0, 3).join(" ").trim(); await hold(3_500);
-  await p.locator("#review").scrollIntoViewIfNeeded(); await hold(2_000);
+  await caseTab(p, "review"); if (await p.locator("#review").count()) { await p.locator("#review").scrollIntoViewIfNeeded(); await hold(2_000); }
+  await caseTab(p, "submission");
   const sub = p.locator("[data-submission]"); await sub.first().waitFor({ timeout: 30_000 }); await sub.first().scrollIntoViewIfNeeded(); await hold(3_500);
   return [`readiness shown: ${shown}`];
 }

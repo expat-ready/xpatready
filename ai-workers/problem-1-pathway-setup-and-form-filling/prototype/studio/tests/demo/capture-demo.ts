@@ -22,7 +22,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
-import { askedOnce, missingScreen, readinessFrame, sceneVerdict, scenesOf } from "./scene-screens.ts";
+import { askedOnce, caseTab, missingScreen, readinessFrame, sceneVerdict, scenesOf } from "./scene-screens.ts";
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const KEEP = process.argv.includes("--keep");
@@ -197,6 +197,7 @@ try {
       return [];
     },
     9: async () => {   // the script (re-worded 12 Dec, QA-1080): Submission's "Prepared by · Reviewed by", by role
+      await caseTab(p, "submission");   // UI-9: Submission is its own tab
       const who = p.locator("[data-prepared-reviewed]").first();
       await who.waitFor({ timeout: 30_000 }); await who.evaluate((e) => e.scrollIntoView({ block: "center" })); await hold(4_000);
       return [`Prepared by · Reviewed by: ${(await who.innerText()).trim()}`];

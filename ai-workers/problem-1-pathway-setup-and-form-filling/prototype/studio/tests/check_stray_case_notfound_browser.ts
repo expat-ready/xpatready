@@ -108,7 +108,7 @@ for (const s of STATES) {
   // Fail side: the guard never hides a real case.
   api.length = 0;
   await p.goto(`${BASE}/cases/${real.id}`);
-  const index = await p.locator("[data-case-index]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  const index = await p.locator("[data-case-tabs]"  /* UI-9: the case page's tab row (was IR-6's index) */).waitFor({ timeout: 30_000 }).then(() => true, () => false);
   ok(`QA-1343 fail side (${s.name}): a real case opens as before (its page, not Page not found)`, index && (await p.locator("[data-not-found]").count()) === 0 && (await p.locator("[data-known-case]").isVisible()), { index, reads: api.length });
   await p.goto(`${BASE}/cases/${real.id}/eligibility`);
   await p.waitForLoadState("networkidle");
@@ -124,7 +124,7 @@ for (const s of STATES) {
   await p.route((u) => u.pathname === `/api/runtime/cases/${real.id}`, () => { /* never answered */ });
   const t0 = Date.now();
   await p.goto(`${BASE}/cases/${real.id}`);
-  const shown = await p.locator("[data-case-index]").waitFor({ state: "visible", timeout: 12_000 }).then(() => true, () => false);
+  const shown = await p.locator("[data-case-tabs]"  /* UI-9: the case page's tab row (was IR-6's index) */).waitFor({ state: "visible", timeout: 12_000 }).then(() => true, () => false);
   ok("QA-1343 breaker m1 fail side: a real case whose guard read hangs still shows its page (not a skeleton for good, not Page not found)", shown && (await p.locator("[data-not-found]").count()) === 0, { shown, ms: Date.now() - t0 });
   await ctx.close();
 }

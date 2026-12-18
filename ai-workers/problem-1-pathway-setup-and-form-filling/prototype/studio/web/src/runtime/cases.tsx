@@ -45,7 +45,11 @@ import { RepresentativeReviewLatest, RepresentativeReviewPage } from "./represen
 import { HandOff, handedFrom } from "./hand-off"; // BK-4c
 import { clientCardState } from "./client-card"; // QA-427
 import { CaseDetails, CaseOverview, NotesLine, PeopleCards } from "./case-overview"; // IR-6, PL-22-K5
-import { CaseIndex, useJumpOnLoad } from "./case-index"; // IR-6
+import { useJumpOnLoad } from "./case-index"; // IR-6 (the jump on load; UI-9 replaced its index with the tabs)
+import { CaseTabRow, NextTab, useCaseTabCounts } from "./case-tabs"; // UI-9
+import { CaseTab } from "./case-tab-sections"; // UI-9
+import { useOldAnchors, useTabScroll } from "./case-old-anchors"; // UI-9
+import { tabFromSegment, type CaseTabKey } from "./case-tabs-rules"; // UI-9
 import { LazySection, useOpenSections } from "./case-lazy"; // PL-1
 import { caseTitle, nearestDue, nextStepOf, urgentStep } from "./case-overview-rules"; // IR-6
 import { useStages } from "./stages"; // IR-6: the program name and the dates of the Overview
@@ -80,7 +84,9 @@ function CaseRoutes() {
       <Route index element={<CaseList />} />
       <Route path="clients" element={<Navigate to="/cases" replace />} />
       <Route path="clients/:clientKey" element={<ClientCasesPage />} />
-      <Route path=":id" element={<KnownCase><CasePage /></KnownCase>} />
+      {/* UI-9 (§11.3): one route for the case page and its tabs (/cases/:id, /cases/:id/documents …), so moving between tabs
+          keeps the page and each visited tab mounted (its scroll and what was opened). Named pages below outrank it. */}
+      <Route path=":id/:tab?" element={<KnownCase><CasePage /></KnownCase>} />
       <Route path=":id/questionnaire" element={<KnownCase><ClientPage /></KnownCase>} />
       <Route path=":id/eligibility" element={<KnownCase><EligibilityPage /></KnownCase>} />
       <Route path=":id/review" element={<KnownCase><ReviewPage /></KnownCase>} />
@@ -504,7 +510,12 @@ function ClientCasesPage() {
 // ------------------------------------------------------------------ officer: one case
 
 function CasePage() {
-  const { id } = useParams();
+  const { id, tab: segment } = useParams();
+  // UI-9: the tab the address names (none: Overview); an unknown one is the not-found page (below, after the hooks).
+  const tab = tabFromSegment(segment);
+  // UI-9: each tab is drawn once first opened and then kept (hidden while another tab shows), so it keeps what was opened.
+  const [seen, setSeen] = React.useState<ReadonlySet<CaseTabKey>>(() => new Set(tab ? [tab] : []));
+  React.useEffect(() => { if (tab && !seen.has(tab)) setSeen((s) => new Set([...s, tab])); }, [tab, seen]);
   const actor = useActorId();
   const view = useCaseView(id!, "agent");
   const firm = useFirm();
@@ -524,6 +535,9 @@ function CasePage() {
   const { hash } = useLocation(), loaded = !!view.data;
   useWhere(view.data ? [{ label: "Cases", to: "/cases" }, { label: view.data.case.case_number }] : null); // BK-3: the frame's line names the case; F-10 (QA-1305): by its number
   useJumpOnLoad(loaded, hash);
+  useOldAnchors(id!, tab ?? "overview"); // UI-9: IR-6's #documents-style addresses land on their tab
+  useTabScroll(id!, tab ?? "overview", loaded); // UI-9: each tab keeps its scroll
+  const counts = useCaseTabCounts(id!, actor); // UI-9: the count badge
   // IR-6: the Overview's reads (each already read by a panel lower down: one request each).
   const stages = useStages(id!), decisions = useCaseDecisions(id!);
   // PL-1 (G1): the Overview's reads first; the sections below load once these answered, or when opened (case-lazy.tsx).
@@ -533,6 +547,8 @@ function CasePage() {
   const newCaseFrom = useNewCaseFromThisCase(id!, vd?.client_record?.id ?? null);
   const homeArea = React.useRef<HTMLDivElement>(null);
   useFillFirstScreen(homeArea, !!vd);
+  // UI-9: an address under the case that names no tab and no page of its own is the one not-found body (IR-12 BR-6).
+  if (!tab) return <NotFoundBody back={{ to: `/cases/${id}`, label: "Back to the case" }} />;
   // Review m4: a client who pressed Back after a hand-off returns to their questionnaire with its hand back.
   if (!isOfficer(actor)) { const from = handedFrom(id!); return <Notice title="This page is for the case officer">As a client, open <Link className="text-text-link underline" to={`/cases/${id}/questionnaire${from ? `?from=${encodeURIComponent(from)}` : ""}`}>your Client questionnaire</Link>.</Notice>; }
   if (view.isLoading) return <div className="space-y-3"><Skeleton className="h-8 w-1/3" /><Skeleton className="h-24 w-full" /></div>;
@@ -592,11 +608,12 @@ function CasePage() {
       </div>
       <CaseHeaderActions step={step} more={newCaseFrom ? [{ key: "new-case-from", label: "New case from this case", onSelect: newCaseFrom.go, busy: newCaseFrom.busy }] : []} />
       </header>
-      {/* UI-6: the record tabs directly under the header (IR-6's sticky index; UI-9 makes them tabs with addresses). */}
-      <CaseIndex />
-      {/* At 1024 px and up the Overview and the people cards fill the rest of the first screen, so the panels start below
-          it (PL-22-K5's first-viewport measure at 1440; useFillFirstScreen measures the area's top). IR-6 (S1, BR-2 to BR-4, BR-8): every panel below keeps its ids
-          and hooks (BR-5) in the index's order. One "Next" on the page (BR-3): the header's button. */}
+      {/* UI-6: the record tabs directly under the header. UI-9 (§11.3, P-1060): one row of real tabs, each its own address;
+          the row never follows the scroll. Each tab's panels are drawn once first opened and kept (hidden while another tab
+          shows); IR-6's ids and hooks stay on the same panels (BR-5). */}
+      <CaseTabRow caseId={c.id} current={tab} counts={counts} />
+      {open ? <ReleaseNotice caseId={c.id} /> : null}
+      <CaseTab tab="overview" current={tab} seen={seen}>
       <div ref={homeArea} className="flex flex-col gap-5" data-case-home-area>
       <CaseOverview caseId={c.id} step={step} onRetry={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}
         due={due} dueLoading={stages.isLoading} dueFailed={stages.isError} onDueRetry={() => void stages.refetch()} />
@@ -620,37 +637,53 @@ function CasePage() {
           </div>
       } />
       </div>
-      {open ? <ReleaseNotice caseId={c.id} /> : null}
-      {/* C6.13 (B135): people with their filings, Make principal, Remove filing and Add filing back. C6.19: a returning
-          client's confirmed facts from an earlier case, re-confirmed before use. */}
-      <div className="space-y-5" data-case-section="people">
-        <LazySection open={open} label="People and filings"><PeopleAndFilings caseId={c.id} people={c.people} canAdd={c.can_add ?? []} onAdd={setAdding} roleOf={roleOf} nameOf={nameOf} />
-        <EarlierFactsCard caseId={c.id} /></LazySection>
-      </div>
-      <div id="documents" tabIndex={-1} className="space-y-5 outline-none" data-case-section="documents">
-        <LazySection open={open} label="Documents"><DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
-        <ItemChannels caseId={c.id} />
-        <EligibilityCard caseId={c.id} people={c.people} /></LazySection>
-      </div>
-      <div id="forms" tabIndex={-1} className="space-y-5 outline-none" data-case-section="forms"><LazySection open={open} label="Forms"><FormsPanel caseId={c.id} /></LazySection></div>
-      <div id="review" tabIndex={-1} className="space-y-5 outline-none" data-case-section="review"><LazySection open={open} label="Review"><FindingsPanel caseId={c.id} people={c.people} openLink={`/cases/${c.id}/review`} /></LazySection></div>
-      <div id="submission" tabIndex={-1} className="space-y-5 outline-none" data-case-section="submission">
-        <LazySection open={open} label="Submission"><SubmissionPanel caseId={c.id} />
-        <TasksPanel record={{ type: "case", id: c.id }} />{/* PF-29f part p5 (BR-9) */}
-        <CaseDecisionPanel caseId={c.id} /></LazySection>
-      </div>
       {/* C6.17 stages; CS-DL3 part 2 (R1.74, QA-591): IRCC's steps with the due date on its letter, under the stage deadline. */}
       <div id="steps" tabIndex={-1} className="space-y-5 outline-none" data-case-section="steps">
         <LazySection open={open} label="Steps"><StageStrip caseId={c.id} />
         <GovernmentSteps caseId={c.id} /></LazySection>
       </div>
-      {/* CS-NT1 part 4 (R1.76): notes and the case timeline; IR-6 (BR-7): behind the index's Notes, summarised in Overview. */}
-      <div data-case-section="notes"><LazySection open={open} label="Notes" height="h-24"><CaseNotesPanel caseId={c.id} /></LazySection></div>
+      </CaseTab>
+      {/* C6.13 (B135): people with their filings, Make principal, Remove filing and Add filing back. C6.19: a returning
+          client's confirmed facts from an earlier case, re-confirmed before use. */}
+      <CaseTab tab="people" current={tab} seen={seen}>
+      <div className="space-y-5" data-case-section="people">
+        <LazySection open={open} label="People and filings"><PeopleAndFilings caseId={c.id} people={c.people} canAdd={c.can_add ?? []} onAdd={setAdding} roleOf={roleOf} nameOf={nameOf} />
+        <EarlierFactsCard caseId={c.id} /></LazySection>
+      </div>
       {/* C6.16: who answers for each person and their own links, next to the Agent view where their answers are (placed
           below the case panels so its late load never moves them: check_c69_page_browser's focus check). */}
       {open ? <OfficerPeoplePanel caseId={c.id} /> : null}
       <div id="agent-view" className="scroll-mt-4 space-y-3"><h2 id="agent-view-h" className="text-base font-semibold" data-agent-view-h>Agent view</h2>
       <LazySection open={open} label="Agent view" height="h-96"><Questionnaire caseId={c.id} mode="agent" /></LazySection></div>
+        <NextTab caseId={c.id} from="people" />
+      </CaseTab>
+      <CaseTab tab="documents" current={tab} seen={seen}>
+      <div id="documents" tabIndex={-1} className="space-y-5 outline-none" data-case-section="documents">
+        <LazySection open={open} label="Documents"><DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
+        <ItemChannels caseId={c.id} />
+        <EligibilityCard caseId={c.id} people={c.people} /></LazySection>
+      </div>
+        <NextTab caseId={c.id} from="documents" />
+      </CaseTab>
+      <CaseTab tab="forms" current={tab} seen={seen}>
+      <div id="forms" tabIndex={-1} className="space-y-5 outline-none" data-case-section="forms"><LazySection open={open} label="Forms"><FormsPanel caseId={c.id} /></LazySection></div>
+        <NextTab caseId={c.id} from="forms" />
+      </CaseTab>
+      <CaseTab tab="review" current={tab} seen={seen}>
+      <div id="review" tabIndex={-1} className="space-y-5 outline-none" data-case-section="review"><LazySection open={open} label="Review"><FindingsPanel caseId={c.id} people={c.people} openLink={`/cases/${c.id}/review`} /></LazySection></div>
+        <NextTab caseId={c.id} from="review" />
+      </CaseTab>
+      <CaseTab tab="submission" current={tab} seen={seen}>
+      <div id="submission" tabIndex={-1} className="space-y-5 outline-none" data-case-section="submission">
+        <LazySection open={open} label="Submission"><SubmissionPanel caseId={c.id} />
+        <TasksPanel record={{ type: "case", id: c.id }} />{/* PF-29f part p5 (BR-9) */}
+        <CaseDecisionPanel caseId={c.id} /></LazySection>
+      </div>
+      </CaseTab>
+      <CaseTab tab="notes" current={tab} seen={seen}>
+      {/* CS-NT1 part 4 (R1.76): notes and the case timeline; IR-6 (BR-7): behind the index's Notes, summarised in Overview. */}
+      <div data-case-section="notes"><LazySection open={open} label="Notes" height="h-24"><CaseNotesPanel caseId={c.id} /></LazySection></div>
+      </CaseTab>
       {adding ? <AddPersonDialog caseId={c.id} line={adding} close={() => setAdding(null)} /> : null}
     </div>
   );
