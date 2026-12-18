@@ -210,7 +210,9 @@ await shot(cm, "leads-inactive-owner-1440");
 const shared = await pageAs(tokens.T);
 await shared.goto(`${BASE}/front-office/leads?view=all`);
 await shared.locator("tr[data-lead-row]", { hasText: `${lena} Park` }).first().waitFor({ timeout: 20_000 });
-await shared.evaluate(() => { (window as unknown as { seen: string[] }).seen = []; new MutationObserver(() => { for (const r of document.querySelectorAll("tr[data-lead-row]")) (window as unknown as { seen: string[] }).seen.push(r.textContent ?? ""); }).observe(document.body, { subtree: true, childList: true }); });
+// UI-3b: the watch keeps only what is drawn once the first person's session is gone (its token no longer the tab's): the
+// staff shell's Sign out button turns busy while that person's own rows are still theirs on screen, which is not "after".
+await shared.evaluate(() => { const first = sessionStorage.getItem("xr-staff-session") ?? ""; (window as unknown as { seen: string[] }).seen = []; new MutationObserver(() => { if ((sessionStorage.getItem("xr-staff-session") ?? "") === first) return; for (const r of document.querySelectorAll("tr[data-lead-row]")) (window as unknown as { seen: string[] }).seen.push(r.textContent ?? ""); }).observe(document.body, { subtree: true, childList: true }); });
 // SIGNIN-LANDING (R1.80): Sign out opens the front door and the next person lands on /home; they reach Leads by the menu
 // (in the page, so the watch above keeps running).
 await signOutViaUserMenu(shared); await shared.locator("[data-door-sign-in]").first().click(); await shared.getByLabel("Firm key").fill("sample-firm"); await shared.getByLabel("Work email").fill(O.email); await shared.getByRole("button", { name: "Sign in", exact: true }).click();

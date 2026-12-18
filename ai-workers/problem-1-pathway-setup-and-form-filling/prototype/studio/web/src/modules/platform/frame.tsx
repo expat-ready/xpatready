@@ -244,7 +244,9 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
     signOutHere();   // PF-31: the person's drafts and tabs go here and in their other windows, whatever the server answers
     // PF-4br part 2: the bearer sign-out (it clears the refresh cookie), or the cookie alone when the token has run out; a
     // 401 has ended the session already, with its reason; anything else still ends it here.
-    try { await signOutStaff(); } finally { setLeaving(false); }
+    // UI-3b (FO-4 break S2): the front office's cached reads (leads, owners, counts: ["fo", ...]) go with the person, as the
+    // Sales frame's own Sign out did, so the next person signing in here never sees the last one's rows, even for a moment.
+    try { await signOutStaff(); } finally { qc.removeQueries({ queryKey: ["fo"] }); setLeaving(false); }
   };
   const who = token ? me.data : undefined;
   // QA-1302: every firm page, the case area's included, acts as the signed-in person (their case-side id from /platform/me),
