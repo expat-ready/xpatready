@@ -7,7 +7,7 @@ description: The Enforcer for the Expat Ready Platform (founder A529/P-881, A530
 
 A fixed checklist. Do the steps in order, word for word. No judgement: the script decides PASS, FAIL and red.
 Everything you write goes in your own folder, `$TMPDIR/enforcer/` (the script also keeps its clone and temp files there); outside it, only the script's stamp ref on GitHub. GitHub calls need both hosts: `allowed_domains` ["github.com", "api.github.com"] (the clone and the stamp go to github.com, the reads to api.github.com).
-Never push (the script's own stamp ref is the one exception), label, comment, merge, re-run, message a lane, start or archive a session, pause a builder, or create a cron (the Mac scheduled task runs you).
+Never push (the script's own stamp ref is the one exception), label, comment, merge, re-run, message a lane, answer a prompt, start, stop or archive a session, pause a builder, or create a cron (the Mac scheduled task runs you).
 
 ## Steps
 1. `get_usage`: note the "Weekly · all models" percentUsed.
@@ -44,7 +44,7 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 | C13 | No money after-read overdue (P-823) | after-read-owed.sh | Lead |
 | C14 | Disk 10 GB free on / or more; tmp_pack under 1 GiB | df, find, du | red once per dip under 10 GB, again once under 3 GB (stamp `disk-dip <10\|3> <epoch>`): the push names the 3 biggest folders under the home folder and the oldest tmp_pack_* over 5 min; under 3 GB a `DESK:` line too (DISK-ALARM) |
 | C15 | Weekly plan 90% or less | get_usage | red |
-| C16 | 5 or more building lanes (not a Lead, desk, Enforcer, qa or CTO session; running or active in 20 min), and 4 or more startable briefs | the desk's sessions-live.json; over 20 min old or missing = UNKNOWN (a FAIL for the Lead, never 0 lanes; the lanes-low timer is carried, not started); briefs: finish-checks.py briefs-ready + night-list.py `started` | under 5 lanes: Lead "start lanes"; under 5 for 30 min (stamp `lanes-low <epoch>`): red, and a `DESK:` line: the desk asks the founder for "start lanes"; under 4 briefs: Lead |
+| C16 | 5 or more building lanes (not a Lead, desk, Enforcer, qa or CTO session; running or active in 20 min), and 4 or more startable briefs | the desk's sessions-live.json; over 20 min old or missing = UNKNOWN (a FAIL for the Lead, never 0 lanes; the lanes-low timer is carried, not started); briefs: finish-checks.py briefs-ready + night-list.py `started` (fix, qa-poll rows; `check` passes) | under 5 lanes: Lead "start lanes"; under 5 for 30 min (stamp `lanes-low <epoch>`): red, and a `DESK:` line: the desk asks the founder for "start lanes"; under 4 briefs or unreadable: Lead |
 | C17 | "start lanes" reminder at 08:00 and 20:00 IST | clock, stamp `remind <date>-<hour>` | never fails; the first run in 07:50-08:19 (19:50-20:19) adds it to `PUSH:` and `DESK:` once |
 | C18 | No outside dependency overdue or due within 2 days | outside-deps-watch.py on `design/outside-dependencies.md` | Lead every run; red to the founder once a day from 09:00 IST (stamp `deps-pushed <date>`) |
 | C19 | Founder-pending items, oldest first, in every report | the Lead's STATE.md, cockpit-data.py's "Needs you" rule | the list is printed under 📋 for the Lead and on every `DESK:` line; FAIL only when unreadable |

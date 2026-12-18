@@ -41,6 +41,7 @@ Known limits, unconfirmed:
 ## Review
 * Fresh reviewer, round 1 (`59e58c1`): Approve, 4 nits. Fixed: C09 now reads up to 300 open PRs (it read 100); the C16 PASS line has its "; " separator; an archived Lead is "not a live session" even if its state is needs_input. Left as is: when C16 is UNKNOWN, its carried red can make the next red C16 count as "red twice" one run early. The cost is at most one early desk line, so I did not add a carry marker.
 * Size (check-docs, P-203): SKILL.md was 12.1 KB, over its 10 KB cap. I shortened this PR's own rows and steps, and moved two parts word for word into a new section of `WAY-OF-WORKING.md`, "Enforcer stamp and cap": the report and push paragraph (now with the red-twice sentence) and the stamp / not-a-check / A529 paragraph. SKILL.md keeps a pointer that names the 21-check cap. SKILL.md is now 10,082 bytes, and check-docs exits 0.
+* Round 3 (`3594108`, the size move): Approve, 3 nits, all fixed. SKILL.md line 10 now also forbids "answer a prompt" and "stop a session". The C16 row says again that briefs it cannot read FAIL, and that night rows count only fix and qa-poll rows, and only when `check` passes. The moved red-twice and Test sentences are back to their original wording. SKILL.md is 10,155 bytes and check-docs exits 0.
 (The Reviewer verdict on the head follows as a PR comment.)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
