@@ -8,7 +8,9 @@
 # backstop; by hand. Token: GITHUB_TOKEN, pull-requests: write and issues: write (labels; issues: write also creates the label
 # the first time, as the repository's other labellers hold) and checks: write (the wip-cap recount); no
 # secret. Concurrency group `wip-cap`, shared with wip-cap.yml, cancel-in-progress false (Lead 15's read): its wip-cap
-# recount and wip-cap.yml's never run at once, so neither posts a stale count; nothing is cancelled (P-371).
+# recount and wip-cap.yml's never run at once, so neither posts a stale count. A running job is never cancelled (P-371),
+# but GitHub keeps only one waiting run per group: a newer waiting run replaces the older waiting one (that one is
+# cancelled before it starts; the newer run reads the same list and recounts, so nothing is lost).
 # Test: python3 -I product/tools/finish-list.py --self-test, and ... check --list product/finish-list.txt (ci.yml). US$0.
 name: finish-list
 on:
@@ -42,10 +44,18 @@ jobs:
             ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/finish-list.py
             ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/wip-cap.py
           sparse-checkout-cone-mode: false
-      - name: the label follows finish-list.txt, then wip-cap is recounted (main's scripts)
+      - name: the label follows finish-list.txt (main's script)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           d=ai-workers/problem-1-pathway-setup-and-form-filling/product
           python3 -I "$d/tools/finish-list.py" apply --list "$d/finish-list.txt"
+      # Its own step, always run (PIPE-BATCH-1218, the Lead's read of #7691): a label write that fails must not skip the
+      # recount, or the wip-cap check keeps a stale count until the next event.
+      - name: wip-cap is recounted (main's script), even when the label step failed
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          d=ai-workers/problem-1-pathway-setup-and-form-filling/product
           if [ -f "$d/tools/wip-cap.py" ]; then python3 -I "$d/tools/wip-cap.py" post; else echo "::notice::wip-cap.py is not on main yet: no recount"; fi
