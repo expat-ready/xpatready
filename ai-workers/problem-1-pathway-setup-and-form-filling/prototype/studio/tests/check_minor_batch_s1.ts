@@ -113,7 +113,7 @@ try {
   // QA-140, QA-158: Open a case, as the officer; then the case page.
   await as(page, OFFICER, "/cases");
   await page.getByRole("button", { name: "Open a case" }).click();
-  const select = page.getByLabel("Combination (released)");
+  const select = page.getByLabel("Program", { exact: true });
   await select.waitFor({ timeout: 20_000 });
   await select.selectOption(vv?.combination_id ?? "");
   const option = (await select.locator("option:checked").innerText()).trim();

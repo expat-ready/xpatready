@@ -155,22 +155,22 @@ ok("A24-2 next number fail: a client cannot read it", client.status === 403, cli
 await p.getByRole("button", { name: "Open a case" }).click();
 const dlg = p.getByRole("dialog");
 await dlg.getByText(`(${peek1} next)`).waitFor({ timeout: 15_000 });
-ok("A24-2 Open a case: the case number reads \"Given when you open (<next> next)\"", (await dlg.locator("[data-next-case-number]").innerText()).replace(/\s+/g, " ").includes(`Given when you open (${peek1} next)`), await dlg.locator("[data-next-case-number]").innerText());
-ok("A24-2 Open a case: the reference field is \"Your own reference (optional)\"", (await dlg.getByLabel("Your own reference (optional)").count()) === 1);
+ok("A24-2 Open a case: the case number reads \"We give the case its number when it opens (<next> next)\"", (await dlg.locator("[data-next-case-number]").innerText()).replace(/\s+/g, " ").includes(`We give the case its number when it opens (${peek1} next)`), await dlg.locator("[data-next-case-number]").innerText());
+ok("A24-2 Open a case: the reference field is \"Your reference (optional)\"", (await dlg.getByLabel("Your reference (optional)").count()) === 1);
 await axe("A24-2 Open a case dialog", "[role=dialog]");
 await dlg.getByLabel("Principal applicant's name").fill(`Sample Opened ${run}`);
 const shaped = `C-${peek1.split("-")[1]}-00001`;
-await dlg.getByLabel("Your own reference (optional)").fill(shaped);
-await dlg.getByRole("button", { name: "Open case" }).click();
-const refusal = dlg.getByText("Your own reference cannot look like a case number");
+await dlg.getByLabel("Your reference (optional)").fill(shaped);
+await dlg.getByRole("button", { name: "Open the case" }).click();
+const refusal = dlg.locator("#open-case-reference-note").getByText("Your own reference cannot look like a case number");   // UI-8: the error summary repeats it as a link
 await refusal.waitFor({ timeout: 15_000 });
 await p.screenshot({ path: join(SHOTS, "04-open-a-case-refused-1440.png"), fullPage: false });
 const peekAfter = (await call("GET", "/runtime/next-case-number", undefined, officer)).body?.case_number;
 ok("A24-2 Open a case fail: a reference shaped like a case number is refused in words under the field; the dialog stays and no number is used",
-  (await refusal.count()) === 1 && (await dlg.getByLabel("Your own reference (optional)").getAttribute("aria-invalid")) === "true" && (await dlg.count()) === 1 && peekAfter === peek1 && /\/cases$/.test(new URL(p.url()).pathname), { peekAfter, url: p.url() });
-await dlg.getByLabel("Your own reference (optional)").fill("");
+  (await refusal.count()) === 1 && (await dlg.getByLabel("Your reference (optional)").getAttribute("aria-invalid")) === "true" && (await dlg.count()) === 1 && peekAfter === peek1 && /\/cases$/.test(new URL(p.url()).pathname), { peekAfter, url: p.url() });
+await dlg.getByLabel("Your reference (optional)").fill("");
 ok("A24-2 Open a case: changing the reference clears its refusal", (await refusal.count()) === 0);
-await dlg.getByRole("button", { name: "Open case" }).click();
+await dlg.getByRole("button", { name: "Open the case" }).click();
 await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 30_000 });
 const toast = p.getByText(`Case ${peek1} opened`);
 const toastShown = await toast.waitFor({ timeout: 10_000 }).then(() => true, () => false);
