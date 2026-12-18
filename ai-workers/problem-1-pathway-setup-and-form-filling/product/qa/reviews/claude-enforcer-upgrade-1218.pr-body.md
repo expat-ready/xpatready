@@ -39,7 +39,8 @@ Known limits, unconfirmed:
 * C09: Mergify holds at most 2 batches at once (`max_parallel_checks: 2`). A PR waiting its turn behind them for 20 min is named too. That is a yellow line for the Lead, not red.
 
 ## Review
-(Reviewer verdict comment follows on the head.)
+* Fresh reviewer, round 1 (`59e58c1`): Approve, 4 nits. Fixed: C09 now reads up to 300 open PRs (it read 100); the C16 PASS line has its "; " separator; an archived Lead is "not a live session" even if its state is needs_input. Left as is: when C16 is UNKNOWN, its carried red can make the next red C16 count as "red twice" one run early. The cost is at most one early desk line, so I did not add a carry marker.
+(The Reviewer verdict on the head follows as a PR comment.)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

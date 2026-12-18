@@ -165,7 +165,7 @@ print(int(now - fa), n)'
     else fail C16 lanes-low "UNKNOWN building lanes: sessions-live.json is $age min old (over 20 min), never counted as 0 -> Lead: ask the Founder desk to refresh sessions-live.json; count lanes in claude.ai$bl"; fi
     return; fi
   if [ "$n" -ge 5 ] && [ -n "$bt" ]; then fail C16 lanes-low "$n building lanes (5 or more), $bt"; return; fi
-  if [ "$n" -ge 5 ]; then pass C16 lanes-low "$n building lanes (5 or more; sessions-live.json $age min old)${bl# · }"; return; fi
+  if [ "$n" -ge 5 ]; then pass C16 lanes-low "$n building lanes (5 or more; sessions-live.json $age min old)${bl:+;${bl# ·}}"; return; fi
   since=$(sed -nE 's/.*lanes-low ([0-9]{10}).*/\1/p' <<<"$3" | head -1)
   [ -n "$since" ] && [ "$since" -le "$2" ] || since=$2
   LOW="lanes-low $since"; m=$(( ($2 - since) / 60 ))
@@ -425,7 +425,7 @@ c07() {   # $1 sessions JSON, $2 current_lead id (UNKNOWN or ""), $3 now epoch, 
   local cl=$2 row la age w; [ "$cl" = UNKNOWN ] && cl=""
   if [ -z "$cl" ] || [ ! -s "$1" ]; then fail C07 lead-alive "unreadable: current_lead line in CURRENT-LEAD.md or --sessions file -> Lead: check CURRENT-LEAD.md"; return; fi
   row=$(jq -c --arg id "$cl" '[.[] | select(.sessionId == $id)][0] // empty' "$1" 2>/dev/null)
-  NW=""; [ -n "$row" ] && nin "$row" lead "$3" "$4"; w=$NW
+  NW=""; [ -n "$row" ] && [ "$(jq -r '.isArchived' <<<"$row")" = false ] && nin "$row" lead "$3" "$4"; w=$NW   # archived: "not a live session" below
   if [ -n "$w" ]; then
     if [ "$w" -ge 10 ]; then red C07 lead-alive "the Lead ($(jq -r '.title // "?"' <<<"$row" | cut -c1-40)) waits on its own prompt $w min (needs_input; messages are not activity) -> founder: the Lead waits on a prompt: open it and answer the prompt"
     else pass C07 lead-alive "$(jq -r '.title' <<<"$row") waits on its own prompt $w min (needs_input; red at 10 min)"; fi; return; fi
@@ -680,7 +680,7 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "PASS C07 lead-alive: Lead 19 (" "STALL C07: a running Lead: PASS as before" c07 "$d/sl2.json" local_fakelead9 "$R0" ""
   # Change 2: C16 counts startable briefs too; under 4 is a FAIL even with 5 lanes.
   c "FAIL C16 lanes-low: 5 building lanes (5 or more), only 3 (wave 2, night 1) startable night or wave briefs (under 4) -> Lead: write briefs" "STALL C16: 5 lanes but 3 startable briefs: FAIL" c16 "$d/L5.json" "$E" "" "3 (wave 2, night 1)"
-  c "PASS C16 lanes-low: 5 building lanes (5 or more; sessions-live.json 1 min old)4 (wave 3, night 1) startable briefs" "STALL C16: 5 lanes and 4 startable briefs: PASS" c16 "$d/L5.json" "$E" "" "4 (wave 3, night 1)"
+  c "PASS C16 lanes-low: 5 building lanes (5 or more; sessions-live.json 1 min old); 4 (wave 3, night 1) startable briefs" "STALL C16: 5 lanes and 4 startable briefs: PASS" c16 "$d/L5.json" "$E" "" "4 (wave 3, night 1)"
   c "FAIL C16 lanes-low: 5 building lanes (5 or more), startable briefs unreadable" "STALL C16: briefs unreadable: FAIL, never a silent PASS" c16 "$d/L5.json" "$E" "" "ERR finish-checks.py exit 2"
   c "FAIL C16 lanes-low: 3 building lanes for 0 min (under 5; red at 30 min) -> Lead: start lanes · only 2 (wave 2, night 0) startable briefs" "STALL C16: few lanes and few briefs: both on the line" c16 "$d/L3.json" "$E" "" "2 (wave 2, night 0)"
   mkdir -p "$d/bt"; printf 'import sys\nprint("PASS C-briefs-ready: not due (09:00, 21:00 IST, a hand-over); 2 ready briefs in product/briefs/ready/")\n' > "$d/bt/finish-checks.py"
@@ -1045,7 +1045,10 @@ qb=$(python3 -I "$T/queue-blocked.py" 2>&1); rc=$?
 qo=$(python3 -I "$T/queue-only-merge.py" --since-hours 24 --ref HEAD 2>&1); qs=$(c09qs "$?" "$qo")
 # QUEUED-NO-BATCH (STALL-1218): the open PRs, and the label events of each one labelled queued (up to 5 pages of 100).
 qq="; queued without a batch: unreadable (the open PR list)"
-if gh api "repos/$REPO/pulls?state=open&per_page=100" > "$W/pulls.json" 2>/dev/null && jq -e 'type == "array"' "$W/pulls.json" >/dev/null 2>&1; then
+echo '[]' > "$W/pulls.json"; pg=1; while [ "$pg" -le 3 ]; do one=$(gh api "repos/$REPO/pulls?state=open&per_page=100&page=$pg" 2>/dev/null)   # up to 300 open PRs
+  jq -e 'type == "array"' >/dev/null 2>&1 <<<"$one" || { echo null > "$W/pulls.json"; break; }
+  jq -c -s '.[0] + .[1]' "$W/pulls.json" <(echo "$one") > "$W/pulls.tmp" && mv "$W/pulls.tmp" "$W/pulls.json"; [ "$(jq length <<<"$one")" -lt 100 ] && break; pg=$((pg + 1)); done
+if jq -e 'type == "array"' "$W/pulls.json" >/dev/null 2>&1; then
   echo '{}' > "$W/qev.json"
   for n in $(jq -r '.[] | select(.head.ref | startswith("mergify/") | not) | select([.labels[].name] | index("queued")) | .number' "$W/pulls.json"); do
     ev='[]'; pg=1; while [ "$pg" -le 5 ]; do one=$(gh api "repos/$REPO/issues/$n/events?per_page=100&page=$pg" 2>/dev/null)
