@@ -62,3 +62,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Lead reads owed, in this order: #7691, #7692, #7696, #7752, #7755, then #7742 (4711ff90). Post the line only after reading the whole diff.
 * #7754: all four of its points answered; its next step is the round 3 review.
 * The local branch tracks `origin/lead/2026-12-17`, so the Stop hook counts "unpushed" commits that are in fact on `origin/lead/2026-12-18-l21`: always push with `HEAD:refs/heads/lead/2026-12-18-l21`.
+
+## Check at 17:23 IST
+* #7659 merged (frees a wip-cap slot). Weekly plan 3%. lead-watch.sh lite exits 9; its "new question" lines for #7627, #7747, #7748, #7751, #7755, #7742 and #7741 are questions Lead 21 answered between 17:02 and 17:22.
+* Idle cloud lanes: QA-1343, UI-7, ENFORCER-UPGRADE, GJ14, UI-8. A helper reads their last messages and any question newer than 17:22; its table is `lanes-1725.md` in the session's scratch folder.
+* After a compaction: read this note, STATE "Start here" and CronList, then do the Lead reads (#7691 first).
