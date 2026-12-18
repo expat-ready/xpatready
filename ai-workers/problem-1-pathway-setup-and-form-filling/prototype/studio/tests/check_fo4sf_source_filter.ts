@@ -16,6 +16,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { openLeadFilters } from "./lib/lead-filters.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4531), DBNAME = process.argv[3] ?? "xr_studio_screens_fo4sf";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -106,6 +107,7 @@ const axe = async (name: string) => { const r = await new AxeBuilder({ page: p }
 for (let i = 1; i <= 30; i++) lead("MANUAL", `Sample source ${String(i).padStart(2, "0")}`, T.id);
 await p.setViewportSize({ width: 1024, height: 800 });
 await p.goto(`${BASE}/front-office/leads?view=all`); await p.locator(`tr[data-lead-row="${numberOf(L.tBook)}"]`).waitFor({ timeout: 30_000 });
+await openLeadFilters(p);   // UI-5: Source sits under Filters (focus stays on Filters, so the Tab walk below starts there)
 const firstRowTop = async () => (await p.locator("tr[data-lead-row]").first().boundingBox())?.y ?? 9999;
 ok("FO-4sf DW3 pass (scale): with 34 sources at 1024 px the Source filter is one control and the table starts in the first screen", (await p.locator("[data-source-toggle]").count()) === 1 && (await p.locator("[data-source-toggle]").innerText()).trim() === "Source: all" && (await firstRowTop()) < 800, await firstRowTop());
 await axe("FO-4sf Leads with the Source filter (1024 px)");
@@ -146,6 +148,7 @@ for (const w of [1440, 375]) {
 // the bug: review m11).
 await p.setViewportSize({ width: 1024, height: 800 });
 await p.goto(`${BASE}/front-office/leads?view=all`); await p.locator(`tr[data-lead-row="${numberOf(L.tWeb)}"]`).waitFor({ timeout: 30_000 });
+await openLeadFilters(p);   // UI-5
 await p.locator("[data-source-toggle]").click(); await p.locator("#fo-source-list").waitFor();
 await p.setViewportSize({ width: 720, height: 450 }); await p.waitForTimeout(100);
 const at720 = await p.evaluate(() => { const r = document.getElementById("fo-source-list")!.getBoundingClientRect(); return { left: r.left, right: r.right, sw: document.documentElement.scrollWidth, w: window.innerWidth }; });

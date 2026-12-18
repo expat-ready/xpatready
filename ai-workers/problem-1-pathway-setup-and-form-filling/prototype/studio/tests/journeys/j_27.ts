@@ -27,6 +27,7 @@ import { ConsentStore } from "../../api/src/platform/messages/consent/consent-st
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { openLeadFilters } from "../lib/lead-filters.ts";
 
 const [NAME, PORT] = [process.argv[2] ?? "j27", Number(process.argv[3] ?? 4427)];
 const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
@@ -119,6 +120,7 @@ try {
   // ---------------------------------------------------------------- W5: Leads filter by source, by screens
   const rowsShown = async () => (await owner.locator("tr[data-lead-row]").allInnerTexts()).join("\n");
   const pick = async (source: string) => {
+    await openLeadFilters(owner);   // UI-5: Source sits under Filters
     await owner.locator("[data-source-toggle]").click(); await owner.locator("#fo-source-list").waitFor();
     await owner.locator(`input[data-source="${source}"]`).click(); await owner.keyboard.press("Escape");
     await owner.locator(`[data-source-chip="${source}"]`).waitFor({ timeout: 10_000 }); await owner.waitForTimeout(400);

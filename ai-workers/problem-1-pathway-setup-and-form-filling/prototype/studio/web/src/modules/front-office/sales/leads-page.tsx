@@ -6,7 +6,10 @@
 import * as React from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { ListFilter, MessageSquare, Plus, Search } from "lucide-react";
 import { Button, Field, Input, Pill, Select, Table } from "@/components/ui/controls";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageScaffold } from "@/components/frame";   // UI-1a: the page header (title, purpose line, actions)
 import { cn } from "@/lib/utils";
 import { can, KEY, LeadRows, READ_ONLY_REASON, seesUnassigned, words, type LeadRow } from "./contract";
 import { AddLeadPanel } from "./add-lead-panel";
@@ -30,6 +33,20 @@ const EMPTY: Record<View, string> = {
   mine: "You have no open leads. Take one from Unassigned leads, or ask to be assigned one.",
   all: "No open leads.",
 };
+/** UI-5 (concept §2.3 Leads, §13 G12, G18): the list's one empty state, inside the table's own surface: a 40 px icon in a
+ *  blue tint, what will appear, when or how (the words stay EMPTY's: copy is the copy batches'), and one secondary action,
+ *  "Set up your web form", for a person who may set it up ("Add a lead" stays the header's one primary; Polaris [P3]). */
+function NoLeads({ text, webForm }: { text: string; webForm: boolean }) {
+  const [what, ...rest] = text.split(". ");
+  return (
+    <EmptyState data-empty className="rounded-none border-0 px-4 py-10 [&_[data-slot=empty-state-description]]:max-w-md [&_[data-slot=empty-state-title]]:font-heading [&_[data-slot=empty-state-title]]:text-base"
+      icon={<span className="flex size-10 items-center justify-center rounded-full bg-tint-info text-text-link"><MessageSquare className="size-5" aria-hidden /></span>}
+      title={what.replace(/\.$/, "")} titleLevel={2} description={rest.length ? rest.join(". ") : undefined}
+      action={webForm ? <Button asChild variant="outline"><Link to="/front-office/settings/web-form" data-empty-web-form>Set up your web form</Link></Button> : undefined} />
+  );
+}
+/** The bar's own message where no table stands (a failed source read, dates the wrong way round, a filter with no match). */
+const Said = ({ children, ...rest }: React.ComponentProps<"p">) => <p className="px-4 py-8 text-center text-sm text-text-muted" {...rest}>{children}</p>;
 export function useLeads(view: View, sources: string[] = [], enabled = true, more = "") {
   const q = sources.map((x) => `&source=${encodeURIComponent(x)}`).join("") + more;
   return useQuery({ enabled, queryKey: ["fo", "leads", view, ...(sources.length || more ? [sources, more] : [])], queryFn: async () => LeadRows.parse(await staffApi(`/front-office/leads?view=${view}${q}`)) });
@@ -62,6 +79,14 @@ function LeadsBody() {
   const [q, setQ] = React.useState("");
   // QA-572: a from day after the to day is said at the field and never sent; no list stands under it (break M1).
   const badRange = rangeError(narrow.from, narrow.to);
+  // UI-5 (concept §2.3: "Source, Arrived from/to collapse into" one Filters button; TEAM-PATTERNS FilterLayout): the
+  // filters open from the bar; a list already narrowed (a source, an owner, a date or a saved view in the address) shows
+  // them open until the person closes them, so what narrows the list is not hidden on arrival.
+  const narrowed = sources.length > 0 || !!narrowQs || !!typed.from || !!typed.to || [...keepViewWords(params, new URLSearchParams()).keys()].length > 0;
+  // Once shown they stay until the person closes them: clearing the last filter never pulls the panel from under them.
+  const [toggled, setToggled] = React.useState<boolean | null>(null);
+  if (narrowed && toggled === null) setToggled(true);   // React's "state from props" pattern: set during render, no effect
+  const filtersShown = toggled ?? narrowed;
   const rows = useLeads(view, sources, ready && !badRange && owners.settled && saved.ready && !saved.nothing, more);   // the chip is known first (re-review M1)
   const empty = view === "mine" && !can(me, KEY.edit) ? "You have no open leads." : EMPTY[view];
   const take = useTakeIt();
@@ -85,75 +110,89 @@ function LeadsBody() {
   // A lead with no active owner: none, or a deactivated one, shown "(Inactive) Name" (BR-4).
   const unowned = (l: LeadRow) => l.ownerStaffId === null || (l.owner ?? "").startsWith("(Inactive) ");
   if (!owners.settled) return <Loading label="Loading leads" />;
+  const webForm = can(me, "agent/prospect:configure-form");
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <header>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-semibold text-text">Leads</h1>
-          <div className="flex flex-wrap items-center gap-2">
-            {can(me, AUTOMATION_KEYS.bulk) ? <Button ref={mmButton} variant="outline" data-mm-open disabled={!!mmBlocked || !!badRange} aria-describedby={mmBlocked ? "mm-blocked" : undefined} onClick={() => { setMmRound((n) => n + 1); setMessaging(true); }}>Message many</Button> : null}
-            {can(me, KEY.create) ? <Button ref={addButton} data-add-lead-open onClick={() => panel(true)}>Add a lead</Button> : null}
+    <div className="mx-auto flex w-full max-w-[var(--page-max)] flex-col gap-4 md:gap-6">
+      {/* UI-5 (concept §2.3 Leads, §8, §13 G12): the page header: purpose line, then "Message many" and the one primary,
+          "Add a lead", last (first on a phone). The words stay today's: the copy batches change them (copy-audit rows 62-65). */}
+      <PageScaffold title="Leads"
+        intro={<>
+          <p>People who showed interest. Take one to work it, or Engage it when it is a real opportunity.</p>
+          {!can(me, KEY.edit) ? <p data-why-no-take className="mt-1 text-xs">{READ_ONLY_REASON}</p> : null}
+          {can(me, AUTOMATION_KEYS.bulk) && mmBlocked ? <p id="mm-blocked" data-mm-blocked className="mt-1 text-xs">{mmBlocked}</p> : null}
+        </>}
+        actions={(can(me, AUTOMATION_KEYS.bulk) || can(me, KEY.create)) ? <>
+          {can(me, AUTOMATION_KEYS.bulk) ? <Button ref={mmButton} variant="outline" data-mm-open disabled={!!mmBlocked || !!badRange} aria-describedby={mmBlocked ? "mm-blocked" : undefined} onClick={() => { setMmRound((n) => n + 1); setMessaging(true); }}>Message many</Button> : null}
+          {can(me, KEY.create) ? <Button ref={addButton} data-add-lead-open onClick={() => panel(true)}><Plus aria-hidden />Add a lead</Button> : null}
+        </> : undefined} />
+      {/* UI-5 (§2.3, §13 G18; Polaris IndexTable in a card with its filters on top [P4]): one white surface holds the view
+          switch, search and Filters, then the 44 px rows or the empty state; no section heading or padding around the table. */}
+      <div className="overflow-hidden rounded-xl border border-border bg-surface-raised" data-leads-surface>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4" data-leads-bar>
+          <div role="group" aria-label="Which leads" className="inline-flex max-w-full flex-wrap overflow-hidden rounded-lg border border-border-strong" data-leads-views>
+            {chips.map((c) => (
+              <button key={c.view} type="button" aria-pressed={c.view === view} data-chip={c.view}
+                onClick={() => go(c.view, sources)}
+                className={cn("min-h-8 border-l border-border-strong px-3 text-sm outline-none first:border-l-0 focus-visible:relative focus-visible:ring-[3px] focus-visible:ring-ring/50", c.view === view ? "bg-selected font-semibold text-text-link" : "bg-surface-raised text-text hover:bg-text/5")}>
+                {c.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <label className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
+              <span className="sr-only">Search leads by name or number</span>
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
+              <Input type="search" className="pl-9" placeholder="Search by name or number" value={q} onChange={(e) => setQ(e.target.value)} />
+            </label>
+            <Button variant="outline" aria-expanded={filtersShown} aria-controls="lead-filters" data-lead-filters-toggle onClick={() => setToggled(!filtersShown)}><ListFilter aria-hidden />Filters</Button>
           </div>
         </div>
-        <p className="mt-1 text-sm text-text-muted">People who showed interest. Take one to work it, or Engage it when it is a real opportunity.</p>
-        {!can(me, KEY.edit) ? <p data-why-no-take className="mt-1 text-xs text-text-muted">{READ_ONLY_REASON}</p> : null}
-        {can(me, AUTOMATION_KEYS.bulk) && mmBlocked ? <p id="mm-blocked" data-mm-blocked className="mt-1 text-xs text-text-muted">{mmBlocked}</p> : null}
-      </header>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Which leads" className="flex flex-wrap gap-2">
-          {chips.map((c) => (
-            <button key={c.view} type="button" aria-pressed={c.view === view} data-chip={c.view}
-              onClick={() => go(c.view, sources)}
-              className={cn("min-h-8 rounded-full border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", c.view === view ? "border-primary bg-primary/10 font-medium text-text-link" : "border-border bg-surface-raised text-text hover:bg-text/5")}>
-              {c.label}
-            </button>
-          ))}
+        {filtersShown ? (
+          <div id="lead-filters" role="group" aria-label="Filters" className="flex flex-wrap items-end gap-3 border-t border-border px-4 py-3" data-lead-filters>
+            <SourceFilter choices={choices} chosen={sources} toggle={toggle} clear={() => go(view, [])} failed={known.isError} retry={() => known.refetch()} legend="Show leads from these sources" />
+            <ViewsMenu list="fo.sales.leads" kind="fo_person" keys={LEAD_WORDS} noun="leads" describe={(k, v) => (k === "owner" ? owners.name(v) : k === "source" ? words(v) : undefined)} />
+            {view === "all" && !owners.oneUser && owners.choices.length ? <Field label="Owner"><Select value={narrow.owner} onChange={(e) => go(view, sources, { ...narrow, owner: e.target.value })}><option value="">Everyone</option>{owners.choices.map((o) => <option key={o.staffId} value={o.staffId}>{o.displayName}</option>)}</Select></Field> : null}
+            <Field label="Arrived from" error={badRange} calm><DayInput value={typed.from} max={narrow.to || undefined} onDay={(v) => go(view, sources, { ...narrow, to: typed.to, from: v })} /></Field>
+            <Field label="Arrived to"><DayInput value={typed.to} min={narrow.from || undefined} onDay={(v) => go(view, sources, { ...narrow, from: typed.from, to: v })} /></Field>
+            {narrowQs ? <Button variant="link" size="sm" data-clear-filters onClick={() => go(view, sources, { owner: "", from: "", to: "" })}>Clear owner and dates</Button> : null}
+          </div>
+        ) : null}
+        <div className="border-t border-border" data-leads-body>
+          {blocked ? <Said data-source-blocked>The leads from {sources.map(words).join(" or ")} are not shown because the sources could not be loaded. Use Try again beside Source, or choose All sources.</Said>
+            : saved.nothing ? <Said data-empty data-view-nothing role="status">{saved.nothing}</Said>
+            : badRange ? <Said data-empty role="status">Change the dates to see the leads: the from date must be on or before the to date.</Said>
+            : rows.isPending ? <div className="p-4"><Loading label="Loading leads" /></div>
+            : rows.isError ? <p role="alert" className="px-4 py-8 text-center text-sm text-text-danger">{rows.error instanceof StaffApiError ? rows.error.message : "Could not load the leads."} <Button variant="link" size="sm" onClick={() => rows.refetch()}>Try again</Button></p>
+              : !rows.data.length && sources.length ? <Said data-empty role="status">No leads from {sources.map(words).join(" or ")} here. Choose All sources to see every lead.</Said>
+              : !rows.data.length && (narrowQs || saved.qs) ? <Said data-empty role={more ? "status" : undefined}>{narrowQs ? "No leads match the owner and dates chosen." : "No leads match these filters."}</Said>
+              : !rows.data.length ? <NoLeads text={empty} webForm={webForm} />
+                : !shown.length ? <Said role="status">No lead matches “{q.trim()}”{sources.length ? ` among ${sources.map(words).join(" or ")}` : ""}.</Said>
+                  : (
+                    <Table className="rounded-none border-0 [&_td]:h-11 [&_td]:align-middle" label={`Leads: ${CHIPS.find((c) => c.view === view)!.label}`} head={["Lead", "Interested in", "Source", ...(owners.oneUser ? [] : ["Owner"]), view === "unassigned" ? "Waited" : "Arrived", ""]}>
+                    {shown.map((l) => (
+                      <tr key={l.id} data-lead-row={l.number}>
+                        <td>
+                          <Link to={`/front-office/leads/${l.id}`} state={{ from: view }} className="font-medium text-text-link hover:underline [overflow-wrap:anywhere]">{l.name}</Link>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-text-muted">
+                            <span>{l.number}</span>
+                            {!l.ownerStaffId && l.handedFrom ? <span data-handed-from>{`From ${l.handedFrom}`}</span> : null}
+                            {l.possibleMatch ? <Pill tone="info" title="Someone with the same email or phone is already on file. Open the lead to see who.">Possible match</Pill> : null}
+                            {l.fixNumber ? <Pill tone="warn" title="The phone number could not be read. Open the lead to fix it.">Fix number</Pill> : null}
+                          </div>
+                        </td>
+                        <td>{l.interestedIn ?? <span className="text-text-muted">Not given</span>}</td>
+                        <td>{words(l.source)}</td>
+                        {owners.oneUser ? null : <td data-owner>{l.owner ?? <span className="text-text-muted">Nobody</span>}</td>}
+                        <td title={view === "unassigned" ? "Time since the enquiry arrived." : undefined}>{view === "unassigned" ? waitedLabel(l.arrivedAt) : arrivedLabel(l.arrivedAt)}</td>
+                        <td className="text-right">
+                          {canTake && unowned(l) ? <Button size="sm" variant="outline" busy={take.isPending && take.variables?.id === l.id} aria-label={`Take it: ${l.name}, ${l.number}`} onClick={() => take.mutate(l)}>Take it</Button> : null}
+                        </td>
+                      </tr>
+                    ))}
+                    </Table>
+                  )}
         </div>
-        <SourceFilter choices={choices} chosen={sources} toggle={toggle} clear={() => go(view, [])} failed={known.isError} retry={() => known.refetch()} legend="Show leads from these sources" />
-        <label className="w-full sm:w-72">
-          <span className="sr-only">Search leads by name or number</span>
-          <Input type="search" placeholder="Search by name or number" value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
       </div>
-      <div className="flex flex-wrap items-end gap-3" data-lead-filters>
-        <ViewsMenu list="fo.sales.leads" kind="fo_person" keys={LEAD_WORDS} noun="leads" describe={(k, v) => (k === "owner" ? owners.name(v) : k === "source" ? words(v) : undefined)} />
-        {view === "all" && !owners.oneUser && owners.choices.length ? <Field label="Owner"><Select value={narrow.owner} onChange={(e) => go(view, sources, { ...narrow, owner: e.target.value })}><option value="">Everyone</option>{owners.choices.map((o) => <option key={o.staffId} value={o.staffId}>{o.displayName}</option>)}</Select></Field> : null}
-        <Field label="Arrived from" error={badRange} calm><DayInput value={typed.from} max={narrow.to || undefined} onDay={(v) => go(view, sources, { ...narrow, to: typed.to, from: v })} /></Field>
-        <Field label="Arrived to"><DayInput value={typed.to} min={narrow.from || undefined} onDay={(v) => go(view, sources, { ...narrow, from: typed.from, to: v })} /></Field>
-        {narrowQs ? <Button variant="link" size="sm" data-clear-filters onClick={() => go(view, sources, { owner: "", from: "", to: "" })}>Clear owner and dates</Button> : null}
-      </div>
-      {blocked ? <p data-source-blocked className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">The leads from {sources.map(words).join(" or ")} are not shown because the sources could not be loaded. Use Try again beside Source, or choose All sources.</p>
-        : saved.nothing ? <p data-empty data-view-nothing role="status" className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">{saved.nothing}</p>
-        : badRange ? <p data-empty role="status" className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">Change the dates to see the leads: the from date must be on or before the to date.</p>
-        : rows.isPending ? <Loading label="Loading leads" />
-        : rows.isError ? <p role="alert" className="text-sm text-text-danger">{rows.error instanceof StaffApiError ? rows.error.message : "Could not load the leads."} <Button variant="link" size="sm" onClick={() => rows.refetch()}>Try again</Button></p>
-          : !rows.data.length && sources.length ? <p data-empty role="status" className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">No leads from {sources.map(words).join(" or ")} here. Choose All sources to see every lead.</p>
-          : !rows.data.length ? <p data-empty role={more ? "status" : undefined} className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">{narrowQs ? "No leads match the owner and dates chosen." : saved.qs ? "No leads match these filters." : empty}</p>
-            : !shown.length ? <p role="status" className="text-sm text-text-muted">No lead matches “{q.trim()}”{sources.length ? ` among ${sources.map(words).join(" or ")}` : ""}.</p>
-              : (
-                <Table label={`Leads: ${CHIPS.find((c) => c.view === view)!.label}`} head={["Lead", "Interested in", "Source", ...(owners.oneUser ? [] : ["Owner"]), view === "unassigned" ? "Waited" : "Arrived", ""]}>
-                  {shown.map((l) => (
-                    <tr key={l.id} data-lead-row={l.number}>
-                      <td>
-                        <Link to={`/front-office/leads/${l.id}`} state={{ from: view }} className="font-medium text-text-link hover:underline [overflow-wrap:anywhere]">{l.name}</Link>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-text-muted">
-                          <span>{l.number}</span>
-                          {!l.ownerStaffId && l.handedFrom ? <span data-handed-from>{`From ${l.handedFrom}`}</span> : null}
-                          {l.possibleMatch ? <Pill tone="info" title="Someone with the same email or phone is already on file. Open the lead to see who.">Possible match</Pill> : null}
-                          {l.fixNumber ? <Pill tone="warn" title="The phone number could not be read. Open the lead to fix it.">Fix number</Pill> : null}
-                        </div>
-                      </td>
-                      <td>{l.interestedIn ?? <span className="text-text-muted">Not given</span>}</td>
-                      <td>{words(l.source)}</td>
-                      {owners.oneUser ? null : <td data-owner>{l.owner ?? <span className="text-text-muted">Nobody</span>}</td>}
-                      <td title={view === "unassigned" ? "Time since the enquiry arrived." : undefined}>{view === "unassigned" ? waitedLabel(l.arrivedAt) : arrivedLabel(l.arrivedAt)}</td>
-                      <td className="text-right">
-                        {canTake && unowned(l) ? <Button size="sm" variant="outline" busy={take.isPending && take.variables?.id === l.id} aria-label={`Take it: ${l.name}, ${l.number}`} onClick={() => take.mutate(l)}>Take it</Button> : null}
-                      </td>
-                    </tr>
-                  ))}
-                </Table>
-              )}
       <AddLeadPanel key={addKey} open={adding} onOpenChange={panel} />
       {can(me, AUTOMATION_KEYS.bulk) ? <MessageManyDialog key={mmRound} open={messaging} onOpenChange={setMessaging} filter={mmFilter} listWords={`${mmListWords}, as this page lists them`} returnFocus={() => mmButton.current} /> : null}
     </div>
