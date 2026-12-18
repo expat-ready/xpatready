@@ -1,12 +1,11 @@
 // BUG-BATCH A (P-1094, case page C6) by screens: QA-358 on the adult's own link and QA-360 on the officer's "Own links
-// and privacy" row, walked like a person on a fresh isolated copy with Visitor visa released (Demo › Load the configured
-// checkpoint). A fresh case per run (Client A, Sample Partner 38); Sample data, no live AI, US$0. Screenshots at 1440 and
-// 390 px go to $SHOTS (git-ignored; default var/shots-bug-batch-a). Every wait fails loudly.
-//   zsh studio/tools/isolated.sh scr_bba 4471 start && curl -X POST -H 'x-actor: user-A' -H 'content-type: application/json' \
-//     -d '{"sample":"configured"}' localhost:4471/api/demo/load && node studio/tests/check_bug_batch_a_browser.cjs 4471
+// and privacy" row, walked like a person on a fresh isolated copy. It loads Demo › the configured checkpoint itself when
+// Visitor visa is not released on the copy. A fresh case per run (Client A, Sample Partner 38); Sample data, no live AI,
+// US$0. Screenshots at 1440 and 390 px go to $SHOTS (git-ignored; default var/shots-bug-batch-a). Every wait fails loudly.
+//   zsh studio/tools/isolated.sh scr_bba 4509 start && node studio/tests/check_bug_batch_a_browser.cjs 4509
 const { chromium } = require("../node_modules/playwright");
 const fs = require("node:fs"), path = require("node:path");
-const PORT = process.argv[2] ?? "4471", BASE = `http://127.0.0.1:${PORT}`;
+const PORT = process.argv[2] ?? "4509", BASE = `http://127.0.0.1:${PORT}`;
 const SHOTS = process.env.SHOTS ?? path.join(__dirname, "../var/shots-bug-batch-a"); fs.mkdirSync(SHOTS, { recursive: true });
 const results = [];
 const ok = (name, pass, detail = "") => { results.push(pass); console.log(`${pass ? "PASS" : "FAIL"}  ${name}${pass || !detail ? "" : ` — ${String(detail).replace(/\s+/g, " ").slice(0, 400)}`}`); };
@@ -18,8 +17,14 @@ const STAFF = /Confirm section|the officer's|is confirmed before filing/;
 const shot = async (p, name, at) => { for (const w of [1440, 390]) { await p.setViewportSize({ width: w, height: w === 390 ? 844 : 900 }); if (at) await at.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: false }); } await p.setViewportSize({ width: 1440, height: 900 }); };
 
 (async () => {
-  const vv = ((await call("GET", "/runtime/openable")).body ?? []).find((r) => /Visitor visa/.test(r.combination) && r.startable);
-  if (!vv) { console.error("STOP  Visitor visa is not released on this copy"); process.exit(2); }
+  const openable = async () => ((await call("GET", "/runtime/openable")).body ?? []).find((r) => /Visitor visa/.test(r.combination) && r.startable);
+  let vv = await openable();
+  if (!vv) {   // CI (run-suites.sh) starts a blank copy: load the configured checkpoint, as Demo › Load does
+    const l = await call("POST", "/demo/load", { sample: "configured" }, "user-A");
+    if (l.status >= 300) { console.error(`STOP  the configured checkpoint did not load (${l.status})`); process.exit(2); }
+    vv = await openable();
+  }
+  if (!vv) { console.error("STOP  Visitor visa is not released on this copy after loading the configured checkpoint"); process.exit(2); }
   const run = Date.now().toString(36), ADDRESS = `partner.${run}@example.com`;
   const c = await call("POST", "/runtime/cases", { combinationId: vv.combination_id, reference: `BBA-${run}`, clientActor: "user-P", principal: { displayName: "Sample Client A" } });
   const id = c.body?.id, P = c.body?.people?.find((x) => x.role === "principal")?.subject_id;
