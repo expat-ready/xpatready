@@ -337,3 +337,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7817 (sign-up code): Lead read the diff in full on 262f5621, nothing to change; a fresh reviewer is on it.
 * https://github.com/expat-ready/xpatready/pull/7785 (UI-1b): Approve on 352d434d posted. https://github.com/expat-ready/xpatready/pull/7809 (CL-L): Approve on 474aebf8 posted, open now. https://github.com/expat-ready/xpatready/pull/7808 (CL-C): question answered (one name, "Content"; QA-1128's menu parts stay open).
 * QA-SWEEP-FILMRUN told to push its run 2 on a new branch.
+
+## 00:15 IST, 19 Dec (Lead 21), check done 00:13
+* Merged 00:03: https://github.com/expat-ready/xpatready/pull/7680, before the 01:53 nightly. The desk requeued https://github.com/expat-ready/xpatready/pull/7730 and https://github.com/expat-ready/xpatready/pull/7703 (est. 01:29, 01:44).
+* Lead reads posted: https://github.com/expat-ready/xpatready/pull/7817 on f37427d8, https://github.com/expat-ready/xpatready/pull/7792 on b41aa2f8.
+* https://github.com/expat-ready/xpatready/pull/7785 (UI-1b): parts 17 and 21 red; its lane is converting the last old check (check_c69).
+* https://github.com/expat-ready/xpatready/pull/7753: one part still running. When parts (3) is green, post "Batch failures covered:" naming check_cluster_s_add_person_limits.ts; it then needs a requeue (founder's word, desk's click). https://github.com/expat-ready/xpatready/pull/7749: the same wait, part 22.
+* Retest of https://github.com/expat-ready/xpatready/pull/7751: QA-393 and QA-1423 stay open in part (runtime/cases.tsx:537 and :269: no heading on the case page as a client; no Try again when Cases fails to load). For the 09:00 lanes, with clusters I and AM.
+* QA-SWEEP-FILMRUN run 2 pushed (claude/qa-sweep-filmrun-run2): 12 of 12 scenes, no video saved (cloud ffmpeg).
