@@ -34,31 +34,50 @@ def labels(pr):
     return {(l.get("name") if isinstance(l, dict) else str(l)) for l in pr.get("labels") or []}
 
 
-def is_product(pr, repo=None):
-    """True for an open, non-draft product PR (the title classification above)."""
+def checked(pr, repo=None):
+    """True for a PR that gets a wip-cap check: open, not a draft, base main, head in this repository, not a batch."""
     if pr.get("state", "open") != "open" or pr.get("draft"):
         return False
     base, head = pr.get("base") or {}, pr.get("head") or {}
-    if base.get("ref", "main") != "main":
-        return False
-    ref = head.get("ref") or ""
-    if ref.startswith("mergify/") or ref.startswith("dependabot/"):
+    if base.get("ref", "main") != "main" or (head.get("ref") or "").startswith("mergify/"):
         return False
     hrepo = (head.get("repo") or {}).get("full_name")
-    if repo and hrepo and hrepo != repo:
-        return False
+    return not (repo and hrepo and hrepo != repo)
+
+
+def outside(pr):
+    """The reason a checked PR is outside the cap (not counted), or None for a product PR."""
     title = pr.get("title") or ""
-    return not (NOT_PRODUCT.search(title) or LAB.search(title) or MAIN_RED.search(title))
+    if ((pr.get("head") or {}).get("ref") or "").startswith("dependabot/"):
+        return "a dependabot PR"
+    if NOT_PRODUCT.search(title):
+        return "a qa: or records: title"
+    if LAB.search(title):
+        return "a lab, pipeline or tooling title"
+    if MAIN_RED.search(title):
+        return "a main-red fix (P-214 or Revert)"
+    return None
+
+
+def is_product(pr, repo=None):
+    """True for an open, non-draft product PR (the title classification above)."""
+    return checked(pr, repo) and outside(pr) is None
 
 
 def decide(prs, cap=CAP, repo=None):
-    """[(pr, conclusion, summary)] for every product PR, oldest first."""
-    prod = sorted((p for p in prs if is_product(p, repo)), key=lambda p: int(p["number"]))
+    """[(pr, conclusion, summary)] for every checked PR, oldest first. A PR outside the cap passes (Mergify routes by
+    files, this by title: a PR titled pipeline: that carries app code would otherwise wait forever for its check)."""
+    prs = sorted((p for p in prs if checked(p, repo)), key=lambda p: int(p["number"]))
+    prod = [p for p in prs if outside(p) is None]
     n = len(prod)
     fin = [p for p in prod if LABEL in labels(p)]
     room = max(0, cap - len(fin))
     out, used = [], 0
-    for p in prod:
+    for p in prs:
+        why = outside(p)
+        if why:
+            out.append((p, "success", "outside the WIP cap (%s): %d open product PRs (cap %d)" % (why, n, cap)))
+            continue
         if LABEL in labels(p):
             out.append((p, "success", "on the finish list: %d open product PRs (cap %d)" % (n, cap)))
         elif n <= cap or used < room:
@@ -68,7 +87,7 @@ def decide(prs, cap=CAP, repo=None):
             out.append((p, "failure", "over the WIP cap: %d open product PRs (cap %d, P-1093); this is one of the newest "
                         "outside the finish list. Fix: finish or close an older product PR, or the Lead adds this PR to "
                         "product/finish-list.txt" % (n, cap)))
-    return out
+    return sorted(out, key=lambda r: int(r[0]["number"]))
 
 
 def api(url, token, data=None, method="GET"):
@@ -92,6 +111,8 @@ def post():
             prs += got
             if len(got) < 100:
                 break
+        else:
+            raise RuntimeError("over 1,000 open PRs: the count would be cut short")
     except Exception as e:   # fail closed: no partial count is posted
         print("wip-cap: cannot read the open PRs (%s); nothing was posted" % e); return 1
     bad = 0
@@ -110,7 +131,7 @@ def post():
             print("#%s %s %s" % (p["number"], concl, summary))
         except Exception as e:
             bad += 1; print("#%s: post failed (%s)" % (p["number"], e))
-    print("wip-cap: %d product PRs, %d over the cap, %d post failures" % (len(rows), sum(1 for r in rows if r[1] == "failure"), bad))
+    print("wip-cap: %d checked PRs, %d product, %d over the cap, %d post failures" % (len(rows), sum(1 for r in rows if outside(r[0]) is None), sum(1 for r in rows if r[1] == "failure"), bad))
     return 1 if bad else 0
 
 
@@ -122,6 +143,8 @@ def selftest():
                 "repo": {"full_name": "o/r"}}}
     def got(prs, cap=8):
         return {p["number"]: c for p, c, _ in decide(prs, cap, "o/r")}
+    def prod(prs, cap=8):
+        return {p["number"]: c for p, c, _ in decide(prs, cap, "o/r") if outside(p) is None}
     def ok(name, cond):
         nonlocal fails
         print(("PASS " if cond else "FAIL ") + name); fails += 0 if cond else 1
@@ -139,8 +162,12 @@ def selftest():
               pr(208, draft=True), pr(209, ref="mergify/merge-queue/abc"), pr(210, ref="dependabot/npm/x"),
               pr(211, "QA: upper case"), pr(212, "Records: upper")]
     g = got(nine[:8] + others)
-    ok("qa:, records:, pipeline/tooling/lab, P-214 and Revert fixes, drafts, batches, dependabot: not counted, no check",
-       set(g) == set(range(101, 109)) and set(g.values()) == {"success"})
+    ok("qa:, records:, pipeline/tooling/lab, P-214 and Revert fixes, dependabot: not counted, and pass (never stuck without a check)",
+       set(prod(nine[:8] + others)) == set(range(101, 109)) and set(g.values()) == {"success"}
+       and {201, 202, 203, 204, 205, 206, 207, 210, 211, 212} <= set(g))
+    ok("drafts and merge-queue batches get no check", 208 not in g and 209 not in g)
+    g = got(nine + [pr(401, "ship-security: SEC-3 headers"), pr(402, "cleanup: x")])
+    ok("over the cap, a ship-security:/cleanup: PR still passes and is not counted", g[401] == g[402] == "success" and g[109] == "failure")
     fork = pr(301); fork["head"]["repo"]["full_name"] = "someone/fork"
     ok("a fork's PR is not counted", 301 not in got(nine[:8] + [fork]))
     base = pr(302); base["base"]["ref"] = "lead/x"

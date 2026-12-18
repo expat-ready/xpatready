@@ -9,8 +9,10 @@
 # completion (workflow_run) runs MAIN's copy of this file, which holds the write scope (write-token.py: no PR-controlled
 # code with a write token, W0-W3, T1-T3). The schedule is the backstop (a missed event). No pull_request_target (public
 # repository: GitHub restricts it by default; reviewer-gate.yml's header). Only main's wip-cap.py runs (sparse checkout
-# of main; nothing of the PR is checked out or run); the PRs are read through the API as data. Token: GITHUB_TOKEN, checks: write and pull-requests: read, nothing else. No concurrency
-# group (P-371: nothing is cancelled); every run recomputes every head, so a late run only repeats the same answer.
+# of main; nothing of the PR is checked out or run); the PRs are read through the API as data. Token: GITHUB_TOKEN,
+# checks: write and pull-requests: read, nothing else. One run at a time (cancel-in-progress false, P-371: a running count
+# is never cancelled), so an earlier read never posts after a later one; GitHub keeps only the newest waiting run, and
+# every run recomputes every head from the PRs as they are when it starts.
 # Test: python3 -I product/tools/wip-cap.py --self-test (ci.yml, the tools' list). US$0.
 name: wip-cap-count
 on:
@@ -21,6 +23,9 @@ on:
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 permissions: {}
+concurrency:
+  group: wip-cap
+  cancel-in-progress: false
 jobs:
   count:
     runs-on: ubuntu-latest
