@@ -91,7 +91,7 @@ const post = (path, body, actor = "user-A") => new Promise((done, fail) => {
     // keyboard. Fail on main: the refusal is on the field, but focus stays on the button pressed.
     {
       const fam = ((await api("/runtime/cases", "user-O")).body?.cases ?? []).find((c) => c.reference === "SAMPLE-VV-FAMILY-1");
-      const x = await open("user-O", `/cases/${fam.id}`);
+      const x = await open("user-O", `/cases/${fam.id}/documents`);
       await x.p.locator("[data-line-menu]").first().waitFor({ timeout: 60000 });
       let found = false;
       for (const m of await x.p.locator("[data-line-menu]").all()) {
@@ -170,7 +170,7 @@ const post = (path, body, actor = "user-A") => new Promise((done, fail) => {
       const fam = ((await api("/runtime/cases", "user-O")).body?.cases ?? []).find((c) => c.reference === "SAMPLE-VV-FAMILY-1");
       const filled = (p) => p.evaluate(() => [...document.querySelectorAll("[data-slot=button]")].filter((b) => /(^|\s)bg-primary(\s|$)/.test(b.className) && b.getBoundingClientRect().height > 0)
         .map((b) => ({ words: (b.textContent ?? "").trim().slice(0, 30), h: Math.round(b.getBoundingClientRect().height) })));
-      for (const [actor, path, ready] of [["user-A", "/", "main"], ["user-A", `/c/${id}/configuration?area=documents`, "main"], ["user-O", `/cases/${fam.id}`, "[data-line-menu]"]]) {
+      for (const [actor, path, ready] of [["user-A", "/", "main"], ["user-A", `/c/${id}/configuration?area=documents`, "main"], ["user-O", `/cases/${fam.id}/documents`, "[data-line-menu]"]]) {
         const x = await open(actor, path, 375, 812);
         await x.p.locator(ready).first().waitFor({ timeout: 60000 }); await x.p.waitForTimeout(800);
         const b = await filled(x.p);
