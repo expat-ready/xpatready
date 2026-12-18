@@ -1,17 +1,19 @@
-Title: qa: after-merge 18 Dec (W1-1) round 5 — QA-1343 closed after #7627; #7634 and #7766 PASS
+Title: qa: after-merge 18 Dec round 6 — #7485's rows: QA-1111, QA-1122, QA-394, QA-292, QA-1130 closed; QA-334 narrowed
 
-Records and qa paths only. Cloud qa lane, brief W1-1, rounds asked by Lead 21 and Desk 7. Live AI off, US$0. Rounds 1-4 merged as https://github.com/expat-ready/xpatready/pull/7761 and https://github.com/expat-ready/xpatready/pull/7774.
+Records and qa paths only. Cloud qa lane; round asked by Lead 21. Live AI off, US$0. Tested on main b63db5fccb, with the web rebuilt for it.
 
 ## What
-* `qa/reports/after-merge-2026-12-18-1941.md`, round 5:
-  * #7766 (c75 race, tests): PASS, 37/37 twice.
-  * #7634 (UI-6 case header): PASS. 7 suites exit 0, and the qa GJ14 checks 29/29 and 26/26.
-  * #7627: PASS, and **QA-1343 (Major, film path) closed**. Its check is 33/33. The 659-address replay counts 0 addresses for QA-1343, and COUNTED is 0, exit 0.
-* `qa/BUGS.md`: QA-1343 removed; the dated summary line extended.
-* `qa/BUGS-CLOSED.md`: QA-1343 added, with main's sha (bbc37be7b9), the commands and the date.
+* `qa/reports/after-merge-2026-12-18-2005.md`, round 6:
+  * `check_minor_batch_h_browser.cjs` 35/35, exit 0.
+  * New `tests/qa/check_qa1111_1122_named_buttons.ts` 13/13, exit 0. Every button QA-1111 and QA-1122 name measures 44 px at 375 x 812, the sign page's 3 buttons and "Invite people" included. The 1440 px fail side measures 36.
+* `qa/BUGS.md`: QA-1111, QA-1122, QA-394, QA-292 and QA-1130 removed. QA-334 is narrowed to its 2 faults left: the drawer's "Provided by" next to "Who provides it when shared", and the cut-off release line.
+* `qa/BUGS-CLOSED.md`: the 5 rows, each with sha, command and date.
 
 ## Counts
-0 new bugs. 1 closed (QA-1343); with QA-1342 in round 2, both stray-address Majors the replay counts are now 0. No FILM-1-READY line changes colour: line 1 still has QA-1340, QA-1341 and QA-1363 open.
+0 new bugs, 5 closed (all Minor), 1 narrowed. No FILM-1-READY line moves: none of these rows is film-path.
+
+## Question for the tech lead
+QA-334 (2) and (3): a fix row, or is (2) as designed? (report)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

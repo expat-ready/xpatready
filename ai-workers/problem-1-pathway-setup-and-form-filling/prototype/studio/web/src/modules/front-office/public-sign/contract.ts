@@ -20,10 +20,14 @@ export const Summary = z.object({
 });
 export type Summary = z.infer<typeof Summary>;
 export const Waiting = z.object({
-  state: z.literal("WAITING"), message: z.string(), firm: z.string(), document: z.string(), version: z.number(),
+  state: z.literal("WAITING"), message: z.string(), firm: z.string(), document: z.string(),
+  /** QA-1431: the agreement's own name (an uploaded document's title, "Retainer agreement"); null for a consultation. */ title: z.string().nullable().optional(),
+  version: z.number(),
   codeRequired: z.boolean(), consentText: z.string(), consentTextVersion: z.string(), brand: Brand, summary: Summary.nullable(),
 });
 export type Waiting = z.infer<typeof Waiting>;
+/** QA-1431: the page and its tab name the agreement as the portal's to-do did ("Sign Engagement agreement"), else its kind. */
+export const signTitle = (w: Pick<Waiting, "title" | "document">) => (w.title ? `Sign ${w.title}` : `Sign your ${w.document}`);
 export const Ended = z.object({ state: z.enum(["UPDATED", "WITHDRAWN", "DECLINED", "SIGNED", "EXPIRED", "REPLACED"]), message: z.string(), firm: z.string(), brand: Brand });
 export type Ended = z.infer<typeof Ended>;
 /** FO-6j: a signed link with the client's invoice to pay (the door's sentence names the number and the amount). */

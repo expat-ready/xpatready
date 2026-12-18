@@ -1,9 +1,9 @@
 // FO-6 part 3 and part 4a: retainer signing on the fake vendor (api/src/front-office/signing/): the state read and the provider's
 // webhook door; the platform's MailPort for "Your signed agreement"; the file store is the retainer feature's
 // (LocalFiles, front-office-retainers.ts) and the clock the platform's. The send step is called from FO-5's Send.
-// Part 4c: the firm signer's link (on the state read's controller), and on a lane copy only (PLATFORM_ENVIRONMENT=local) the
-// stand-in signing page with the fake's links pointing at it; anywhere else the page is not registered, and a start that
-// registers it fails (`assertStandInPageAllowed`, Lead 29 on #3490).
+// Part 4c: the firm signer's link (on the state read's controller), and on a lane copy (PLATFORM_ENVIRONMENT=local) or staging
+// (test; STAGING-STAND-IN-SIGNING) only the stand-in signing page with the fake's links pointing at it; anywhere else
+// (production) the page is not registered, and a start that registers it fails (`assertStandInPageAllowed`, Lead 29 on #3490).
 // FO-6v part 2 (R1.54, QA-851): the adapter comes from the chooser (front-office/signing/choose.ts): BoldSign when its API
 // key and webhook secret are both set (any environment; the stand-in page is then not registered), else the fake as before.
 import type { Feature } from "../features.ts";
@@ -33,12 +33,13 @@ export function signingFeatureFor(env: string | undefined, boldsign: BoldSignSet
   const choice = signingChoiceOf(env, boldsign);
   if (choice.note) console.warn(choice.note);   // setting names only, never a value
   const feature = {
-    controllers: [SigningController, SigningHooksController, SigningDoorController, ...(choice.adapter === "fake-page" ? [FakeSigningPageController] : [])],   // 4b: the public door; 4c: the stand-in page (local, on the fake only)
+    controllers: [SigningController, SigningHooksController, SigningDoorController, ...(choice.adapter === "fake-page" ? [FakeSigningPageController] : [])],   // 4b: the public door; 4c: the stand-in page (local or staging, on the fake only)
     providers: [{ provide: Signing, useFactory: (db: Db, files: LocalFiles, clock: PlatformClock, mail: MailPort, notifications?: NotificationPort) => {
       useSigningMail(mail);
       useSigningNotifications(notifications ?? null);   // FO-5d: a retainer's decline tells the prospect's owner (none bound: nobody)
       const now = () => new Date(clock.now());
-      // Part 4c: on a lane copy the fake's embedded links open the copy's own stand-in page (else signing.fake.invalid);
+      // Part 4c: on a lane copy or staging the fake's embedded links open the server's own stand-in page at
+      // signingPublicBase (STUDIO_PUBLIC_URL on staging; else signing.fake.invalid);
       // FO-6v part 2: BoldSign when both its secrets are set. Null keeps the process's default fake.
       const port = chooseSigning(choice, boldsign, { now, linkBase: signingPublicBase });
       if (port) useSigningPort(port);

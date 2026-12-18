@@ -22,11 +22,14 @@ import { DeclinedNotice } from "./declined";
 import { OFFLINE_FROM, SignedOfflinePanel, WITHDRAWABLE, WithdrawPanel } from "./end-panels";
 import { FirmSignCard, SignedFiles } from "./firm-sign";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
+import { dateTimeWords, LOADING_TIME } from "@/lib/format";
+import { useFirmZone } from "@/lib/firm-zone";
 
 type Row = { label: string; amount: string; when: string; dueOn: string };
 const rowsOf = (r: Retainer): Row[] => r.version.fees.map((f) => ({ label: f.label, amount: f.amountMinor === null ? "" : (Number(f.amountMinor) / 100).toFixed(2), when: f.when, dueOn: f.dueOn ?? "" }));
 const when = (code: string) => WHEN.find(([k]) => k === code)?.[1] ?? code;
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" }) : "");
+/** QA-613: through the one formatter (lib/format.ts), in the firm's zone; "…" while the zone loads. */
+const day = (iso: string | null, zone: string | null) => (!iso ? "" : zone ? dateTimeWords(iso, zone) : LOADING_TIME);
 /** A company contact's role in words (review n3). */
 const ROLE: Record<string, string> = { SIGNATORY: "Signatory", PRIMARY: "Primary contact", HR: "HR", BILLING: "Billing", OTHER: "Other" };
 const BLOCKER_FIELD: Record<string, string> = { fees: "fo-fees", representativeStaffId: "fo-rep", "client.name": "fo-values", signerPersonId: "fo-signer" };
@@ -34,6 +37,7 @@ const BLOCKER_FIELD: Record<string, string> = { fees: "fo-fees", representativeS
 const DISCLOSURE = "conflict.disclosure";
 
 function RetainerBody({ id }: { id: string }) {
+  const zone = useFirmZone();   // QA-613: dates in the firm's zone, never the browser's
   const me = useStaff(), qc = useQueryClient(), toast = useToast(), key = ["fo", "retainers", "one", id];
   const one = useQuery({ queryKey: key, retry: false, queryFn: async () => Retainer.parse(await staffApi(`/front-office/retainers/${encodeURIComponent(id)}`)) });
   const { refetch } = one, reread = React.useCallback(() => refetch(), [refetch]);   // FO-6ds r154: a stable callback for the firm-signing card (review nit 4)
@@ -214,7 +218,7 @@ function RetainerBody({ id }: { id: string }) {
                 <li key={x.n} data-version-row={x.n} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                   <span className="font-medium">Version {x.n}</span>
                   {x.n === r.version.n ? <Pill tone="info">Current</Pill> : null}
-                  <span className="text-text-muted">{x.sentAt ? `Sent ${day(x.sentAt)}` : "Not sent"}{x.endedAt ? ` · ${x.endReason === "UPDATED" ? "Replaced by a newer version" : "Ended"} ${day(x.endedAt)}` : ""}{x.note ? ` · ${x.note}` : ""}</span>
+                  <span className="text-text-muted">{x.sentAt ? `Sent ${day(x.sentAt, zone)}` : "Not sent"}{x.endedAt ? ` · ${x.endReason === "UPDATED" ? "Replaced by a newer version" : "Ended"} ${day(x.endedAt, zone)}` : ""}{x.note ? ` · ${x.note}` : ""}</span>
                   {can(me, R_KEY.download) ? <Button variant="link" size="sm" onClick={() => void download(x.n)} aria-label={`Download version ${x.n}`}>Download</Button> : null}
                 </li>
               ))}

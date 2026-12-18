@@ -194,8 +194,10 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
         {sections.map((s, i) => <nav aria-label={`${s.group.label} sections`} key={s.group.id} className={i ? "mt-3" : undefined} data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!) : groupHead(s.group.label, here === s.group.id)}<div className="mt-1 flex flex-col gap-1">{body(s).map(link)}</div></nav>)}
         {demoOn ? <nav aria-label="Demo sections" className={cn("mt-3 p-1", demoBox)}>{groupHead("Demo · public pages", false)}{demo}</nav> : null}</div>
     // UI-2 (concept §2.1, §3; F2): a 248 px white column (--side-w) with a 1 px border, 12 px inside, 12 px between groups;
-    // it stays in view while the page scrolls (sticky below the header and the open-items strip, --ws-top) and scrolls itself.
-    : <div className="hidden w-62 shrink-0 self-start border-r border-border bg-surface-raised px-3 pt-4 pb-6 md:sticky md:top-[var(--ws-top,3.5rem)] md:block md:h-[calc(100dvh-var(--ws-top,3.5rem))] md:overflow-y-auto" data-staff-menu>
+    // it stays in view while the page scrolls (sticky below the header and the open-items strip, --ws-top) and scrolls itself;
+    // as tall as the window less the header, the strip and a Sample ribbon (--sample-ribbon-h, 0 once it scrolls away), so its foot
+    // is the window's foot, at the top and scrolled, however short the menu (review Nit 2, round 2 R2-1).
+    : <div className="hidden w-[var(--side-w)] shrink-0 self-start border-r border-border bg-surface-raised px-3 pt-4 pb-6 md:sticky md:top-[var(--ws-top,3.5rem)] md:block md:h-[calc(100dvh-var(--ws-top,3.5rem)-var(--sample-ribbon-h,0px))] md:overflow-y-auto" data-staff-menu>
         {sections.map((s, i) => <nav aria-label={s.group.label} key={s.group.id} className={i ? "mt-3" : undefined} data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!) : groupHead(s.group.label, here === s.group.id)}<div className="mt-1 flex flex-col gap-1">{body(s).map(link)}</div></nav>)}
         {demoOn ? <nav aria-label="Demo" className={cn("mt-3 p-1", demoBox)}>{groupHead("Demo · public pages", false)}{demo}</nav> : null}</div>;
 }

@@ -37,9 +37,9 @@ export const NAV_ICONS: Readonly<Record<string, NavIconName>> = {
 };
 
 /** One menu entry: from My account's list (`account`, drawn with data-account-section and its count) or the Work list (`work`). */
-/** UI-2: the selected tint of the side menu's and the settings hub's current entry: UI-1a's --color-selected (primary-50,
- *  a 12 % primary mix in the dark sheet); until that sheet is on main, a 10 % primary mix on the surface, which reads in both themes. */
-export const SELECTED_BG = "bg-[var(--color-selected,color-mix(in_srgb,var(--color-primary)_10%,var(--color-surface-raised)))]";
+/** UI-2: the selected tint of the side menu's and the settings hub's current entry: UI-1a's --color-selected (styles/shell.css:
+ *  primary-50, a 12 % primary mix in the dark sheet). */
+export const SELECTED_BG = "bg-selected";
 export type NavEntry = { label: string; to: string; group: NavGroupId; source: "account" | "work"; count?: AccountSection["count"]; hint?: string; icon?: NavIconName };
 export type NavSection = { group: NavGroup; entries: NavEntry[] };
 

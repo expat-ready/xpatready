@@ -10,7 +10,7 @@ Lane UI-SHELL-A, PR 2 of 5 (UI-1a → **UI-2** → UI-4 → UI-1b → UI-3; conc
 * **The column** (≥ 768 px): 248 px (`w-62`, `--side-w`), white, 1 px border, 16 px top, 12 px sides, 24 px bottom; **sticky** under the header and the open-items strip (`--ws-top`, set by `components/workspace.tsx`), as tall as the window, scrolling itself (F2).
 * **Group headers:** 14 px / 600 in the heading font, the text colour, 32 px high, 12 px between groups. The group holding the current page is in the link colour (primary-700) with a 6 px primary dot before it, and only that one. The Work heading keeps its link to Home (NAV-HOME-FIX) and takes the selected tint while the page is Home.
 * **Entries:** 36 px, 12 px inside, a 16 px lucide icon 12 px before the words (muted; primary on the current entry). The current entry: the selected tint, the link colour at 600, and a 3 px primary bar on the column's left edge (6 px from top and bottom, rounded on the right).
-* **Selected tint:** UI-1a's `--color-selected` (primary-50; a 12 % mix in the dark sheet). Until #7631 is on main the class falls back to a 10 % primary mix on the surface, which reads in both themes: the axe journey caught the first fallback (primary-50 alone) failing contrast in the dark theme, and this is the fix.
+* **Selected tint:** UI-1a's `--color-selected` (`bg-selected`: primary-50; a 12 % mix in the dark sheet), and the column's width is UI-1a's `--side-w`. #7631 is on main (merged into this branch, 18 Dec), so the earlier fallback is gone.
 * **No Leads pill, no note under the menu** (Done-when): the column holds the groups only; Leads has its icon and words. The Tasks count keeps its look: the mockup's lighter pill (`modules/platform/tasks/badge.tsx`) is the follow-up row UI-SHELL-A2, shaped after #7631 merges (Lead 15, 18 Dec: one item = one PR).
 * **G14:** the settings hub's menu beside a section (≥ 1280 px) draws its group labels 14 px / 600 in the text colour, and its current section in the same selected tint at 600.
 * **Below 768 px** the menu rows above the page keep their look (no icons): the phone menu is UI-4's drawer (QG-1) and UI-3's behaviour.
@@ -19,9 +19,18 @@ Two differences from the mockup, both on purpose:
 1. Entries sit **4 px apart** where the mockup has 2 px: the spacing ratchet (`type-scale.mjs --space`, UI-BAR-ENFORCE) holds main at 613 values off the 4 px grid, and 2 px would add one.
 2. The mockup's Work group lists **Home** as its first entry; here Home stays the Work heading's link (NAV-HOME-FIX), since moving entries is UI-3's.
 
-`font-heading` is UI-1a's token: until #7631 merges the class draws nothing and the headers inherit Inter, the same face (P-1081), so the look is the same either way.
+`font-heading` is UI-1a's token (Inter for now, P-1081).
 
 ## Checks and results
+**Re-run 18 Dec, after origin/main (05a5c7bc1, with #7631) was merged in, head 17eccc5e10 (handed over by Lead 21):**
+* `check_ui2_menu_look_browser.ts` (1440 and 390): **40/40, exit 0, twice** on a fresh copy (`screens_ui2` 4451), and **40/40, exit 0, twice** on a second fresh copy (`screens_ui2b` 4453, which took the shots). On origin/main 05a5c7bc1 with the same test: **25/40, exit 1** (fails as it should).
+* Axe journey `check_pl11_a11y.ts` (fresh `screens_pl11` 4447): **250/250, exit 0** (0 problems, both themes).
+* `check_adopt05_nav_shell_browser.ts` **43/43**, `check_adopt13_settings_hub_browser.ts` **45/45**, `check_pf6a_frame_browser.ts` **52/52**, each exit 0 on its own fresh copy.
+* Shots refreshed from that run (below); against `design/mockups/home-1440.png`: icons, 14/600 headers, the blue dotted current group, the 3 px bar and the tint match. The mockup's collapsible groups and entry order are UI-3's.
+
+* **Fresh reviewer, whole head 9fb6f161e0:** Approve, 0 Important, 3 Nits (`screens/UI-SHELL-POLISH/review-ui-2.md`), all three fixed in the next commit: (1) the unused `head` helper removed and its eslint suppression pruned (`eslint-suppressions.json`, as ci.yml's eslint step says to shrink the baseline); (2) the column's height is now at most the window less `--ws-top` and the Sample ribbon (`--sample-ribbon-h`), so its foot is never below the window with recording off; (3) M5 also checks that the menu's foot is inside the window (scrolled and at the top) and that it scrolls itself. After the fixes: `check_ui2_menu_look_browser.ts` **42/42, exit 0, twice** (fresh `screens_ui2c` 4454); axe journey **250/250, exit 0**; eslint on frame.tsx and the test exit 0 with no suppression.
+
+Earlier run (before the merge):
 * `tests/check_ui2_menu_look_browser.ts` (new, isolated copy, the Sample firm's Owner, recording on): **40/40**.
   * At 1440, on Home, Team, Settings, Cases and Profile:
     * M1: headers are 14/600, and only the current group is blue with a 6 px dot.
@@ -67,7 +76,7 @@ On the demo: http://localhost:4400/platform/team as the Owner at 1440 (Firm in b
 Cost: US$0 (no model call, live AI off).
 
 ## Questions for the tech lead
-1. **Order with #7631 (Lead 15, 18 Dec):** the reviewer starts once #7631 has merged and this branch has main in it. This branch falls back on its own for `--color-selected` and `--font-heading`, so the look holds before and after.
+1. **Order with #7631: done.** #7631 merged; main is in this branch and the fallbacks are removed.
 2. **Tasks pill: answered** (Lead 15): not in this PR; follow-up row UI-SHELL-A2 after #7631 merges.
 
 Card unchanged: the frozen lines of `web/src/MODULE.md` are untouched; this PR's items are in `web/src/MODULE.rows/UI-2.md`.

@@ -17,6 +17,7 @@ import { addedOn, browserRefusal, creationOptions, passkeysWork, PASSKEY_PAGE_WO
 import { ConfirmItsYou, staffChange, takeWaiting } from "./staff/step-up";
 import { PlatformFrame } from "./frame";
 import { twoStepWords } from "./account/two-step-words";
+import { ChangePassword } from "./account/change-password";
 import { staffApi, StaffApiError, useStaffToken } from "./session";
 
 const Account = z.object({
@@ -132,6 +133,7 @@ function Profile() {
       <Row label="Email">{a.email}</Row>
       <Row label="Roles">{a.roles.length ? a.roles.map(words).join(", ") : "No role"}</Row>
       <Row label="Licence">{l ? [words(l.representativeType), l.licensingBody, l.licenceNumber].filter(Boolean).join(" · ") : "No licence recorded."}</Row>
+      <Row label="Password"><ChangePassword /></Row>
       <Row label="Two-step sign-in"><span data-two-step-state>{twoStepWords(a.twoStep)}</span>{a.twoStepRequired ? <span className="block text-text-muted">Two-step sign-in is required for everyone.</span> : null}</Row>
       <Row label="Passkeys"><Passkeys staffId={a.staffId} /></Row>
     </dl>
