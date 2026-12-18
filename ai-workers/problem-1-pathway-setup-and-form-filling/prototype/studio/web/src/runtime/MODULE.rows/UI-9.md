@@ -1,0 +1,2 @@
+Tests: tests/check_ui9_case_tabs.ts, tests/check_ui9_case_tabs_browser.ts
+Entry points: UI-9 (UI-SHELL-POLISH §11.3, P-1060): the case page's tabs, each its own address under `/cases/:id` (Overview at `/cases/:id`; `people`, `documents`, `forms`, `findings` (Review), `submission`, `notes`), from `case-tabs-rules.ts`; IR-6's in-page addresses (`#documents`, `#forms-h` …) land on their tab (`case-old-anchors.tsx`); the sections inside a tab are a vertical "On this tab" list (`case-tab-sections.tsx`), never tabs.
