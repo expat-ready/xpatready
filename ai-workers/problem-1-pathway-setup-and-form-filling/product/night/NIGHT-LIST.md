@@ -17,6 +17,8 @@ Go given:
 | 4 | fix | /next screens CL-L | briefs/2026-12-18-4.md |  |
 | 5 | fix | /next screens CL-AD2 | briefs/2026-12-18-5.md |  |
 | 13 | fix | /next runtime PIPE-BATCH-1218 | briefs/2026-12-18-13.md |  |
+| 15 | fix | /next screens READINESS-STATE | briefs/2026-12-18-15.md |  |
+| 16 | fix | /next screens ELIG-OFF-CASE | briefs/2026-12-18-16.md |  |
 
 **qa rows for the same go.** `night-list.py` has no kind for a qa run that polls no PR, so they are listed here and not in its table: its `started` check does not count them, and the desk records each session by its number. Each brief passes `brief-check.sh --brief`.
 

@@ -125,3 +125,6 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7723: read line posted on 59cce987; a draft until after Sunday (P-1102).
 * https://github.com/expat-ready/xpatready/pull/7679 ruling: part 21 is a real focus bug in the questionnaire page, not this PR's change; UI-8 fixes it on its own branch `claude/ui8-open-case-panel` (replaces the separate branch asked for at 18:10). A fresh reviewer then gives its own line on the new head.
 * Next: 7747 whole diff, the question on 7669.
+
+## 18:3x IST: a founder decision had been dropped
+* **P-1095 (2) and (3), due before Film 1's final take, had no row, lane or PR.** Now rows READINESS-STATE (night row 15, can start now; scene 10 still shows "Not ready · 77%") and ELIG-OFF-CASE (night row 16, after 7634 and 7679). The desk asks the founder to start them. (4), (5), (6) are after the film: row REQ-1218-NEW-ROWS.
