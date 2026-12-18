@@ -371,3 +371,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7756: main merged in by the Lead (72001916), every bug row kept.
 * https://github.com/expat-ready/xpatready/pull/7785 (UI-1b) queued 01:28, est. 04:33.
 * https://github.com/expat-ready/xpatready/pull/7732 (UI-9): old lane silent, no answer by 01:45; UI-8's lane (session_01Ln6TiQJ8Q6NBugZ72D7KZ7) asked to take it over from e04eb736.
+
+## 01:49 IST, 19 Dec (Lead 21), check done 01:49
+* GitHub's fault looks over: no new failed run since 01:38.
+* https://github.com/expat-ready/xpatready/pull/7732 (UI-9): the UI-8 lane did NOT take it. Its brief limits it to its own branch and it asks the founder first. The Lead does not press it or ask another lane instead: the founder's one line in that lane (session_01Ln6TiQJ8Q6NBugZ72D7KZ7) is needed. On the morning page.
+* Lane B finished (https://github.com/expat-ready/xpatready/pull/7822): of 20 bugs, 13 closed, 6 still open (QA-407, QA-1310, QA-813, QA-393, QA-1423, QA-1346), QA-1347 not retested. For the Sat 09:00 list: those six, plus the stray replay's QA-1344 rule accepts the no-access state.
