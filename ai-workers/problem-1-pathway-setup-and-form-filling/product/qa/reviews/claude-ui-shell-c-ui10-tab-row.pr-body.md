@@ -111,8 +111,26 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
   * The message is cleared on a sign-out and on every change of person.
   * Undo is live only while its new tab is open, both when the message is drawn and in `undo()`. This also covers a tab removed without `closeMany`.
 
-  R6b holds it: sign out with Undo showing, sign in as another person, open a lead. Expected: no Undo, no earlier title, one tab. On e14184d's `workspace.tsx` this line fails (62/63); with the fix the check passes 63/63.
+  R6b holds it: sign out with Undo showing, sign in as another person, open a lead. Expected: no Undo, no earlier title, one tab.
+  * On e14184d's `workspace.tsx` (put back for the run, isolated copy r3c, cloud session) this line fails: 62/63.
+  * With the fix: 63/63 (copy r3b).
 * N1: dismissing the message now puts focus on the shown tab (or the row's first tab), and the button is named "Dismiss message".
+
+## Review round 4 (fresh reviewer, whole head 11c2dbca): **Approve**, 0 Important, 2 Nit
+`screens/UI-SHELL-POLISH/review-ui10-r4.md`; journey 10/10. Both round 3 findings were confirmed fixed at the root, and no new bug was found.
+* Nit N1, left for a later row: when 13 leads are opened at machine speed, the Undo message can name a tab by its placeholder ("Lead · Work"), because the closed tab never finished loading its own name. At 150 ms a page the names were right.
+* Nit N2: the hand-over below is brought up to date.
+
+### Runs on 11c2dbca (`run-suites.sh --only`, each on a fresh copy)
+
+| Suite | Result |
+|---|---|
+| check_tab_row.ts | 63/63 (also 63/63 on copy r3b: two fresh passes) |
+| check_pf31_multitab_browser.ts | 77/77 |
+| check_ir12_front_door_browser.ts | 57/57 |
+| check_qa1078_typed_address_tabs_browser.ts | 10/10 |
+| check_x1_tabs_focus_browser.cjs | 48/48 |
+| check_signin_landing_browser.ts | 22/22 |
 
 ## Question for the tech lead
 Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?
@@ -121,17 +139,16 @@ Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main
 The tab list's stored form gains `used` (the order). A list kept before UI-10 loads as its records plus one view (S0 "one view", QA-1078 join). Rollback is reverting this PR.
 
 ## Hand-over
-* **State:** the code and checks are done. Draft PR [expat-ready/xpatready#7779](https://github.com/expat-ready/xpatready/pull/7779), opened by the PR opener. The fresh round-3 reviewer's verdict on the final head is posted as a PR comment.
-* **Done-when items:**
-  * CI: see the PR's checks.
-  * Fresh `Reviewer: Approve <head>`: round 3.
-  * Breaker: no open Must; M1–M3 fixed and held by R6.
-  * `check_tab_row.ts`: two passes on fresh copies, and it fails on main.
-  * Shots compared with the mockups.
-* **Film 1 walk:** not walked separately. Its tab steps are R1–R10 of `check_tab_row.ts`: menu pages make no tab, and a lead or case makes a tab with its label.
+* **State:** the code and checks are done at 11c2dbca. The commits after it touch only records (`product/`).
+* **Review:** a fresh reviewer gave `Reviewer: Approve 11c2dbca9890068987cb405e9768ec58f9e26361` in round 4 (`review-ui10-r4.md`), after three rounds of Changes, all fixed. The verdict is posted on the PR as a comment.
+* **Breaker:** no open Must. M1–M3 are fixed and held by R6; S1–S3 are fixed.
+* **`check_tab_row.ts`:** 63/63 on two fresh copies, and it fails on main.
+* **Shots:** compared with the mockups at 1440 and 390.
+* **Film 1 walk:** not walked separately. Its tab steps are `check_tab_row.ts` R1–R10: menu pages make no tab, and a lead or case makes a tab with its label.
+* **CI:** most jobs skip while the PR is a draft. `reviewer-gate` is observe-only.
 * **Open for the tech lead:**
-  * The question above (breaker S4, Ctrl-click on a case from a staff page).
-  * m1, m2 and m4 for a later row.
+  * The question above (breaker S4).
+  * For a later row: m1, m2, m4 and round 4 Nit N1.
 * **No deploy, no merge, no label from this session.**
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
