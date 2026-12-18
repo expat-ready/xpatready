@@ -11,6 +11,8 @@
 //   zsh studio/tools/isolated.sh navhome 4494 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_nav_home_fix_browser.ts 4494
 import { chromium, type Browser, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { staffMenu } = shell;
 
 const PORT = Number(process.argv[2] ?? 4494);
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -79,9 +81,9 @@ for (const [signedIn, actor, want] of [[true, "user-A", "/home"], [true, "user-R
 for (const width of [1440, 390]) {
   for (const [to, current] of [["/home", true], ["/tasks", false]] as const) {
     const p = await tab(width, true); await open(p, to);
-    const box = width < 768 ? "[data-staff-menu-small]" : "[data-staff-menu]";
-    await p.locator(`${box} nav[data-nav-group="work"]`).first().waitFor({ timeout: 60_000 });
-    const homes = await p.locator(`${box} a[href="/home"]`).evaluateAll((as) => as.map((a) => ({ text: (a.textContent ?? "").trim(), current: a.getAttribute("aria-current") })));
+    const box = staffMenu(p, { narrow: width < 768 });
+    await box.locator('nav[data-nav-group="work"]').first().waitFor({ timeout: 60_000 });
+    const homes = await box.locator('a[href="/home"]').evaluateAll((as) => as.map((a) => ({ text: (a.textContent ?? "").trim(), current: a.getAttribute("aria-current") })));
     ok(`4 ${to} @${width}: the menu's one /home link is the "Work" heading${current ? ", marked current" : ", not marked current"}`,
       homes.length === 1 && homes[0].text === "Work" && (homes[0].current === "page") === current, homes);
     await p.context().close();

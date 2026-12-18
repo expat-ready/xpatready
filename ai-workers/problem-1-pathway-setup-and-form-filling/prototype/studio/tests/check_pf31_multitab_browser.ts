@@ -23,6 +23,8 @@ import { client, recorder } from "./runtime/api.ts";
 import { shown, tabs, until, walkSharedRecord, walkStaleSave } from "./lib/multi-view.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { autoConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutViaUserMenu, staffMenuLink } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2]), process.argv[3] ?? ""];
@@ -82,7 +84,7 @@ try {
   const rowTop = async () => (await shown(p1).locator(`[data-office-row="${O1.name}"] [data-office-edit]`).boundingBox())?.y ?? -1;
   const topBefore = await rowTop();
   // ADOPT-13: Team moved into the settings hub; Reports stays in the side menu (challenge M3).
-  await shown(p1).locator('[data-staff-menu] a[href="/platform/reports"]').click({ modifiers: ["Control"] });
+  await staffMenuLink(shown(p1), "/platform/reports").click({ modifiers: ["Control"] });
   await until(async () => (await p1.locator("[data-workspace-strip]").count()) > 0);
   ok("T1 the strip appearing does not move the list under the pointer (breaker M3 on 2fd5352aa)", Math.abs((await rowTop()) - topBefore) <= 2, { before: topBefore, after: await rowTop() });
   await shown(p1).locator(`[data-office-row="${O1.name}"] [data-office-edit]`).click({ modifiers: ["Control"] });
@@ -211,7 +213,7 @@ try {
   ok("T7 closing a background tab keeps focus on the strip's active tab (round 2 Should 2)", await until(async () => p1.evaluate(() => !!document.activeElement?.hasAttribute("data-ws-tab") && document.activeElement?.getAttribute("aria-current") === "page")) && (await tabs(p1)).length === 11, await p1.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
   // Review on 2fd5352aa: My account's own pages (/account, /home, …) are staff pages too, so they open in the workspace.
   const pagesBefore = ctx.pages().length;
-  await shown(p1).locator('[data-staff-menu] a[href="/account"]').click({ modifiers: ["Control"] });
+  await staffMenuLink(shown(p1), "/account").click({ modifiers: ["Control"] });
   // Breaker N1 on 30ab3cde2: a public page (pricing, a firm's booking page) is never an in-app tab of the staff workspace.
   const publicOpened = ctx.waitForEvent("page", { timeout: 15_000 }).catch(() => null);
   // A link as Home shows it (Home's own Pricing link), clicked with Ctrl the moment it is in the frame.
@@ -224,7 +226,7 @@ try {
   // own query key now) and nothing breaks: no page error, a page is drawn.
   const errsBefore = errs.length;
   await p1.locator('[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/x10"] [data-ws-close]').click();   // room under the cap
-  await shown(p1).locator('[data-staff-menu] a[href="/account/licence"]').click({ modifiers: ["Control"] });
+  await staffMenuLink(shown(p1), "/account/licence").click({ modifiers: ["Control"] });
   await until(async () => (await tabs(p1)).some((x) => x.path === "/account/licence"));
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account"]`).click(); await p1.waitForTimeout(2_600);
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account/licence"]`).click(); await p1.waitForTimeout(2_600);
@@ -354,7 +356,7 @@ try {
   // Round 5 (review round 4 Should 2): the server has already ended this session (R signed in elsewhere), so Sign out's own
   // call answers 401; nothing of the person may stay all the same.
   await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: "user-R", secondStep: true }) });
-  await pb.getByRole("button", { name: "Sign out" }).click();
+  await signOutViaUserMenu(pb);
   await pb.locator("[data-sign-in-card], [data-signed-in-elsewhere], [data-door-sign-in]").first().waitFor();   // SIGNIN-LANDING: Sign out opens the front door
   const staffLists = (p: Page) => p.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("xr.workspace.v1:") && !k.endsWith(":local")));
   ok("B1 Sign out (answered 401) drops the person's drafts and tabs from this browser tab (a shared computer)", !(await kept()) && (await staffLists(pb)).length === 0, await pb.evaluate(() => Object.keys(sessionStorage)));
@@ -372,7 +374,7 @@ try {
   const seen = await nameField(pb).inputValue({ timeout: 2000 }).catch(() => "(no panel)");
   ok("B1 another person signed in here sees none of the last person's typing or tabs", seen !== typed && !(await kept()) && !(await tabs(pb)).some((x) => x.path === officePath(O2.id)), { seen, tabs: await tabs(pb) });
   // Review on 2fd5352aa: a Sign out the server answers 200 keeps no tab list either (no staff address in any list).
-  await pb.getByRole("button", { name: "Sign out" }).click(); await pb.locator("[data-door-sign-in]").first().waitFor();   // SIGNIN-LANDING: the front door
+  await signOutViaUserMenu(pb); await pb.locator("[data-door-sign-in]").first().waitFor();   // SIGNIN-LANDING: the front door
   ok("Sign out (answered 200) keeps no tab list with a staff address", await pb.evaluate(() => !Object.entries(sessionStorage).some(([k, v]) => k.startsWith("xr.workspace.v1:") && /\/(platform|front-office|account|home)\b/.test(v))), await pb.evaluate(() => Object.entries(sessionStorage).filter(([k]) => k.startsWith("xr.workspace"))));
   await ctxB.close();
   // Break round 3 M2: an area with no staff session (the case area, simulated people) keeps its tabs over a reload too.

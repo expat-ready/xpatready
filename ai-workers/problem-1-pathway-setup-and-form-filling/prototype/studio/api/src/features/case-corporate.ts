@@ -1,6 +1,7 @@
 // CS-98b part 1 (R1.98): the LMIA file's set-up routes (api/src/case-delivery/corporate/); CS-98c: its recruitment record.
 // CS-98c part 2: the recruitment reminders (DW9) arm only once a NotificationPort is bound to CASE_DEADLINE_NOTIFICATIONS
 // (PF-18n's adapter, as CS-DL1's): unbound, RECRUITMENT_REMINDERS is null and nothing arms.
+// CS-98s1a: RECRUITMENT_CLOCK is the real clock, or the demo clock fixture on a local copy started with CLOCK_FIXTURE=on (demo-clock.ts).
 import type { Feature } from "../features.ts";
 import { Db } from "../core.ts";
 import { CorporateClientController, CorporateFileController } from "../case-delivery/corporate/routes.ts";
@@ -13,6 +14,7 @@ import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 import { systemClock, type ClockPort } from "../../../ports/clock.ts";
 import type { JobPort } from "../../../ports/jobs.ts";
 import type { NotificationPort } from "../../../ports/notifications.ts";
+import { recruitmentClock } from "../demo-clock.ts";
 
 const registered = new WeakSet<JobPort>();
 async function reminders(db: Db, jobs: JobPort | null | undefined, clock: ClockPort, notifications?: NotificationPort | null) {
@@ -23,5 +25,5 @@ async function reminders(db: Db, jobs: JobPort | null | undefined, clock: ClockP
 }
 
 export default { controllers: [CorporateClientController, CorporateFileController, CorporateRecruitmentController],
-  providers: [CorporateSetup, CorporateRecruitment, { provide: RECRUITMENT_CLOCK, useValue: systemClock }, { provide: RECRUITMENT_RENDER, useClass: RecruitmentReportDocuments },
+  providers: [CorporateSetup, CorporateRecruitment, { provide: RECRUITMENT_CLOCK, useFactory: () => recruitmentClock(systemClock) }, { provide: RECRUITMENT_RENDER, useClass: RecruitmentReportDocuments },
     { provide: RECRUITMENT_REMINDERS, useFactory: reminders, inject: [Db, { token: PlatformJobs, optional: true }, RECRUITMENT_CLOCK, { token: CASE_DEADLINE_NOTIFICATIONS, optional: true }] }] } satisfies Feature;

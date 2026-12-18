@@ -23,6 +23,8 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import shell from "../lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { whereLine } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4472), DBNAME = process.argv[3] ?? "xr_studio_qa_r112";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
@@ -60,7 +62,7 @@ for (const round of [1, 2]) for (const width of [400, 1024, 1440]) {
   ok(`R1.12 ${tag}: /front-office/leads opens the module's sign-in`, head === "Sign in to your firm", head);
   const shape = await frameShape(p);
   ok(`R1.12 ${tag}: the module page sits in the app's one Frame (data-frame, its header)`, shape.frame === "outside" && shape.headerHeight > 0, shape);
-  ok(`R1.12 ${tag}: the place line names the module's area`, /Sales/.test(await p.locator("[data-where]").innerText().catch(() => "")));
+  ok(`R1.12 ${tag}: the place line names the module's area`, /Sales/.test(await whereLine(p).innerText().catch(() => "")));
   ok(`R1.12 ${tag}: no sideways page scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   if (round === 1) {
     const r = await new AxeBuilder({ page: p }).withTags(TAGS).analyze();

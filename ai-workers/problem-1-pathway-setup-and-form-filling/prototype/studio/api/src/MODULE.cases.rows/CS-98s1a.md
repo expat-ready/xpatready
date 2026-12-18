@@ -1,0 +1,2 @@
+Entry points: CS-98s1a (R1.98): `GET /api/runtime/clients/:id/corporate/choices` (the open panel's released Corporate streams, region list and prevailing-wage row count; a read, agent/case:create); the recruitment read's `lists` (channel kinds of the file's stream, residence statuses, outcomes, rejection reasons, each with `sample`).
+Tests: tests/check_cs98s1a_clock_fixture.ts, tests/journeys/j_98.ts

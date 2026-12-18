@@ -34,6 +34,7 @@ import { AUTHOR, PORT, DB, answer, call, firms, inDays, needVisitorVisa, ok, pre
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
+const { clickCaseMoreAction } = createRequire(import.meta.url)("../lib/case-more.cjs") as { clickCaseMoreAction: (p: import("playwright").Page, key: string) => Promise<void> };
 
 if (PORT === 4400 || DB === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`, WEB = join(import.meta.dirname, "..", "..", "web", "src");
@@ -167,8 +168,7 @@ try {
 
   // ------------------------------------------------------------------ k4 the renewal: New case from this case
   const casesOf = () => Number(one(`select count(*) from runtime_case where client_id = '${clientId}'`));
-  const from = page.locator("button[data-new-case-from-this-case]"); await from.first().waitFor({ timeout: 30_000 });
-  await from.first().click();
+  await clickCaseMoreAction(page, "new-case-from");   // UI-6: the entry is under the header's More actions
   const kind = page.locator("[data-new-case-link-kind]"); await kind.waitFor({ timeout: 60_000 });
   ok("GJ14 k4 pass: \"New case from this case\" on the decided case opens the client's New case panel, linked to it, kind \"Re-application of\"",
     page.url().includes(`/clients/${clientId}`) && (await kind.inputValue()) === "REAPPLICATION_OF" && (await page.locator("[data-new-case-panel]").innerText()).includes(`Linked to ${xNo}`), [page.url(), await kind.inputValue()]);
