@@ -8,6 +8,7 @@
 const STUDIO = require("path").resolve(__dirname, "../..");
 const { chromium } = require(STUDIO + "/node_modules/playwright");
 const launch = require(STUDIO + "/acceptance/lib/launch-options.cjs");
+const { signOutControl, signOutViaUserMenu, visibleAccountSection, shownStaffMenu, staffMenuGroups } = require("../lib/shell.cjs"); // UI-SHELL-TESTS: the shell's moving parts, read in one place
 const PORT = process.argv[2] || "4473", SHOTS = process.argv[3] || "";
 if (PORT === "4400") { console.log("refused: this check writes to a case; never the demo (:4400)"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`, OWNER = "representative@sample-firm.example.com", FIRM = "Sample immigration firm", NAME = "Elena Marchetti";
@@ -29,9 +30,9 @@ const shot = async (p, name) => { await p.evaluate(() => window.scrollTo(0, 0));
       await p.goto(`${BASE}/home?recording=on`, { waitUntil: "networkidle" });
       const frame = async () => {
         const header = (await p.locator("header").first().innerText()).replace(/\s+/g, " ");
-        const groups = await p.locator("[data-staff-menu] [data-nav-group]:visible, [data-staff-menu-small] [data-nav-group]:visible").evaluateAll((ns) => ns.map((n) => n.getAttribute("data-nav-group")));
+        const groups = await staffMenuGroups(p);
         const actor = await p.evaluate(() => localStorage.getItem("xr-actor"));
-        const firm = header.includes(FIRM) && header.includes(NAME) && /Sign out/.test(header) && groups.includes("work") && groups.includes("firm") && (await p.locator("header select").count()) === 0;
+        const firm = header.includes(FIRM) && header.includes(NAME) && (await signOutControl(p).count()) >= 1 && groups.includes("work") && groups.includes("firm") && (await p.locator("header select").count()) === 0;
         return { firm, actor, text: `header "${header.slice(0, 110)}" menu ${groups.join("+")} xr-actor=${actor}` };
       };
       const home = await frame(); await shot(p, `1-home-${w}`);
@@ -79,12 +80,12 @@ const shot = async (p, name) => { await p.evaluate(() => window.scrollTo(0, 0));
         await shot(p, `3b-case-after-write-${w}`);
       }
       // Step 4 (the film's case → settings step): Settings from the case page by the menu, one click, then back to the case.
-      const firmNav = p.locator("[data-staff-menu] [data-nav-group=firm] a:visible, [data-staff-menu-small] [data-nav-group=firm] a:visible").first();
+      const firmNav = shownStaffMenu(p).locator('[data-nav-group=firm] a:visible').first();
       const label = (await firmNav.count()) ? (await firmNav.innerText()).trim() : "(no link)";
       if (await firmNav.count()) { await firmNav.click(); await p.waitForLoadState("networkidle"); }
       const st = await frame(); await shot(p, `4-settings-${w}`);
       ok(`step 4 @${w}: from the case page the menu's Settings group opens a settings page in one click, firm's frame kept`, st.firm && p.url() !== caseUrl && !/\/cases\//.test(p.url()), `clicked "${label}" → ${p.url().replace(BASE, "")}`);
-      const homeLink = p.locator('a[data-account-section="/home"]:visible').first();
+      const homeLink = visibleAccountSection(p, "/home");
       if (await homeLink.count()) { await homeLink.click(); await p.waitForLoadState("networkidle"); }
       ok(`step 4 @${w}: a way back Home without the browser's Back`, /\/home\/?$/.test(p.url()), p.url().replace(BASE, ""));
       // Reload and Back on the case page keep the frame.
@@ -92,7 +93,7 @@ const shot = async (p, name) => { await p.evaluate(() => window.scrollTo(0, 0));
       const re = await frame();
       ok(`step 5 @${w}: a reload of the case page keeps the firm's frame and the person`, re.firm && re.actor !== "user-O", re.text);
       // Sign out on the case page: the Owner's name is gone.
-      await p.getByRole("button", { name: "Sign out" }).first().click(); await p.waitForTimeout(1500);
+      await signOutViaUserMenu(p); await p.waitForTimeout(1500);
       const out = (await p.locator("body").innerText()).replace(/\s+/g, " "); await shot(p, `6-signed-out-${w}`);
       ok(`step 6 @${w}: after Sign out on the case page the Owner's name is gone`, !out.includes(NAME), out.slice(0, 100));
       await c.close();

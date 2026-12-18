@@ -16,6 +16,8 @@ import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { autoConfirm, confirmsAsked } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 import { sectionMenuHas } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { openAccountSection, accountSectionCount } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4571), DBNAME = process.argv[3] ?? "xr_studio_screens_pf6s";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -76,7 +78,7 @@ async function act(p: Page, button: string, reason: string | null) {
 const posts = (p: Page, re: RegExp) => seen.filter((s) => s.page === p && s.method !== "GET" && re.test(s.path));
 const settle = async (p: Page, re: RegExp, n: number) => { for (let i = 0; i < 100 && posts(p, re).filter((s) => s.status !== undefined).length < n; i++) await p.waitForTimeout(100); };
 const signInCard = (p: Page) => p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 });
-const clickProfile = (p: Page) => p.locator('[data-staff-menu] [data-account-section="/account"]').click();
+const clickProfile = (p: Page) => openAccountSection(p, "/account");
 /** PF-18h: a sign-in hand-off lands on Home; My account (opened from the menu) then shows who signed in. */
 const landedAs = async (p: Page, email: string) => { await p.waitForURL(`${BASE}/home`, { timeout: 20_000 }); await clickProfile(p); await p.locator("[data-account]", { hasText: email }).waitFor({ timeout: 20_000 }); };
 
@@ -295,7 +297,7 @@ const LIC = licOf(0), LIC2 = licOf(1), LIC_OLD = licOf(2), LIC_NEW = licOf(3), L
 sql(`delete from platform_staff_credential where staff_id = '${O.id}'`);   // the suite reruns on one copy
 const oTok = await apiSignIn(O.email), lp = await newPage(1440, oTok);
 await lp.goto(`${BASE}/account/licence`); await lp.locator("[data-licence-form]").waitFor({ timeout: 20_000 });
-ok("PF-6 DW7 pass: My account has a Licence entry for everyone, and the page shows the two-step state", (await lp.locator('[data-staff-menu] [data-account-section="/account/licence"]').count()) === 1 && (await lp.locator("[data-two-step-state]").innerText()).length > 0);
+ok("PF-6 DW7 pass: My account has a Licence entry for everyone, and the page shows the two-step state", (await accountSectionCount(lp, "/account/licence")) === 1 && (await lp.locator("[data-two-step-state]").innerText()).length > 0);
 await lp.locator("[data-licence-type]").selectOption("College member (CICC)");
 ok("PF-6 DW7 pass: a College member's body is set to the College (the only body for that type)", (await lp.locator("[data-licence-body]").inputValue()) === "College of Immigration and Citizenship Consultants");
 await lp.locator("[data-licence-number]").fill("   "); await lp.locator("[data-licence-save]").click(); await lp.locator("[data-licence-error]").waitFor({ timeout: 10_000 });

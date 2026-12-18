@@ -13,6 +13,8 @@ import { chromium, type Browser, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { keyWords, missingWords } from "../api/src/platform/identity/keys.ts";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { whereLine } = shell;
 
 const { ok, summary } = recorder();
 // B, pure: the words rule (pass and fail side) before any copy is needed.
@@ -119,10 +121,10 @@ try {
   // E: QA-1164 — the trail of a staff address no route matches (fail side: a real Settings page keeps its area)
   {
     const p = await tab(TOWNER); await settle(p, "/platform/no-such-page", "main h1");
-    const where = (await p.locator("[data-where]").first().innerText()).trim();
+    const where = (await whereLine(p).first().innerText()).trim();
     ok("S6 E QA-1164 pass: /platform/no-such-page's trail is \"Page not found\" alone, no \"My account\"", /Page not found/.test(where) && !/My account/.test(where), where);
     await settle(p, "/platform/team", "[data-seat-line]");
-    const team = (await p.locator("[data-where]").first().innerText()).trim();
+    const team = (await whereLine(p).first().innerText()).trim();
     ok("S6 E QA-1164 fail side: a real page under /platform keeps its area in the trail (Settings › Team)", /Settings/.test(team) && /Team/.test(team), team);
     await p.context().close();
   }
