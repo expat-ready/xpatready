@@ -312,3 +312,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7792 (CL-A): fresh reviewer says Changes on de5d27bb (the import loop itself must go); the lane is on it. New head: new Approve and new Lead read.
 * https://github.com/expat-ready/xpatready/pull/7788: 744baeef (one test file); round 3 allowed and Lead read posted.
 * https://github.com/expat-ready/xpatready/pull/7808 (CL-C) and the CL-AD2 push wait for the founder (refused posts; morning page, item 4). https://github.com/expat-ready/xpatready/pull/7809 (CL-L) answered; https://github.com/expat-ready/xpatready/pull/7810 (CL-K) in review round 2.
+
+## 22:56 IST, 18 Dec (Lead 21): the desk's three points of 22:53
+* **Why https://github.com/expat-ready/xpatready/pull/7807 merged with a plan only:** the lane pushed its PR text before any code. The opener opens a branch that holds only records as ready, not as a draft (P-915), and the `records` queue asks for no reviewer. Both worked as written. **For every new lane brief:** push `<branch>.pr-body.md` only together with the first code commit; earlier pushes go without that file. Possible later change, pipeline batch: the opener opens nothing when the PR text is the branch's only file (a gate file, so the founder merges it).
+* QA-1428 and QA-1429 stay open; the QA lane is told that https://github.com/expat-ready/xpatready/pull/7807 is nothing to retest.
+* QA-1421 (https://github.com/expat-ready/xpatready/pull/7736) and QA-1420 (https://github.com/expat-ready/xpatready/pull/7741) are retested and closed: 38/38 twice, and 38/38 with 22/22 twice. Reports `qa/reports/after-merge-2026-12-18-2225.md` and `-2249.md`, on branch `claude/qa-after-merge-20261218-n1` (fc62ad54) until https://github.com/expat-ready/xpatready/pull/7791 is on main.
+* The desk asks: no test copies, installs or full clones on the Mac tonight.
