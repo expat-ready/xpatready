@@ -408,3 +408,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Main is proven green:** main-smoke passed on 6694f31d, which contains b30c5a0e. The red of 01:29 was GitHub's fault; closed. The test of 2a93780d (after 7763 and 7764) is running.
 * https://github.com/expat-ready/xpatready/pull/7826 (UI-3b): only `wip-cap` red so far on 8b757f01, 8 jobs still running.
 * Queue unchanged; next https://github.com/expat-ready/xpatready/pull/7800 and https://github.com/expat-ready/xpatready/pull/7785, ~03:42 to 03:46. Nightly not started.
+
+## 03:28 IST, 19 Dec (Lead 21)
+* **Merged 03:17:** https://github.com/expat-ready/xpatready/pull/7785 (UI-1b), https://github.com/expat-ready/xpatready/pull/7800 (UI-8b). UI-4b (https://github.com/expat-ready/xpatready/pull/7786) is on it: checks running, review after.
+* **https://github.com/expat-ready/xpatready/pull/7788 left the queue 03:20 on a real conflict** (check_c69_page_browser.cjs: deleted there, reworded by UI-1b). Answer posted: keep it deleted, merge main, re-run two checks, fresh review of the merge, then my read.
+* Queue: https://github.com/expat-ready/xpatready/pull/7822 ~03:39, https://github.com/expat-ready/xpatready/pull/7779 ~04:18, https://github.com/expat-ready/xpatready/pull/7787 ~04:43, https://github.com/expat-ready/xpatready/pull/7808 ~05:19. https://github.com/expat-ready/xpatready/pull/7826 (UI-3b): tests done, only the slot is missing; no conflict with main.
