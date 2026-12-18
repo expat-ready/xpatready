@@ -41,10 +41,12 @@ const urlOf = (db: string) => `postgresql://xr_studio@127.0.0.1:54329/${db}`;
 const sql = (q: string) => execFileSync(join(BIN, "psql"), [urlOf(DB), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 let pass = 0, fail = 0;
-const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 700)}` : ""}`); };
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 700)}` : ""}`); };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a JSON answer read field by field below
 type Res = { status: number; body: any };
 const call = async (base: string, path: string, token?: string, body?: unknown): Promise<Res> => {
   const r = await fetch(`${base}${path}`, { method: body === undefined ? "GET" : "POST", headers: { "user-agent": "noseed-check/1", "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as Res.body
   const text = await r.text(); let b: any = text; try { b = JSON.parse(text); } catch { /* text */ }
   return { status: r.status, body: b };
 };
@@ -109,7 +111,7 @@ try {
   };
   const queueKeys = async () => {
     const page = await inRequest({ method: "GET", path: "/api/system/support/tickets" }, () => support.list(supportCaller, {}));
-    return [...new Set((page.tickets as { firm: { key?: string; id?: string } | string; firmId?: string }[]).map((t: any) => t.firm?.key ?? t.firmKey ?? sql(`select key from platform_firm where id = '${t.firm?.id ?? t.firmId}'`)))].sort();
+    return [...new Set(page.tickets.map((t) => t.firm.key))].sort();
   };
   // Tickets as PF-18b raises one (the ticket and its first message): one for a seeded firm, one for the qa test firm.
   const raise = async (key: string, actorId: string) => {
