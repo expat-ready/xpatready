@@ -147,3 +147,73 @@ Same journeys as round 1. Correct data 1 (the combination trail no longer repeat
 
 Reviewer: Approve b6186be39171a93566f2af678b132689e84290ac
 Verdict: Approve b6186be39171a93566f2af678b132689e84290ac
+
+---
+
+# Fresh reviewer (whole head): `b09492804b048452b1fb49cd9a6f47591e98b687`
+
+0 Important, 2 Nit, 1 Pre-existing
+
+A fresh Opus context with no earlier round on this PR (REVIEW §6). Read: root `REVIEW.md`, the PR body, concept §2.3, §8 UI-1b,
+§9 Q3, §13 G8, the two earlier rounds, and the whole diff `git diff origin/main...b094928` (26 files). Ran: isolated copy
+`rev_ui1b3` on :4462 (stopped after); `tests/check_ui1b_crumbs_browser.ts 4462`: **47/47, exit 0**; `tests/check_bk3_frame_browser.cjs 4462`:
+**431/431, exit 0**; a copy of the bk3 check that prints every row's measures; my own probes (signed-in Owner at 1440 and 390 px on Home,
+Clients, Cases, Tasks, Leads, Pipeline, Plan and billing, Team, Timings, All notifications, a client, an unknown /platform address;
+the case officer on a case and its Review page, keyboard Back; the Studio person on Content and Fields; axe on the case page).
+Risky PR (REVIEW §5)? No.
+
+## The commits since round 2 (asked)
+* **b26ed96, `where.ts:94-98` (dedupe removed): root cause.** check_screen01 clicks "Content" on a combination whose "Content" and
+  "Retail" both open the same list; the adjacent-address rule dropped it. "Sales" (Sales › Leads) now goes by `AREA_WORDS`, so the
+  lead trail still reads "Leads" (C1 line kept), and a new C1 line proves both same-address levels stay. No other page in my probes
+  shows a repeated crumb.
+* **check_w1_programs_s2 S3:** still proves the combination's place: the parents (path minus its own name) in the trail **and**
+  `h1 == nsTr.label`. Same claim, split between the row and the title. Not weakened.
+* **check_bk3_frame_browser.cjs (7a9af08, b094928): not weakened.** Before, the line proved only "a line with top < 200". Now it
+  proves the row is above the title (`aboveTitle`) and 0–64 px over it, falling back to top < 300 when a page has no h1. Measured on this
+  head: scaffold and case pages 12 px; /library/forms 32; the two not-found pages 48 (the title sits inside a notice box); all
+  notifications 60 (my probe). The no-h1 rows are at top 101–218. The 218 is the 375 px /review/x1 error states, 20 px lower than
+  before because the row now sits inside `main`'s padding and not in the old `-mt-5` band. The 12 px rule itself is pinned by
+  check_ui1b C3 on the scaffold pages and on billing. "A page with no row fits" is safe: line 105 still requires Back on every non-home
+  route, so a row must exist there. The Cases step trades `[data-where="cases"]` for `pathname === "/cases"` plus `main[data-place-name='Cases'] h1`,
+  which proves the same thing (only the case area serves /cases).
+
+## Nit
+* **N5** `product/qa/reviews/claude-ui-shell-d-ui1b-crumbs.pr-body.md:13` · bug class: stale claim · the body still says "two crumbs
+  opening the same page show once" and "a combination's … full path stays", both of which b26ed96 and round-1 I3 reversed (`where.ts:94-98`).
+  Line 3 also says "App code: `frame.tsx` only", but `where.ts` changed. Fix: say "Sales goes as an area word; same-address levels both stay;
+  a combination's last level goes when it matches the title", and name `where.ts` in line 3.
+* **N6** `tests/check_basics_nav_record_name_browser.ts:81` (and the header at :5) · bug class: test name contradicts assertion ·
+  "whose place line ends with its heading" now asserts `!pr.trail.includes(pr.h1)`. Fix: "its tab names it by its heading; the trail
+  above holds Pipeline". (Round-1 N2, the doubled phrase in `check_bk5_start_browser.cjs:67`, is still open: see N2.)
+
+## Pre-existing
+* **P1** `/review/change/x1` (also `/review/batch|held|edition/x1`) · bug class: missing page heading · the "could not be opened" state
+  has no h1 (my probe: `h1: []`, main text "This change could not be opened"), so the frame cannot measure the title and screen-reader
+  heading navigation finds nothing. The client's own case pages show the same in bk3 (titleGap null). This PR did not cause it: log it for the page lanes.
+
+## Questions and what I could not check
+* Signed out, `/settings/billing` draws "Settings" 49 px over "Sign in to your firm" (the old band said "Settings › Plan and billing"
+  there). Same information as before, not a finding. A later row may want no crumbs on the sign-in state.
+* Not run: `check_pl11_a11y.ts`, the other changed suites (the builder and CI run them), a real screen reader, 200 % zoom, a `JOURNEY_STRICT` timing run.
+
+## Journey score (journey-test, reviewer role): 9 / 10, pass
+Journeys: the case officer opens a case ("Back · Cases", 12 px above the title, x 80 = title x at 1440, x 16 at 390), goes from Review
+back to the case by keyboard (5 Tabs, Enter); the Owner on Home, Clients, Cases, Tasks, Leads, Pipeline (no row), a client (Clients),
+Plan and billing, Team (Settings), Timings (Settings › Advanced) at 1440 and 390 px; the Studio person on Content and Fields (Back: Content,
+"Cases (as Case officer)"). Break-it: an unknown /platform address shows "Page not found" with no group crumb.
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | Back and the parents open the right pages; keyboard Back opens the case |
+| Next step obvious | 1 | Back names its target; top-level pages carry no row |
+| Plain words | 1 | No menu-group words in any trail |
+| Feedback and state | 1 | The title and tab name the page; `main[data-place-name]` keeps the place |
+| Correct data | 1 | Parents only on every probed page; combination leaf dropped (C1, C3) |
+| Error recovery | 1 | Not-found pages are named and keep Back where they had it |
+| Accessibility and sizes | 1 | axe 0 serious/critical on the case page at 1440 and 390; no sideways scroll on any probe |
+| Speed | ½ | No wait noticed; LCP/CLS not measured (no strict run) |
+| Visual quality | 1 | Case and billing at both widths match `case-1440`/`billing-390`; off-scaffold pages (Notifications 60 px) wait for lanes B and C |
+| Trust and sources | 1 | Nothing AI or sourced changed; Sample data only |
+
+Fresh reviewer: Approve b09492804b048452b1fb49cd9a6f47591e98b687
+Verdict: Approve b09492804b048452b1fb49cd9a6f47591e98b687

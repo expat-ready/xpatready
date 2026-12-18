@@ -78,7 +78,7 @@ try {
   await p.getByRole("dialog").getByRole("button", { name: /^Engage/ }).last().click();
   const pr = await placeWhen(p, new RegExp(`^Avery ${FAMILY}$`));
   const onProspect = /\/front-office\/prospects\//.test(p.url());
-  ok("BASICS-NAV N9 R3: Engage opens the prospect, whose place line ends with its heading \"Avery Sample\"", onProspect && pr.drawn && pr.tab === pr.h1 && !pr.trail.includes(pr.h1) && pr.trail.includes("Pipeline"), { url: p.url().replace(BASE, ""), ...pr });
+  ok("BASICS-NAV N9 R3: Engage opens the prospect, named \"Avery Sample\" by its heading and tab, with Pipeline above it and not its own name (UI-1b)", onProspect && pr.drawn && pr.tab === pr.h1 && !pr.trail.includes(pr.h1) && pr.trail.includes("Pipeline"), { url: p.url().replace(BASE, ""), ...pr });
   await p.screenshot({ path: join(SHOTS, "owner-prospect@1440.png") });
   // R4
   await p.goto(`${BASE}/front-office/leads/00000000-0000-4000-8000-000000000000`);
