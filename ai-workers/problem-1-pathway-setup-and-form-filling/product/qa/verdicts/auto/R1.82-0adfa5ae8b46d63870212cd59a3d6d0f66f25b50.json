@@ -1,0 +1,51 @@
+{
+  "item": "R1.82",
+  "name": "82 Readiness check; staff approval per form",
+  "pr": 7787,
+  "sha": "0adfa5ae8b46d63870212cd59a3d6d0f66f25b50",
+  "run_id": "50404872936",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/50404872936",
+  "at": "2026-12-18T23:01:04.971Z",
+  "overall": "FAIL",
+  "why": [
+    "C7.10: not tested (ran on its own fixture only, not on the demo data (Not tested, P-405))",
+    "C7.6: not tested (ran on its own fixture only, not on the demo data (Not tested, P-405))",
+    "C8.3: not tested (ran on its own fixture only, not on the demo data (Not tested, P-405))",
+    "tests/journeys/j_82.ts: fail (no J-test file on main)"
+  ],
+  "suites": [
+    {
+      "kind": "pack",
+      "name": "C7.10",
+      "result": "not tested",
+      "exit": 0,
+      "note": "ran on its own fixture only, not on the demo data (Not tested, P-405)"
+    },
+    {
+      "kind": "pack",
+      "name": "C7.6",
+      "result": "not tested",
+      "exit": 0,
+      "note": "ran on its own fixture only, not on the demo data (Not tested, P-405)"
+    },
+    {
+      "kind": "pack",
+      "name": "C8.3",
+      "result": "not tested",
+      "exit": 0,
+      "note": "ran on its own fixture only, not on the demo data (Not tested, P-405)"
+    },
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_82.ts",
+      "result": "fail",
+      "exit": null,
+      "note": "no J-test file on main"
+    }
+  ],
+  "video": null,
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.82-0adfa5ae8b46d63870212cd59a3d6d0f66f25b50.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
