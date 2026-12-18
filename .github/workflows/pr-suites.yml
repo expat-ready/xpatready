@@ -11,9 +11,14 @@
 #     not: it is red unless that part's set-up and suites both succeeded. Job "pr-suites" then reads the plan and the
 #     parts: green when the plan picked no suite (change kind not code, or no unit) or every part was green; red when the
 #     plan could not be made (no test merge onto main, a picker error) or any part was red or cancelled (fails closed);
-#   * the 4 suites that most often pass only on retry (design/why-targets-missed-2026-11-24.md) are quarantined here only,
-#     each with an owner and a date (product/tools/pr-suites-quarantine.txt): each still has its row, "quarantined", in
-#     the summary; the merge queue and the nightly full set still run them.
+#   * MAIN-GREEN-3 (P-1099, 18 Dec): on a PR (never on a push to main), a red part no longer fails the job by itself. Each
+#     part uploads its rows (pr-suites-rows-<i>); job "pr-suites" judges each red suite with product/tools/main-green.py:
+#     red on main too (the newest of main's finished push runs that ran it was red) is reported and does not fail; green
+#     on main, or no baseline, fails (a new red); a suite on product/tools/pr-suites-quarantine.txt (main's copy; owner
+#     row, reason, expiry at most 24 h, reviewer) still RUNS and shows, and fails again after its expiry; the suites and
+#     paths of risk-suites.tsv (walls and permissions, sign-in, migrations and schema, money; main's copy) never relax.
+#     A set-up fault, a missing table or the script's own FAIL row still fails (fails closed). Was (P-822): the list's
+#     suites were skipped in pr-suites. Undo: the verdict step's "main-green" branch below.
 # The pick: change-kind.sh says code, else nothing runs; select-suites.mjs, or --direct when it would pick every suite
 # (the importers and namers of the changed files plus the smoke set: the whole set is the queue's job, P-651); split
 # over ceil(units / 25) parts, at most 24, each a fresh copy (as ci.yml's job "shard"). L-PIPE8 P4 (Lead 56, 8 Dec): the
@@ -177,8 +182,7 @@ jobs:
         timeout-minutes: 70
         run: |
           # SPD-2 item 2 (P-802): the suites of the modules the change touches plus the always-run set (--modules)
-          # P-822: the quarantined suites, each with its owner and date; each keeps a "quarantined" row in the summary
-          SUITES_QUARANTINE_AUTO=$(grep -vE '^[[:space:]]*(#|$)' "$P/tools/pr-suites-quarantine.txt" | xargs); export SUITES_QUARANTINE_AUTO
+          # MAIN-GREEN-3: pr-suites-quarantine.txt no longer skips a suite here: it runs, and job pr-suites judges its row
           # L-PIPE8 P4: FULL (the plan's full=true) runs the whole set as the merge queue does; else the change's suites
           if [ "$FULL" = true ]; then pick=(--skip-quarantined); else pick=(--changed "$RANGE" --modules); fi
           bash "$P/tools/run-suites.sh" --demo --retry "${pick[@]}" --shard "${{ matrix.shard }}/$N" | tee suites.md
@@ -191,6 +195,22 @@ jobs:
           { echo "**pr-suites (P-822):** part ${{ matrix.shard }} of $N$([ "$FULL" = true ] && echo ', the whole set (L-PIPE8 P4: risky class or a new migration on main)')$([ "$DIRECT" = true ] && echo ', --direct (the change would pick every suite; the queue runs them)'). Set-up: $SETUP. Suites: ${OUTCOME:-not run}. The merge queue needs job pr-suites green on this head (.mergify.yml)."; echo
             [ -f suites.md ] && cat suites.md; } >> "$GITHUB_STEP_SUMMARY"
           [ "$SETUP" = success ] && [ "$OUTCOME" = success ] || echo "::warning title=pr-suites::part ${{ matrix.shard }} of $N: set-up $SETUP, suites ${OUTCOME:-not run}; read the summary"
+      - name: this part's rows for the verdict and for main's baseline (MAIN-GREEN-3)
+        if: always()
+        continue-on-error: true
+        env: { SETUP: "${{ steps.setup.outcome }}", OUTCOME: "${{ steps.s.outcome }}" }
+        run: |
+          mkdir -p "$RUNNER_TEMP/rows"; echo "setup=${SETUP:-unknown} suites=${OUTCOME:-skipped}" > "$RUNNER_TEMP/rows/status.txt"
+          [ -f suites.md ] && cp suites.md "$RUNNER_TEMP/rows/suites.md" || true
+      - name: upload the rows (MAIN-GREEN-3)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pr-suites-rows-${{ matrix.shard }}
+          path: ${{ runner.temp }}/rows/
+          overwrite: true   # a re-run of a failed part replaces its rows
+          retention-days: 7
       - name: logs (only when a suite failed)
         if: steps.s.outcome == 'failure'
         continue-on-error: true
@@ -228,10 +248,37 @@ jobs:
     needs: [plan, parts]
     if: ${{ !cancelled() && !github.event.pull_request.draft && !startsWith(github.event.pull_request.head.ref, 'mergify/') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
+    timeout-minutes: 10
+    # MAIN-GREEN-3: reads this run's and main's push runs' rows artifacts (actions), the PR's file list (pull-requests) and
+    # main's copies of the lists (contents). Still no write scope: it runs the PR's checkout as data only.
+    permissions: { contents: read, actions: read, pull-requests: read }
+    env:
+      P: ai-workers/problem-1-pathway-setup-and-form-filling/product
+      BASE: ${{ needs.plan.outputs.base }}
+      PRN: ${{ github.event.pull_request.number || inputs.pr }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: verdict (green only when no suite was picked or every part was green; fails closed)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: github.event_name != 'push'
+        with: { fetch-depth: 0, filter: "blob:none", persist-credentials: false }
+      - name: main's copy of main-green.py (MAIN-GREEN-3; the PR's own copy only until main has one)
+        if: github.event_name != 'push'
+        run: |
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || BASE=$(git rev-parse origin/main); echo "BASE=$BASE" >> "$GITHUB_ENV"
+          git show "$BASE:$P/tools/main-green.py" > "$RUNNER_TEMP/mg.py" 2>/dev/null || cp "$P/tools/main-green.py" "$RUNNER_TEMP/mg.py"
+          git show "$BASE:$P/tools/pr-suites-quarantine.txt" > "$RUNNER_TEMP/q-main.txt" 2>/dev/null || : > "$RUNNER_TEMP/q-main.txt"
+          git show "$BASE:$P/tools/risk-suites.tsv" > "$RUNNER_TEMP/risk.tsv"
+      - name: a quarantine entry this PR adds or changes lasts at most 24 h (MAIN-GREEN-3; fails the job)
+        if: github.event_name != 'push'
+        run: |
+          python3 -I "$RUNNER_TEMP/mg.py" quarantine --quarantine "$P/tools/pr-suites-quarantine.txt" --old "$RUNNER_TEMP/q-main.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+      - name: this run's rows (MAIN-GREEN-3)
+        if: github.event_name != 'push' && needs.parts.result == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { pattern: "pr-suites-rows-*", path: "${{ runner.temp }}/rows" }
+      - name: verdict (green when no suite was picked, every part was green, or every red is red on main too or quarantined; fails closed)
         env: { PLAN: "${{ needs.plan.result }}", VERDICT: "${{ needs.plan.outputs.verdict }}", PARTS: "${{ needs.parts.result }}" }
         run: |
           echo "plan: $PLAN, verdict: ${VERDICT:-none given}, parts: $PARTS"
@@ -239,5 +286,23 @@ jobs:
             "success none skipped") echo "**pr-suites (P-822):** no suite to run for this change: green." >> "$GITHUB_STEP_SUMMARY"; exit 0;;
             "success run success") echo "**pr-suites (P-822):** every part green." >> "$GITHUB_STEP_SUMMARY"; exit 0;;
           esac
+          # MAIN-GREEN-3 (P-1099): a PR's red parts are judged suite by suite against main's newest finished push runs.
+          # A push to main is never judged this way: main's own red stays red (C09, revert first, main-revert.yml).
+          if [ "$GITHUB_EVENT_NAME" != push ] && [ "$PLAN $VERDICT $PARTS" = "success run failure" ]; then
+            B="$RUNNER_TEMP/base"; mkdir -p "$B"
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pr-suites.yml/runs?event=push&branch=main&status=completed&per_page=20" \
+              --jq '[.workflow_runs[] | select(.head_branch == "main" and (.conclusion == "success" or .conclusion == "failure"))] | sort_by(.created_at) | .[-10:][] | "\(.created_at)_\(.id)"' > "$RUNNER_TEMP/runs.txt" \
+              || echo "::warning title=pr-suites::main's push runs unreadable: no baseline, every red blocks"
+            while read -r r; do [[ "$r" =~ ^[0-9TZ:-]+_[0-9]+$ ]] || continue
+              gh run download "${r#*_}" -R "$GITHUB_REPOSITORY" -p 'pr-suites-rows-*' -D "$B/$r" >/dev/null 2>&1 || rm -rf "${B:?}/$r"; done < "$RUNNER_TEMP/runs.txt"
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PRN/files?per_page=100" --paginate --jq '.[].filename' > "$RUNNER_TEMP/changed.txt" \
+              || { echo "::error title=pr-suites::the PR's file list is unreadable: fails closed"; exit 1; }
+            echo "**pr-suites (MAIN-GREEN-3):** red parts judged against main's last $(ls "$B" | wc -l) push runs with rows:" >> "$GITHUB_STEP_SUMMARY"
+            st=0; python3 -I "$RUNNER_TEMP/mg.py" verdict --rows "$RUNNER_TEMP/rows" --baseline "$B" --quarantine "$RUNNER_TEMP/q-main.txt" \
+              --risk "$RUNNER_TEMP/risk.tsv" --changed "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/mg.out" || st=$?
+            sed 's/^/    /' "$RUNNER_TEMP/mg.out" >> "$GITHUB_STEP_SUMMARY"; cat "$RUNNER_TEMP/mg.out"
+            [ "$st" = 0 ] && exit 0
+            echo "::error title=pr-suites::a red this PR brings (main-green.py exit $st; the summary names each suite)"; exit 1
+          fi
           echo "**pr-suites (P-822):** red: plan $PLAN (${VERDICT:-no verdict}), parts $PARTS. Read the parts' summaries." >> "$GITHUB_STEP_SUMMARY"
           echo "::error title=pr-suites::plan $PLAN (${VERDICT:-no verdict}), parts $PARTS: the label waits (P-822)"; exit 1

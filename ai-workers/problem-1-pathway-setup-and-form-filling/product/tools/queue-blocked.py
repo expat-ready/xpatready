@@ -29,7 +29,8 @@ a re-run nor been followed by a green run CREATED AFTER IT FINISHED, an ACT line
 a quick green run that started while the red one was still running, as #5941's beside #5900's on 8 Dec, never clears
 it), with the run and the commit, whatever else holds the queue: the Enforcer's C09 then goes red, so the
 current Lead gets it and the founder a push within 15 min. QB_SMOKE_BRANCH names another branch (main-smoke/<replay>)
-for the dry run only. No finished push run yet: a note line, not measured.
+for the dry run only. No finished push run yet: a note line, not measured. MAIN-GREEN-3 (revert first): when an open PR
+from claude/main-green-revert-* exists (main-revert.yml opened it), the ACT line names that PR instead of asking for a revert.
 GitHub is read through gh.sh (the helper lead-watch.sh uses; QB_GH replaces it in the test). Read-only, US$0.
   [REVIEWERS="login ..."] python3 product/tools/queue-blocked.py [--repo OWNER/NAME] [--now ISO]
 Test: check-queue-blocked.sh (fake GitHub answers, no network).
@@ -235,9 +236,23 @@ def main_smoke(repo, branch):
         red = max(bad, key=lambda r: r.get("created_at") or "")
         done = red.get("updated_at") or red.get("created_at") or ""
         if not [r for r in runs if r.get("conclusion") == "success" and (r.get("created_at") or "") >= done]:
-            return ("main red: pr-suites on %s %s failed (run %s, %s): open a plain git revert of the merge that broke it within 30 min (PIPE-CLEAN-REVERT), re-run only a flaky suite"
-                    % (branch, str(red.get("head_sha") or "")[:12], red.get("id"), red.get("html_url") or "")), None
+            head = "main red: pr-suites on %s %s failed (run %s, %s)" % (branch, str(red.get("head_sha") or "")[:12], red.get("id"), red.get("html_url") or "")
+            rv = revert_pr(repo)
+            if rv:   # MAIN-GREEN-3 revert first: main-revert.yml opened it; C09 points at it instead of asking the Lead
+                return head + ": revert PR #%s is open (%s, urgent): it merges on its four checks once a reviewer approves its head" % (rv.get("number"), (rv.get("head") or {}).get("ref")), None
+            return head + ": open a plain git revert of the merge that broke it within 30 min (PIPE-CLEAN-REVERT), re-run only a flaky suite", None
     return None, "main smoke: pr-suites on %s %s %s" % (branch, str(last.get("head_sha") or "")[:12], last.get("conclusion"))
+
+
+def revert_pr(repo):
+    """MAIN-GREEN-3: the newest open revert PR main-revert.yml opened (branch claude/main-green-revert-*), or None.
+    Unreadable: None, so the ACT line asks the Lead for the revert as before (never a silent pass)."""
+    try:
+        prs = api("repos/%s/pulls?state=open&per_page=100" % repo, list)
+    except Unread:
+        return None
+    rv = [p for p in prs if str((p.get("head") or {}).get("ref") or "").startswith("claude/main-green-revert-")]
+    return max(rv, key=lambda p: p.get("number") or 0) if rv else None
 
 
 def held(repo, now):

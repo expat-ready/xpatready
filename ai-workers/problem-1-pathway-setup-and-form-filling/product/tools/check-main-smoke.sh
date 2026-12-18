@@ -18,6 +18,7 @@ case "$2" in
   *guards.yml/runs*) echo '{"workflow_runs":[{"id":9,"status":"completed","conclusion":"success","created_at":"2026-12-08T11:00:00Z","head_branch":"main"}]}';;
   *variables*) echo "HTTP 404: Not Found (HTTP 404)" >&2; exit 1;;
   *workflows/*/runs*) echo '{"workflow_runs":[]}';;
+  *pulls\?state=open*) cat "$FX/pulls.json" 2>/dev/null || echo '[]';;
   *) echo '[]';;
 esac
 G
@@ -48,6 +49,11 @@ E="$T/../../../../.claude/skills/enforcer/enforcer.sh"
 c09=$(sed -n '/^# C09 /,/^# C10 /p' "$E" | grep -vE '^# C10 ')
 c09run() { qb=$1; red() { echo "RED $1 $2: $3"; }; pass() { echo "PASS $1 $2: $3"; }; fail() { echo "FAIL $1 $2: $3"; }; python3() { printf '%s\n' "$qb"; }; T=.; eval "$c09"; }
 o=$(c09run "$(run)"); ok "enforcer.sh C09: main red -> red C09 with the revert action" "$(grep -q '^RED C09 queue-held: main red: pr-suites on main 07e5123b104b .*-> Lead: open a plain git revert of the merge that broke main now$' <<<"$o" && echo 1)" "$o"
+# MAIN-GREEN-3 revert first: an open claude/main-green-revert-* PR is named, and C09 asks for its review, not a revert
+echo '[{"number":77,"head":{"ref":"claude/main-green-revert-07e5123b104b","sha":"x"}},{"number":5,"head":{"ref":"claude/other","sha":"y"}}]' > "$W/pulls.json"
+o=$(run); ok "main red with main-revert.yml's PR open: the ACT line names revert PR #77" "$(head -1 <<<"$o" | grep -q '^ACT   main red: pr-suites on main 07e5123b104b failed .*: revert PR #77 is open (claude/main-green-revert-07e5123b104b, urgent)' && echo 1)" "$o"
+o=$(c09run "$(run)"); ok "enforcer.sh C09: points at the revert PR instead of asking the Lead" "$(grep -q '^RED C09 queue-held: main red: .*revert PR #77 is open.*-> reviewer: approve the revert PR.s head (it merges on its checks)$' <<<"$o" && echo 1)" "$o"
+rm -f "$W/pulls.json"
 o=$(c09run "ACT   queue blocked by checks: #1 (x) is a check-only fix"); ok "enforcer.sh C09: a check-only ACT keeps its own action" "$(grep -q '^RED C09 .*-> Lead: read and merge the check-only fix$' <<<"$o" && echo 1)" "$o"
 o=$(c09run "checks main's guards green, no failed merge batch or dequeue in 2 h: the queue is not held by checks"); ok "enforcer.sh C09: not held -> PASS" "$(grep -q '^PASS C09' <<<"$o" && echo 1)" "$o"
 printf 'nope' > "$W/smoke.json"
