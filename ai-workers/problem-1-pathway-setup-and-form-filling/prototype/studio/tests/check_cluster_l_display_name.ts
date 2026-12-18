@@ -33,7 +33,7 @@ const BAD = /\bClient A\b|\bA person\b|\bthis['’]s\b/;
   ok("QA-412 FIX: a blank applicant label is skipped for the next name", filingDisplayName({ applicants: [{ label: "  ", mode: "applying" }, { label: "Sample Child" }] }) === "Sample Child");
   ok("QA-412 FIX: the principal (the owner) wins over another applying person", filingDisplayName({ applicants: [{ label: "Sample Spouse", subject: "s", mode: "applying" }, { label: "Sample Principal S", subject: "p", mode: "applying" }], owner: { subject: "p", label: "Sample Principal S" } }) === "Sample Principal S");
   const mainWho = (f: { applicants: { label: string }[] }, fallback: string) => f.applicants[0]?.label ?? fallback;   // main before MINOR-BATCH-B, kept as the fail side
-  ok("QA-412 main: a bare fallback reads \"this's filing\" (fails the FIX test)", `Add a form to ${mainWho(empty, "this")}'s filing` === "Add a form to this's filing");
+  ok("QA-412 main (evidence, always true: main's own expression copied here; the run's real fail on main is the import and the WIRED lines): a bare fallback reads \"this's filing\"", `Add a form to ${mainWho(empty, "this")}'s filing` === "Add a form to this's filing");
   ok("QA-412 FIX: at the start of a legend the no-name words start upper case, a name unchanged", atStart(NO_NAME) === "The unnamed person" && atStart("Priya Raman") === "Priya Raman");
 
   const family = { people: [{ role: "case", label: "Application" }, { role: "principal", label: "Priya Raman" }, { role: "child", label: "Meera Raman" }], client_record: { display_kind: "PERSON", display_name: "Priya Raman" } };
@@ -43,7 +43,7 @@ const BAD = /\bClient A\b|\bA person\b|\bthis['’]s\b/;
   ok("QA-1114 FIX: a case with no person falls back to the persona, then NO_NAME", clientDisplayName({ people: [] }, "Client A") === "Client A" && clientDisplayName({ people: [] }) === NO_NAME && personDisplayName({ label: " " }) === NO_NAME);
   const persona = { name: "Client A" }, clientName = "Priya Raman";
   const mainStep = persona?.name ?? clientName;   // main's runtime/cases.tsx:558 `client?.name ?? clientName`
-  ok("QA-1114 main: the case page's next step names the persona over the case's name (fails the FIX test; its patch waits for UI-9)", mainStep === "Client A");
+  ok("QA-1114 main (evidence, always true: main's cases.tsx:558 expression copied here; its patch waits for UI-9): the next step names the persona over the case's name", mainStep === "Client A");
 }
 
 // ---- the wiring
@@ -51,6 +51,9 @@ const BAD = /\bClient A\b|\bA person\b|\bthis['’]s\b/;
   const f = src("runtime/forms.tsx"), s = src("runtime/submission.tsx");
   ok("QA-412 WIRED: forms.tsx names each filing through filingDisplayName, with no \"this\" fallback", /filingDisplayName\(f\)/.test(f) && !/filingWho\(|,\s*"this"\)/.test(f));
   ok("QA-412 WIRED: submission.tsx names each filing through filingDisplayName, with no \"A person\" fallback", /filingDisplayName\(f\)/.test(s) && !/filingWho\(|,\s*"A person"\)/.test(s));
+  // Review N3: a name that starts a sentence or a legend goes through atStart (WhoOf), so no line starts "the unnamed person".
+  ok("QA-412 WIRED: submission.tsx starts the legend, the receipt toast, the missed-receipt line and the correction dialog with WhoOf (atStart)",
+    />\{WhoOf\(f\)\}’s filing<\/legend>/.test(s) && /text: `\$\{WhoOf\(f\)\}’s fee receipt/.test(s) && /missed\.push\(`\$\{WhoOf\(f\)\}’s Transaction/.test(s) && /description=\{<>\{WhoOf\(filing\)\}’s recorded/.test(s) && /const WhoOf = \(f: Filing\) => atStart\(/.test(s));
 }
 
 // ---- the screens, 1440 and 390 px
@@ -61,7 +64,9 @@ const page = async (width: number) => {
   await ctx.addInitScript(() => { localStorage.setItem("xr-actor", "user-O"); });
   const p = await ctx.newPage(); p.setDefaultTimeout(30_000); p.on("pageerror", (e) => errs.push(String(e))); return p;
 };
-const part = (p: Page, heading: string) => p.locator("section, [role=region], [role=tabpanel], div").filter({ has: p.getByRole("heading", { name: heading, exact: true }) }).last();
+// Review N4: each part is its own <section aria-labelledby> (forms-h, submission-h).
+const SECTION: Record<string, string> = { "Prepare application": "section[aria-labelledby=forms-h]", "Submission to IRCC": "section[aria-labelledby=submission-h]" };
+const part = (p: Page, heading: string) => p.locator(SECTION[heading]);
 const text = async (p: Page, heading: string) => (await part(p, heading).innerText()).replace(/\s+/g, " ");
 const axe = async (p: Page, w: number, heading: string) => {
   await part(p, heading).evaluate((el) => el.setAttribute("data-cll-axe", ""));

@@ -24,13 +24,15 @@ Plan, as built: `web/src/lib/display-name.ts` (`NO_NAME`, `personDisplayName`, `
 Docs read: none (no new library API; Playwright and @axe-core/playwright used as in `check_minor_batch_r2_browser.ts`).
 
 ## Waits for the case page (runtime/cases.tsx, after UI-9 merges)
-Patch note, not applied here (the case page belongs to other lanes tonight). With `import { clientDisplayName } from "../lib/display-name";`:
-* `runtime/cases.tsx:551` `const clientName = … clientOf(c.people)?.label ?? client?.name ?? null;` → `const clientName = clientDisplayName(c, client?.name);`
+Patch note, not applied here (the case page belongs to other lanes tonight). Corrected after review round 1 (I-1): the case page's readers need `null` for "no name" (`caseTitle` shows "Client not named yet", `nextStepOf` "The client"), so the helper's `NO_NAME` is turned back into `null` there. With `import { NO_NAME, clientDisplayName } from "../lib/display-name";`:
+* `runtime/cases.tsx:551` `const clientName = … clientOf(c.people)?.label ?? client?.name ?? null;` → `const named = clientDisplayName(c, client?.name); const clientName = named === NO_NAME ? null : named;`
 * `runtime/cases.tsx:558` `client: client?.name ?? clientName` → `client: clientName` (today the persona "Client A" wins over the case's name in the next step: QA-1114).
-* `runtime/cases.tsx:613-618` (the client card: "Where the case stands for {client.name}…", "Nothing more is asked of {client.name}…", "{client.name} answers on their phone, for everyone travelling" twice, "{client.name} has answered every part…") → `{clientName}`; `client` stays only as the hand-off's simulated person (`handToClient.to`).
-* The HandOff button's "Hand to Client A (simulated)" names the simulated person by design (P-484); keep it, or name the case's client there too: question below.
+* `runtime/cases.tsx:582` the Details client line `{clientOf(c.people)?.label ?? client?.name ?? "not named yet"}` → `{clientName ?? "not named yet"}` (one chain, not a second one).
+* `runtime/cases.tsx:613-618` the client card: the sentences that start with the name ("{client.name} answers on their phone, for everyone travelling" twice, "{client.name} has answered every part…") → `{clientName ?? "The client"}`; the ones with the name inside ("Where the case stands for {client.name}…", "Nothing more is asked of {client.name}…") → `{clientName ?? "the client"}`. `client` (the persona) stays only as the hand-off's simulated person (`handToClient.to`) and the card's `!client` test.
+* `runtime/cases.tsx:583` the link "{client.name}'s cases" opens the simulated client's own case list (`/cases/clients/<persona>`), so it names the persona whose list it is; left as is, question below.
+* The HandOff button's "Hand to Client A (simulated)" names the simulated person by design (P-484); keep it: question below.
 * QA-1114's "CLIENTA" passport given name comes from the sample answers on the client's questionnaire, not from a screen's naming; it needs its own row (sample data).
-When the case page is wired, add to `tests/check_cluster_l_display_name.ts`: on C-2026-00001 the Overview's client card and next step read "Priya Raman", never "Client A".
+When the case page is wired, add to `tests/check_cluster_l_display_name.ts`: on C-2026-00001 the Overview's client card, the next step and the Details client line read "Priya Raman", never "Client A"; a case with no person reads "Client not named yet" in the title.
 
 ## Done when
 `studio/tests/check_cluster_l_display_name.ts` exits 0 twice on a fresh isolated copy built from the branch (configured checkpoint), at 1440 and 390 px, with axe 0 on Prepare application and Submission to IRCC; it fails on main (the helper does not exist there: the import stops the run, exit 1, and the WIRED lines fail on main's sources). One line per row: QA-412 (FIX, main, WIRED, QA-412a and QA-412b at both widths), QA-1114 (FIX, main, the forms and submission parts at both widths).
@@ -50,4 +52,5 @@ Part of QA-1114: the forms and submission parts; the case page's lines wait for 
 Cost: US$0. Context share: about 30%.
 
 ## Questions
-* Question for the tech lead: the case page's HandOff button reads "Hand to Client A (simulated)", the simulated person who will act. Recommendation: keep it (it says who you become, P-484) and fix only the card's and the next step's sentences; reversible.
+* Question for the tech lead: the case page's HandOff button reads "Hand to Client A (simulated)", the simulated person who will act, and the Details link "Client A's cases" opens that simulated client's list. Recommendation: keep both (they name who you become and whose list opens, P-484) and fix only the card's, the next step's and the Details line's sentences; reversible.
+* Question for the tech lead (reviewer's): `filingWho` stays exported from `runtime/minor-batch-b.ts`, used now only by its own check. Recommendation: remove it with the case-page patch (one PR touching `check_minor_batch_b.ts` again), not here, to keep this PR to the files the brief names.
