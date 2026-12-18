@@ -64,8 +64,8 @@ After merge: http://localhost:4400/home signed in as the Sample firm's Owner, at
 Cost: US$0 (live AI off).
 
 ## Questions
-* Question for the tech lead (break report B2): concept §2.2 cuts a firm's name only at 375 px or less, but a name near the 120-character sign-up limit cannot fit 2 lines at 390-1024. Recommendation, taken (can be undone): the promise holds for names up to about 40 characters; a longer one shows 2 lines, then "…", and is whole in its tip and in the drawer, as now. A line in the concept would settle it.
-* Question for the tech lead (break report B5): should Back close an open phone drawer before it leaves the page? Recommendation, taken (can be undone): no, not in UI-4b; Back keeps its usual meaning and the drawer closes with the page change. It is a concept choice for a later row if the film or qa wants it.
+* Question for the tech lead (break report B2): concept §2.2 cuts a firm's name only at 375 px or less, but a name near the 120-character sign-up limit cannot fit 2 lines at 390-1024. Recommendation, taken (can be undone): the promise holds for names up to about 40 characters; a longer one shows 2 lines, then "…", and is whole in its tip and in the drawer, as now. Answered (tech lead, 19 Dec): yes; the line is in concept §2.2 (0790480cb7).
+* Question for the tech lead (break report B5): should Back close an open phone drawer before it leaves the page? Recommendation, taken (can be undone): no, not in UI-4b; Back keeps its usual meaning and the drawer closes with the page change. Answered (tech lead, 19 Dec): yes, leave it as it is.
 
 Docs read: none (no new library API; lucide-react icons already used, `inert` is the DOM's own property)
 
