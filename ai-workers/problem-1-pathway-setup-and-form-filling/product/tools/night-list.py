@@ -17,6 +17,11 @@ under "Night: none"; "Night:" not "none" and not a YYYY-MM-DD date; a night with
 fix, qa-poll or standby-lead; a fix row whose target is not "/next <screens|forms|runtime|evidence> ..."; a qa-poll row
 whose target names no "PR #<n>", or whose brief does not name that PR and the word "poll"; a row with no brief, a missing or empty brief file, or two rows sharing one brief or one target; a brief that
 brief-check.sh --brief refuses (its MISSING line is quoted). "Night: none" passes check and started with nothing to start.
+plan also applies the build-lane start cap (P-1093, build-lane-cap.py: at most 5 build lanes, counted from the desk's
+sessions-live.json, fresh within 20 min): a row whose brief is a build brief (/next screens|forms|runtime, not P-214,
+review, qa or evidence) takes a free slot in row order; a build row past the free slots, or every build row when the
+file is missing or stale, is printed as "REFUSED: row <#> (...): <reason>" instead of its plan line, and plan exits 1.
+The desk quotes the refusal to the Lead (never routed around); the row stays unstarted until a slot frees.
 A row whose Started cell begins with "void" (e.g. "void: fresh daily (P-1043)") is dropped: plan leaves it out and
 started neither needs nor counts it.
 A session id, at the start of its cell, is "session_01<20+ letters and digits>" (cloud) or "local_<uuid>" (Mac); one per row. No network, no model call, US$0. Test: check-night-list.sh.
@@ -81,6 +86,14 @@ class Source:
     def brief(self, rel):
         return self.read(os.path.normpath(os.path.join(self.dir, rel)).replace(os.sep, "/") if self.ref
                          else os.path.join(self.dir, rel))
+
+
+def build_cap():
+    """build-lane-cap.py as a module (its name has a hyphen)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_lane_cap", os.path.join(TOOLS, "build-lane-cap.py"))
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod
 
 
 def strip_comments(t):
@@ -186,12 +199,23 @@ def main():
         print("night %s: %d rows, %s" % (night or "?", len(rows), "ready" if not bad else "%d problems" % len(bad)))
         return 1 if bad else 0
     if o["cmd"] == "plan":
+        cap, room, refused = build_cap(), None, 0
         for r in rows if night != "none" else []:
             if VOID.match(r["started"]):
                 continue
+            if cap.kind(src.brief(r["brief"]) or "") == "build":
+                if room is None:
+                    room = cap.room()   # (free, running, refusal line): read once, only when a build row is planned
+                free, _, why = room
+                if why or free <= 0:
+                    refused += 1
+                    print("REFUSED: row %s (%s %s): %s" % (r["n"], r["kind"], r["target"], why or
+                          "Rule P-1093: build start refused: %d build lanes are running (cap %d; finish-first). Start it when a build lane ends." % (room[1], cap.CAP)))
+                    continue
+                room = (free - 1, room[1] + 1, None)
             path = os.path.normpath(os.path.join(src.dir, r["brief"]))
             print("\t".join((r["n"], r["kind"], r["target"], "%s:%s" % (o["ref"], path) if o["ref"] else path)))
-        return 0
+        return 1 if refused else 0
     got = started_ids(o["started"])
     if broken or len({r["n"] for r in rows}) != len(rows):
         print("NOT READY: the list does not pass check (a broken table line or a repeated row number): nothing counted")

@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Build-lane start cap (P-1093 "Yes, finish-first": at most 5 build lanes; reviews, qa, evidence and main-red fixes
+stay outside the cap, P-214; P-1090: enforced by a tool). A 6th build start is refused where lanes start: the
+start_session/create_session hook (lane-preflight.sh --hook, the Lead's and the desk's starts) and the desk's night go
+(night-list.py plan).
+
+A build brief: it names `/next screens`, `/next forms` or `/next runtime`, or has a line `Kind: build`. Exempt (never
+counted, never refused): a brief that names P-214 (a main-red fix), or whose kind is review, qa or evidence (a line
+`Kind: review|qa|evidence`, `/qa`, `/next evidence`, or the reviewer). Any other brief (Lead, desk, Enforcer) is no build.
+Running build lanes come from the Founder desk's sessions-live.json (desk skill: every session, all pages, fetched_at
+in IST): rows not archived, running or active in the last 20 min, whose title is no Lead/desk/Enforcer/qa/CTO/canary
+(enforcer.sh C16's NOTLANE, after its status mark) and names no review, evidence or P-214. The file must be fresh: the
+older of its fetched_at and its file time at most 20 min old; missing, unreadable or older -> the build start is refused
+with "refresh first" (never counted as 0 lanes).
+File: BUILD_LIVE, else the newest of ~/Library/Application Support/Claude/side-session-notes/{,*/}sessions-live.json.
+  python3 -I build-lane-cap.py hook         brief on stdin: exit 0 allowed (silent), exit 1 refused (the reason on stdout)
+  python3 -I build-lane-cap.py room         prints "<free build slots> <running build lanes>"; exit 1 "refresh first" line
+  python3 -I build-lane-cap.py kind         brief on stdin: prints build, exempt or other
+  python3 -I build-lane-cap.py --self-test  planted briefs and files, both ways; exit 1 on any FAIL
+Env: BUILD_CAP (default 5), BUILD_LIVE, BUILD_NOW (epoch, tests). No network, no model, US$0."""
+import glob, json, os, re, sys, time, datetime as d
+
+CAP = int(os.environ.get("BUILD_CAP", "5"))
+FRESH = 1200
+IST = d.timezone(d.timedelta(hours=5, minutes=30))
+BUILD = re.compile(r"/next\s+(screens|forms|runtime)\b|^[ \t*>-]*Kind\**:\**[ \t*]*build\b", re.I | re.M)
+EXEMPT = re.compile(r"\bP-214\b|^[ \t*>-]*Kind\**:\**[ \t*]*(review|qa|evidence)\b|(^|[\s`(])/qa\b|/next\s+evidence\b|screen-reviewer",
+                    re.I | re.M)
+NOTLANE = re.compile(r"^(Lead\b|Founder (desk|chat)\b|Desk\b|Strategy desk|Enforcer\b|qa\b|CTO\b|canary\b)", re.I)
+STATUSMARK = re.compile(r"^[^\w]*\s*(?:(CURRENT|LIVE|ACTIVE|STANDBY|ENDED|DONE|PAUSED)\b)?[\s·:|-]*")
+NOBUILD = re.compile(r"\breview|\bevidence\b|\bP-214\b", re.I)
+
+
+def kind(brief):
+    if EXEMPT.search(brief or ""):
+        return "exempt"
+    return "build" if BUILD.search(brief or "") else "other"
+
+
+def ts(v):   # enforcer.sh's reader: epoch seconds (s or ms) or ISO time ("IST" or no zone = IST); None
+    if v is None or v == "" or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return v / 1000 if v > 1e11 else float(v)
+    s = str(v).strip()
+    if re.fullmatch(r"\d{10}(\d{3})?", s):
+        return ts(int(s))
+    s = re.sub(r"\s*IST$", "+05:30", s).replace("Z", "+00:00")
+    s = re.sub(r"\.(\d+)", lambda m: "." + (m.group(1) + "000000")[:6], s)
+    try:
+        t = d.datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=IST)).timestamp()
+
+
+def live_file():
+    if os.environ.get("BUILD_LIVE"):
+        return os.environ["BUILD_LIVE"]
+    notes = os.path.expanduser("~/Library/Application Support/Claude/side-session-notes")
+    got = [f for f in glob.glob(notes + "/sessions-live.json") + glob.glob(notes + "/*/sessions-live.json") if os.path.isfile(f)]
+    return max(got, key=os.path.getmtime) if got else notes + "/sessions-live.json"
+
+
+def build_title(t):
+    m = STATUSMARK.match(t)
+    rest = t[m.end():].strip()
+    if not rest or m.group(1) in ("STANDBY", "ENDED", "DONE", "PAUSED"):
+        return False
+    return not NOTLANE.search(rest) and not NOBUILD.search(rest)
+
+
+def running(path, now):
+    """(running build lanes, None) or (None, reason to refresh)."""
+    try:
+        j = json.load(open(path, encoding="utf-8"))
+    except FileNotFoundError:
+        return None, "sessions-live.json not found (%s)" % path
+    except Exception as e:
+        return None, "sessions-live.json unreadable (%s: %s)" % (type(e).__name__, str(e)[:60])
+    rows = j if isinstance(j, list) else next((j[k] for k in ("sessions", "data", "items") if isinstance(j, dict) and isinstance(j.get(k), list)), None)
+    if rows is None:
+        return None, "sessions-live.json holds no session list"
+    fa = ts(j.get("fetched_at")) if isinstance(j, dict) else None
+    mt = os.path.getmtime(path)
+    age = now - (min(fa, mt) if fa is not None else mt)
+    if age > FRESH:
+        return None, "sessions-live.json is %d min old (over 20 min)" % (age // 60)
+    n = 0
+    for r in rows:
+        if not isinstance(r, dict):
+            return None, "sessions-live.json has a row that is not an object"
+        st = str(r.get("status") or r.get("session_status") or "").lower()
+        if r.get("isArchived") is True or r.get("archived") is True or st == "archived":
+            continue
+        last = max([x for x in (ts(r.get(k)) for k in ("last_event_at", "lastActivityAt", "last_activity_at", "updated_at", "updatedAt")) if x is not None], default=0)
+        if (r.get("isRunning") is True or st in ("running", "working") or last > now - FRESH) and build_title(str(r.get("title") or "")):
+            n += 1
+    return n, None
+
+
+def room(now=None):
+    """(free build slots, running build lanes, None) or (None, None, refusal line)."""
+    now = now if now is not None else float(os.environ.get("BUILD_NOW") or time.time())
+    path = live_file()
+    n, why = running(path, now)
+    if why:
+        return None, None, ("Rule P-1093: build start refused: %s, so the build lanes cannot be counted. Fix: refresh first "
+                            "(the Founder desk rewrites sessions-live.json from the sessions API), then start again." % why)
+    return max(0, CAP - n), n, None
+
+
+def hook(brief):
+    k = kind(brief)
+    if k != "build":
+        return 0, ""
+    free, n, why = room()
+    if why:
+        return 1, why
+    if free <= 0:
+        return 1, ("Rule P-1093: build start refused: %d build lanes are running (cap %d; finish-first). Fix: finish or end a "
+                   "build lane first; a main-red fix (a brief naming P-214), a review, qa or evidence lane is exempt." % (n, CAP))
+    return 0, ""
+
+
+def selftest():
+    import tempfile
+    fails = 0
+    def ok(name, cond):
+        nonlocal fails
+        print(("PASS " if cond else "FAIL ") + name); fails += 0 if cond else 1
+    tmp = tempfile.mkdtemp()
+    now = 1797000000.0
+    def live(titles, fetched=None, **row):
+        p = os.path.join(tmp, "live-%d.json" % len(os.listdir(tmp)))
+        rows = [dict({"id": "session_%d" % i, "title": t, "status": "running"}, **row) for i, t in enumerate(titles)]
+        json.dump({"fetched_at": fetched if fetched is not None else d.datetime.fromtimestamp(now - 60, IST).strftime("%Y-%m-%dT%H:%M:%S IST"), "sessions": rows}, open(p, "w"))
+        os.utime(p, (now - 60, now - 60))
+        return p
+    def run(brief, path):
+        os.environ["BUILD_LIVE"], os.environ["BUILD_NOW"] = path, str(now)
+        return hook(brief)
+    b = "Brief X: /next screens PL-11b. Done when: ... stop after 3 tries."
+    five = live(["screens PL-11b", "forms F2", "runtime R9", "GJ7 walk fix", "Film 1 shell", "Lead 14", "Founder desk 6",
+                 "qa after-merge", "Enforcer", "reviewer PR 7012", "evidence E3", "main red P-214 fix", "ENDED old lane"])
+    four = live(["screens PL-11b", "forms F2", "runtime R9", "GJ7 walk fix", "Lead 14", "qa x"])
+    ok("kind: /next screens|forms|runtime and Kind: build are builds", kind(b) == "build" and kind("Kind: build\nrow") == "build" and kind("/next runtime x") == "build")
+    ok("kind: P-214, Kind: review|qa|evidence, /qa, /next evidence are exempt",
+       all(kind(x) == "exempt" for x in ("/next runtime fix main red (P-214)", "Kind: review\n/next screens", "Kind: qa", "/qa after-merge", "/next evidence E3", "Kind: evidence")))
+    ok("kind: a Lead or desk brief is no build", kind("Resume as Lead 15. Read STATE.") == "other")
+    code, why = run(b, five)
+    ok("5 build lanes running: a 6th build start is refused", code == 1 and "5 build lanes are running (cap 5" in why)
+    ok("4 build lanes running: the 5th build start is allowed", run(b, four) == (0, ""))
+    ok("5 running: a P-214 brief is allowed", run("/next runtime main red, P-214", five) == (0, ""))
+    ok("5 running: review, qa and evidence briefs are allowed", all(run(x, five) == (0, "") for x in ("Kind: review\nPR 7012", "/qa after-merge", "/next evidence E3")))
+    ok("5 running: a Lead brief is allowed", run("Resume as Lead 15", five) == (0, ""))
+    stale = live(["a"], fetched=d.datetime.fromtimestamp(now - 1500, IST).strftime("%Y-%m-%dT%H:%M:%S IST"))
+    code, why = run(b, stale)
+    ok("a file 25 min old: a build start is refused with refresh first", code == 1 and "refresh first" in why and "25 min old" in why)
+    code, why = run(b, os.path.join(tmp, "missing.json"))
+    ok("no file: refused with refresh first (never 0 lanes)", code == 1 and "refresh first" in why and "not found" in why)
+    bad = os.path.join(tmp, "bad.json"); open(bad, "w").write("{")
+    ok("an unreadable file: refused", run(b, bad)[0] == 1)
+    ok("a stale file never refuses an exempt brief", run("/qa after-merge", stale) == (0, ""))
+    idle = live(["screens a", "forms b", "runtime c", "x d", "y e"], status="idle", updated_at=now - 3600)
+    ok("idle 60 min, not running: not counted (5th... allowed)", run(b, idle) == (0, ""))
+    arch = live(["screens a", "forms b", "runtime c", "x d", "y e"], isArchived=True)
+    ok("archived rows are not counted", run(b, arch) == (0, ""))
+    ok("BUILD_CAP is read once: room() says 1 free with 4 running", (os.environ.update(BUILD_LIVE=four) or room(now)[:2]) == (1, 4))
+    print("build-lane-cap self-test: %d failed" % fails)
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a == ["--self-test"]:
+        sys.exit(selftest())
+    if a == ["hook"]:
+        code, why = hook(sys.stdin.read())
+        if why:
+            print(why)
+        sys.exit(code)
+    if a == ["kind"]:
+        print(kind(sys.stdin.read())); sys.exit(0)
+    if a == ["room"]:
+        free, n, why = room()
+        print(why if why else "%d %d" % (free, n)); sys.exit(1 if why else 0)
+    print(__doc__); sys.exit(2)

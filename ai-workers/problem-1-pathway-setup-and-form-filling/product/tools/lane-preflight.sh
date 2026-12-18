@@ -14,10 +14,17 @@
 #                                                 "Touches:" file an open PR already changes is refused (E10; touch-overlap.py),
 #                                                 and after an account switch the start waits for the baseline (switch.sh gate),
 #                                                 and a lab start over 2 running lab lanes is refused (P-863; lab-cap.py)
+#                                                 and a 6th build start is refused (P-1093; build-lane-cap.py)
 # Test: check-lane-preflight.sh; the focus list: check-focus-list.sh; the touch list: check-touch-overlap.sh.
 DIR="$(cd "$(dirname "$0")" && pwd)"; min=${PREFLIGHT_MIN_GB:-7}; maxload=${PREFLIGHT_MAX_LOAD:-16}; cap=${COPY_CAP:-4}
 if [ "${1:-}" = --hook ]; then
   in=$(cat); target=$(echo "$in" | jq -r '.tool_input.target // .tool_input.location // empty' 2>/dev/null)
+  # P-1093 (founder "Yes, finish-first", 18 Dec; P-1090 by tool): at most 5 build lanes. A build brief (/next screens|forms|
+  # runtime, Kind: build) is refused while 5 build lanes run, counted from the desk's sessions-live.json (fresh within
+  # 20 min, else refused "refresh first"); P-214, review, qa and evidence briefs are exempt (build-lane-cap.py; it fails
+  # closed: a crash refuses). First, so its refusal does not depend on the brief's other lines. Test: check-build-lane-cap.sh.
+  bc=$(echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty' | python3 -I "$DIR/build-lane-cap.py" hook 2>&1) \
+    || { jq -n --arg r "${bc:-Rule P-1093: build-lane-cap.py could not run, so nothing was checked.}" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
   # G-4 (3), (7) (P-608, P-526): every lane brief, here or in the cloud, names model and effort, "Done when", "Duplicate check:".
   miss=$(echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty' | bash "$DIR/brief-check.sh" --brief) \
     || { jq -n --arg r "Rule P-611: lane brief refused (P-608, G-4; Item and waves: B204, P-745): $miss Fix: complete the brief with what is missing above and start again." '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
