@@ -62,6 +62,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     // ── the case page: the Review panel links to the page ──
     await p.goto(`${BASE}/cases/${caseId}/findings`); await as("user-O"); await p.reload(); await settle();
     const link = p.locator("[data-open-review]");
+    await link.waitFor({ timeout: 30000 }).catch(() => {});   // UI-9: the Review tab draws its panel after the header
     step("case page: the Review panel has Open Review", await link.count() === 1);
     await link.focus(); await p.keyboard.press("Enter");
     await until(async () => p.url().endsWith(`/cases/${caseId}/review`), "the Review page");
