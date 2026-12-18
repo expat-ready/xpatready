@@ -9,7 +9,7 @@ success (or skipped, for gates), and none of them is still running. Claude Appro
 these PRs. "Green since" is the latest completion among those runs.
 Usage:
   python3 -I founder-click-list.py list         GITHUB_REPOSITORY, GITHUB_TOKEN; one line per PR:
-      "founder-click #N <title>: green since HH:MM UTC (M min) -> the founder merges it"; exit 0 (none: no line);
+      "founder-click #N green M min (HH:MM UTC) -> founder merges: <title, 40 chars>"; exit 0 (none: no line);
       exit 1 when GitHub cannot be read (the caller says "unreadable", never "none")
   python3 -I founder-click-list.py --self-test   planted PRs and runs; exit 1 on FAIL
 Undo (P-1117): delete this file and its line in .claude/skills/enforcer/enforcer.sh. Read-only, no model, US$0."""
@@ -61,8 +61,8 @@ def pick(prs, runs_of, now):
 
 
 def line(n, title, s, now):
-    return "founder-click #%s %s: green since %s UTC (%d min) -> the founder merges it" % (
-        n, " ".join(title.split())[:80], datetime.datetime.fromtimestamp(s, datetime.timezone.utc).strftime("%H:%M"), (now - s) // 60)
+    return "founder-click #%s green %d min (%s UTC) -> founder merges: %s" % (
+        n, (now - s) // 60, datetime.datetime.fromtimestamp(s, datetime.timezone.utc).strftime("%H:%M"), " ".join(title.split())[:40])
 
 
 def api(url, token):
@@ -115,7 +115,9 @@ def selftest():
     runs = {"s1": green, "s2": late, "s3": green, "s4": green, "s5": green[1:]}
     got = pick([pr(1), pr(2), pr(3, lab=()), pr(4, draft=True), pr(5)], lambda s: runs[s], now)
     ok("listed: #1 green 15 min; not #2 (green 5 min), #3 (no label), #4 (draft), #5 (no ci)", [g[0] for g in got] == [1])
-    ok("the line names the PR, the time and the minutes", line(*got[0], now) == "founder-click #1 pipeline: x 1: green since 11:45 UTC (15 min) -> the founder merges it")
+    ok("the line names the PR, the minutes, the time and the title (the ask before the title: the DESK line cuts at 110)",
+       line(*got[0], now) == "founder-click #1 green 15 min (11:45 UTC) -> founder merges: pipeline: x 1"
+       and len(line(1234, "x" * 200, got[0][2], now)) <= 110)
     ok("at exactly 10 min it is listed", [g[0] for g in pick([pr(2)], lambda s: late, now + 300)] == [2])
     print("founder-click-list self-test: %d failed" % fails)
     return 1 if fails else 0

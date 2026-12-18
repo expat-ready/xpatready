@@ -243,7 +243,7 @@ FOUNDER_CLICK_CASES = [
     ("a records PR", [f"{R}/STATE.md"], (), False),
 ]
 URGENT_PRIORITY = [{"name": "urgent", "conditions": ["label = urgent"], "priority": "high", "allow_checks_interruption": False}]
-ORDER = ["urgent", "verdicts", "product", "product-alone", "pipeline", "records"]
+ORDER = ["urgent", "verdicts", "pipeline", "records", "product", "product-alone"]   # P-1117: pipeline and records before product (were last, P-861)
 NEED = ("base=main", "-draft", f"head-repo-full-name={REPO}", "check-success=ci", "check-success=pr-rules", "check-success=pr-suites", f"check-success={APPROVALS}".replace(" ", ""))
 
 
@@ -271,7 +271,7 @@ def problems(cfg):
             out.append(f"{c['what']}: {e}"); continue
         if got != c["want"]: out.append(f"{c['what']}: joins {got or 'no queue'}, expected {c['want'] or 'no queue'}")
     names = [q.get("name") for q in cfg.get("queue_rules", [])]
-    if names != ORDER: out.append(f"queue order is {names}, expected {ORDER} (P-861)")
+    if names != ORDER: out.append(f"queue order is {names}, expected {ORDER} (P-861, P-1117)")
     for q in cfg.get("queue_rules", []):
         f = flat(q)
         for need in NEED:
@@ -417,7 +417,7 @@ def main():
     rest = [x for x in found if not any(x.startswith(c["what"] + ":") for c in CASES)]
     for x in rest: failed += 1; print(f"FAIL  {x}")
     if not rest:
-        passed += 1; print("PASS  order urgent, verdicts, product, product-alone, pipeline, records; every queue keeps base main, no draft, a head in this repository, green ci, pr-rules, pr-suites and Claude Approvals; no label but urgent's, priority rules urgent, records-first, pipeline-first (P-1117), founder-click a label only, no interruption")
+        passed += 1; print("PASS  order urgent, verdicts, pipeline, records, product, product-alone (P-1117); every queue keeps base main, no draft, a head in this repository, green ci, pr-rules, pr-suites and Claude Approvals; no label but urgent's, priority rules urgent, records-first, pipeline-first (P-1117), founder-click a label only, no interruption")
     for what, broken in mutations(cfg):   # caught = the break adds a problem the real configuration does not have
         if set(problems(broken)) - set(found): passed += 1; print(f"PASS  caught: {what}")
         else: failed += 1; print(f"FAIL  not caught: {what}")
