@@ -262,6 +262,15 @@ export const DEFAULT_LEAD_REPRESENTATIVE = registerSetting({
   description: "Default lead representative for new cases: the staff id of a licensed active person, or none (the default).",
   schema: z.uuid().nullable(), default: null as string | null,
 });
+/** STAGING-NO-SEED-DEMO (P-1100 (3), P-1096 (4)): a firm kept for automated checks only, never shown in a demo. Only the
+ *  staging reset sets it, on the seeded firms (check-only.ts); no route writes it (system/settings:manage is held by no
+ *  firm role), the settings step of the reset leaves it as it is (demo-reset.ts), and our console's firm lists leave a
+ *  firm holding true out (system-console/firms.ts, support.ts). A Local copy and production never set it. */
+export const CHECK_ONLY = registerSetting({
+  key: "platform.check_only", ownerModule: "platform", changePermission: "system/settings:manage",
+  description: "Kept for automated checks only (staging's seeded firms): never shown in a demo. Set by the staging reset only.",
+  schema: z.boolean(), default: false,
+});
 export const REQUIRE_TWO_STEP = registerSetting({
   key: "platform.require_two_step", ownerModule: "platform", changePermission: "agent/security-policy:manage",
   description: "Require two-step sign-in for all staff (AG-1-40, AG-16-24): fixed on, not offered as a choice (question 3, decided by Lead B under P-566 (3), confirmed by the founder P-567; contracts §7 §1.2). Enforced at every request by the platform guard (PF-4).",
