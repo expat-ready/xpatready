@@ -21,8 +21,22 @@ Founder's decision P-1095 (2), 18 Dec: "CR-292/CR-1174 the readiness percentage 
 * Before and after pictures of scene 10 are on the PR.
 * Stop after 3 tries on any step.
 
-## Checks
-In progress.
+## Checks (this cloud copy, 18 Dec; each on a fresh isolated copy, never :4400; live AI off)
+* `tests/check_r182_readiness_state_browser.ts` (new, the Done when): **19/19, exit 0** on this branch; on origin/main 05a5c7bc1's screens **7/19, exit 1** (every S1 and S2 line fails: "Readiness: Not ready · 25% (lowest: …)", the ring's "25%", the row's "Readiness 25%").
+* `check_c710_figure.ts` 37/37, exit 0 · `check_c76_ready_browser.ts` 53/53, exit 0 · `check_film_scene10.ts` all PASS (S1 to S5), exit 0, on the golden copy.
+* `acceptance/C7.10-screen.test.ts` 8/8, exit 0 · `acceptance/C7.10.test.ts` 18/18, exit 0 · `check_ir6_case_overview_browser.ts` 46/46, exit 0.
+* `npm run typecheck`: web 0 errors; api 15 known, 0 new. eslint on the changed files: clean. `graph.mjs --check` exit 0; `count-any` 413 = base.
+* Mutation: the new test run against main's three screen files (the percentage back) exits 1, 12 lines failing; restored, 19/19.
+* `module-cards.py pr` prints a FAIL for `api/src/MODULE.cases.md` (41 lines, over 40): pre-existing on main, a card this PR does not touch.
+
+## Before and after (scene 10, golden copy, recording on)
+`product/screens/READINESS-STATE/design/built/`: `scene10-before-1440.png` (main: "Not ready · Readiness 77% · 7 of 9 done"), `scene10-after-readiness-1440.png` and `-390.png` ("Not ready · Blocking: IMM 5257 for <the principal>; The representative's review · 7 of 9 done"), `scene10-after-overview-1440.png` and `-390.png` (the Overview's chip, no ring).
+
+## Mutation
+`tests/check_r182_readiness_state_browser.ts` on main's `readiness-figure.tsx`, `case-overview.tsx` and engine `readiness-figure.ts` (the percentage shown): exit 1, 7/19.
+
+## Explainer
+Readiness used to say "Not ready · 77%". A percentage hid what to do next, and the team's rule says readiness is a state. Now every place shows Not ready, Attention or Ready, and names the items standing before Ready to file. The count "7 of 9 done" stays. The server still works out the same state from the same lines.
 
 Duplicate check: searched BACKLOG rows (R1.82, READINESS-STATE), open PRs (readiness, R1.82, CR-292, AG07-D51, percent), branches (`*readiness*`), main's code; none.
 
@@ -34,4 +48,5 @@ Cost: US$0; live AI off.
 
 Completes: R1.82
 
-Questions for the tech lead: none yet.
+Questions for the tech lead:
+1. "What is blocking" names the first two items not done in the server's own order (forms, documents, facts, the review, other checks), not by severity. For Not ready it can name a form with only a plain warning before the CRITICAL one (scene 10 names both). Ordering by the C7.6 line severity would need the items to carry it (an API addition). Recommendation: keep it as built for Film 1; a later row adds a severity per item if the founder wants the CRITICAL one first.
