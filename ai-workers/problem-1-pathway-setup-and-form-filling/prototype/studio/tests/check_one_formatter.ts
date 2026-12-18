@@ -1,9 +1,9 @@
-// One formatter for dates and times (Desk 5's plan for the Lead, 14 Dec: QA-613, the date part of QA-813): web/src/lib/format.ts
+// One formatter for dates and times (bug cluster G, brief CL-G; first built as #7005 for QA-613): web/src/lib/format.ts
 // writes every staff date "2 Dec 2026" and every date with a time "2 Dec 2026, 06:46", always in a named zone. Each line passes and
 // fails. F the formatter itself, near midnight, where the firm's day and the browser's or UTC's differ · A the front office's
 // arrivedLabel follows the zone it is given (QA-613: main ignored it and used the browser's) · G the guard: the files this
-// change moved onto the formatter keep no formatter of their own (toLocale*, Intl.DateTimeFormat), so the ledger and the
-// statement beside it read one way (QA-813) and the retainer pages one way (QA-613). No server, database or browser; US$0.
+// change moved onto the formatter keep no formatter of their own (toLocale*, Intl.DateTimeFormat), so the front office and
+// the retainer pages read one way (QA-613; the money pages, QA-813, are not in cluster G). No server, database or browser; US$0.
 //   tsx --tsconfig studio/web/tsconfig.json studio/tests/check_one_formatter.ts
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -38,24 +38,21 @@ const MOVED = [
   "modules/front-office/compliance/conflict/conflict-panel.tsx", "modules/front-office/compliance/conflict/confirm-page.tsx",
   "modules/front-office/person-export/export-menu.tsx", "modules/front-office/retainers/retainer-page.tsx",
   "modules/front-office/retainers/declined.tsx", "modules/front-office/retainers/templates-page.tsx", "modules/front-office/retainers/firm-sign.tsx",
-  "modules/client-money/trust/party.tsx", "modules/client-money/statements/send-statement.tsx",
+  "modules/front-office/sales/leads-page.tsx",
 ];
 // identity-panel's EXPIRY is a stored calendar date (YYYY-MM-DD) written in UTC on purpose (challenge m4): its own line.
 const ALLOWED = [/const EXPIRY = new Intl\.DateTimeFormat\("en-CA", \{ dateStyle: "medium", timeZone: "UTC" \}\);/];
 const own = MOVED.flatMap((f) => readFileSync(join(WEB, f), "utf8").split("\n").map((l, i) => [f, i + 1, l] as const)
   .filter(([, , l]) => /toLocale(Date|Time)?String\(|new Intl\.DateTimeFormat\(/.test(l) && !ALLOWED.some((a) => a.test(l))).map(([f, n]) => `${f}:${n}`));
-ok("G1 pass (QA-613, QA-813): the 14 moved files write dates and times only through lib/format.ts", own.length === 0, own);
-const party = readFileSync(join(WEB, "modules/client-money/trust/party.tsx"), "utf8"), statement = readFileSync(join(WEB, "modules/client-money/statements/send-statement.tsx"), "utf8");
-ok("G2 (QA-813): the trust ledger and the statement beside it write their dates through the same call, dateWords(…, \"UTC\")",
-  /const at = \(iso: string\) => dateWords\(iso, "UTC"\);/.test(party) && /const at = \(iso: string\) => dateWords\(iso, "UTC"\);/.test(statement));
+ok("G1 pass (QA-613): the moved files (13) write dates and times only through lib/format.ts", own.length === 0, own);
 const zoned = MOVED.filter((f) => f.includes("/front-office/")).filter((f) => { const s = readFileSync(join(WEB, f), "utf8"); return !/useFirmZone\(\)/.test(s); });
 ok("G3 (QA-613): each moved front-office screen reads the firm's zone (useFirmZone) for its times", zoned.length === 0, zoned);
 // G4 (review r1 N1): arrivedLabel(iso) without a zone still compiles (the Leads list, held by #6796, uses it), so every
 // call in the moved files must pass the zone, and every day(...) helper call in the retainer files too.
 const noZone = MOVED.flatMap((f) => readFileSync(join(WEB, f), "utf8").split("\n").map((l, i) => [f, i + 1, l] as const)
-  .filter(([, , l]) => [...l.matchAll(/(?<![\w.])(arrivedLabel|day)\(([^()]*(?:\([^()]*\))?[^()]*)\)/g)].some((m) => !m[2].startsWith("iso") && !m[2].startsWith("d:") && !/,\s*zone\s*$/.test(m[2])))
-  .map(([f, n, l]) => `${f}:${n}: ${l.trim().slice(0, 120)}`)).filter((x) => !x.includes("send-statement.tsx") && !x.includes("party.tsx"));
+  .filter(([, , l]) => [...l.matchAll(/(?<![\w.])(arrivedLabel|day)\(([^()]*(?:\([^()]*\))?[^()]*)\)/g)].some((m) => !m[2].startsWith("iso") && !m[2].startsWith("d:") && !/^["']/.test(m[2])   /* leads-page's day("from") reads a URL parameter, not a date */ && !/,\s*zone\s*$/.test(m[2])))
+  .map(([f, n, l]) => `${f}:${n}: ${l.trim().slice(0, 120)}`));
 ok("G4 (QA-613, review r1 N1): every arrivedLabel(…) and day(…) call in the moved front-office files passes the firm's zone", noZone.length === 0, noZone);
 
-console.log(`\nOne formatter (QA-613, QA-813): ${pass} passed, ${fail} failed`);
+console.log(`\nOne formatter (QA-613): ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

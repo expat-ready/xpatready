@@ -1,2 +1,0 @@
-Entry points: ONE-FORMATTER (QA-613): `GET /api/platform/clock` (any signed-in staff member) answers `{ zone }`, the firm's own time zone (OfficeClockPort `zoneFor(firm, null)`), for `web/src/lib/firm-zone.ts` `useFirmZone()`; every staff date and time is written through `web/src/lib/format.ts` (`dateWords`, `dateTimeWords`).
-Tests: tests/check_one_formatter.ts, tests/check_one_formatter_browser.ts
