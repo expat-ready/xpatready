@@ -80,8 +80,9 @@ export const useTabActive = () => React.useContext(TabCtx)?.active ?? true;
 /** A record's tab is done (its panel closed or saved): go to `path`. When another tab already shows it (the list the record
  *  was opened from), this tab closes and that one comes forward; otherwise this tab moves there (review M2). */
 export function useLeaveTab(): ((path: string) => void) | null { return React.useContext(TabCtx)?.leave ?? null; }
-/** Focus the tab of `id` in the shown strip (after a close or a keyboard move, review S4). */
-const focusTab = (id: string) => requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-ws-panel="${id}"] [data-ws-tab="${id}"]`)?.focus());
+/** Focus the tab of `id` in the shown strip (after a close or a keyboard move, review S4). Only the shown tab's box is in the
+ *  document, so the one strip found is the shown one (UI-10: with the view shown, a record's tab sits in the view's strip). */
+const focusTab = (id: string) => requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-workspace-strip] [data-ws-tab="${id}"]`)?.focus());
 /** A page names its tab ("Office: Calgary"); without one the frame's place line names it (`fromFrame`). */
 export function useTabTitle(title: string | null, fromFrame = false) {
   const t = React.useContext(TabCtx);
@@ -426,8 +427,10 @@ const onCache = (cb: () => void) => queryClient.getQueryCache().subscribe(cb);
 /** A case's client and number from the case's own answer in the cache ("" until the page has read it). */
 function caseClientOf(caseId: string): string {
   for (const q of queryClient.getQueryCache().findAll({ queryKey: ["runtime", "view", caseId] })) {
-    const c = (q.state.data as { case?: { client?: unknown; case_number?: unknown } } | undefined)?.case;
-    if (c && typeof c.client === "string" && c.client && typeof c.case_number === "string") return `${c.client}\u0000${c.case_number}`;
+    // The client's record name, else the principal applicant's (`case.client` is the client's sign-in id, not a name).
+    const c = (q.state.data as { case?: { case_number?: unknown; client_record?: { display_name?: unknown } | null; people?: { role?: unknown; label?: unknown; client?: unknown }[] } } | undefined)?.case;
+    const who = c?.client_record?.display_name ?? c?.people?.find((x) => x.client === true)?.label ?? c?.people?.find((x) => x.role === "principal")?.label;
+    if (c && typeof who === "string" && who && typeof c.case_number === "string") return `${who}\u0000${c.case_number}`;
   }
   return "";
 }
@@ -515,10 +518,10 @@ export function WorkspaceStrip() {
   }, [drawn, shownHere]);
   const [menu, setMenu] = React.useState<{ id: string; at: { x: number; y: number } } | null>(null);
   const [more, setMore] = React.useState(false);
-  const moreBox = React.useRef<HTMLDivElement>(null);
+  const moreBox = React.useRef<HTMLDivElement>(null), moreList = React.useRef<HTMLUListElement>(null);
   React.useEffect(() => {
     if (!more) return;
-    const away = (e: Event) => { if (!moreBox.current?.contains(e.target as Node)) setMore(false); };
+    const away = (e: Event) => { if (!moreBox.current?.contains(e.target as Node) && !moreList.current?.contains(e.target as Node)) setMore(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setMore(false); document.querySelector<HTMLButtonElement>("[data-workspace]:not([hidden]) [data-ws-more]")?.focus(); } };
     document.addEventListener("pointerdown", away, true); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", esc); };
@@ -585,7 +588,7 @@ export function WorkspaceStrip() {
         {row.length >= 3 ? <button type="button" data-ws-close-all title={`Close all${pinnedNote}`} onClick={() => ws.closeMany(loose(row))} disabled={!loose(row).length}
           className="mr-3 mb-1 h-7 shrink-0 self-center rounded-md px-2.5 text-xs font-semibold text-primary outline-none hover:bg-primary/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:text-text-muted">Close all</button> : null}
       </div>
-      {more && folded.length ? <ul aria-label="More open items" data-ws-more-list className="absolute right-3 top-full z-30 mt-1 max-h-96 w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-lg border border-border bg-surface-raised p-1 shadow-lg">
+      {more && folded.length ? <ul ref={moreList} aria-label="More open items" data-ws-more-list className="absolute right-3 top-full z-30 mt-1 max-h-96 w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-lg border border-border bg-surface-raised p-1 shadow-lg">
         {folded.map((t) => <li key={t.id} className="flex items-center gap-1">
           <button type="button" data-ws-more-item={t.id} data-ws-path={t.path} onClick={() => { setMore(false); ws.activate(t.id); focusTab(t.id); }}
             className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded px-2 text-left text-sm hover:bg-text/5">
