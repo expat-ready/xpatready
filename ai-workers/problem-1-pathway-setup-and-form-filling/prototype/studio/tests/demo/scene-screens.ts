@@ -83,7 +83,7 @@ export async function missingScreen(p: Page, n: number, ms = 10_000): Promise<st
 /** Scene 10's readiness (R1.82): "Not ready", then what is blocking it ("Blocking: …"), and no percentage anywhere in the
  *  row (FigureRow, web/src/runtime/readiness-figure.tsx: "Not ready Blocking: The representative's review 7 of 9 done";
  *  the case's chip "Readiness: Not ready (filing) · Blocking: …"). Whatever items block, it matches. */
-export const READINESS = /^(?![\s\S]*%)[\s\S]*\bNot ready\b[\s\S]*?\bBlocking: \S/;
+export const READINESS = /^(?![\s\S]*%)[\s\S]*\bNot ready[\s\S]*?Blocking: \S/;
 /** null when a readiness row reading "Not ready" with what blocks it, and no percentage, is in the window; else what the frame lacks. */
 export async function readinessMissing(p: Page, ms = 10_000): Promise<string | null> {
   const fig = p.locator("[data-figure]").filter({ hasText: READINESS }).first();

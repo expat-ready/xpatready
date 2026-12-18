@@ -35,7 +35,7 @@ const api = async (method: string, path: string, body?: unknown, actor = "user-O
 };
 
 // S1 first: no copy needed.
-const yes = ["Not ready\nBlocking: The representative's review\n7 of 9 done", "Not ready Blocking: Passport for Client A; The facts the forms read and 2 more 3 of 9 done", "Readiness: Not ready (a filing) · Blocking: The representative's review"];
+const yes = ["Not readyBlocking: IMM 5257 for Client A8 of 9 done", "Not ready\nBlocking: The representative's review\n7 of 9 done", "Not ready Blocking: Passport for Client A; The facts the forms read and 2 more 3 of 9 done", "Readiness: Not ready (a filing) · Blocking: The representative's review"];
 const no = ["Attention\nNeeds attention: Passport for Client A", "Ready\nNothing stands before Ready to file", "Not ready\n7 of 9 done", "Not ready\nBlocking: The representative's review\n77%", "Readiness: Not ready · 77% (lowest: a filing)", "Not ready\nReadiness\n77%"];
 const src = readFileSync(join(STUDIO, "tests", "demo", "capture-demo.ts"), "utf8");
 check("S1", yes.every((t) => READINESS.test(t)) && no.every((t) => !READINESS.test(t)) && /\n\s*10: async \(\) => readinessFrame\(p, hold\)/.test(src) && !/77/.test(READINESS.source),
