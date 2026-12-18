@@ -21,7 +21,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { openAccountSection, staffMenu, whereLine } = shell;
+const { openAccountSection, openPhoneMenu, staffMenu, whereLine } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2]), DBNAME = process.argv[3] ?? "";
@@ -84,9 +84,11 @@ for (const c of CASES) {
     ok(`ADOPT-03 pass (${width} px): ${c.name}'s frame stays drawn around it (${c.chrome.join("; ")})`, chrome.every(Boolean), chrome);
     if (c.staff) {
       // Review I1 on bd4bf68c: the staff frame's own boundary catches it (not the shared Frame's around it): its place line
-      // still names the page ("Work › Tasks") and, at 375 px, its small menu (drawn above the page) is still there with links.
+      // still names the page ("Work › Tasks") and, at 375 px, its small menu (UI-4b: in the phone drawer) is still there with links.
       const where = await whereLine(p).innerText().catch(() => "");
       ok(`ADOPT-03 pass (${width} px): ${c.name}: the staff frame's own boundary holds it: the place line still reads "Work › Tasks"`, /Work/.test(where) && /Tasks/.test(where), where);
+      // UI-4b: below 768 px the small menu is the phone drawer's content: the header's menu button opens it.
+      if (width < 768) await openPhoneMenu(p);
       if (width < 768) ok(`ADOPT-03 pass (${width} px): ${c.name}: the small staff menu stays, its links there`, await staffMenu(p, { narrow: true }).locator('a[data-account-section], a[data-work-link]').count() > 0);
     }
     if (width === 1440) {
@@ -164,6 +166,7 @@ for (const width of [1440, 375]) {
   const { ctx, p } = await open({ staff: true, width });
   await go(p, "/platform/no-such-page");
   const nf = await shown(p, '[data-frame="outside"][data-workspace] [data-not-found]');
+  if (width !== 1440) await openPhoneMenu(p);   // UI-4b: the small menu is in the phone drawer
   const menu = staffMenu(p, { narrow: width !== 1440 });
   ok(`ADOPT-03 pass (${width} px): signed in, /platform/no-such-page is the not-found body inside the staff shell, its menu there`, nf && await menu.locator("a[data-work-link]").count() > 0 && await p.locator("[data-staff-name]").count() === 1 && await p.locator("[data-public-footer]").count() === 0);
   if (width === 1440) {
