@@ -385,7 +385,20 @@ try {
   // open panel, nothing busy), and one case was made.
   {
     const p = await page(1440);
-    const clientId = sql(`select client_id from runtime_case where id = '${CASE.id}'`);
+    // A won Sample client with its first case (as rq07b makes one), so the client page offers New case.
+    const post = async (path: string, body?: unknown) => { const r = await fetch(`${BASE}/api${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` }, body: JSON.stringify(body ?? {}) }); const t = await r.text(); try { return { status: r.status, body: JSON.parse(t) as Record<string, unknown> }; } catch { return { status: r.status, body: {} as Record<string, unknown> }; } };
+    const A = sql(`select id from platform_firm where key = 'sample-firm'`), vvId = comboId("vv.single"), R = sql(`select id from platform_staff where actor_id = 'user-R'`);
+    const service = sql(`select id from fo_service where firm_id = '${A}' and combination_id = '${vvId}'`)
+      || sql(`insert into fo_service (firm_id, label, combination_id, sort_order, created_by) values ('${A}', 'Sample service', '${vvId}', 900, 'seed:ui10') returning id`);
+    const person = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Rhea', 'Sample', 'rhea.${run}@ui10.example', 'seed:ui10', now()) returning id`);
+    const lead = sql(`insert into fo_lead (id, firm_id, person_id, door, source, owner_staff_id, interested_in_service_id, created_by, updated_at) values (gen_random_uuid(), '${A}', '${person}', 'MANUAL', 'Phone call', '${R}', '${service}', 'seed:ui10', now()) returning id`);
+    const prospectId = String((await post(`/front-office/leads/${lead}/engage`)).body.id ?? "");
+    await post("/front-office/conflict-checks", { prospectId, requestId: randomUUID(), result: "NO_CONFLICT" });
+    await post(`/front-office/prospects/${prospectId}/convert`, {});
+    let clientId = "";
+    for (const end = Date.now() + 20_000; !clientId && Date.now() < end;) { clientId = sql(`select id from case_client where prospect_id = '${prospectId}'`); if (!clientId) await new Promise((r) => setTimeout(r, 200)); }
+    const first = await post(`/runtime/clients/${clientId}/open-case`, { clientActor: "user-P" });
+    ok("R11 setup: a won Sample client with its first case", !!clientId && first.status === 201, { clientId, status: first.status });
     const casesOf = () => Number(sql(`select count(*) from runtime_case where client_id = '${clientId}'`));
     const before = casesOf(), CLIENT = `/clients/${clientId}`;
     await p.goto(`${BASE}${CLIENT}`); await p.locator("[data-client-page]").waitFor({ timeout: 60_000 });
@@ -397,7 +410,8 @@ try {
     if (await p.locator("[data-new-case-principal-input]").count()) await p.locator("[data-new-case-principal-input]").fill("Rhea Sample");
     await p.locator("[data-new-case-open]").click();
     const moved = await until(async () => /^\/cases\/[0-9a-f-]{36}$/.test(at(p)), 60_000), made = at(p);
-    ok("R11 New case › Open the case moves to the new case, in its own tab beside the client's", moved && (await rowPaths(p)).includes(made) && (await rowPaths(p)).includes(CLIENT), { at: made, row: await rowPaths(p) });
+    const both = await until(async () => { const r = await rowPaths(p); return r.includes(made) && r.includes(CLIENT); }, 15_000);
+    ok("R11 New case › Open the case moves to the new case, in its own tab beside the client's", moved && both, { at: made, row: await rowPaths(p) });
     await p.goBack();
     await p.locator("[data-client-page]").waitFor({ timeout: 60_000 });
     const ready = await until(async () => (await p.locator("[data-workspace]:visible [data-new-case]").count()) === 1, 15_000);

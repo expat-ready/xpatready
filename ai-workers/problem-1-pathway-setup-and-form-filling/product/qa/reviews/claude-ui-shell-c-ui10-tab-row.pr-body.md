@@ -159,6 +159,24 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
 * Record: `product/qa/reviews/claude-ui-shell-c-ui10-tab-row.review-r8.md`; posted on the PR as `Reviewer: Approve ad9e32de997e657ebe4f6b136ad4ccd1abea36a8`.
 * Against the mockup, every change is 2 px: the tab gap is now the mockup's 8 px; "+N" and Close all have 12 px side padding (mockup 10); the row is 44 px (mockup 40). SPACE_BASELINE could drop to 609: the ratchet owner's call.
 
+## Queue test run (draft #7837): rq07b, a form left behind a new record's tab, fixed
+The tech lead found it (comment on this PR, 19 Dec): `check_case_rq07b_links_page_browser.ts:145` failed on both tries. After "Open the case", Back showed the client page with no "New case" button.
+* **Cause:** UI-10 opens the new case in its own tab, so the client page stays mounted behind it, where before it was replaced. `NewCasePanel.open()` moved to the case and returned without closing the panel or clearing `sending`/`busy`. Back then showed the panel still open and busy for good.
+* **Reproduced** on main merged with 4ec79280 (the pre-fix head): rq07b failed at line 145 (`waiting for [data-new-case]`); the new `check_tab_row.ts` R11 failed too. (`check_tab_row.ts` R11 Back: `panel: 1, ready: false`.)
+* **Fix (`runtime/clients.tsx`):** once the case is made, the panel closes and its link goes (`done()`) before the move. The panel unmounts, so nothing can be sent twice. The test is unchanged.
+* **Sweep:** every place that saves and then moves to a case, a client, a lead, or from one of those to another page:
+  * `runtime/clients.tsx:387`, the offer card's "Open a case?": fixed. The card hides itself once the case is made (the offer is used and is read again), so Back shows no busy card, and a second press cannot send.
+  * `runtime/clients.tsx:508`, the New case panel: fixed (above).
+  * `runtime/lmia/open-file.tsx:81`, Open an LMIA file from a company client: fixed. The panel closes before the move (an LMIA file is not a record, so the client page stayed behind with the filled form).
+  * `modules/front-office/sales/lead-page.tsx:129`, Engage on a lead: fixed. The panel closes before the move to the prospect (the lead stays in its tab).
+  * `modules/front-office/sales/add-lead-panel.tsx:83`: already closes its panel before the move. No change.
+  * `modules/front-office/retainers/retainer-card.tsx:29`: the prospect page is not a record, so the move replaces the page in the same view. No change.
+  * `runtime/readiness.tsx:344`, `runtime/representative-review.tsx`: moves inside the same case (one tab). No change.
+  * `runtime/case-links.tsx:112`: a link to the client page, no form sent. No change.
+  * **Not fixed, outside the brief:** `runtime/cases.tsx:339`, "Open a case" on /cases. `onDone` moves to the new case without closing the dialog (`close()` is not called unless the address had `?open=`). /cases is a view page, so it stays behind the new case's tab, and Back would show the dialog again (closed while hidden, open on return). `runtime/cases.tsx` is on this row's never-touch list: for the tech lead.
+* **New step, `check_tab_row.ts` R11:** a won client and its first case are made; the client page › New case › Open the case › the new case in its own tab › Back: New case is there, no panel is open, nothing is busy, one case was made.
+* **Runs on main merged with this branch:** rq07b 25/25, `check_tab_row.ts` 66/66, `check_pf31_multitab_browser.ts` 77/77 (each on a fresh copy, `run-suites.sh --only`). The merge was local only (main merged into this branch has no conflict; P-270): this branch is not merged with main.
+
 ## Question for the tech lead
 Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?
 
@@ -166,7 +184,7 @@ Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main
 The tab list's stored form gains `used` (the order). A list kept before UI-10 loads as its records plus one view (S0 "one view", QA-1078 join). Rollback is reverting this PR.
 
 ## Hand-over
-* **State:** the code and checks are done at ad9e32de. The only commit after it (3d1a2fab) adds the round-8 record (`qa/reviews`).
+* **State:** the tech lead found a form left behind a new record's tab in the queue's test run (rq07b); fixed with a sweep and a new R11 step (section above). Earlier: the code and checks were done at ad9e32de.
 * **Review:** a fresh reviewer gave a full Approve in round 4 (11c2dbca), after three rounds of Changes, all fixed. Each push since had a diff-only fresh review (REVIEW.md §6): r5 e55335e, r6 426a1309, r7 3acdc237, r8 `Reviewer: Approve ad9e32de997e657ebe4f6b136ad4ccd1abea36a8`. Each verdict is posted on the PR. `reviewer-gate` passes on 3d1a2fab.
 * **Breaker:** no open Must. M1–M3 are fixed and held by R6; S1–S3 are fixed.
 * **`check_tab_row.ts`:** 63/63 on two fresh copies (and again after the spacing fix), and it fails on main.
