@@ -1,0 +1,62 @@
+/* UI-1a (UI-SHELL-POLISH, R1.80; concept product/screens/UI-SHELL-POLISH/concept.md §3, §11.2, §13; P-1059, P-1078, P-1081):
+   the studio's own sheet for the shell and the page pattern, loaded after tokens.css. Never the team's tokens.css (concept
+   §11.2): every value here names a token of the team's ramps or the scale (var(--erv2-*), var(--er-*)), so no raw colour,
+   radius or type size is added (tests/check_pl22_tokens_guard.ts, tools/type-scale.mjs). The contrast of every tint pair,
+   the input edge and the focus ring is measured by tests/check_ui1a_shell_tokens.ts (WCAG 1.4.3, 1.4.11). */
+
+:root {
+  /* Layout (concept §3). The header keeps its 56 px, now named; the side menu's 248 px is UI-2's. */
+  --header-h: 56px;
+  --side-w: 248px;
+  /* Page gutter: 16 px on a phone, 24 px from 768 px, 32 px from 1280 px. Work pages fill to 1200 px. */
+  --gutter: var(--er-space-md);
+  --page-max: 1200px;
+  /* Cards: 24 px inside and 24 px apart (16 on a phone). */
+  --card-pad: var(--er-space-lg);
+  --gap: var(--er-space-lg);
+  /* WCAG 2.4.11 (technique C43, concept §13 G3): a focused or linked item scrolls clear of the sticky header and the tab
+     row (40 px) plus 16 px of air. The case page still sets its own --case-jump (IR-6), which wins (index.css). */
+  --scroll-pad: calc(var(--header-h) + 56px);
+  /* Focus (concept §13 G4; Carbon's 2 px outline): 2 px primary outline, 2 px offset, on every control. */
+  --focus-ring: 2px solid var(--color-ring);
+  --focus-offset: 2px;
+}
+@media (max-width: 767px) { :root { --card-pad: var(--er-space-md); --gap: var(--er-space-md); } }
+@media (min-width: 768px) { :root { --gutter: var(--er-space-lg); } }
+@media (min-width: 1280px) { :root { --gutter: var(--er-space-xl); } }
+
+@theme {
+  /* Headings: Inter for now (P-1081: no font files; row UI-FONT puts 'Proxima Nova' first once its licence clears). Its own
+     role, so UI-FONT changes one line. */
+  --font-heading: var(--font-sans);
+
+  /* Surface levels (P-1059, concept §11.2): 1 page = --color-surface; 2 card = --color-surface-raised + --color-border;
+     3 raised = --color-surface-raised + --shadow-overlay; 4 selected = --color-selected + a 3 px primary bar. */
+  --color-selected: var(--erv2-primary-50);
+  /* WCAG 1.4.11 (F9): a control's edge needs 3:1. neutral-200 and -300 give 1.4:1 and 1.8:1 on white; neutral-500 3.4:1. */
+  --color-border-input: var(--erv2-neutral-500);
+  /* Status tints: text on each is at least 4.5:1 (info --color-text-link, ok --color-text-ok, warn --color-text-warn,
+     danger --color-text-danger, AI --color-text-ai). Status is never colour alone: tint + icon + word (EXPERIENCE §1). */
+  --color-tint-info: var(--erv2-primary-50);
+  --color-tint-warn: var(--erv2-orange-50);
+  --color-tint-ok: color-mix(in srgb, var(--erv2-ok-500) 10%, var(--color-surface-raised));
+  --color-tint-danger: color-mix(in srgb, var(--erv2-danger-500) 9%, var(--color-surface-raised));
+  --color-tint-ai: color-mix(in srgb, var(--erv2-ai-600) 8%, var(--color-surface-raised));
+
+  /* Level 2 (cards) carries a hairline only; level 3 (menus, panels, dialogs, the tab context menu) floats. */
+  --shadow-raised: 0 1px 2px color-mix(in srgb, var(--erv2-neutral-900) 8%, transparent);
+  --shadow-overlay: 0 8px 24px color-mix(in srgb, var(--erv2-neutral-900) 16%, transparent), 0 2px 8px color-mix(in srgb, var(--erv2-neutral-900) 8%, transparent);
+}
+
+/* Form-control edges take the input edge (F9). The token's own words say border-strong is the form-control outline. */
+:root { --color-border-strong: var(--color-border-input); }
+
+[data-theme='dark'] {
+  --color-selected: color-mix(in srgb, var(--erv2-primary-500) 12%, var(--color-surface-raised));
+  --color-tint-info: color-mix(in srgb, var(--erv2-primary-500) 12%, var(--color-surface-raised));
+  --color-tint-warn: color-mix(in srgb, var(--erv2-orange-500) 16%, var(--color-surface-raised));
+  --color-tint-ok: color-mix(in srgb, var(--erv2-ok-500) 16%, var(--color-surface-raised));
+  --color-tint-danger: color-mix(in srgb, var(--erv2-danger-500) 16%, var(--color-surface-raised));
+  --color-tint-ai: color-mix(in srgb, var(--erv2-ai-600) 18%, var(--color-surface-raised));
+  --color-border-strong: var(--color-border-input);
+}
