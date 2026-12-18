@@ -22,5 +22,64 @@
         "case.lmia_or_offer_number": "SAMPLE-0000001"
       }
     }
-  ]
+  ],
+  "golden": {
+    "_note": "CORP-GOLDEN (R1.80; P-1040, P-1019; Film 2, P-1108): the finished story's Sample employer, loaded by api/src/demo-employer-story.ts (checkpoint step 220, finished story only). A Company client made the product's way (a lead engaged as Corporate, converted; FO-8 makes the COMPANY client), one LMIA file on lm.high_wage with two positions, each CASE_LINKED to a worker's own work-permit case on wp.lmia_inside with a WORKER_PERMIT case link. Every value is Sample (AGENTS rule 4): the names are fictional (the company name was searched in Corporations Canada's federal corporation search on 18 Dec 2026: \"0 results were found, 0 returned.\"), the address, contact, job, wage, prevailing wage and workforce are made up, no immigration value is new (the LMIA rule tables are samples/lmia-rules.json's own, cited there). The Sample flag in the data: each case's reference starts SAMPLE-, each idempotency key starts sample-corp-golden- and the lead has the fixed request id c0a9e5a1-…-0d01. Unconfirmed: no counsel.",
+    "firmKey": "sample-firm",
+    "ownerActorId": "user-R",
+    "officerActorId": "user-O",
+    "lead": {
+      "requestId": "c0a9e5a1-7d3b-4f2e-9a61-2f0e1b5c0d01",
+      "givenNames": "Owen",
+      "familyName": "Halverson",
+      "email": "owen.halverson@halverson-ridge.example.com",
+      "phone": "+1 519 555 0142",
+      "source": "Phone call",
+      "note": "Sample: the employer's operations manager asks about hiring two meat cutters from abroad."
+    },
+    "company": "Halverson Ridge Foods Ltd.",
+    "location": {
+      "label": "Processing plant",
+      "address": "45 Sample Industrial Road, Guelph",
+      "province": "ON",
+      "regionCodes": []
+    },
+    "lmiaFile": {
+      "combinationKey": "lm.high_wage",
+      "clientActor": "user-Q",
+      "idempotencyKey": "sample-corp-golden-lmia-1",
+      "job": {
+        "occupationRef": "sample.meat_cutter",
+        "hourlyWageMinor": 3800,
+        "wageCurrency": "CAD",
+        "hoursPerWeek": 40,
+        "overtimeRule": "Sample: time and a half after 44 hours a week",
+        "duties": "Sample: cut, trim and package meat to the plant's specifications; keep the cutting area clean and safe.",
+        "expectedStart": "2027-04-05",
+        "durationMonths": 24,
+        "positionsRequested": 2,
+        "prevailingWageMinor": 3500,
+        "prevailingWageSource": "Sample: no Job Bank prevailing wage was read for this occupation and region",
+        "workforce": {
+          "total": 48,
+          "lowWage": 0
+        }
+      }
+    },
+    "workers": [
+      {
+        "reference": "SAMPLE-WP-1",
+        "principal": "Mateo Quispe",
+        "clientActor": "user-P",
+        "idempotencyKey": "sample-corp-golden-wp-1"
+      },
+      {
+        "reference": "SAMPLE-WP-2",
+        "principal": "Ngozi Adeyemi",
+        "clientActor": "user-P",
+        "idempotencyKey": "sample-corp-golden-wp-2"
+      }
+    ],
+    "workerCombinationKey": "wp.lmia_inside"
+  }
 }

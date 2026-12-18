@@ -714,6 +714,8 @@ export class Demo implements OnModuleInit {
         const mine = { workspaceId, firmId };
         await tx.case.deleteMany({ where: mine }); await tx.party.deleteMany({ where: mine }); // runtime lane (R1): cases (with their pins and participants), then people with their answers and rows
         await tx.firmCaseCounter.deleteMany({ where: mine }); // A24-1 (CS-7): every case went, so numbering starts again at 00001
+        // CORP-GOLDEN: an employer's work locations hold their client (ON DELETE RESTRICT); its files went with the cases above.
+        await tx.corpEmployerLocation.deleteMany({ where: { firmId, client: { workspaceId } } });
         await tx.caseClient.deleteMany({ where: { workspaceId, OR: [{ firmId }, { firmId: null, firmKey: f.key }] } }); await tx.caseClientCounter.deleteMany({ where: { workspaceId, firmKey: f.key } }); // CS-K1: the cases' clients went with them; client codes start again at CL-00001
       }));
     }
