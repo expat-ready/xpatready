@@ -61,8 +61,12 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   try {
     // ── the case page: the Review panel links to the page ──
     await p.goto(`${BASE}/cases/${caseId}`); await as("user-O"); await p.reload(); await settle();
+    // PL-1: the case page draws its sections below the Overview lazily (a "Loading Review" skeleton first, opened once the
+    // Overview's reads answer, at the latest after 1.5 s). settle() does not wait for that skeleton, so the count ran
+    // before the panel was drawn (NIGHTLY-RED-1218, #7680 parts (2)). Wait for the section itself, then still demand one link.
+    await p.locator('[data-case-section="review"] [data-findings]').waitFor({ timeout: 30000 });
     const link = p.locator("[data-open-review]");
-    step("case page: the Review panel has Open Review", await link.count() === 1);
+    step("case page: the Review panel has Open Review", await link.count() === 1, `skeleton left: ${await p.locator('[data-case-section-loading="Review"]').count()}`);
     await link.focus(); await p.keyboard.press("Enter");
     await until(async () => p.url().endsWith(`/cases/${caseId}/review`), "the Review page");
     await p.locator("[data-run-modes]").waitFor({ timeout: 30000 });
