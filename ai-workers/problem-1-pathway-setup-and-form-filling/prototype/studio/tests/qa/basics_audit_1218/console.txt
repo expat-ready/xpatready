@@ -1,0 +1,15 @@
+/system
+/system/firms
+/system/staff
+/system/support
+/system/security
+/system/countries
+/system/integrations
+/system/analytics
+/system/banner
+/system/maintenance
+/system/templates
+/system/privacy/requests
+/system/privacy/breaches
+/system/privacy/holds
+/system/no-such-page
