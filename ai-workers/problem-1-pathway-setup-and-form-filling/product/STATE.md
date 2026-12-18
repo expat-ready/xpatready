@@ -2,7 +2,7 @@
 
 current_lead: local_5f512c28-eb1f-4ced-ad08-7c2eb20f237b Lead 21 · 18 Dec 16:58 IST (took over from Lead 20 local_56b70d68; hand-over: design/briefs/switch-2026-12-18/lead20-handover-to-lead21.md; check 366c5c6c at :08/:38)
 
-updated: 2026-12-18 17:33 IST (Lead 21: took over from Lead 20 at its context limit)
+updated: 2026-12-18 20:54 IST (Lead 21: night plan, forecast, P-1119)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
@@ -27,7 +27,9 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 
 ## Start here (next Lead)
 
-⏱ **Lead 21, 17:08 IST 18 Dec.** Night list ready: `night/NIGHT-LIST.md`, 12 briefs that can start now (5 build rows, 7 qa rows), all pass brief-check. Nine cloud lanes run on the new account; none waits for an answer at 17:06 (two wait on CI). Diff reads posted on #7736 and #7741. Nine rows added to BACKLOG (L9 and the two reads). The 18 Dec nightly: most of its reds have merged fixes; #7680 and #7682 are still open; J-21 was one 30 s click time-out, cause not proven. A suites-only hand run on f423401701 was green (run 50269260275); it is not a nightly. `check_c75_review_page_browser` fails on main twice (GJ14 lane, 17:03): that lane finds the cause. `tools/app-view.js` is refused on claude.ai in the built-in browser since today: read the sidebar with read_page, then each lane with the cloud list_events tool. Still owed: the #7667 staging diff, the 13 records rulings (L10), cycle-plan.json.
+⏱ **Lead 21, 20:54 IST 18 Dec. Newest truth:** `design/briefs/switch-2026-12-18/lead21-handover-to-lead22.md` (the running note) and `night/plan-2026-12-18-night.md` (12-hour plan, merge order, forecast, the Sat 20:00 cut P-1119). Watch first: #7680 and #7682 before the 01:53 nightly. At Sat 08:00 one page: merged, proven, failed, the founder's items. At Sat 09:00 lanes for clusters C, I, K, L, AD2, AM.
+
+Lead 21's 17:08 IST block: word for word in `history/STATE-2026-12-18-2054-lead21-moved-lines.md`.
 
 ⏱ **Lead 20 in flight, 16:2x IST 18 Dec (new account, weekly 0%; Lead 19's line word for word in `history/STATE-2026-12-18-1620-lead20-moved-lines.md`, still in force).** Open items L1-L13 and the desk's table: RESUME-ON-NEW-ACCOUNT.md §6. Restart order: `design/briefs/switch-2026-12-18/lead20-restart-waves.md`; the desk starts the lanes after its canary push. Film 1 blocker found: https://github.com/expat-ready/xpatready/pull/7631 (UI-1a) conflicts with main in `components/frame.tsx` since #7572. https://github.com/expat-ready/xpatready/pull/7743 merged 16:4x. Owed by the Lead: diff reads on https://github.com/expat-ready/xpatready/pull/7736 (6422325bfd) and https://github.com/expat-ready/xpatready/pull/7741 (a6058756ac); row REVIEWER-LINE-IN-QUEUE (the queue takes a green PR with no reviewer Approve; founder decides); R1.98 to Partial (qa told). Owed: the #7667 staging diff before any deploy; rows L9; rulings L10; a brief for the quarantine gap (L4).
 
