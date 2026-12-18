@@ -442,3 +442,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7732 (UI-9) now conflicts with main in check_film_scene10.ts; nobody may take it before the founder's word.
 * https://github.com/expat-ready/xpatready/pull/7826 (UI-3b) is the only finished PR without a slot (9 open, cap 8).
 * Unsteady tests tonight: check_qa1420_change_password_browser.ts (7785), check_c95_release_update_browser.ts (7787); once each.
+
+## 05:15 IST, 19 Dec (Lead 21), check done 05:13
+* **Merged 04:56:** https://github.com/expat-ready/xpatready/pull/7788 (the eligibility check is off the case). SI-1 in STAND-INS.md is corrected in this push.
+* **Still to do from 7788, in daytime:** the requirements register is generated, so edit `verdicts.py` and `evidence.py` ("CS-106c" names the removed `eligibility-scores.tsx`) and run `build.py`, never `register.csv` by hand. Proposed: SA-1B-204 (the case's Scores tab) becomes Cut by P-1095 (3), which takes the headline from 282 to 281 of 550; SA-1B-197 (points grids) stays Delivered on the engine and the lead's assessment, with its wording corrected. Also C6.9 needs a qa re-score, and R1.82 a qa capability pass.
+* https://github.com/expat-ready/xpatready/pull/7786 (UI-4b): Approve on 5fba15b0; the next push 5bd2e22a changed code and its `types` check is red: fix, then a review of that change only. Its lane also asks for the finish list.
+* https://github.com/expat-ready/xpatready/pull/7779 (UI-10): full run on dd4406e2 red in parts 1, 2, 4, 9; the lane is running the failing suites on plain main to see which are its own (seen: check_bk4a_browser.cjs, check_ui6_case_header_browser.ts).
+* Queue: https://github.com/expat-ready/xpatready/pull/7809 ~05:48, https://github.com/expat-ready/xpatready/pull/7810 ~05:57. Main-smoke on 31b19f3b running. Nightly not started by 05:13.
