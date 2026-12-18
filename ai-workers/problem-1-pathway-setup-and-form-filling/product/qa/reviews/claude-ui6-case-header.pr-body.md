@@ -40,6 +40,10 @@ Title: screens: UI-6 (UI-SHELL-POLISH) — case page header: the next step is th
 * At 320 × 700 the two full-width action rows put the tabs just under the first screen (y 790). The Done-when at 320 asks for no sideways scroll, and that holds.
 * The side menu's rows above the page on a phone (see `ui6-case-after-390.png`) are lane A's (UI-2, UI-4).
 
+**Review round 1 (Changes on `aef6a513`), fixed:**
+* **Must 1, the access line for "New case from this case" passed regardless.** The entry lives in More actions, which Radix mounts only while open, so `count() === 0` held even when the entry was offered. `tests/lib/case-more.cjs` gains `caseMoreItems(page)`, which opens More actions, reads its entries and closes it ([] when there is no More actions at all). RQ-07-P2 W2's access line now asserts `new-case-from` is not among them. A new control line on the same case proves the reading sees the entry when it is there: a user with case create and edit gets `new-case-from`. **Mutation (the reviewer's):** with the key check deleted from `useNewCaseFromThisCase` (`case-links.tsx`), the suite exits 1 on that line (`{"limMore":["new-case-from"]}`), 24/25. Reverted, it is 25/25, exit 0, on a fresh isolated copy.
+* Nit (not changed): on main the UI-6 suite's phone section crashes on the missing `[data-case-index-row]` before printing its own FAIL lines. It still exits 1 there, and on this branch the row exists.
+
 **Duplicate check:** BACKLOG (UI-SHELL-POLISH, PF-127, IR-6), open PRs and branches (`claude/*case-header*`, `*ui6*`: none), and #7623's concept. No other PR touches `runtime/cases.tsx`'s header.
 
 **Docs read:** none (no new library API: `@radix-ui/react-dropdown-menu` through `MenuRoot` exactly as `modules/front-office/person-export/export-menu.tsx`; `ResizeObserver` and `matchMedia` are platform APIs already used in `case-index.tsx`).

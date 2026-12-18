@@ -14,4 +14,15 @@ async function clickCaseMoreAction(page, key, timeout = 30000) {
   }
   throw new Error(`More actions › ${key} stayed disabled`);
 }
-module.exports = { clickCaseMoreAction };
+// The entries "More actions" offers, read with the menu open (Radix mounts them only then; review of #7634, Must 1): [] when
+// the page has no "More actions" at all. The menu is closed again before it returns.
+async function caseMoreItems(page) {
+  const more = page.locator("[data-case-more]").first();
+  if (!(await more.count())) return [];
+  await more.click();
+  await page.locator("[data-case-more-item]").first().waitFor({ timeout: 5000 }).catch(() => {});
+  const keys = await page.locator("[data-case-more-item]").evaluateAll((els) => els.map((e) => e.getAttribute("data-case-more-item")));
+  await page.keyboard.press("Escape");
+  return keys;
+}
+module.exports = { clickCaseMoreAction, caseMoreItems };

@@ -29,7 +29,7 @@ import { client, recorder } from "./runtime/api.ts";
 import { presetKind } from "../web/src/runtime/case-links-rule.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
-const { clickCaseMoreAction } = createRequire(import.meta.url)("./lib/case-more.cjs") as { clickCaseMoreAction: (p: import("playwright").Page, key: string) => Promise<void> };
+const { clickCaseMoreAction, caseMoreItems } = createRequire(import.meta.url)("./lib/case-more.cjs") as { clickCaseMoreAction: (p: import("playwright").Page, key: string) => Promise<void>; caseMoreItems: (p: import("playwright").Page) => Promise<string[]> };
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4741), process.argv[3] ?? "xr_studio_rt_rq07b"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -162,13 +162,18 @@ try {
   await openCase(lim, Y);
   const limLine = lim.locator(`[data-case-link="${xNo}"]`); await limLine.waitFor({ timeout: 30_000 });
   await lim.waitForTimeout(500);   // let /platform/me answer before reading the controls it decides
+  // UI-6 moved "New case from this case" into More actions, whose entries exist only while it is open: read them open.
+  const limMore = await caseMoreItems(lim);
   ok("RQ-07-P2 W2 fail (access): a user who may open only the new case sees the source's number as plain text, with no link, no End control and no \"New case from this case\"",
     (await limLine.locator(`[data-case-link-number-only="${xNo}"]`).count()) === 1 && (await limLine.locator("a").count()) === 0
-    && (await lim.locator("[data-case-link-end]").count()) === 0 && (await lim.locator("[data-new-case-from-this-case]").count()) === 0 && !(await limLine.innerText()).includes("Rhea"));
+    && (await lim.locator("[data-case-link-end]").count()) === 0 && !limMore.includes("new-case-from") && !(await limLine.innerText()).includes("Rhea"), { limMore });
   await axe(lim, "the case page for a user who may not open the other case (1440)"); await shot(lim, "badge-number-only");
   await lim.context().close();
   // W3: End link, with Keep it first.
   await openCase(page, Y);
+  await page.waitForTimeout(500);
+  const fullMore = await caseMoreItems(page);
+  ok("RQ-07-P2 W2 pass (control for the access line): on the same case, a user with case create and edit is offered \"New case from this case\" under More actions", fullMore.includes("new-case-from"), { fullMore });
   await page.locator(`[data-case-link="${xNo}"] [data-case-link-end]`).click();
   await page.locator("[data-case-link-end-no]").waitFor({ timeout: 10_000 });
   await axe(page, "the End link confirm (1440)"); await shot(page, "end-confirm");
