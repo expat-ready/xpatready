@@ -1,0 +1,29 @@
+{
+  "_what": "Standard time per stage when the pipeline is healthy (ESTIMATION.md (b)). APPROVED by the founder 18 Dec 2026, 16:1x IST (typed to Founder desk 6, relayed), as proposed in the Lead's reports/2026-12-18-standard-capacity-model.md section 2. Only a new founder decision changes a number here; forecast.py reads this file and nothing else for standards; check: forecast.py --self-test compares it with ESTIMATION.md's table.",
+  "approved": "2026-12-18T16:15:00+05:30",
+  "hours": {
+    "shape": 0.5,
+    "build_row": 4.0,
+    "build_cluster": 6.0,
+    "first_review": 1.5,
+    "breaker_review": 1.0,
+    "rereview": 0.75,
+    "pr_checks": 0.75,
+    "fixes": 0.25,
+    "batch": 1.0,
+    "retest_window": 2.0,
+    "retest_row": 0.5,
+    "founder_click": 1.0,
+    "item_total": 7.5
+  },
+  "queue": {"batch_size": 4, "max_parallel_checks": 2, "prs_per_hour": 4},
+  "lanes": {"build": 10, "qa": 1, "_source": "Lead's capacity page section 3 (about 10 building at once); not in the founder's approved list: asked as a Question for the tech lead on the PR"},
+  "cluster_rows_per_pr_when_no_shared_cause": 3,
+  "buffer": {
+    "name": "OEE world-class standard (85%)",
+    "oee": 0.85,
+    "reason": "P90 plans the same work at the world-class OEE of 85% (availability 90% x performance 95% x quality 99.9%; Nakajima, Introduction to TPM, 1988), so P90 = now + (P50 - now) / 0.85, about +17.6% of the remaining plan. It is a fixed standard, not a reading of the last 24 h: when measured OEE falls below 85% the losses in (e) name why, and the slip line (g) says which loss ate the buffer."
+  },
+  "red_max_min": 30,
+  "approved_unmerged_cap": 8
+}
