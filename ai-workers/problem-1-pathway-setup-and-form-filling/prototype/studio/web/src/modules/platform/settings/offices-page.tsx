@@ -47,6 +47,9 @@ function WhoWorksWhere({ offices }: { offices: Office[] }) {
   );
 }
 
+/** QA-1346 (a): the words of an office address that names no office of the firm. */
+export const OFFICE_NOT_FOUND = { title: "Office not found", body: "There is no such office in your firm.", back: "Back to Offices" } as const;
+
 function OfficesBody() {
   const me = usePlatformStaff(), token = useStaffToken();
   const allowed = me.keys.includes(OFFICES_KEY);
@@ -69,6 +72,15 @@ function OfficesBody() {
   if (failed) return <div className="mx-auto flex max-w-5xl flex-col gap-4">{header}<Notice tone="danger" title="Could not load the offices"><span data-offices-error>{failed instanceof StaffApiError ? failed.message : "Please reload the page."}</span></Notice></div>;
   if (!list.data || !provinces.data) return <div className="mx-auto flex max-w-5xl flex-col gap-4">{header}<p role="status" className="text-sm text-text-muted" data-loading>Loading the offices…</p></div>;
   const l = list.data;
+  // QA-1346 (a): an office address that names none of the firm's offices says so, with the way back (the pattern of the
+  // firm's other pages), never the list as if the address were right.
+  if (id && !shown) return (
+    <section className="mx-auto max-w-xl rounded-xl border border-border bg-surface-raised p-6" data-office-not-found>
+      <h1 className="text-lg font-semibold">{OFFICE_NOT_FOUND.title}</h1>
+      <p className="mt-1 text-sm text-text-muted">{OFFICE_NOT_FOUND.body}</p>
+      <Link to="/platform/offices" className="mt-3 inline-block text-sm text-text-link hover:underline">{OFFICE_NOT_FOUND.back}</Link>
+    </section>
+  );
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
       {header}
