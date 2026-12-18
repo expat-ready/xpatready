@@ -236,7 +236,8 @@ try {
     await k.goto(`${BASE}/sign-up`); await k.locator("[data-signup-agree]").waitFor({ timeout: 20_000 });
     await k.keyboard.press("Tab");
     for (let i = 0; i < 40 && !(await k.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type === "email")); i++) await k.keyboard.press("Tab");
-    await k.keyboard.type(email); await k.keyboard.press("Tab"); await k.keyboard.type(PASS_WORDS); await k.keyboard.press("Tab"); await k.keyboard.type(`Sample Keyboard Firm ${run}`);
+    // SHOW-PASSWORD: from the password, the first Tab reaches its Show button, the second the firm name.
+    await k.keyboard.type(email); await k.keyboard.press("Tab"); await k.keyboard.type(PASS_WORDS); await k.keyboard.press("Tab"); await k.keyboard.press("Tab"); await k.keyboard.type(`Sample Keyboard Firm ${run}`);
     const tabTo = async (sel: string) => { for (let i = 0; i < 30 && !(await k.evaluate((x) => !!document.activeElement?.matches(x), sel)); i++) await k.keyboard.press("Tab"); };
     if (held) await k.evaluate(() => (window as unknown as { __pf5s1Arm: () => void }).__pf5s1Arm());
     await k.keyboard.press("Enter");   // from the firm name: the form is sent, the tick still unticked
