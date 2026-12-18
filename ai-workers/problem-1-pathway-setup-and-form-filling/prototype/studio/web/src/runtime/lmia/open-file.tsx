@@ -4,6 +4,7 @@
 // "Asked because…"), 3 Stream and positions (the proposal pre-chosen, with its source or "Sample"; a reason when another
 // is chosen). Every call is CS-98b's (`/api/runtime/clients/:id/corporate/…`) with the staff session; the server decides
 // and its own words show on the field they name. The duplicate answers and Change stream are CS-98b part 2's (not here).
+import { useRecording } from "@/lib/demo-chrome";
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,6 +38,7 @@ export function OpenLmiaFile({ clientId, company }: { clientId: string; company:
 }
 
 function OpenPanel({ clientId, company, close, returnFocus }: { clientId: string; company: string; close: () => void; returnFocus: () => HTMLElement | null }) {
+  const recording = useRecording();   // copy lint: a film hides the Sample words
   const token = useStaffToken();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -124,7 +126,7 @@ function OpenPanel({ clientId, company, close, returnFocus }: { clientId: string
           <legend className="text-sm font-semibold">3 · Stream and positions</legend>
           {proposal.data ? <p className="flex flex-wrap items-center gap-2 text-sm" data-lmia-proposal>
             <span>{proposal.data.stream ? `Proposed: ${proposal.data.stream === "high_wage" ? "high-wage" : "low-wage"}.` : "No proposal."} {proposal.data.why}</span>
-            {threshold ? (threshold.sample ? <Pill tone="warn" title={SAMPLE_TIP}>Sample</Pill> : <span className="text-xs text-text-muted">Threshold {money(threshold.hourlyCents, threshold.currency)}{threshold.source && typeof threshold.source === "object" && "date" in threshold.source ? `, read ${threshold.source.date}` : ""}</span>) : null}
+            {threshold ? (threshold.sample ? (recording ? null : <Pill tone="warn" title={SAMPLE_TIP}>Sample</Pill>) : <span className="text-xs text-text-muted">Threshold {money(threshold.hourlyCents, threshold.currency)}{threshold.source && typeof threshold.source === "object" && "date" in threshold.source ? `, read ${threshold.source.date}` : ""}</span>) : null}
           </p> : <p className="text-sm text-text-muted">Choose a location and give the wage to see the proposed stream.</p>}
           <Field label="Stream" error={errors.combinationId}>
             <Select value={combinationId} onChange={set("combinationId")} data-lmia-stream>
@@ -141,6 +143,7 @@ function OpenPanel({ clientId, company, close, returnFocus }: { clientId: string
 
 /** "Add a location" with the same-location offer (AG-17-3): a match is offered, never blocked. */
 function AddLocation({ base, regions, done }: { base: string; regions: Choices["regions"]; done: (id: string | null) => void }) {
+  const recording = useRecording();   // copy lint: a film hides the Sample words
   const [l, setL] = React.useState({ label: "", address: "", province: "" });
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [offer, setOffer] = React.useState<{ locationId: string; message: string } | null>(null);
@@ -159,7 +162,7 @@ function AddLocation({ base, regions, done }: { base: string; regions: Choices["
       {errors._ ? <p role="alert" className="text-xs text-text-danger">{errors._}</p> : null}
       <Field label="Location name" error={errors.label}><Input value={l.label} onChange={(e) => setL({ ...l, label: e.target.value })} maxLength={120} data-location-label /></Field>
       <Field label="Street address" error={errors.address}><Input value={l.address} onChange={(e) => setL({ ...l, address: e.target.value })} maxLength={300} data-location-address /></Field>
-      <Field label="Province or territory" error={errors.province} hint={sample ? "Sample list: not read from an official page yet." : undefined}>
+      <Field label="Province or territory" error={errors.province} hint={sample && !recording ? "Sample list: not read from an official page yet." : undefined}>
         <Select value={l.province} onChange={(e) => setL({ ...l, province: e.target.value })} data-location-province><option value="">Choose…</option>{regions.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}</Select>
       </Field>
       {offer ? <Notice tone="warn" title={offer.message} action={<span className="flex gap-2"><Button size="sm" onClick={() => done(offer.locationId)}>Use it</Button><Button size="sm" variant="secondary" busy={busy} onClick={() => void add(true)}>Add as new</Button></span>} />

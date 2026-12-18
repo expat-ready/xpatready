@@ -38,7 +38,7 @@ function start(env: Record<string, string>, ms: number, until?: (out: string) =>
     const p = spawn(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", "api/tsconfig.json", "api/src/main.ts"], { cwd: STUDIO, env: { ...base, ...env }, stdio: ["ignore", "pipe", "pipe"] });
     let out = "", done = false;
     const finish = (code: number | null) => { if (done) return; done = true; clearTimeout(t); resolve({ code, out, stop: () => p.kill("SIGTERM") }); };
-    const t = setTimeout(() => finish(null), ms);
+    const t = setTimeout(() => finish(null), ms);   // Flaky-reason: a deadline, not a retry: a started server never exits by itself, so the test stops waiting at ms and judges what it printed
     for (const s of [p.stdout, p.stderr]) s.on("data", (b: Buffer) => { out += b.toString("utf8"); if (until?.(out)) finish(null); });
     p.on("exit", (code) => finish(code));
   });

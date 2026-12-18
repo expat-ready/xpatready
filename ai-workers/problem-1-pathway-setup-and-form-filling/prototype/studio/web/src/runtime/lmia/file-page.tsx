@@ -14,7 +14,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { NewTabLink } from "@/components/new-tab-link";
 import { staffApi, StaffApiError, staffToken, useStaffToken } from "@/modules/platform/session";
 import { useCaseMe } from "@/runtime/clients";
-import { CLOCK_STATE, SAMPLE_OUTCOMES, SAMPLE_REASONS, SAMPLE_TIP, channelRun } from "./words";
+import { CLOCK_STATE, SAMPLE_OUTCOMES, SAMPLE_REASONS, SAMPLE_TIP, channelRun, withSample } from "./words";
+import { useRecording } from "@/lib/demo-chrome";
 
 type Item = { code: string; label: string; sample: boolean; hired?: boolean; rejected?: boolean; needsRejectionReason?: boolean };
 type Clock = { key: string; kinds: string[]; min: number | null; window: number | null; sample: boolean; day: number; state: string; words: string; earliestComplete: string | null; latestSubmission: string | null };
@@ -49,9 +50,9 @@ export function LmiaFilePage() {
         <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">LMIA file {f.case.caseNumber}</h1>
         <p className="text-sm text-text-muted [overflow-wrap:anywhere]" data-lmia-header>Occupation {f.job.occupationRef} · {f.job.location ? `${f.job.location.label} (${f.job.location.province})` : "location not known"} · {f.job.positionsRequested} position{f.job.positionsRequested === 1 ? "" : "s"} · Stream {f.job.stream} · Current step: {f.currentStep ? STEP[f.currentStep] ?? f.currentStep : "not worked out yet"}{f.case.status === "CLOSED" ? " · Closed" : ""}</p>
       </header>
-      <nav aria-label="Steps of this file" className="flex flex-wrap gap-2 text-sm"><a href="#recruitment" className="rounded-lg bg-primary/10 px-2.5 py-1 font-medium text-text-link" aria-current="true">Recruitment</a><span className="px-2.5 py-1 text-text-muted">The other steps come with CS-98s1 and CS-98s2.</span></nav>
+      <nav aria-label="Steps of this file" className="flex flex-wrap gap-2 text-sm"><a href="#recruitment" className="rounded-lg bg-primary/10 px-2 py-1 font-medium text-text-link" aria-current="true">Recruitment</a><span className="px-2 py-1 text-text-muted">The other steps come with CS-98s1 and CS-98s2.</span></nav>
       <section id="recruitment" aria-labelledby="recruitment-h" className="space-y-5">
-        <h2 id="recruitment-h" className="text-xl font-semibold">Recruitment</h2>
+        <h2 id="recruitment-h" className="text-lg font-semibold">Recruitment</h2>
         {rec.isLoading ? <Skeleton className="h-40 w-full" />
           : rec.isError || !rec.data ? <Notice tone="danger" title="The recruitment record could not be loaded" action={<Button size="sm" variant="secondary" busy={rec.isFetching} onClick={() => void rec.refetch()}>Try again</Button>}>{rec.error instanceof Error ? rec.error.message : "Try again."}</Notice>
           : <Recruitment caseId={f.case.id} r={rec.data} reread={() => void rec.refetch()} readOnly={f.case.status === "CLOSED"} />}
@@ -60,7 +61,7 @@ export function LmiaFilePage() {
   );
 }
 
-const SampleMark = ({ sample }: { sample: boolean }) => (sample ? <Pill tone="warn" title={SAMPLE_TIP}>Sample</Pill> : <span className="text-xs text-text-muted" title="The release's row cites ESDC's page, its words and the day read.">Cited from ESDC</span>);
+function SampleMark({ sample }: { sample: boolean }) { const recording = useRecording(); return (sample ? (recording ? null : <Pill tone="warn" title={SAMPLE_TIP}>Sample</Pill>) : <span className="text-xs text-text-muted" title="The release's row cites ESDC's page, its words and the day read.">Cited from ESDC</span>); }
 
 function Recruitment({ caseId, r, reread, readOnly }: { caseId: string; r: Record_; reread: () => void; readOnly: boolean }) {
   const me = useCaseMe();
@@ -70,7 +71,7 @@ function Recruitment({ caseId, r, reread, readOnly }: { caseId: string; r: Recor
     <>
       <div className="space-y-2 rounded-xl border border-border bg-surface-raised p-4" data-clock-strip>
         <p className="text-sm">Today on this file: <span className="font-medium tabular-nums" data-clock-today>{r.today}</span></p>
-        <ul className="space-y-1.5" aria-label="Advertising clock, one line per required channel">
+        <ul className="space-y-2" aria-label="Advertising clock, one line per required channel">
           {r.clock.channels.map((c) => (
             <li key={c.key} className="flex flex-wrap items-center gap-2 text-sm" data-clock-line={c.key} data-clock-state={c.state}>
               <span className="font-medium [overflow-wrap:anywhere]">{c.kinds.map(kindLabel).join(" or ")}</span>
@@ -112,6 +113,7 @@ function useForm<T extends Record<string, string | boolean>>(init: T) {
 }
 
 function Channels({ caseId, r, edits, reread }: { caseId: string; r: Record_; edits: boolean; reread: () => void }) {
+  const recording = useRecording();   // copy lint: a film hides the Sample words
   const [adding, setAdding] = React.useState(false);
   const clockOf = (kind: string) => r.clock.channels.find((c) => c.kinds.includes(kind));
   const kinds = r.lists.channelKinds;
@@ -126,13 +128,13 @@ function Channels({ caseId, r, edits, reread }: { caseId: string; r: Record_; ed
         {edits && !adding ? <Button ref={opener} size="sm" onClick={() => setAdding(true)} data-log-channel>Log a channel</Button> : null}</div>
       {r.channels.length ? <div className="overflow-x-auto"><Table dense label="Advertising channels" head={["Channel", "Where posted", "Dates", "Clock"]}>{r.channels.map((c) => (
         <tr key={c.id} data-channel={c.id}><td className="[overflow-wrap:anywhere]">{c.kindLabel}</td><td className="[overflow-wrap:anywhere]">{c.link && /^https?:\/\//i.test(c.link) ? <NewTabLink href={c.link} reason="outside site: the job ad where it is posted">{c.wherePosted}</NewTabLink> : c.wherePosted}</td>
-          <td className="tabular-nums">{c.startOn} to {c.endOn ?? (c.activeUntilDecision ? "the decision" : "no end date")}</td><td data-channel-clock>{(() => { const k = clockOf(c.kind); return k ? <span className="flex flex-wrap items-center gap-1.5">{channelRun(c, r.today, k.min)}<SampleMark sample={k.sample} /></span> : "not a required channel"; })()}</td></tr>))}</Table></div>
+          <td className="tabular-nums">{c.startOn} to {c.endOn ?? (c.activeUntilDecision ? "the decision" : "no end date")}</td><td data-channel-clock>{(() => { const k = clockOf(c.kind); return k ? <span className="flex flex-wrap items-center gap-2">{channelRun(c, r.today, k.min)}<SampleMark sample={k.sample} /></span> : "not a required channel"; })()}</td></tr>))}</Table></div>
         : <p className="text-sm text-text-muted" data-no-channels>No channel logged yet. Log where the job is advertised; the clock starts on its start date.</p>}
       {adding ? <form className="space-y-3 rounded-lg border border-border p-3" data-channel-form onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
         {form.problem ? <Notice tone="danger" title="The channel was not logged">{form.problem}</Notice> : null}
         {!kinds.length ? <Notice tone="warn" title="The release lists no channel kind for this stream">Nothing can be logged until the release lists them.</Notice> : null}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Channel" error={form.errors.kind}><Select ref={first} value={form.v.kind} onChange={form.set("kind")} data-channel-kind>{kinds.map((k) => <option key={k.code} value={k.code}>{k.label}{k.sample ? " (Sample)" : ""}</option>)}</Select></Field>
+          <Field label="Channel" error={form.errors.kind}><Select ref={first} value={form.v.kind} onChange={form.set("kind")} data-channel-kind>{kinds.map((k) => <option key={k.code} value={k.code}>{withSample(k.label, k.sample, recording)}</option>)}</Select></Field>
           <Field label="Where it is posted" error={form.errors.wherePosted}><Input value={form.v.wherePosted} onChange={form.set("wherePosted")} maxLength={300} data-channel-where /></Field>
         </div>
         <Field label="Web address (optional)" error={form.errors.link}><Input type="url" value={form.v.link} onChange={form.set("link")} maxLength={500} /></Field>
@@ -148,6 +150,7 @@ function Channels({ caseId, r, edits, reread }: { caseId: string; r: Record_; ed
 }
 
 function Candidates({ caseId, r, edits, reread }: { caseId: string; r: Record_; edits: boolean; reread: () => void }) {
+  const recording = useRecording();   // copy lint: a film hides the Sample words
   const [adding, setAdding] = React.useState(false);
   const outcomes = r.lists.outcomes.length ? r.lists.outcomes : SAMPLE_OUTCOMES, reasons = r.lists.rejectionReasons.length ? r.lists.rejectionReasons : SAMPLE_REASONS;
   const sampleLists = !r.lists.outcomes.length || !r.lists.rejectionReasons.length;
@@ -176,16 +179,16 @@ function Candidates({ caseId, r, edits, reread }: { caseId: string; r: Record_; 
       {adding ? <form className="space-y-3 rounded-lg border border-border p-3" data-candidate-form onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
         {form.problem ? <Notice tone="danger" title="The candidate was not recorded">{form.problem}</Notice> : null}
         {same ? <Notice tone="warn" title="Same person?" action={<span className="flex gap-2"><Button size="sm" type="button" onClick={() => void save(true)} busy={form.busy}>Different person</Button><Button size="sm" type="button" variant="secondary" onClick={() => setSame(null)}>Same person: don't add</Button></span>}>{same}</Notice> : null}
-        {sampleLists ? <p className="text-xs text-text-muted"><Pill tone="warn" title={SAMPLE_TIP}>Sample</Pill> The release has no outcome or rejection-reason list yet: these are Sample words.</p> : null}
+        {sampleLists && !recording ? <p className="text-xs text-text-muted"><Pill tone="warn" title={SAMPLE_TIP}>Sample</Pill> The release has no outcome or rejection-reason list yet: these are Sample words.</p> : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Applicant's name" error={form.errors.name}><Input ref={first} value={form.v.name} onChange={form.set("name")} maxLength={200} data-candidate-name /></Field>
           <Field label="Date received" error={form.errors.receivedOn}><Input type="date" value={form.v.receivedOn} onChange={form.set("receivedOn")} /></Field>
         </div>
         <Field label="Channel" error={form.errors.channelId}><Select value={form.v.channelId} onChange={form.set("channelId")} data-candidate-channel><option value="">No channel</option>{r.channels.map((c) => <option key={c.id} value={c.id}>{c.wherePosted}</option>)}</Select></Field>
-        {statuses.length ? <Field label="Residence status" error={form.errors.residenceStatusRef}><Select value={form.v.residenceStatusRef} onChange={form.set("residenceStatusRef")} data-candidate-status><option value="">Not recorded</option>{statuses.map((o) => <option key={o.code} value={o.code}>{o.label}{o.sample ? " (Sample)" : ""}</option>)}</Select></Field> : null}
+        {statuses.length ? <Field label="Residence status" error={form.errors.residenceStatusRef}><Select value={form.v.residenceStatusRef} onChange={form.set("residenceStatusRef")} data-candidate-status><option value="">Not recorded</option>{statuses.map((o) => <option key={o.code} value={o.code}>{withSample(o.label, o.sample, recording)}</option>)}</Select></Field> : null}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Outcome" error={form.errors.outcomeRef}><Select value={form.v.outcomeRef} onChange={form.set("outcomeRef")} data-candidate-outcome><option value="">Not decided</option>{outcomes.map((o) => <option key={o.code} value={o.code}>{o.label}</option>)}</Select></Field>
-          <Field label={needsReason ? "Rejection reason (needed)" : "Rejection reason"} error={form.errors.rejectionReasonRef}><Select value={noReason ? "" : form.v.rejectionReasonRef} disabled={noReason} onChange={form.set("rejectionReasonRef")} data-candidate-reason><option value="">None</option>{reasons.map((o) => <option key={o.code} value={o.code}>{o.label}</option>)}</Select></Field>
+          <Field label="Outcome" error={form.errors.outcomeRef}><Select value={form.v.outcomeRef} onChange={form.set("outcomeRef")} data-candidate-outcome><option value="">Not decided</option>{outcomes.map((o) => <option key={o.code} value={o.code}>{withSample(o.label, o.sample, recording)}</option>)}</Select></Field>
+          <Field label={needsReason ? "Rejection reason (needed)" : "Rejection reason"} error={form.errors.rejectionReasonRef}><Select value={noReason ? "" : form.v.rejectionReasonRef} disabled={noReason} onChange={form.set("rejectionReasonRef")} data-candidate-reason><option value="">None</option>{reasons.map((o) => <option key={o.code} value={o.code}>{withSample(o.label, o.sample, recording)}</option>)}</Select></Field>
         </div>
         <div className="flex gap-2"><Button type="submit" busy={form.busy} data-candidate-save>Record the candidate</Button><Button type="button" variant="secondary" onClick={() => { setAdding(false); setSame(null); requestAnimationFrame(() => opener.current?.focus()); }}>Cancel</Button></div>
       </form> : null}
