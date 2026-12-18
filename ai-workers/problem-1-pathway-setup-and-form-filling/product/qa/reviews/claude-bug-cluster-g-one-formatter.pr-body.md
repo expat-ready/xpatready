@@ -1,4 +1,4 @@
-Title: screens: bug cluster G — one formatter for dates, times and phones in the firm's zone (QA-613, QA-407, QA-330, QA-1129; QA-1310 part)
+Title: screens: bug cluster G — one formatter for dates, times and phones in the firm's zone (QA-613, QA-330, QA-1129; QA-407 and QA-1310 part)
 
 No migration. No shared contract in `contracts/` changed. New staff route `GET /api/platform/clock` (the firm's zone, any signed-in staff). US$0; live AI off.
 
@@ -21,7 +21,7 @@ No single formatter in the firm's time zone: `toLocaleString()` and per-page hel
 | QA-922 | fixed on main by #7449 (awaits qa retest) | routed through `format.ts` (same words) |
 | QA-1365 | fixed on main by #7449 (awaits qa retest) | routed through `format.ts` (same words) |
 | QA-311 | fixed on main by #7449 (awaits qa retest) | nothing more |
-| QA-407 | partly fixed on main by #7693 (Ready to file and the Representative's review, `torontoWhen`); its 5 Dec prospect-page instance was still open (review r1 I1) | Fixes (with #7693): the prospect page's timeline (`prospect-activity.tsx`) and follow-ups (`automation/follow-ups.tsx`) now read the firm's zone, as Engaged beside them; the follow-ups caption "Times in your computer's time zone" becomes "Times in Toronto time." |
+| QA-407 | partly fixed on main by #7693 (Ready to file and the Representative's review, `torontoWhen`); its 5 Dec prospect-page instance was still open (review r1 I1) | Part (review r2 R2-I1): the prospect page's instance (5 Dec) is fixed here: the timeline (`prospect-activity.tsx`) and follow-ups (`automation/follow-ups.tsx`) now read the firm's zone, as Engaged beside them; the follow-ups caption "Times in your computer's time zone" becomes "Times in Toronto time.". #7693 has Ready to file and the Representative's review. Still open: the first instance's agent view ("11 Nov, 15:17", `runtime/cases.tsx`, out of bounds) and Configurator's "today at …": with the QA-1310 follow-up lines. So no "Fixes QA-407" |
 
 ## Done when; stop after 3 tries
 * `tests/check_cluster_g_one_formatter.ts` (browser at 1440 and 390 px, browser zone Asia/Tokyo, firm America/Toronto; one line per row): 33/33, exit 0, on the isolated copy `clg` :4481 (head 64340b1149).
@@ -57,7 +57,6 @@ Not fixed here (follow-up lines for the tech lead):
 Duplicate check: searched open PRs (46: bodies and changed files, REST), every origin branch name, `BACKLOG*.md` and `qa/BUGS.md` for each row id and file. Found: closed #7005 / branch `claude/runtime-one-formatter` (same root cause; carried forward here), open #7484 names QA-1129 only as left to that branch (a Question for the tech lead on this PR), BACKLOG row FIRM-ZONE (QA-613; its waits #6796 and #6879 are closed). No open PR touches any file here.
 
 Fixes QA-613
-Fixes QA-407
 Fixes QA-330
 Fixes QA-1129
 
@@ -68,6 +67,7 @@ Checks run here (`run-suites.sh --changed` chose 740 suites, everything, because
 * `graph.mjs --check` exit 0; `count-any.mjs` 413 = base 413; `web` `tsc --noEmit` clean.
 
 Review rounds: r1 (fresh Opus reviewer) on adde6f3cf1: Changes, 1 Important, 3 Nit, 1 Pre-existing (`qa/reviews/cluster-g-review-r1.md`). I1 fixed in 64340b1149 (prospect timeline and follow-ups, new QA-407 lines at both widths); N1 fixed in 64340b1149 (no "+1 +1"; another country's number is not grouped 3-3-4; a line in the check); N2 fixed in this body; N3 fixed in 64340b1149 (stale comment). Pre-existing and the QA-330 question: follow-up lines above.
+r2 (diff only) on d1bd84b318: Changes, 1 Important: R2-I1 ("Fixes QA-407" claimed a row only partly fixed) fixed in this body (QA-407 is Part; no Fixes line). Then a fresh reviewer on the whole head (REVIEW.md §6).
 
 ## Questions
 (posted as PR comments: the closed #7005 carried forward; #7484 names QA-1129 as left to #7005's branch)

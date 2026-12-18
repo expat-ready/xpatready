@@ -59,3 +59,35 @@ Root cause or symptom: this PR fixes the **root cause** in shared code (`web/src
 * **QA-330's validated-copy path:** for a form with a barcode or validated copy, Ready to file still says "Make a new copy of IMM 5257, validate it and read it back …" (`engine/runtime/out-of-date.ts:94`; also `engine/runtime/prepare.ts:90` and `api/src/case-prepare.ts:530`), while Prepare's button says "Generate a new copy". The row's expected result is "one name for the action", and the walk it records is the fallback path, which this PR fixes. Should the validated-copy words be folded in here, or go to a follow-up row?
 
 Verdict: Changes adde6f3cf16094372561b97c08ab1fa8600e6c3c
+
+## Round 2 (diff only: `git diff adde6f3cf1..d1bd84b3183a456f51abb7ce459976e5c5f09fc2`)
+
+**1 Important, 0 Nit, 0 Pre-existing.** The Important is new and sits in this diff (the PR body).
+
+In this round I read only the two commits since adde6f3cf1: 64340b1149 (code and tests) and d1bd84b318 (the PR body and this file).
+
+### Round-1 findings
+
+* **I1, fixed.**
+  * `prospect-activity.tsx` and `automation/follow-ups.tsx` now use `useFirmZone()` and go through `arrivedLabel`. The browser-zone `Intl` and `toLocaleString` calls are gone, and the follow-ups caption now reads "Times in <zone words>." (it said "your computer's time zone" before).
+  * The guard test `check_one_formatter` now covers both files. Its single allow-list entry is a character count, which is right. It passes 14/14.
+  * I started my own isolated copy (`rev2_clg` on :4491; web/dist was built after 64340b1149) and stopped it afterwards. On it, `check_cluster_g_one_formatter.ts 4491 xr_studio_rev2_clg` passed 33/33, exit 0. The new QA-407 lines read Engaged and the timeline both as "18 Dec 2026, 05:53" (Toronto), not "19:53" (Tokyo), at 1440 and 390 px, with axe 0.
+  * I also walked a prospect myself with the browser in Tokyo. Follow-ups reads "Going cold from 29 Dec 2026, 05:54", the firm's time, beside "Times in Toronto time.".
+  * No existing test reads the old follow-ups caption or the old timeline shape. `check_qa_r1_36_walk` matches only "Going cold from " plus any date, and `check_fo4p2b_prospect_activity_browser` reads the `datetime` attribute, which is unchanged.
+* **N1, fixed** (`lib/format.ts:51-56`). `{cc:"1", number:"14165550100"}` and `{cc:"+1", number:"+1 416 555 0100"}` now both read "+1 416 555 0100". Another country's number keeps the grouping it was typed with ("+44 2079460958"). The check has a line for this.
+* **N2, fixed.** The PR body now lists the suites that ran and ends with the attribution lines.
+* **N3, fixed.** The comment in `check_one_formatter.ts` is corrected.
+* **Pre-existing and the QA-330 question:** both are now follow-up lines in the PR body, which is right for this PR.
+
+### New in this diff
+
+**R2-I1 (Important): "Fixes QA-407" claims a whole row that this PR, together with #7693, fixes only in part.**
+* **Where:** PR body lines 1, 24 and 60 (`Fixes QA-407`, "Fixes (with #7693)", and QA-407 in the title).
+* **Bug class:** a claim the tests do not prove.
+* **Why it is not true:** QA-407's first instance (11 Nov) is the review's "Nov 11, 2026, 10:30 a.m." against the agent view's "11 Nov, 15:17" and Studio's "today at 3:15 p.m.", in two unlabelled zones. The agent view is `runtime/cases.tsx`, which the brief keeps out of bounds, and it still writes the browser's zone on this head: the new check's own case-page line reads "18 Dec, 19:32" in the Tokyo browser, where the firm's time is 05:32. Studio's "today at …" belongs to the Configurator. The PR body itself leaves both shapes to the QA-1310 follow-ups.
+* **Why it matters:** a "Fixes" line sends the row to the qa retest, and the retest would find this first instance still failing.
+* **Fix:** mark QA-407 as part, as QA-1310 is. Drop the `Fixes QA-407` line and QA-407 from the title's fixed list. Say "Part: the prospect page's instance (5 Dec); #7693 has Ready to file and the Representative's review; the agent view and Studio instances follow with the `runtime/cases.tsx` / QA-1310 follow-up lines." This is the same advice as round 1 ("Do not add a 'Fixes QA-407'"). It is a change to the PR body only; no code or test changes.
+
+Rounds: this is round 2 (REVIEW.md §6). An Important still open after round 2 is the tech lead's call. Because the fix is one edit to the PR body, a push that only removes the claim can be checked against this finding in one line.
+
+Verdict: Changes d1bd84b3183a456f51abb7ce459976e5c5f09fc2
