@@ -280,3 +280,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7764: parts 10 was a spacing-grid count; fixed in 520dcbe9, Lead line posted, reviewer next. https://github.com/expat-ready/xpatready/pull/7793: its sweep (BK-2, the shared fold arrow) is fixed in 6184d81b, reviewer running.
 * https://github.com/expat-ready/xpatready/pull/7785 (UI-1b): reviewer approved b6186be3; the head moved to 637b3ac4 with the review file, and the lane still adds Nit N4. The approval must name that last head.
 * Main's `parts (18)` was red on 62d5e928 and is running again on 4d0c12d7: read it at the next check.
+
+## 22:00 IST, 18 Dec (Lead 21), questions and main's red
+* https://github.com/expat-ready/xpatready/pull/7792 (CL-A): approved, Lead line posted on 9ac9abb0, full check running. It is added to the labels the founder is asked for; https://github.com/expat-ready/xpatready/pull/7800 then comes one slot later.
+* https://github.com/expat-ready/xpatready/pull/7730: UI-4b has one owner, the "UI-4b then UI-3a" session; it takes commit 93b8b81a (two Nits) with the wiring.
+* Main's part 18: the QA-AFTER-MERGE lane was asked at 21:56 to name the suite and run it twice; its answer comes on https://github.com/expat-ready/xpatready/pull/7799, "Main part 18:". No revert before that.
