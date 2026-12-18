@@ -190,3 +190,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 ## 19:5x IST: the QA lane's next work
 * QA-AFTER-MERGE finished rounds 1 to 5 (3ace8083; https://github.com/expat-ready/xpatready/pull/7777 queued). **Round 6 given to it: QA-1111, 1122, then 394, 292, 334, 1130**, all claimed fixed by https://github.com/expat-ready/xpatready/pull/7485 and still open in BUGS.md. Taken out of brief 18. It pushes to its own n1 branch once #7777 has merged; it cannot message back, so read its transcript at each check.
 * **19:49 IST:** https://github.com/expat-ready/xpatready/pull/7631 merged 19:44 (UI-7 woken; UI-1a can be archived) and #7777 merged 19:48 (the QA lane may push to n1 again; round 6 is running). #7679 is queued. **The slot #7631 freed went to #7715, the oldest waiting, not to a Film 1 PR.** Open a records PR for l21b (no conflict with main) once #7679 has merged.
+
+## 20:05 IST: the founder approved the desk's list; shell parts found without a lane
+* Done by the desk: #7585 and #7591 drafted; https://github.com/expat-ready/xpatready/pull/7742 merged 19:58. In its hands: label finish-list on #7682, #7736, #7741, #7748, #7749, #7751, #7753; requeue #7682; close and reopen #7680; "Start the batch" (row 13 void; #7691, #7692, #7696, #7754, #7755, #7765 are not merged separately). The Lead repeats none of it.
+* Starting: row 15, row 1 (CL-A), qa 12, qa 6. Asked of the desk: rows 19 (UI-1b) and 20 (UI-4b, then UI-3a), then 18, 16, 4, 5.
+* **By message to idle lanes:** UI-1a (session_01Ln6TiRmCs32RFfzc7xqrA1) takes UI-2 #7677, then UI-3b · UI-6 (session_01Ln6TiRLYHYA5UpJJ7XeN1P) takes UI-5 from `claude/ui-shell-b-ui5-hold` · UI-8 (session_01Ln6TiQJ8Q6NBugZ72D7KZ7) takes UI-8b after #7679. Do not archive them. Check at each check that they began.
+* **Shell chain (serial, the long pole for Film 1):** UI-2 and UI-1b, then UI-4b, then UI-3a and cluster C. #7679, then UI-9, then clusters K and L's last files.
+* The nightly's cron is 01:53 IST; GitHub started it at 05:11 on 18 Dec and later on the five days before. Treat 01:53 as the deadline for #7680 and #7682.

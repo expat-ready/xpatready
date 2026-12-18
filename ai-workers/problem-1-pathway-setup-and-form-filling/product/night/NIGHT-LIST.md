@@ -16,11 +16,15 @@ Go given:
 | 3 | fix | /next screens CL-K | briefs/2026-12-18-3.md |  |
 | 4 | fix | /next screens CL-L | briefs/2026-12-18-4.md |  |
 | 5 | fix | /next screens CL-AD2 | briefs/2026-12-18-5.md |  |
-| 13 | fix | /next runtime PIPE-BATCH-1218 | briefs/2026-12-18-13.md |  |
+| 13 | fix | /next runtime PIPE-BATCH-1218 | briefs/2026-12-18-13.md | void: ENFORCER-UPGRADE does it (founder's "Start the batch", 18 Dec 20:0x IST) |
 | 15 | fix | /next screens READINESS-STATE | briefs/2026-12-18-15.md |  |
 | 16 | fix | /next screens ELIG-OFF-CASE | briefs/2026-12-18-16.md |  |
+| 19 | fix | /next screens UI-1b | briefs/2026-12-18-19.md |  |
+| 20 | fix | /next screens UI-4b | briefs/2026-12-18-20.md |  |
 
 **Film 1 order (Lead 21):** row 15 first, it can start now and Film 1 needs it. Row 16 once #7679 merges; Film 1 needs it (P-1095 (3)). Row 17 is a standby, NOT to be started while UI-9's lane is alive: `briefs/2026-12-18-17.md`.
+
+**Added 20:1x IST, Film 1 (P-1107, every shell part before filming):** rows 19 and 20 start at the founder's typed turn tonight; row 20 waits for row 19 and prepares meanwhile. UI-2 and UI-3b, UI-5 and UI-8b go to idle lanes by message (hand-over note, 20:1x IST).
 
 **qa rows for the same go.** `night-list.py` has no kind for a qa run that polls no PR, so they are listed here and not in its table: its `started` check does not count them, and the desk records each session by its number. Each brief passes `brief-check.sh --brief`.
 
