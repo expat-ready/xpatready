@@ -26,7 +26,7 @@ Read: STATE.md "Start here" on `lead/2026-12-18-l21`, then this file. Desk 7 is 
 Answered today: #7627, #7631, #7732, #7747, #7748. Both diff reads are posted (#7736, #7741). How to read a lane: the sidebar with the browser's `read_page`, then the cloud `list_events` tool with the session id; `SendMessage` lists the cloud lanes too (not tried). `tools/app-view.js` is refused on claude.ai in the built-in browser, so Enforcer C05 stays red until that tool changes: a pipeline row is owed.
 
 ## Owed
-1. The #7667 staging diff, before any deploy.
+1. #7667: ruled, see below; the diff is now a later drift check, still read whole before any deploy.
 2. L10: 11 of the 13 records rulings (cluster AK). Ruled 18 Dec: QA-1084 is settled by the rewritten scene 7 (one part is opened on the family member's link), qa closes it; QA-1083: the script's "shows" column now says what Verify really answers, and the spoken line "Verify checks it, live" is true only when the filmed firm was set up through the screens. Desk 7 confirmed Maple, with two conditions now in the script's scene 11 row.
 3. Nightly: #7680 and #7682 must merge before tonight's run for FILM-1-READY line 6. J-21's cause is not proven (one 30 s click time-out at `j_21.ts:84`).
 4. `cycle-plan.json` (16 Dec), and the R1.107 and human-sample lines of the full check.
@@ -67,3 +67,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * #7659 merged (frees a wip-cap slot). Weekly plan 3%. lead-watch.sh lite exits 9; its "new question" lines for #7627, #7747, #7748, #7751, #7755, #7742 and #7741 are questions Lead 21 answered between 17:02 and 17:22.
 * Idle cloud lanes: QA-1343, UI-7, ENFORCER-UPGRADE, GJ14, UI-8. A helper reads their last messages and any question newer than 17:22; its table is `lanes-1725.md` in the session's scratch folder.
 * After a compaction: read this note, STATE "Start here" and CronList, then do the Lead reads (#7691 first).
+
+## Ruling on #7667 and the Maple walk (17:3x IST)
+* No #7667 deploy is needed before the walk. Checked in code: the merge touched only `deploy/cdk`, and a staging with a domain refuses `xr:sesIdentity` (`estate.ts`). Desk 7 read live: sender no-reply@staging.lab.expatready.com, domain verified, DKIM good, the task role may send.
+* Not explained: the founder's earlier sign-up email. The PR body describes a staging with no domain, while the live stack has one, so its root cause may not hold. Only a real inbox settles it.
+* Proof: the walk's first step, done by the desk as DEMO-FIRM-MAPLE's owner. Pass: the sign-up email is in Maple's mailbox within 5 minutes; note the time, sender, SPF and DKIM result. Fail (look in spam too): stop the walk, keep SES's send count and the time, and the Lead starts a diagnosis lane. No deploy as a guess.
+* The firm is Maple & Harbour (P-1050); BACKLOG corrected.
