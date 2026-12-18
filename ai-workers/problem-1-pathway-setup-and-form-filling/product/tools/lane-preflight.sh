@@ -14,10 +14,43 @@
 #                                                 "Touches:" file an open PR already changes is refused (E10; touch-overlap.py),
 #                                                 and after an account switch the start waits for the baseline (switch.sh gate),
 #                                                 and a lab start over 2 running lab lanes is refused (P-863; lab-cap.py)
+#                                                 and a 6th build start is refused (P-1093; build-lane-cap.py)
 # Test: check-lane-preflight.sh; the focus list: check-focus-list.sh; the touch list: check-touch-overlap.sh.
 DIR="$(cd "$(dirname "$0")" && pwd)"; min=${PREFLIGHT_MIN_GB:-7}; maxload=${PREFLIGHT_MAX_LOAD:-16}; cap=${COPY_CAP:-4}
 if [ "${1:-}" = --hook ]; then
   in=$(cat); target=$(echo "$in" | jq -r '.tool_input.target // .tool_input.location // empty' 2>/dev/null)
+  # P-1093 (founder "Yes, finish-first", 18 Dec; P-1090 by tool): at most 5 build lanes. A build brief (/next screens|forms|
+  # runtime, Kind: build) is refused while 5 build lanes run, counted from the desk's sessions-live.json (fresh within
+  # 20 min, else refused "refresh first"); P-214, review, qa and evidence briefs are exempt (build-lane-cap.py: exit 0
+  # allowed, 3 refused). First, so its refusal does not depend on the brief's other lines. Lead 15's read: the exemptions
+  # are decided before the file is read; when the lanes cannot be counted or the script crashes, only a build start is
+  # refused, one plain reason; a Lead, P-214, qa, review or evidence start goes on with a WARNING (stderr and the hook's
+  # systemMessage). Test: check-build-lane-cap.sh.
+  brief=$(echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty')
+  bc=$(printf '%s\n' "$brief" | python3 -I "$DIR/build-lane-cap.py" hook 2>&1); bcx=$?; warn=""
+  bdeny() { jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
+  case $bcx in
+    0) warn=$bc ;;
+    3) bdeny "${bc:-Rule P-1093: build start refused.}" ;;
+    *) # it crashed before it could judge (a syntax error, a bad BUILD_CAP, no python3). Lead 15's read: refuse only a
+      # build start; a Lead, P-214, qa, review or evidence start and any non-build start go on with a WARNING.
+      # build-lane-cap.py's rules, word edges [A-Za-z0-9_], a Kind:/Tag: value matched whole (review round 2, I1, I2).
+      first=$(printf '%s\n' "$brief" | awk 'NF {print; exit}')
+      nb='[^A-Za-z0-9_]'; ex='(review|qa|evidence|main-red|P-214)'
+      if ! printf '%s\n' "$brief" | grep -qiE "/next[[:space:]]+(screens|forms|runtime)($nb|\$)|^[[:space:]*>-]*Kind[*]*:[*]*[[:space:]*]*build($nb|\$)" \
+        || printf '%s\n' "$first" | grep -qE "(^|$nb)P-214($nb|\$)" \
+        || printf '%s\n' "$first" | grep -qiE "^[[:space:]*>#\`-]*(/qa|/next[[:space:]]+evidence)($nb|\$)" \
+        || printf '%s\n' "$brief" | grep -qiE "^[[:space:]*>-]*Kind[*]*:[*]*[[:space:]\`*]*$ex[[:space:]\`*]*\$" \
+        || printf '%s\n' "$brief" | grep -qiE "^[[:space:]*>-]*Tags?[*]*:[*]*(.*[,;])?[[:space:]\`*]*$ex[[:space:]\`*]*([,;].*)?\$" \
+        || { ! printf '%s\n' "$first" | grep -qiE "/next[[:space:]]+(screens|forms|runtime)($nb|\$)" \
+             && { printf '%s\n' "$first" | grep -qiE "^[[:space:]*>#\`-]*(/lead|/desk|Resume as Lead)($nb|\$)" \
+                  || printf '%s\n' "$brief" | grep -qiE "^[[:space:]*>-]*Kind[*]*:[*]*[[:space:]\`*]*lead[[:space:]\`*]*\$"; }; }; then
+        warn="WARNING (P-1093): build-lane cap NOT checked: build-lane-cap.py could not run (exit $bcx: $(printf '%s' "$bc" | tail -1 | cut -c1-120)). Allowed: not a build start, or a Lead, P-214, qa, review or evidence start (fail open)."
+      else
+        bdeny "Rule P-1093: build start refused: build-lane-cap.py could not run (exit $bcx: $(printf '%s' "$bc" | tail -1 | cut -c1-160)), so nothing was checked."
+      fi ;;
+  esac
+  [ -n "$warn" ] && echo "$warn" >&2
   # G-4 (3), (7) (P-608, P-526): every lane brief, here or in the cloud, names model and effort, "Done when", "Duplicate check:".
   miss=$(echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty' | bash "$DIR/brief-check.sh" --brief) \
     || { jq -n --arg r "Rule P-611: lane brief refused (P-608, G-4; Item and waves: B204, P-745): $miss Fix: complete the brief with what is missing above and start again." '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
@@ -40,8 +73,9 @@ if [ "${1:-}" = --hook ]; then
   case "$(echo "$in" | jq -r '.tool_name // empty')" in *create_session) target=cloud;; esac
   # P-863: an allowed lab start is recorded, so the lane counts against the cap before its first PR (lab-cap.py record).
   record() { echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty' | python3 -I "$DIR/lab-cap.py" record >/dev/null 2>&1; }
-  [ "$target" = cloud ] && { record; exit 0; }
-  out=$(bash "$0"); [ $? = 0 ] && { record; exit 0; }
+  allow() { record; [ -n "$warn" ] && jq -n --arg m "$warn" '{systemMessage:$m}'; exit 0; }
+  [ "$target" = cloud ] && allow
+  out=$(bash "$0"); [ $? = 0 ] && allow
   jq -n --arg r "$out" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:("Rule P-348e: no lane starts without room (founder, 6 Nov). " + $r + " Fix: free disk or stop test copies first, or start the lane in the cloud.")}}'
   exit 0
 fi
