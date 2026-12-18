@@ -9,7 +9,8 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { useApi } from "@/lib/api";
-import type { StillNeeded } from "../../../contracts/still-needed";
+import { MISSING_STATES } from "../../../contracts/documents";
+import type { ChecklistView } from "./checklist";
 import { noRetryOnRefusal } from "./questionnaire";
 import { CASE_TABS, badgeWords, caseTabPath, nextTabOf, type CaseTabKey } from "./case-tabs-rules";
 
@@ -70,17 +71,30 @@ export function NextTab({ caseId, from, line }: { caseId: string; from: CaseTabK
   return (
     <section aria-label={`Next: ${next.label}`} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-6 py-4" data-case-next-tab={next.key}>
       <div className="min-w-0"><p className="text-sm font-semibold">Next: {next.label}</p>{line ? <p className="text-sm text-text-muted">{line}</p> : null}</div>
-      <Button asChild variant="secondary"><Link to={caseTabPath(caseId, next.key)}>Go to {next.label}</Link></Button>
+      <Button asChild variant="secondary"><Link to={caseTabPath(caseId, next.key)} onClick={() => focusTab(caseId, next.key)}>Go to {next.label}</Link></Button>
     </section>
   );
 }
 
-/** §11.3: the count badges. Documents: the documents still missing on the case (the server's still-needed list, the same
- *  read and cache key the case page's client view uses). Unknown while it loads or when refused: no badge. */
+/** Breaker m1: "Go to <tab>" sits in the tab it leaves, which is hidden once the next one shows, so focus would fall to
+ *  the page. It goes to the new tab in the row instead, as a click in the row leaves it (the shown row: the workspace may
+ *  keep another case page hidden). */
+function focusTab(caseId: string, key: CaseTabKey) {
+  requestAnimationFrame(() => {
+    const tabs = document.querySelectorAll<HTMLElement>(`[data-case-tabs-of="${CSS.escape(caseId)}"] [data-case-tab="${key}"]`);
+    [...tabs].find((t) => t.getClientRects().length)?.focus();
+  });
+}
+
+/** §11.3: the count badges. Documents: the documents still missing on the case (the Documents tab's own checklist read).
+ *  Unknown while it loads or when refused: no badge. */
 export function useCaseTabCounts(caseId: string, actor: string, ready = true): CaseTabCounts {
-  // PL-1 (G1): asked once the Overview's own reads answered (ready), never ahead of them.
-  const needed = useApi<StillNeeded>(["runtime", "view", caseId, "still-needed", actor], ready ? `/runtime/cases/${caseId}/still-needed` : null, { retry: noRetryOnRefusal });
-  const docs = needed.data ? needed.data.items.filter((i) => i.kind === "document").length : null;
+  // PL-1 (G1): asked once the Overview's own reads answered (ready), never ahead of them. Breaker M2: the Documents tab's
+  // own read (the same query key as its panel: one request, shared), counted by its own rule: "Request all missing" asks
+  // the lines not kept with nothing received yet, so the badge and the tab say the same number.
+  const list = useApi<ChecklistView>(["runtime", "view", caseId, "checklist", actor], ready ? `/runtime/cases/${caseId}/checklist` : null, { retry: noRetryOnRefusal });
+  const d = list.data;
+  const docs = d && d.derived && !d.empty_release ? d.people.flatMap((p) => p.lines).filter((l) => !l.kept && MISSING_STATES.includes(l.state)).length : null;
   const words = badgeWords(docs, docs === 1 ? "document missing" : "documents missing");
   return { documents: words && docs ? { n: docs, words } : null };
 }

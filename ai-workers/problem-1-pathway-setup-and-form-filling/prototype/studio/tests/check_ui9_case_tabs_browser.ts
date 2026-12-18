@@ -151,8 +151,36 @@ ok("UI-9: a list link jumps to its section, marks it and keeps the address on th
 await p.goto(`${CASE}/documents`); await waitFor(p, "[data-case-next-tab]");
 const next = p.locator("[data-case-next-tab=forms]");
 ok("UI-9 §11.3 G12: Documents ends with \"Next: Forms\" and one secondary button", (await next.count()) === 1 && /Next: Forms/.test(await next.innerText()) && (await next.locator("[data-slot=button]").count()) === 1);
-await next.locator("[data-slot=button]").click(); await p.waitForTimeout(700);
+// Breaker M2: the Documents badge says what the tab says ("Request all missing for everyone (n)", or per person when one).
+await waitFor(p, "[data-documents-panel] [data-request-case], [data-documents-panel] [data-request-all]", 30_000);
+// (no named function inside evaluate: tsx would wrap it in a helper the page does not have)
+const missingOnTab = await p.evaluate(() => {
+  const all = document.querySelector("[data-documents-panel] [data-request-case]");
+  const els = all ? [all] : [...document.querySelectorAll("[data-documents-panel] [data-request-all]")];
+  return els.reduce((t, b) => t + Number(/\((\d+)\)/.exec(b.textContent ?? "")?.[1] ?? 0), 0);
+});
+const badgeN = Number(await p.locator("[data-case-tab=documents] [data-case-tab-count]").getAttribute("data-case-tab-count", { timeout: 5_000 }).catch(() => "0"));
+ok("UI-9 §11.3 (breaker M2): the Documents badge counts the documents the tab says are missing", missingOnTab > 0 && badgeN === missingOnTab, { badgeN, missingOnTab });
+// Breaker m1: by keyboard, "Go to Forms" leaves focus on the Forms tab in the row (its own panel is hidden then).
+await next.locator("[data-slot=button]").focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(700);
 ok("UI-9: its button opens the Forms tab", path(p) === `${here}/forms` && (await current(p)) === "forms", path(p));
+ok("UI-9 (breaker m1): after \"Go to Forms\" by keyboard, focus is on the Forms tab, not lost to the page", await p.evaluate(() => document.activeElement?.getAttribute("data-case-tab")) === "forms", await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
+// Breaker M1: Eligibility's links to an answer line (/cases/:id#a-<subject>-<fact>) land on People at that line.
+await p.goto(`${CASE}/documents`); await waitFor(p, "#eligibility", 30_000);
+const lineLinks = await p.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>("[data-case-tab-panel=documents] a[href*='#a-']")].map((a) => a.getAttribute("href")!));
+// Each link once (at most 6); one line (custody) is not drawn on People at all, which predates UI-9 (breaker M1's note).
+const visits: { id: string; at: string; tab: string | null; top: number | null; h: number; focused: boolean }[] = [];
+for (const href of [...new Set(lineLinks)].slice(0, 6)) {
+  await p.goto(`${CASE}/documents`); await waitFor(p, "#eligibility", 30_000);
+  await p.locator(`[data-case-tab-panel=documents] a[href="${href}"]`).first().click(); await p.waitForTimeout(2500);
+  const lid = decodeURIComponent(href.split("#")[1]);
+  const el = await p.evaluate((i) => { const e = document.getElementById(i); return { top: e ? Math.round(e.getBoundingClientRect().top) : null, h: window.innerHeight, focused: !!e && document.activeElement === e }; }, lid);
+  visits.push({ id: lid, at: path(p), tab: await current(p), ...el });
+}
+const drawn = visits.filter((v) => v.top !== null);
+ok("UI-9 (breaker M1): every Eligibility link to an answer line opens the People tab", lineLinks.length > 0 && visits.every((v) => v.tab === "people" && v.at.startsWith(`${here}/people`)), visits);
+// C6.4 (a) and its break m5: the Agent view brings the line into view, focuses it, then clears the used address.
+ok("UI-9 (breaker M1): a line People draws is reached: in view and focused", drawn.length > 0 && drawn.every((v) => v.at.startsWith(`${here}/people`) && v.top! >= 0 && v.top! < v.h - 40 && v.focused), drawn);
 await p.goto(CASE); await tabRow(p);
 ok("UI-9 G12: Overview has no Next card (the header's primary is the next step)", (await p.locator("[data-case-next-tab]").count()) === 0);
 

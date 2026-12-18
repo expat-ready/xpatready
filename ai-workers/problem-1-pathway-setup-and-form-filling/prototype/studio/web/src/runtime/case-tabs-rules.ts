@@ -34,10 +34,12 @@ export function caseTabPath(caseId: string, key: CaseTabKey, hash = ""): string 
   return `/cases/${encodeURIComponent(caseId)}${slug ? `/${slug}` : ""}${h}`;
 }
 
-/** The tab a route segment names: none (the case's own address) or "overview" → Overview; an unknown segment → null. */
+/** The tab a route segment names, in any letter case (breaker m4): none (the case's own address) or "overview" → Overview;
+ *  an unknown segment → null. */
 export function tabFromSegment(segment: string | undefined | null): CaseTabKey | null {
-  if (!segment || segment === "overview") return "overview";
-  return CASE_TABS.find((t) => t.slug && t.slug === segment)?.key ?? null;
+  const s = segment?.toLowerCase();
+  if (!s || s === "overview") return "overview";
+  return CASE_TABS.find((t) => t.slug && t.slug === s)?.key ?? null;
 }
 
 /** Where order matters the tab ends with "Next: <tab>" (one secondary button; the header keeps the only filled one, G12).
@@ -63,12 +65,13 @@ const ANCHORS: Record<string, CaseTabKey> = {
   people: "people", "earlier-facts-h": "people", "own-links": "people", "agent-view": "people", "agent-view-h": "people",
   documents: "documents", "documents-h": "documents", "channels-h": "documents", eligibility: "documents",
   forms: "forms", "forms-h": "forms", "readiness-h": "forms",
-  review: "review", "review-h": "review",
+  review: "review", findings: "review", "review-h": "review",
   submission: "submission", "submission-h": "submission", "record-tasks-h": "submission", "case-decision-h": "submission",
   notes: "notes", "case-notes-h": "notes",
 };
-/** The Agent view's own places (questionnaire.tsx: a person's tab, a part, a "none apply" group): on People. */
-const ANCHOR_PREFIXES: readonly [string, CaseTabKey][] = [["tab-", "people"], ["s-", "people"], ["none-apply-", "people"]];
+/** The Agent view's own places (questionnaire.tsx: a person's tab, a part, a "none apply" group, an answer line, which
+ *  eligibility links to as #a-<subject>-<fact>, breaker M1): on People. */
+const ANCHOR_PREFIXES: readonly [string, CaseTabKey][] = [["tab-", "people"], ["s-", "people"], ["none-apply-", "people"], ["a-", "people"]];
 
 /** The tab an in-page address belongs to; null when it is not one of the case page's places. */
 export function tabForAnchor(id: string): CaseTabKey | null {

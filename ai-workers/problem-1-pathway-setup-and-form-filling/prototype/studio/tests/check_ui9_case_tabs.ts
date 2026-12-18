@@ -40,6 +40,9 @@ ok("UI-9: #steps stays on Overview (Steps joined it)", oldAddress("c1", "overvie
 ok("UI-9: a place inside a section keeps its hash (#forms-h, #readiness-h, #agent-view, #gov-steps-h)",
   oldAddress("c1", "overview", "#forms-h") === "/cases/c1/forms#forms-h" && oldAddress("c1", "overview", "#readiness-h") === "/cases/c1/forms#readiness-h" && oldAddress("c1", "overview", "#agent-view") === "/cases/c1/people#agent-view" && oldAddress("c1", "notes", "#gov-steps-h") === "/cases/c1#gov-steps-h");
 ok("UI-9: the Agent view's own places (#tab-…, #s-…, #none-apply-…) go to People", ["tab-p1", "s-p1-travel", "none-apply-p1-x"].every((h) => tabForAnchor(h) === "people") && oldAddress("c1", "overview", "#tab-p%201") === "/cases/c1/people#tab-p%201");
+ok("UI-9 (breaker M1): an answer line (#a-<subject>-<fact>, eligibility's link) goes to People and keeps its place", tabForAnchor("a-p1-marital_status") === "people" && oldAddress("c1", "documents", "#a-p1-marital_status") === "/cases/c1/people#a-p1-marital_status");
+ok("UI-9 (breaker m3): #findings, the Review tab's own name, opens the Review tab at its top", oldAddress("c1", "overview", "#findings") === "/cases/c1/findings");
+ok("UI-9 (breaker m4): a tab's name in any letter case is that tab", tabFromSegment("Documents") === "documents" && tabFromSegment("DOCUMENTS") === "documents" && tabFromSegment("Overview") === "overview" && tabFromSegment("Review") === null);
 ok("UI-9: already on the tab, nothing moves", oldAddress("c1", "documents", "#documents") === null && oldAddress("c1", "forms", "#forms-h") === null);
 ok("UI-9 fail side: an unknown or empty hash stays", oldAddress("c1", "overview", "#something-else") === null && oldAddress("c1", "overview", "") === null);
 ok("UI-9 (IR-6 break I1): a malformed hash (#%E0%A4%A) is ignored, never thrown", anchorOf("#%E0%A4%A") === "" && oldAddress("c1", "overview", "#%E0%A4%A") === null);
