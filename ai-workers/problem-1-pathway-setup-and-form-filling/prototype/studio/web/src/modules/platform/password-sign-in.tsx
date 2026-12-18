@@ -9,7 +9,8 @@
 // * First sign-in (step "set-up"): "Install an authenticator app first" is said before the password (concept §2 item 4);
 //   the key is shown as text plus an `otpauth://` link, no QR code (Lead 23's ruling 2, 24 Nov).
 // * PF-4bs3b (part 3b): /sign-in/callback sets the first password (callback-page.tsx) and hands the door's answer (its set-up
-//   step) to this component as `start`, so set-up is this same code step. "Send a new set-password link" by oneself is DD-7a.
+//   step) to this component as `start`, so set-up is this same code step. A forgotten password: "Forgot your password?" under
+//   the password field opens AG1-RECOVER's pages (recover-pages.tsx; DD-7a closed into it).
 // * The password is never kept after the first door answers: the field is emptied whatever the answer.
 // * PF-4bp part 3 (R1.5; concept screens/PF-4bp r2.1 §4, §6): under the password step, "Sign in with a passkey" (only where
 //   the browser can use passkeys, BR-1): the email first, then POST session/passkey/start {email} → the browser's passkey
@@ -20,6 +21,7 @@
 // * PF-4bp-su (R1.5): `email` fixes the email (read-only): "Confirm it's you" signs the same person in again on a server that
 //   is not the local stand-in (staff/step-up.tsx).
 import * as React from "react";
+import { Link } from "react-router-dom";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import { problemOf } from "@/modules/front-office/sales/contract";
 import { assertionJson, passkeysWork, PASSKEY_PAGE_WORDS, requestOptions } from "./passkey";
@@ -188,6 +190,8 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn, start, email: fix
             punycode, so a staff member the server holds in Unicode could never sign in. The server decides what is an email. */}
         <Field label="Email"><Input ref={emailField} type="text" inputMode="email" spellCheck={false} autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={busy || fixed !== undefined} autoComplete="username" required data-email-field /></Field>
         <Field label="Password"><Input ref={passwordField} type="password" value={password} onChange={(e) => setPassword(e.target.value)} readOnly={busy} autoComplete="current-password" required data-password-field /></Field>
+        {/* AG1-RECOVER: the firm's staff reset a forgotten password themselves (recover-pages.tsx); not on the console, nor "Confirm it's you". */}
+        {plane === "firm" && fixed === undefined ? <Link className="-mt-1 self-start text-sm text-text-link underline" to="/sign-in/forgot" state={{ email: email.trim() }} data-forgot-link>Forgot your password?</Link> : null}
         {error ? <Notice tone="danger" title="Not signed in"><span data-sign-in-error>{error}</span></Notice> : null}
         <Button type="submit" busy={busy} className="self-start">Next</Button>
       </form>

@@ -71,6 +71,8 @@ export const ACCESS: Access[] = [
   { path: "/clients/:id", plane: "firm", key: "agent/case:show", sample: "select '/clients/' || client_id from runtime_case where id = '$CASE'", why: "web/src/runtime/clients.tsx:87, :179 (GET /runtime/clients/:id)" },
   // ---------------------------------------------------------------- modules (web/src/modules/*/routes.tsx), paths relative to studio/
   { path: "/sign-in/callback", plane: "public", key: null, signIn: true, why: "web/src/modules/platform/callback-page.tsx:59 (code from the sign-in link)" },
+  { path: "/sign-in/forgot", plane: "public", key: null, why: "web/src/modules/platform/recover-pages.tsx ForgotPage (AG1-RECOVER: no session exists yet; the same answer for every email)" },
+  { path: "/sign-in/reset", plane: "public", key: null, why: "web/src/modules/platform/recover-pages.tsx ResetPage (AG1-RECOVER: the emailed code is the only key)" },
   { path: "/home", plane: "firm", key: null, why: "api/src/platform/notifications/routes.ts:64 @AnyStaff" },
   { path: "/tasks", plane: "firm", key: "agent/task:view.own", why: "api/src/platform/tasks/routes.ts:16" },
   // CORP-NAV (R1.80, P-1040): Corporate › Employers. Staff with agent/case:show whose firm's plan allows corporate cases

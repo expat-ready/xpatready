@@ -26,16 +26,17 @@
 // * The password is never logged, stored or echoed (the test scans everything the process prints).
 // * Unconfirmed: no counsel. The Sample numbers above are not from the team's requirements (none name them).
 import { Inject, Injectable } from "@nestjs/common";
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { SecretRefused, type SecretBoxPort } from "../../../../../ports/secret-box.ts";
 import { Db } from "../../../core.ts";
-import { withFirm } from "../../firm-scope.ts";
+import { firmScope, withFirm } from "../../firm-scope.ts";
 import { parseInput, strict } from "../../http/input.ts";
 import { actorWord, auditStaff } from "../audit.ts";
 import { problem, unauthorized } from "../keys.ts";
 import { PlatformClock } from "../port.ts";
 import { FIRM_LOCKED, PlatformIdentity, emailOf } from "../service.ts";
+import { passwordBreaksRule } from "./provider.ts";
 
 export const SIGN_IN_PORT = Symbol("SIGN_IN_PORT");
 /** The secret box that seals attempts (null: not set up on this server, every sign-in answers 503). */
@@ -90,15 +91,32 @@ export class LocalSignIn implements SignInPort {
   readonly via = "local" as const;
   private readonly used = new Map<string, number>();   // username → the last step accepted
   private readonly enrolled = new Set<string>();
+  /** AG1-RECOVER: the stand-in's reset codes (email → code, expiry, wrong tries) and the passwords set with one (this process only). */
+  private readonly resets = new Map<string, { code: string; until: number; wrong: number }>();
+  private readonly resetTo = new Map<string, string>();
   /** `setByCallback` (PF-4bs part 4): the password a person set at the set-password callback on the stand-in, if any
    *  (provider.ts LocalIdentityAdmin.passwordOf); the Sample password keeps working beside it. */
   constructor(private readonly key: Buffer, private readonly now: () => number, private readonly setByCallback: (email: string) => string | undefined = () => undefined) {}
   secretOf(staffId: string) { return createHmac("sha256", this.key).update(`pf4bs totp ${staffId}`).digest().subarray(0, 20); }
   async password(email: string, password: string, person: Person | null): Promise<PasswordAnswer> {
-    const own = this.setByCallback(email);
+    const own = this.resetTo.get(email) ?? this.setByCallback(email);
     if (!(sameText(password, LOCAL_SAMPLE_PASSWORD) || (own !== undefined && sameText(password, own))) || !person) return { ok: false };
     const step: Step = this.enrolled.has(person.staffId) ? "code" : "set-up";
     return { ok: true, step, session: randomBytes(24).toString("base64url"), username: person.staffId, ...(step === "set-up" ? { key: base32(this.secretOf(person.staffId)) } : {}) };
+  }
+  /** AG1-RECOVER: as Cognito's ForgotPassword, a 6-digit code for 1 hour (a new one replaces the old), handed to the door,
+   *  which mails it through the same custom sender's words (email-sender.ts); Cognito mails it itself. */
+  async forgot(email: string): Promise<{ localCode: string }> {
+    const code = String(randomInt(1_000_000)).padStart(6, "0");
+    this.resets.set(email, { code, until: this.now() + RESET_CODE_MS, wrong: 0 }); return { localCode: code };
+  }
+  /** AG1-RECOVER: as ConfirmForgotPassword: the newest code, once, within its hour, at most 5 wrong tries; the pool's rule. */
+  async confirmForgot(email: string, code: string, password: string): Promise<{ ok: true } | { ok: false; why: "code" | "rule" | "slow" }> {
+    const r = this.resets.get(email);
+    if (!r || r.until <= this.now() || r.wrong >= 5) return { ok: false, why: "code" };
+    if (!sameText(code, r.code)) { r.wrong++; return { ok: false, why: "code" }; }
+    if (passwordBreaksRule(password)) return { ok: false, why: "rule" };
+    this.resets.delete(email); this.resetTo.set(email, password); return { ok: true };
   }
   async code(a: { username: string; step: Step }, code: string): Promise<CodeAnswer> {
     const s = this.secretOf(a.username), at = Math.floor(this.now() / 30_000), last = this.used.get(a.username) ?? -1;
@@ -139,6 +157,8 @@ export class Tries {
 }
 
 export const ATTEMPT_MS = 15 * 60_000, WINDOW_MS = 15 * 60_000;
+/** AG1-RECOVER: how long a reset code works (Cognito's forgot-password code: 1 hour). */
+export const RESET_CODE_MS = 60 * 60_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const LIMITS = { emailAddress: 5, email: 25, address: 25, codesPerPerson: 10, codesPerAttempt: 5 } as const;
 /** The least time a refused password answer takes (Sample), measured on the real clock, not the test clock. */
@@ -206,6 +226,13 @@ export class SignInDoor {
     if (!s || s.firm.status === "DELETED") return null;
     return { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" };
   }
+  /** Whether every session of this person was ended at or after `since` (a revocation row other than another device's sign-in). */
+  private async endedSince(staffId: string | null | undefined, since: number): Promise<boolean> {
+    const p = await this.personOf(staffId);
+    if (!p) return false;
+    const r = await withFirm(p.firmId, () => this.db.platformSessionRevocation.findFirst({ where: firmScope(p.firmId, { staffId: p.staffId, revokedAt: { gte: new Date(since) }, reason: { not: "another-device" } }), select: { revokedAt: true } }));
+    return !!r;
+  }
   /** The person an attempt was opened for (its staff id), read as their firm, or null (QA-833's line on a wrong code). */
   async personOf(staffId: string | null | undefined): Promise<Person | null> {
     if (!staffId || !UUID_RE.test(staffId)) return null;
@@ -255,7 +282,7 @@ export class SignInDoor {
     // PF-27 (SA-2-34): a locked firm's staff, said only after the right password; counted like any refusal (the reason is never said).
     if (p?.locked) { await this.refusedLine(p, "firm locked"); return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" }); }
     this.byAddress.give(address); this.byEmailAddress.give(pair); this.byEmail.give(email);
-    const attempt = box.seal(OWNER, JSON.stringify({ s: a.session, u: a.username, p: p?.staffId ?? null, st: a.step, x: now + ATTEMPT_MS, n: randomBytes(16).toString("base64url") }));
+    const attempt = box.seal(OWNER, JSON.stringify({ s: a.session, u: a.username, p: p?.staffId ?? null, st: a.step, x: now + ATTEMPT_MS, t: now, n: randomBytes(16).toString("base64url") }));
     if (attempt.length > ATTEMPT_MAX) problem(502, "Sign-in failed", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
     return a.step === "set-up"
       ? { step: a.step, attempt, key: a.key, otpauth: `otpauth://totp/ExpatReady:${encodeURIComponent(email)}?secret=${a.key}&issuer=ExpatReady&algorithm=SHA1&digits=6&period=30`, words: "Install an authenticator app, add this key to it, then type the 6-digit code it shows." }
@@ -264,7 +291,7 @@ export class SignInDoor {
 
   async code(input: unknown, address = "unknown") {
     const box = this.sealer(), body = parseInput(CodeInput, input), now = this.clock.now();
-    let a: { s: string; u: string; p?: string | null; st: "code" | "set-up"; x: number; n: string };
+    let a: { s: string; u: string; p?: string | null; st: "code" | "set-up"; x: number; t?: number; n: string };
     try { a = JSON.parse(box.open(OWNER, body.attempt)); } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return refused(); throw e; }
     if (typeof a?.s !== "string" || typeof a.u !== "string" || (a.st !== "code" && a.st !== "set-up") || typeof a.x !== "number" || typeof a.n !== "string") return refused();
     for (const m of [this.usedNonces, this.wrongCodes] as Map<string, number | { x: number }>[]) for (const [n, v] of m) if ((typeof v === "number" ? v : v.x) <= now) m.delete(n);
@@ -292,6 +319,9 @@ export class SignInDoor {
     }
     if (this.usedNonces.has(a.n)) return expired();   // a parallel try on this attempt signed in first
     this.usedNonces.set(a.n, a.x); this.byAddress.give(address); this.codesByPerson.give(a.u);
+    // AG1-RECOVER break B3: an attempt opened before the person's sessions were all ended (a password reset, a sign-out
+    // everywhere, deactivation; never another device's sign-in) cannot be finished after it: start again.
+    if (await this.endedSince(a.p, a.t ?? a.x - ATTEMPT_MS)) return expired();
     // Cognito (part 2b): our authenticate runs before answering (concept §2 door 2): the guard's checks on the new token, the
     // sign-in recorded, the older session ended, one audit line. A refusal there (not a staff member, not active, firm locked)
     // is the answer, and no token leaves.
