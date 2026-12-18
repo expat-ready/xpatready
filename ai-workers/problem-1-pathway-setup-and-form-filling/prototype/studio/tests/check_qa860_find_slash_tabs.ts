@@ -13,6 +13,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chromium, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { openAccountSection } = shell;
 
 const PORT = Number(process.argv[2] ?? 4475), DB = process.argv[3] ?? "xr_studio_screens_qa860", BASE = `http://localhost:${PORT}`;
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -45,12 +47,12 @@ try {
   const t1 = await slash(p); await p.keyboard.press("Escape");
   ok("QA-860 T1 (R1.102 BR-1): signed in on /account, \"/\" focuses the find box", t1.inBox, t1);
 
-  await p.locator('a[data-account-section="/home"]:visible').first().click();
+  await openAccountSection(p, "/home");
   await p.waitForURL(/\/home$/, { timeout: 20_000 }); await p.locator("[data-find-input]").waitFor({ state: "visible", timeout: 30_000 });
   const t2 = await slash(p); await p.keyboard.press("Escape");
   ok("QA-860 T2 (R1.102 BR-1): after Home from the menu (no reload), \"/\" focuses Home's find box", t2.inBox, t2);
 
-  await p.locator("[data-account-section='/account']").first().click();
+  await openAccountSection(p, "/account");
   await p.waitForURL(/\/account$/, { timeout: 20_000 }); await p.locator("[data-find-input]").waitFor({ state: "visible", timeout: 30_000 });
   const t3 = await slash(p); await p.keyboard.press("Escape");
   ok("QA-860 T3 (R1.102 BR-1): back on the Account tab by the menu, \"/\" focuses its find box again", t3.inBox, t3);

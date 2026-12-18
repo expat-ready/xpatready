@@ -76,6 +76,11 @@ function parsed<S extends z.ZodType>(schema: S, b: unknown): z.infer<S> {
 }
 /** AG-17-26: names compared with case, punctuation and accents ignored. */
 export const sameName = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+// CS-98s1a (break report #1): the two flags BR-11's rule reads travel with the list, so the screen asks for a reason when the rule will.
+const listItem = (r: { code: string; label: string; source_ref?: unknown; flags?: unknown }) => {
+  const f = (r.flags ?? {}) as Record<string, unknown>;
+  return { code: r.code, label: r.label, sample: r.source_ref === "Sample" || r.source_ref === undefined, hired: f.hired === true, needsRejectionReason: f.needs_rejection_reason === true };
+};
 const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);   // utc-day: @db.Date columns arrive as UTC midnight; the ISO date is the stored day
 const date = (s: string) => new Date(`${s}T00:00:00Z`);
 
@@ -133,6 +138,12 @@ export class CorporateRecruitment {
       candidates: f.candidateRows.map((c) => ({ id: c.id, name: c.name, receivedOn: day(c.receivedOn), channelId: c.channelId, residenceStatusRef: c.residenceStatusRef, residenceStatus: c.residenceStatusRef ? statuses.get(c.residenceStatusRef)?.label ?? c.residenceStatusRef : null,
         outcomeRef: c.outcomeRef, outcome: c.outcomeRef ? outcomes.get(c.outcomeRef)?.label ?? c.outcomeRef : null, rejectionReasonRef: c.rejectionReasonRef, rejectionReason: c.rejectionReasonRef ? reasons.get(c.rejectionReasonRef)?.label ?? c.rejectionReasonRef : null, note: c.note })),
       warnings: f.warnings.filter((w) => RECRUITMENT_CODES.has(w.code)),
+      // CS-98s1a: the release's lists for the Recruitment step's pickers (channel kinds of this file's stream only, BR-8);
+      // an empty list means the release holds none (the screen then says so and offers its Sample words).
+      lists: {
+        channelKinds: [...kinds.values()].filter((k) => { const s = streamOfKind(kinds, k.code); return s === null || s === band; }).map(listItem),
+        residenceStatuses: [...statuses.values()].map(listItem), outcomes: [...outcomes.values()].map(listItem), rejectionReasons: [...reasons.values()].map(listItem),
+      },
     };
   }
 

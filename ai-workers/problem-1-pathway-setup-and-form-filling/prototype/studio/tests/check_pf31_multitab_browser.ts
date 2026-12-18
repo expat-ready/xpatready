@@ -26,6 +26,8 @@ import { client, recorder } from "./runtime/api.ts";
 import { shown, tabs, until, walkSharedRecord, walkStaleSave } from "./lib/multi-view.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { autoConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutViaUserMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2]), process.argv[3] ?? ""];
@@ -364,7 +366,7 @@ try {
   // Round 5 (review round 4 Should 2): the server has already ended this session (R signed in elsewhere), so Sign out's own
   // call answers 401; nothing of the person may stay all the same.
   await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: "user-R", secondStep: true }) });
-  await pb.getByRole("button", { name: "Sign out" }).click();
+  await signOutViaUserMenu(pb);
   await pb.locator("[data-sign-in-card], [data-signed-in-elsewhere], [data-door-sign-in]").first().waitFor();   // SIGNIN-LANDING: Sign out opens the front door
   const staffLists = (p: Page) => p.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("xr.workspace.v1:") && !k.endsWith(":local")));
   ok("B1 Sign out (answered 401) drops the person's drafts and tabs from this browser tab (a shared computer)", !(await kept()) && (await staffLists(pb)).length === 0, await pb.evaluate(() => Object.keys(sessionStorage)));
@@ -382,7 +384,7 @@ try {
   const seen = await nameField(pb).inputValue({ timeout: 2000 }).catch(() => "(no panel)");
   ok("B1 another person signed in here sees none of the last person's typing or tabs", seen !== typed && !(await kept()) && !(await tabs(pb)).some((x) => x.path === officePath(O2.id)), { seen, tabs: await tabs(pb) });
   // Review on 2fd5352aa: a Sign out the server answers 200 keeps no tab list either (no staff address in any list).
-  await pb.getByRole("button", { name: "Sign out" }).click(); await pb.locator("[data-door-sign-in]").first().waitFor();   // SIGNIN-LANDING: the front door
+  await signOutViaUserMenu(pb); await pb.locator("[data-door-sign-in]").first().waitFor();   // SIGNIN-LANDING: the front door
   ok("Sign out (answered 200) keeps no tab list with a staff address", await pb.evaluate(() => !Object.entries(sessionStorage).some(([k, v]) => k.startsWith("xr.workspace.v1:") && /\/(platform|front-office|account|home)\b/.test(v))), await pb.evaluate(() => Object.entries(sessionStorage).filter(([k]) => k.startsWith("xr.workspace"))));
   await ctxB.close();
   // Break round 3 M2: an area with no staff session (the case area, simulated people) keeps its tabs over a reload too.

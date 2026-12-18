@@ -20,6 +20,8 @@ import { recorder } from "./runtime/api.ts";
 import { pageCrumb, placeCrumb } from "../web/src/modules/platform/nav-config.ts";
 import type { AccountSection } from "../web/src/modules/platform/account-sections.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { staffMenu } = shell;
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4476), process.argv[3] ?? "xr_studio_basicsnav"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -86,7 +88,7 @@ try {
   // R3: Clients, then Cases, from the side menu: each replaces the page (UI-10: no tab for a menu page).
   const p = await tab(OWNER);
   await p.goto(`${BASE}/home`); await place(p);
-  const menu = (name: string) => p.locator("[data-staff-menu]").getByRole("link", { name, exact: true });
+  const menu = (name: string) => staffMenu(p).getByRole("link", { name, exact: true });
   await menu("Clients").click(); await p.waitForURL(/\/clients$/); await place(p);
   await menu("Cases").click(); await p.waitForURL(/\/cases$/); const onCases = await place(p);
   const tabs = (await p.locator("[data-ws-tab]").allTextContents()).map((s) => s.trim());

@@ -30,6 +30,7 @@ import { corporateRulesOf, type SnapRules } from "../../../../engine/corporate-r
 import { CorpJobPatch, CorpLocationBody, CorpStepOverrideBody, CorpStreamProposalBody, CorpWaiveBody, CorpWarningPassBody, OpenLmiaFileBody, type CorpStreamProposal } from "../../../../contracts/case-corporate.ts";
 import { proposal, thresholdOf, thresholdRead, wageCheckOf, ymdToday } from "./checks.ts";
 import { recomputeStep, stepOf } from "./step.ts";
+import { refsOf } from "./advertising-clock.ts";
 import { factsOf, rulesOfCase, stepIndex, summaryOf } from "./summary.ts";
 import { auditEvent } from "../../platform/audit/audit-event.ts";
 import { CaseOpenedPayload, EVENT } from "../../../../ports/events.ts";
@@ -156,6 +157,19 @@ export class CorporateSetup {
     const c = await this.company(this.db, ctx, clientId);
     const loc = await this.db.corpEmployerLocation.findFirst({ where: { id: b.locationId, clientId: c.id, firmId: ctx.firmId } }) ?? invalid("locationId", "Choose one of this employer's work locations.");
     return this.proposeIn(this.db, loc.province, b.hourlyWageMinor, b.wageCurrency);
+  }
+
+  /** CS-98s1a: GET clients/:id/corporate/choices, the "Open an LMIA file" panel's lists, read from the released Corporate
+   *  combinations: their streams (id, key, label), the region list of their current rows (the codes addLocation takes) and how many
+   *  prevailing-wage rows they hold (none: the panel asks the wage and its source up front, AG-17-10).
+   *  A read; nothing is written. A person client is 409 CLIENT_KIND_MISMATCH, another firm's 404 (as locations). */
+  async choices(ctx: StaffContext, clientId: string) {
+    await this.company(this.db, ctx, clientId);
+    const rel = await this.corporateReleases(this.db), today = ymdToday();
+    const regions = new Map<string, { code: string; label: string; sample: boolean }>();
+    for (const r of rel) for (const x of refsOf(r.rules, "REGION", today).values()) if (!regions.has(x.code)) regions.set(x.code, { code: x.code, label: x.label, sample: x.source_ref === "Sample" });
+    const prevailingWageRows = rel.reduce((n, r) => n + (r.rules ?? []).reduce((m, x) => m + x.prevailing_wages.length, 0), 0);
+    return { combinations: rel.map(({ id, key, label }) => ({ id, key, label })), regions: [...regions.values()].sort((a, b) => a.label.localeCompare(b.label)), prevailingWageRows };
   }
 
   // ------------------------------------------------------------------------------------------ open an LMIA file
