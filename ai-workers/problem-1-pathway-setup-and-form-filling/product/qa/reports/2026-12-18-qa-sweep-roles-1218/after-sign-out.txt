@@ -1,0 +1,3 @@
+Sign out button on /home: yes, clicked; then at http://localhost:4474/cases
+xr-staff-session after: null
+xr-actor after: user-R
