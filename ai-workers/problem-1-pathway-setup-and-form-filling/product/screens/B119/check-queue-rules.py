@@ -191,13 +191,19 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("app code labelled urgent without gates: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites", APPROVALS), labels=("urgent",)),
     case("app code labelled urgent with Claude Approvals red: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites", "gates"), failed=(APPROVALS,), labels=("urgent",)),
     case("a draft labelled urgent: no queue", [f"{A}/api/src/demo.ts"], False, None, draft=True, labels=("urgent",)),
+    # P-1093: the label finish-list only orders (priority_rules); it routes nowhere and skips no check.
+    case("app code labelled finish-list: product (the label orders, never routes)", [f"{A}/api/src/demo.ts"], False, "product", labels=("finish-list",)),
+    case("a pipeline PR labelled finish-list: pipeline", [".mergify.yml"], False, "pipeline", labels=("finish-list",)),
+    case("app code labelled finish-list without gates: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites", APPROVALS), labels=("finish-list",)),
     case("an urgent XFA engine change without xfa-engine: no queue", ["packages/xfa-engine/src/x.ts"], False, None, labels=("urgent",)),
     case("a pipeline PR labelled urgent: pipeline", [".github/workflows/ci.yml"], False, "pipeline", labels=("urgent",)),
     case("records labelled urgent: records", [f"{R}/STATE.md"], True, "records", labels=("urgent",)),
     case("a qa verdict labelled urgent: verdicts", [f"{R}/qa/CAPABILITIES.md"], True, "verdicts", "qa: x", labels=("urgent",)),
     case("app code labelled urgent from a fork: no queue", [f"{A}/api/src/demo.ts"], False, None, repo="someone/xpatready", labels=("urgent",)),
 ]
-URGENT_PRIORITY = [{"name": "urgent", "conditions": ["label = urgent"], "priority": "high", "allow_checks_interruption": False}]
+URGENT_PRIORITY = [{"name": "urgent", "conditions": ["label = urgent"], "priority": "high", "allow_checks_interruption": False},
+                   # P-1093 (finish-first): the label finish-list orders a PR ahead in its queue, below urgent, never routes it.
+                   {"name": "finish-list", "conditions": ["label = finish-list"], "priority": 2500, "allow_checks_interruption": False}]
 ORDER = ["urgent", "verdicts", "product", "product-alone", "pipeline", "records"]
 NEED = ("base=main", "-draft", f"head-repo-full-name={REPO}", "check-success=ci", "check-success=pr-rules", "check-success=pr-suites", f"check-success={APPROVALS}".replace(" ", ""))
 
@@ -254,7 +260,7 @@ def problems(cfg):
         out.append("product-alone's R1 branch lacks the product queue's own product-file pattern (PIPE-247d: a pipeline PR titled R1 keeps its queue)")
     if alone.get("batch_size") != 1: out.append(f"queue product-alone: batch_size is {alone.get('batch_size')}, not 1 (L-PIPE8 P2: a risky PR batches alone)")
     if cfg.get("priority_rules") != URGENT_PRIORITY:
-        out.append("priority_rules are not urgent's alone, high, without interruption (pipeline control plan; a new one needs its own cases here)")
+        out.append("priority_rules are not urgent's (high) then finish-list's (2500), without interruption (pipeline control plan, P-1093; a new one needs its own cases here)")
     urgent = next((q for q in cfg.get("queue_rules", []) if q.get("name") == "urgent"), {})
     if urgent.get("batch_size") != 1: out.append(f"queue urgent: batch_size is {urgent.get('batch_size')}, not 1")
     if [c for c in flat(urgent) if c.startswith("files~=^(?!(")] != prod_files:
@@ -319,6 +325,9 @@ def mutations(cfg):
         ("a priority rule added with no case", m(lambda qs, c: c.update(priority_rules=c["priority_rules"] + [{"name": "x", "conditions": ["body ~= ."], "priority": "high"}]))),
         ("the urgent priority rule interrupts running batches", m(lambda qs, c: c["priority_rules"][0].update(allow_checks_interruption=True))),
         ("no urgent priority rule", m(lambda qs, c: c.pop("priority_rules"))),
+        ("the finish-list rule outranks urgent (P-1093: a main-red fix still goes first)", m(lambda qs, c: c["priority_rules"][1].update(priority="high"))),
+        ("the finish-list rule interrupts running batches", m(lambda qs, c: c["priority_rules"][1].update(allow_checks_interruption=True))),
+        ("no finish-list priority rule (P-1093)", m(lambda qs, c: c.update(priority_rules=c["priority_rules"][:1]))),
         ("urgent takes any app code (its label condition gone)", drop("urgent", lambda x: x == "label=urgent")),
         ("urgent batches two", m(lambda qs, c: qs["urgent"].update(batch_size=2))),
         ("urgent skips gates", drop("urgent", lambda x: x == "check-success=gates")),
@@ -348,7 +357,7 @@ def main():
     rest = [x for x in found if not any(x.startswith(c["what"] + ":") for c in CASES)]
     for x in rest: failed += 1; print(f"FAIL  {x}")
     if not rest:
-        passed += 1; print("PASS  order urgent, verdicts, product, product-alone, pipeline, records; every queue keeps base main, no draft, a head in this repository, green ci, pr-rules, pr-suites and Claude Approvals; no label but urgent's, one priority rule (urgent), no interruption")
+        passed += 1; print("PASS  order urgent, verdicts, product, product-alone, pipeline, records; every queue keeps base main, no draft, a head in this repository, green ci, pr-rules, pr-suites and Claude Approvals; no label but urgent's, two priority rules (urgent high, finish-list 2500), no interruption")
     for what, broken in mutations(cfg):   # caught = the break adds a problem the real configuration does not have
         if set(problems(broken)) - set(found): passed += 1; print(f"PASS  caught: {what}")
         else: failed += 1; print(f"FAIL  not caught: {what}")

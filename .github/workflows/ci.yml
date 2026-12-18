@@ -429,6 +429,8 @@ jobs:
           bash "$P/tools/switch.sh" --self-test   # caps review (#7358, question 3; Lead 2, 16 Dec): the account-switch gate
           python3 -I "$P/tools/start-cap-guard.py" --self-test   # caps review (#7358): the turn cap
           python3 -I "$P/tools/lab-cap.py" --self-test   # caps review (#7358): wip and lab are report lines
+          python3 -I "$P/tools/finish-list.py" --self-test   # P-1093: the label finish-list follows the file
+          python3 -I "$P/tools/finish-list.py" check --list "$P/finish-list.txt"   # P-1093: every line a PR number or a row id
           node "$S/tools/check-gate-b.mjs"
           node "$S/tools/check-works-set.mjs"
       - name: every port's fake and real adapters run one shared contract (studio/tools/check-port-contracts.mjs, timed)
