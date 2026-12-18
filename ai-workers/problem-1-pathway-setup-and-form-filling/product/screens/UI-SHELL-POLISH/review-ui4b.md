@@ -1,79 +1,59 @@
-# Review: UI-4b, the staff header (R1.80, PR #7786), fresh reviewer, round 1
+# Review: UI-4b, the staff header (R1.80, PR #7786), fresh reviewer, round 2
 
-Head: `020246329330d4ab1e77b44f8e6f6ef94f8735dc` (branch `claude/ui-shell-e-ui4b-header`). Reviewer: a fresh context that did not build it.
-Read: root REVIEW.md, the 18 judgement rules, the PR body, concept §2.1 Phone, §2.2, §7, §8 row UI-4, §13 G7/G10, `git diff origin/main...HEAD`, commit 3ceb9aefc4.
-Ran on the isolated copy :4479 (`xr_studio_ui4b_gold`, Sample-seeded, live AI off, US$0; never :4400): `check_ui4b_header_rules.ts` 23/23,
-`check_ui4b_header_browser.ts 4479 xr_studio_ui4b_gold` 23/23 exit 0 (logo case not run: no logo on this copy), `graph.mjs --check` G1 0 · G2 0 · G4 0 · G5 0,
-and my own Playwright walks (scratchpad `rev/walk.cjs`, `rev/walk2.cjs`) at 390, 1024, 1280, 1360 and 1440.
+Round 1: Changes on `020246329330d4ab1e77b44f8e6f6ef94f8735dc` (I1, I2, N1, N2; this file's git history at a00252d368 holds the round-1 text).
 
-**Summary: 2 Important, 2 Nit, 0 Pre-existing.** Not a risky PR as REVIEW §5 defines it. The only API change is the reason text on a permission route (3ceb9aefc4), and it changes no rule.
+Head reviewed: `a4908370db27dc222b52e5dd2cc40ec8aef7b44f` (branch `claude/ui-shell-e-ui4b-header`). The code is as at 77f2711ac2 / 166f1fd5fc. The two commits after 77f2711ac2
+are docs only: 0790480cb7 adds the tech lead's line to concept §2.2 (names over about 40 characters show 2 lines, then "…", break report B2), and a4908370db records the B2 and B5 answers in the PR body.
+Scope (P-277, round 2 is diff only): `git diff 020246329330d4ab1e77b44f8e6f6ef94f8735dc..a4908370db27dc222b52e5dd2cc40ec8aef7b44f`. That is commit 2b1ed7b836 (round-1 fixes), 166f1fd5fc (breaker Minors B1, B3, B4) and the PR body, break report and concept text.
+Ran on the isolated copy :4481 (`xr_studio_rev_ui4b2`, Sample-seeded, live AI off, PLATFORM_IDENTITY=local, US$0; never :4400; stopped afterwards):
+`check_ui4b_header_browser.ts 4481 xr_studio_rev_ui4b2` gave 30/30, exit 0 (the logo case was not run: this copy has no logo). I also ran my own Playwright probe (scratchpad `rev/walk3.cjs`).
+It covered `/home`, `/money/invoices` and `/cases` at 360, 640, 660, 700, 767, 768, 900, 1024, 1100, 1279, 1280, 1440 and 1920, each with the Sample name and with a 200-character name (the API maximum).
+
+**Summary: 0 Important, 2 Nit, 0 Pre-existing.** Not a risky PR under REVIEW §5 (no money, permission, schema, CI or merge-rule change in this diff).
+
+## Round-1 findings
+* **I1 (Find and Help hidden on area pages at < 768 px): resolved (root cause).** `web/src/modules/platform/frame.tsx:286` adds `drawerOn = !!pageWho && !area`. The `max-md` hide classes now apply only when `drawerOn` (`:306`), and the drawer and menu button use the same flag, so "hidden in the header" and "offered in the drawer" can no longer disagree. I checked it on `/money/invoices` at 390: no menu button, and Find and "?" both visible (H5 fail case, which I also saw pass on my copy). No sideways scroll at 360–767.
+* **I2 (a long firm name widened the page from 1280): resolved (root cause).** `web/src/components/frame.tsx:215` drops `xl:flex-none xl:shrink-0 xl:line-clamp-none`, so the block shrinks and clamps at 2 lines at every width. I measured `scrollWidth == innerWidth` on all three pages at every width from 360 to 1920, with a 200-character name too, and no header control was off screen. The Sample name stays whole on one line at 1440 (674 px box), which matches the mockup. The new H1 fail case (110 characters at 1280 and 1440) covers it.
+* **N1 (monogram ink for mid tones): resolved.** `header-monogram.ts:42-45` picks whichever ink contrasts more when white misses 4.5:1. The doc comment now says this instead of claiming that letters are always readable. Rules T2 adds `#7a7a7a`.
+* **N2 (DW6 title): resolved.** `check_pf18s_help_browser.ts:223` now reads "the '?' is offered once, in the menu drawer (UI-4b)" below 768.
+
+## New code (breaker B1, B3, B4)
+* **B1, `components/frame.tsx:215` `sm:min-w-36`:** held. At 640–1024 on all three pages the Sample name has whole words on at most 2 lines and is never cut. The cost lands on the person's name (see N3).
+* **B3, `menu-drawer.tsx:23-27, :48-50`:** `measure` is split from `show` and runs on `resize` only while the drawer is open, and the listener is removed on close. The H5 fail case showed header, drawer and scrim all at 97 px after 390 → 740.
+* **B4, `menu-drawer.tsx:39-46`:** when the window widens past 768, focus moves to the header's first link only if it was in the drawer, on the now-hidden button or on `body`. Focus that is somewhere else is left alone. The check closes the drawer before it moves focus, and the focus move waits a frame (`requestAnimationFrame`) until the drawer's content is gone. The H5 fail case lands on the `A` home link, which is visible.
+* **Concept line 0790480cb7:** settles B2 for widths up to 1024. It matches what I measured: a 200-character name shows 2 lines, then "…", at every width up to 1440, and is whole at 1920.
 
 ## Findings
-**I1 (Important, a part of the shell hidden with no other way to it).** `web/src/modules/platform/frame.tsx:304` hides Find's button and Help below 768 px on every
-staff page. But the drawer that now holds them is drawn only when `!area` (`frame.tsx:291`, `:292`). On an area page (Money: `/money/invoices`,
-`/money/payments`, … the "Bookings-like" frames) a phone therefore has no Find button, no "?" and no menu button. Failing scenario: sign in as the
-Sample Owner at 390 × 844 and open `/money/invoices`. Result: `menuBtn false, findVisible false, helpVisible false` (`rev/money-390.png`). On origin/main
-the same page shows Find and "?" in the header. Help is out of reach on a phone. Find is reachable only with `/`, which a phone has no key for. This is a
-regression against PF-18s (the "?" on every staff page, AG-16-63) and PF-30s. Fix: apply the `max-md` hide classes only when the drawer is drawn
-(`!area`). The other choice is to draw the drawer on area pages too. Add a 390 case on one area page to `check_ui4b_header_browser.ts` (H5) that fails today.
+**N3 (Nit, a squeeze moved rather than removed; symptom of B1's fix).** `web/src/components/frame.tsx:215` `sm:min-w-36`, together with `modules/platform/frame.tsx:309`. At exactly 768–~780 px the person's name in the header shrinks to 26 px ("E…"), down from 104 px at 767 and 900. At 640 it is 90 px, and on Money at 640–660 it is 46–66 px. Its full text stays in its tip, and the concept moves it to the avatar menu in UI-3a, so this is not Important. Fix (optional): give `[data-staff-name]` a small floor from `sm` (for example `sm:min-w-16`), or leave it to UI-3a and say so in the PR body.
 
-**I2 (Important, overflow at a breakpoint).** `web/src/components/frame.tsx:212`: from 1280 px the firm block is `xl:flex-none xl:shrink-0 xl:line-clamp-none`
-with no maximum width. A long firm name therefore pushes the header wider than the window, and the whole page then scrolls sideways. Before this PR the
-name was capped (`xl:max-w-xs`, cut, whole in its tip). The API accepts names up to 200 characters (`web-address/service.ts:113`). I measured
-`document.documentElement.scrollWidth` with the name text replaced: 1280 px with 80+ characters gives 1367, 1440 with 100 gives 1447, 1440 with 120
-gives 1570 (`rev/long-1280.png`). The concept says "never cut at 1440 (up to 2 lines below 1280)". It never allows the page to scroll sideways
-(STANDARDS/EXPERIENCE: no horizontal scroll at any width). H1 tests only the Sample name, so it cannot see this. Fix: let the block shrink and wrap
-at xl too (`xl:shrink` with `min-w-0`, kept whole on up to 2 lines, the tip as the last resort). Add an H1 fail case that sets a long name (80–120
-characters) at 1280 and 1440 and asserts that `scrollWidth` equals the viewport width.
+**N4 (Nit, the comment is wrong about the test).** `tests/check_ui4b_header_browser.ts:17` says "a 112-character firm name", but the string is 110 characters (the run prints "110-character", as does the PR body). Fix: say 110, or "a name over 100 characters".
 
-**N1 (Nit, the test claims more than it proves).** `tests/check_ui4b_header_rules.ts:6` ("dark letters, which then reach 4.5:1 too") and
-`header-monogram.ts:40` ("can never draw unreadable initials") are not true for mid-tone colours. Examples: `#7a7a7a` gives 4.29 with white letters and 4.13 with `#111827`;
-`#808080` gives 3.95 and 4.49. In practice no firm reaches this branch: Branding saves only colours of at least 4.5:1 on white (`branding.ts:23`
-`MIN_CONTRAST = 4.5`), and the read replaces a stored colour that fails that rule (UI-4a C3). Fix: choose whichever ink contrasts more, or use
-`#000000` (black always reaches at least 4.58 on one side), or drop the claim. Add `#7a7a7a` to T2.
-
-**N2 (Nit, wording).** PF-18s DW6's title still says "the '?' stays in the header" while it counts the "?" in the drawer
-(`check_pf18s_help_browser.ts`, the `ok(` after `closePhoneMenu`). The `(in its menu drawer)` suffix covers this, but "stays in the header" now reads as wrong.
-
-## What held (checked, with evidence)
-* **1440 against the mockup** (`design/built/ui4b-home-1440-after.png` beside `mockups/home-1440.png`): the tile is 32 px with "SI" in the read's colour, the name is 16 px/600 in the heading font with "Home" under it in 12 px, and the 8 px blue dot is on the bell. The user menu and the page body are UI-3a and UI-5, not this row.
-* **390 drawer against `menu-open-390.png`:** the button turns into × "Close menu", the drawer is 300 px with the firm in full on top, then Search with "?" beside it, then the same menu with icons and the current group in blue. Find and Help moving into the drawer is the agreed decision (Lead 21), and it works on non-area pages.
-* **Keyboard and focus at 390:** Enter opens the drawer and focus goes to Search inside it. Tab moves through the drawer's 24 stops with none covered, then leaves to the body, never to a page control under the scrim (the content is `inert`). Escape returns focus to "Open menu". Clicking the scrim closes the drawer. A menu entry closes it and opens the page.
-* **Help opened from the drawer:** the first Escape closes Help and leaves focus on "?" in the drawer. The second Escape closes the drawer and focus returns to the menu button.
-* Widening the window to 1024 while the drawer is open closes it; `inert` goes back to false and the page can scroll again.
-* **Signed out at 390:** no menu button, no monogram, no sideways scroll (the old branch is kept).
-* **Bell:** the label reads "Notifications, 2 unread" or "none unread". The dot is 8 px in the primary colour and absent at 0 (H4). Red is kept for errors (BIC-19).
-* **Commit 3ceb9aefc4:** the route's reason now names the colour, with no change to the permission. C6 adds another firm's row to the stand-in table, and the stand-in filters by `firmId`, so a read that ignored the firm would fail C2 and C6. It proves what it claims.
-* **Moved tests still test their claims:** `shell.cjs` opens the drawer the way a person does and closes it again after a read-only check. PF-30s F10 now checks that focus returns to the menu button. QA-876 still proves that `/` opens Find at 390 (it waits for the box, not the hidden button). UI-2 M7 is amended to say the drawer's menu has icons, which matches the mockup.
-
-## D1–D20 (only the dimensions this header part touches)
-D1 concept fit 0.5 (I1, I2) · D2 states 1 (0 or 2 unread, logo or monogram, signed out) · D3 words 1 ("Open menu"/"Close menu", the bell label) ·
-D4 keyboard 1 · D5 focus 1 · D6 screen sizes 0.5 (I2; Money at 390 is I1) · D7 contrast 1 for saved colours (N1 covers the rest) · D8 axe 1 (H6 0 at 1440, and at 390 with the drawer open) ·
-D9 team look 1 · D10 tests 0.5 (I1 and I2 are not covered) · D11–D16 not touched · D17 and D20 simulated only.
-BIC (EXPERIENCE §6): BIC-19 red only for errors: Met. Help reachable on every staff page: Not met on area pages at < 768 px (I1). The rest are N/A for a header-only row.
+## D1–D20 (only what this diff touches)
+D1 concept fit 1 · D2 states 1 · D3 words 1 · D4 keyboard 1 (B4) · D5 focus 1 (B4) · D6 screen sizes 1 (I1, I2, B1, B3; N3 noted) · D7 contrast 1 (N1) · D8 axe 1 (H6 at 1440 and at 390 with the drawer open, 0) · D9 team look 1 · D10 tests 1 (each fix has a fail case, reported to fail on 0202463293 or a00252d368) · D11–D16 not touched · D17 and D20 simulated only.
+BIC (EXPERIENCE §6): BIC-19 (red only for errors): Met. Help reachable on every staff page: now Met (I1).
 
 ## Journey test (reviewer role, the one score for this check)
-Journeys, walked in a Playwright browser at 390, 1024 and 1440 as the Sample firm's Owner:
-(1) at 1440, see the firm and where you are; (2) at 390, open the menu, go to Tasks; (3) keyboard only: open the menu, Tab through it, Escape;
-(4) open Help from the drawer and close it; (5) search from the drawer; (6) on Money at 390, look for help (failed, I1); (7) a firm with a long name at 1280 (sideways scroll, I2);
-(8) signed out at 390. I checked the data under H4 by reading notification rows. Nothing was written apart from the check's own unread rows, which are reset afterwards.
+I walked the journeys again as the Sample firm's Owner, in a Playwright browser: (6) at 390 on Money, look for Help: "?" and Find are in the header, Passed.
+(7) a firm with a long name at 1280 and 1440: no sideways scroll, Passed. (9) a tablet at 768–900: the firm's name is whole, every control is on screen, Passed.
+(10) at 390 open the drawer by keyboard, then widen to 1024: focus is on the home link, Passed. (11) with the band shown, open the drawer and resize to 740: no gap, Passed.
+Journeys 1–5 and 8 are unchanged by this diff, and H2–H6 still pass. Nothing was written apart from the check's own rows (unread notifications and the firm name), which it puts back.
 
 | Criterion | Score | Evidence |
 |---|---|---|
-| Task completed | 1 | journeys 1–5 and 8 |
-| Next step obvious | 1 | "Open menu" with the menu icon, Search first in the drawer |
-| Plain words | 1 | Close menu, "Notifications, 2 unread" |
+| Task completed | 1 | journeys 6, 7, 9–11, and 1–5, 8 still pass via H2–H5 |
+| Next step obvious | 1 | Find and "?" where they were on area pages; "Open menu" elsewhere |
+| Plain words | 1 | unchanged labels |
 | Feedback and state | 1 | aria-expanded, the × icon, the dot |
-| Correct data | 1 | firm name and colour come from the read (H1, H3) |
-| Error recovery | 1 | Escape order with Help open; drawer closes on resize |
-| Accessibility and screen sizes | 0.5 | I1 (no Help on Money at 390), I2 (sideways scroll) |
-| Speed | 1 | the drawer opens at once; no wait over 1 s seen |
-| Visual quality | 1 | matches `home-1440` and `menu-open-390` within this row's scope |
-| Trust and sources | 0.5 | the Sample band shows with recording off; no AI on this screen; not a full check |
+| Correct data | 1 | the firm name comes from the read; the tip is whole (H1) |
+| Error recovery | 1 | resize while open keeps focus and geometry (B3, B4) |
+| Accessibility and screen sizes | 1 | no sideways scroll at 360–1920 on three pages; N3 is a Nit |
+| Speed | 1 | no wait over 1 s seen |
+| Visual quality | 1 | 1440 is as the mockup (the name on one line, 674 px) |
+| Trust and sources | 0.5 | the Sample band shows with recording off; no AI here; not a full check |
 
-**Journey score: 9/10. Pass (8 or more, no 0)**, with I1 and I2 open. Not tested: a real screen reader, a real phone's virtual keyboard, and an intended user walking the screens unaided.
+**Journey score: 9.5/10. Pass (8 or more, no 0).** Not tested: a real screen reader, a real phone or tablet rotating, and an intended user walking the screens unaided.
 
 ## Questions (left out, for the Lead)
-* Money and other area pages at < 768 px have no route back to the staff menu except the logo. That was the case before this PR too. Should UI-3b's "one shell" decide this?
+* The new concept line covers names over about 40 characters up to 1024 px. At 1440 a name over about 165 characters (the API allows 200, sign-up 120) also shows "…" after 2 lines. Should the concept's "never cut at 1440" also say "for names up to the sign-up limit"?
 
-Reviewer: Changes 020246329330d4ab1e77b44f8e6f6ef94f8735dc
+Reviewer: Approve a4908370db27dc222b52e5dd2cc40ec8aef7b44f

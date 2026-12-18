@@ -14,7 +14,7 @@
 //      (the tech lead's question on #7786, recommendation taken), Search opens Find's box and Escape gives focus back to
 //      the menu button; at 1440 there is no menu button;
 //      (fail cases: a page with its own area menu keeps Find and Help in its header at 390; review I1)
-//   H1 fail case: a 112-character firm name takes at most 2 lines at 1280 and 1440 and never widens the page (review I2);
+//   H1 fail case: a 110-character firm name takes at most 2 lines at 1280 and 1440 and never widens the page (review I2);
 //   H1 fail case: at 768 and 820 the Sample name's words stay whole, every header control on screen (break report B1);
 //   H5 fail cases: the drawer follows the header's bottom on resize (B3); widened past 768 focus stays visible (B4);
 //   H6 axe-core (WCAG 2.0/2.1/2.2 A and AA): 0 problems on Home at 1440 and at 390 with the drawer open.

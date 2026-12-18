@@ -58,6 +58,12 @@ Earlier, on fresh isolated copies, each by its usage line (`run-suites.sh --only
 * B2 (Minor), a 120-character name is cut at 390, 768 and 1024 (whole in its tip and in the drawer): no code fits it in 2 lines at 390; question below.
 * B5 (Minor), Back at 390 leaves the page rather than closing the drawer first: the concept does not say; question below.
 
+## Review round 2 (Approve on a4908370db, `screens/UI-SHELL-POLISH/review-ui4b.md`; 0 Important)
+* I1, I2, N1 and N2 resolved; B1, B3 and B4 hold (its own probe: 13 widths from 360 to 1920, the Sample name and a 200-character name, no sideways scroll, no header control off screen).
+* N4, the browser check's comment said 112 characters for a 110-character name: fixed in the next commit (comment only).
+* N3, at 768-780 px the person's name in the header shrinks to "E…" (whole in its tip), a side effect of B1's 144 px floor: left to UI-3a, which replaces the header's name and Sign out with the user menu (lane F, #7789).
+* Its question: at 1440 a name over about 165 characters is cut after 2 lines (the API allows 200, sign-up 120); the concept line from B2 covers up to 1024. Question for the tech lead: recommendation, taken (can be undone): the same rule at every width (2 lines, then "…", whole in its tip and drawer); no code change.
+
 ## On the demo
 After merge: http://localhost:4400/home signed in as the Sample firm's Owner, at 1440 and at 390 (open the menu).
 
