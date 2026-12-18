@@ -40,6 +40,8 @@ export function helpGroups(list: readonly HelpEntry[] = HELP): HelpGroup[] {
   return out.map(({ name, id, entries }) => ({ name, id, entries }));
 }
 
+function Place() { useWhere([{ label: "Help" }], null); return null; }
+
 export function HelpPage() {
   const { hash } = useLocation();
   const groups = React.useMemo(() => helpGroups(), []);

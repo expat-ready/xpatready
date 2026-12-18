@@ -48,7 +48,7 @@ const shown = t ? Object.values(t.AREA_NAMES).filter(Boolean) : [];
 ok("QA-1303: the set-up area has one on-screen name, \"Content\", and no area reads \"Pathway Configurator\" or \"Immigration programs\" (PRODUCT §4, P-926)", t?.AREA_NAMES.studio === "Content" && shown.length > 0 && !shown.some((n) => /pathway configurator|immigration programs|product studio/i.test(String(n))), shown);
 
 const short = (s: string) => t ? t.shortName(s) : null;
-ok("QA-1331: a person's name reads short in a narrow header: \"Alex Sample\" → \"Elena M.\", \"Jordan Example\" → \"Jordan R.\"", short("Alex Sample") === "Alex S." && short("Jordan Example") === "Jordan E." && short("  Ana  ") === "Ana", [short("Alex Sample"), short("Jordan Example"), short("  Ana  ")]);
+ok("QA-1331: a person's name reads short in a narrow header: \"Alex Sample\" → \"Alex S.\", \"Jordan Example\" → \"Jordan E.\"", short("Alex Sample") === "Alex S." && short("Jordan Example") === "Jordan E." && short("  Ana  ") === "Ana", [short("Alex Sample"), short("Jordan Example"), short("  Ana  ")]);
 const picked = PEOPLE.map((p) => short(p.name));
 ok("QA-426: the person picker's simulated people stay whole and distinct in their short form (\"Configuration author\", \"Case officer\" never become \"C…\")", t !== null && new Set(picked).size === PEOPLE.length && PEOPLE.every((p) => short(p.name) === p.name), picked);
 
