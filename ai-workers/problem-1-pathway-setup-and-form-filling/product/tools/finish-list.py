@@ -12,7 +12,7 @@ Usage:
                                    GITHUB_TOKEN), adds and removes the label; exit 1 when GitHub cannot be read or a write fails
   python3 -I finish-list.py check --list <finish-list.txt>                     every line parses; exit 1 naming a bad line
   python3 -I finish-list.py --self-test                                        planted lists; exit 1 on any FAIL
-Token: pull-requests: write (labels). No model, US$0."""
+Token: pull-requests: write and issues: write (labels). No model, US$0."""
 import json, os, re, sys, urllib.parse, urllib.request
 
 LABEL = "finish-list"
@@ -24,9 +24,12 @@ def parse(text):
     """(numbers, row ids, bad lines) from the file's text."""
     nums, rows, bad = set(), [], []
     for i, line in enumerate(text.splitlines(), 1):
-        entry = re.sub(r"\s+#.*$", "", line.strip())
-        if not entry or (entry.startswith("#") and not NUM.match(entry)):
-            continue
+        parts = line.strip().split(None, 1)
+        if not parts or (parts[0].startswith("#") and not NUM.match(parts[0])):
+            continue   # blank, or a comment line ("# ...", "#note")
+        entry, rest = parts[0], (parts[1] if len(parts) > 1 else "")
+        if rest and not rest.startswith("#"):   # "#7012 Film 1" would be lost as a comment: refused loudly instead
+            bad.append("line %d: %r has text after the entry that is not a ' #' comment" % (i, line.strip())); continue
         m = NUM.match(entry)
         if m:
             nums.add(int(m.group(1)))
@@ -41,7 +44,7 @@ def named(pr, nums, rows):
     if int(pr["number"]) in nums:
         return True
     title = pr.get("title") or ""
-    return any(re.search(r"(?<![A-Za-z0-9])" + re.escape(r) + r"(?![A-Za-z0-9]|\.\d)", title, re.I) for r in rows)
+    return any(re.search(r"(?<![A-Za-z0-9-])" + re.escape(r) + r"(?![A-Za-z0-9]|[.-][A-Za-z0-9])", title, re.I) for r in rows)
 
 
 def plan(text, prs):
@@ -108,18 +111,46 @@ def selftest():
     text = "# finish order, P-1093\n7012\n#7020   # the film's shell\nGJ7\nPL-11b  # last screen\nR1.5\n\n"
     nums, rows, bad = parse(text)
     ok("parse: numbers with and without #, row ids, comments and blanks", nums == {7012, 7020} and rows == ["GJ7", "PL-11b", "R1.5"] and not bad)
-    ok("parse: a bad line is named", parse("7012\nnot a row!\n")[2] == ["line 2: 'not a row!' is neither a PR number nor a row id"])
+    ok("parse: a bad line is named", parse("7012\nnot-a-row!\n")[2] == ["line 2: 'not-a-row!' is neither a PR number nor a row id"])
+    ok("parse: '#7012 note' and '#7012<tab>note' are refused, never dropped as comments (review I1)",
+       [b[:7] for b in parse("#7012 Film 1 shell\n#7013\tnote\n# 7020\n#7014  # ok\n")[2]] == ["line 1:", "line 2:"]
+       and parse("#7014  # ok\n# 7020\n")[0] == {7014})
     prs = [pr(7012, "screens: x"), pr(7020, "runtime: y"), pr(7030, "screens: GJ7 journey fix"), pr(7031, "screens: GJ70 other"),
            pr(7032, "screens: PL-11b part 2"), pr(7033, "runtime: R1.52 proof"), pr(7034, "runtime: R1.5 proof"),
-           pr(7035, "screens: old one", lab=["finish-list"]), pr(7036, "screens: gj7 lower case")]
+           pr(7035, "screens: old one", lab=["finish-list"]), pr(7036, "screens: gj7 lower case"), pr(7037, "screens: GJ7-2 sibling"), pr(7038, "screens: PL-GJ7 x")]
     got = plan(text, prs)
     ok("the label follows the file: listed numbers and row titles gain it",
        {n for w, n in got if w == "add"} == {7012, 7020, 7030, 7032, 7034, 7036})
     ok("a PR off the list loses it; GJ70 and R1.52 are not GJ7 and R1.5",
-       [(w, n) for w, n in got if w == "remove"] == [("remove", 7035)] and 7031 not in {n for _, n in got} and 7033 not in {n for _, n in got})
+       [(w, n) for w, n in got if w == "remove"] == [("remove", 7035)] and not {7031, 7033, 7037, 7038} & {n for _, n in got})
     ok("already labelled and listed: no change", plan("7035\n", [pr(7035, "x", lab=["finish-list"])]) == [])
     ok("an empty file removes every label", plan("", [pr(1, "x", lab=["finish-list"]), pr(2, "y")]) == [("remove", 1)])
     ok("a closed PR is left alone", plan("1\n", [dict(pr(1, "x"), state="closed")]) == [])
+    # apply() end to end against a local stand-in for the GitHub API (no network): the label follows the file.
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    calls, served = [], [pr(1, "screens: GJ7 fix"), pr(2, "screens: x", lab=["finish-list"]), pr(3, "runtime: y")]
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def reply(self, o):
+            b = json.dumps(o).encode(); self.send_response(200); self.end_headers(); self.wfile.write(b)
+        def do_GET(self): self.reply(served if "page=1" in self.path else [])
+        def do_POST(self):
+            calls.append(("POST", self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"]))))); self.reply([])
+        def do_DELETE(self): calls.append(("DELETE", self.path)); self.reply([])
+    srv = HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    env = {k: os.environ.get(k) for k in ("GITHUB_REPOSITORY", "GITHUB_TOKEN", "GITHUB_API_URL", "NO_PROXY", "no_proxy")}
+    os.environ.update(GITHUB_REPOSITORY="o/r", GITHUB_TOKEN="t", GITHUB_API_URL="http://127.0.0.1:%d" % srv.server_port, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
+    try:
+        code = apply("GJ7\n3\n")
+    finally:
+        srv.shutdown()
+        for k, v in env.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    ok("apply against a stand-in API: label POSTed on #1 and #3, DELETEd on #2, exit 0",
+       code == 0 and calls == [("POST", "/repos/o/r/issues/1/labels", {"labels": ["finish-list"]}),
+                               ("DELETE", "/repos/o/r/issues/2/labels/finish-list"),
+                               ("POST", "/repos/o/r/issues/3/labels", {"labels": ["finish-list"]})])
     print("finish-list self-test: %d failed" % fails)
     return 1 if fails else 0
 
@@ -145,6 +176,8 @@ if __name__ == "__main__":
     if a[0] == "check":
         print("finish-list: %s parses (%d numbers, %d row ids)" % (lst, len(parse(text)[0]), len(parse(text)[1]))); sys.exit(0)
     if a[0] == "plan":
+        if not arg(a, "--prs"):
+            print(__doc__); sys.exit(2)
         for w, n in plan(text, json.load(open(arg(a, "--prs"), encoding="utf-8"))):
             print("%s #%d" % (w, n))
         sys.exit(0)

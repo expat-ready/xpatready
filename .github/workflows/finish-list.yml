@@ -5,7 +5,8 @@
 # recounts wip-cap itself (main's wip-cap.py, when it is on main).
 # Events (all run MAIN's copy of this file; nothing of a PR is checked out or run): a push to main that changes the list
 # or the script; a PR event (wip-cap-trigger.yml completes: a new PR whose title names a listed row); the schedule as
-# backstop; by hand. Token: GITHUB_TOKEN, pull-requests: write (labels) and checks: write (the wip-cap recount); no
+# backstop; by hand. Token: GITHUB_TOKEN, pull-requests: write and issues: write (labels; issues: write also creates the label
+# the first time, as the repository's other labellers hold) and checks: write (the wip-cap recount); no
 # secret. No concurrency group (P-371: nothing is cancelled); every run recomputes every PR.
 # Test: python3 -I product/tools/finish-list.py --self-test, and ... check --list product/finish-list.txt (ci.yml). US$0.
 name: finish-list
@@ -26,7 +27,7 @@ jobs:
   label:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: { pull-requests: write, checks: write }
+    permissions: { pull-requests: write, issues: write, checks: write }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
