@@ -63,8 +63,10 @@ const shot = async (p, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: 
     await dlg.getByLabel("Principal applicant's name").fill("Sample Client A");
     await dlg.getByRole("button", { name: "Open the case" }).click();
     await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
+    const caseId = p.url().split("/").pop();
+    await p.locator('[data-case-tab="people"]').click(T); await p.waitForURL(/\/people$/, T);   // UI-9: People is its own tab
     await p.getByRole("heading", { name: "People and filings" }).waitFor(T);
-    return p.url().split("/").pop();
+    return caseId;
   };
   const addButtons = async () => (await p.locator("[data-add-role]").evaluateAll((bs) => bs.map((b) => `${b.getAttribute("data-add-role")}|${(b.textContent ?? "").trim()}`)));
   const formsOf = async (id) => (await api(`/runtime/cases/${id}/forms`)).body?.forms ?? [];
