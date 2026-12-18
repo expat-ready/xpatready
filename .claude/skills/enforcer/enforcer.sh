@@ -138,8 +138,14 @@ def archived(r): return r.get("isArchived") is True or r.get("archived") is True
 def running(r): return r.get("isRunning") is True or status(r) in ("running", "working")
 def last(r): return max([x for x in (ts(r.get(k)) for k in ("last_event_at", "lastActivityAt", "last_activity_at", "updated_at", "updatedAt")) if x is not None], default=0)
 PY
-c16() {   # $1 sessions-live.json, $2 now epoch, $3 previous stamp message
-  local n since m out age py
+c16() {   # $1 sessions-live.json, $2 now epoch, $3 previous stamp message, $4 startable briefs (briefs(): "<n> (...)" or "ERR ...";
+  #          "" = not asked: the older self-test cases)
+  local n since m out age py bn bt="" bl=""
+  bn=${4%% *}
+  if [ -n "$4" ]; then   # STALL-1218 change 2: a lane needs a brief to start from; under 4 startable is a FAIL for the Lead
+    if ! [[ "$bn" =~ ^[0-9]+$ ]]; then bt="startable briefs unreadable (${4#ERR }) -> Lead: count the ready and night briefs by hand"; bl=" · startable briefs unreadable"
+    elif [ "$bn" -lt 4 ]; then bt="only $4 startable night or wave briefs (under 4) -> Lead: write briefs into product/briefs/ready/ (or the night list) now"; bl=" · only $4 startable briefs (under 4): write briefs"
+    else bl=" · $4 startable briefs"; fi; fi
   py="$PYROWS"$'\n''import sys
 f, now, nl, sm = sys.argv[1], int(sys.argv[2]), re.compile(sys.argv[3], re.I), re.compile(sys.argv[4])
 try: rows, fa = load(f, strict=True)
@@ -155,18 +161,35 @@ print(int(now - fa), n)'
   if [ "$age" = ERR ] || ! [[ "$n" =~ ^[0-9]+$ ]] || [ "$secs" -gt 1200 ]; then
     since=$(sed -nE 's/.*(lanes-low [0-9]{10}).*/\1/p' <<<"$3" | head -1); LOW=$since   # carried unchanged: neither started nor dropped
     LDESK=$(sed -nE 's/.*(lanes-desk [0-9]{10}).*/\1/p' <<<"$3" | head -1)
-    if [ "$age" = ERR ]; then fail C16 lanes-low "UNKNOWN building lanes: sessions-live.json unreadable (${out#ERR }), never counted as 0 -> Lead: ask the Founder desk to rewrite sessions-live.json; count lanes in claude.ai"
-    else fail C16 lanes-low "UNKNOWN building lanes: sessions-live.json is $age min old (over 20 min), never counted as 0 -> Lead: ask the Founder desk to refresh sessions-live.json; count lanes in claude.ai"; fi
+    if [ "$age" = ERR ]; then fail C16 lanes-low "UNKNOWN building lanes: sessions-live.json unreadable (${out#ERR }), never counted as 0 -> Lead: ask the Founder desk to rewrite sessions-live.json; count lanes in claude.ai$bl"
+    else fail C16 lanes-low "UNKNOWN building lanes: sessions-live.json is $age min old (over 20 min), never counted as 0 -> Lead: ask the Founder desk to refresh sessions-live.json; count lanes in claude.ai$bl"; fi
     return; fi
-  if [ "$n" -ge 5 ]; then pass C16 lanes-low "$n building lanes (5 or more; sessions-live.json $age min old)"; return; fi
+  if [ "$n" -ge 5 ] && [ -n "$bt" ]; then fail C16 lanes-low "$n building lanes (5 or more), $bt"; return; fi
+  if [ "$n" -ge 5 ]; then pass C16 lanes-low "$n building lanes (5 or more; sessions-live.json $age min old)${bl# · }"; return; fi
   since=$(sed -nE 's/.*lanes-low ([0-9]{10}).*/\1/p' <<<"$3" | head -1)
   [ -n "$since" ] && [ "$since" -le "$2" ] || since=$2
   LOW="lanes-low $since"; m=$(( ($2 - since) / 60 ))
-  if [ "$m" -ge 30 ]; then red C16 lanes-low "under 5 building lanes for $m min -> founder desk: $n building: ask the founder to say \"start lanes\""
+  if [ "$m" -ge 30 ]; then red C16 lanes-low "under 5 building lanes for $m min -> founder desk: $n building: ask the founder to say \"start lanes\"$bl"
     local ds; ds=$(sed -nE 's/.*lanes-desk ([0-9]{10}).*/\1/p' <<<"$3" | head -1)
     if [ -n "$ds" ] && [ "$ds" -le "$2" ] && [ $(( $2 - ds )) -lt 3600 ]; then LDESK="lanes-desk $ds"
     else LDESK="lanes-desk $2"; DESKTXT="${DESKTXT}🔴 $n building lanes for $m min (under 5): ask the founder to say \"start lanes\" · "; fi
-  else fail C16 lanes-low "$n building lanes for $m min (under 5; red at 30 min) -> Lead: start lanes"; fi
+  else fail C16 lanes-low "$n building lanes for $m min (under 5; red at 30 min) -> Lead: start lanes$bl"; fi
+}
+
+# Startable briefs for C16 (STALL-1218 change 2), counted by the existing tools, no second formula: the ready wave briefs
+# (finish-checks.py briefs-ready's count: product/briefs/ready/*.md that brief-check.sh accepts) plus the night list's rows
+# still to start (night-list.py started: one "MISSED START" line per row with no session; fix and qa-poll rows only, a
+# standby Lead is no lane), the night rows only when night-list.py check passes. Prints "<n> (wave W, night X)" or "ERR ...".
+briefs() {   # $1 the tools folder (in a git clone: finish-checks.py reads HEAD)
+  local fo w nl no=0 rc
+  fo=$(cd "$1" && python3 -I finish-checks.py briefs-ready 2>&1); rc=$?
+  w=$(sed -nE 's/.*[:;] ([0-9]+) ready briefs.*/\1/p' <<<"$fo" | head -1)
+  if [ "$rc" -ge 2 ] || [ -z "$w" ]; then echo "ERR finish-checks.py briefs-ready exit $rc: $(tail -1 <<<"$fo" | cut -c1-80)"; return; fi
+  if python3 -I "$1/night-list.py" check >/dev/null 2>&1; then
+    nl=$(python3 -I "$1/night-list.py" started 2>&1)
+    no=$(grep -cE '^MISSED START: row [^ ]+ \((fix|qa-poll) ' <<<"$nl")
+  fi
+  echo "$((w + no)) (wave $w, night $no)"
 }
 
 # While C16 is UNKNOWN its last red push time is carried in the stamp, so a red that was pushed is not pushed again inside
@@ -381,6 +404,55 @@ if f: p = min(f, key=os.path.getmtime); print("%s (%d MiB, %d min old)" % ("~/" 
   [ "$lvl" -eq 3 ] && DESKTXT="${DESKTXT}💾 disk under 3 GB: $what: tell the founder and the Lead · "
 }
 
+# C07 and C08 (STALL-1218, founder 18 Dec: the Founder desk sat behind its own open question card 12:19-14:44 IST while
+# C08 printed "alive" every run: the Enforcer's own DESK messages kept its last activity fresh). A session whose `state`
+# (or `status`) in list_sessions is needs_input (need_input, requires_action: the same) waits on a prompt only a person
+# answers. Its last activity and its transcript are then not read at all, so a message from the Enforcer or another
+# session never counts as activity. The first run that sees it records "needs-input <lead|desk> <epoch>" in the stamp,
+# carried while the state lasts; 10 min or more from that epoch: red, the founder is pushed "open it and answer the
+# prompt". Any other state drops the marker (the next needs_input starts a new clock). Read-only: it answers nothing.
+NIN=""; NW=""
+minsat() { python3 -I -c 'import sys,datetime as d; t=d.datetime.fromisoformat(sys.argv[1].replace("Z","+00:00")); print(int((int(sys.argv[2])-t.timestamp())//60))' "$1" "$2" 2>/dev/null; }
+nin() {   # $1 session row JSON, $2 who (lead|desk), $3 now, $4 previous stamp; sets NW to the minutes waiting, "" when not needs_input
+  local st since; NW=""
+  st=$(jq -r '(.state // .status // .session_status // "") | ascii_downcase' <<<"$1" 2>/dev/null)
+  case "$st" in needs_input|need_input|requires_action) ;; *) return 0;; esac
+  since=$(sed -nE "s/.*needs-input $2 ([0-9]{10}).*/\\1/p" <<<"$4" | head -1)
+  [ -n "$since" ] && [ "$since" -le "$3" ] || since=$3
+  NIN="${NIN:+$NIN }needs-input $2 $since"; NW=$(( ($3 - since) / 60 ))   # set here, not printed: a $( ) would lose NIN
+}
+c07() {   # $1 sessions JSON, $2 current_lead id (UNKNOWN or ""), $3 now epoch, $4 previous stamp message
+  local cl=$2 row la age w; [ "$cl" = UNKNOWN ] && cl=""
+  if [ -z "$cl" ] || [ ! -s "$1" ]; then fail C07 lead-alive "unreadable: current_lead line in CURRENT-LEAD.md or --sessions file -> Lead: check CURRENT-LEAD.md"; return; fi
+  row=$(jq -c --arg id "$cl" '[.[] | select(.sessionId == $id)][0] // empty' "$1" 2>/dev/null)
+  NW=""; [ -n "$row" ] && nin "$row" lead "$3" "$4"; w=$NW
+  if [ -n "$w" ]; then
+    if [ "$w" -ge 10 ]; then red C07 lead-alive "the Lead ($(jq -r '.title // "?"' <<<"$row" | cut -c1-40)) waits on its own prompt $w min (needs_input; messages are not activity) -> founder: the Lead waits on a prompt: open it and answer the prompt"
+    else pass C07 lead-alive "$(jq -r '.title' <<<"$row") waits on its own prompt $w min (needs_input; red at 10 min)"; fi; return; fi
+  la=$(jq -r '.lastActivityAt // empty' <<<"$row" 2>/dev/null); age=$( [ -n "$la" ] && minsat "$la" "$3" || echo 99999)
+  if [ -n "$row" ] && [ "$(jq -r '.isArchived' <<<"$row")" = false ] && { [ "$(jq -r '.isRunning' <<<"$row")" = true ] || [ "$age" -le 40 ]; }; then
+    pass C07 lead-alive "$(jq -r '.title' <<<"$row") (${age} min since activity)"
+  else red C07 lead-alive "current_lead $cl not a live session (last activity ${age} min) -> founder: no live Lead: say \"take over now\" to the standby"; fi
+}
+c08() {   # $1 sessions JSON, $2 desk transcript (list_events), $3 current_desk id, $4 now epoch, $5 previous stamp message
+  local row la age last w
+  if [ "$3" = UNKNOWN ] || [ -z "$3" ]; then fail C08 founder-desk "unreadable: no current_desk line in CURRENT-LEAD.md -> Lead: add current_desk: <desk session id> there"; return; fi
+  if [ ! -s "$1" ]; then fail C08 founder-desk "unreadable: --sessions file -> Lead: check the Founder desk"; return; fi
+  row=$(jq -c --arg id "$3" '[.[] | select(.sessionId == $id)][0] // empty' "$1" 2>/dev/null)
+  if [ -z "$row" ] || [ "$(jq -r '.isArchived' <<<"$row")" != false ]; then fail C08 founder-desk "Founder desk archived or not listed -> Lead: reopen the Founder desk"; return; fi
+  nin "$row" desk "$4" "$5"; w=$NW
+  if [ -n "$w" ]; then   # before the --desk file: a waiting desk is judged by its state alone
+    if [ "$w" -ge 10 ]; then red C08 founder-desk "the Founder desk waits on its own prompt $w min (needs_input; messages are not activity) -> founder: the Founder desk waits on a prompt: open it and answer the prompt"
+    else pass C08 founder-desk "waits on its own prompt $w min (needs_input; red at 10 min)"; fi; return; fi
+  if [ ! -s "$2" ]; then fail C08 founder-desk "unreadable: --desk file -> Lead: check the Founder desk"; return; fi
+  la=$(jq -r '.lastActivityAt // empty' <<<"$row" 2>/dev/null); age=$( [ -n "$la" ] && minsat "$la" "$4" || echo 99999)
+  last=$(grep -E '^\[[a-z_ ]+\]' "$2" | tail -1 | sed -E 's/^\[([a-z_ ]+)\].*/\1/')
+  if [ "$age" -le 60 ]; then pass C08 founder-desk "alive (${age} min since activity)"
+  elif [ -z "$last" ]; then fail C08 founder-desk "unreadable: no message line in the --desk transcript -> Lead: check the Founder desk"
+  elif [ "$(jq -r '.isRunning' <<<"$row")" = false ] && [ "$last" != user ]; then pass C08 founder-desk "alive (${age} min since activity, last: ${last:-?})"
+  else fail C08 founder-desk "${age} min quiet with the founder's message unanswered -> Lead: wake the Founder desk"; fi
+}
+
 # C09's QUEUE-ONLY-MERGE part (founder top fix 3, 12 Dec): the suffix C09's line carries, from queue-only-merge.py's exit
 # code and output: "" when every merge in 24 h was Mergify's or a records/pipeline merge P-214 allows; else the flagged PRs.
 c09qs() {   # $1 the tool's exit code, $2 its output
@@ -391,6 +463,31 @@ c09qs() {   # $1 the tool's exit code, $2 its output
   esac
 }
 
+# The founder's push per red finding (reviewer round 4, findings 6 and 7), as a variable for the live run and the self-test:
+# stdin the red lines, argv now and the previous stamp. Prints the stamp's "red ..." markers, then the push text, then one
+# line per finding red twice in a row with no change (STALL-1218 change 4, founder 18 Dec: the desk is told, once per
+# streak: "red2 <Cnn>:<sig>" rides in the stamp while the same finding stays red).
+read -r -d '' PYPUSH <<'PY' || true
+import hashlib, re, sys
+now, prev = int(sys.argv[1]), sys.argv[2]
+old = {m.group(1): int(m.group(2)) for m in re.finditer(r"red (C\d+:[0-9a-f]{8}) at (\d+)", prev)}
+told = set(re.findall(r"red2 (C\d+:[0-9a-f]{8})", prev))
+keep, push, twice = [], [], []
+for line in sys.stdin.read().splitlines():
+    m = re.match(r"FAIL (C\d+) red [^:]+: (.*) -> (.*)$", line)
+    if not m: continue
+    key = m.group(1) + ":" + hashlib.sha1(re.sub(r"\b\d+\s*(?:m|min|h)\b", "", m.group(2)).encode()).hexdigest()[:8]   # ages out, ids (R1.87, #4488) kept
+    at = old.get(key)
+    if at is None or now - at >= 3600:   # C05 carries its finding (which lanes); other checks keep their step text
+        at = now; push.append(f"{m.group(1)} {m.group(2)} → {m.group(3)}" if m.group(1) == "C05" else f"{m.group(1)} {m.group(3).split(': ', 1)[-1]}")
+    keep.append(f"red {key} at {at}")
+    if key in old:   # the previous run had this same finding red: two runs in a row, no change
+        keep.append(f"red2 {key}")
+        if key not in told: twice.append(f"{m.group(1)} {m.group(2)}"[:160])
+text = " · ".join(push)
+print(" ".join(keep)); print((text[:180] + "…") if len(text) > 181 else text)
+for t in twice: print(t)
+PY
 if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAILED line per case
   d=$(mktemp -d "${TMPDIR:-/tmp}/enf-selftest.XXXXXX") && mkdir -p "$d/.git" || exit 2; bad=0
   t() { local want=$1 prev=$2 got; got=$(c02 "$d" "$prev"); case "$got" in "$want"*) echo "ok      $3";; *) echo "FAILED  $3: got: $got"; bad=1;; esac; }
@@ -844,27 +941,9 @@ else caps0=$(git show "$c0:$P/qa/CAPABILITIES.md" 2>/dev/null); w0=$(grep -E '^\
   then fail C06 works-today "Release 1 Works $w_now/$tot, +$got today vs $need due by now (15 a day): gap $((need - got)) -> Lead: say it in the report"
   else pass C06 works-today "Release 1 Works $w_now/$tot, +$got today ($need due by now at 15 a day)"; fi; fi
 
-# C07 a Lead is alive: current_lead in CURRENT-LEAD.md (the Lead's copy, else origin/main) is a session not archived and
-# running or active in 40 min.
-cl=$LEAD_ID; [ "$cl" = UNKNOWN ] && cl=""
-if [ -z "$cl" ] || [ ! -s "$SESS" ]; then fail C07 lead-alive "unreadable: current_lead line in CURRENT-LEAD.md or --sessions file -> Lead: check CURRENT-LEAD.md"
-else row=$(jq -c --arg id "$cl" '[.[] | select(.sessionId == $id)][0] // empty' "$SESS" 2>/dev/null)
-  la=$(jq -r '.lastActivityAt // empty' <<<"$row" 2>/dev/null); age=$( [ -n "$la" ] && mins "$la" || echo 99999)
-  if [ -n "$row" ] && [ "$(jq -r '.isArchived' <<<"$row")" = false ] && { [ "$(jq -r '.isRunning' <<<"$row")" = true ] || [ "$age" -le 40 ]; }; then
-    pass C07 lead-alive "$(jq -r '.title' <<<"$row") (${age} min since activity)"
-  else red C07 lead-alive "current_lead $cl not a live session (last activity ${age} min) -> founder: no live Lead: say \"take over now\" to the standby"; fi; fi
-
-# C08 the Founder desk is alive: not archived, and active in 60 min or idle with its last message not the founder's.
-if [ "$DESK_ID" = UNKNOWN ]; then fail C08 founder-desk "unreadable: no current_desk line in CURRENT-LEAD.md -> Lead: add current_desk: <desk session id> there"
-elif [ ! -s "$SESS" ] || [ ! -s "$DESK" ]; then fail C08 founder-desk "unreadable: --sessions or --desk file -> Lead: check the Founder desk"
-else row=$(jq -c --arg id "$DESK_ID" '[.[] | select(.sessionId == $id)][0] // empty' "$SESS" 2>/dev/null)
-  la=$(jq -r '.lastActivityAt // empty' <<<"$row" 2>/dev/null); age=$( [ -n "$la" ] && mins "$la" || echo 99999)
-  last=$(grep -E '^\[[a-z_ ]+\]' "$DESK" | tail -1 | sed -E 's/^\[([a-z_ ]+)\].*/\1/')
-  if [ -z "$row" ] || [ "$(jq -r '.isArchived' <<<"$row")" != false ]; then fail C08 founder-desk "Founder desk archived or not listed -> Lead: reopen the Founder desk"
-  elif [ "$age" -le 60 ]; then pass C08 founder-desk "alive (${age} min since activity)"
-  elif [ -z "$last" ]; then fail C08 founder-desk "unreadable: no message line in the --desk transcript -> Lead: check the Founder desk"
-  elif [ "$(jq -r '.isRunning' <<<"$row")" = false ] && [ "$last" != user ]; then pass C08 founder-desk "alive (${age} min since activity, last: ${last:-?})"
-  else fail C08 founder-desk "${age} min quiet with the founder's message unanswered -> Lead: wake the Founder desk"; fi; fi
+# C07 and C08: functions above (STALL-1218), so the self-test can replay a stalled session.
+c07 "$SESS" "$LEAD_ID" "$NOW" "$prev_msg"
+c08 "$SESS" "$DESK" "$DESK_ID" "$NOW" "$prev_msg"
 
 # C09 merge queue held by checks or red main (queue-blocked.py: main's guards, failed merge batches, dequeues in 2 h).
 qb=$(python3 -I "$T/queue-blocked.py" 2>&1); rc=$?
@@ -930,7 +1009,7 @@ elif [ "$WEEKLY" -gt 90 ]; then red C15 weekly-plan "weekly plan ${WEEKLY}% used
 else pass C15 weekly-plan "weekly plan ${WEEKLY}% used"; fi
 
 # C16-C21 (A553; C21 6 Dec night): functions above, beside C02, so the self-test can feed them fake facts.
-c16 "$LIVE" "$NOW" "$prev_msg"
+c16 "$LIVE" "$NOW" "$prev_msg" "$(briefs "$T")"
 c17 "$NOW" "$prev_msg"
 c18 "$T/outside-deps-watch.py" "" "$NOW" "$prev_msg"
 c19 "$MAIN/$P/STATE.md" "$T/cockpit-data.py" "$NOW"
@@ -943,25 +1022,9 @@ c21 "$CANARY" "$NOW" "$SESS" "$LIVE"   # the live file always: missing or unread
 # "red <Cnn>:<sig> at <epoch>"; the text is cut by characters, never mid-arrow or mid-emoji.
 REDS=""; PUSHTXT=""; RL_OTHER=$(grep -E '^FAIL C[0-9]+ red ' <<<"$LINES" | grep -v '^FAIL C14 red ')   # C14 pushes once per dip (DISKPUSH)
 if [ -n "$RL_OTHER" ]; then
-  PYPUSH=$(cat <<'PY'
-import hashlib, re, sys
-now, prev = int(sys.argv[1]), sys.argv[2]
-old = {m.group(1): int(m.group(2)) for m in re.finditer(r"red (C\d+:[0-9a-f]{8}) at (\d+)", prev)}
-keep, push = [], []
-for line in sys.stdin.read().splitlines():
-    m = re.match(r"FAIL (C\d+) red [^:]+: (.*) -> (.*)$", line)
-    if not m: continue
-    key = m.group(1) + ":" + hashlib.sha1(re.sub(r"\b\d+\s*(?:m|min|h)\b", "", m.group(2)).encode()).hexdigest()[:8]   # ages out, ids (R1.87, #4488) kept
-    at = old.get(key)
-    if at is None or now - at >= 3600:   # C05 carries its finding (which lanes); other checks keep their step text
-        at = now; push.append(f"{m.group(1)} {m.group(2)} → {m.group(3)}" if m.group(1) == "C05" else f"{m.group(1)} {m.group(3).split(': ', 1)[-1]}")
-    keep.append(f"red {key} at {at}")
-text = " · ".join(push)
-print(" ".join(keep)); print((text[:180] + "…") if len(text) > 181 else text)
-PY
-)
   out=$(python3 -I -c "$PYPUSH" "$NOW" "$prev_msg" <<<"$RL_OTHER"); prc=$?
   if [ "$prc" -eq 0 ] && [ -n "$(sed -n 1p <<<"$out")" ]; then REDS=$(sed -n 1p <<<"$out"); PUSHTXT=$(sed -n 2p <<<"$out")
+    red2=$(sed -n '3,$p' <<<"$out"); [ -n "$red2" ] && DESKTXT="${DESKTXT}$(sed 's/^/🔴 red twice, no action: /; s/$/ · /' <<<"$red2" | tr -d '\n')"
   else REDS=""; PUSHTXT="$(sed -E 's/^FAIL (C[0-9]+) red [^:]+: .* -> (.*)$/\1 \2/' <<<"$RL_OTHER" | tr '\n' ' ' | cut -c1-170) (dedupe step failed: every red pushed)"; fi
 fi
 [ -n "$DISKPUSH" ] && PUSHTXT="${DISKPUSH}${PUSHTXT:+ · $PUSHTXT}"
@@ -974,7 +1037,7 @@ if [ "$STAMP" -eq 1 ]; then
   par=$(git rev-parse -q --verify 'refs/enforcer/stamp^{commit}' 2>/dev/null)
   et=$(git hash-object -t tree -w /dev/null)
   c=$(GIT_AUTHOR_NAME=enforcer GIT_AUTHOR_EMAIL=enforcer@invalid GIT_COMMITTER_NAME=enforcer GIT_COMMITTER_EMAIL=enforcer@invalid \
-      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${LOW:+ $LOW}${LDESK:+ $LDESK}${REMIND:+ $REMIND}${DEPS:+ $DEPS}${DISKDIP:+ $DISKDIP}${REDS:+ $REDS}")
+      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${LOW:+ $LOW}${LDESK:+ $LDESK}${REMIND:+ $REMIND}${DEPS:+ $DEPS}${DISKDIP:+ $DISKDIP}${NIN:+ $NIN}${REDS:+ $REDS}")
   if [ -n "$c" ] && git push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"
   else st="stamp push refused"; fail C00 stamp "refs/heads/enforcer/stamp push refused: the 45-min alarm will not see this run -> Lead: check the token and the ref"; fi
 fi
