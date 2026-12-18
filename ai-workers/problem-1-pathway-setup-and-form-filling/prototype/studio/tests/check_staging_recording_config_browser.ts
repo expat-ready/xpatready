@@ -4,7 +4,8 @@
 // (staging's PLATFORM_ENVIRONMENT) keep the switch (web/src/lib/demo-chrome.ts). One rule per block, walked in a real
 // browser at 1440 px on one isolated copy, on a configuration page (the Content area, /content), where the root-mounted
 // "Sample data" ribbon ([data-sample-ribbon]) shows:
-//   R1  off by default: a fresh browser shows the ribbon once; nothing is stored.
+//   R1  off by default: a fresh browser shows the ribbon once; nothing is stored, and with the switch off the page does
+//       not ask /api/health/ready at all (a public page sends no extra request: IR-8's BR-8).
 //   R2  on by the switch: with the server answering as staging (`test`), `?recording=on` leaves the address, no ribbon,
 //       the switch kept after the answer and on a reload; the copy's own answer (`local`) keeps it too.
 //   R3  off again by `?recording=off`: the ribbon is back once, the switch cleared.
@@ -52,20 +53,22 @@ async function browserAs(b: Browser, answer: Answer, stored = false) {
   return ctx;
 }
 /** A configuration page (/content) once the server has answered: the ribbon, the stored switch and the address. */
-async function look(ctx: BrowserContext, query: string, shot: string, reload = false) {
+async function look(ctx: BrowserContext, query: string, shot: string, reload = false, expectAsk = true) {
   const p = await ctx.newPage(), errors: string[] = [];
+  let asks = 0;
   p.on("pageerror", (e) => errors.push(String(e)));
+  p.on("request", (r) => { if (r.url().endsWith("/api/health/ready")) asks++; });
   const asked = p.waitForEvent("requestfinished", { predicate: (r) => r.url().endsWith("/api/health/ready"), timeout: 30_000 }).then(() => true, () => false);
   const failed = p.waitForEvent("requestfailed", { predicate: (r) => r.url().endsWith("/api/health/ready"), timeout: 30_000 }).then(() => true, () => false);
   await p.goto(`${BASE}/content${query}`);
-  const answered = await Promise.race([asked, failed]);
+  const answered = expectAsk ? await Promise.race([asked, failed]) : false;
   if (reload) { const again = p.waitForEvent("requestfinished", { predicate: (r) => r.url().endsWith("/api/health/ready"), timeout: 30_000 }); await p.reload(); await again.catch(() => undefined); }
   await p.locator("header").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
   await p.waitForTimeout(700);
   const r = await p.evaluate(() => ({ ribbons: document.querySelectorAll("[data-sample-ribbon]").length, stored: localStorage.getItem("xr-demo-recording"), search: location.search }));
   await p.screenshot({ path: join(SHOTS, `recording-${shot}-1440.png`) });
   await p.close();
-  return { ...r, answered, errors };
+  return { ...r, answered, asks, errors };
 }
 const shown = (r: { ribbons: number; stored: string | null }) => r.ribbons === 1 && r.stored === null;
 const hidden = (r: { ribbons: number; stored: string | null; search: string }) => r.ribbons === 0 && r.stored === "on" && !/recording/.test(r.search);
@@ -77,8 +80,9 @@ try {
   browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 
   // R1 off by default.
-  { const ctx = await browserAs(browser, "test"); const r = await look(ctx, "", "staging-default"); await ctx.close();
-    ok("R1 off by default: on staging a fresh browser shows the Sample band once and stores no switch", shown(r) && r.answered, r); }
+  { const ctx = await browserAs(browser, "test"); const r = await look(ctx, "", "staging-default", false, false); await ctx.close();
+    ok("R1 off by default: on staging a fresh browser shows the Sample band once and stores no switch", shown(r), r);
+    ok("R1 off by default: with the switch off the page never asks /api/health/ready (BR-8: no extra request)", r.asks === 0, r); }
 
   // R2 on by the switch; R3 off again by ?recording=off (the same browser).
   { const ctx = await browserAs(browser, "test");
@@ -86,7 +90,7 @@ try {
     ok("R2 on by the switch: on staging ?recording=on leaves the address, the Sample band is gone, the switch is kept after the server answered", hidden(on) && on.answered, on);
     const again = await look(ctx, "", "staging-on-reload", true);
     ok("R2 on by the switch: it holds on a new page and a reload (this browser)", hidden(again), again);
-    const off = await look(ctx, "?recording=off", "staging-off");
+    const off = await look(ctx, "?recording=off", "staging-off", false, false);
     ok("R3 off by ?recording=off: the Sample band is back once, the switch cleared, the address clean", shown(off) && !/recording/.test(off.search), off);
     await ctx.close(); }
   { const ctx = await browserAs(browser, "own"); const r = await look(ctx, "?recording=on", "local-on"); await ctx.close();
