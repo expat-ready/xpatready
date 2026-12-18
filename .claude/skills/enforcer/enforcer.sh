@@ -17,7 +17,7 @@
 #   bash enforcer.sh --weekly PCT --sessions FILE --desk FILE [--canary FILE] [--sessions-live FILE]
 #                    [--main-copy DIR] [--no-stamp]      (no --clone: the clone is always $ENFORCER_DIR/clone)
 #   bash enforcer.sh --ids                prints "lead <id>" and "desk <id>" from the records (no network); exit 1 if one is missing
-#   bash enforcer.sh --self-test          C02, C14, C16-C21, ids, own folder, GitHub hosts on fake files (no network); exit 0 when all pass
+#   bash enforcer.sh --self-test          C02, C07-C09 (STALL-1218), C14, C16-C21, red twice, ids, own folder, GitHub hosts on fake files (no network); exit 0 when all pass
 #     --weekly    "Weekly · all models" percent from get_usage           (C15)
 #     --sessions  list_sessions output, verbatim JSON (limit 100)         (C07, C08, C20, C21)
 #     --desk      list_events of the Founder desk, limit 2, verbatim      (C08)
@@ -141,8 +141,8 @@ PY
 c16() {   # $1 sessions-live.json, $2 now epoch, $3 previous stamp message, $4 startable briefs (briefs(): "<n> (...)" or "ERR ...";
   #          "" = not asked: the older self-test cases)
   local n since m out age py bn bt="" bl=""
-  bn=${4%% *}
-  if [ -n "$4" ]; then   # STALL-1218 change 2: a lane needs a brief to start from; under 4 startable is a FAIL for the Lead
+  bn=${4:-}; bn=${bn%% *}
+  if [ -n "${4:-}" ]; then   # STALL-1218 change 2: a lane needs a brief to start from; under 4 startable is a FAIL for the Lead
     if ! [[ "$bn" =~ ^[0-9]+$ ]]; then bt="startable briefs unreadable (${4#ERR }) -> Lead: count the ready and night briefs by hand"; bl=" · startable briefs unreadable"
     elif [ "$bn" -lt 4 ]; then bt="only $4 startable night or wave briefs (under 4) -> Lead: write briefs into product/briefs/ready/ (or the night list) now"; bl=" · only $4 startable briefs (under 4): write briefs"
     else bl=" · $4 startable briefs"; fi; fi
@@ -453,6 +453,39 @@ c08() {   # $1 sessions JSON, $2 desk transcript (list_events), $3 current_desk 
   else fail C08 founder-desk "${age} min quiet with the founder's message unanswered -> Lead: wake the Founder desk"; fi
 }
 
+# C09's QUEUED-NO-BATCH part (STALL-1218 change 3, founder 18 Dec): an open PR labelled `queued` for over 20 min (from its
+# last "labeled queued" event) that no Mergify batch holds is named on C09's line; a C09 that would pass is then a FAIL
+# for the Lead. A batch is an open PR whose head branch starts with mergify/ (queue-batches.py's rule), and it holds the
+# PRs its title or body names ("#7750", Mergify's draft body "to test [#7750](...)"). A label time that cannot be read
+# is named too, never left out.
+read -r -d '' PYQUEUED <<'PY' || true
+import json, re, sys, datetime as d
+pulls, events, now = json.load(open(sys.argv[1])), json.load(open(sys.argv[2])), int(sys.argv[3])
+if not isinstance(pulls, list) or not isinstance(events, dict): raise SystemExit("ERR the open PR list or the label events are not lists")
+def t(s): return d.datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp()
+held = set()
+for p in pulls:
+    if str((p.get("head") or {}).get("ref", "")).startswith("mergify/"):
+        held |= {int(x) for x in re.findall(r"#(\d+)(?!\d)", (p.get("title") or "") + "\n" + (p.get("body") or ""))}
+n = 0
+for p in pulls:
+    if str((p.get("head") or {}).get("ref", "")).startswith("mergify/") or "queued" not in [l.get("name") for l in p.get("labels") or []]: continue
+    n += 1
+    if p["number"] in held: continue
+    ev = events.get(str(p["number"]))
+    at = [e.get("created_at") for e in ev if e.get("event") == "labeled" and (e.get("label") or {}).get("name") == "queued"] if isinstance(ev, list) else []
+    if not at: print("HELD #%d (label time unreadable)" % p["number"]); continue
+    m = int((now - t(at[-1])) // 60)
+    if m > 20: print("HELD #%d (%d min)" % (p["number"], m))
+print("OK %d queued" % n)
+PY
+c09queued() {   # $1 open PRs (REST /pulls JSON), $2 {"<n>": its issue events}, $3 now epoch; prints C09's suffix, "" when none
+  local out
+  out=$(python3 -I -c "$PYQUEUED" "$1" "$2" "$3" 2>&1) && grep -q '^OK ' <<<"$out" || { printf '; queued without a batch: unreadable (%s)' "$(tail -1 <<<"$out" | cut -c1-80)"; return; }
+  out=$(sed -n 's/^HELD //p' <<<"$out" | head -8 | paste -sd ',' - | sed 's/,/, /g')
+  [ -z "$out" ] || printf '; queued over 20 min, no Mergify batch holds it: %s' "$out"
+}
+
 # C09's QUEUE-ONLY-MERGE part (founder top fix 3, 12 Dec): the suffix C09's line carries, from queue-only-merge.py's exit
 # code and output: "" when every merge in 24 h was Mergify's or a records/pipeline merge P-214 allows; else the flagged PRs.
 c09qs() {   # $1 the tool's exit code, $2 its output
@@ -617,6 +650,63 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "FAIL C21 cloud-push: UNKNOWN for the desk's sessions: cstale.json over 20 min old" "C21: a sessions-live.json over 20 min old keeps no red, and says UNKNOWN (fresh review 3)" c21 "" "$E" "$d/cstale.json"
   cs "forms R1.4" false 300 "error: RPC failed; HTTP 403 curl 22 The requested URL returned error: 403" > "$d/crpc.json"
   c "FAIL C21 red cloud-push" "C21: git's RPC failed; HTTP 403 (no host on the line): red (fresh review 3)" c21 "" "$E" "$d/crpc.json"
+  # STALL-1218 (founder 18 Dec): the four changes, each failing on the script before it and passing now.
+  # Change 1, the replay: the Founder desk sat behind its own open question card 12:19-14:44 IST on 18 Dec; the
+  # Enforcer's DESK messages kept its last activity fresh, so C08 said "alive" every run. Runs every 15 min, stamp to stamp.
+  R0=1797576540   # 18 Dec 2026 12:19 IST
+  srow() { printf '[{"sessionId":"%s","title":"%s","isRunning":%s,"isArchived":false,"lastActivityAt":"%s"%s}]' "$1" "$2" "$3" "$(iso $4)" "${5:-}"; }
+  printf '[assistant] Which one do you want? (question card open)\n[user] <peer message from Enforcer> DESK: 🔴 ...\n' > "$d/desk-r.txt"
+  stamp=""; rlog=""
+  for k in 0 1 2 3 4 5 6 7 8 9; do now=$((R0 + 600 + k * 900))   # 12:29 ... 14:44
+    srow local_fakedesk9 "Founder desk 6" true $((now - 60)) ',"state":"needs_input"' > "$d/sr.json"
+    rs; NIN=""; LINES=""; fails=0; reds=0
+    c08 "$d/sr.json" "$d/desk-r.txt" local_fakedesk9 "$now" "$stamp" > "$d/o" 2>&1; line=$(cat "$d/o")
+    out=$(grep '^FAIL C[0-9]* red' <<<"$line" | python3 -I -c "$PYPUSH" "$now" "$stamp")
+    rlog="$rlog$(istf "$now" %H:%M) ${line%%:*} push[$(sed -n 2p <<<"$out" | cut -c1-70)] desk[$(sed -n '3,$p' <<<"$out" | cut -c1-40)]"$'\n'
+    stamp="enforcer x: ${NIN} $(sed -n 1p <<<"$out")"; done
+  is "$(grep -c 'alive' <<<"$rlog")" "0" "STALL replay 12:19-14:44: C08 never says alive while the desk waits on its own prompt (Enforcer messages are not activity)"
+  is "$(sed -n 1p <<<"$rlog" | cut -d' ' -f1-5)" "12:29 PASS C08 founder-desk push[]" "STALL replay: 12:29, first seen: not red yet (the stamp records needs-input desk <epoch>)"
+  is "$(sed -n 2p <<<"$rlog")" "12:44 FAIL C08 red founder-desk push[C08 the Founder desk waits on a prompt: open it and answer the prompt] desk[]" "STALL replay: 12:44, 15 min waiting: red, the push says open it and answer the prompt"
+  is "$(sed -n 3p <<<"$rlog" | sed -E 's/.*desk\[(.*)\]$/\1/')" "C08 the Founder desk waits on its own pr" "STALL replay: 12:59, the same red twice in a row: the desk is told once"
+  is "$(sed -n '4,10p' <<<"$rlog" | grep -c 'desk\[\]')|$(grep -c 'FAIL C08 red' <<<"$rlog")|$(sed -n 6p <<<"$rlog" | grep -c 'push\[C08')" "7|9|1" "STALL replay: 13:14-14:44 red every run, no second desk line, the push again at 13:44 (60 min)"
+  is "$(sed -nE 's/.*(needs-input desk [0-9]+).*/\1/p' <<<"$stamp")" "needs-input desk $((R0 + 600))" "STALL replay: the stamp carries when needs_input was first seen"
+  srow local_fakedesk9 "Founder desk 6" false $((R0 + 9000)) ',"state":"idle"' > "$d/sr.json"; printf '[assistant] Done.\n' > "$d/desk-ok.txt"
+  rs; NIN=""; c "PASS C08 founder-desk: alive" "STALL: the prompt answered (state idle): alive again, the needs-input marker dropped" c08 "$d/sr.json" "$d/desk-ok.txt" local_fakedesk9 $((R0 + 9060)) "$stamp"; is "$NIN" "" "STALL: no needs-input marker once the state changes"
+  srow local_fakelead9 "Lead 19" true $((R0 - 60)) ',"state":"needs_input"' > "$d/sl.json"
+  c "PASS C07 lead-alive: Lead 19 waits on its own prompt 9 min" "STALL C07: the Lead on its own prompt 9 min: not red yet" c07 "$d/sl.json" local_fakelead9 "$R0" "needs-input lead $((R0 - 540))"
+  c "FAIL C07 red lead-alive: the Lead (Lead 19) waits on its own prompt 10 min" "STALL C07: the Lead on its own prompt 10 min, though active a minute ago: red" c07 "$d/sl.json" local_fakelead9 "$R0" "needs-input lead $((R0 - 600))"
+  case "$(cat "$d/o")" in *"-> founder: the Lead waits on a prompt: open it and answer the prompt") echo "ok      STALL C07: the founder's step is open it and answer the prompt";; *) echo "FAILED  STALL C07 step: $(cat "$d/o")"; bad=1;; esac
+  srow local_fakelead9 "Lead 19" true $((R0 - 60)) ',"status":"running"' > "$d/sl2.json"
+  c "PASS C07 lead-alive: Lead 19 (" "STALL C07: a running Lead: PASS as before" c07 "$d/sl2.json" local_fakelead9 "$R0" ""
+  # Change 2: C16 counts startable briefs too; under 4 is a FAIL even with 5 lanes.
+  c "FAIL C16 lanes-low: 5 building lanes (5 or more), only 3 (wave 2, night 1) startable night or wave briefs (under 4) -> Lead: write briefs" "STALL C16: 5 lanes but 3 startable briefs: FAIL" c16 "$d/L5.json" "$E" "" "3 (wave 2, night 1)"
+  c "PASS C16 lanes-low: 5 building lanes (5 or more; sessions-live.json 1 min old)4 (wave 3, night 1) startable briefs" "STALL C16: 5 lanes and 4 startable briefs: PASS" c16 "$d/L5.json" "$E" "" "4 (wave 3, night 1)"
+  c "FAIL C16 lanes-low: 5 building lanes (5 or more), startable briefs unreadable" "STALL C16: briefs unreadable: FAIL, never a silent PASS" c16 "$d/L5.json" "$E" "" "ERR finish-checks.py exit 2"
+  c "FAIL C16 lanes-low: 3 building lanes for 0 min (under 5; red at 30 min) -> Lead: start lanes · only 2 (wave 2, night 0) startable briefs" "STALL C16: few lanes and few briefs: both on the line" c16 "$d/L3.json" "$E" "" "2 (wave 2, night 0)"
+  mkdir -p "$d/bt"; printf 'import sys\nprint("PASS C-briefs-ready: not due (09:00, 21:00 IST, a hand-over); 2 ready briefs in product/briefs/ready/")\n' > "$d/bt/finish-checks.py"
+  printf 'import sys\nif sys.argv[1] == "check": sys.exit(0)\nprint("MISSED START: row 1 (fix /next runtime X)\\nMISSED START: row 2 (qa-poll PR #5)\\nMISSED START: row 3 (standby-lead Lead 9 · standby)\\nnight x: 0 of 3 rows started")\nsys.exit(1)\n' > "$d/bt/night-list.py"
+  is "$(briefs "$d/bt")" "4 (wave 2, night 2)" "STALL C16 briefs: the ready count of finish-checks.py plus the night rows to start (fix, qa-poll; a standby Lead is no lane)"
+  printf 'import sys\nsys.exit(1)\n' > "$d/bt/nlbad.py"; cp "$d/bt/nlbad.py" "$d/bt/night-list.py"
+  is "$(briefs "$d/bt")" "2 (wave 2, night 0)" "STALL C16 briefs: a night list that fails check adds nothing"
+  printf 'import sys\nprint("FAIL C-briefs-ready: cannot read CURRENT-LEAD.md at HEAD"); sys.exit(2)\n' > "$d/bt/finish-checks.py"
+  is "$(briefs "$d/bt" | cut -c1-40)" "ERR finish-checks.py briefs-ready exit 2" "STALL C16 briefs: finish-checks.py unreadable: ERR, never 0"
+  # Change 3: C09 names a PR labelled queued over 20 min that no Mergify batch holds.
+  printf '[{"number":7678,"title":"screens: x","head":{"ref":"claude/x"},"labels":[{"name":"queued"}],"body":""},{"number":7659,"title":"y","head":{"ref":"claude/y"},"labels":[{"name":"queued"}],"body":""},{"number":7760,"title":"z","head":{"ref":"claude/z"},"labels":[{"name":"queued"}],"body":""},{"number":7759,"title":"merge queue: embarking","head":{"ref":"mergify/merge-queue/1dd36154a0"},"labels":[],"body":"to test [#7659](/x/pull/7659) before"},{"number":7001,"title":"w","head":{"ref":"claude/w"},"labels":[],"body":""}]' > "$d/qp.json"
+  printf '{"7678":[{"event":"labeled","label":{"name":"queued"},"created_at":"%s"}],"7659":[{"event":"labeled","label":{"name":"queued"},"created_at":"%s"}],"7760":[{"event":"labeled","label":{"name":"queued"},"created_at":"%s"}]}' "$(iso $((E - 1320)))" "$(iso $((E - 3600)))" "$(iso $((E - 600)))" > "$d/qe.json"
+  is "$(c09queued "$d/qp.json" "$d/qe.json" "$E")" "; queued over 20 min, no Mergify batch holds it: #7678 (21 min)" "STALL C09: queued 21 min with no batch is named; one a batch holds, or queued 10 min, is not"
+  printf '{"7678":null,"7659":[],"7760":[]}' > "$d/qe2.json"
+  is "$(c09queued "$d/qp.json" "$d/qe2.json" "$E" | grep -o '#7678 (label time unreadable)')" "#7678 (label time unreadable)" "STALL C09: an unreadable label time is named, never left out"
+  is "$(c09queued "$d/bad.json" "$d/qe.json" "$E" | cut -c1-38)" "; queued without a batch: unreadable (" "STALL C09: an unreadable PR list: said on the line, never silent"
+  wq=$(grep -c "elif grep -q '^checks .*not held' <<<\"\$qb\" && \[ -n \"\$qs\" \]; then fail C09" "$0"); qw=$(grep -c '^qs="\$qs\$qq"$' "$0")
+  is "$wq|$qw" "1|1" "STALL C09: the queued suffix rides on C09's line and turns a passing C09 into a FAIL"
+  # Change 4: the same red finding two runs in a row, no change: one DESK line, then quiet while it stays red.
+  r1=$(printf 'FAIL C05 red lane-waiting: waiting on the Lead over 30 min: x 31m (Lead) -> Lead: answer each\n' | python3 -I -c "$PYPUSH" "$E" "")
+  r2=$(printf 'FAIL C05 red lane-waiting: waiting on the Lead over 30 min: x 46m (Lead) -> Lead: answer each\n' | python3 -I -c "$PYPUSH" $((E + 900)) "$(sed -n 1p <<<"$r1")")
+  r3=$(printf 'FAIL C05 red lane-waiting: waiting on the Lead over 30 min: x 61m (Lead) -> Lead: answer each\n' | python3 -I -c "$PYPUSH" $((E + 1800)) "$(sed -n 1p <<<"$r2")")
+  is "$(sed -n '3,$p' <<<"$r1")|$(sed -n '3,$p' <<<"$r2" | cut -c1-40)|$(sed -n '3,$p' <<<"$r3")" "|C05 waiting on the Lead over 30 min: x 4|" "STALL red twice: no desk line on the first run, one on the second, none on the third"
+  r4=$(printf 'FAIL C05 red lane-waiting: waiting on the Lead over 30 min: y 31m (Lead) -> Lead: answer each\n' | python3 -I -c "$PYPUSH" $((E + 900)) "$(sed -n 1p <<<"$r1")")
+  is "$(sed -n '3,$p' <<<"$r4")" "" "STALL red twice: a changed finding (another lane) is no repeat"
+  wd=$(grep -v '^  wd=' "$0" | grep -c "sed 's/^/🔴 red twice, no action: /"); is "$wd" "1" "STALL red twice: the line goes to the desk as \"red twice, no action: <finding>\""
   bash "$0" --clone "$d/elsewhere" >/dev/null 2>&1; is "$?|$([ -e "$d/elsewhere" ] && echo made)" "2|" "own folder: --clone is refused (the clone is always under \$ENFORCER_DIR)"
 
   # Whom it reports to (founder 6 Dec night): read from CURRENT-LEAD.md, never a hard-coded id.
@@ -640,6 +730,7 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
     [ -z "$of" ] && echo "ok      own folder: every SKILL.md path is under \$TMPDIR/enforcer/" || { echo "FAILED  own folder: SKILL.md writes $of"; bad=1; }
     gl=$(grep -nE '`[^`]*(/\*|\*\.|\[--)[^`]*`' "$sk2" | grep -vE '^[0-9]+:\|' | head -1)   # [--x] too: zsh "bad pattern" (fresh review 2)   # zsh stops on a glob that matches nothing (fresh review)
     [ -z "$gl" ] && echo "ok      SKILL.md commands use no file glob (zsh: no matches found)" || { echo "FAILED  SKILL.md command with a glob: $gl"; bad=1; }
+    pn=$(grep -cE '^[0-9]+\. .*PUSH NOT SENT' "$sk2"); is "$pn" "2" "STALL push: SKILL.md steps say plainly to the Lead and the desk when a push was not sent"
     ad=$(grep -c 'allowed_domains' "$sk2"); an=$(grep 'allowed_domains' "$sk2" | grep -c 'github.com.*api.github.com\|api.github.com.*[^.]github.com')
     [ "$ad" -ge 1 ] && [ "$ad" = "$an" ] && echo "ok      GitHub hosts: every allowed_domains in SKILL.md names github.com and api.github.com" || { echo "FAILED  GitHub hosts: $an of $ad allowed_domains lines name both hosts"; bad=1; }
   else echo "skip    SKILL.md paths and hosts: no SKILL.md beside $0"; fi
@@ -952,11 +1043,22 @@ qb=$(python3 -I "$T/queue-blocked.py" 2>&1); rc=$?
 # one P-214 allows by hand (Mergify's own "records" and "pipeline" queues: every file a record, or a pipeline path or a
 # record) is named on C09's line; a C09 that would pass is a FAIL for the Lead (queue-only-merge.py, also CI on main).
 qo=$(python3 -I "$T/queue-only-merge.py" --since-hours 24 --ref HEAD 2>&1); qs=$(c09qs "$?" "$qo")
+# QUEUED-NO-BATCH (STALL-1218): the open PRs, and the label events of each one labelled queued (up to 5 pages of 100).
+qq="; queued without a batch: unreadable (the open PR list)"
+if gh api "repos/$REPO/pulls?state=open&per_page=100" > "$W/pulls.json" 2>/dev/null && jq -e 'type == "array"' "$W/pulls.json" >/dev/null 2>&1; then
+  echo '{}' > "$W/qev.json"
+  for n in $(jq -r '.[] | select(.head.ref | startswith("mergify/") | not) | select([.labels[].name] | index("queued")) | .number' "$W/pulls.json"); do
+    ev='[]'; pg=1; while [ "$pg" -le 5 ]; do one=$(gh api "repos/$REPO/issues/$n/events?per_page=100&page=$pg" 2>/dev/null)
+      jq -e 'type == "array"' >/dev/null 2>&1 <<<"$one" || { ev=null; break; }
+      ev=$(jq -c -s '.[0] + .[1]' <(echo "$ev") <(echo "$one")); [ "$(jq length <<<"$one")" -lt 100 ] && break; pg=$((pg + 1)); done
+    jq -c --arg n "$n" --argjson e "$ev" '. + {($n): $e}' "$W/qev.json" > "$W/qev.tmp" && mv "$W/qev.tmp" "$W/qev.json"; done
+  qq=$(c09queued "$W/pulls.json" "$W/qev.json" "$NOW"); fi
+qs="$qs$qq"
 # MAIN-GREEN-3 (revert first): when main-revert.yml has opened the revert PR, the line names it and asks only for its review.
 if grep -q '^ACT   main red.*: revert PR #[0-9]* is open' <<<"$qb"; then red C09 queue-held "$(grep -m1 '^ACT   main red' <<<"$qb" | sed 's/^ACT *//' | cut -c1-260)$qs -> reviewer: approve the revert PR's head (it merges on its checks)"
 elif grep -q '^ACT   main red' <<<"$qb"; then red C09 queue-held "$(grep -m1 '^ACT   main red' <<<"$qb" | sed 's/^ACT *//' | cut -c1-220)$qs -> Lead: open a plain git revert of the merge that broke main now"
 elif grep -q '^ACT' <<<"$qb"; then red C09 queue-held "$(grep '^ACT' <<<"$qb" | head -2 | sed 's/^ACT *//' | cut -c1-140 | tr '\n' ' ')$qs -> Lead: read and merge the check-only fix"
-elif grep -q '^checks .*not held' <<<"$qb" && [ -n "$qs" ]; then fail C09 queue-held "main's guards green, no failed batch or dequeue in 2 h$qs -> Lead: ask the founder why each was merged by hand, outside P-214, and record it"
+elif grep -q '^checks .*not held' <<<"$qb" && [ -n "$qs" ]; then fail C09 queue-held "main's guards green, no failed batch or dequeue in 2 h$qs -> Lead: a merge by hand: ask the founder why, outside P-214, and record it; a queued PR with no batch: read its Mergify check and requeue or fix it"
 elif grep -q '^checks .*not held' <<<"$qb"; then pass C09 queue-held "main's guards green, no failed batch or dequeue in 2 h; every merge in 24 h by Mergify or P-214"
 else fail C09 queue-held "unreadable (queue-blocked.py exit $rc): $(tail -1 <<<"$qb" | cut -c1-120)$qs -> Lead: run queue-blocked.py"; fi
 
