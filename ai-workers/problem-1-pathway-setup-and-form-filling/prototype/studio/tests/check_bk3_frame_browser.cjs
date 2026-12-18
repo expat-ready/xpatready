@@ -69,9 +69,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     const back = el?.querySelector(S.whereBack), backName = back?.getAttribute("aria-label") ?? null, other = el?.querySelector(S.whereArea);
     const seen = (x) => !!x && x.getClientRects().length > 0 && x.getBoundingClientRect().width > 0;
     const r = el?.getBoundingClientRect(), h1 = document.querySelector("main h1")?.getBoundingClientRect();
-    return { place: document.querySelector("main[data-place-name]")?.getAttribute("data-place-name") ?? "", aboveTitle: !r || !h1 || r.bottom <= h1.top + 1, lines: w.length, paths: paths.length, inLine: el ? el.querySelectorAll('nav[aria-label="Path"]').length : 0, crumbs, top: r ? Math.round(r.top) : null,
+    return { place: document.querySelector("main[data-place-name]")?.getAttribute("data-place-name") ?? "", aboveTitle: !r || !h1 || r.bottom <= h1.top + 1, lines: w.length, paths: paths.length, inLine: el ? el.querySelectorAll('nav[aria-label="Path"]').length : 0, crumbs, top: r ? Math.round(r.top) : null, titleGap: r && h1 ? Math.round(h1.top - r.bottom) : null,
       back: seen(back) ? back.getAttribute("href") : null, backName, other: seen(other) ? other.textContent.trim() : null, here: location.pathname, sideways: document.documentElement.scrollWidth > window.innerWidth + 1, scrollWidth: document.documentElement.scrollWidth,
-      lineFits: !!r && r.right <= window.innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1,
+      lineFits: !r || (r.right <= window.innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1), // UI-1b: a top-level page draws no row
       // LR-188: what runs past the right edge (the three deepest elements by right edge, none inside a parent that clips
       // or scrolls sideways, which cannot widen the page), so a 375 px failure names it
       wide: [...document.querySelectorAll("body *")].filter((n) => { const past = (e) => e.getBoundingClientRect().right > window.innerWidth + 1;
@@ -97,7 +97,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
       const name = `BK-3 ${width} ${url}${actor ? ` as ${actor}` : ""}`;
       // UI-1b (concept §2.3, §13 G8): no band; at most one crumb row, above the page's title, listing the parents only (a
       // trail never ends with the page itself); the place is still named (main[data-place-name], the browser tab's words).
-      step(`${name}: at most one crumb row, above the title (${x.crumbs.join(" › ") || "no crumbs"}), and the place named (${x.place})`, x.lines <= 1 && x.inLine === (x.crumbs.length ? 1 : 0) && x.paths === x.inLine && x.aboveTitle && (x.lines === 0 || (x.top !== null && x.top < 200)) && !!x.place && !x.crumbs.includes(x.place)
+      step(`${name}: at most one crumb row, above the title (${x.crumbs.join(" › ") || "no crumbs"}), and the place named (${x.place})`, x.lines <= 1 && x.inLine === (x.crumbs.length ? 1 : 0) && x.paths === x.inLine && x.aboveTitle && (x.lines === 0 || (x.top !== null && (x.titleGap !== null ? x.titleGap >= 0 && x.titleGap <= 24 : x.top < 200))) && !!x.place && !x.crumbs.includes(x.place)
         && (kind === "not found" ? x.place === "No such page" : x.place !== "No such page"), x);
       if (kind === "not found") step(`${name}: "Page not found" once, in the page's notice (the line does not repeat it)`, x.notFoundTimes === 1, x.notFoundTimes);
       if (kind === "home") step(`${name}: an area's first page (no Back needed)`, x.back === null, x.back);
@@ -146,7 +146,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.waitForFunction(() => !!document.querySelector("main h1"), null, { timeout: 30000 }).catch(() => {});
   step("BK-3 375: Content → keeps the Studio person, so the Studio opens its programs (not a refusal)", await p.evaluate(() => localStorage.getItem("xr-actor")) === "user-B" && !/for the configuration people/.test(await p.locator("main").innerText()), await p.evaluate(() => localStorage.getItem("xr-actor")));
   await otherAreaLink(p).click(); await whereLine(p, "cases").waitFor({ timeout: 15000 }).catch(() => {});
-  step("BK-3 375: Cases → in the Studio opens the case list (dead end 2: no longer only the Demo menu)", new URL(p.url()).pathname === "/cases" && await whereLine(p, "cases").count() === 1, p.url());
+  step("BK-3 375: Cases → in the Studio opens the case list (dead end 2: no longer only the Demo menu)", new URL(p.url()).pathname === "/cases" && await whereLine(p, "cases").count() === 1, `${p.url()} rows ${await whereLine(p, "cases").count()} ${JSON.stringify(await p.evaluate(() => [...document.querySelectorAll("[data-where]")].map((e) => `${e.getAttribute("data-where")}:${e.getClientRects().length}`)))}`);
 
   // Screenshots: three set-up and three case screens, at 1440 and 375.
   const SHOT = [["setup-programs", "/", S], ["setup-combination-forms", `/c/${vv}/forms`, S], ["setup-field", `/library/fields/${encodeURIComponent(field)}`, S],
