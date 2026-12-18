@@ -199,7 +199,7 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("a migration with wip-cap red: no queue (product-alone counts too)", [f"{A}/prisma/migrations/20261208000000_cases__x/migration.sql"], False, None, checks=NOCAP, failed=("wip-cap",)),
     case("an R1 proof with wip-cap red: no queue", [f"{A}/api/src/demo.ts"], False, None, "runtime: x (R1.3)", checks=NOCAP, failed=("wip-cap",)),
     case("app code labelled urgent with no wip-cap: urgent (P-214, outside the cap)", [f"{A}/api/src/demo.ts"], False, "urgent", "runtime: fix", checks=NOCAP, labels=("urgent",)),
-    case("app code titled ship-security: (wip-cap posts success outside the cap): product", [f"{A}/api/src/demo.ts"], False, "product", "ship-security: SEC-3 headers"),
+    case("app code titled ship-security: with wip-cap green (counted by its files now): product", [f"{A}/api/src/demo.ts"], False, "product", "ship-security: SEC-3 headers"),
     case("a pipeline PR with no wip-cap: pipeline", [".mergify.yml"], False, "pipeline", checks=NOCAP),
     case("records with no wip-cap: records", [f"{R}/STATE.md"], True, "records", checks=NOCAP),
     case("a qa verdict with no wip-cap: verdicts", [f"{R}/qa/CAPABILITIES.md"], True, "verdicts", "qa: C1.1 Works", checks=NOCAP),

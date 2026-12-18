@@ -1,8 +1,8 @@
 # wip-cap (P-1093, founder "Yes, finish-first", 18 Dec: at most 8 open product PRs; P-1090: rules enforced by tools,
-# not text). On every product-PR event and on a schedule it counts the open, non-draft product PRs (title rules in
-# product/tools/wip-cap.py: not qa:, records:, pipeline/tooling/lab, P-214 main-red fixes) and posts ONE check run named
-# `wip-cap` on each one's head: success within the cap or on the finish list (label finish-list), failure on the newest
-# ones beyond 8. .mergify.yml's product and product-alone queues require check-success = wip-cap, so a PR over the cap
+# not text). On every product-PR event and on a schedule it counts the open, non-draft product PRs (by their FILES, as Mergify
+# routes: product/tools/wip-cap.py; pipeline, records, qa and test-only PRs and the urgent route are outside) and posts
+# ONE check run named `wip-cap` on each one's head: a head already passing keeps its slot, then finish-list PRs, then
+# the oldest; the 9th onward fail (finish-list PRs count inside the 8). .mergify.yml's product and product-alone queues require check-success = wip-cap, so a PR over the cap
 # waits, approved and green, until an older one merges or closes (the next event or the schedule re-posts every head).
 # Why these events: part 2 of 2. A product-PR event (opened, reopened, ready_for_review, closed: the count; synchronize:
 # a new head needs its check; labeled/unlabeled: finish-list) runs wip-cap-trigger.yml, a no-op with no permission; its

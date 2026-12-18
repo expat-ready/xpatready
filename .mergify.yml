@@ -581,8 +581,8 @@ queue_rules:
       # heads queued with no PR-level lint and failed it inside batches (batch run 48081066024). Never docs route here.
       - check-success = gates
       # P-1093 (founder "Yes, finish-first", 18 Dec; P-1090 enforced by a tool): at most 8 open product PRs. wip-cap.yml
-      # posts wip-cap on every open product PR's head: failure on the newest beyond 8 not on the finish list
-      # (product/tools/wip-cap.py). Undo: delete this line and product-alone's twin.
+      # posts wip-cap on every open product PR's head (counted by files, this queue's pattern): failure beyond 8 slots,
+      # kept by heads already passing, then finish-list PRs, then the oldest (product/tools/wip-cap.py). Undo: delete this line and product-alone's twin.
       - check-success = wip-cap
       # P-717 (a), P-861: a PR whose every file is pipeline work or a record goes to the queues below, never a product
       # batch: this clause (at least one file outside those paths) keeps it out.
