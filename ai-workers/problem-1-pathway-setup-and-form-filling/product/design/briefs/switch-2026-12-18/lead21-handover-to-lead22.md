@@ -227,3 +227,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * The pipeline batch's `finish-list.txt` was empty and would have removed the label; the lane filled it with the seven the founder approved (seen on its branch 20:36). #7763 and #7764 are not in it: the label on those two needs the founder's yes.
 * #7788 holds no merge slot: its wip-cap check is red and it has no Approve.
 * Slots held by PRs that are not Film 1 work: #7703, #7700, #7635, #7691. Drafting #7700, #7635 and #7691 would free three slots; that needs the founder's yes.
+
+## 21:00 IST (full check 20:54, nothing red of mine)
+* Merged: #7679 (UI-8) 20:38, #7715 20:41. #7682 is in batch 7795; #7730 stacked on it in 7797; #7736 and #7741 queued. #7680: checks of its tonight's run still going; its red `parts (2)` is the old morning run.
+* **#7794, the pipeline batch:** read in full, line posted on cfeda05e; its reviewer's Approve on 21987cb posted. It waits for the founder: ready for review, then merge. After it, close #7691, #7692, #7696, #7754, #7755, #7765 (founder's yes). wip-cap then counts approved PRs only.
+* Answered: #7786 (phone header: Find and Help go to the drawer), #7793 (the first UI-5 lane owns it; the second takes over at 21:45 if it is quiet; UI-5b added), #7790 (the same qa session pushes run 2 after the merge).
+* Refused to lanes, for the morning list: the carry comment on #7691 ("Permission for this action was denied by the Claude Code auto mode classifier. Reason: [User Deny Rules]."); cloud lanes' replies to the Lead and the desk (HTTP 401 and "may not reach its owner's other sessions").
+* Records PR: #7799 (this branch).
