@@ -93,7 +93,6 @@ async function passwordAndSetUp(p: Page, email: string) {
   const key = unbase32((await p.locator("[data-set-up-key] [aria-hidden]").innerText()).replace(/\s/g, ""));
   await p.locator("[data-code-field]").fill(totp(key, step())); await p.getByRole("button", { name: "Finish set-up" }).click();
 }
-const row = (p: Page) => p.locator("[data-change-password]");
 
 const plan = sql(`select p.id || '|' || p.seats_limit from platform_subscription s join platform_plan p on p.id = s.plan_id join platform_firm f on f.id = s.firm_id where f.key = 'sample-firm' and s.status <> 'ENDED' limit 1`).split("|");
 sql(`update platform_plan set seats_limit = ${Number(plan[1]) + 100} where id = '${plan[0]}'`);
