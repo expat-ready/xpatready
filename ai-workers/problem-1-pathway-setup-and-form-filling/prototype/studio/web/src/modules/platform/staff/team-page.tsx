@@ -5,8 +5,9 @@
 import * as React from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Input, Notice, Table } from "@/components/ui/controls";
+import { Button, Input, Table } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
+import { PageFailed, PageNoAccess } from "@/components/page-states";   // CL-B
 import { PageScaffold } from "@/components/frame";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
@@ -29,7 +30,11 @@ function TeamBody() {
   const opener = React.useRef<HTMLElement | null>(null);
   const inviteButton = React.useRef<HTMLButtonElement>(null);
   const put = (k: string, v: string | null) => { const p = new URLSearchParams(params); for (const x of ["person", "invitation"]) if (k !== "view") p.delete(x); if (v) p.set(k, v); else p.delete(k); setParams(p, { replace: k !== "view" }); };
-  if (list.isError) return <Notice tone="danger" title="Not available"><span data-team-refused>{list.error instanceof StaffApiError ? list.error.message : "Could not load your team. Please try again."}</span></Notice>;
+  // CL-B (QA-1423): a refusal (403) keeps the server's words, under a heading and with a way home (DW4); any other failed
+  // read says the team could not be loaded, in plain words (never the server's raw title), with Try again.
+  if (list.isError) return list.error instanceof StaffApiError && list.error.status === 403
+    ? <PageNoAccess words={<span data-team-refused>{list.error.message}</span>} />
+    : <PageFailed data-team-failed error={list.error} onRetry={() => list.refetch()} retrying={list.isFetching} failedTitle="Your team could not be loaded" />;
   if (!list.data || !roles.data || !invs.data) return <p role="status" className="text-sm text-text-muted" data-loading>{roles.isError || invs.isError ? "Could not load the roles or invitations. Please reload." : "Loading your team…"}</p>;
   const needle = q.trim().toLowerCase(), hit = (...s: string[]) => !needle || s.some((x) => x.toLowerCase().includes(needle));
   const people = list.data.staff.filter((s) => (view === "inactive" ? s.status === "DEACTIVATED" : s.status !== "DEACTIVATED") && hit(s.displayName, s.email));
