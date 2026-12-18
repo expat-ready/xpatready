@@ -43,3 +43,22 @@ Fixes, most valuable first:
 2. Use one source of words for the invite field and its summary line.
 
 Could not test: a real screen reader, an intended user's unaided walk (D17 and D20 stay with the founder), and a real Stripe decline.
+
+## Round 2 (18 Dec 2026, commit 6627a28c11, isolated copy :4462 `rev2_ui8b`)
+I re-walked only the two journeys this diff touches, using the builder's check (73/73, exit 0), which now runs exactly these cases at 1440 and 390 px.
+* **J3 Business address:** street number and city left blank, postal code "12345".
+  * The summary reads "Enter the street number." / "Enter the city." / "Postal code is not in the expected format.".
+  * Each line names its field, matches that field's note and focuses the field. axe finds nothing serious or critical.
+* **J4 Invite people:** row 1 is already on the staff and row 2 has the same email.
+  * Row 2's summary line and its field both say "This email is also on an earlier row of this form, which counts for this person, so this row was not sent."
+
+| Criterion | Score | Change |
+|---|---|---|
+| Next step obvious | 1 | J3 names each field |
+| Plain words | ½ | Postal code says the value is wrong but does not show "A1A 1A1" (review Nit 5) |
+| Error recovery | 1 | J4 summary and field agree |
+| Accessibility and screen sizes | 1 | No more identical link texts |
+| Trust and sources | 1 | The address words are now the panel's own |
+| Others | unchanged | Task completed 1, Feedback and state 1, Correct data 1, Speed 1, Visual quality 1 |
+
+**Score: 9.5/10. Pass.**

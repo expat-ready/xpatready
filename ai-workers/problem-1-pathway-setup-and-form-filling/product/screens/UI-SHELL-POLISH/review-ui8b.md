@@ -62,3 +62,25 @@ D1 concept fit: Partly (the 2 BIC-13 gaps). D2 standards: Met except BIC-13. D3 
 * The PR leaves out Upload template, PANEL-CANCEL-DIRTY (Cancel after typing does not ask), the address `window.confirm`, and moving Open a case onto `form-panel.tsx`. Each needs its X-row.
 
 Reviewer: Changes 86a262c9bf4f5926af835c0186671b80b023c891
+
+## Round 2 (diff only, P-277)
+
+Commit 6627a28c111e6be7e391d17628f29ddfeed8ac20; I read only `git diff 86a262c9bf..6627a28c11`.
+Run on an isolated copy at :4462 (`rev2_ui8b`, PLATFORM_IDENTITY=local, AI_LIVE=off). `check_ui8b_panels_browser.ts` passed **73/73, exit 0**. Journey score: **9.5/10** (round 2 section of `journey-test-reviewer-2026-12-18-ui8b.md`).
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### Round 1 findings
+* **Finding 1 (Important, address summary did not name its fields): fixed.** `address-panel.tsx:15-16` adds `ENTER` and `named()`. `named()` is used both for the summary line (`:49`) and for the field (`:57`), so the words come from one source. On the copy, with street number and city blank and postal code "12345", the summary reads "Enter the street number." / "Enter the city." / "Postal code is not in the expected format.", and each line matches its field's note. Q5 now asserts that every line equals its field's note and that no two lines are the same, at both widths. The builder's run against round-1 code went red (69/73), so the test catches the bug. C-2 row 57 follows the new code shape.
+* **Finding 2 (Important, invite duplicate row used two sources of words): fixed.** `invite-panel.tsx:52` `emailError(r)` is now used by both the summary line (`:85`) and the field (`:94`). On the copy, row 2's summary line is "Person 2: This email is also on an earlier row of this form, …" and its field note says the same. Q5 now sends two rows with the same email.
+  * The diff also changes which words win: the server's flag now comes before the form's own "already on another row". I checked this against `j_20.ts:189,203` and `check_pf6_staff_browser.ts:185,191`. Before Send, a duplicate has no server flag, so the form's words still show. After Send, the server's words show, which is what those tests expect. The builder reports both passing (j_20 66 passed, pf6 93/93). This is not a regression.
+* **Finding 3 (Nit, the j_27 wait checked the summary instead of the field): fixed.** `j_27.ts:103` and `check_fo4al_add_lead_browser.ts:193` now wait on `#add-lead-source-note`. That id is the field's own note, and Q5 depends on the same `${id}-note` id.
+
+### New in this diff
+5. **Nit: the postal code line says the value is wrong but not what is expected. Bug class: unclear words.** `address-panel.tsx:16` turns the server's words into "Postal code is not in the expected format.", and the error replaces the field's hint "Like A1A 1A1", so the expected format is shown nowhere. The field is named, so BIC-13 (the same words on the field and in the summary) is met; this only sharpens the wording. Fix: add `postal_code` to the words map for this case, e.g. "Enter a postal code like A1A 1A1." Optional.
+
+Nothing else in the diff breaks anything. `named()` only rewrites a leading "This", so server words that do not start with "This" pass through unchanged. `unit` cannot be blank-required, so its `ENTER` entry is unused but harmless.
+
+Fresh-reviewer note: finding 4 (Pre-existing, `window.confirm`) and the left-out rows from round 1 are unchanged and are not reopened here.
+
+Reviewer: Approve 6627a28c111e6be7e391d17628f29ddfeed8ac20

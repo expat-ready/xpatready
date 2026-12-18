@@ -39,6 +39,7 @@ Stop after 3 tries on any step.
   * I2, Invite people: a duplicate row's summary line and its field used different words. Both now come from one helper: the server's flag when there is one, otherwise the form's own "This email is already on another row."
   * Nit, the j_27 and fo4al waits for "Pick a source." now read the field's own note (`#add-lead-source-note`), not the first match.
   * Fail test: the check now leaves two address fields empty, puts the same email on two invite rows, and requires every summary line to carry its field's words with no two lines the same. Against round 1's panels it ran **69/73, exit 1** (I1 and I2 at both widths). With the fix it runs **73/73, exit 0**. After the fix, `check_fo4al` 27/27, `check_pf5s2` 55/55, `check_pf6` 93/93, `check_pf4dn` 15/15, `check_copy_c2` 18/18, `j_20` 66 passed with exit 0, `j_27` 11 passed with exit 0, and web lint exit 0.
+* **Review round 2** on 6627a28c11: Approve, 0 Important (record in `review-ui8b.md`). Its optional Nit is in the next commit: a refused postal code now says "Enter a postal code like A1A 1A1." on the field and in the summary. Re-run: `check_ui8b_panels_browser.ts` 73/73, `check_pf5s2_billing_browser.ts` 55/55, `check_copy_c2_billing_words.ts` 18/18, exit 0. A fresh reviewer checks that head.
 * `tsc --noEmit` (web) 0 errors; `npm run lint` (web) exit 0; `graph.mjs --check` exit 0; any ratchet 413 (base 413).
 * Not run here: the rest of the browser suites `select-suites.mjs` picks (a new shared web file selects every browser suite); the PR's own check runs them.
 

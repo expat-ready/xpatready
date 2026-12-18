@@ -13,7 +13,9 @@ const ORDER = ["unit", "street_number", "street_name", "city", "province_state",
 /** UI-8b review I1 (BIC-13): the server's field words are generic ("This is required."), so the panel names the field, in
  *  the same words on the field and in the summary: "Enter the city.", "Postal code is not in the expected format." */
 const ENTER: Record<string, string> = { unit: "Enter the unit.", street_number: "Enter the street number.", street_name: "Enter the street name.", city: "Enter the city.", province_state: "Choose the province or territory.", postal_code: "Enter the postal code." };
-const named = (k: string, m: string) => (/^This is required\.?$/.test(m.trim()) ? ENTER[k] ?? m : m.replace(/^This\b/, LABEL[k] ?? "This"));
+// Round 2 Nit: a refused postal code says what is expected, since the error hides the field's "Like A1A 1A1" hint.
+const named = (k: string, m: string) => (/^This is required\.?$/.test(m.trim()) ? ENTER[k] ?? m
+  : k === "postal_code" && /expected format/.test(m) ? "Enter a postal code like A1A 1A1." : m.replace(/^This\b/, LABEL[k] ?? "This"));
 /** UI-8b: each field's id, so a line of the problem summary can focus it. */
 const idOf = (k: string) => `address-${k.replace("_", "-")}`;
 const formOf = (a: AddressValue | null): Form => ({ unit: a?.unit ?? "", street_number: a?.street_number ?? "", street_name: a?.street_name ?? "", city: a?.city ?? "", province_state: a?.province_state ?? "", postal_code: a?.postal_code ?? "" });
