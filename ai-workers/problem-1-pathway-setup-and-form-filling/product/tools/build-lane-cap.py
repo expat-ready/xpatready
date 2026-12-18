@@ -52,7 +52,9 @@ def exempt_line(brief):
             return True
     return False
 FIRST_EXEMPT = re.compile(r"^[ \t*>#`-]*(/qa\b|/next\s+evidence\b)", re.I)
-NOTLANE = re.compile(r"^(Lead\b|Founder (desk|chat)\b|Desk\b|Strategy desk|Enforcer\b|qa\b|CTO\b|canary\b)", re.I)
+# qa(?!-\d+:): a row id "QA-1343: ..." is a builder lane (PIPE-BATCH-1218, the Lead's read of #7692); "qa ..." and
+# "QA-AFTER-MERGE" stay out. The same pattern as enforcer.sh C16's NOTLANE.
+NOTLANE = re.compile(r"^(Lead\b|Founder (desk|chat)\b|Desk\b|Strategy desk|Enforcer\b|qa(?!-\d+:)\b|CTO\b|canary\b)", re.I)
 STATUSMARK = re.compile(r"^[^\w]*\s*(?:(CURRENT|LIVE|ACTIVE|STANDBY|ENDED|DONE|PAUSED)\b)?[\s·:|-]*")
 NOBUILD = re.compile(r"\breview|\bevidence\b|\bP-214\b", re.I)
 # Lead start (review round 2, I1): the first line starts /lead, /desk or "Resume as Lead", or a `Kind: lead` line; never
@@ -257,6 +259,9 @@ def selftest():
     five = live(["screens PL-11b", "forms F2", "runtime R9", "GJ7 walk fix", "Film 1 shell", "Lead 14", "Founder desk 6",
                  "qa after-merge", "Enforcer", "reviewer PR 7012", "evidence E3", "main red P-214 fix", "ENDED old lane"])
     four = live(["screens PL-11b", "forms F2", "runtime R9", "GJ7 walk fix", "Lead 14", "qa x"])
+    ok("a row id QA-1343: is a build lane; qa ..., QA-AFTER-MERGE and qa-poll stay out (PIPE-BATCH-1218)",
+       build_title("QA-1343: clear the red check") and build_title("▶ CURRENT QA-12: fix") and not build_title("QA-AFTER-MERGE round 3")
+       and not build_title("qa after-merge") and not build_title("qa x") and not build_title("qa-poll PR #7471"))
     ok("kind: /next screens|forms|runtime and Kind: build are builds", kind(b) == "build" and kind("Kind: build\nrow") == "build" and kind("/next runtime x") == "build")
     ok("kind: Tag: P-214, Kind: review|qa|evidence|main-red, a first line /qa or /next evidence are exempt",
        all(kind(x) == "exempt" for x in ("/next runtime fix main red\nTag: P-214", "Kind: review\n/next screens", "Kind: qa", "/qa after-merge",

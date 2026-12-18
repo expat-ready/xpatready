@@ -96,7 +96,8 @@ c02() {   # $1 the Lead's copy, $2 the previous stamp's message
 istf() { python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone(d.timedelta(hours=5, minutes=30))).strftime(sys.argv[2]))' "$1" "$2"; }
 LOW=""; LDESK=""; REMIND=""; REMTXT=""; DEPS=""; FINISHED=""; PENDING=""; DESKTXT=""
 # Sessions that are not building lanes: the Lead and standbys, the Founder and strategy desks, the Enforcer, qa, CTO review.
-NOTLANE='^(Lead\b|Founder (desk|chat)\b|Desk\b|Strategy desk|Enforcer\b|qa\b|CTO\b|canary\b)'   # a canary is no building lane (fresh review 2)
+# qa(?!-\d+:): a row id "QA-1343: ..." is a building lane, "qa ..." and "QA-AFTER-MERGE" are not (PIPE-BATCH-1218; build-lane-cap.py's same pattern).
+NOTLANE='^(Lead\b|Founder (desk|chat)\b|Desk\b|Strategy desk|Enforcer\b|qa(?!-\d+:)\b|CTO\b|canary\b)'   # a canary is no building lane (fresh review 2)
 # A title may start with a status mark and word ("▶ CURRENT Lead ·", "⏸ STANDBY", "✓ ENDED"; PIPE-C16-READER): both are
 # stripped before the NOTLANE match; a STANDBY or ENDED (or DONE, PAUSED) session is not building, so never a lane.
 STATUSMARK='^[^\w]*\s*(?:(CURRENT|LIVE|ACTIVE|STANDBY|ENDED|DONE|PAUSED)\b)?[\s·:|-]*'
@@ -566,6 +567,9 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   ses "l1|Leaderboard lane|true|false|0" "l2|CTOR lane|true|false|0" "l3|a|true|false|0" "l4|b|true|false|0" "l5||true|false|0" "x1|Lead 4 standby|true|false|0" > "$d/sw.json"
   wrap 0 "$d/sw.json" "$d/Lw.json"
   c "FAIL C16 lanes-low: 4 building lanes" "C16: Leaderboard/CTOR titles are lanes, an untitled session and Lead 4 are not" c16 "$d/Lw.json" "$E" ""
+  ses "l1|QA-1343: clear the red check|true|false|0" "l2|▶ CURRENT QA-12: fix|true|false|0" "x1|QA-AFTER-MERGE round 3|true|false|0" "x2|qa after-merge|true|false|0" "x3|qa-poll PR #7471|true|false|0" > "$d/sq.json"
+  wrap 0 "$d/sq.json" "$d/Lq.json"
+  c "FAIL C16 lanes-low: 2 building lanes" "C16: a row id QA-1343: is a lane; QA-AFTER-MERGE, qa after-merge and qa-poll are not (PIPE-BATCH-1218)" c16 "$d/Lq.json" "$E" ""
   c "PASS C16 lanes-low: 5 building" "C16: back to 5: PASS, the low mark dropped" c16 "$d/L5.json" "$E" "lanes-low $((E - 1800))"; is "$LOW" "" "C16: no lanes-low in the stamp once 5 build"
   echo 'not json' > "$d/bad.json"; c "FAIL C16 lanes-low: UNKNOWN building lanes: sessions-live.json unreadable" "C16: unreadable sessions-live.json: UNKNOWN, never a silent PASS" c16 "$d/bad.json" "$E" ""
   # PIPE-C16-READER (Lead 68 hand-over: real 7, counted 10): rows written as arrays are UNKNOWN, never 0; titles with a
