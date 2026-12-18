@@ -9,6 +9,7 @@
 // Sample firms; live AI off, US$0, no model or vendor call.
 //   zsh studio/tools/isolated.sh screens_ir12 4441 start PLATFORM_IDENTITY=local && tsx studio/tests/check_ir12_front_door_browser.ts 4441 xr_studio_screens_ir12
 import "reflect-metadata";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -155,6 +156,25 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   const same = await p.evaluate(() => (window as unknown as { __ir12?: number }).__ir12 === 1);   // no reload on the way
   await p.getByPlaceholder("Search names, forms, documents").waitFor({ timeout: 15_000 }).catch(() => undefined); await p.waitForTimeout(300);
   ok("IR-12 BR-7 pass: the error page in its place, then Back gives Content with its search and no error page, without a reload", failed && same && await p.getByPlaceholder("Search names, forms, documents").inputValue() === "kept words ir12" && await p.locator("[data-error-page]").count() === 0);
+  await ctx.close();
+}
+// Review I3 on c2f59a7 (UI-10): "Your other open items are as you left them". A record's tab (a lead, the phone being typed)
+// keeps its typing while the view fails: the same element, never remounted, and no reload.
+{
+  const made = await (await fetch(`${BASE}/api/front-office/leads`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${session.token}` }, body: JSON.stringify({ requestId: randomUUID(), source: "Phone call", givenNames: "Kept", familyName: "Ir12", email: `kept${Date.now()}@ir12.example`, phone: "+1 416 555 0100", confirmedNew: true }) })).json() as { id?: string };
+  const { ctx, p } = await open({ staff: true });
+  await settle(p, `/front-office/leads/${made.id}`, (u) => u.pathname === `/front-office/leads/${made.id}`);
+  await p.locator("[data-ws-panel]:not([hidden]) [data-phone-edit-open]").click({ timeout: 30_000 });
+  const phone = p.locator("[data-ws-panel]:not([hidden]) [data-phone-input]");
+  await phone.fill("+14165550177");
+  await phone.evaluate((el) => { (el as unknown as { __ir12kept?: number }).__ir12kept = 1; });
+  await p.evaluate(() => { (window as unknown as { __ir12?: number }).__ir12 = 1; });
+  await p.evaluate(() => { history.pushState(null, "", "/_throw"); dispatchEvent(new PopStateEvent("popstate")); });   // the view moves to a failing page
+  const failed = await p.locator("[data-error-page]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  await p.goBack(); await p.waitForURL((u) => u.pathname === `/front-office/leads/${made.id}`, { timeout: 15_000 }).catch(() => undefined); await p.waitForTimeout(300);
+  const same = await p.evaluate(() => (window as unknown as { __ir12?: number }).__ir12 === 1);
+  const sameBox = await phone.evaluate((el) => (el as unknown as { __ir12kept?: number }).__ir12kept === 1).catch(() => false);
+  ok("IR-12 BR-7 pass (UI-10): the view fails, and the lead's tab keeps its typing (the same field, never remounted, no reload)", failed && same && sameBox && await phone.inputValue() === "+14165550177" && await p.locator("[data-error-page]").count() === 0, { failed, same, sameBox });
   await ctx.close();
 }
 

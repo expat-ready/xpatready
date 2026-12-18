@@ -67,7 +67,7 @@ export function isSettingsPage(path: string): boolean {
 const RECORDS: readonly [RegExp, RecordKind][] = [
   [/^\/cases\/clients\/[^/]+/i, "client"],
   [/^\/cases\/(?!clients(?:\/|$))[^/]+/i, "case"],
-  [/^\/clients\/[^/]+/i, "client"],
+  [/^\/clients\/(?!lmia-files(?:\/|$))[^/]+/i, "client"],   // breaker S3: an LMIA file (/clients/lmia-files/<id>) is no client
   [/^\/front-office\/leads\/[^/]+/i, "lead"],
 ];
 export type RecordKind = "case" | "client" | "lead";

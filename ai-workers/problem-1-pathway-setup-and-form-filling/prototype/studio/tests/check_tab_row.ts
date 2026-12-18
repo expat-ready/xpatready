@@ -20,6 +20,8 @@
 //      address; Close all (menu and button) keeps the pinned tab;
 //   R6 at most 12: with 12 lead tabs open, opening a 13th closes the least recently used unpinned tab (not the oldest:
 //      the oldest was shown again), says so with "Undo", and Undo brings it back and closes the 13th;
+//      (breaker on c2f59a7) Undo after the room was filled again, Back to a closed record's page and a typed 13th address
+//      with every tab pinned never make a 13th tab nor close a pinned one;
 //   R7 tabs that do not fit fold into "+N": the shown tabs and N add up to the open records, the row never widens the page,
 //      and "+N" opens a list of the folded ones; a folded one chosen from it comes forward;
 //   R8 a dot marks unsaved changes (a lead's phone being typed) and closing that tab asks first (dismissed: it stays);
@@ -69,6 +71,7 @@ ok("S0 the first load's own list agrees with hub-sections.ts on every entry, sec
 const records = ["/cases/abc", "/cases/abc/questionnaire", "/cases/abc/representative-review/2?x=1#y", "/cases/clients/client-a", "/clients/abc", "/front-office/leads/abc"];
 const notRecords = ["/", "/home", "/tasks", "/cases", "/cases/clients", "/clients", "/front-office/leads", "/front-office/prospects", "/platform/unmatched", "/account/calendar", "/account/email", ...mustBe];
 ok("S0 records: a case (any of its pages), a client and a lead; never Home, a list, Tasks or a settings page", records.every(isRecord) && !notRecords.some(isRecord), { notRec: records.filter((p) => !isRecord(p)), rec: notRecords.filter(isRecord) });
+ok("S0 (breaker S3) an LMIA file is no client record", !isRecord("/clients/lmia-files/abc") && !isRecord("/clients/lmia-files"));
 ok("S0 a case's pages are one record; two cases are two", sameItem("/cases/abc", "/cases/abc/review") && !sameItem("/cases/abc", "/cases/abd") && recordOf("/front-office/leads/x")?.kind === "lead" && recordOf("/cases/clients/k")?.kind === "client");
 const T = (id: string, path: string, extra: Partial<Tab> = {}): Tab => ({ id, path, title: id, nav: 0, type: NavigationType.Pop, scroll: 0, ...extra });
 const set = [T("v", "/home"), T("a", "/cases/a", { used: 5 }), T("b", "/front-office/leads/b", { used: 1, pinned: true }), T("c", "/cases/c", { used: 2 }), T("d", "/clients/d", { used: 3 })];
@@ -224,6 +227,19 @@ try {
     const undone = (await kept(p)).filter((t) => isRecord(t.path)).map((t) => t.path);
     ok("R6 Undo brings the closed tab back and closes the 13th", undone.length === 12 && undone.includes(LEADS[1].path) && !undone.includes(LEADS[12].path) && at(p) === LEADS[1].path, { undone, at: at(p) });
 
+    // Breaker M2 on c2f59a7: Undo after further changes never makes a 13th (a 13th closes one, the 13th is closed, another
+    // lead fills the room, then Undo).
+    const recs = async () => (await kept(p)).filter((t) => isRecord(t.path)).map((t) => t.path);
+    await follow(p, LEADS[12].path); await until(async () => at(p) === LEADS[12].path, 15_000); await p.waitForTimeout(300);
+    const afterM2 = await recs(), closedM2 = LEADS.slice(0, 12).map((l) => l.path).find((x) => !afterM2.includes(x));   // the one the 13th closed
+    await tabAt(p, LEADS[12].path).locator("[data-ws-close]").click(); await p.waitForTimeout(300);
+    await follow(p, LEADS[13].path); await until(async () => at(p) === LEADS[13].path, 15_000); await p.waitForTimeout(300);
+    if (await note.locator("[data-ws-undo]").count()) { await note.locator("[data-ws-undo]").click(); await p.waitForTimeout(400); }
+    ok("R6 (breaker M2) Undo after the room was filled again never makes a 13th tab", (await recs()).length === 12 && !(await recs()).includes(closedM2 ?? "-"), { recs: await recs(), closedM2, note: await note.innerText().catch(() => "") });
+    // Breaker M1 on c2f59a7: Back to a closed record's page reopens it, closing the least recently used one: still 12.
+    for (let i = 0; i < 40 && at(p) !== closedM2; i++) { await p.goBack(); await p.waitForTimeout(150); }
+    ok("R6 (breaker M1) Back to a closed record's page reopens it and keeps at most 12 tabs", at(p) === closedM2 && await until(async () => (await recs()).length === 12 && (await recs()).includes(closedM2 ?? "-"), 10_000), { at: at(p), closedM2, recs: await recs() });
+
     // ---------------------------------------------------------------------------------------- R7: "+N"
     const shown = await tabs(p), more = p.locator(`${STRIP} [data-ws-more]`);
     const n = Number(((await more.innerText().catch(() => "")) || "+0").replace("+", ""));
@@ -233,6 +249,11 @@ try {
     const pick = (await list.last().getAttribute("data-ws-path")) ?? "";
     await list.last().click();
     ok("R7 a folded tab chosen from the list comes forward and into the row", await until(async () => at(p) === pick && (await rowPaths(p)).includes(pick), 15_000), { pick, at: at(p) });
+    // Breaker M3 on c2f59a7: 12 pinned tabs and a 13th record's address typed: no pinned tab closes; its list shows, said.
+    await p.evaluate(() => { for (const k of Object.keys(sessionStorage).filter((x) => x.startsWith("xr.workspace.v1:"))) { const v = JSON.parse(sessionStorage.getItem(k)!); v.tabs = v.tabs.map((t: { pinned?: boolean }) => ({ ...t, pinned: true })); sessionStorage.setItem(k, JSON.stringify(v)); } });
+    const pinnedBefore = await recs(), typed = LEADS.map((l) => l.path).find((x) => !pinnedBefore.includes(x))!;
+    await p.goto(`${BASE}${typed}`); await p.locator(`${STRIP} [data-ws-notice]`).waitFor({ timeout: 30_000 }).catch(() => undefined);
+    ok("R6 (breaker M3) with 12 pinned tabs a typed 13th address closes none: its list shows, and the message says why", JSON.stringify((await recs()).sort()) === JSON.stringify([...pinnedBefore].sort()) && at(p) === "/front-office/leads" && /pinned/.test(await p.locator(`${STRIP} [data-ws-notice]`).innerText().catch(() => "")), { before: pinnedBefore.length, after: await recs(), at: at(p) });
     await p.context().close();
   }
 

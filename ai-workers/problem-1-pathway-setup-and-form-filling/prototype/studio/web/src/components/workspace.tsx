@@ -101,9 +101,10 @@ const keptTab = (t: unknown): t is { id: string; path: string; title: string } =
   return !!x && typeof x.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(x.id) && typeof x.path === "string" && x.path.startsWith("/") && !x.path.startsWith("//") && x.path.length <= 2000 && typeof x.title === "string";
 };
 /** A kept tab's flag, only when true: `pinned` (UI-10). */
-const keptFlags = (t: unknown) => ((t as { pinned?: unknown }).pinned === true ? { pinned: true } : {});
+const keptFlags = (t: unknown) => { const { pinned, used } = t as { pinned?: unknown; used?: unknown }; return { ...(pinned === true ? { pinned: true } : {}), ...(typeof used === "number" && Number.isFinite(used) ? { used } : {}) }; };   // breaker S2: a reload keeps the order tabs were used in
 /** UI-10: a full load (or a list kept before UI-10, with a tab per page) keeps every record tab and one view. */
 const records = (ts: Tab[]) => ts.filter((t) => !offRow(t)).length;
+const FULL = `${TAB_CAP} tabs are open, the most at once, and each is pinned or has unsaved changes. Close one to open another.`;
 /** One owner's kept tabs (well formed only, each id once). */
 function keptTabsOf(owner: string): Tab[] {
   try {
@@ -112,7 +113,8 @@ function keptTabsOf(owner: string): Tab[] {
   } catch { return []; }
 }
 /** The tabs kept in this browser tab, only when they are this session's (break B1: never the last person's). */
-function load(): { tabs: Tab[]; active: string; dropped: boolean } {
+type Load = { tabs: Tab[]; active: string; dropped: boolean | "full" };
+function load(): Load {
   let tabs: Tab[] = [], keptActive: unknown = null;
   try {
     const s = JSON.parse(sessionStorage.getItem(storeOf(ownerNow())) ?? "null") as { tabs?: unknown } | null;
@@ -121,7 +123,8 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
       tabs = onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP + 1).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0, ...keptFlags(t) }));
   } catch { /* none kept */ }
   tabs = oneView(tabs, new Set(typeof keptActive === "string" ? [keptActive] : []));   // UI-10: a list kept before UI-10 had a tab per page
-  tabs.forEach((t, i) => { t.used = t.id === keptActive ? tabs.length : i; });
+  const top = Math.max(0, ...tabs.map((t) => t.used ?? 0));
+  tabs.forEach((t, i) => { t.used = t.id === keptActive ? top + tabs.length + 1 : t.used ?? i; });   // breaker S2: kept order first; a list kept before it, by position
   const cur = here(), same = tabs.find((t) => sameItem(t.path, cur)), usr = (window.history.state as { usr?: unknown } | null)?.usr ?? null;   // a reload keeps the entry's router state
   if (same) { same.path = cur; same.state = usr; return { tabs, active: same.id, dropped: false }; }
   // Lead 13: an address typed or opened in this browser tab shows there, as a browser does (it never stacks a new tab on
@@ -135,19 +138,26 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
     return { tabs: [...tabs, v], active: v.id, dropped: false };
   }
   const t: Tab = { id: newId(), path: cur, title: guess(cur), nav: 0, type: NavigationType.Pop, scroll: 0, state: usr, used: tabs.length + 1 };
-  let dropped = false;
+  let dropped: Load["dropped"] = false;
   if (records(tabs) >= TAB_CAP) {   // break M2: at the cap, a tab without unsaved changes makes room, and the person is told
-    const free = roomFrom(tabs, "", (x) => !!draftsAt(itemOf(x.path)).length) ?? tabs.filter((x) => !offRow(x) && !x.pinned).pop() ?? tabs.filter((x) => !offRow(x)).pop();
-    if (free) { tabs.splice(tabs.indexOf(free), 1); dropped = true; }
+    const free = roomFrom(tabs, "", (x) => !!draftsAt(itemOf(x.path)).length);   // breaker M3: never a pinned tab, never one with unsaved changes
+    if (!free) {   // every one is pinned or unsaved: the record's list shows in the view instead, and the person is told
+      const list = listOf(cur), view = tabs.find(offRow);
+      window.history.replaceState({ ...(window.history.state ?? {}), usr: null }, "", list);
+      if (view) { view.path = list; view.title = guess(list); view.state = null; return { tabs, active: view.id, dropped: "full" }; }
+      const v: Tab = { id: newId(), path: list, title: guess(list), nav: 0, type: NavigationType.Pop, scroll: 0 };
+      return { tabs: [...tabs, v], active: v.id, dropped: "full" };
+    }
+    tabs.splice(tabs.indexOf(free), 1); dropped = true;
   }
   return { tabs: [...tabs, t], active: t.id, dropped };
 }
 
 /** Replaces BrowserRouter: one router per open tab; `children` (the app's routes) render once in each. */
 export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
-  const [{ tabs, active, dropped }, setWs] = React.useState<{ tabs: Tab[]; active: string; dropped?: boolean }>(load);
-  const [notice, setNotice] = React.useState<Notice | null>(dropped ? { text: `${TAB_CAP} tabs were open, the most at once, so one was closed to show this page.` } : null);
-  const usedNow = React.useRef(TAB_CAP + 2);   // UI-10: the order tabs were last shown in (least recently used makes room)
+  const [{ tabs, active, dropped }, setWs] = React.useState<{ tabs: Tab[]; active: string; dropped?: Load["dropped"] }>(load);
+  const [notice, setNotice] = React.useState<Notice | null>(dropped === "full" ? { text: FULL } : dropped ? { text: `${TAB_CAP} tabs were open, the most at once, so one was closed to show this page.` } : null);
+  const usedNow = React.useRef(Math.max(TAB_CAP + 2, ...tabs.map((t) => t.used ?? 0)) + 1);   // UI-10: the order tabs were last shown in (least recently used makes room)
   const [mounted, setMounted] = React.useState(() => new Set([active]));
   const mountedNow = React.useRef(mounted);   // QA-1078: mounted tabs keep their page when kept tabs join
   React.useEffect(() => { mountedNow.current = mounted; }, [mounted]);
@@ -164,7 +174,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     // FO-6cs (review I1): the client's signing page is never kept in any list: its address holds the link's token.
     const kept = (shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs).filter((t) => !SIGN_LINK.test(itemOf(t.path)) && !isFrontDoor(itemOf(t.path)));   // IR-12 (break m4): the front door is never a kept tab
     // PF-4bs3b (d): a public page's "#…" is a link's secret (/sign-in/callback#code=, /invitation#t=): kept without it.
-    if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title, pinned }) => ({ id, path: PUBLIC.test(itemOf(path)) ? path.split("#")[0] : path, title, ...(pinned ? { pinned } : {}) })), active })); } catch { /* not kept */ }
+    if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title, pinned, used }) => ({ id, path: PUBLIC.test(itemOf(path)) ? path.split("#")[0] : path, title, ...(pinned ? { pinned } : {}), ...(used ? { used } : {}) })), active })); } catch { /* not kept */ }
   }, [tabs, active]);
   React.useEffect(() => { setMounted((m) => (m.has(active) ? m : new Set(m).add(active))); }, [active]);
   // A tab coming forward reads its stale answers again, as a page did when it mounted before PF-31 (the app's staleTime,
@@ -205,11 +215,11 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     let rest = ts, undo: Notice["undo"] | undefined;
     if (isRecord(path) && records(ts) >= TAB_CAP) {
       const out = roomFrom(ts, a, unsaved);
-      if (!out) { setNotice({ text: `${TAB_CAP} tabs are open, the most at once, and each is pinned or has unsaved changes. Close one to open another.` }); return null; }
+      if (!out) { setNotice({ text: FULL }); return null; }
       rest = ts.filter((t) => t.id !== out.id); undo = { tab: out, at: ts.indexOf(out), opened: "", was: a };
       setMounted((m) => { const c = new Set(m); c.delete(out.id); return c; });
     }
-    const t: Tab = { id: newId(), path, title: guess(path), nav: 0, type: NavigationType.Push, scroll: 0, state: state ?? null, used: background ? 0 : ++usedNow.current };
+    const t: Tab = { id: newId(), path, title: guess(path), nav: 0, type: NavigationType.Push, scroll: 0, state: state ?? null, used: ++usedNow.current };   // breaker S1: a tab opened in the background is not the next to go
     now.current = { ...now.current, tabs: [...rest, t] };
     setWs((s) => ({ ...s, tabs: [...rest, t] }));
     setMounted((m) => new Set(m).add(t.id));
@@ -272,7 +282,8 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     const { tabs: ts } = now.current, opened = ts.find((t) => t.id === u.opened);
     if (opened && unsaved(opened)) { setNotice({ text: "The new tab has unsaved changes, so it stays open. Close a tab to bring the other back." }); return; }
     const rest = ts.filter((t) => t.id !== u.opened), back = [...rest.slice(0, u.at), u.tab, ...rest.slice(u.at)];
-    if (back.some((t) => t !== u.tab && sameItem(t.path, u.tab.path))) return;
+    if (back.some((t) => t !== u.tab && sameItem(t.path, u.tab.path))) { setNotice({ text: `“${u.tab.title}” is open already.` }); return; }
+    if (records(rest) >= TAB_CAP) { setNotice({ text: `${TAB_CAP} tabs are open again, so “${u.tab.title}” cannot come back. Close a tab, then open it again.` }); return; }   // breaker M2: Undo never makes a 13th
     now.current = { ...now.current, tabs: back }; setWs((s) => ({ ...s, tabs: back }));
     setMounted((m) => { const c = new Set(m); c.delete(u.opened); return c; });
     show(u.tab.id);
@@ -320,15 +331,22 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
       const cur = here(), { tabs: ts, active: a } = now.current, usr = (window.history.state as { usr?: unknown } | null)?.usr ?? null;
       const t = isRecord(cur) ? ts.find((x) => !offRow(x) && sameItem(x.path, cur)) : ts.find((x) => x.id === a && offRow(x)) ?? ts.find(offRow);
       if (!t) {
+        let rest = ts;
+        if (isRecord(cur) && records(ts) >= TAB_CAP) {   // breaker M1: Back to a closed record never makes a 13th tab
+          const out = roomFrom(ts, a, unsaved), back = ts.find((x) => x.id === a);
+          if (!out) { setNotice({ text: FULL }); if (back) window.history.pushState({ ws: back.id, usr: back.state ?? null }, "", back.path); return; }
+          rest = ts.filter((x) => x.id !== out.id); setMounted((m) => { const c = new Set(m); c.delete(out.id); return c; });
+          setNotice({ text: `At most ${TAB_CAP} tabs: “${out.title}” was closed.` });
+        }
         const n: Tab = { id: newId(), path: cur, title: guess(cur), nav: 0, type: NavigationType.Pop, scroll: 0, state: usr, used: ++usedNow.current };
-        now.current = { tabs: [...ts, n], active: n.id }; setWs({ tabs: [...ts, n], active: n.id }); setMounted((m) => new Set(m).add(n.id)); return;
+        now.current = { tabs: [...rest, n], active: n.id }; setWs({ tabs: [...rest, n], active: n.id }); setMounted((m) => new Set(m).add(n.id)); return;
       }
       const used = ++usedNow.current;
       setWs((s) => ({ active: t.id, tabs: s.tabs.map((x) => (x.id === t.id ? { ...x, used, path: cur, state: usr, nav: x.nav + 1, type: NavigationType.Pop } : x)) }));
     };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
-  }, []);
+  }, [unsaved]);
   // Links: inside a workspace frame, Ctrl/Cmd/middle-click opens a background tab; a menu or record link opens or focuses one.
   React.useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -535,6 +553,7 @@ export function WorkspaceStrip() {
     const away = (e: Event) => { if (!moreBox.current?.contains(e.target as Node) && !moreList.current?.contains(e.target as Node)) setMore(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setMore(false); document.querySelector<HTMLButtonElement>("[data-workspace]:not([hidden]) [data-ws-more]")?.focus(); } };
     document.addEventListener("pointerdown", away, true); document.addEventListener("keydown", esc);
+    moreList.current?.querySelector<HTMLButtonElement>("[data-ws-more-item]")?.focus();   // review N2: the list opens on its first item
     return () => { document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", esc); };
   }, [more]);
   const closeMenu = React.useCallback((refocus: boolean) => { setMenu((m) => { if (m && refocus) focusTab(m.id); return null; }); }, []);
