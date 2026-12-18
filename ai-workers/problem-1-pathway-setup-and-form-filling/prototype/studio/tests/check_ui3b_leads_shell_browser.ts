@@ -8,7 +8,8 @@
 //      Retainer templates, Lead assignment) on Leads; Bookings' (Calendar, Booking types, Timings) on Bookings;
 //   L4 at 390 the staff menu's rows are there (Cases reachable) and the header names the firm; no sideways scroll;
 //   L5 a click on Cases from Leads opens the cases list in the same shell;
-//   L7 (break M1) at 1024 the area's menu sits above the page and the page keeps at least 700 px; at 1440 beside it;
+//   L7 (break M1) at 768 and 1024 the area's menu sits above the page, the page keeps the window less the staff column
+//      and there is no sideways scroll; at 1440 the menu sits beside it;
 //   L6 axe-core (WCAG 2.0/2.1/2.2 A and AA): 0 serious or critical on each page at 1440 and 390.
 //   Fail side: on origin/main (the Sales frame) L1, L2 and L5 fail: its header reads "Sales" and it has no staff menu.
 // Sample firm and Sample staff only; US$0, no model call, live AI off. Shots (deviceScaleFactor 1) to SHOTS if set.
@@ -80,12 +81,14 @@ async function main() {
     // L7 (break M1): from 768 to 1279 px the area's menu sits above the page, never beside it, so the page keeps its width
     // beside the staff column (at 1024: 1024 - 248 - the gutters); from 1280 it sits beside the page, as the hub's.
     for (const [name, path, area] of PAGES) {
-      for (const w of [1024, 1440]) {
+      for (const w of [768, 1024, 1440]) {
         await p.setViewportSize({ width: w, height: 900 }); await open(p, path);
         const box = await p.evaluate((a) => { const m = document.querySelector(`[data-area-menu="${a}"] > nav`), pg = document.querySelector(`[data-area-menu="${a}"] > div:last-child`);
           if (!m || !pg) return null; const mr = m.getBoundingClientRect(), pr = pg.getBoundingClientRect(); return { page: Math.round(pr.width), menuBottom: Math.round(mr.bottom), pageTop: Math.round(pr.top), menuRight: Math.round(mr.right), pageLeft: Math.round(pr.left) }; }, area);
-        ok(w < 1280 ? `UI-3b L7 (break M1): ${name} at ${w}: ${area}' menu sits above the page, which keeps at least 700 px` : `UI-3b L7: ${name} at ${w}: ${area}' menu sits beside the page`,
-          !!box && (w < 1280 ? box.menuBottom <= box.pageTop + 1 && box.page >= 700 : box.menuRight <= box.pageLeft), box);
+        // Below 1280 the page has the window less the 248 px staff column and at most 2 x 32 px of gutter (768: 456, 1024: 712).
+        const sideways = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        ok(w < 1280 ? `UI-3b L7 (break M1): ${name} at ${w}: ${area}' menu sits above the page, which keeps the window's width less the staff column, and no sideways scroll` : `UI-3b L7: ${name} at ${w}: ${area}' menu sits beside the page`,
+          !!box && (w < 1280 ? box.menuBottom <= box.pageTop + 1 && box.page >= w - 248 - 64 && sideways <= 1 : box.menuRight <= box.pageLeft), { ...box, sideways });
       }
     }
     await wide.c.close();
