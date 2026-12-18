@@ -6,6 +6,7 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Notice, Panel } from "@/components/ui/controls";
+import { ErrorSummary, PanelGroup } from "@/components/ui/form-panel";   // UI-8b: the panel pattern of Open a case
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { money } from "./billing-contract";
 import { Changed, CHANGE_WORDS, choice, confirmLabel, plainName, Plans, Preview, priceWords, whatHappens, yearly, type Period } from "./plan-change-contract";
@@ -36,9 +37,8 @@ export function PlanChangePanel({ open, onOpenChange, current, period: startPeri
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<{ text: string; card: boolean } | null>(null);
   const [stale, setStale] = React.useState(false);
-  const errorBox = React.useRef<HTMLDivElement>(null);
+  const [refused, setRefused] = React.useState(0);
   React.useEffect(() => { if (open) { setPeriod(startPeriod ?? "month"); setPlan(null); setError(null); setStale(false); } }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps -- reset on each opening only
-  React.useEffect(() => { if (error) errorBox.current?.focus(); }, [error]);
 
   const plans = useQuery({ queryKey: ["pf", "plans", "public", token], enabled: open, retry: false, queryFn: async () => {
     // The public pricing read refuses a staff token (403), so it is asked as the pricing page asks it: no token.
@@ -64,7 +64,7 @@ export function PlanChangePanel({ open, onOpenChange, current, period: startPeri
     } catch (e) {
       const code = e instanceof StaffApiError ? e.problem.code : undefined;
       if (code === "PREVIEW_STALE") { setStale(true); void preview.refetch(); }   // BR-4: never charge a number not shown
-      else setError({ text: refusal(e, "We could not change your plan. Nothing was changed. Try again in a few minutes."), card: code === "PAYMENT_FAILED" });
+      else { setError({ text: refusal(e, "We could not change your plan. Nothing was changed. Try again in a few minutes."), card: code === "PAYMENT_FAILED" }); setRefused((n) => n + 1); }
     } finally { setBusy(false); }
   };
 
@@ -73,20 +73,23 @@ export function PlanChangePanel({ open, onOpenChange, current, period: startPeri
   const fromYearly = cpPrice && startPeriod ? yearly(cpPrice.amountCents, startPeriod) : null;
   return (
     <Panel open={open} onOpenChange={onOpenChange} confirmClose={() => !busy} title="Change plan" description={CHANGE_WORDS.hint} returnFocus={returnFocus}
-      footer={<><Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+      footer={<><Button variant="secondary" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
         <Button onClick={confirm} busy={busy} disabled={!p || blocked || busy || preview.isFetching} data-change-confirm>{p ? confirmLabel(p) : "Confirm change"}</Button></>}>
-      <fieldset className="mb-5">
-        <legend className="mb-2 text-sm font-semibold">Period</legend>
+      {/* UI-8b (§11.1, G21): a refused change says so at the top under "There is a problem", and focus moves there. */}
+      {error ? <div className="mb-4"><ErrorSummary problems={[]} shown={refused}>
+        <span className="text-text-danger" data-change-error>{error.text}</span>{error.card ? <div className="mt-2"><Button size="sm" variant="outline" onClick={onCard} data-change-card>Update card or pay</Button></div> : null}
+      </ErrorSummary></div> : null}
+      {/* UI-8b (§11.1): Period and Plan are bordered groups, each with one line of purpose. */}
+      <PanelGroup name="period" legend="Period" purpose="How often you pay." className="mb-4">
         <div role="radiogroup" aria-label="Billing period" onKeyDown={arrows} className="inline-flex overflow-hidden rounded-lg border border-border">
           {(["month", "year"] as const).map((x) => (
             <button key={x} type="button" role="radio" aria-checked={period === x} tabIndex={period === x ? 0 : -1} disabled={busy} onClick={() => switchPeriod(x)} data-period={x}
               className={`px-4 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${period === x ? "bg-primary text-primary-foreground" : "bg-surface hover:bg-text/5"}`}>{x === "month" ? "Monthly" : "Yearly"}</button>
           ))}
         </div>
-      </fieldset>
+      </PanelGroup>
 
-      <fieldset className="mb-5">
-        <legend className="mb-2 text-sm font-semibold">Plan</legend>
+      <PanelGroup name="plan" legend="Plan" purpose="The plan to move to. Your current plan is marked." className="mb-4">
         {plans.isError ? <Notice tone="warn"><span data-plans-error>{CHANGE_WORDS.plansError}</span></Notice>
           : !plans.data ? <div role="status" aria-label="Loading plans" className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-lg bg-text/5" />)}</div>
           : <>
@@ -103,7 +106,7 @@ export function PlanChangePanel({ open, onOpenChange, current, period: startPeri
                 </button>); })}
             </div>
           </>}
-      </fieldset>
+      </PanelGroup>
 
       <section aria-labelledby="pc-what" aria-live="polite" className="rounded-lg bg-text/5 p-3 text-sm" data-what-happens>
         <h3 id="pc-what" className="mb-1 font-semibold">What happens</h3>
@@ -125,9 +128,6 @@ export function PlanChangePanel({ open, onOpenChange, current, period: startPeri
             </div> : null}
           </>}
       </section>
-      {error ? <div ref={errorBox} tabIndex={-1} className="mt-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <Notice tone="danger"><span data-change-error>{error.text}</span>{error.card ? <div className="mt-2"><Button size="sm" variant="outline" onClick={onCard} data-change-card>Update card or pay</Button></div> : null}</Notice>
-      </div> : null}
     </Panel>
   );
 }

@@ -202,7 +202,11 @@ try {
   const words3 = await row(owner, 3).innerText().catch(() => "");
   ok("J-20 W1 fail (QA-773): the duplicate row does not stop Send; it stays with the server's words (an earlier row of this form, which counts for this person)", rowsLeft === 3 && (await owner.getByLabel("Email, person 3").inputValue().catch(() => "")) === A_TWICE && words3.includes("This email is also on an earlier row of this form, which counts for this person, so this row was not sent."), words3);
   ok("J-20 W1: each flagged row shows its own reason on its own row (already staff; already invited)", words1.includes("This person is already on your firm's staff.") && !words1.includes("invitation") && /already (has a pending invitation|invited)/i.test(words2) && !words2.includes("already on your firm's staff"), { words1, words2 });
-  ok("J-20 W1 (break m5): focus goes to the first flagged row's Email field, not the panel", await owner.evaluate(() => document.activeElement?.getAttribute("aria-invalid") === "true" && !!document.activeElement?.closest('[data-invite-row="1"]')));
+  // UI-8b (UI-SHELL-POLISH §11.1, G21; was break m5's focus on the row): focus goes to "There is a problem", whose first
+  // line is the first flagged row's words and moves focus to its Email field.
+  const onSummary = await owner.evaluate(() => document.activeElement?.hasAttribute("data-error-summary") ?? false);
+  await owner.locator("[data-error-summary-link]").first().click();
+  ok("J-20 W1 (break m5, UI-8b): focus goes to the problem summary, not the panel; its first line moves focus to the first flagged row's Email field", onSummary && await owner.evaluate(() => document.activeElement?.getAttribute("aria-invalid") === "true" && !!document.activeElement?.closest('[data-invite-row="1"]')));
   ok("J-20 W1: the form says how many were not invited", (await owner.locator("[data-invite-form-error]").innerText({ timeout: 2_000 }).catch(() => "")).includes("3 people were not invited."));
   ok("J-20 W1: each flagged row's Email field is marked invalid for screen readers", await owner.getByLabel("Email, person 1").getAttribute("aria-invalid") === "true" && await owner.getByLabel("Email, person 2").getAttribute("aria-invalid") === "true");
   const axe = await new AxeBuilder({ page: owner }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
