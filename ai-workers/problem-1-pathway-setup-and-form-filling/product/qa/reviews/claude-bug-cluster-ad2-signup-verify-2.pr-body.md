@@ -69,7 +69,7 @@ Sign up at `/sign-up`, open the email from the demo inbox, wait a minute on "Con
     * I1: Confirm pressed while a new code is being sent waits, and a send's late answer never replaces the "Email confirmed" view. A new check line holds the resend answer; with the guard removed, the check exits 1.
     * N1: a registration the identity provider no longer holds is the one 404, not a 500.
     * N2: the wording is now "We sent you a code less than a minute ago."
-  * Fresh reviewer round 2, diff only, comes next.
+  * Fresh reviewer round 2, diff only: **Approve** on 34d2569722, with one optional Nit (N3: Confirm shows no busy state while a new code is being sent), not pushed. Its notes are below; they are kept here rather than in `screens/CL-AD2/fresh-review.md` so the approved head keeps its approval.
 
 Mutation: removing the one-minute wait in `resendDoor` (`api/src/platform/firms/signup.ts`) makes `tests/check_cluster_ad2_signup_verify.ts` exit 1.
 
@@ -80,6 +80,31 @@ Done when: `tests/check_cluster_ad2_signup_verify.ts` passes twice on a fresh is
 Docs read: none (no new library API)
 
 Cost: US$0, live AI off, no real email (local mail port and the demo inbox).
+
+## Review notes (moved here to keep the approval)
+### Fresh reviewer, round 2 (diff only: `git diff 262f5621502c..34d256972245`, REVIEW.md §6)
+**0 Important, 1 Nit, 0 Pre-existing.** Verdict: **Approve**.
+
+Earlier findings, checked against this diff only:
+- **I1: fixed, at the root cause.**
+  - `verify-page.tsx` adds a `sendingNow` ref. `sendNew` sets it and clears it in `finally`.
+  - Confirm returns while it is set, so no firm can be made on a code that is being replaced.
+  - `sendNew` returns on success and on error once `done.current` is set, so a late answer never replaces "Email confirmed".
+  - New check line: it holds the resend answer with `page.route`, presses Confirm, and asserts the form stays and no firm is made (`{"view":"form","firms":"0"}`).
+  - Builder's mutation (drop `|| sendingNow.current`): the check exits 1. Not rerun by me.
+- **N1: fixed.** `signup.ts`: `reissue`'s "no live registration" now gives the one 404 (`notFound()`); other errors still throw.
+- **N2: fixed.** The words now read "We sent you a code less than a minute ago. Wait a minute, then ask again."
+
+My run on a fresh isolated copy built from this head (`fresh_ad2 :4615`, local identity): **37/37, exit 0**, stopped after.
+
+New, inside the diff:
+- **N3 Nit: a Confirm press during a send is ignored with no word on the page.**
+  - Bug class: missing feedback.
+  - Where: `verify-page.tsx:75`.
+  - The button shows no busy state. The send usually answers within a second, and then the field is emptied for the new code, so the person is not stuck.
+  - Fix (optional): show Confirm as busy while `sending`, or say "Sending a new code…".
+
+Fresh reviewer: Approve 34d256972245f2d1d129607ec4a8a3723306b048
 
 ## Questions
 * Question for the tech lead: the one-minute wait between codes and the 20-per-IP resend limit are Sample (`RESEND_WAIT_SECONDS`, `resendPerIp`); P-1111's standard times name neither. Recommendation: keep them (GOV.UK and Cognito both use about a minute). Each can be undone with one constant.
