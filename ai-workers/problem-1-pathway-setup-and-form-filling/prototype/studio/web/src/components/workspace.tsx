@@ -351,9 +351,12 @@ export function WorkspaceStrip() {
   React.useLayoutEffect(() => {
     const el = box.current, root = document.documentElement;
     if (!el || !shownHere || !drawn) return;
-    const put = () => root.style.setProperty("--ws-top", `${56 + el.offsetHeight}px`);
-    put(); const ro = new ResizeObserver(put); ro.observe(el);
-    return () => { ro.disconnect(); root.style.removeProperty("--ws-top"); };
+    // UI-1a (CI on #7631): the strip's real foot, not 56 + its height: at the page's top a Sample ribbon (--sample-ribbon-h)
+    // sits above it and the strip only sticks at 56 px once the ribbon has scrolled away, so a panel's backdrop at a fixed
+    // 56 + height covered the tabs' lower part (made reachable by UI-1a's taller scroll padding, which leaves the page at 0).
+    const put = () => root.style.setProperty("--ws-top", `${Math.max(56 + el.offsetHeight, Math.round(el.getBoundingClientRect().bottom))}px`);
+    put(); const ro = new ResizeObserver(put); ro.observe(el); window.addEventListener("scroll", put, { passive: true });
+    return () => { ro.disconnect(); window.removeEventListener("scroll", put); root.style.removeProperty("--ws-top"); };
   }, [shownHere, drawn]);
   // Breaker M3 on 2fd5352aa: the strip appearing (a second item opened, often by Ctrl-click in a list) or going away must not
   // move the page under the pointer. Where the page's main sat is read just before the strip changes (in render, before the
