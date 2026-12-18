@@ -31,6 +31,10 @@ export function tooLarge(kind: ImageKind): never {
   const detail = tooLargeWords(kind);
   throw new HttpException({ type: "https://expatready.local/problems/too-large", title: "Too large", status: 413, detail, message: detail, code: "TOO_LARGE", limit: IMAGE_LIMITS[kind].words }, 413);
 }
+/** UI-4a: the staff header's colour when the firm has set none: the app's brand primary (web tokens.css
+ *  --erv2-primary-600, the "primary" of UI-SHELL-POLISH §11.2: white on it 5.9:1), not NEUTRAL_COLOUR, which is the
+ *  client pages' and emails' neutral look. check_ui4a_header_colour_contract.ts keeps the two files equal. */
+export const HEADER_COLOUR_FALLBACK: string = "#0862c5";
 const notFound = (): never => problem(404, "Not found", "There is nothing here.", { code: "NOT_FOUND" });
 
 export class BrandingImages {
@@ -68,11 +72,15 @@ export class BrandingImages {
 
   /** IR-3: GET /api/platform/branding/header: the firm's name for its own staff's header, whatever the firm's status (a new
    *  firm is still setting up), never the key; and its logo link only while the image door serves it (an active or trial
-   *  firm, publicImage), else null, so a page never asks for an image that answers 404 (review r1 I1). */
+   *  firm, publicImage), else null, so a page never asks for an image that answers 404 (review r1 I1).
+   *  UI-4a (UI-SHELL-POLISH concept §7, §8 row UI-4): and the firm's brand colour for the header's monogram, always a
+   *  #rrggbb: the firm's own (Branding, already at least 4.5:1 on white), else the app's brand primary. A stored colour
+   *  that no longer fits reads as not set (readBranding). The same caller as before reads it: no new permission. */
   async header(s: StaffContext) {
     const firm = await this.d.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId }, select: { key: true, operatingName: true, status: true } });
     const served = ["ACTIVE", "TRIAL"].includes(firm.status);
-    return { name: firm.operatingName, logo: served ? imageLink(this.d.publicBase, firm.key, "logo", await readImage(this.d.db, s.firmId, "logo")) : null };
+    const { colour } = await readBranding(this.d.db, s.firmId, ["colour"]);
+    return { name: firm.operatingName, logo: served ? imageLink(this.d.publicBase, firm.key, "logo", await readImage(this.d.db, s.firmId, "logo")) : null, colour: colour ?? HEADER_COLOUR_FALLBACK };
   }
 
   /** The staff read's image part: each kind's link and size, or null. */
