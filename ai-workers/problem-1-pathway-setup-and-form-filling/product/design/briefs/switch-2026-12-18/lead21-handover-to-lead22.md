@@ -189,3 +189,4 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 
 ## 19:5x IST: the QA lane's next work
 * QA-AFTER-MERGE finished rounds 1 to 5 (3ace8083; https://github.com/expat-ready/xpatready/pull/7777 queued). **Round 6 given to it: QA-1111, 1122, then 394, 292, 334, 1130**, all claimed fixed by https://github.com/expat-ready/xpatready/pull/7485 and still open in BUGS.md. Taken out of brief 18. It pushes to its own n1 branch once #7777 has merged; it cannot message back, so read its transcript at each check.
+* **19:49 IST:** https://github.com/expat-ready/xpatready/pull/7631 merged 19:44 (UI-7 woken; UI-1a can be archived) and #7777 merged 19:48 (the QA lane may push to n1 again; round 6 is running). #7679 is queued. **The slot #7631 freed went to #7715, the oldest waiting, not to a Film 1 PR.** Open a records PR for l21b (no conflict with main) once #7679 has merged.
