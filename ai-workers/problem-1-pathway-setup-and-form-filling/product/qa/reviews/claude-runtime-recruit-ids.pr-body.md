@@ -28,14 +28,21 @@ What could break: the screen `web/src/runtime/lmia/file-page.tsx` reads `fields`
 * The test against main's `recruitment.ts` (the fix swapped out): **57/61, exit 1**, the four new pass lines FAIL. On the branch: **61/61, exit 0** (isolated copy runtime_recids :4431).
 
 ## Checks
-CHECKS_PLACEHOLDER
+* `run-suites.sh --changed origin/main..HEAD` chose 503 suites (every browser suite: `file-page.tsx` sits under the shell graph), in effect ALL; stopped after ~11 min (no FAIL before the stop). As `/next` §4 says, the touched files' suites ran by their usage lines: `run-suites.sh --only "check_cs98c_recruitment.ts check_cs98c_reminders.ts check_csw3_firm_scope.ts check_corp_filters_browser.ts"` at a5e0db6d5a **exit 0** (recruitment 61/61, reminders 19/19, csw3 firm scope 166/166, corp filters browser 46/46). The PR's check runs the rest.
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
+* `module-cards.py pr`: 0 modules touched (`Card unchanged: case-delivery/corporate is in no module card's paths`); its one FAIL, `api/src/MODULE.cases.md` at 41 lines, is on main already.
+* No walk at 1440 px: API answers only; the screen's one effect (several field errors at once) is the reviewer's Nit below.
 
 ## Review
-REVIEW_PLACEHOLDER
+* Round 1, a fresh screen-reviewer on a5e0db6d5a9eb916e610f1012cd4ddc137664931: **Approve**, 0 Important, 1 Nit, 0 Pre-existing (`qa/reviews/claude-runtime-recruit-ids.review.md`). It re-ran the check (61/61) and `check_cs98c_reminders.ts` (19/19).
+  * Nit 1 (several problems: the banner shows "2 fields need a change: candidates.0.name: …", internal paths): not taken here. It is the shared `parseInput`'s wording on every platform door, and the fields are also marked one by one; a screen follow-up ("Check the 2 marked fields.") would change `file-page.tsx`, outside this row. Listed under Questions.
+* Round 2 (diff since a5e0db6d5a: records and the merge of main): below, in the staged `.approve`.
 
 Duplicate check: searched BACKLOG.md (only NIGHTLY-J10-IDS-MINORS names it), history/BACKLOG-done-*.md, open and closed PRs ("NIGHTLY-J10-IDS-MINORS": none; open PRs touching `corporate/recruitment.ts` or `check_cs98c_recruitment.ts`: none), main's code (the first-issue `parsed()` and the case-sensitive `idOf` still there) and qa/BUGS.md; none.
 
 Docs read: none (no new library API: `safeParse` with a per-parse `error` map, `transform` and `unrecognized_keys` are already used in `platform/http/input.ts` and `api/src/case-documents.ts`, zod 4.6.7).
+
+Card unchanged: case-delivery/corporate is in no module card's paths.
 
 Touches: `prototype/studio/api/src/case-delivery/corporate/recruitment.ts`, `prototype/studio/tests/check_cs98c_recruitment.ts`.
 
@@ -43,6 +50,7 @@ On the demo: no visible change in the normal path; on :4400 a staff member savin
 
 Cost: US$0.
 
-Questions: none.
+Questions:
+* For the tech lead: the reviewer's Nit 1, the LMIA file page's banner word for word shows the multi-field detail with internal paths. Recommendation: a small screens follow-up (`file-page.tsx`: "Check the N marked fields." when `fields` has more than one).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
