@@ -1,0 +1,1 @@
+Entry points: `checkpoint/220-employer-story.ts` (CORP-GOLDEN, finished story only: the Sample employer, its LMIA file and two linked worker cases, through `../demo-employer-story.ts`; runs after SE-3's 210).
