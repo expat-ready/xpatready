@@ -16,11 +16,13 @@ import { useStaff } from "../sales/sales-frame";
 import { staffApi, StaffApiError, staffToken } from "../sales/session";
 import { CONSENT_TEXT, CONSENT_TEXT_VERSION, R_KEY, SigningState, type Retainer } from "./contract";
 import { NewTabLink } from "@/components/new-tab-link";
+import { dateWords, LOADING_TIME } from "@/lib/format";
+import { useFirmZone } from "@/lib/firm-zone";
 
 const POLL_MS = 10_000, POLL_MAX_MS = 60_000;   // A-4: every 10 s while it waits, doubling on a failure, at most a minute
 const RENEW_BEFORE_MS = 30_000;                  // A-3: a fresh link 30 s before the frame's link ends, while it has not loaded
-const DAY = new Intl.DateTimeFormat("en-CA", { day: "numeric", month: "short", year: "numeric" });
-const day = (iso: string | null | undefined) => (iso ? DAY.format(new Date(iso)) : "");
+/** QA-613: through the one formatter (lib/format.ts), in the firm's zone; "…" while the zone loads. */
+const day = (iso: string | null | undefined, zone: string | null) => (!iso ? "" : zone ? dateWords(iso, zone) : LOADING_TIME);
 const LOST = "We could not open the signing page. Try again.";
 const WORDING = "The consent wording changed. Open the agreement again to read it.";
 /** A-5 (challenge m2): the API's LINK_LOST says "Send it again", which a Client signed retainer cannot do; this page offers
@@ -53,6 +55,7 @@ type Phase = "ready" | "opening" | "frame";
 /** S1: the "Sign for the firm" card. Rendered for a retainer in Client signed or Signed; it shows nothing on Signed unless
  *  this person has just signed here (then the success line, A-4). */
 export function FirmSignCard({ r, client, repName, onChanged }: { r: Retainer; client: string; repName: string; onChanged: () => Promise<unknown> }) {
+  const zone = useFirmZone();   // QA-613: dates in the firm's zone, never the browser's
   const me = useStaff(), qc = useQueryClient();
   const clientSigned = r.status === "CLIENT_SIGNED";
   const [phase, setPhase] = React.useState<Phase>("ready"), [agree, setAgree] = React.useState(false);
@@ -110,7 +113,7 @@ export function FirmSignCard({ r, client, repName, onChanged }: { r: Retainer; c
             : !mine ? <p className="mt-2 text-sm" data-waiting-firm>Waiting for {rep} to sign for the firm.</p>
               : (
                 <div className="mt-2 flex flex-col gap-3">
-                  <p className="text-sm">{client} signed{clientAt ? ` on ${day(clientAt)}` : ""}. You sign last, as the representative.</p>
+                  <p className="text-sm">{client} signed{clientAt ? ` on ${day(clientAt, zone)}` : ""}. You sign last, as the representative.</p>
                   {error ? <Notice tone="danger" title={error} /> : null}
                   {framed ? (
                     <>
@@ -148,6 +151,7 @@ export function useSignedFilesPending(retainerId: string | undefined, signed: bo
 /** S2: "Signed copy" and "Evidence" of a retainer signed electronically by everyone, for a person with
  *  agent/retainer:download (B-1). `line` adds "Signed by <client> and <representative> on <date>." (the card). */
 export function SignedFiles({ retainerId, client, line = false }: { retainerId: string; client: string; line?: boolean }) {
+  const zone = useFirmZone();   // QA-613: dates in the firm's zone, never the browser's
   const me = useStaff(), toast = useToast();
   const mayDownload = can(me, R_KEY.download);
   const state = useSigningState(retainerId, mayDownload, () => false);
@@ -172,7 +176,7 @@ export function SignedFiles({ retainerId, client, line = false }: { retainerId: 
   };
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 max-sm:basis-full max-sm:flex-col max-sm:items-start" data-signed-files>
-      {line ? <span data-signed-line>Signed by {client} and {rep} on {day(lastSigned(s))}.</span> : null}
+      {line ? <span data-signed-line>Signed by {client} and {rep} on {day(lastSigned(s), zone)}.</span> : null}
       <Button variant="link" size="sm" className="max-sm:min-h-11" busy={busy === "signed"} aria-label={`Download the signed copy of ${client}'s retainer`} onClick={() => void get("signed")}>Signed copy</Button>
       <Button variant="link" size="sm" className="max-sm:min-h-11" busy={busy === "evidence"} aria-label={`Download the signing evidence (audit trail) of ${client}'s retainer`} title="Who signed, when and how, from the signing provider." onClick={() => void get("evidence")}>Evidence</Button>
     </span>
