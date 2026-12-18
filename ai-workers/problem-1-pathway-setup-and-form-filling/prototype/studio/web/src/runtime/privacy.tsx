@@ -11,6 +11,7 @@ import { useRecording } from "@/lib/demo-chrome";   // IR-1
 import { privateHeadline } from "./minor-batch-b";   // MINOR-BATCH-B: QA-357
 import { resendEndsLinkWords } from "./minor-batch-e";   // BULK-MINOR-E: QA-368
 import { LINK_WORDS, resendWords, type PeoplePrivacy, type PersonPrivacy, type ProgressOnly } from "../../../contracts/person-link";
+import { officerLinkWhy } from "./bug-batch-a";   // BUG-BATCH A (QA-360)
 
 export const usePeoplePrivacy = (caseId: string | null) => useApi<PeoplePrivacy>(["runtime", "privacy", caseId], caseId ? `/runtime/cases/${caseId}/people/privacy` : null);
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
@@ -189,7 +190,7 @@ export function OfficerPeoplePanel({ caseId }: { caseId: string }) {
                 {p.private.on && p.private.why ? <span className="mt-0.5 block text-xs text-text-muted" data-private-why>Since {p.private.at ? day(p.private.at) : "—"} · {p.private.by ?? "—"}: {p.private.why}</span> : null}
                 <span className="mt-0.5 block">{p.is_client ? "Answers for the family" : p.words}</span>
                 {!p.adult && p.role !== "principal" ? <span className="block text-xs text-text-muted">{p.why_not}</span> : null}
-                {p.link?.why ? <span className="block text-xs text-text-muted">{p.link.why}</span> : null}
+                {p.link?.why ? <span className="block text-xs text-text-muted" data-officer-link-why>{officerLinkWhy(p.link.why) /* QA-360: staff words, not the dead-link page's */}</span> : null}
               </td>
               <td className="px-3 py-2 align-top text-sm text-text-muted">{p.progress ? progressLine(p.progress) : "—"}</td>
               <td className="px-3 py-2 align-top">
