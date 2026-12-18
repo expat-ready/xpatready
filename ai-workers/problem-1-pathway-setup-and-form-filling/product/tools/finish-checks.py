@@ -4,14 +4,16 @@ prints one line starting PASS or FAIL and exits 0 on PASS, 1 on FAIL, 2 when its
 
 C-briefs-ready  At least 10 ready briefs at 09:00 and 21:00 IST and at a Lead hand-over, so lanes never wait for work.
   A ready brief: a file product/briefs/ready/*.md at the ref (default HEAD: the Enforcer runs it in its clone of main,
-  enforcer SKILL step 7a; the Lead's lead/<date> branch with --ref) that brief-check.sh --brief accepts, judged at its commit time (night-list.py's rule). Due in the 15 minutes
-  from 09:00 and from 21:00 IST (the Enforcer runs every 15 min), and for 30 minutes after the time on CURRENT-LEAD.md's
-  `current_lead:` line (a hand-over: "· 17 Dec 23:4x IST"; an "x" minute counts as its 9). Not due: PASS with the count.
-  Due and under 10: FAIL naming the count and the folder.
+  enforcer SKILL step 7a; the Lead's lead/<date> branch with --ref) that brief-check.sh --brief accepts, judged at its
+  commit time (night-list.py's rule). Due in the 20 minutes from 09:00 and from 21:00 IST (the Enforcer's 08:59 and
+  20:59 runs reach step 7a after ~2-5 min), and for 30 minutes after a hand-over: the later of the time on
+  CURRENT-LEAD.md's `current_lead:` line ("· 17 Dec 23:4x IST"; an "x" minute counts as its 9) and the commit that
+  changed that line at the ref. Not due: PASS with the count. Due and under 10: FAIL naming the count and the folder.
 C-bug-retest-2h  A merged PR labelled `bug-batch` has a qa retest record naming it within 2 h of its merge: a PR whose
-  title starts "qa:", created within 2 h after that merge, whose title or body names "#<n>". Bug-batch PRs merged in
-  the last 3 days are read; one merged under 2 h ago with no record yet is pending (PASS, named); over 2 h with none:
-  FAIL naming each PR and its merge time.
+  title starts "qa:", created within 2 h after that merge, whose title or body names "#<n>" (one search per batch for
+  its own 2-hour window; a search GitHub cuts short is exit 2, never a verdict). Bug-batch PRs merged in the last 3 days
+  are read; one merged under 2 h ago with no record yet is pending (PASS, named); over 2 h with none: FAIL naming each
+  PR and its merge time.
 Usage:
   python3 -I finish-checks.py briefs-ready [--ref R] [--now EPOCH]   (git reads the clone this file sits in)
   python3 -I finish-checks.py bug-retest   [--now EPOCH]          (GitHub search API through gh; REPO, default expat-ready/xpatready)
@@ -51,12 +53,15 @@ def handover_epoch(text, now):
     return None
 
 
-def due(now, lead_text):
-    """The reason the briefs check is due now, or None."""
+def due(now, lead_text, landed=None):
+    """The reason the briefs check is due now, or None. landed: commit epoch of the change to the current_lead: line
+    (a records PR can reach main hours after the time written on it: review round 1), so the 30 min run from the later."""
     t = d.datetime.fromtimestamp(now, IST)
-    if t.hour in (9, 21) and t.minute < 15:
+    if t.hour in (9, 21) and t.minute < 20:   # the Enforcer's 08:59/20:59 run lands here after its ~2-5 min (review N3)
         return "%02d:00 IST" % t.hour
     h = handover_epoch(lead_text, now)
+    if h is not None and landed is not None:
+        h = max(h, landed)
     if h is not None and 0 <= now - h <= 1800:
         return "a Lead hand-over %d min ago" % ((now - h) // 60)
     return None
@@ -77,8 +82,9 @@ def briefs_ready(ref, now):
     import importlib.util
     spec = importlib.util.spec_from_file_location("night_list", os.path.join(TOOLS, "night-list.py"))
     nl = importlib.util.module_from_spec(spec); spec.loader.exec_module(nl)
-    names = git("ls-tree", "--name-only", "%s:%s/briefs/ready/" % (ref, REL))
+    names = git("ls-tree", "--full-tree", "--name-only", "%s:%s/briefs/ready/" % (ref, REL))
     lead = git("show", "%s:%s/CURRENT-LEAD.md" % (ref, REL))
+    landed = (git("log", "-1", "--format=%ct", "-G^current_lead:", ref, "--", ":(top)%s/CURRENT-LEAD.md" % REL) or "").strip()
     if lead is None:
         return 2, "FAIL C-briefs-ready: cannot read CURRENT-LEAD.md at %s" % ref
     files = [f for f in (names or "").split() if f.endswith(".md")]
@@ -86,13 +92,13 @@ def briefs_ready(ref, now):
     for f in files:
         p = "%s/briefs/ready/%s" % (REL, f)
         text = git("show", "%s:%s" % (ref, p)) or ""
-        written = (git("log", "-1", "--format=%ct", ref, "--", p) or "").strip() or None
+        written = (git("log", "-1", "--format=%ct", ref, "--", ":(top)" + p) or "").strip() or None
         why = nl.brief_refusal(text, written)
         if why:
             refused.append("%s: %s" % (f, why[:80]))
         else:
             ready += 1
-    return briefs_verdict(ready, due(now, lead), refused)
+    return briefs_verdict(ready, due(now, lead, float(landed) if landed.isdigit() else None), refused)
 
 
 def retest_verdict(batches, qa_prs, now):
@@ -111,7 +117,8 @@ def retest_verdict(batches, qa_prs, now):
             late.append("#%d merged %s" % (n, d.datetime.fromtimestamp(t, IST).strftime("%d %b %H:%M IST")))
     if late:
         return 1, ("FAIL C-bug-retest-2h: no qa retest record within 2 h for %s (P-1093) -> Lead: start a qa retest of "
-                   "each batch (a qa: PR naming it)" % ", ".join(late))
+                   "each batch (a qa: PR naming it); a late record never turns this green: the line stays for 3 days after "
+                   "the merge, as the record of the miss" % ", ".join(late))
     return 0, "PASS C-bug-retest-2h: %d bug-batch merges retested in 2 h%s" % (
         len(done), "; pending (under 2 h): %s" % ", ".join("#%d" % n for n in pending) if pending else "")
 
@@ -120,27 +127,40 @@ def iso(s):
     return d.datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp()
 
 
-def search(q):
+def gh_search(q):
+    """(items, total_count, incomplete_results) of one GitHub search page (100 items)."""
     r = subprocess.run(["gh", "api", "-X", "GET", "search/issues", "-f", "q=" + q, "-f", "per_page=100"], capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError((r.stderr or r.stdout).strip()[:120])
-    return json.loads(r.stdout).get("items") or []
+    j = json.loads(r.stdout)
+    return j.get("items") or [], j.get("total_count", 0), j.get("incomplete_results", False)
 
 
-def bug_retest(now):
+def complete(q, search):
+    """All items of a search, or an exception when GitHub cut it short (fail closed: never a false PASS or FAIL)."""
+    items, total, partial = search(q)
+    if partial or total > len(items):
+        raise RuntimeError("search cut short (%d of %d results): %s" % (len(items), total, q))
+    return items
+
+
+def utc(t):
+    return d.datetime.fromtimestamp(t, d.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def bug_retest(now, search=gh_search):
     repo = os.environ.get("REPO", "expat-ready/xpatready")
-    since = d.datetime.fromtimestamp(now - 3 * 86400, d.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
-        items = search("repo:%s is:pr is:merged label:bug-batch merged:>=%s" % (repo, since))
-        batches = []
-        for i in items:
+        batches, qa = [], []
+        for i in complete("repo:%s is:pr is:merged label:bug-batch merged:>=%s" % (repo, utc(now - 3 * 86400)), search):
             m = (i.get("pull_request") or {}).get("merged_at")
-            if m:
-                batches.append({"number": i["number"], "merged_at": iso(m)})
-        qa = []
-        if batches:
-            for i in search("repo:%s is:pr in:title qa created:>=%s" % (repo, since)):
-                qa.append({"title": i.get("title"), "body": i.get("body"), "created_at": iso(i["created_at"])})
+            if not m:
+                continue
+            t = iso(m)
+            batches.append({"number": i["number"], "merged_at": t})
+            # one narrow search per batch (review round 1: a 3-day "qa" search held 178 results, over one page)
+            for q in complete("repo:%s is:pr %d in:title,body created:%s..%s" % (repo, i["number"], utc(t), utc(t + 7200)), search):
+                qa.append({"title": q.get("title"), "body": q.get("body"), "created_at": iso(q["created_at"])})
     except Exception as e:
         return 2, "FAIL C-bug-retest-2h: cannot read GitHub (%s)" % e
     return retest_verdict(batches, qa, now)
@@ -156,9 +176,12 @@ def selftest():
         return d.datetime.strptime(s, "%Y-%m-%d %H:%M").replace(tzinfo=IST).timestamp()
     lead = "current_lead: local_x Lead 14 · 18 Dec 14:2x IST (took over)\n"
     ok("due at 09:05 and 21:10 IST", due(at("2026-12-18 09:05"), "") == "09:00 IST" and due(at("2026-12-18 21:10"), "") == "21:00 IST")
-    ok("not due at 09:20 or 13:00 IST", due(at("2026-12-18 09:20"), "") is None and due(at("2026-12-18 13:00"), "") is None)
+    ok("not due at 09:25 or 13:00 IST", due(at("2026-12-18 09:25"), "") is None and due(at("2026-12-18 13:00"), "") is None)
     ok("due within 30 min of the hand-over on current_lead (14:2x = 14:29)", (due(at("2026-12-18 14:40"), lead) or "").startswith("a Lead hand-over 11 min"))
     ok("not due 40 min after the hand-over", due(at("2026-12-18 15:09"), lead) is None)
+    late_lead = "current_lead: local_x Lead 14 · 18 Dec 08:24 IST (took over)\n"
+    ok("a hand-over written 08:24 that reached main at 09:09: due at 09:30 (review I2)", (due(at("2026-12-18 09:30"), late_lead, at("2026-12-18 09:09")) or "").startswith("a Lead hand-over 21 min"))
+    ok("due at 09:19 (the 08:59 run, late), not at 09:20", due(at("2026-12-18 09:19"), "") == "09:00 IST" and due(at("2026-12-18 09:20"), "") is None)
     ok("a hand-over on 31 Dec read on 1 Jan is last year's", handover_epoch("current_lead: x · 31 Dec 23:50 IST", at("2027-01-01 00:10")) == at("2026-12-31 23:50"))
     code, line = briefs_verdict(9, "09:00 IST", ["a.md: MISSING: Done when"])
     ok("9 ready at 09:00: FAIL with the count and the folder", code == 1 and line.startswith("FAIL C-briefs-ready: 9 ready briefs at 09:00 IST") and "briefs/ready/" in line)
@@ -179,17 +202,31 @@ def selftest():
         open(os.path.join(r, "notes.txt"), "w").write(good)   # not a .md: not a brief
         run("add", "-A"); run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
         return g
+    def commit_at(g, when, text):   # rewrite CURRENT-LEAD.md in a commit dated `when` (epoch)
+        open(os.path.join(g, REL, "CURRENT-LEAD.md"), "w").write(text)
+        env = dict(os.environ, GIT_COMMITTER_DATE="@%d +0530" % when, GIT_AUTHOR_DATE="@%d +0530" % when)
+        subprocess.run(["git", "-C", g, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "lead"], env=env, capture_output=True)
     global PROD
-    old = PROD
+    import shutil
+    old, made = PROD, []
+    _repo = repo
+    def repo(n_good, n_bad):
+        g = _repo(n_good, n_bad); made.append(g); return g
     try:
-        PROD = repo(9, 1); code, line = briefs_ready("HEAD", at("2026-12-18 09:05"))
+        PROD = os.path.join(repo(9, 1), REL); code, line = briefs_ready("HEAD", at("2026-12-18 09:05"))
         ok("9 good + 1 refused brief at 09:05 IST: FAIL, 9 ready, the refused one named", code == 1 and "9 ready briefs at 09:00 IST" in line and "bad0.md" in line)
-        PROD = repo(10, 0); code, line = briefs_ready("HEAD", at("2026-12-18 21:05"))
+        PROD = os.path.join(repo(10, 0), REL); code, line = briefs_ready("HEAD", at("2026-12-18 21:05"))
         ok("10 good briefs at 21:05 IST: PASS", code == 0 and "10 ready briefs" in line)
-        PROD = repo(0, 0); code, line = briefs_ready("HEAD", at("2026-12-18 14:40"))
+        root = repo(0, 0); PROD = os.path.join(root, REL)   # PROD is the product folder, as in a real clone
+        code, line = briefs_ready("HEAD", at("2026-12-18 14:40"))
         ok("no briefs 11 min after a hand-over: FAIL", code == 1 and "0 ready briefs at a Lead hand-over" in line)
+        commit_at(root, at("2026-12-18 16:09"), lead.replace("14:2x", "15:24"))
+        code, line = briefs_ready("HEAD", at("2026-12-18 16:30"))
+        ok("end to end: a hand-over line written 15:24 that landed at 16:09 is due at 16:30 (git log -G at the ref)", code == 1 and "a Lead hand-over 21 min" in line)
     finally:
         PROD = old
+        for g in made:
+            shutil.rmtree(g, ignore_errors=True)
     # bug retest
     m = at("2026-12-18 10:00")
     qa = [{"title": "qa: retest bug batch #7100", "body": "", "created_at": m + 3600},
@@ -203,6 +240,22 @@ def selftest():
     code, line = retest_verdict(b[1:2], [], m + 3600)
     ok("1 h after with no record: pending, PASS", code == 0 and "pending (under 2 h): #7101" in line)
     ok("no bug-batch merges: PASS", retest_verdict([], [], m)[0] == 0)
+    def fake(pages):
+        def search(q):
+            for k, v in pages.items():
+                if k in q:
+                    return v
+            return [], 0, False
+        return search
+    merged = {"number": 7200, "pull_request": {"merged_at": utc(m)}}
+    rec = {"title": "qa: retest #7200", "body": "", "created_at": utc(m + 600)}
+    code, line = bug_retest(m + 3 * 3600, fake({"bug-batch": ([merged], 1, False), "7200 in:title": ([rec], 1, False)}))
+    ok("bug_retest end to end: one narrow search per batch finds its record: PASS", code == 0 and "1 bug-batch merges retested" in line)
+    many = [{"title": "qa: other %d" % k, "body": "", "created_at": utc(m + 60)} for k in range(100)]
+    code, line = bug_retest(m + 3 * 3600, fake({"bug-batch": ([merged], 1, False), "7200 in:title": (many, 101, False)}))
+    ok("the record would be result 101: exit 2 'cut short', never a false FAIL (review I1)", code == 2 and "cut short (100 of 101" in line)
+    code, line = bug_retest(m + 3 * 3600, fake({"bug-batch": ([merged], 1, True)}))
+    ok("GitHub's incomplete_results: exit 2", code == 2)
     ok("a record before the merge does not count", retest_verdict([{"number": 7104, "merged_at": m}], [{"title": "qa: #7104", "body": "", "created_at": m - 60}], m + 7300)[0] == 1)
     print("finish-checks self-test: %d failed" % fails)
     return 1 if fails else 0
