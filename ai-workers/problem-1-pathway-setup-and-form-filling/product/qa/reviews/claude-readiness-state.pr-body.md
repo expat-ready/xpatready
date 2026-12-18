@@ -29,6 +29,9 @@ Founder's decision P-1095 (2), 18 Dec: "CR-292/CR-1174 the readiness percentage 
 * Mutation: the new test run against main's three screen files (the percentage back) exits 1, 12 lines failing; restored, 19/19.
 * `module-cards.py pr` prints a FAIL for `api/src/MODULE.cases.md` (41 lines, over 40): pre-existing on main, a card this PR does not touch.
 
+## After round 1's head (7b8ca53f): PL-22-K5's word budget
+`check_pl22_k5_case_home_browser.ts` counted 122 words in the first screen at 1440 px (limit 120; it counts "·" as a word). The Overview's chip now reads "Not ready (<filing>)" with "Blocking: …" on its own line: the card's heading already says "Readiness", and the "·" is gone. On a fresh copy: pl22_k5 26/26, ir6 46/46, r182 19/19 (`run-suites.sh --only`), `acceptance/C7.10-screen.test.ts` 8/8; all exit 0.
+
 ## Before and after (scene 10, golden copy, recording on)
 `product/screens/READINESS-STATE/design/built/`: `scene10-before-1440.png` (main: "Not ready · Readiness 77% · 7 of 9 done"), `scene10-after-readiness-1440.png` and `-390.png` ("Not ready · Blocking: IMM 5257 for <the principal>; The representative's review · 7 of 9 done"), `scene10-after-overview-1440.png` and `-390.png` (the Overview's chip, no ring).
 

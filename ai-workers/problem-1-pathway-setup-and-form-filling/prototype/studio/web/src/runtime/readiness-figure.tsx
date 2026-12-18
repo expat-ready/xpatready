@@ -62,8 +62,9 @@ export function FigureRow({ g }: { g: Figure }) {
 type Filing = { id: string; label: string };
 type PrepareView = { derived: boolean; filings: Filing[]; figures?: Figure[]; case_figure?: CaseFigure | null };
 
-/** The case's readiness chip: the lowest state of the case's open filings (BR-30 rule 6), naming that filing and what
- *  blocks it (R1.82: never a percentage); it reads the same /prepare query as Ready to file, so the page fetches it once.
+/** The case's readiness chip, in the Overview's Readiness card (its heading names it): the lowest state of the case's
+ *  open filings (BR-30 rule 6), naming that filing, and what blocks it on its own line (R1.82: never a percentage; no
+ *  "·" or repeated "Readiness", so PL-22-K5's first screen stays within 120 words); it reads the same /prepare query as Ready to file, so the page fetches it once.
  *  Hidden while loading or on error. */
 export function CaseReadinessPill({ caseId }: { caseId: string }) {
   const q = useApi<PrepareView>(["runtime", "view", caseId, "prepare"], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
@@ -78,7 +79,8 @@ export function CaseReadinessPill({ caseId }: { caseId: string }) {
   return (
     <Pill tone={s.tone} title={title} className="whitespace-normal text-xs [overflow-wrap:anywhere]">
       <span data-case-figure data-figure-state={c.state} data-state-filing={c.state_filing}>
-        Readiness: {s.words}<span className="font-normal"> ({filing}) · <span data-case-figure-reason>{why}</span></span>
+        {s.words}<span className="font-normal"> ({filing})</span>
+        <span className="block font-normal" data-case-figure-reason>{why}</span>
       </span>
     </Pill>
   );

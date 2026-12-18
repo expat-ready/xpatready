@@ -44,7 +44,7 @@ await main("C7.10", "Readiness figure by screens (Ready to file and the case hea
     await open();
     let s = await shown(), g = fig();
     ok("C7.10-s1 pass (BR-5, R1.82): the case's chip shows the case's readiness as a state with what blocks it, as the server gives it, and no percentage",
-      !!v?.case_figure && (await pill()).includes(`Readiness: ${WORDS[v.case_figure.state]}`) && (await pill()).includes("Blocking: ") && !/%/.test(await pill()), { pill: await pill(), server: v?.case_figure });
+      !!v?.case_figure && (await pill()).startsWith(`${WORDS[v.case_figure.state]} (`) && (await pill()).includes("Blocking: ") && !/%/.test(await pill()), { pill: await pill(), server: v?.case_figure });
     await shot("01-case-header", HEADER);
     ok("C7.10-s2 fail (BR-1, R1.82): Ready to file shows the filing Not ready with what blocks it and \"n of m done\", the same as the server, and no percentage",
       !!g && s.state === g.state && g.state === "not_ready" && s.text.includes(`${g.done} of ${g.countable} done`) && s.text.includes("Not ready") && s.text.includes("Blocking: ") && !/%/.test(s.text), { shown: s, server: g });
@@ -85,7 +85,7 @@ await main("C7.10", "Readiness figure by screens (Ready to file and the case hea
     await open();
     v = await view(); g = fig(); s = await shown();
     ok("C7.10-s6 pass (BR-1, R1.82): with nothing left open, Ready to file shows Ready and the chip reads Ready with nothing standing, as the server, and no percentage",
-      g?.state === "ready" && g.score === 100 && readinessOf(v, fid)?.ready === true && s.state === "ready" && s.text.includes("Nothing stands before Ready to file") && (await pill()).includes("Readiness: Ready") && (await pill()).includes("Nothing stands before Ready to file") && !/%/.test(s.text + (await pill())), { shown: s, pill: await pill() });
+      g?.state === "ready" && g.score === 100 && readinessOf(v, fid)?.ready === true && s.state === "ready" && s.text.includes("Nothing stands before Ready to file") && (await pill()).startsWith("Ready (") && (await pill()).includes("Nothing stands before Ready to file") && !/%/.test(s.text + (await pill())), { shown: s, pill: await pill() });
     await shot("04-ready-100", `[data-readiness-filing="${fid}"]`);
     await page.locator(`[data-readiness-filing="${fid}"] [data-mark-ready]`).click();
     await page.locator(`[data-readiness-filing="${fid}"][data-status="ready_to_file"]`).waitFor({ timeout: 15_000 });

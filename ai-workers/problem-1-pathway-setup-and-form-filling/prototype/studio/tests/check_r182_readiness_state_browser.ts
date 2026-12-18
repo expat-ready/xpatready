@@ -73,7 +73,7 @@ async function look(state: Figure["state"], width: number) {
     const reason = state === "ready" ? REASON.ready : `${REASON[state]}${first}`;
     ok(`S2 ${WORDS[state]} at ${width} px: Ready to file's row and the chip say "${WORDS[state]}" with "${reason.slice(0, 80)}", as the server (${g.state}); the chip names the filing`,
       g.state === state && (await p.locator(`[data-figure="${fid}"]`).getAttribute("data-figure-state")) === state && row.startsWith(WORDS[state]) && row.includes(reason) && row.includes(`${g.done} of ${g.countable} done`)
-        && pill.startsWith(`Readiness: ${WORDS[state]}`) && pill.includes(reason) && pill.includes(label), { row, pill, server: { state: g.state, first } });
+        && pill.startsWith(`${WORDS[state]} (`) && pill.includes(reason) && pill.includes(label), { row, pill, server: { state: g.state, first } });
     if (SHOTS) { await p.locator("#overview").scrollIntoViewIfNeeded(); await p.screenshot({ path: join(SHOTS, `${state}-${width}-overview.png`) }); await p.locator(`[data-figure="${fid}"]`).scrollIntoViewIfNeeded(); await p.screenshot({ path: join(SHOTS, `${state}-${width}-ready-to-file.png`) }); }
   } catch (e) { ok(`S1/S2 ${WORDS[state]} at ${width} px: the case page`, false, String(e).split("\n")[0]); }
   await ctx.close();
