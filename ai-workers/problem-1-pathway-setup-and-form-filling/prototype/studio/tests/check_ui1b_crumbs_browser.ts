@@ -18,9 +18,8 @@ import { chromium, type Browser, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs";
-import { parentsOf as rule } from "../web/src/components/where.ts";
+import { MENU_GROUPS, parentsOf } from "../web/src/components/where.ts";
 import { NAV_GROUPS } from "../web/src/modules/platform/nav-config.ts";
-const parentsOf = (c: Parameters<typeof rule>[0], p: string) => rule(c, p, new Set(NAV_GROUPS.map((g) => g.label)));
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const { readCrumbs, goBack } = shell;
 
@@ -30,6 +29,8 @@ const BASE = `http://localhost:${PORT}`, OWNER = "representative@sample-firm.exa
 const { ok, summary } = recorder();
 
 // ------------------------------------------------------------------------------------------------------ C1, the rule
+ok("UI-1b C1: where.ts's menu group words are the staff menu's (nav-config.ts NAV_GROUPS), so a group is never drawn as a parent",
+  JSON.stringify([...MENU_GROUPS].sort()) === JSON.stringify(NAV_GROUPS.map((g) => g.label).sort()), { where: [...MENU_GROUPS], nav: NAV_GROUPS.map((g) => g.label) });
 const caseTrail = [{ label: "Cases", to: "/cases" }, { label: "C-2026-00004" }];
 ok("UI-1b C1 pass: a case's trail keeps its parent (Cases), not the case itself", JSON.stringify(parentsOf(caseTrail, "/cases/x").map((c) => c.label)) === '["Cases"]');
 ok("UI-1b C1 pass: Home's trail (Work › Home) and Leads' (Sales › Leads, Sales linking to this address) draw nothing",

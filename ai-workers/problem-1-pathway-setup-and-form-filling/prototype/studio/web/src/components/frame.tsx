@@ -14,7 +14,6 @@ import { CASE_OFFICER, GROUP_WORDS, homeOf, isFirmStaff, isStudioPerson, PEOPLE,
 import { signInSimulatedStaff, endPickerSession } from "@/modules/platform/session";   // SE-2
 import { cn } from "@/lib/utils";
 import { isRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
-import { NAV_GROUPS } from "@/modules/platform/nav-config";   // UI-1b: a menu group is not a parent page
 import { backOf, parentsOf, whereFromAddress, type Area, type Crumb, type Where } from "./where";
 import { useTabActive, useTabTitle, WorkspaceStrip } from "./workspace";
 
@@ -59,9 +58,6 @@ export function useWhere(crumbs: Crumb[] | null, back?: { to: string; label: str
   }, [set, key]);
 }
 
-/** UI-1b: a menu group is not a parent page (the rule itself is where.ts's parentsOf, so a check reads it without a browser). */
-const GROUP_LABELS: ReadonlySet<string> = new Set(NAV_GROUPS.map((g) => g.label));
-
 type Place = { area: Area; where: Where; staff: boolean };
 const PlaceCtx = React.createContext<Place | null>(null);
 /** PageScaffold claims the crumbs (it draws them above its title); until a page's scaffold does, the frame draws them at the
@@ -80,7 +76,7 @@ function PageCrumbs() {
   if (!place) return null;
   const { area, where, staff } = place;
   const back = backOf(where);
-  const parents = parentsOf(where.crumbs, loc.pathname, GROUP_LABELS);
+  const parents = parentsOf(where.crumbs, loc.pathname);
   const other = !staff ? null : area === "studio" ? { to: "/cases", label: isFirmStaff(me) || recording ? "Cases" : `Cases (as ${personOf(CASE_OFFICER)!.name})`, title: "The firm's cases: open one on a released combination" }
     // QA-1303: the firm's pages never link to Content (our own staff's area); only a Studio person sees the way back.
     : area === "cases" && isStudioPerson(me) ? { to: "/content", label: "Content", title: "Set up and release the combinations firms open cases on" } : null;

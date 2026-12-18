@@ -4,7 +4,7 @@ type ClickOpts = Parameters<Locator["click"]>[0];
 type MenuLink = { label: string; href: string; account: string | null; work: string | null; home: boolean; demo: boolean; current: string | null };
 type StaffMenu = { count: number; groups: { id: string | null; label: string | null; links: MenuLink[] }[]; links: MenuLink[] };
 type Crumbs = { count: number; area: string | null; crumbs: string[]; links: { label: string; href: string | null }[]; places: string[];
-  back: string | null; backTo: string | null; other: string | null; text: string };
+  back: string | null; backTo: string | null; other: string | null; text: string; title: string | null };
 declare const lib: {
   SEL: { readonly staffMenu: string; readonly staffMenuSmall: string; readonly where: string; readonly whereBack: string; readonly whereArea: string; readonly crumbPath: string };
   signOutControl(page: Page): Locator;

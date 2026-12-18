@@ -5,9 +5,12 @@
 //
 // Today: Sign out is a button in the frame's <header>; My account and Work entries are links in the side menu
 // ([data-staff-menu], shown from 768 px and first in the page; [data-staff-menu-small], the rows shown below it: both are in
-// the page, one hidden by CSS); the line is
-// [data-where="<area>"] with Back ([data-where-back]), the path (nav[aria-label="Path"]) and the other area
-// ([data-where-area]).
+// the page, one hidden by CSS).
+// UI-1b (concept §2.3, §13 G8): the "where am I" band is gone. The crumbs are a row above the page's title, in PageScaffold's
+// header (or, on a page not on the scaffold yet, drawn by the frame just above the title): still [data-where="<area>"], with
+// Back ([data-where-back]), the path (nav[aria-label="Path"]) and the other area ([data-where-area]). The path lists the page's
+// PARENTS ONLY: never the page itself (the title names it: readCrumbs' `title`), never a menu group; a top-level page with no
+// Back and no other area draws no row at all (count 0).
 
 const WIDE = "[data-staff-menu]";
 const NARROW = "[data-staff-menu-small]";
@@ -89,14 +92,16 @@ const whereLine = (page, area) => page.locator(area ? `[data-where="${area}"]` :
 const crumbTrail = (page) => page.locator('[data-where] nav[aria-label="Path"]');
 /** Waits until the line is drawn. */
 async function waitForCrumbs(page, timeout = 30_000) { await whereLine(page).first().waitFor({ timeout }); }
-/** Reads the line as a person sees it: the area it belongs to, the crumbs' words (links and plain words, in order), the
- *  first crumb link's address, every crumb's place (data-place), Back's name (null: no Back), the other area's link words
- *  (null: none) and the line's whole text. `{ count }` is how many lines the page draws (0: none). */
+/** Reads the crumb row as a person sees it: the area it belongs to, the crumbs' words (the page's parents, in order), the
+ *  crumb links, every crumb's place (data-place), Back's name (null: no Back), the other area's link words (null: none), the
+ *  row's whole text and the page's title (`title`: the page's first h1, the words the trail's last crumb named before
+ *  UI-1b). `{ count }` is how many rows the page draws (0: none, a top-level page). */
 async function readCrumbs(page) {
   const line = whereLine(page);
   const count = await line.count();
-  if (!count) return { count: 0, area: null, crumbs: [], links: [], places: [], back: null, backTo: null, other: null, text: "" };
-  return { count, ...(await line.first().evaluate((el) => {
+  const title = await page.locator("main h1").first().innerText({ timeout: 1000 }).then((t) => t.trim()).catch(() => null);
+  if (!count) return { count: 0, area: null, crumbs: [], links: [], places: [], back: null, backTo: null, other: null, text: "", title };
+  return { count, title, ...(await line.first().evaluate((el) => {
     const path = el.querySelector('nav[aria-label="Path"]');
     const parts = path ? [...path.querySelectorAll("a, span:not([aria-hidden])")] : [];
     const back = el.querySelector("[data-where-back]"), other = el.querySelector("[data-where-area]");
@@ -111,7 +116,7 @@ async function readCrumbs(page) {
 const whereText = (page) => whereLine(page).first().innerText().catch(() => "");
 /** Back, one level up (Locator: for its name, count or focus). */
 const backLink = (page) => page.locator("[data-where-back]");
-/** Goes Back one level as a person does (strict: exactly one Back). */
+/** Goes Back one level as a person does (strict: exactly one Back, above the page's title since UI-1b). */
 async function goBack(page, opts = {}) { await backLink(page).click(opts); }
 /** The link to the other area (staff: "Cases" from Content, "Content" from Cases for a Studio person). */
 const otherAreaLink = (page) => page.locator("[data-where-area]");
