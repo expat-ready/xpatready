@@ -29,6 +29,8 @@ import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { draftOf, overlay, PrefsView } from "../web/src/modules/platform/settings/notifications-contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { accountSectionCount } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4443), process.argv[3] ?? "xr_studio_pf18sn"];
@@ -95,7 +97,7 @@ try {
   const coGroups = await groupsOn(p), apiCo = await api(TOFF, "GET", "/platform/me/notifications");
   const holdsInvoices = (await api(TOFF, "GET", "/platform/me")).text.includes("agent/invoice:list");
   ok("PF-18s DN1: the Case Officer has the Notifications entry and sees exactly the API's groups: 1-5, plus Payments only when they hold agent/invoice:list; each with In app and Email named for the group",
-    await p.locator('[data-staff-menu] [data-account-section="/account/notifications"]').count() === 1
+    await accountSectionCount(p, "/account/notifications") === 1
       && JSON.stringify(coGroups) === JSON.stringify(["WORK_HANDED_TO_ME", "NEEDS_YOU", "MY_DEADLINES", "CLIENT_MESSAGED_ME", "MENTIONS", ...(holdsInvoices ? ["PAYMENTS"] : [])])
       && JSON.stringify(coGroups) === JSON.stringify(apiCo.body.groups.map((g: { group: string }) => g.group))
       && await p.getByRole("checkbox", { name: "Email for Mentions" }).count() === 1, coGroups);

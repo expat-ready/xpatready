@@ -27,6 +27,8 @@ import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { openAccountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4731), process.argv[3] ?? "xr_studio_pf18ns"];
@@ -188,7 +190,7 @@ try {
     const w = window as unknown as { said: string[] }; w.said = []; let last = document.querySelector("[data-notifications-live]")?.textContent ?? "";
     new MutationObserver(() => { const now = document.querySelector("[data-notifications-live]")?.textContent ?? ""; if (now !== last) { last = now; if (now) w.said.push(now); } }).observe(document.body, { childList: true, characterData: true, subtree: true });
   });
-  await pl.locator('[data-staff-menu] [data-account-section="/account/licence"]').click(); await pl.waitForURL(`${BASE}/account/licence`);
+  await openAccountSection(pl, "/account/licence"); await pl.waitForURL(`${BASE}/account/licence`);
   await pl.clock.runFor(60_000); await pl.clock.runFor(60_000);
   const quiet = await pl.evaluate(() => (window as unknown as { said: string[] }).said.filter(Boolean).length);
   const liveNow = await pl.locator("[data-notifications-live]").innerText();
@@ -235,9 +237,9 @@ try {
 
   // ---------------------------------------------------------------------------------------------- round 2 (review m1, m3; break M1, m2-m5)
   const p2 = await tab(TO);
-  await go(p2, "/account"); await api(TO, "POST", "/platform/me/notifications/read-all"); await p2.locator('[data-staff-menu] [data-account-section="/home"]').click(); await waitCount(p2, 0);
+  await go(p2, "/account"); await api(TO, "POST", "/platform/me/notifications/read-all"); await openAccountSection(p2, "/home"); await waitCount(p2, 0);
   await assignToO();
-  await p2.locator('[data-staff-menu] [data-account-section="/account/licence"]').click(); await p2.waitForURL(`${BASE}/account/licence`);
+  await openAccountSection(p2, "/account/licence"); await p2.waitForURL(`${BASE}/account/licence`);
   // ADOPT-04: the licence page loads on first use; a bell opened in the loading frame goes when the page arrives (CI parts (18)).
   await p2.locator("[data-page-loading]").waitFor({ state: "detached", timeout: 20_000 });
   ok("PF-18ns DW1 (review m1): moving to another page inside the app, right after a count was read, reads it again: the bell says 1 at once (no reload)", await waitCount(p2, 1, 3_000));

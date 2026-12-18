@@ -17,6 +17,8 @@ import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutViaUserMenu, openAccountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4442), DBNAME = process.argv[3] ?? "xr_studio_screens_pkl";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -214,13 +216,13 @@ try {
   await p.unroute("**/api/platform/me/passkeys");
 
   // Sign out; the kept passkey signs in (pass) and Profile lists it.
-  await p.getByRole("button", { name: "Sign out" }).click();
+  await signOutViaUserMenu(p);
   await p.locator("[data-door-sign-in], [data-sign-in-card]").first().waitFor({ timeout: 30_000 }); if (await p.locator("[data-door-sign-in]").count()) await p.locator("[data-door-sign-in]").first().click();   // SIGNIN-LANDING (R1.80): Sign out opens the front door (its Sign in opens the card on /home), or /home's card when the browser still holds a sign-in mark (IR-12 BR-1)
   await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
   await p.getByLabel("Email", { exact: true }).fill(who);
   await p.getByRole("button", { name: "Sign in with a passkey" }).click();
   // SIGNIN-LANDING (R1.80): the sign-in lands on /home; Profile by the menu
-  if (await p.locator("[data-staff-name]").first().waitFor({ timeout: 20_000 }).then(() => true, () => false)) await p.locator('[data-staff-menu] [data-account-section="/account"]').first().click();
+  if (await p.locator("[data-staff-name]").first().waitFor({ timeout: 20_000 }).then(() => true, () => false)) await openAccountSection(p, "/account");
   const back = await signedInAs(p, who);
   await items(p).first().waitFor({ timeout: 15_000 }).catch(() => undefined);
   ok("R1.5 row's pass, 3/4: the kept passkey signs the person in, and Profile lists one passkey", back && (await items(p).count()) === 1, await errorText(p));

@@ -17,6 +17,8 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutViaUserMenu, signOutCount, staffMenu, whereLine, crumbTrail } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4524), DBNAME = process.argv[3] ?? "xr_studio_screens_fo4";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -133,7 +135,7 @@ const lenaRow = cm.locator(`tr[data-lead-row]`, { hasText: lena }).first(); awai
 const rowText = await lenaRow.innerText();
 ok("FO-4 DW1 pass: the lead is in Unassigned leads (the first chip for a Case Manager) with its waited time", (await cm.locator('[data-chip="unassigned"][aria-pressed="true"]').count()) === 1 && /since it arrived/.test(rowText) && rowText.includes("Work permit (Sample)"), rowText);
 ok("FO-4 plain words: the source reads \"Website form\", never the stored code", rowText.includes("Website form") && !rowText.includes("WEBSITE"), rowText);
-ok("FO-4 frame: the place line reads Sales › Leads", /Sales\s*›\s*Leads/.test(await cm.locator('[data-where] nav[aria-label="Path"]').innerText()), await cm.locator("[data-where]").innerText());
+ok("FO-4 frame: the place line reads Sales › Leads", /Sales\s*›\s*Leads/.test(await crumbTrail(cm).innerText()), await whereLine(cm).innerText());
 ok("FO-4 BR-4: the menu badge counts the unassigned leads", /\d+ unassigned/.test(await cm.locator("[data-unassigned-badge]").innerText()));
 await axe("FO-4 Leads (1440 px)", cm);
 await shot(cm, "leads-unassigned-1440");
@@ -211,8 +213,8 @@ await shared.locator("tr[data-lead-row]", { hasText: `${lena} Park` }).first().w
 await shared.evaluate(() => { (window as unknown as { seen: string[] }).seen = []; new MutationObserver(() => { for (const r of document.querySelectorAll("tr[data-lead-row]")) (window as unknown as { seen: string[] }).seen.push(r.textContent ?? ""); }).observe(document.body, { subtree: true, childList: true }); });
 // SIGNIN-LANDING (R1.80): Sign out opens the front door and the next person lands on /home; they reach Leads by the menu
 // (in the page, so the watch above keeps running).
-await shared.getByRole("button", { name: "Sign out" }).click(); await shared.locator("[data-door-sign-in]").first().click(); await shared.getByLabel("Firm key").fill("sample-firm"); await shared.getByLabel("Work email").fill(O.email); await shared.getByRole("button", { name: "Sign in", exact: true }).click();
-await shared.locator('[data-staff-menu] [data-work-link="/front-office/leads"]').first().click(); await shared.locator('[data-chip="all"]').click();
+await signOutViaUserMenu(shared); await shared.locator("[data-door-sign-in]").first().click(); await shared.getByLabel("Firm key").fill("sample-firm"); await shared.getByLabel("Work email").fill(O.email); await shared.getByRole("button", { name: "Sign in", exact: true }).click();
+await staffMenu(shared).locator('[data-work-link="/front-office/leads"]').first().click(); await shared.locator('[data-chip="all"]').click();
 await shared.locator("tr[data-lead-row]").first().waitFor({ timeout: 20_000 }); await shared.waitForTimeout(800);
 const seenRows = await shared.evaluate(() => (window as unknown as { seen: string[] }).seen);
 ok("FO-4 break S2: the Case Officer never sees the Case Manager's lead after the switch", seenRows.length > 0 && !seenRows.some((t) => t.includes(`${lena} Park`) && !t.includes(`${lena}b`)), seenRows.length);
@@ -220,7 +222,7 @@ ok("FO-4 break S2: the Case Officer never sees the Case Manager's lead after the
 const expiring = await pageAs(null);
 await expiring.addInitScript((t) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 4000 })), await signIn(T.email));   // a fresh session: signing in again ends the older one
 await expiring.goto(`${BASE}/front-office/leads`); await expiring.getByRole("heading", { name: "Leads" }).waitFor({ timeout: 20_000 }); await expiring.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 });
-ok("FO-4 break S1: an expired session shows the sign-in card without a click, and no name or Sign out stays", (await expiring.getByRole("button", { name: "Sign out" }).count()) === 0);
+ok("FO-4 break S1: an expired session shows the sign-in card without a click, and no name or Sign out stays", (await signOutCount(expiring, { exact: false })) === 0);
 // A browser that refuses storage still signs in, for as long as the page stays open (Devin #1822).
 const noStore = await pageAs(null); await noStore.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error("refused"); }; });
 await noStore.goto(`${BASE}/front-office/leads`); await noStore.getByLabel("Firm key").fill("sample-firm"); await noStore.getByLabel("Work email").fill(T.email); await noStore.getByRole("button", { name: "Sign in", exact: true }).click();

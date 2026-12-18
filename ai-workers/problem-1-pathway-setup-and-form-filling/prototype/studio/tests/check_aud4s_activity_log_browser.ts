@@ -31,6 +31,8 @@ import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/a
 import { addDays, apiQuery, COPY, dayStart, dayWords, defaults, Page as AuditPage, rangeProblem, sentence, spanWords, today } from "../web/src/modules/platform/audit/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { goSection, hubHas, hubItem, sectionMenuHas, settingsEntry } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutViaUserMenu, signOutShown, staffMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4442), process.argv[3] ?? "xr_studio_aud4s"];
@@ -396,7 +398,7 @@ try {
   ok("AUD-4s break M1 fail: the same judge on the column as it was (no width, break anywhere) fails", !(await whoFits(p)));
   for (const query of ["?to=9999-12-31", "?from=9999-06-01&to=9999-12-31"]) {
     await p.goto(`${BASE}/platform/activity-log${query}`); await p.locator('[data-audit-filters] [role="alert"]').waitFor({ timeout: 30_000 });
-    const alertWords = await p.locator('[data-audit-filters] [role="alert"]').innerText(), framed = await p.getByRole("button", { name: "Sign out" }).isVisible();
+    const alertWords = await p.locator('[data-audit-filters] [role="alert"]').innerText(), framed = await signOutShown(p);
     ok(`AUD-4s break M3: ${query} is stopped on its field ("${alertWords}") and the page, its menu and Sign out stay; nothing is asked of the API`, framed && alertWords.length > 0 && await p.locator("[data-audit-list]").count() === 0, { alertWords, framed });
   }
   await log(p, `?to=${TODAY}`);
@@ -451,7 +453,7 @@ try {
   await pa.context().close();
 
   // ---------------------------------------------------------------------------------------------- DW1
-  const po = await tab(TOFF); await po.goto(`${BASE}/home`); await po.locator('[data-staff-menu]').waitFor({ timeout: 60_000 });
+  const po = await tab(TOFF); await po.goto(`${BASE}/home`); await staffMenu(po).waitFor({ timeout: 60_000 });
   const noEntryHome = await hubHas(po, "/platform/your-data");   // ADOPT-13: the hub lists the officer's sections
   await log(po);
   const officerPage = await po.locator("main").innerText(), officerApi = await api(TOFF, "GET", `/platform/audit?from=${FROM}&to=${TODAY}`), officerExport = await api(TOFF, "GET", `/platform/audit/export?from=${FROM}&to=${TODAY}`);
@@ -493,8 +495,8 @@ try {
     await goSection(q, "/platform/team"); await q.waitForURL(/\/platform\/team/);   // ADOPT-13: by the hub's menu
     // SIGNIN-LANDING (R1.80): Sign out opens the front door in Team's place; firm B signs in from its "Sign in" (→ /home),
     // so Back passes the front door on its way to A's filtered page.
-    await q.getByRole("button", { name: "Sign out" }).click(); await q.locator("[data-door-sign-in]").first().click(); await signInHere(q, "sample-solo", B_EMAIL);
-    await q.locator('[data-staff-menu]').waitFor({ timeout: 30_000 });
+    await signOutViaUserMenu(q); await q.locator("[data-door-sign-in]").first().click(); await signInHere(q, "sample-solo", B_EMAIL);
+    await staffMenu(q).waitFor({ timeout: 30_000 });
     for (let i = 0; i < 4 && !/\/platform\/activity-log/.test(q.url()); i++) { await q.goBack(); await q.waitForTimeout(500); } await q.locator("[data-audit-filters-cleared]").waitFor({ timeout: 30_000 }); await settled(q);
     const domBack = await q.locator("body").innerText() + q.url(), chipsBack = await q.locator("[data-audit-chip]").count();
     ok("AUD-4s break R2-M1 (BR-13): after firm A signs out on another page and firm B signs in on the same tab, Back to A's filtered Activity log opens it without A's filters (address, chips, fields, sentence) and says the filters were cleared; fail: the same judge on A's own filtered page",
@@ -507,7 +509,7 @@ try {
     await z.route("**/api/platform/audit?*", async (r) => { const res = await r.fetch(), j = await res.json(); await r.fulfill({ response: res, json: { ...j, timeZone: "Mars/Olympus_Mons" } }); });
     await z.goto(`${BASE}/platform/activity-log`); await z.locator("[data-audit-error]").waitFor({ timeout: 30_000 });
     ok("AUD-4s break round 2 m1: an answer with a zone the browser cannot use shows \"The activity log could not load\" with the frame, menu and Sign out kept (never a blank app)",
-      (await z.locator("main").innerText()).includes(COPY.loadFailed) && await z.getByRole("button", { name: "Sign out" }).isVisible());
+      (await z.locator("main").innerText()).includes(COPY.loadFailed) && await signOutShown(z));
     await z.context().close();
   }
 
@@ -516,7 +518,7 @@ try {
   const A_WORDS = [RNAME, R, "Case officer B (Sample)", "Gave the Admin role", "hard bounce", "Activity log exported:"], domA = await p.locator("body").innerText() + p.url();
   // SIGNIN-LANDING (R1.80, P-1073; amends DW1b): Sign out opens the front door, and firm B's Owner signs in from it to
   // their Home (never A's page), then opens the Activity log from there.
-  await p.getByRole("button", { name: "Sign out" }).click(); await p.locator("[data-door-sign-in]").first().waitFor({ timeout: 30_000 });
+  await signOutViaUserMenu(p); await p.locator("[data-door-sign-in]").first().waitFor({ timeout: 30_000 });
   const domOut = await p.locator("body").innerText(), urlOut = new URL(p.url());
   await p.locator("[data-door-sign-in]").first().click(); await p.locator("[data-sign-in-card]").waitFor({ timeout: 30_000 });
   let release: () => void = () => undefined; const held = new Promise<void>((r) => { release = r; }); let bAsked = 0;

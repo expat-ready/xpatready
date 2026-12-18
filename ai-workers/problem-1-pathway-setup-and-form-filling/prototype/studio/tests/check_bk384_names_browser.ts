@@ -20,6 +20,8 @@ import { client, recorder } from "./runtime/api.ts";
 import { SESSION_KEY } from "../web/src/modules/system/contract.ts";
 import { DEMO_MENU, WORK_MENU } from "../web/src/modules/platform/home/release-one-menu.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { SEL, staffMenu, otherAreaLink } = shell;
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4466), process.argv[3] ?? "xr_studio_bk384"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -89,12 +91,12 @@ try {
   // the firm's pages never link firm staff to it); the sign-in page has no subtitle.
   {
     const p = await tab({ actor: "user-B" });
-    await p.goto(`${BASE}/cases`); await p.locator("[data-where-area]").waitFor({ timeout: 60_000 });
-    const other = (await p.locator("[data-where-area]").innerText()).trim();
+    await p.goto(`${BASE}/cases`); await otherAreaLink(p).waitFor({ timeout: 60_000 });
+    const other = (await otherAreaLink(p).innerText()).trim();
     ok("BK-384 N2 pass: the case area's link to the set-up screens reads \"Content\" for a Studio person", other === "Content", other);
     const o = await tab({ actor: "user-O" });
     await o.goto(`${BASE}/cases`); await o.locator("main h1").first().waitFor({ timeout: 60_000 }); await o.waitForTimeout(300);
-    ok("QA-1303 pass: the case officer's case pages have no link to Content", await o.locator("[data-where-area]").count() === 0, await o.locator("[data-where-area]").count());
+    ok("QA-1303 pass: the case officer's case pages have no link to Content", await otherAreaLink(o).count() === 0, await otherAreaLink(o).count());
     await o.context().close();
     await p.goto(`${BASE}/sign-in`); await p.locator("[data-sign-in]").waitFor({ timeout: 60_000 });
     const words = await allWords(p);
@@ -119,7 +121,7 @@ try {
     // ADOPT-05 (the tech lead on #6626, Q1 (A)): the Work list's entries now sit in their groups (Clients and Cases under
     // "Clients and cases", Web form under "Firm settings"); every one is still in the staff menu, exactly once, and the
     // Work group lists exactly these, in this order (a fixed table, never read from the nav config).
-    const menuHrefs = await p.locator("[data-staff-menu] a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
+    const menuHrefs = await staffMenu(p).locator('a').evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     ok("BK-384 N3 pass: the Home's left menu lists every Release 1 screen the box listed beyond My account's own entries, each once",
       WORK_MENU.every((l) => menuHrefs.filter((h) => h === l.to).length === 1), menuHrefs);
     ok("BK-384 N3 pass (ADOPT-05): the Work group lists Home, Tasks, Leads, Prospects, Bookings, Reports and Complaints, in that order",
@@ -128,7 +130,7 @@ try {
     const demoHrefs = await demo.locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     ok("BK-384 N3 pass: the public booking page and Pricing sit in their own marked Demo group (EXPERIENCE §1 demo chrome)",
       JSON.stringify(demoHrefs) === JSON.stringify(DEMO_MENU.map((l) => l.to)) && /Demo/.test(await demo.innerText()), demoHrefs);
-    const all = await p.locator('nav[aria-label="Work"] a, [data-staff-menu] a, nav[aria-label="Demo"] a').evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
+    const all = await p.locator(`nav[aria-label="Work"] a, ${SEL.staffMenu} a, nav[aria-label="Demo"] a`).evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     ok("BK-384 N3 fail: the staff menu has no link to Content (\"/\"), where firm staff are refused", !all.includes("/"), all);
     // ADOPT-05 (Q1 (A)): the box's firm-settings entries are in "Firm settings", its account entries still in "My account".
     const paths = (name: string) => p.getByRole("navigation", { name, exact: true }).locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
@@ -140,7 +142,7 @@ try {
     await p.screenshot({ path: join(SHOTS, "bk384-staff-home@1440.png") });
     for (const l of [...WORK_MENU, ...DEMO_MENU]) {
       await p.goto(`${BASE}/home`); await work.waitFor({ timeout: 30_000 });
-      await p.locator(`[data-staff-menu] a[data-work-link="${l.to}"]`).click();   // the side menu, any group (ADOPT-05; the Demo group is in it too; the 375 px rows repeat each link)
+      await staffMenu(p).locator(`a[data-work-link="${l.to}"]`).click();   // the side menu, any group (ADOPT-05; the Demo group is in it too; the 375 px rows repeat each link)
       await p.waitForURL((u) => u.pathname === l.to, { timeout: 30_000 }).catch(() => undefined);
       await p.locator("main").first().waitFor({ timeout: 30_000 }); await p.waitForTimeout(400);
       const path = new URL(p.url()).pathname, body = await p.locator("body").innerText();

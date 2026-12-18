@@ -18,6 +18,8 @@ import { chromium, type Browser, type Page } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutViaUserMenu, openAccountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4431), DBNAME = process.argv[3] ?? "xr_studio_runtime_su";
 const BASE = `http://localhost:${PORT}`;
@@ -146,8 +148,8 @@ try {
   ok("R1.5 PF-4bp-su (review r1 nit): the form opens with focus on the password (the email is fixed)", await activeHas(p, "data-password-field"));
   await dialog.getByRole("button", { name: "Cancel" }).click(); await dialog.waitFor({ state: "hidden", timeout: 5_000 });
   const startsAtCancel = stubbed;
-  await p.locator('[data-account-section="/account/licence"]:visible').first().click(); await p.locator("[data-two-step-state]").waitFor({ timeout: 15_000 });
-  await p.locator('[data-account-section="/account"]:visible').first().click(); await row.getByRole("button", { name: "Add a passkey" }).waitFor({ timeout: 15_000 });
+  await openAccountSection(p, "/account/licence"); await p.locator("[data-two-step-state]").waitFor({ timeout: 15_000 });
+  await openAccountSection(p, "/account"); await row.getByRole("button", { name: "Add a passkey" }).waitFor({ timeout: 15_000 });
   await p.waitForTimeout(500);
   ok("R1.5 PF-4bp-su fail: after Cancel, Profile opened again says nothing and sends nothing, nothing signed in, nothing added (the page is kept alive; the remount proof is the Team line below)",
     (await p.locator("[data-passkey-said]").count()) === 0 && stubbed === startsAtCancel && (await p.locator("[data-account]", { hasText: who }).count()) === 1 && await creds() === 1 && localCalls === 0,
@@ -222,7 +224,7 @@ try {
   const after = async (last: number) => { while (step() <= last) await q.waitForTimeout(500); return step(); };
   const signOut = async () => {   // the person panel is a modal: closed first, so the header's Sign out takes the click
     if (await q.locator("[data-person-roles]").count()) { await q.keyboard.press("Escape"); await q.locator("[data-person-roles]").waitFor({ state: "detached", timeout: 10_000 }); }
-    await q.getByRole("button", { name: "Sign out" }).click();
+    await signOutViaUserMenu(q);
     await q.locator("[data-door-sign-in], [data-sign-in-card]").first().waitFor({ timeout: 30_000 }); if (await q.locator("[data-door-sign-in]").count()) await q.locator("[data-door-sign-in]").first().click();   // SIGNIN-LANDING (R1.80): Sign out opens the front door (its Sign in opens the card on /home), or /home's card when the browser still holds a sign-in mark (IR-12 BR-1)
   };
   const cardSignIn = async (email: string, key: Buffer, last: number) => {
