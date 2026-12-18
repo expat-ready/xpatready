@@ -9,7 +9,7 @@
 //   B3 "Payment card On file / Not on file": the plan card has a Payment card row whose words follow the record's cardOnFile
 //      (On file, Not on file) and a seats meter; no "Update card or pay" button where a card is on file and nothing is owed;
 //   B4 "an empty state for invoices": with no invoices the card shows the empty state (icon, "No invoices yet.", one line);
-//   B5 "crumb Settings": the trail starts at "Settings", a link to the hub, and the title names the page. G8's parents-only
+//   B5 "crumb Settings": the trail starts at "Settings", a link to the hub (/platform/settings), and the title names the page. G8's parents-only
 //      trail (no "Plan and billing" after it) is the frame's, UI-1b: PlatformFrame adds the page's own crumb on every page;
 //   B6 axe-core (WCAG 2.0/2.1/2.2 A and AA): 0 serious or critical at 1440 and 390; at 320 no sideways scroll.
 // Sample firm and Sample staff only; US$0, no model call, live AI off, no Stripe call (the billing read is rewritten in the
@@ -65,6 +65,8 @@ type M = Awaited<ReturnType<typeof measure>>;
 const onePrimary = (m: M) => m.filled.length === 1 && m.filled[0].inHeader && /Manage plan and billing/.test(m.filled[0].text);
 const cardsOk = (m: M, pad: string) => m.cards.every((c) => c.found && c.radius === "12px" && c.border === "1px" && c.pad === pad && c.bg === "rgb(255, 255, 255)" && c.h2 === "18px/600");
 const trailOk = (m: M) => m.title === "Plan and billing" && m.trail[0] === "Settings";
+/** A locator's words, or null when it is not on the page (main: the check fails, never stops). */
+const txt = (p: Page, sel: string) => p.locator(sel).first().innerText({ timeout: 3_000 }).then((t) => t.trim(), () => null);
 const axeBad = async (p: Page) => (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze())
   .violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.length}`);
 
@@ -78,19 +80,19 @@ try {
     ok("UI-7 B1: at 1440 the page header holds the one filled button, Manage plan and billing, at the right of the title", onePrimary(m) && Math.abs(m.filled[0].right - m.headRight) <= 1, m.filled);
     ok("UI-7 B2: at 1440 plan, address, tax numbers and invoices are cards (white, 1 px, 12 px corners, 24 px inside) with 18/600 headings", cardsOk(m, "24px"), m.cards);
     ok("UI-7 B3: card on file: the plan card says \"Payment card\" \"On file\" and shows the seats meter",
-      (await p.locator("[data-billing-card]").innerText()) === "On file" && (await p.locator("dt", { hasText: "Payment card" }).count()) === 1 && (await p.locator("[data-seats-meter]").count()) === 1);
+      (await txt(p, "[data-billing-card]")) === "On file" && (await p.locator("dt", { hasText: "Payment card" }).count()) === 1 && (await p.locator("[data-seats-meter]").count()) === 1);
     ok("UI-7 B3 (G15): card on file and nothing owed: no separate card button", (await p.locator("[data-stripe=card]").count()) === 0 && !/Update card or pay/.test(await p.locator("main").innerText()));
     ok("UI-7 B3: the note under the plan says Manage plan and billing changes the card, in this tab, and that the person comes back",
-      (await p.locator("[data-stripe-hint]").innerText()) === "To change the card or pay, use Manage plan and billing. It opens our payment provider's secure page in this tab. You come back here when you finish.");
+      (await txt(p, "[data-stripe-hint]")) === "To change the card or pay, use Manage plan and billing. It opens our payment provider's secure page in this tab. You come back here when you finish.");
     const empty = p.locator("[data-invoices-empty]");
     ok("UI-7 B4: no invoices: the Invoices card shows its empty state (icon, \"No invoices yet.\", one line)",
-      (await empty.count()) === 1 && (await empty.locator("svg").count()) === 1 && /^No invoices yet\.\s*(Your first invoice appears here on \d{1,2} \w{3} \d{4}\.|Your invoices appear here once your firm is billed\.)$/.test((await empty.innerText()).trim()), await empty.innerText().catch(() => null));
-    ok("UI-7 B5 (G8): the trail starts at \"Settings\" and the title names the page", trailOk(m) && (await p.locator("nav[aria-label='Path'] a", { hasText: "Settings" }).getAttribute("href")) === "/settings", { trail: m.trail, title: m.title });
+      (await empty.count()) === 1 && (await empty.locator("svg").count()) === 1 && /^No invoices yet\.\s*(Your first invoice appears here on \d{1,2} \w{3} \d{4}\.|Your invoices appear here once your firm is billed\.)$/.test((await txt(p, "[data-invoices-empty]")) ?? ""), await txt(p, "[data-invoices-empty]"));
+    ok("UI-7 B5 (G8): the trail starts at \"Settings\" and the title names the page", trailOk(m) && (await p.locator("nav[aria-label='Path'] a", { hasText: "Settings" }).first().getAttribute("href", { timeout: 3_000 }).catch(() => null)) === "/platform/settings", { trail: m.trail, title: m.title });
     const bad = await axeBad(p);
     ok("UI-7 B6: axe finds 0 serious or critical at 1440", bad.length === 0, bad);
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/billing-1440.png` });
     // B1 fail: the same judge on a second filled button planted in the plan card.
-    await p.evaluate(() => { const x = document.querySelector("[data-page-actions] button")!.cloneNode(true) as HTMLElement; document.querySelector("[data-billing-summary]")!.append(x); });
+    await p.evaluate(() => { const x = document.querySelector("[data-page-actions] button, [data-stripe=portal]")?.cloneNode(true) as HTMLElement | undefined; if (x) document.querySelector("[data-billing-summary]")?.append(x); });
     ok("UI-7 B1 fail: a second filled button planted in a card is caught", !onePrimary(await measure(p)));
     await c.close();
   }
@@ -99,8 +101,8 @@ try {
     const { c, p } = await signedIn(b, 1440, { cardPayments: true, cardOnFile: false, status: "TRIAL" });
     await open(p);
     const m = await measure(p);
-    ok("UI-7 B3: no card: the plan card says \"Payment card\" \"Not on file\"", (await p.locator("[data-billing-card]").innerText()) === "Not on file");
-    ok("UI-7 B1: no card: still one filled button; FILM-BILLING-WALK's [data-stripe=card] (Add a card) is on the page, outlined", onePrimary(m) && (await p.locator("[data-stripe=card]").innerText()).trim() === "Add a card", m.filled);
+    ok("UI-7 B3: no card: the plan card says \"Payment card\" \"Not on file\"", (await txt(p, "[data-billing-card]")) === "Not on file");
+    ok("UI-7 B1: no card: still one filled button; FILM-BILLING-WALK's [data-stripe=card] (Add a card) is on the page, outlined", onePrimary(m) && (await txt(p, "[data-stripe=card]")) === "Add a card", m.filled);
     await c.close();
   }
   // --------------------------------------------------------------------------- 390
