@@ -92,3 +92,55 @@ Fix PR: QA-1428 is a missing capability and this PR builds it (**root cause**). 
 A real screen reader; Cognito end to end (there is no pool here); CI on GitHub; an intended user's unaided walk.
 
 Reviewer: Changes b90c0816a7ca1e276a12b997dc401ecf5b983d1e
+
+---
+
+# Review, round 2: CL-AD2, diff only (P-277: round 2 reads only the diff)
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+Reviewed `9bed181aa8b0f917889e2f949e27ee973af711fb`, reading only `git diff b90c0816a7..9bed181aa8 -- …/prototype` on the branch's side. `95293cb402` is a merge of origin/main, so the QA-1420 change-password files are left out. Branch commits: `2c709c141e` (review fixes) and `3b12fab8ae` (break fixes m2, m4, m6). Risky PR (REVIEW §5, public sign-up door): every round-1 Important is fixed below, so none needs a one-line reason.
+
+## Round-1 findings
+| # | Status | Evidence |
+|---|---|---|
+| I1 race (Important) | **Fixed, root cause** | `signup.ts:372-374`: an in-process `resending` set, checked and filled with no `await` between, answers a second press `RESEND_TOO_SOON`. `signup-identity.ts:60-73`: `LocalSignUp.reissue` makes a new subject, so the row's subject alone decides which code works (as Cognito's does). Check line "two at once" passed (`r1 200, r2 429, emails 1, confirm 200`). My own probe sent the second request 0, 4, 10, 20 and 35 ms after the first. Each time there was exactly 1 new email and the winner's code confirmed. At 0-20 ms the loser got 429 RESEND_TOO_SOON; at 35 ms (after the first was done) it got 404 REPLACED with the "newest email" words. |
+| I2 focus (Important) | **Fixed** | `verify-page.tsx:126`: `aria-disabled` instead of `disabled` during the wait. `sendNew` (`:86`) still returns while `wait > 0`. While a press is being answered, `busy` still disables the button, but `useFocusKeptWhileBusy` (`controls.tsx:41`) gives focus back. Check line "after the refusal, focus stays on Send a new code" passed after a keyboard Enter. One side effect is N2 below. |
+| I3a wrong codes carry over (Important) | **Fixed** | Check: 3 wrong codes, a new code, 2 more wrong, then the right new code gives 404 and no firm is made. Without the carry-over it would give 200, so this line fails if the carry-over is removed. |
+| I3b end time kept (Important) | **Fixed** | Check: `count(distinct expires_at)` over the 2 rows is 1. |
+| I3c per-IP limit (Important) | **Fixed** | `resendPerIp: 20` (Sample, `signup.ts:51`). Check: refused 429 TOO_MANY within 21 tries (on my run at try 9, because the check's earlier resends count too). With no limit the line fails. It cannot tell 20 from 10, but the claim was only that a limit exists. |
+| I3d Cognito reissue (Important) | **Fixed** | `check_pf5cog_signup.ts:222-236`: a new subject with the same registration id (`[2]`) and the same end (`[3]`). The new code confirms on it; the old code is refused on the new subject, and the new code is refused on the old one. `holds(newSubj)` is true, and no email carries the password. I asked for `provision` too; `holds` on the same registration id is what `provision` reads (`cognito-signup.ts:76`), so I accept this. I did not run this file (the builder reports 28/28). |
+| N1 stale words (Nit) | **Fixed** | `verify-page.tsx:47`: a timed refusal goes back to idle when `wait` reaches 0. Check line (N1) passed. |
+| P1 (Pre-existing) | Still open, as agreed | Not in this diff. |
+
+## Break-report fixes in this diff (checked, no finding)
+* **m2 REPLACED** (`signup.ts:367`, `:412`; `verify-page.tsx:57`, `:84`). Only a row ended as REPLACED and not yet past its end gets the new 404. Its words name no email or account, and only the token's holder sees them. The page shows no "Send a new link", which would have ended the live sign-up. Expired, used and wrong-count rows keep the one 404. Check lines passed for the API and for the 1440 page.
+* **m4 the hour limit gives its wait** (`signup.ts:377`, `perEmailWait` `:527-531`). The wait runs until the oldest email this hour is an hour old (check: more than 3000 and at most 3600 s). The page caps it at 3600 and gives it in minutes (`waitWords`, `verify-page.tsx:31`).
+* **m6 Copy announced again** (`copy-button.tsx:26`). The status line is emptied, then filled 50 ms later. A MutationObserver check line passed.
+
+## New findings
+**N2. Nit: during the wait the button looks the same as when it works (feedback and state, D11).** `web/src/modules/platform/signup/verify-page.tsx:126`, with `components/ui/controls.tsx:29`.
+* The `link` variant has no `aria-disabled:` styles. Before this fix, `disabled:opacity-50` made the button look unavailable during the wait.
+* Probe at 1440, after a too-soon press: `aria-disabled="true"`, but opacity 1, colour `rgb(5, 78, 156)` and a pointer cursor, the same as before the press. A mouse press during the wait does nothing and shows nothing new. The countdown line under the button is the only sign.
+* Fix: add `aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:no-underline` to that button's `className`. The default variant already styles `aria-disabled` this way.
+* Not blocking: the countdown and the refusal words are on screen.
+
+## Checked and fine (in the diff)
+* **Another email after a stale read.** Request B can read the old row before A commits and check the set after A has finished. B would then email a dead code and answer the generic 404. That window is a few ms, and my 0-35 ms probe never hit it. m1 already accepts one dead email in this kind of case. No finding.
+* The `resending` set is cleared in `finally`, so a failed `reissue` does not lock out the sign-up. The answer to a second press says 60 s, which is a little more than the real wait; that is harmless.
+* `LocalSignUp`: the old subject's code stays in memory until the process restarts. That is a stand-in only, and the row no longer points to it.
+* The I3c line runs last, as its comment says, because it uses up this IP's resends on that copy. The other caller of `signup/resend`, `check_forms_qa53.ts:92`, only lists the route.
+
+## What I ran (isolated copy `rev2_ad2` :4613, `PLATFORM_IDENTITY=local`, never :4400; stopped after, its database dropped; live AI off, US$0)
+* `npx tsx tests/check_cluster_ad2_signup_verify.ts 4613 xr_studio_rev2_ad2`: **35/35, exit 0**.
+* Probe script in the scratchpad (not committed), after a `restart` of the same copy so the per-IP counters started at zero: the staggered race above, and the computed style of the button in the wait state.
+* Not run: pf5_signup_billing, pf5cog, pf12b, pf5v and typecheck (the builder reports them green); CI on GitHub; a real screen reader; Cognito end to end.
+
+## Journey test (reviewer role, diff only)
+**9.5 / 10.** Round 1 was 8. Correct data, error recovery, and accessibility and screen sizes rise from ½ to 1. Feedback and state stays at ½ because of N2 (the stale words are fixed). Details are in round 2 of `journey-test-reviewer-2026-12-18.md`.
+
+## Verdict
+No Important is open. N2 can be fixed in this PR or in a later row.
+**Verdict: Approve**
+
+Reviewer: Approve 9bed181aa8b0f917889e2f949e27ee973af711fb

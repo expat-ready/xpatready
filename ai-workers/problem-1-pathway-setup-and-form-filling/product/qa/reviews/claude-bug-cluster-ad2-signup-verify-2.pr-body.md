@@ -12,8 +12,8 @@ This replaces https://github.com/expat-ready/xpatready/pull/7807, which merged w
   * The page says the email can take a few minutes, and to check the spam folder.
   * After a send it says "Only the newest code works" and empties the old filled-in code.
   * It gives the wait in words ("You can ask for another code in 45 seconds.").
-  * Pressed too soon, it shows the server's wait. The button stays focused (aria-disabled) and is available again when the wait is over.
-  * An old email's link opened after a newer code says "We have sent a newer code to this email. Open the link in the newest email, or type its code." It does not offer "Sign up again", which would end the live sign-up.
+  * Pressed too soon, it shows the server's wait. The button stays focused (aria-disabled), looks unavailable (half opacity), and is available again when the wait is over.
+  * An old email's link opened while a newer code is live says "We have sent a newer code to this email. Open the link in the newest email, or type its code." It offers "Not received the newest email? Sign up again" in place of "Send a new link". Once the newer sign-up is confirmed or ended, the old link gets the usual "expired or already used" page.
 * **QA-1429 (firm key only):** "Email confirmed" gets a Copy button beside the firm key, from one new shared `CopyButton` (`web/src/components/ui/copy-button.tsx`). It is named "Copy firm key" and says "Firm key copied." in a status line, again on each press.
   * **Stays open in QA-1429:** the case, client, lead and prospect numbers (rank Could). Their files are held by other lanes (brief). An X-row is needed for them: question below.
 
@@ -34,7 +34,7 @@ This replaces https://github.com/expat-ready/xpatready/pull/7807, which merged w
 Sign up at `/sign-up`, open the email from the demo inbox, wait a minute on "Confirm your email", then press "Not received? Send a new code". Type the code from the newest email. On "Email confirmed", press Copy beside the firm key.
 
 ## Checks
-* `tests/check_cluster_ad2_signup_verify.ts` on a fresh isolated copy (`isolated.sh screens_ad2 4596 start PLATFORM_IDENTITY=local`): **35/35, exit 0**.
+* `tests/check_cluster_ad2_signup_verify.ts` on a fresh isolated copy (`isolated.sh screens_ad2 4596 start PLATFORM_IDENTITY=local`): **36/36, exit 0**.
   * API and browser at 1440 and 390 px, keyboard at 390.
   * axe: 0 WCAG A/AA violations on the six page states.
   * The two-at-once case, the carried wrong codes, the kept end, the per-IP limit and the replaced link.
@@ -59,7 +59,13 @@ Sign up at `/sign-up`, open the email from the demo inbox, wait a minute on "Con
     * m1: resend racing verify can send one email whose code matches nothing; the firm is made once.
     * m5: per-IP behind a proxy; the app-wide `req.ip`, pre-existing.
     * The one-send-at-a-time guard holds within one app process.
-  * Round 2 is running on the same code (the local head 9bed181aa8 has the same tree as this commit, apart from this body file).
+  * Round 2, on local head 9bed181aa8 (the same app code as this PR's first commit 3bb6c19a42):
+    * Reviewer: **Approve**, with one Nit (N2: the waiting button looked live).
+    * Breaker: 5 round-1 findings fixed, m1 and m5 open as above, and two new Minors:
+      * N1: an old link said "newest email" even when that email no longer works;
+      * N2: the same Nit as the reviewer's.
+    * Both are fixed in the second commit, with check lines.
+  * A fresh reviewer reviews the whole head next (REVIEW.md §6).
 
 Mutation: removing the one-minute wait in `resendDoor` (`api/src/platform/firms/signup.ts`) makes `tests/check_cluster_ad2_signup_verify.ts` exit 1.
 

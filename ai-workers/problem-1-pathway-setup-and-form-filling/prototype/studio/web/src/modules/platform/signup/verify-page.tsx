@@ -16,7 +16,7 @@ import { call, type Problem } from "./api";
 
 const EXPIRED = "This link has expired or was already used.";
 const NO_LINK = "Open the link from your email again.";
-type View = { step: "form" } | { step: "done"; firmKey: string; setPasswordUrl?: string; passwordWords?: string; keptWords?: string } | { step: "closed"; words: string; signUpAgain: boolean };
+type View = { step: "form" } | { step: "done"; firmKey: string; setPasswordUrl?: string; passwordWords?: string; keptWords?: string } | { step: "closed"; words: string; signUpAgain: boolean; newer?: boolean };
 
 let held: { token: string; code: string } | null = null;
 function takeLink() {
@@ -56,7 +56,7 @@ export function VerifyPage() {
       codeField.current?.focus();
     } catch (x) {
       const p = x as Problem;
-      if (p.code === "REPLACED") { held = null; setView({ step: "closed", words: p.detail ?? EXPIRED, signUpAgain: false }); }
+      if (p.code === "REPLACED") { held = null; setView({ step: "closed", words: p.detail ?? EXPIRED, signUpAgain: false, newer: true }); }
       else if (p.status === 404 || p.status === 422) { held = null; setView({ step: "closed", words: EXPIRED, signUpAgain: true }); }
       else { const timed = typeof p.waitSeconds === "number" && p.waitSeconds > 0; if (timed) setWait(Math.min(p.waitSeconds!, 3600)); setResend({ at: "refused", words: p.detail ?? "No new code was sent. Please try again.", timed }); }
     } finally { setSending(false); }
@@ -81,7 +81,7 @@ export function VerifyPage() {
       if (done.current) return;
       const p = x as Problem;
       if (p.code === "CODE_WRONG") setError(p.detail ?? "That code is not the one we sent.");
-      else if (p.code === "REPLACED") { held = null; setView({ step: "closed", words: p.detail ?? EXPIRED, signUpAgain: false }); }   // CL-AD2 break m2: a newer code was sent: the newest email, not "Sign up again"
+      else if (p.code === "REPLACED") { held = null; setView({ step: "closed", words: p.detail ?? EXPIRED, signUpAgain: false, newer: true }); }   // CL-AD2 break m2: a newer code was sent: the newest email, not "Sign up again"
       else if (p.status === 404 || p.status === 422) { held = null; setView({ step: "closed", words: EXPIRED, signUpAgain: true }); }   // 422: a link not { token, code } (PF-28 part 2c)
       else if (p.code === "ACCOUNT_EXISTS" || p.code === "PLAN_GONE" || p.code === "COUNTRY_NOT_OPEN") {   /* SA1-COUNTRY: the server's words */ held = null; setView({ step: "closed", words: p.detail ?? EXPIRED, signUpAgain: p.code === "PLAN_GONE" }); }
       else setError(p.detail ?? "Not confirmed. Please try again.");
@@ -111,6 +111,7 @@ export function VerifyPage() {
           <Notice tone="warn" title="This link cannot be used" className="mt-3"><span data-signup-verify-words>{view.words}</span></Notice>
           <p className="mt-4 flex flex-wrap gap-4 text-sm">
             {view.signUpAgain ? <Link className="text-text-link underline" to="/sign-up">Send a new link</Link> : null}
+            {view.newer ? <Link className="text-text-link underline" to="/sign-up" data-signup-newer-again>Not received the newest email? Sign up again</Link> : null}
             <Link className="text-text-link underline" to="/account">Already confirmed? Sign in</Link>
           </p>
         </> : <>
@@ -123,7 +124,7 @@ export function VerifyPage() {
           <div className="mt-6 border-t border-border pt-4 text-sm" data-signup-resend>
             <p className="text-text-muted">The email can take a few minutes to arrive. Check your spam folder too.</p>
             {/* Review I2: aria-disabled, not disabled, during the wait, so a keyboard user's focus stays on the button (sendNew ignores a press meanwhile). */}
-            <Button type="button" variant="link" className="mt-1 h-auto px-0 text-sm max-sm:min-h-11" busy={sending} aria-disabled={wait > 0 || undefined} onClick={() => void sendNew()} data-signup-resend-button>Not received? Send a new code</Button>
+            <Button type="button" variant="link" className="mt-1 h-auto px-0 text-sm max-sm:min-h-11 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:no-underline" busy={sending} aria-disabled={wait > 0 || undefined} onClick={() => void sendNew()} data-signup-resend-button>Not received? Send a new code</Button>
             {wait > 0 ? <p className="mt-1 text-xs text-text-muted" data-signup-resend-wait>You can ask for another code in {waitWords(wait)}.</p> : null}
             <p role="status" className="mt-1" data-signup-resend-words={resend.at === "idle" ? undefined : resend.at}>{resend.at === "idle" ? "" : resend.words}</p>
           </div>

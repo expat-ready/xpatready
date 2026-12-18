@@ -90,7 +90,7 @@ try {
   await axe("Confirm your email (1440)", w); await shot(w, "ad2-verify-1440");
   await resendButton(w).focus(); await w.keyboard.press("Enter"); await w.locator('[data-signup-resend-words="refused"]').waitFor({ timeout: 10_000 });
   const tooSoonWords = await w.locator("[data-signup-resend]").innerText();
-  ok("QA-1428 fail (1440): pressed within the minute → \"Wait a minute\", \"You can ask for another code in N seconds\", the button marked unavailable (aria-disabled)", /Wait a minute/.test(tooSoonWords) && /You can ask for another code in \d+ seconds?\./.test(tooSoonWords) && (await resendButton(w).getAttribute("aria-disabled")) === "true", tooSoonWords);
+  ok("QA-1428 fail (1440): pressed within the minute → \"Wait a minute\", \"You can ask for another code in N seconds\", the button marked unavailable (aria-disabled)", /Wait a minute/.test(tooSoonWords) && /You can ask for another code in \d+ seconds?\./.test(tooSoonWords) && (await resendButton(w).getAttribute("aria-disabled")) === "true" && Number(await resendButton(w).evaluate((e) => getComputedStyle(e).opacity)) < 1, tooSoonWords);   // break round 2 N2: it also looks unavailable
   ok("QA-1428 (review I2, keyboard): after the refusal, focus stays on Send a new code (not the page's body)", await w.evaluate(() => document.activeElement?.hasAttribute("data-signup-resend-button")));
   await axe("Confirm your email, too soon (1440)", w);
 
@@ -122,6 +122,8 @@ try {
   ok("QA-1428 fail (the old code): the old link with its own code → 404 REPLACED \"newest email\" (break m2); the old code on the new link → CODE_WRONG; Send a new code on the old link → 404", oldLink.status === 404 && oldLink.body.code === "REPLACED" && /newest email/.test(oldLink.body.detail ?? "") && (oldCode === null || (oldCode.status === 422 && oldCode.body.code === "CODE_WRONG")) && (await post("signup/resend", { token: first.token })).status === 404, { oldLink, oldCode });
   const confirmed = await post("signup/verify", { token: second.token, code: second.code });
   ok("QA-1428 pass (the new code): the new link and the new code make the firm", confirmed.status === 200 && typeof confirmed.body.firmKey === "string" && sql(`select count(*) from platform_firm where owner_email = '${apiEmail}'`) === "1", confirmed.status);
+  const afterMade = await post("signup/verify", { token: first.token, code: first.code });
+  ok("QA-1428 fail (break round 2 N1): once the newest code made the firm, the old link no longer says \"newest email\" but gets the one 404 (its page offers a new link and Sign in)", afterMade.status === 404 && afterMade.body.code === "NOT_FOUND", afterMade.body);
 
   // Browser at 1440: after the minute, Send a new code; the page says which code counts; the newest code confirms.
   await w.waitForFunction(() => !document.querySelector("[data-signup-resend-button]")?.hasAttribute("aria-disabled"), null, { timeout: 15_000 });
@@ -131,6 +133,12 @@ try {
   ok("QA-1428 pass (1440): the page says the code was sent, that only the newest works, the wait in words (1 minute), and empties the filled-in old code", sentWords.includes(RESENT) && /You can ask for another code in (1 minute|\d+ seconds)\./.test(sentWords) && hint.includes("Codes from earlier emails no longer work") && (await w.locator("[data-signup-code]").inputValue()) === "" && await w.evaluate(() => document.activeElement?.hasAttribute("data-signup-code")), { sentWords, hint });
   await axe("Confirm your email, new code sent (1440)", w); await shot(w, "ad2-verify-new-code-1440");
   const wideNew = linkOf((await mailOf(wideEmail, NEW_CODE))[0].body);
+  // the old email's link, opened while the newest is live: "newest email"
+  const old = await newPage(1440);
+  await old.goto(`${BASE}${wide.path}`); await old.locator('[data-signup-verify="form"]').waitFor({ timeout: 20_000 });
+  await old.locator("[data-signup-confirm]").click(); await old.locator('[data-signup-verify="closed"]').waitFor({ timeout: 20_000 });
+  ok("QA-1428 fail (1440, break m2): the first email's link, opened after a new code → \"We have sent a newer code … newest email\", and no \"Send a new link\" (which would end the live sign-up)", (await old.locator("[data-signup-verify-words]").innerText()).startsWith("We have sent a newer code to this email.") && (await old.getByRole("link", { name: "Send a new link" }).count()) === 0 && (await old.getByRole("link", { name: "Not received the newest email? Sign up again" }).count()) === 1, await old.locator("[data-signup-verify-words]").innerText());
+  await old.context().close();
   // the old code typed on the page → the door's words on the field (only the newest works)
   if (wideNew.code !== wide.code) {
     await w.locator("[data-signup-code]").fill(wide.code); await w.locator("[data-signup-confirm]").click();
@@ -139,12 +147,6 @@ try {
   }
   await w.locator("[data-signup-code]").fill(wideNew.code); await w.locator("[data-signup-confirm]").click();
   await w.locator('[data-signup-verify="done"]').waitFor({ timeout: 20_000 });
-  // the old email's link, opened after: closed
-  const old = await newPage(1440);
-  await old.goto(`${BASE}${wide.path}`); await old.locator('[data-signup-verify="form"]').waitFor({ timeout: 20_000 });
-  await old.locator("[data-signup-confirm]").click(); await old.locator('[data-signup-verify="closed"]').waitFor({ timeout: 20_000 });
-  ok("QA-1428 fail (1440, break m2): the first email's link, opened after a new code → \"We have sent a newer code … newest email\", and no \"Send a new link\" (which would end the live sign-up)", (await old.locator("[data-signup-verify-words]").innerText()).startsWith("We have sent a newer code to this email.") && (await old.getByRole("link", { name: "Send a new link" }).count()) === 0, await old.locator("[data-signup-verify-words]").innerText());
-  await old.context().close();
 
   // ------------------------------------------------------------------------------------------- QA-1429 Copy (1440)
   const key = await w.locator("[data-signup-firm-key]").innerText();

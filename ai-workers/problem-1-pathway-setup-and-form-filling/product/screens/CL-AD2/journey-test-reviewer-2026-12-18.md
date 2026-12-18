@@ -48,3 +48,22 @@ Most valuable fixes: claim the resend before emailing (race), keep focus on refu
 
 ## Not tested
 A real screen reader (status-line announcements read from the DOM only); Cognito (staging's identity) end to end, no pool here; an intended user's unaided walk (D17, D20 stay with the founder); JOURNEY_STRICT LCP/CLS budgets.
+
+---
+
+## Round 2 (head 9bed181aa8, diff only; copy rev2_ad2 :4613, local identity)
+Walked again: a too-soon press by keyboard; two Send a new code presses at once (0, 4, 10, 20 and 35 ms apart); the countdown ending; the first email's link after a new code; Copy pressed twice. Check 35/35.
+* The race is gone. Each time exactly 1 new email was sent and its code confirmed. The second press got "Wait a minute" (429), or the "newest email" words once the first was done.
+* Focus stays on the button after a refusal. The stale words go when the countdown ends. An old link now points to the newest email, with no "Sign up again" that would end the live sign-up.
+* **Minor (J2), `verify-page.tsx:126`:** during the wait the button looks the same as when it works (opacity 1, link blue, pointer cursor; `aria-disabled` has no style on the link variant). A mouse press does nothing new; the countdown line under it is the only sign. Review N2.
+
+| Criterion | Round 1 | Round 2 | Evidence |
+|---|---|---|---|
+| Feedback and state | ½ | ½ | Stale words fixed; the wait state does not look unavailable (N2) |
+| Correct data | ½ | 1 | One email per press, and the winner's code confirms |
+| Error recovery | ½ | 1 | A replaced link points to the newest email; a second press waits |
+| Accessibility and screen sizes | ½ | 1 | Focus kept on refusal (check line); axe 0 on every state |
+| Other six | 6 | 6 | Unchanged |
+| **Total** | **8** | **9.5 / 10** | Pass line met, no 0 |
+
+Not tested: a real screen reader; Cognito end to end; an intended user's unaided walk.

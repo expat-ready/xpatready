@@ -364,7 +364,7 @@ export class FirmSignUp {
       await touchPlatform(tx, { step: "signup.resend", key: row?.id ?? null });   // PF-12b: the read's firm-less line (the pending id, never the email)
       return { now: at, pending: row };
     });
-    if (pending?.outcome === "REPLACED" && pending.expiresAt > now) throw problem(404, "REPLACED", "A newer code was sent", REPLACED_WORDS);   // break m2
+    if (pending?.outcome === "REPLACED" && pending.expiresAt > now && (await this.newerLive(pending.email, now))) throw problem(404, "REPLACED", "A newer code was sent", REPLACED_WORDS);   // break m2
     if (!pending || pending.usedAt || pending.expiresAt.getTime() - now.getTime() < 60_000 || (this.wrongCodes.get(pending.id) ?? 0) >= WRONG_CODES) throw notFound();
     const since = now.getTime() - pending.createdAt.getTime();
     if (since < RESEND_WAIT_SECONDS * 1000) throw problem(429, "RESEND_TOO_SOON", "Please wait", RESEND_TOO_SOON, { waitSeconds: Math.ceil((RESEND_WAIT_SECONDS * 1000 - since) / 1000) });
@@ -411,7 +411,7 @@ export class FirmSignUp {
       if (!row || row.usedAt || row.expiresAt <= at || (this.wrongCodes.get(row.id) ?? 0) >= WRONG_CODES) await touchPlatform(tx, { step: "signup.verify-refused", key: row?.id ?? null });   // 5 wrong codes end the link (break m5)
       return { now: at, pending: row };
     });
-    if (pending?.outcome === "REPLACED" && pending.expiresAt > now) throw problem(404, "REPLACED", "A newer code was sent", REPLACED_WORDS);
+    if (pending?.outcome === "REPLACED" && pending.expiresAt > now && (await this.newerLive(pending.email, now))) throw problem(404, "REPLACED", "A newer code was sent", REPLACED_WORDS);
     if (!pending || pending.usedAt || pending.expiresAt <= now) throw notFound();
     if ((this.wrongCodes.get(pending.id) ?? 0) >= WRONG_CODES) throw notFound();
     if (!(await this.ports.identity.confirm({ subject: pending.identitySubject, code: parsed.data.code }))) {
@@ -522,6 +522,13 @@ export class FirmSignUp {
     const want = Buffer.from(this.stamp(new Date(Number(ms))).split(".")[1]), have = Buffer.from(mac);
     const age = this.ports.clock.now().getTime() - Number(ms);
     return want.length === have.length && timingSafeEqual(want, have) && age >= 0 && age <= 2 * 3600_000 ? age : null;
+  }
+
+  /** CL-AD2 break round 2 N1: "open the newest email" only while that newer sign-up can still be confirmed (live, not ended
+   *  by wrong codes); otherwise the replaced link gets the one 404, whose page offers a new link. */
+  private async newerLive(email: string, now: Date): Promise<boolean> {
+    const live = await this.db.platformSignupPending.findFirst({ where: { email, usedAt: null, expiresAt: { gt: now } }, select: { id: true } });
+    return !!live && (this.wrongCodes.get(live.id) ?? 0) < WRONG_CODES;
   }
 
   /** CL-AD2 break m4: seconds until this address may be sent another email (its oldest email this hour turns an hour old). */
