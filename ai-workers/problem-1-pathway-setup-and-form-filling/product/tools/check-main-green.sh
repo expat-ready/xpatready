@@ -12,7 +12,7 @@ ok() { if [ "$2" = 1 ]; then pass=$((pass + 1)); echo "PASS  $1"; else fail=$((f
 T=$(mktemp -d "${TMPDIR:-/tmp}/cmg.XXXXXXXX") && [ -d "$T" ] || { echo "no temp dir: nothing was checked"; exit 2; }; trap 'rm -rf "$T"' EXIT
 
 out=$(python3 -I "$TOOLS/main-green.py" --self-test 2>&1); r=$?
-ok "main-green.py --self-test (19 rules)" "$([ $r = 0 ] && [ "$(grep -c '^ok      ' <<<"$out")" -ge 19 ] && echo 1)" "$(grep FAILED <<<"$out")"
+ok "main-green.py --self-test (20 rules)" "$([ $r = 0 ] && [ "$(grep -c '^ok      ' <<<"$out")" -ge 20 ] && echo 1)" "$(grep FAILED <<<"$out")"
 cls=$(grep -vE '^(#|$)' "$TOOLS/risk-suites.tsv" | cut -f1 | sort -u | xargs)
 ok "never relaxed: risk-suites.tsv holds money, sign-in (two-step), permissions (tenant) and migrations" "$([ "$cls" = "migration money tenant two-step" ] && echo 1)" "$cls"
 rx=$(python3 -I - "$TOOLS/risk-suites.tsv" <<'EOF'

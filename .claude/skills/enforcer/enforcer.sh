@@ -988,7 +988,7 @@ echo "TO: lead $LEAD_ID desk $DESK_ID (CURRENT-LEAD.md; SKILL.md steps 8 and 10 
 echo "🟢 automatic ($pn): $(grep '^PASS' <<<"$LINES" | awk '{sub(":", "", $3); printf "%s %s · ", $2, $3}')"
 echo "🟡 still manual, Lead by hand ($((fails - reds))):"; [ -n "$yl" ] && sed -E 's/^FAIL (C[0-9]+) ([^:]+): .* -> (.*)$/  \1 \2 -> \3/' <<<"$yl"
 echo "🔴 needs action ($reds):"; [ -n "$rl" ] && sed -E 's/^FAIL (C[0-9]+) red ([^:]+): (.*) -> (.*)$/  \1 \2: \4/' <<<"$rl"
-echo "🧪 pr-suites quarantine (MAIN-GREEN-3, one line per entry):"; grep '^INFO C09 quarantine' <<<"$LINES" | sed 's/^INFO C09 /  /'
+echo "🧪 pr-suites quarantine (MAIN-GREEN-3, one line per entry):"; grep '^INFO C09 ' <<<"$LINES" | sed 's/^INFO C09 /  /'   # every line, so a main-green.py fault shows too (review nit)
 echo "📋 founder pending, oldest first ($(grep -c . <<<"$PENDING")):"; [ -n "$PENDING" ] && sed 's/^/  /' <<<"$PENDING"   # C19, every report
 [ -n "$FINISHED" ] && [ "$FINISHED" != "?" ] && echo "🗄 finished Enforcer sessions, the Lead archives ($(wc -w <<<"$FINISHED" | tr -d ' ')): $FINISHED"   # C20, read-only
 slot=0; case "$H" in 09|13|17|21) m=$((10#$MIN)); [ "$m" -ge 5 ] && [ "$m" -le 25 ] && slot=1;; esac   # the scheduled :14 run only

@@ -248,7 +248,7 @@ jobs:
     needs: [plan, parts]
     if: ${{ !cancelled() && !github.event.pull_request.draft && !startsWith(github.event.pull_request.head.ref, 'mergify/') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     # MAIN-GREEN-3: reads this run's and main's push runs' rows artifacts (actions), the PR's file list (pull-requests) and
     # main's copies of the lists (contents). Still no write scope: it runs the PR's checkout as data only.
     permissions: { contents: read, actions: read, pull-requests: read }
@@ -265,9 +265,12 @@ jobs:
         if: github.event_name != 'push'
         run: |
           [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || BASE=$(git rev-parse origin/main); echo "BASE=$BASE" >> "$GITHUB_ENV"
-          git show "$BASE:$P/tools/main-green.py" > "$RUNNER_TEMP/mg.py" 2>/dev/null || cp "$P/tools/main-green.py" "$RUNNER_TEMP/mg.py"
-          git show "$BASE:$P/tools/pr-suites-quarantine.txt" > "$RUNNER_TEMP/q-main.txt" 2>/dev/null || : > "$RUNNER_TEMP/q-main.txt"
-          git show "$BASE:$P/tools/risk-suites.tsv" > "$RUNNER_TEMP/risk.tsv"
+          # Main's copy whenever main's tree has the path; a failed read of it fails the job (review I2), never the PR's copy.
+          if [ -n "$(git ls-tree "$BASE" -- "$P/tools/main-green.py")" ]; then git show "$BASE:$P/tools/main-green.py" > "$RUNNER_TEMP/mg.py" || exit 1
+          else cp "$P/tools/main-green.py" "$RUNNER_TEMP/mg.py"; fi   # only until this tool is on main (MAIN-GREEN-3's own PR)
+          if [ -n "$(git ls-tree "$BASE" -- "$P/tools/pr-suites-quarantine.txt")" ]; then git show "$BASE:$P/tools/pr-suites-quarantine.txt" > "$RUNNER_TEMP/q-main.txt" || exit 1
+          else : > "$RUNNER_TEMP/q-main.txt"; fi
+          git show "$BASE:$P/tools/risk-suites.tsv" > "$RUNNER_TEMP/risk.tsv" || exit 1
       - name: a quarantine entry this PR adds or changes lasts at most 24 h (MAIN-GREEN-3; fails the job)
         if: github.event_name != 'push'
         run: |
@@ -279,7 +282,7 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: { pattern: "pr-suites-rows-*", path: "${{ runner.temp }}/rows" }
       - name: verdict (green when no suite was picked, every part was green, or every red is red on main too or quarantined; fails closed)
-        env: { PLAN: "${{ needs.plan.result }}", VERDICT: "${{ needs.plan.outputs.verdict }}", PARTS: "${{ needs.parts.result }}" }
+        env: { PLAN: "${{ needs.plan.result }}", VERDICT: "${{ needs.plan.outputs.verdict }}", PARTS: "${{ needs.parts.result }}", SHARDS: "${{ needs.plan.outputs.shards }}" }
         run: |
           echo "plan: $PLAN, verdict: ${VERDICT:-none given}, parts: $PARTS"
           case "$PLAN $VERDICT $PARTS" in
@@ -291,7 +294,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != push ] && [ "$PLAN $VERDICT $PARTS" = "success run failure" ]; then
             B="$RUNNER_TEMP/base"; mkdir -p "$B"
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pr-suites.yml/runs?event=push&branch=main&status=completed&per_page=20" \
-              --jq '[.workflow_runs[] | select(.head_branch == "main" and (.conclusion == "success" or .conclusion == "failure"))] | sort_by(.created_at) | .[-10:][] | "\(.created_at)_\(.id)"' > "$RUNNER_TEMP/runs.txt" \
+              --jq '[.workflow_runs[] | select(.head_branch == "main" and (.conclusion == "success" or .conclusion == "failure"))] | sort_by(.created_at) | .[-6:][] | "\(.created_at)_\(.id)"' > "$RUNNER_TEMP/runs.txt" \
               || echo "::warning title=pr-suites::main's push runs unreadable: no baseline, every red blocks"
             while read -r r; do [[ "$r" =~ ^[0-9TZ:-]+_[0-9]+$ ]] || continue
               gh run download "${r#*_}" -R "$GITHUB_REPOSITORY" -p 'pr-suites-rows-*' -D "$B/$r" >/dev/null 2>&1 || rm -rf "${B:?}/$r"; done < "$RUNNER_TEMP/runs.txt"
@@ -299,7 +302,7 @@ jobs:
               || { echo "::error title=pr-suites::the PR's file list is unreadable: fails closed"; exit 1; }
             echo "**pr-suites (MAIN-GREEN-3):** red parts judged against main's last $(ls "$B" | wc -l) push runs with rows:" >> "$GITHUB_STEP_SUMMARY"
             st=0; python3 -I "$RUNNER_TEMP/mg.py" verdict --rows "$RUNNER_TEMP/rows" --baseline "$B" --quarantine "$RUNNER_TEMP/q-main.txt" \
-              --risk "$RUNNER_TEMP/risk.tsv" --changed "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/mg.out" || st=$?
+              --risk "$RUNNER_TEMP/risk.tsv" --changed "$RUNNER_TEMP/changed.txt" --expect "$SHARDS" > "$RUNNER_TEMP/mg.out" || st=$?
             sed 's/^/    /' "$RUNNER_TEMP/mg.out" >> "$GITHUB_STEP_SUMMARY"; cat "$RUNNER_TEMP/mg.out"
             [ "$st" = 0 ] && exit 0
             echo "::error title=pr-suites::a red this PR brings (main-green.py exit $st; the summary names each suite)"; exit 1

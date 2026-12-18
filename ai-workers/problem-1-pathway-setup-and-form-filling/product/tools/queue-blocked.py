@@ -237,21 +237,25 @@ def main_smoke(repo, branch):
         done = red.get("updated_at") or red.get("created_at") or ""
         if not [r for r in runs if r.get("conclusion") == "success" and (r.get("created_at") or "") >= done]:
             head = "main red: pr-suites on %s %s failed (run %s, %s)" % (branch, str(red.get("head_sha") or "")[:12], red.get("id"), red.get("html_url") or "")
-            rv = revert_pr(repo)
+            ok_before = [r.get("created_at") or "" for r in runs if r.get("conclusion") == "success" and (r.get("created_at") or "") < (red.get("created_at") or "")]
+            streak = min(r.get("created_at") or "" for r in bad if (r.get("created_at") or "") > max(ok_before or [""]))
+            rv = revert_pr(repo, streak)
             if rv:   # MAIN-GREEN-3 revert first: main-revert.yml opened it; C09 points at it instead of asking the Lead
                 return head + ": revert PR #%s is open (%s, urgent): it merges on its four checks once a reviewer approves its head" % (rv.get("number"), (rv.get("head") or {}).get("ref")), None
             return head + ": open a plain git revert of the merge that broke it within 30 min (PIPE-CLEAN-REVERT), re-run only a flaky suite", None
     return None, "main smoke: pr-suites on %s %s %s" % (branch, str(last.get("head_sha") or "")[:12], last.get("conclusion"))
 
 
-def revert_pr(repo):
-    """MAIN-GREEN-3: the newest open revert PR main-revert.yml opened (branch claude/main-green-revert-*), or None.
+def revert_pr(repo, since):
+    """MAIN-GREEN-3: the newest open revert PR main-revert.yml opened (branch claude/main-green-revert-*) during this red
+    streak (created at or after its first red run, `since`), or None: an older one left open never stands for today's red.
     Unreadable: None, so the ACT line asks the Lead for the revert as before (never a silent pass)."""
     try:
         prs = api("repos/%s/pulls?state=open&per_page=100" % repo, list)
     except Unread:
         return None
-    rv = [p for p in prs if str((p.get("head") or {}).get("ref") or "").startswith("claude/main-green-revert-")]
+    rv = [p for p in prs if str((p.get("head") or {}).get("ref") or "").startswith("claude/main-green-revert-")
+          and (p.get("created_at") or "") >= since]
     return max(rv, key=lambda p: p.get("number") or 0) if rv else None
 
 

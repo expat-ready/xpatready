@@ -8,7 +8,7 @@ One tool, four uses (stdlib only, reads files, no network, US$0):
             2. quarantined: on pr-suites-quarantine.txt (main's copy) and not expired: shown, does not block; expired: blocks;
             3. baseline: the newest of main's finished pr-suites push runs that ran the suite (its rows artifacts):
                red there too -> "red on main too", does not block; green there, or never ran there -> blocks (a new red).
-            A part whose set-up failed, a part with no rows, or a row that is no suite (the script's own FAIL lines) blocks.
+            A part whose set-up failed, a part the plan dealt that left no rows (--expect), or a row that is no suite (the script's own FAIL lines) blocks.
             Exit 0 green, 1 red, 2 could not judge (red too: fails closed).
   quarantine  one line per entry of the list (the Enforcer prints them); with --old (main's copy), an entry the PR adds or
             changes must expire within 24 h of now. Exit = number of bad entries.
@@ -116,9 +116,12 @@ def quarantine(path):
     return ents, errs
 
 
-def judge(parts, base, q, qerrs, rk, changed, now):
-    """(blocks, lines): the verdict on a PR's parts."""
+def judge(parts, base, q, qerrs, rk, changed, now, expect=None):
+    """(blocks, lines): the verdict on a PR's parts. expect: the plan's part numbers; each one with no rows blocks."""
     lines, blocks = [], 0
+    have = {n.rsplit("-", 1)[-1] for n, _, _, _ in parts}
+    for i in sorted(set(expect or []) - have, key=lambda x: int(x) if x.isdigit() else 0):
+        blocks += 1; lines.append(f"BLOCK  part {i}: the plan dealt it, but it left no rows (lost runner or upload): fails closed")
     hot = sorted({f"{cls} ({f})" for f in changed for cls, rx, _ in rk if rx.search(f)})
     never = {s: cls for cls, _, ss in rk for s in ss}
     if hot:
@@ -218,12 +221,12 @@ def self_test():
     base = baseline(os.path.join(T, "main"))
     ok("baseline: the newest run that ran a suite wins (red then green on retry: green)", base.get("check_old.ts", ("",))[0] == "passed on retry", base)
 
-    def v(rows, changed=(), qtext="", setup="success", suites="failure"):
+    def v(rows, changed=(), qtext="", setup="success", suites="failure", expect=("1",)):
         root = f"pr{len(os.listdir(T))}"
         part(root, "pr-suites-rows-1", setup, suites, rows)
         qp = os.path.join(T, root + ".q"); open(qp, "w").write(qtext)
         q, qe = quarantine(qp)
-        return judge(read_parts(os.path.join(T, root)), base, q, qe, rk, list(changed), now)
+        return judge(read_parts(os.path.join(T, root)), base, q, qe, rk, list(changed), now, expect)
 
     n, L = v({"check_a.ts": "FAIL", "check_b.ts": "PASS"})
     ok("a main-only red (red on main too) does not block", n == 0 and any(l.startswith("red on main too  check_a.ts") for l in L), L)
@@ -249,6 +252,8 @@ def self_test():
     ok("the script's own FAIL row blocks", n == 1, L)
     n, L = v({"check_b.ts": "PASS"}, suites="failure")
     ok("suites failed with no red row blocks", n == 1, L)
+    n, L = v({"check_a.ts": "FAIL"}, expect=("1", "2"))
+    ok("a part the plan dealt that left no rows blocks (red on main too elsewhere)", n == 1 and any("part 2: the plan dealt it" in l for l in L), L)
 
     qp = os.path.join(T, "q.txt")
     open(qp, "w").write("check_q.ts|ROW-1|2026-12-18T20:00Z|reviewer-agent|flaky wait\ncheck_z.ts|ROW-2|2026-12-18T03:00Z|lead|y\n")
@@ -282,6 +287,7 @@ def main(argv):
     ap.add_argument("cmd", choices=["verdict", "quarantine", "revert-plan"])
     ap.add_argument("--rows"); ap.add_argument("--baseline"); ap.add_argument("--quarantine"); ap.add_argument("--old")
     ap.add_argument("--risk"); ap.add_argument("--changed"); ap.add_argument("--candidates"); ap.add_argument("--now")
+    ap.add_argument("--expect", help="the plan's shards, e.g. [1,2,3]: each part with no rows blocks")
     a = ap.parse_args(argv[1:])
     now = utc(a.now) if a.now else datetime.now(timezone.utc)
     if now is None:
@@ -299,7 +305,10 @@ def main(argv):
             print(f"revert={sha}\nwhy={why}"); return 0
         q, qe = quarantine(a.quarantine)
         changed = [l.strip() for l in open(a.changed, encoding="utf-8")] if a.changed else []
-        n, L = judge(parts, base, q, qe, risk(a.risk), [c for c in changed if c], now)
+        expect = re.findall(r"\d+", a.expect) if a.expect is not None else None
+        if a.expect is not None and not expect:
+            raise ValueError("--expect names no part")
+        n, L = judge(parts, base, q, qe, risk(a.risk), [c for c in changed if c], now, expect)
     except (OSError, ValueError) as e:
         print(f"main-green: could not judge ({e}): fails closed"); return 2
     print("\n".join(L))

@@ -16,7 +16,8 @@ on:
     types: [completed]
     branches: [main]
 permissions: {}
-concurrency:   # one at a time; never cancelled (P-371): a later red run judges its own range
+concurrency:   # one at a time, none cancelled in progress (P-371); GitHub keeps one PENDING run per group, so a red run
+  # queued behind another can be replaced by a newer one: that newer run's range (from main's last green) holds its merges
   group: main-revert
   cancel-in-progress: false
 jobs:
