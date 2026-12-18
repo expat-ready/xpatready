@@ -6,15 +6,18 @@
 // Today: Sign out is a button in the frame's <header>; My account and Work entries are links in the side menu
 // ([data-staff-menu], shown from 768 px and first in the page; [data-staff-menu-small], the rows shown below it: both are in
 // the page, one hidden by CSS); the line is
+// UI-4b: below 768 px the narrow menu is the content of the menu drawer, drawn only while it is open: the header's menu
+// button ([data-menu-button], "Open menu" / "Close menu") opens it; openPhoneMenu does that, and the helpers below call it.
 // [data-where="<area>"] with Back ([data-where-back]), the path (nav[aria-label="Path"]) and the other area
 // ([data-where-area]).
 
 const WIDE = "[data-staff-menu]";
 const NARROW = "[data-staff-menu-small]";
+const MENU_BUTTON = "header [data-menu-button]";   // UI-4b: the phone menu drawer's button
 /** The selectors themselves, for the few reads that need a string: an axe `include`, a query run inside the page
  *  (page.evaluate, waitForFunction) or a check's own helper that takes a box. Prefer the functions below. */
 const SEL = Object.freeze({
-  staffMenu: WIDE, staffMenuSmall: NARROW,
+  staffMenu: WIDE, staffMenuSmall: NARROW, menuButton: MENU_BUTTON,
   where: "[data-where]", whereBack: "[data-where-back]", whereArea: "[data-where-area]", crumbPath: 'nav[aria-label="Path"]',
 });
 
@@ -37,13 +40,32 @@ const visibleAccountSection = (page, path) => page.locator(`[data-account-sectio
 /** Opens a My account entry as a person does: the wide menu's entry when that menu is shown (strict), else the narrow
  *  rows' entry. `opts` go to the click (timeout, modifiers). */
 async function openAccountSection(page, path, opts = {}) {
-  // Wait until one of the two menus is drawn, so the choice below never falls back only because the page is still loading.
-  await page.locator(`${WIDE}:visible, ${NARROW}:visible`).first().waitFor({ timeout: opts.timeout ?? 30_000 });
+  // Wait until one of the two menus (or, UI-4b, the phone menu's button) is drawn, so the choice below never falls back only
+  // because the page is still loading.
+  await page.locator(`${WIDE}:visible, ${NARROW}:visible, ${MENU_BUTTON}:visible`).first().waitFor({ timeout: opts.timeout ?? 30_000 });
   if (await page.locator(WIDE).isVisible()) await accountSection(page, path).click(opts);
-  else await visibleAccountSection(page, path).click(opts);
+  else { await openPhoneMenu(page, opts.timeout); await page.locator(`${NARROW} [data-account-section="${path}"]`).first().click(opts); }
+}
+/** UI-4b: below 768 px, opens the menu drawer as a person does (the header's "Open menu"), unless it is open; resolves once
+ *  the menu in it is drawn. Does nothing where the side column shows (no menu button). */
+async function openPhoneMenu(page, timeout = 30_000) {
+  const btn = page.locator(MENU_BUTTON);
+  if (!(await btn.isVisible())) return;
+  if ((await btn.getAttribute("aria-expanded")) !== "true") await btn.click();
+  await page.locator(NARROW).first().waitFor({ timeout });
+}
+/** UI-4b: closes the menu drawer with its own button ("Close menu"), if it is open. */
+async function closePhoneMenu(page) {
+  const btn = page.locator(MENU_BUTTON);
+  if ((await btn.count()) && (await btn.getAttribute("aria-expanded")) === "true") await btn.click();
 }
 /** Waits until the My account entry is there to open (the menu has loaded for the signed-in person). */
-async function waitForAccountSection(page, path, timeout = 60_000) { await visibleAccountSection(page, path).waitFor({ timeout }); }
+async function waitForAccountSection(page, path, timeout = 60_000) {
+  // UI-4b: below 768 px the entry is in the menu drawer: it opens it (and leaves it open for the click that follows).
+  await page.locator(`${WIDE}:visible, ${MENU_BUTTON}:visible`).first().waitFor({ timeout });
+  if (!(await page.locator(WIDE).isVisible())) await openPhoneMenu(page, timeout);
+  await visibleAccountSection(page, path).waitFor({ timeout });
+}
 /** Every My account entry of the wide side menu, in order (for its addresses, or the nth entry). */
 const accountSections = (page) => page.locator(`${WIDE} [data-account-section]`);
 /** Every My account entry shown at this width (either menu). */
@@ -52,18 +74,23 @@ const visibleAccountSections = (page) => page.locator("[data-account-section]:vi
 const accountSectionCount = (page, path) => accountSection(page, path).count();
 
 // ------------------------------------------------------------------------------------------------------ Staff menu
-/** The staff side menu's box: the wide column, or `{ narrow: true }` the rows drawn below 768 px. */
+/** The staff side menu's box: the wide column, or `{ narrow: true }` the menu drawn in the phone drawer below 768 px (UI-4b:
+ *  only while the drawer is open; openPhoneMenu first). */
 const staffMenu = (page, opts = {}) => page.locator(opts.narrow ? NARROW : WIDE);
-/** Whichever staff menu is shown at this width (the wide column from 768 px, the rows below). */
+/** Whichever staff menu is shown at this width (the wide column from 768 px, the open drawer's menu below). */
 const shownStaffMenu = (page) => page.locator(`${WIDE}:visible, ${NARROW}:visible`);
 /** A link of the wide staff menu by its address (a Work, Clients, Corporate, Firm, My account or Demo entry). */
 const staffMenuLink = (page, path, opts = {}) => staffMenu(page, opts).locator(`a[href="${path}"]`);
 /** Waits until the staff menu is drawn (the frame has the signed-in person). */
-async function waitForStaffMenu(page, timeout = 60_000, opts = {}) { await staffMenu(page, opts).first().waitFor({ timeout }); }
+async function waitForStaffMenu(page, timeout = 60_000, opts = {}) {
+  if (opts.narrow) { await page.locator(MENU_BUTTON).waitFor({ timeout }); await openPhoneMenu(page, timeout); }   // UI-4b: in the drawer
+  await staffMenu(page, opts).first().waitFor({ timeout });
+}
 /** What the staff menu offers, read from the page: its groups (data-nav-group, aria-label) and, in order, every link with its
  *  words, address and list (account: data-account-section, work: data-work-link, home: the group's heading link).
  *  `{ narrow: true }` reads the rows below 768 px; `{ visibleOnly: true }` keeps only the groups and links shown. */
 async function readStaffMenu(page, opts = {}) {
+  if (opts.narrow) await openPhoneMenu(page).catch(() => undefined);   // UI-4b: the narrow menu is drawn in the open drawer
   const box = staffMenu(page, opts);
   if (!(await box.count())) return { count: 0, groups: [], links: [] };
   const read = await box.first().evaluate((root, visibleOnly) => {
@@ -79,6 +106,7 @@ async function readStaffMenu(page, opts = {}) {
 }
 /** The groups (data-nav-group) the shown staff menu draws, in order, from either menu. */
 async function staffMenuGroups(page) {
+  if (!(await page.locator(WIDE).isVisible())) await openPhoneMenu(page).catch(() => undefined);   // UI-4b
   return page.locator(`${WIDE} [data-nav-group]:visible, ${NARROW} [data-nav-group]:visible`).evaluateAll((ns) => ns.map((n) => n.getAttribute("data-nav-group")));
 }
 
@@ -120,6 +148,6 @@ module.exports = {
   SEL,
   signOutControl, signOutViaUserMenu, signOutCount, signOutShown,
   accountSection, visibleAccountSection, accountSections, visibleAccountSections, openAccountSection, waitForAccountSection, accountSectionCount,
-  staffMenu, shownStaffMenu, staffMenuLink, waitForStaffMenu, readStaffMenu, staffMenuGroups,
+  staffMenu, shownStaffMenu, staffMenuLink, waitForStaffMenu, readStaffMenu, staffMenuGroups, openPhoneMenu, closePhoneMenu,
   whereLine, crumbTrail, waitForCrumbs, readCrumbs, whereText, backLink, goBack, otherAreaLink,
 };

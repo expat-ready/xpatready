@@ -1,0 +1,152 @@
+// UI-4b (UI-SHELL-POLISH, R1.80; concept product/screens/UI-SHELL-POLISH/concept.md §2.1 Phone, §2.2, §8 row UI-4, §13 G7, G10;
+// P-1078, P-1079, P-1107): the staff header, walked as the Sample firm's Owner with recording on (the film's view), on an
+// isolated copy (never :4400). Done-when, word for word as the checks below:
+//   H1 "the full firm name at 1440": the name is 16 px / 600 in the heading font, on one line, never cut (no "…", its box
+//      holds all of it); the page's place under it in 12 px;
+//   H2 "on 2 lines at 390 with no '…'": at 390 the name takes at most 2 lines and its box holds all of it; no sideways scroll;
+//   H3 "the logo, or a monogram in the firm's colour": the Sample firm has no logo, so the header draws a 32 px tile with
+//      its initials, in the colour GET /api/platform/branding/header answers (UI-4a), at 1440 and 390;
+//   H4 "the unread dot in brand blue with its count in the label": with 2 unread, the bell is named "Notifications, 2 unread"
+//      and carries an 8 px dot in the primary colour (red is for errors, BIC-19); with none, no dot;
+//   H5 "the menu button becomes Close menu while the drawer is open" (390): "Open menu" opens a 300 px drawer with the firm's
+//      name in full and the menu; the button is then "Close menu" (aria-expanded true); Escape closes it and focus is back
+//      on the button; the scrim closes it too; a menu entry opens its page and closes it; Search and Help are in the drawer
+//      (the tech lead's question on #7786, recommendation taken), Search opens Find's box and Escape gives focus back to
+//      the menu button; at 1440 there is no menu button;
+//   H6 axe-core (WCAG 2.0/2.1/2.2 A and AA): 0 problems on Home at 1440 and at 390 with the drawer open.
+// Fail on origin/main: no [data-firm-monogram], the name is 14 px and cut, the badge is a numbered pill, no menu button.
+// Sample firm and Sample staff only; US$0, no model call, live AI off. Shots (deviceScaleFactor 1) to SHOTS if set.
+//   zsh studio/tools/isolated.sh screens_ui4b 4472 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_ui4b_header_browser.ts 4472 xr_studio_screens_ui4b
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
+import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
+const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
+
+const PORT = Number(process.argv[2] ?? 4472), DBNAME = process.argv[3] ?? "xr_studio_screens_ui4b";
+if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
+const BASE = `http://localhost:${PORT}`, FIRM = "sample-firm", OWNER = "representative@sample-firm.example.com";   // the Sample firm's Owner (Sample)
+const SHOTS = process.env.SHOTS;
+const { ok, summary } = recorder();
+const { sql: rawSql } = client(PORT, DBNAME);
+const sql = (q: string) => (rawSql(q) ?? "").split("\n")[0]!.trim();
+
+const r = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: FIRM, email: OWNER, secondStep: true }) });
+const TOKEN = ((await r.json()) as { token?: string }).token;
+if (!TOKEN) { console.log("STOP  local sign-in refused (start the copy with PLATFORM_IDENTITY=local)"); process.exit(1); }
+const me = (await (await fetch(`${BASE}/api/platform/me`, { headers: { authorization: `Bearer ${TOKEN}` } })).json()) as { staffId: string; firmId: string };
+const header = (await (await fetch(`${BASE}/api/platform/branding/header`, { headers: { authorization: `Bearer ${TOKEN}` } })).json()) as { name: string; logo: string | null; colour?: string };
+ok("UI-4b setup: the Sample firm has no logo and the read answers a #rrggbb colour (UI-4a)", header.logo === null && /^#[0-9a-f]{6}$/i.test(header.colour ?? ""), header);
+const unread = (n: number) => {
+  sql(`delete from msg_notification where staff_id = '${me.staffId}'`);
+  for (let i = 0; i < n; i++) sql(`insert into msg_notification (id, firm_id, staff_id, kind, "group", item_kind, item_id, created_at) values (gen_random_uuid(), '${me.firmId}', '${me.staffId}', 'lead-assigned', 'WORK_HANDED_TO_ME', 'lead', gen_random_uuid(), date_trunc('milliseconds', now()) - interval '${i + 1} minutes')`);
+};
+
+const browser: Browser = await chromium.launch(launchLib.launchOptions());
+async function at(width: number): Promise<Page> {
+  const c = await browser.newContext({ viewport: { width, height: width > 500 ? 900 : 844 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
+  await c.addInitScript({ content: "window.__name = (f) => f;" });   // tsx names the helpers inside page.evaluate with __name
+  const p = await c.newPage();
+  await p.goto(`${BASE}/account`, { waitUntil: "networkidle" });
+  await p.getByLabel("Firm key").fill(FIRM); await p.getByLabel("Work email").fill(OWNER);
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
+  await p.goto(`${BASE}/home?recording=on`, { waitUntil: "networkidle" });
+  await p.locator("main h1").first().waitFor({ timeout: 20_000 });
+  await p.locator("header [data-notifications-bell]").waitFor({ timeout: 20_000 });
+  return p;
+}
+const shot = async (p: Page, name: string) => { if (SHOTS) await p.screenshot({ path: join(SHOTS, `${name}.png`) }); };
+
+/** The header's firm block and bell, as drawn. */
+const read = (p: Page) => p.evaluate(() => {
+  const name = document.querySelector<HTMLElement>("header [data-area-name]"), line = document.querySelector<HTMLElement>("header [data-area-line]");
+  const mono = document.querySelector<HTMLElement>("header [data-firm-monogram]"), bell = document.querySelector<HTMLElement>("header [data-notifications-bell]");
+  const dot = bell?.querySelector<HTMLElement>("[data-notifications-badge]");
+  const probe = document.createElement("span"); document.body.append(probe); probe.style.color = "var(--color-primary)"; const primary = getComputedStyle(probe).color; probe.remove();
+  const ns = name ? getComputedStyle(name) : null, lh = ns ? parseFloat(ns.lineHeight) : 0, nr = name?.getBoundingClientRect();
+  return {
+    name: name ? { text: name.innerText, size: ns!.fontSize, weight: ns!.fontWeight, family: ns!.fontFamily, lines: Math.round(nr!.height / lh), whole: name.scrollHeight <= name.clientHeight + 1 && name.scrollWidth <= name.clientWidth + 1, right: nr!.right } : null,
+    line: line ? { text: line.innerText, size: getComputedStyle(line).fontSize, shown: line.offsetParent !== null } : null,
+    mono: mono ? { letters: mono.getAttribute("data-firm-monogram"), w: mono.getBoundingClientRect().width, bg: getComputedStyle(mono).backgroundColor, shown: mono.offsetParent !== null } : null,
+    bell: bell ? { label: bell.getAttribute("aria-label") } : null,
+    dot: dot ? { w: dot.getBoundingClientRect().width, h: dot.getBoundingClientRect().height, bg: getComputedStyle(dot).backgroundColor } : null,
+    primary, sw: document.documentElement.scrollWidth, vw: window.innerWidth,
+  };
+});
+const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
+const axe = async (p: Page) => (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map((v) => `${v.id} (${v.nodes.length})`);
+const WANT_LETTERS = header.name.replace(/\([^)]*\)/g, " ").split(/\s+/).filter(Boolean).filter((w) => !/^(inc|ltd|llp|llc|corp|co|limited|incorporated|corporation)\.?$/i.test(w)).map((w) => w.match(/\p{L}/u)?.[0] ?? "").filter(Boolean).slice(0, 2).join("").toUpperCase();
+
+// ------------------------------------------------------------------------------------------------------------------ 1440
+unread(2);
+{
+  const p = await at(1440);
+  await p.waitForFunction(() => /2 unread/.test(document.querySelector("header [data-notifications-bell]")?.getAttribute("aria-label") ?? ""), null, { timeout: 20_000 }).catch(() => undefined);
+  const m = await read(p);
+  await shot(p, "ui4b-home-1440");
+  ok("UI-4b H1: at 1440 the firm's name is 16 px / 600 in the heading font, on one line, whole (no \"…\")", !!m.name && m.name.size === "16px" && m.name.weight === "600" && /Inter|Proxima/i.test(m.name.family) && m.name.lines === 1 && m.name.whole && m.name.text === header.name, m.name);
+  ok("UI-4b H1: the page's place under it in 12 px (\"Home\")", !!m.line && m.line.shown && m.line.size === "12px" && m.line.text === "Home", m.line);
+  ok("UI-4b H3: no logo, so a 32 px monogram with the firm's initials in the read's colour", !!m.mono && m.mono.shown && m.mono.w === 32 && m.mono.letters === WANT_LETTERS && m.mono.bg === rgb(header.colour!), { mono: m.mono, want: WANT_LETTERS, colour: header.colour });
+  ok("UI-4b H4: 2 unread: the bell is named \"Notifications, 2 unread\" and carries an 8 px dot in the primary colour", m.bell?.label === "Notifications, 2 unread" && !!m.dot && m.dot.w === 8 && m.dot.h === 8 && m.dot.bg === m.primary, { bell: m.bell, dot: m.dot, primary: m.primary });
+  ok("UI-4b H5: at 1440 there is no menu button (the side column is the menu)", !(await p.locator("header [data-menu-button]").isVisible()));
+  const v = await axe(p);
+  ok("UI-4b H6: axe 0 problems on Home at 1440", v.length === 0, v);
+  unread(0);
+  await p.reload({ waitUntil: "networkidle" }); await p.locator("main h1").first().waitFor();
+  await p.waitForFunction(() => /none unread/.test(document.querySelector("header [data-notifications-bell]")?.getAttribute("aria-label") ?? ""), null, { timeout: 20_000 }).catch(() => undefined);
+  const z = await read(p);
+  ok("UI-4b H4 fail case: none unread: \"Notifications, none unread\" and no dot", z.bell?.label === "Notifications, none unread" && !z.dot, z.bell);
+  await p.context().close();
+}
+
+// ------------------------------------------------------------------------------------------------------------------- 390
+unread(2);
+{
+  const p = await at(390);
+  const m = await read(p);
+  await shot(p, "ui4b-home-390");
+  ok("UI-4b H2: at 390 the firm's name is on at most 2 lines and whole (no \"…\"); no sideways scroll", !!m.name && m.name.lines <= 2 && m.name.whole && m.name.text === header.name && m.sw <= m.vw, { name: m.name, sw: m.sw });
+  ok("UI-4b H3: at 390 the monogram is there, 32 px, in the firm's colour", !!m.mono && m.mono.shown && m.mono.w === 32 && m.mono.bg === rgb(header.colour!), m.mono);
+  ok("UI-4b H4: at 390 the dot is there, in the primary colour", !!m.dot && m.dot.bg === m.primary, m.dot);
+  ok("UI-4b H5: Search and Help are not in the header at 390 (they are in the drawer)", !(await p.locator("header [data-find-open]").isVisible()) && !(await p.locator("header [data-help-button]").isVisible()));
+  const btn = p.locator("header [data-menu-button]");
+  ok("UI-4b H5: the menu button is \"Open menu\", 44 px, closed", (await btn.getAttribute("aria-label")) === "Open menu" && (await btn.getAttribute("aria-expanded")) === "false" && (await btn.boundingBox())?.width === 44);
+  // Keyboard: focus the button, Enter opens.
+  await btn.focus(); await p.keyboard.press("Enter");
+  const drawer = p.locator("[data-menu-drawer]");
+  await drawer.waitFor({ timeout: 5_000 });
+  const d = await drawer.evaluate((el) => { const r = el.getBoundingClientRect(); return { w: r.width, left: r.left, top: r.top, firm: el.querySelector<HTMLElement>("[data-menu-drawer-firm]")?.innerText ?? "", focusIn: el.contains(document.activeElement), menu: !!el.querySelector("[data-staff-menu-small] [data-nav-group]") }; });
+  await shot(p, "ui4b-menu-open-390");
+  ok("UI-4b H5: Enter opens a 300 px drawer under the header, the firm's name in full on top, the menu in it, focus inside", d.w === 300 && d.left === 0 && d.top === 56 && d.firm === header.name && d.menu && d.focusIn, d);
+  ok("UI-4b H5: while it is open the button reads \"Close menu\" (aria-expanded true)", (await btn.getAttribute("aria-label")) === "Close menu" && (await btn.getAttribute("aria-expanded")) === "true");
+  ok("UI-4b H5: Search and Help are in the drawer", await drawer.locator("[data-menu-drawer-find]").isVisible() && await drawer.locator("[data-help-button]").isVisible());
+  const v = await axe(p);
+  ok("UI-4b H6: axe 0 problems at 390 with the drawer open", v.length === 0, v);
+  await p.keyboard.press("Escape");
+  await drawer.waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+  await p.waitForTimeout(100);
+  ok("UI-4b H5: Escape closes it and focus is back on the menu button, now \"Open menu\"", (await drawer.count()) === 0 && await btn.evaluate((el) => el === document.activeElement) && (await btn.getAttribute("aria-label")) === "Open menu");
+  await btn.click(); await drawer.waitFor();
+  await p.mouse.click(370, 400);   // the scrim, right of the 300 px drawer
+  await drawer.waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+  ok("UI-4b H5: a tap on the scrim closes it", (await drawer.count()) === 0);
+  await btn.click(); await drawer.waitFor();
+  await btn.click();
+  await drawer.waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+  ok("UI-4b H5 fail case: Close menu itself closes it (it never stays open after its own button)", (await drawer.count()) === 0);
+  await btn.click(); await drawer.locator('[data-account-section="/tasks"]').click();
+  await p.waitForURL(/\/tasks$/, { timeout: 15_000 });
+  await drawer.waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+  ok("UI-4b H5: a menu entry opens its page and closes the drawer", (await drawer.count()) === 0 && (await btn.getAttribute("aria-expanded")) === "false");
+  await btn.click(); await drawer.locator("[data-menu-drawer-find]").click();
+  await p.waitForFunction(() => document.activeElement?.matches("[data-find-input]"), null, { timeout: 5_000 }).catch(() => undefined);
+  const findFocused = await p.evaluate(() => !!document.activeElement?.matches("[data-find-input]"));
+  await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  ok("UI-4b H5: the drawer's Search opens Find's box (focus in it); Escape gives focus back to the menu button", findFocused && (await drawer.count()) === 0 && await btn.evaluate((el) => el === document.activeElement), { findFocused });
+  await p.context().close();
+}
+unread(0);
+await browser.close();
+process.exit(summary() ? 1 : 0);

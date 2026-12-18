@@ -6,7 +6,7 @@ type StaffMenu = { count: number; groups: { id: string | null; label: string | n
 type Crumbs = { count: number; area: string | null; crumbs: string[]; links: { label: string; href: string | null }[]; places: string[];
   back: string | null; backTo: string | null; other: string | null; text: string };
 declare const lib: {
-  SEL: { readonly staffMenu: string; readonly staffMenuSmall: string; readonly where: string; readonly whereBack: string; readonly whereArea: string; readonly crumbPath: string };
+  SEL: { readonly staffMenu: string; readonly staffMenuSmall: string; readonly menuButton: string; readonly where: string; readonly whereBack: string; readonly whereArea: string; readonly crumbPath: string };
   signOutControl(page: Page): Locator;
   signOutViaUserMenu(page: Page, opts?: ClickOpts): Promise<void>;
   signOutCount(page: Page, opts?: { exact?: boolean }): Promise<number>;
@@ -24,6 +24,10 @@ declare const lib: {
   waitForStaffMenu(page: Page, timeout?: number, opts?: { narrow?: boolean }): Promise<void>;
   readStaffMenu(page: Page, opts?: { narrow?: boolean; visibleOnly?: boolean }): Promise<StaffMenu>;
   staffMenuGroups(page: Page): Promise<(string | null)[]>;
+  /** UI-4b: opens the phone menu drawer (no-op where the side column shows). */
+  openPhoneMenu(page: Page, timeout?: number): Promise<void>;
+  /** UI-4b: closes the phone menu drawer with "Close menu", if open. */
+  closePhoneMenu(page: Page): Promise<void>;
   whereLine(page: Page, area?: string): Locator;
   crumbTrail(page: Page): Locator;
   waitForCrumbs(page: Page, timeout?: number): Promise<void>;

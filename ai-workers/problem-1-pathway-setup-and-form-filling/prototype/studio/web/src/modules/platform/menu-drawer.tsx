@@ -55,7 +55,8 @@ export function MenuDrawer({ drawer, top, children, label = "Menu" }: { drawer: 
     if (!open) return;
     // Focus moves into the drawer, onto its first control; Escape anywhere closes it and focus goes back to the button.
     panel.current?.querySelector<HTMLElement>("a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex='-1'])")?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); close(); } };
+    // A panel opened from the drawer (Help) takes its own Escape: the drawer stays.
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog'][data-state='open']")) { e.preventDefault(); close(); } };
     document.addEventListener("keydown", onKey);
     // The page behind does not scroll or take focus while the drawer is open.
     const root = document.documentElement, was = root.style.overflow;

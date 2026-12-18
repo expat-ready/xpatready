@@ -94,11 +94,16 @@ function WhereLine({ area, where, staff }: { area: Area; where: Where; staff: bo
 
 /** The frame: header (brand, the area's name, the area's controls), an optional band under it, an optional menu column,
  *  and the main column that starts with the "where am I" line. */
-export function Frame({ area, title, logo, subtitle, home, badge, controls, band, menu, staff = false, workspace = false, pageBoundary = false, nameOnPhone = false, children }: {
+export function Frame({ area, title, logo, mark, menuButton, drawer, subtitle, home, badge, controls, band, menu, staff = false, workspace = false, pageBoundary = false, nameOnPhone = false, children }: {
   area: Area; title: string;
   /** QA-1302: the firm's frame keeps the firm's name below 640 px too: the brand mark stands in for the wordmark there and
    *  the name takes the wordmark's room (at least 88 px, cut, whole in its tip); below 375 px the controls keep the room. */
   nameOnPhone?: boolean; /** IR-3: the firm's logo beside its name (a link on this address; hidden if it does not load). */ logo?: string | null; subtitle?: string; home?: string; badge?: React.ReactNode; controls?: React.ReactNode; band?: React.ReactNode; menu?: React.ReactNode; staff?: boolean;
+  /** UI-4b (UI-SHELL-POLISH concept §2.2, §8 row UI-4): the firm's mark (its 32 px logo or monogram) in place of `logo`; with it
+   *  the header shows the firm's full name, 16 px / 600 in the heading font, never cut from 1280 px and on up to 2 lines
+   *  below, the area line (`subtitle`) under it in 12 px. */ mark?: React.ReactNode;
+  /** UI-4b: below 768 px, the menu button at the header's start, and the drawer it opens (drawn just after the header, so Tab
+   *  goes from the header into it). */ menuButton?: React.ReactNode; drawer?: React.ReactNode;
   /** PF-31 (EXPERIENCE §2.13): a staff area's pages open in workspace tabs; the strip sits under the header and the menu's links open or focus a tab. */
   workspace?: boolean;
   /** ADOPT-03: the page draws its own RouteBoundary inside this frame (PlatformFrame's), so the test switch is that one's. */ pageBoundary?: boolean;
@@ -108,6 +113,8 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
   const [own, setOwn] = React.useState<Where | null>(null);
   const where = own ?? whereFromAddress(area, loc.pathname);
   const page = where.crumbs.length ? where.crumbs[where.crumbs.length - 1].label : title;
+  // UI-4b (concept §2.2): under the firm's full name, the page's place in 12 px ("Home", "Settings"), unless given.
+  const areaLine = subtitle ?? (page !== title ? page : undefined);
   useTabTitle(page, true);
   // BK-384: the case area names the browser tab as the Studio does ("<page> · ExpatReady · Cases"); only the shown
   // workspace tab names it (PF-31). Other areas name it themselves (App.tsx, the console's frame, the public pages).
@@ -138,20 +145,33 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
   </>;
   return (
     <div className="flex min-h-full flex-col" data-frame={area} data-workspace={workspace || undefined}>
-      <header className="sticky top-0 z-30 flex h-14 min-w-0 items-center gap-3 border-b border-border bg-surface-raised px-4" data-app-name={appName(title)}>
+      <header className="sticky top-0 z-30 flex h-14 min-w-0 items-center gap-3 max-sm:gap-2 border-b border-border bg-surface-raised px-4 max-sm:px-3" data-app-name={appName(title)}>
         {/* Team BrandLogo convention: the "-dark" artwork is brand blue for light surfaces; the plain one is white. */}
+        {menuButton}
         {home ? <Link to={home} className="flex shrink-0 items-center gap-3" aria-label={home === "/home" ? "ExpatReady home" : `${title} home`}>{brand}</Link> : <span className="flex shrink-0 items-center">{brand}</span>}
         <span className="hidden h-6 w-px bg-border sm:block" />
+        {mark ? <>
+          {/* UI-4b (concept §2.2; mockups home-1440, home-390): the firm's mark and its full name; the name takes the room the
+              controls leave, wraps to 2 lines rather than cut, and is whole in its tip; from 1280 px it is never cut. */}
+          {mark}
+          <div className="min-w-0 flex-1 leading-tight xl:flex-none xl:shrink-0" data-firm-block>
+            <p className="line-clamp-2 font-heading text-base leading-5 font-semibold [overflow-wrap:anywhere] max-sm:text-sm max-sm:leading-[1.125rem] xl:line-clamp-none" title={title} data-area-name>{title}</p>
+            {areaLine ? <p className="hidden text-xs text-text-muted sm:block" data-area-line>{areaLine}</p> : null}
+          </div>
+        </> : <>
         {logo ? <FirmLogo key={logo} src={logo} /> : null}
         {/* IR-3: a firm's name can be long; below 1280 px it gives way (cut, whole in its tip) so Find and its placeholder stay whole (PF-30s F12). */}
         <div className="hidden min-w-0 max-w-28 shrink-0 leading-tight sm:block xl:max-w-xs"><p className="truncate text-sm font-semibold" title={title} data-area-name>{title}</p>{subtitle ? <p className="text-xs text-text-muted">{subtitle}</p> : null}</div>
         {nameOnPhone ? <p className="min-w-22 flex-1 basis-0 truncate text-sm font-semibold sm:hidden max-[375px]:hidden" title={title} data-area-name-phone>{title}</p> : null}
+        </>}
         {badge}
-        <div className="ml-auto flex min-w-0 items-center gap-2">{controls}</div>
+        <div className={cn("ml-auto flex min-w-0 items-center gap-2", mark && "shrink-0")}>{controls}</div>
       </header>
+      {drawer}
       {workspace ? <WorkspaceStrip /> : null}
       {band}
-      <div className="flex flex-1">
+      {/* UI-4b: inert while the phone menu drawer is open (menu-drawer.tsx). */}
+      <div className="flex flex-1" data-drawer-inert>
         {menu && workspace ? <div className="contents" data-workspace-open="menu">{menu}</div> : menu}
         {/* UI-1a (concept §3): the page gutter, 16 px on a phone, 24 px from 768 px, 32 px from 1280 px (--gutter in shell.css). */}
         <main className="min-w-0 flex-1 px-4 py-5 md:px-6 xl:px-8">
