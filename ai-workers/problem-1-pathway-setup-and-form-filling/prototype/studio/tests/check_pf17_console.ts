@@ -83,6 +83,9 @@ const apps: { close(): Promise<void> }[] = [];
 try {
   await seedSampleFirms(owner);
   const firmA = sql(`select id from platform_firm where key = 'sample-firm'`), firmS = sql(`select id from platform_firm where key = 'sample-solo'`);
+  // PRICING-APPLY (P-1044): the Team plan is the "Up to 4 users" band now; this suite's firm A (4 people, then one more in
+  // DW2) was written for its old 5 seats, so on this suite's own database the plan is lent its fifth seat back.
+  sql(`update platform_plan set seats_limit = 5 where code = 'team' and seats_limit < 5`);
 
   const clock = new (class extends PlatformClock { t = Date.now(); override now() { return this.t; } })();
   const firmLocal = new LocalIdentity("pf17-firm-standin-key-0123456789abcdef", () => clock.now());
