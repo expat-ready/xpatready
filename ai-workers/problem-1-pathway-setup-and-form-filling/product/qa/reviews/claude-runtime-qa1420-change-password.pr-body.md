@@ -2,21 +2,100 @@ Title: runtime: QA-1420 — staff change their own password on My account › Pr
 
 Fixes QA-1420
 
-**What and why.** qa's BASICS-AUDIT (18 Dec, A639) logged Major QA-1420: "Staff cannot change their own password." The client portal has a change; staff had none. OWASP ASVS 4.0.3 2.1.5 (L1): users can change their password. AG-1-67 / SA7-D67 (5): a password change ends the person's other sessions. Founder decision (Founder desk 6, 18 Dec): "Yes, all four now", outside the 14-PR cap.
+**What and why.** qa's BASICS-AUDIT (18 Dec, A639) logged Major QA-1420: "Staff cannot change their own password." The client portal had a change; staff had none. OWASP ASVS 4.0.3 2.1.5 (L1) says users can change their password. AG-1-67 / SA7-D67 (5) says a password change ends the person's other sessions. Founder decision (Founder desk 6, 18 Dec, "Yes, all four now"): a lane outside the 14-PR cap.
 
-**Plan (status: API written; check, screen and review to come).**
-- **API** (`api/src/platform/identity/session/change-password.ts`, new; wired by `api/src/features/platform-change-password.ts`, new): `POST /api/platform/me/password {currentPassword, newPassword}` (@AnyStaff).
-  - Refusals, each 422 on its field in plain words, nothing changed: current password missing or wrong; new one missing or not meeting the sign-up rule (`PASSWORD_RULE_WORDS`, the same check as sign-up and set-password); the same as the current one; the email address. 5 tries per person in 15 minutes (Sample, as the portal's), then 429 TOO_MANY_TRIES.
-  - In one transaction under the firm's lock (`PlatformSession.inFirm`): a revocation row just before this session's sign-in time (reason `password-changed`: every older session ends, this one goes on), one `platform.staff.password_changed` line, then the provider change last, so a refusal rolls both back. A wrong current password writes one `platform.staff.password_change_refused` line.
-  - Local stand-in: the current password is checked by the sign-in port itself (`LocalSignIn.password`), the new one kept by `LocalIdentityAdmin.changePassword` (one added method in `provider.ts`).
-  - Cognito: `ChangePassword` with the session's own access token; never an Admin call. Errors mapped by name only.
-- **Screen** (to come): My account › Profile gets a "Password" row with "Change password": current, new with Show password (the #7678 SHOW-PASSWORD field), the rule shown first.
-- **Checks** (to come): `tests/check_qa1420_change_password.ts` (API, local and Cognito with a recorded fake), `tests/check_qa1420_change_password_browser.ts` (1440 and 390 px, axe 0).
+**As built.**
+- **API**: `POST /api/platform/me/password {currentPassword, newPassword}`, any signed-in staff member (@AnyStaff). New file `api/src/platform/identity/session/change-password.ts`, wired by the new `api/src/features/platform-change-password.ts`. No other feature file is edited.
+  - **Refusals before anything changes**, each a 422 on its own field in plain words:
+    - current password missing: "Enter your current password.";
+    - new password missing: "Enter a new password.";
+    - new password breaks the sign-up rule: `PASSWORD_RULE_WORDS` with code PASSWORD_RULE. It is the same `passwordBreaksRule` that sign-up and set-password use;
+    - the same as the current one;
+    - the email address, in any case.
+  - **Tries:** 5 wrong current passwords per person in 15 minutes (Sample, as the portal's), then 429 TOO_MANY_TRIES: "Too many tries. Wait 15 minutes and try again." A rule refusal is not counted.
+  - **One transaction under the firm's lock** (`PlatformSession.inFirm`, which re-checks that the person is active, not signed out and has the same roles):
+    1. One revocation row 1 ms before this session's sign-in time, reason `password-changed`. Every older session ends, both its token and its refresh cookie. This session goes on.
+    2. One `platform.staff.password_changed` line on the firm's trail. It holds no password, no email and no token.
+    3. The provider's change, last. If the provider refuses, steps 1 and 2 roll back.
+  - **A wrong current password** writes one `platform.staff.password_change_refused` line.
+  - **Local stand-in:** the sign-in port itself checks the current password (`LocalSignIn.password`, the sign-in page's rule). `LocalIdentityAdmin.changePassword` keeps the new one. That method is the one addition to `provider.ts`.
+  - **Cognito:** `ChangePassword {PreviousPassword, ProposedPassword, AccessToken}` with the session's own access token. There is no Admin call. Errors are mapped by name only:
+    - NotAuthorizedException → wrong current password;
+    - InvalidPasswordException or InvalidParameterException → the rule;
+    - PasswordHistoryPolicyViolationException → "Choose a password you have not used before.";
+    - LimitExceededException or TooManyRequestsException → 429;
+    - anything else → `mapProviderError` (busy, not set up, unreachable, provider error).
+    - Cognito's own message is never passed on.
+- **Screen**: My account › Profile gets a **Password** row (`web/src/modules/platform/account/change-password.tsx`, plus 2 lines in `account-page.tsx`).
+  - "Change password" opens the form in place. The rule comes first ("Your new password: Use 12 to 256 characters…"), then Current password and New password, each with Show password, then Save new password and Cancel.
+  - A refusal shows the server's words on its field, and that field gets focus (a wrong current password is also cleared). Other refusals show in a notice.
+  - Success is announced in a live region: "Your password was changed. You've been signed out on your other devices; this one stays signed in." The form closes and focus returns to Change password.
+- **Show password field** (`web/src/components/ui/password-input.tsx`): byte-identical to #7678 SHOW-PASSWORD's file (git blob ff003d3205), so when both PRs merge, git sees two identical adds and they do not conflict. See Questions.
+
+**Checks and results** (this cloud copy, 18 Dec):
+- `tsx studio/tests/check_qa1420_change_password.ts`: exit 0, 30 passed, 0 failed.
+  - Local over HTTP:
+    - no session → 401;
+    - each field refusal, with an unknown field refused too;
+    - a wrong current password (one refused line, nothing ended);
+    - the right one (one changed line; an older live session ended, 401; this session 200);
+    - the new password signs in and the old one does not; a second change;
+    - 5 wrong tries, then 429 even with the right password, then a change 15 minutes later;
+    - rule refusals not counted.
+  - Cognito, through the recorded fake (`tests/fixtures/qa1420-cognito/fake-change-password.ts`, new; AG1's fixture is untouched):
+    - one ChangePassword with the session's own AccessToken and no Admin call;
+    - NotAuthorized, InvalidPassword, PasswordHistory, LimitExceeded and InternalError each mapped, with the line and the session ending rolled back.
+  - Nothing printed holds a password or a token.
+- `tsx studio/tests/check_qa1420_change_password_browser.ts 4431 xr_studio_runtime_qa1420` on an isolated copy (PLATFORM_IDENTITY=local): exit 0, 19/19.
+  - At 1440 a person:
+    - signs in with password and code, then sees the Password row and Change password (aria-expanded);
+    - sees the rule first, in the server's exact words;
+    - has focus on the current password, with the autocomplete values current-password and new-password;
+    - uses Show and Hide on each field (aria-pressed).
+  - The refusals in the browser:
+    - a new password that breaks the rule is refused on its field before anything is sent;
+    - a wrong current password shows the server's words on its field (cleared, focused) and writes one line;
+    - Cancel closes the form and sends nothing.
+  - The success at 1440:
+    - the live region says the password changed, focus returns and one line is written;
+    - the page is still signed in;
+    - the new password passes the password step.
+  - axe 0 serious or critical with the form open and an error, at 1440 and at 390. No sideways scroll at 390, Show is 36 px tall, no page error.
+- `run-suites.sh --changed` selected every suite, because a new feature file is imported by no suite. As the skill says, I ran the suites of the touched files: `run-suites.sh --only` on 8 suites, exit 0, all PASS:
+  - `check_qa1420_change_password` 30/0 and `check_qa1420_change_password_browser` 19/19;
+  - `check_features_registry` 27/0, `check_pf4b_session_reads` 57/0, `check_pf4bs_callback` 35/0;
+  - `check_pf4bp_passkey_page_browser` 42/42, `check_pf4bp_passkey_list_browser` 22/22, `check_pf4bs_signin_page_browser` 32/32.
+- **Fails on main** (`7a08605c`, the same test files copied into a worktree of main):
+  - the API check exits 1 with ERR_MODULE_NOT_FOUND for `change-password.ts` (no route);
+  - the browser check, on an isolated copy of main (:4432), exits 1 at "Profile has a Password row with a Change password button".
+- Type check (`product/tools/typecheck.mjs`, as CI): exit 0, "no new type errors (15 known, 0 fixed)".
+- `graph.mjs --check`: exit 0. `count-any --against origin/main`: 413 → 413. `tools/safety/route-sweep.ts`: exit 0 (the new route is @AnyStaff on /api/platform).
 
 Done when: `tests/check_qa1420_change_password.ts` and `tests/check_qa1420_change_password_browser.ts` pass twice on a fresh isolated copy and fail on main; CI green on the head; a reviewer Approve on the head; the breaker has no open Must. Stop after 3 tries on any step.
 
-Duplicate check: searched open PRs ("change password", "QA-1420", "my-account": #7700 AG1-RECOVER is forgot-password, #7678 SHOW-PASSWORD is the toggle, #7572 and #7591 touch the account page for other rows), branches (none), `main`'s code (no staff change route; the portal's `client-identity/password.ts` is clients only), `qa/BUGS.md` (QA-1420 itself); none.
+Mutation: in `change-password.ts`, dropping the `platformSessionRevocation.create(…)` line turns `check_qa1420_change_password.ts` red: 26 passed, 4 failed, including "QA-1420 pass (AG-1-67): the person's older session is ended (401), this session goes on (200)" with `{"older":200,"now":200}`.
+
+Explainer: staff could not change their own password. Now My account › Profile has Change password. You type your current password and a new one that meets the rule, which is shown first. Your other sessions end, and this one stays signed in.
+
+**Before and after:** before, Profile listed name, email, roles, licence, two-step and passkeys, with no password control (qa's `shots/firm-account-1440.png`). After, a Password row with Change password. Screenshots on this copy (git-ignored): `product/screens/QA-1420/screenshots/change-password-error-1440.png`, `change-password-done-1440.png`, `change-password-390.png`.
+
+**On the demo:** at :4400, sign in as any staff member, open My account › Profile, choose Change password, try a wrong current password, then the Sample password and a new one such as "Harbour-light-2026".
+
+**Cost:** US$0. No model call and no AWS call (recorded answers only). Live AI off.
+
+**Questions** (each with my recommendation):
+1. **Question for the tech lead: the shared Show password field.** #7678 SHOW-PASSWORD (open) adds `components/ui/password-input.tsx`. This PR adds the same file byte for byte (blob ff003d3205), because a builder does not build on an unmerged PR. If #7678 changes that file before it merges, whichever PR merges second gets a conflict on that one file, settled by taking #7678's version. Recommendation: keep it as is. The other way: I wait for #7678 and drop my copy.
+2. **Question for the tech lead: the local stand-in's Sample password.** On a local server, `LocalSignIn` accepts the Sample password beside a person's own password (`sign-in.ts`, which is AG1-RECOVER's file, so I did not touch it). After a local change, the old *own* password stops working, but "Sample-pass-01" still signs in. Cognito has no such stand-in. AG1-RECOVER (#7700) also adds `resetTo` in `LocalSignIn`, which takes precedence over `LocalIdentityAdmin.passwordOf`. So on the stand-in, a change made after a reset would not be read until the next reset. Recommendation: after #7700 merges, a small follow-up in `sign-in.ts` makes a local change also update `resetTo` (or clear it), and stops accepting Sample once a person has set their own password. That is local only, so not a blocker here.
+3. **Question for the tech lead: Cognito's NotAuthorizedException.** Cognito uses this one error both for a wrong previous password and for a refused token, and we never read its message. The guard has already checked the token and our revocation rows, so this PR reads it as a wrong current password (counted as a try, with a refusal line). Recommendation: confirm in the staging walk with a real pool. Unconfirmed against a live pool, and so is which error a pool sends after repeated wrong tries.
+
+Duplicate check: searched open PRs ("change password", "QA-1420", "my-account": #7700 AG1-RECOVER is forgot-password, #7678 SHOW-PASSWORD is the toggle, #7572 and #7591 touch the account page for other rows), branches (none), `BACKLOG*.md` (no row), `main`'s code (no staff change route; the portal's `client-identity/password.ts` is for clients only) and `qa/BUGS.md` (QA-1420 itself); none. AG1-RECOVER's files (`recover.ts`, `sign-in.ts`, `cognito-sign-in.ts`, `recover-pages.tsx`, `password-sign-in.tsx`, `routes.tsx`, `tests/fixtures/pf4bs-cognito/fake-sign-in.ts`) are not touched. `account-page.tsx` is also touched by #7591 (2 added lines here, an import and a row), and `features/platform-staff-read.ts` and `session/routes.ts` are left alone.
 
 Docs read: @aws-sdk/client-cognito-identity-provider@3.1161.0 ChangePasswordCommand (the installed package's `dist-types/commands/ChangePasswordCommand.d.ts` and `models_0.d.ts` ChangePasswordRequest)
 
-Cost: US$0. No model call, no AWS call (recorded answers only).
+Card changed: `api/src/platform/MODULE.rows/QA-1420.md` (api-platform), `web/src/MODULE.rows/QA-1420.md` (web-shell), `web/src/components/MODULE.rows/QA-1420.md` (web-components).
+
+Card unchanged: api-features (one new feature file by its rules; no entry point, invariant, table or test of the card moves). Pre-existing on main, not this PR: `api/src/MODULE.cases.md` is 41 lines, over module-cards' 40.
+
+Permissions: a new staff route on any signed-in person's own account only (no other person, no role or key change). The Lead reads the diff before the label.
+
+Size: about 700 changed lines across 14 files. Most are the two checks and the Cognito fake.
