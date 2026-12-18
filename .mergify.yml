@@ -513,6 +513,41 @@ priority_rules:
       - label = urgent
     priority: high
     allow_checks_interruption: false
+  # RECORDS-FIRST (P-1117, founder via Desk 6, 18 Dec 16:3x IST, "do whatever you recommend"; Lead 19's brief
+  # PIPE-FINISH-FIRST-3 PR 3): records PRs took a median 149 min from open to merged (n=10, 18 Dec) because the queue
+  # "records" is listed last and shares max_parallel_checks with product batches. A records-only PR (every file a
+  # record: the queue "records"' own pattern, records-only.sh's definition) and a pipeline PR (every file a pipeline path
+  # or a record, at least one not a record: the queue "pipeline"'s own two patterns) get priority high, beside urgent.
+  # No interruption: a running product batch finishes first, so a product batch waits at most one records or pipeline
+  # run (~10 min). The checks still decide whether it merges. Undo: delete these two rules.
+  - name: records-first
+    conditions:
+      - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
+    priority: high
+    allow_checks_interruption: false
+  - name: pipeline-first
+    conditions:
+      - -files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
+      - files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
+    priority: high
+    allow_checks_interruption: false
+# FOUNDER-CLICK (P-1117): a PR only the founder can merge (Claude Approvals blocks a gate path: .github/**, .mergify.yml,
+# .githooks/**, CLAUDE.md, AGENTS.md, REVIEW.md, **/.claude/**, the guard scripts; .claude/approvals.yml) gets the label
+# `founder-click`, and loses it when that stops holding (toggle), so the desk can page the founder once its checks are
+# green: product/tools/founder-click-list.py lists such PRs green for 10+ min on the founder's list (the Enforcer's C19
+# list, every report and DESK line). The gate paths are named here too, so the label is there before Claude Approvals
+# reports. A label only: no queue reads it. Undo: delete pull_request_rules (and the label on GitHub).
+pull_request_rules:
+  - name: founder-click
+    conditions:
+      - base = main
+      - or:
+          - check-failure = Claude Approvals
+          - files ~= ^(\.github/|\.githooks/|\.mergify\.yml$|AGENTS\.md$|CLAUDE\.md$|REVIEW\.md$|(.*/)?\.claude/)
+    actions:
+      label:
+        toggle:
+          - founder-click
 queue_rules:
   - name: urgent
     batch_size: 1
