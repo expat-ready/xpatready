@@ -292,3 +292,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7756 and https://github.com/expat-ready/xpatready/pull/7791 left the queue on a conflict in the bug lists; the QA-RETEST-FILM1-B lane resolves 7791 first, then 7756.
 * https://github.com/expat-ready/xpatready/pull/7787 (readiness as a state): reviewer's Approve posted. https://github.com/expat-ready/xpatready/pull/7788: Lead line on 05b179d7; after its merge the Lead corrects SI-1 in STAND-INS.md, SA-1B-197 and SA-1B-204 in register.csv, and evidence.py:87.
 * https://github.com/expat-ready/xpatready/pull/7764 (UI-7): approval line for 520dcbe9 waits for the founder, with UI-10's.
+
+## 22:18 IST, 18 Dec (Lead 21), check done 22:18
+* The label request is now five PRs: https://github.com/expat-ready/xpatready/pull/7787 added (Film 1 scene 10). Its Approve and its answer are posted.
+* Four cluster lanes started at 22:13: CL-C session_01Ln6TiT81nchRFtDZupdAJF, CL-L session_01Ln6TiSAsQCchDjyTPRR93T, CL-K session_01Ln6TiRg3oBQrpfWowwGu3Y, CL-AD2 session_01Ln6TiRtiYkpjoLADC8K6jH.
+* https://github.com/expat-ready/xpatready/pull/7792 (CL-A): part 13 red on 9ac9abb0 (an import cycle); its lane is fixing it. The new head needs a new Approve and a new Lead read.
+* https://github.com/expat-ready/xpatready/pull/7793 (UI-5): approved at 30813379; full check running.
+* https://github.com/expat-ready/xpatready/pull/7791: main merged in (03772bbe), checks running. https://github.com/expat-ready/xpatready/pull/7756 has no lane; its last main merge was the Lead's, so the Lead merges main into it again after 7791 is on main (same two bug lists).
