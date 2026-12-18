@@ -1,4 +1,4 @@
-# Rule register (as of **P-1117**, 18 Dec 16:4x IST, Lead 19: IDX-71 widened to P-1117; before: P-1114, Lead 19; before: P-1110, Lead 19, IDX-71 widened to P-1110; before: P-1106, 18 Dec 10:2x IST, Lead 16: IDX-46 to IDX-67 moved word for word to `rules/decision-index-rows-2026-12-07-16.md` (IDX-72); before: Lead 15, IDX-71 widened to P-1106; before: P-1105; before: P-1104; before: P-1103; before: P-1102; before: P-1101; before: P-1100, 18 Dec 08:0x IST, Lead 15; before: P-1099, 18 Dec 07:5x IST, Lead 15; before: P-1096, 18 Dec 07:4x IST, Lead 15; before: P-1095, 18 Dec 07:5x IST, Lead 14, IDX-71 widened to P-1095; the earlier as-of chain, word for word: `history/RULES-2026-12-18-0745-lead14.md` line 3)
+# Rule register (as of **P-1118**, 18 Dec, ESTIMATE-STD; before: P-1117, Lead 19; the earlier as-of line, word for word: `history/RULES-asof-chain-2026-12-18-estimate-std.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -68,6 +68,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-822 | `pr-suites` green before a merge (a Mergify condition since the switch, #4684, 3 Dec; was: before the label; partly reverses P-651 (2)). | CI: .mergify.yml (check-success = pr-suites; was: queue gate, owed, OS-3) | 25 Nov; E3 7 Dec |
 | P-734 | Daily number Proven; focus-list brief guard: `rules/tech-lead.md` › P-734. | hook: lane-preflight.sh (focus-check.py; only its test check-focus-list went with the switch, #4684, 3 Dec) | 19 Nov; E3 7 Dec |
 | IDX-17 | Word for word in `rules/tech-lead.md` › IDX-17 (moved 2 Dec, size wall). | script: records-only.sh (the queue gate's FULL_FROM went with the switch, #4684, 3 Dec) | 2 Dec; E3 7 Dec |
+| P-1118 | Dates from `tools/forecast.py` (`ESTIMATION.md`); replaces P-1110 (4). | CI: ci.yml | 18 Dec |
 
 ## Tokens, money, account (detail: `rules/tokens-money-account.md`)
 | ID | Rule | Enforced by | As of |
