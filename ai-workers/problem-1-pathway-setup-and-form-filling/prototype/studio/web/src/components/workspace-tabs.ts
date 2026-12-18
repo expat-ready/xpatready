@@ -1,7 +1,6 @@
 // PF-31's workspace tabs, the parts with no React (QA-1078): a tab's shape, its item, and joinKept, so a plain check can
 // test them (tests/check_qa1078_join_kept.ts) and workspace.tsx re-exports them as before.
 import { parsePath, type NavigationType } from "react-router-dom";
-import { hubSectionOf, normPath, SETTINGS_PATH } from "../modules/platform/settings/hub-sections.ts";
 
 export const TAB_CAP = 12;
 /** `view` (SETTINGS-NO-TAB, UI-SHELL-POLISH F11, P-1063): the one tab a menu's settings or My account link shows its page in;
@@ -34,12 +33,30 @@ export function joinKept(shown: Tab[], held: ReadonlySet<string>, kept: Tab[]): 
   return joining.length || newer.length !== shown.length || newer.some((t, i) => t !== shown[i]) ? [...newer, ...joining].slice(0, TAB_CAP) : null;
 }
 
-/** SETTINGS-NO-TAB (F11; concept UI-SHELL-POLISH §11.4, P-1063 records-only tab row): a settings or My account page. My
- *  account (/account, Calendar, Email, Licence, …), the settings hub and every hub section with its sub-pages
- *  (hub-sections.ts), Plan and billing, Help & support, and the front office's and money's own settings pages. */
+/** SETTINGS-NO-TAB (F11; concept UI-SHELL-POLISH §11.4, P-1063 records-only tab row): the addresses of settings and My
+ *  account pages, each with every address under it. Written out here, not read from hub-sections.ts or account-sections.ts:
+ *  this file is in the first load (index.html), and importing those would pull them into it (check_adopt04_chunks.ts FAIL 3,
+ *  review I1 on #7572). tests/check_tab_row.ts S0 fails when a My account or firm entry of ACCOUNT_SECTIONS, or a hub section
+ *  (hubPaths), is missing here. */
+export const SETTINGS_PREFIXES: readonly string[] = [
+  "/account", "/settings", "/front-office/settings", "/money/settings",
+  // the settings hub's sections (settings/hub-sections.ts HUB_GROUPS) and the Activity log, reached from Your data
+  "/platform/firm-profile", "/platform/offices", "/platform/branding", "/platform/terms", "/platform/advanced",
+  "/platform/team", "/platform/licences", "/platform/security",
+  "/platform/templates", "/platform/automatic-messages", "/platform/connections",
+  "/platform/import", "/platform/custom-fields", "/platform/your-data",
+  "/platform/trust",
+];
+/** Settings pages matched alone, not with the addresses under them: the hub, Help & support (a ticket, /platform/support/<id>,
+ *  is a record and makes a tab) and the Activity log (hub-sections.ts ALSO). */
+export const SETTINGS_EXACT: readonly string[] = ["/platform/settings", "/platform/support", "/platform/activity-log"];
+/** An address as the router matches it: decoded, any case, no trailing slash (as hub-sections.ts normPath). */
+const norm = (path: string) => { let p = itemOf(path); try { p = decodeURI(p); } catch { /* keep it as given */ } p = p.toLowerCase(); return p.length > 1 ? p.replace(/\/+$/, "") : p; };
+/** A settings or My account page: My account (/account, Calendar, Email, Licence, …), the settings hub and every hub section
+ *  with its sub-pages, Plan and billing, Help & support, and the front office's and money's own settings pages. */
 export function isSettingsPage(path: string): boolean {
-  const p = normPath(itemOf(path));
-  return /^\/(account|settings)(\/|$)/.test(p) || p === SETTINGS_PATH || p === "/platform/support" || /^\/(front-office|money)\/settings(\/|$)/.test(p) || hubSectionOf(p) !== null;
+  const p = norm(path);
+  return SETTINGS_EXACT.includes(p) || SETTINGS_PREFIXES.some((s) => p === s || p.startsWith(`${s}/`));
 }
 /** A tab the row leaves out: the view tab while it shows a settings or My account page. */
 export const offRow = (t: Tab) => !!t.view && isSettingsPage(t.path);

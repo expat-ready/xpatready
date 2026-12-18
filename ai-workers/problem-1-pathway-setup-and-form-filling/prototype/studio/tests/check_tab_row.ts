@@ -24,8 +24,8 @@ import { PrismaClient } from "@prisma/client";
 import { chromium, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { ACCOUNT_SECTIONS } from "../web/src/modules/platform/account-sections.ts";
-import { hubPaths } from "../web/src/modules/platform/settings/hub-sections.ts";
-import { isSettingsPage } from "../web/src/components/workspace-tabs.ts";
+import { hubPaths, hubSectionOf, normPath, SETTINGS_PATH } from "../web/src/modules/platform/settings/hub-sections.ts";
+import { isSettingsPage, itemOf } from "../web/src/components/workspace-tabs.ts";
 import { client, recorder } from "./runtime/api.ts";
 import { call, firms, openCase } from "../acceptance/lib/m3.ts";   // a real case, opened as A24-2 does
 import { tabs, until } from "./lib/multi-view.ts";
@@ -42,9 +42,15 @@ const sql = (q: string) => (rawSql(q) ?? "").split("\n")[0].trim();
 // ------------------------------------------------------------------------------------------------ S0: the rule's list
 const settingsEntries = ACCOUNT_SECTIONS.filter((s) => s.group === "account" || s.group === "firm").map((s) => s.path);
 const mustBe = [...settingsEntries, ...hubPaths(), "/account/calendar", "/account/email", "/platform/settings", "/platform/offices/abc", "/platform/activity-log", "/front-office/settings/timings", "/money/settings/getting-paid", "/Account/Calendar/"];
-const mustNot = ["/cases", "/cases/abc", "/clients/abc", "/front-office/leads", "/front-office/leads/abc", "/home", "/tasks", "/platform/unmatched", "/accounting", "/c/abc"];
+const mustNot = ["/cases", "/cases/abc", "/clients/abc", "/front-office/leads", "/front-office/leads/abc", "/home", "/tasks", "/platform/unmatched", "/accounting", "/c/abc", "/platform/support/abc"];
 ok("S0 every My account and settings address is a settings page (Calendar and Email among them)", mustBe.every(isSettingsPage), mustBe.filter((p) => !isSettingsPage(p)));
 ok("S0 a case, a client, a lead and the work pages are not", !mustNot.some(isSettingsPage), mustNot.filter(isSettingsPage));
+// Review I1 (adopt04 FAIL 3): workspace-tabs.ts is in the first load, so it writes its list out instead of importing
+// hub-sections.ts. This line holds that list to the rule read from hub-sections.ts (hubSectionOf) on every menu entry, every
+// hub section, a sub-page of each, and the lines above: a section added to the hub and not to SETTINGS_PREFIXES fails here.
+const fromHub = (path: string) => { const p = normPath(itemOf(path)); return /^\/(account|settings)(\/|$)/.test(p) || p === SETTINGS_PATH || p === "/platform/support" || /^\/(front-office|money)\/settings(\/|$)/.test(p) || hubSectionOf(p) !== null; };
+const sweep = [...new Set([...ACCOUNT_SECTIONS.map((s) => s.path), ...hubPaths(), ...hubPaths().map((h) => `${h}/abc`), ...mustBe, ...mustNot, "/platform/settings/abc", "/platform/activity-log/abc"])];
+ok("S0 the first load's own list agrees with hub-sections.ts on every entry, section and sub-page", sweep.every((p) => isSettingsPage(p) === fromHub(p)), sweep.filter((p) => isSettingsPage(p) !== fromHub(p)));
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 await fetch(`${BASE}/api/platform/me`);   // waits for the Sample seed
