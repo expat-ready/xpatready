@@ -105,3 +105,7 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Waiting for a named thing:** #6527 founder's merge · #7585, #7588, #7591 the founder's decision on Google sign-in · #7319 its queue batch failed on shard 47, not proven its own: needs a requeue, founder's click · #7715 the 20:00 merge · #7057 the founder's AWS session, after the films · #7546 design only, after Sunday (P-1102) · #7669 and #7723 the Lead (one answer, one read).
 * **Needs a lane:** #7756 and #7635, brief 14 (PR-TIDY-1218). #7484 also needs one (one Important from 17 Dec), but it is Minor validation work outside the films, so it waits until after Sunday (P-1102).
 * Backlog row APP-VIEW-READ written; it owns C05's red.
+
+## 17:57 IST (Lead 21): records PR opened
+* The l21 records PR opens from this commit. **Push nothing more to `lead/2026-12-18-l21`:** once it is queued, a push throws the batch out (B193). Later records go to `lead/2026-12-18-l21b`.
+* After-merge qa: the QA-AFTER-MERGE lane had neither #7659 nor #7750; both were sent to it as its next round. Check that it started.
