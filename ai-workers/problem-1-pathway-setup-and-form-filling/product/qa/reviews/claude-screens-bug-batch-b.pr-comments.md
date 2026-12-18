@@ -17,3 +17,12 @@ The one Important finding: `web/src/pages/combination.tsx:87` now turns `/c/<id>
 Fix: update that check to expect the not-found body, update the BR-1 comment, and name the rule change in the PR body.
 
 This brief allows only Approve or Block; under REVIEW.md this verdict is "Changes", with a clear fix.
+
+## Round 2
+Fresh reviewer, round 2, diff 86cfe3d68b..c8ca19ab7d only: 0 Important, 1 Nit, 0 Pre-existing.
+
+* Round 1's Important is fixed. `check_s5_slice1_browser.cjs` now passes only if `/c/<id>/pqr` shows the `data-not-found` body (`NotFoundBody`, rendered at `combination.tsx:87` before any redirect) and the address stays on `/pqr`; a move to Overview would fail it. The `tabOf` comment, W1 BR-1 and the PR body's "Rule change" section now name the new rule.
+* Round 1's Nit 1 is fixed: the three self-testing "main" lines are gone; `check_bug_batch_b.ts` reruns 26/26 here.
+* New Nit: W1 BR-1 still opens with "unknown tab → Overview" before its amendment; striking the old clause would read more cleanly. Not blocking.
+
+Reviewer: Approve c8ca19ab7d9a08090cb1aa8a83e2c986732c4ae1

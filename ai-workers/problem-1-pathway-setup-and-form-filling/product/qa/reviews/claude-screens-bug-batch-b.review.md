@@ -92,3 +92,23 @@ All three pass on the copy (the browser check, 29/29). The score is held at 8 fo
 This brief allows only Approve or Block, so the verdict is Block. In REVIEW.md §4 terms it is "Changes": the approach is sound, and one Important finding with a clear fix is open.
 
 Reviewer: Block 86cfe3d68b66995db188b49ac58b5758988f4977
+
+## Round 2
+Fresh reviewer, diff only: `git diff 86cfe3d68b c8ca19ab7d` (head c8ca19ab7d9a08090cb1aa8a83e2c986732c4ae1). 0 Important, 1 Nit, 0 Pre-existing.
+
+Round 1's Important is resolved:
+* `tests/check_s5_slice1_browser.cjs:58-59` now opens `/c/<id>/pqr`, waits up to 15 s for `[data-not-found]`, and passes only when that element is on the page and the address still ends in `/pqr`.
+  * The element is real: `web/src/components/not-found-page.tsx:18` puts `data-not-found` on `NotFoundBody`'s section, and `web/src/pages/combination.tsx:87` returns `<NotFoundBody back={CONTENT_BACK.content} />` when `knownTab(given)` is false, before the `<Navigate>` on line 88.
+  * It would fail on a move to Overview: the address would end in `/overview`, and the Overview tab has no `data-not-found`. A swallowed wait timeout only delays the step; the count and the address decide it.
+  * The test keeps the other BR-1 lines (the tab row, `sources` → Forms, `configuration?area=documents` → Documents), so no-tab and old addresses are still covered as passes.
+* `contracts/workspace.ts:21-22`: the `tabOf` comment no longer calls an unknown tab Overview, and points to `knownTab`. The code is unchanged (its `"overview"` fallback is now reached only with no tab).
+* W1 concept BR-1 carries the amendment, and the PR body has a "Rule change" section naming QA-1344, the old and new behaviour, and the three files updated with it.
+* No other test under `studio/tests` expects an unknown combination tab to open Overview (searched for `unknown tab`, `opens Overview`, `/pqr`: the remaining `/pqr` hits are API routes).
+
+Round 1's Nit 1 is resolved: the three "main" lines and the header sentence describing them are removed from `tests/check_bug_batch_b.ts`. What is left is the FIX and WIRED lines, which test the head's own rule and source, so the check stays honest; the PR body's counts and mutation figure (10/26 with main's screen files) moved with it. Rerun here on c8ca19ab7d: 26/26, exit 0. Nit 2 kept with a reason in the PR body: acceptable.
+
+Nit (new, not blocking): the W1 concept's BR-1 line still begins with "unknown tab → Overview" and adds the amendment after it, so the same line states both rules. Striking the old clause, or writing "(was: Overview)", would read more cleanly. Records keep their facts either way.
+
+Verdict: Approve. The suite that went red on round 1 is updated to the new rule and checks it for real; the builder's run-suites figures (s5 52/52, bug-batch-b 26/26) match the diff, and the pure one reruns 26/26 here.
+
+Reviewer: Approve c8ca19ab7d9a08090cb1aa8a83e2c986732c4ae1
