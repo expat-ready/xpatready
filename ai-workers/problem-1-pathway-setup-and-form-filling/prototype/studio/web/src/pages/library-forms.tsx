@@ -43,7 +43,7 @@ const BASIS: Record<string, { tag: string; tip: string }> = {
   PERSON_SAMPLE: { tag: "Set by a person · Sample", tip: "A person set this and a second person approved it. Sample until the immigration expert confirms." },
   SAMPLE_FIXTURE: { tag: "Sample · canada.ca words", tip: "Loaded with the sample from IRCC's own sentence on this form's canada.ca page (no AI call). Sample until the immigration expert confirms." },
   EXPERT: { tag: "Confirmed by the expert", tip: "The immigration expert confirmed this." },
-  FOUNDER_SAMPLE: { tag: "Founder P-171 · Sample", tip: "The founder's answer where IRCC's pages say nothing (P-171). No IRCC line to quote. Sample until the immigration expert confirms." },
+  FOUNDER_SAMPLE: { tag: "Founder's answer · Sample", tip: "The founder's answer where IRCC's pages say nothing. No IRCC line to quote. Sample until the immigration expert confirms." },
 };
 /** A guide's date is canada.ca's own "Date modified" when the page prints one; otherwise when the studio read it. */
 /** C3.12 (K3, QA-148): "Published" is IRCC's month for the edition: printed on the form, else its canada.ca page's "Last

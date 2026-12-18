@@ -58,7 +58,7 @@ export async function sectionsFrom(ctx: CheckpointContext, c: { id: string }, fo
       const landed = (await decide(db, audit, author, workspaceId, [p.id], given
         ? { action: "edit", payload: { ...(p.payload as object), label: given.name }, reason: namedReason(given) }
         : held?.unnamed
-        ? { action: "edit", payload: { ...(p.payload as object), label: held.heading }, reason: `Named by the sample loader from the heading the form prints over it, "${held.printed ?? held.heading}" (Sample); rename it on Shared library if a person words it better.` }
+        ? { action: "edit", payload: { ...(p.payload as object), label: held.heading }, reason: `Named from the heading the form prints over it, "${held.printed ?? held.heading}" (Sample); rename it on Shared library if a person words it better.` }
         : { action: "accept", reason: "Accepted by the sample loader: drafted from the form's own parts (rules, US$0); rename it on Shared library if a person words it better." })).items[0] as { landedAs?: string; joined?: boolean } | undefined;
       if (given) (held?.unnamed && !held.heading ? s.namedByPerson : s.renamedByPerson).push(given);
       // A name the library already holds lands on that section, so it is reused, not added.

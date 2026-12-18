@@ -40,7 +40,7 @@ import { Tries, WINDOW_MS } from "../identity/session/sign-in.ts";
 import { NewPassword, loosePassword } from "./activation.ts";
 import { CLIENT_CREDENTIAL_PORT, type ClientCredentialPort, type Prepared } from "./credential.ts";
 import { PortalClient, PortalSignIn, clientActorWord, clientOf, type ClientContext } from "./keys.ts";
-import { CLIENT_LOCAL_TTL_SECONDS, ClientLocalIdentity } from "./local.ts";
+import { ClientLocalIdentity } from "./local.ts";
 import { CLIENT_IDENTITY_PORT, clientEmailOf } from "./service.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -215,7 +215,7 @@ export class ClientPassword {
       return { at };
     });
     if (!out) return problem(401, "Sign in again", "This session was ended. Sign in again.", { code: "SESSION_ENDED" });
-    return { changed: true, token: issuer.issue(c.accountId, { authTimeMs: out.at }), tokenType: "Bearer", expiresIn: CLIENT_LOCAL_TTL_SECONDS, firmKey: c.firmKey };
+    return { changed: true, token: issuer.issue(c.accountId, { authTimeMs: out.at }), tokenType: "Bearer", expiresIn: issuer.ttlSeconds, firmKey: c.firmKey };
   }
 
   private async inLinkFirm<T>(firmKey: string, token: string, run: (firmId: string, firm: { key: string }, hash: string) => Promise<T>): Promise<T> {

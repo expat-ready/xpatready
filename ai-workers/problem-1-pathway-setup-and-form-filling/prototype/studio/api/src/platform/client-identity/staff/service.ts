@@ -29,6 +29,7 @@ import { actorWord } from "../../identity/audit.ts";
 import { problem, type StaffContext } from "../../identity/keys.ts";
 import { PlatformClock } from "../../identity/port.ts";
 import { CLIENT_LOCAL_TTL_SECONDS } from "../local.ts";
+import { KEPT_ACTION } from "../service.ts";
 
 type Tx = Prisma.TransactionClient;
 type Status = "NOT_INVITED" | "PENDING_ACTIVATION" | "ACTIVE" | "SUSPENDED" | "REVOKED";
@@ -268,9 +269,11 @@ export class ClientPortalAccess {
     if (!a) return { personId: p.id, status: "NOT_INVITED" as Status, lastSignInAt: null, sessionMayBeOpen: false, invitations: [], moreInvitations: false };
     const inv = await db.platClientInvitation.findMany({ where: firmScope(firm, { accountId: a.id }), orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: HISTORY + 1,
       select: { id: true, createdAt: true, createdBy: true, expiresAt: true, usedAt: true, voidedAt: true } });
-    const last = a.lastSignInAt?.getTime() ?? 0;
+    // QA-1421 (review r1 I2): "Stay signed in" keeps a session going without a sign-in; its newest line counts as one here.
+    const kept = await db.auditEvent.findFirst({ where: { firmId: firm, action: KEPT_ACTION, entity: "platform_client_account", entityKey: a.id }, orderBy: [{ at: "desc" }, { id: "desc" }], select: { at: true } });
+    const last = Math.max(a.lastSignInAt?.getTime() ?? 0, kept?.at.getTime() ?? 0);
     // The client plane keeps one "ended at" per account, not a row per session (PF-4p part 1): a session may be open when the
-    // newest sign-in is after it and within the session's hour.
+    // newest sign-in (or Stay signed in) is after it and within the session's hour.
     const open = a.status === "ACTIVE" && last > (a.sessionsEndedAt?.getTime() ?? 0) && last + CLIENT_LOCAL_TTL_SECONDS * 1000 > now;
     return { personId: p.id, status: a.status, lastSignInAt: a.lastSignInAt?.toISOString() ?? null, sessionMayBeOpen: open,
       moreInvitations: inv.length > HISTORY, invitations: inv.slice(0, HISTORY).map((i) => ({ id: i.id, sentAt: i.createdAt.toISOString(), sentBy: i.createdBy, expiresAt: i.expiresAt.toISOString(),
