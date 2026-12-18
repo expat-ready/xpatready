@@ -90,6 +90,12 @@ Run on the head before this body commit (601790e2, the same app and test code), 
 * The sweep failed on 00d3b15a. With the arrow, `check_bk2_fold_outs` passes 16/16 and `check_ui5_home_leads_browser` 46/46 on a fresh copy. The Leads after shots were retaken with the arrow; nothing else in them changed.
 * tsc and eslint are clean.
 
+## pr-suites on 6184d81b: three tests read the new page header too broadly (fixed in the next commit)
+* `check_fo4w_web_form_settings_browser.ts`: `getByRole("heading", { name: "Leads" })` also matched the empty state's "No unassigned leads". It now uses an exact name (two places). 51/51.
+* `check_demo_link.ts` (BK-384): the line "no Release 1 screens box" read any `intro=` on Home as that box's intro, and so caught the page header's `intro=` prop. It now looks for the box itself: `ReleaseOneMenu`, an import of `release-one-menu`, or the words "Release 1 screens". 10/10.
+* `check_adopt04_split_browser.ts`: "the staff header stays while Leads loads" counted every `<header>`, including Home's own page header, which the loading page has not drawn yet. It now counts the staff header only (`header:not([data-page-scaffold])`). 61/61.
+* No app code changed.
+
 ## Before and after (1440 and 390, the Sample firm's Owner, recording on)
 Files: `design/before/ui-5/` and `design/after/ui-5/` (`<page>-<1440|390>.png`). The Sample firm's Owner, recording on, the same seeded data on both copies (two leads added by screens for the filled Leads). The concept's own before shots in `design/before/` are untouched. Mockups: `design/mockups/`.
 
