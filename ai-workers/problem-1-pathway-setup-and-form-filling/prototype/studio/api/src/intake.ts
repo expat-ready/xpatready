@@ -24,10 +24,11 @@ import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import type { IntakeItem } from "@prisma/client";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { manifest } from "../../engine/import.ts";
+import { storeWhole } from "./intake-store.ts";   // NIGHTLY-RED-1218: a reader never opens a half-written upload
 import { editionMonth, newestEdition } from "../../engine/programs.ts";
 import { ACTORS, Audit, Db, fail, need, OFFICIAL, PY, ROOT, sameActor, STUDIO, VAR, Workspace, type Actor } from "./core.ts";
 import { recordApproval, Sources } from "./sources.ts";
@@ -318,7 +319,7 @@ export class Intake {
 
     const dir = join(VAR("demo"), "intake"); mkdirSync(dir, { recursive: true });
     const stored = join(dir, `${hash.slice(0, 12)}-${name}`);
-    writeFileSync(stored, file.buffer);
+    storeWhole(stored, file.buffer);
     const { stdout } = await run(PY, ["-I", join(STUDIO, "tools", "read_form_identity.py"), stored], { cwd: ROOT, timeout: 60_000 });
     let id = JSON.parse(stdout.trim().split("\n").pop()!) as ReadId;
     // C11.7 (P-297 (2)): no edition in the file → the official list's, only for exactly its file; a mismatched file is refused.

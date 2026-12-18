@@ -21,6 +21,7 @@ import { FoldOut } from "@/components/fold-out";
 import { HandOff, handName } from "./hand-off"; // BK-4c
 import { reviewRecordOf } from "../../../engine/runtime/preparers"; // BK-18 (QA-448): the record says who really acted
 import { isMustFix, plainWords, taggedWords } from "./plain-words";
+import { torontoWhen } from "./bug-batch-a";   // BUG-BATCH A (QA-407)
 
 type Owes = "staff" | "representative" | "client" | "employer" | "ircc";
 type Line = { code: string; key: string; item?: string; subject?: string; owes: Owes; words: string; unblocks: string; severity: "block" | "critical" | "warning" };
@@ -51,7 +52,7 @@ const SEVERITY: Record<Line["severity"], { words: string; tone: string; title: s
   critical: { words: "Must fix", tone: "danger", title: "Fix it, or pass it with a written reason that says why it is safe" },
   warning: { words: "Warning", tone: "neutral", title: "Fix it, or pass it with a written reason" },
 };
-const when = (at: string) => new Date(at).toLocaleString("en-CA", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const when = torontoWhen;   // QA-407: the same zone and words as the Representative's review for the same approval
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** The count line: what stands before Ready to file, as counts of the server's lines (never a percentage). */
 const standing = (r: Readiness) => {
