@@ -56,3 +56,26 @@ Fresh reviewer (screen-reviewer role); did not build or break this row. Risky PR
 "Forgot your password?", "Send code", "Change password", "Send a new code", "two-step sign-in", "authenticator code" and "Reset your password" match the row and the sign-in card's existing words. There are no personal names, and the Sample limits are labelled.
 
 Reviewer: Approve ff3a56a0dc0aeb67f64c242a7a77e9687c0514eb
+
+## Round 2 (diff only, P-277): `git diff ff3a56a0..f53ca5cc43cb8d26cec7b63c034f37e47535975d`
+Fresh reviewer (screen-reviewer role), no earlier round on this PR. Read only the diff: `recover.ts` (+3/-2), `sign-in.ts` (comment moved), `tests/check_ag1_recover.ts` (+7), the PR body and the round-1 report.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+Round 1 had no Important to check. Its Nit 1 (misplaced `personOf` doc comment) is fixed: `sign-in.ts:236` now sits on `personOf`, and `endedSince` keeps its own comment. Nits 2 and 3 are answered in the PR body with a reason (kept); that is accepted.
+
+### The fix: root cause
+* **`recover.ts:105-107`.** `issue()` is detached from the request (`forgot` answers before it finishes), and the no-session door has no request firm. `MessagesMail.send` (`messages/send/mail.ts:35-41`) writes a firm's outbox row in a plain `$transaction`, so under the walls (PF-12, firm-scoped database access) it ran as no firm and was refused. The send, including its `dispatch()` after the commit, now runs inside `withFirm(p.firmId, …)`. This fixes the root cause, not a symptom: it supplies the missing firm context at the one write in the detached work that lacked it.
+* **Complete.** I checked the other work in `issue()`. `signIn.person(email)` is the door lookup, unchanged and outside this diff. `LocalSignIn.forgot` is in memory only (`sign-in.ts:109-112`). The audit line `this.line(...)` already wrapped itself in `withFirm` (`recover.ts:157-158`). On the `reset` path, `endSessions` and `refusedLine` already use `withFirm`. No other database write in this door runs without a firm. The firm is `p.firmId`, the same value `firmOf` returns to `handleCustomEmail`, so the mail cannot be written for another firm.
+
+### The new test is meaningful
+* `check_ag1_recover.ts:78-80` wraps the fake `mail.send` to record `currentFirm()` at each send. `:308-309` asserts exactly one send to the person's address, made as their firm (`firmOf(Q)`).
+* **It fails without the fix.** I checked out f53ca5cc in a throwaway worktree, put round 1's `recover.ts` back and ran the check: `43 passed, 1 failed`. The new line FAILed with `[false]`, meaning the send ran with no firm. The worktree was removed afterwards, and nothing tracked was changed.
+* **On the head:** `44 passed, 0 failed`, exit 0.
+* **No test weakened.** The diff only adds lines to the check. The earlier "unknown email gets no mail" and sender-words assertions are unchanged.
+* Limit: the fake proves that the firm context is present. It does not prove that the real `MessagesMail` accepts the row under the walls. The builder's 1440 px walk on an isolated copy with the real MailPort covers that (PR body: first walk exit 1, then exit 0). I did not re-walk it.
+
+### PR body
+The claims match the diff: 44/0, the round-1 summary, the walk, and the new Questions 2 (no custom email sender trigger wired in `deploy/cdk`, so staging sends Cognito's default reset mail) and 3 (the staging attempt-limit comparison, from round 1 Question 1). Question 2 is left-out work for the tech lead (P-582). It is named, and no deploy file changes.
+
+Reviewer: Approve f53ca5cc43cb8d26cec7b63c034f37e47535975d
