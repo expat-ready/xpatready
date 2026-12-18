@@ -29,6 +29,7 @@ import { personRank } from "../../../engine/runtime/person-rank"; // QA439-DECID
 import { focusNewEntry, invalidBoxes } from "./minor-batch-b";   // MINOR-BATCH-B: QA-1320, QA-1141
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 import { linkAnswerWords } from "./bug-batch-a";   // BUG-BATCH A (QA-358)
+import { phoneWords } from "@/lib/format";   // cluster G (QA-1129): phones read in groups
 
 /** PL-16 (review round 2 N2): a saved answer not on the pick list. A passport read's code ("ISR") is shown by its country's name; anything else is named as off the list, short enough for a phone. */
 function savedLabel(saved: string): string {
@@ -127,7 +128,10 @@ export function shown(q: Question, value: unknown): string {
     const p = datePartsOf(value), m = MONTHS[Number(p.m) - 1];
     return m && p.y ? `${k === "date" ? `${Number(p.d)} ` : ""}${m} ${p.y}` : value;
   }
-  if (k === "phone") { const p = asParts(value); return [p.country_code ? `+${p.country_code}` : "", p.number].filter(Boolean).join(" "); }
+  // QA-1129 (UXL-07): a phone reads in groups, "+1 416 555 0100", through the one formatter; so does a phone or fax asked
+  // as text (IMM 5476's "Area code and telephone number"). Only what is shown changes: the stored and sent value stays.
+  if (k === "phone") { const p = asParts(value); return p.number ? phoneWords({ country_code: p.country_code, number: p.number }) : p.country_code ? `+${p.country_code}` : ""; }
+  if (k === "text" && typeof value === "string" && /phone|fax/i.test(q.fact)) return phoneWords(value);
   if (k === "address") { const p = asParts(value); return [[p.apt_unit, p.street_number, p.street_name].filter(Boolean).join(" "), p.city, p.province, p.postal_code, countryWords(p.country)].filter(Boolean).join(", "); } // QA-243
   if (q.options && typeof value === "string") return q.options.find((o) => o.key === value)?.label ?? value;
   if (k === "number" && q.shape.money && /^\d+$/.test(String(value))) return `CAD ${Number(value).toLocaleString("en-CA")}`;
