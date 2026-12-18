@@ -20,7 +20,7 @@ import { pageCrumb, placeCrumb } from "../web/src/modules/platform/nav-config.ts
 import type { AccountSection } from "../web/src/modules/platform/account-sections.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { staffMenu } = shell;
+const { staffMenu, readCrumbs } = shell;
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4476), process.argv[3] ?? "xr_studio_basicsnav"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -60,10 +60,10 @@ const tab = async (token: string) => {
 /** The place line's items, in order, and the page's heading, once both are drawn. */
 const place = async (p: Page) => {
   await p.locator("main h1").first().waitFor({ timeout: 20_000 });
-  await p.locator('nav[aria-label="Path"]').first().waitFor({ timeout: 20_000 });
   await p.waitForTimeout(300);   // the trail is set in an effect after the page's first paint
-  return { trail: (await p.locator('nav[aria-label="Path"]').first().locator("a, span:not([aria-hidden])").allTextContents()).map((s) => s.trim()),
-    h1: ((await p.locator("main h1").first().textContent()) ?? "").trim() };
+  // UI-1b: the trail shown lists the parents only; the place (its old last item) is readCrumbs' `place`.
+  const w = await readCrumbs(p);
+  return { trail: w.crumbs, place: w.place ?? "", h1: ((await p.locator("main h1").first().textContent()) ?? "").trim() };
 };
 
 try {
@@ -72,14 +72,17 @@ try {
     for (const [path, want] of [["/clients", ["Clients and cases", "Clients"]], ["/cases", ["Clients and cases", "Cases"]]] as const) {
       await p.goto(BASE + path);
       const got = await place(p);
-      ok(`BASICS-NAV R2 (${who}): ${path}'s place line reads "${want.join(" › ")}" and its last item is the page's heading`, JSON.stringify(got.trail) === JSON.stringify(want) && got.trail.at(-1) === got.h1, got);
+      // UI-1b: "Clients and cases" is a menu group, so no crumb is shown (a top-level page); the place still names the page.
+      ok(`BASICS-NAV R2 (${who}): ${path}'s place is "${want.at(-1)}", the page's heading, with no menu group drawn as a crumb`, got.trail.length === 0 && got.place === want.at(-1) && got.place === got.h1, got);
       await p.screenshot({ path: join(SHOTS, `${who === "Owner" ? "owner" : "officer"}${path.replace(/\//g, "-")}@1440.png`) });
     }
     // Fail guard: the pages that already named themselves keep their trails.
     for (const [path, want] of [["/home", ["Work", "Home"]], ["/tasks", ["Work", "Tasks"]], ["/platform/unmatched", ["Clients and cases", "Unmatched"]], ["/platform/settings", ["Settings"]], ["/platform/firm-profile", ["Settings", "Firm profile"]]] as const) {
       await p.goto(BASE + path);
       const got = await place(p);
-      ok(`BASICS-NAV R2 fail guard (${who}): ${path} keeps "${want.join(" › ")}"`, JSON.stringify(got.trail) === JSON.stringify(want), got);
+      // UI-1b: the trail drawn is the parents only (no menu group): Settings above Firm profile, none on the others.
+      ok(`BASICS-NAV R2 fail guard (${who}): ${path} keeps its place "${want.at(-1)}" and draws "${want.slice(0, -1).filter((x) => x === "Settings").join(" › ")}"`,
+        got.place === want.at(-1) && JSON.stringify(got.trail) === JSON.stringify(want.slice(0, -1).filter((x) => x === "Settings")), got);
     }
     await p.context().close();
   }

@@ -14,7 +14,7 @@ import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { keyWords, missingWords } from "../api/src/platform/identity/keys.ts";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { whereLine } = shell;
+const { readCrumbs } = shell;
 
 const { ok, summary } = recorder();
 // B, pure: the words rule (pass and fail side) before any copy is needed.
@@ -121,11 +121,12 @@ try {
   // E: QA-1164 — the trail of a staff address no route matches (fail side: a real Settings page keeps its area)
   {
     const p = await tab(TOWNER); await settle(p, "/platform/no-such-page", "main h1");
-    const where = (await whereLine(p).first().innerText()).trim();
-    ok("S6 E QA-1164 pass: /platform/no-such-page's trail is \"Page not found\" alone, no \"My account\"", /Page not found/.test(where) && !/My account/.test(where), where);
+    // UI-1b: the crumb row lists the parents only; the place itself (its words before, the tab's words) is readCrumbs' `place`.
+    const nf = await readCrumbs(p), where = `${nf.place ?? ""} ${nf.text}`.trim();
+    ok("S6 E QA-1164 pass: /platform/no-such-page's place is \"Page not found\" alone, no \"My account\"", nf.place === "Page not found" && !/My account/.test(where), where);
     await settle(p, "/platform/team", "[data-seat-line]");
-    const team = (await whereLine(p).first().innerText()).trim();
-    ok("S6 E QA-1164 fail side: a real page under /platform keeps its area in the trail (Settings › Team)", /Settings/.test(team) && /Team/.test(team), team);
+    const tw = await readCrumbs(p), team = `${tw.text} › ${tw.place ?? ""}`.trim();
+    ok("S6 E QA-1164 fail side: a real page under /platform keeps its area in the trail (Settings above Team)", JSON.stringify(tw.crumbs) === '["Settings"]' && tw.place === "Team", team);
     await p.context().close();
   }
   ok("S6: no page error", errs.length === 0, errs);
