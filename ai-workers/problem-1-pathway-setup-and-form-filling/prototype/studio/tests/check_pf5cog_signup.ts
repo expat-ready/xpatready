@@ -205,6 +205,22 @@ try {
   ok("PF-5cog (5) fail (break B2): a private link expired since its form answers its 404 before Cognito is asked: no pool user, no firm",
     invTry?.status === 404 && ops("AdminCreateUser") === createsBefore && !fake.users.has(INV) && firms(INV) === 0, { invTry, creates: ops("AdminCreateUser") - createsBefore });
 
+  // ------------------------------------------ CL-AD2 review I3d: "Send a new code" on Cognito (CognitoSignUp.reissue)
+  {
+    const RE = "owner@reissue-pf5cog.example.com";
+    await signUp(RE);
+    const before = linkOf(RE), oldSubj = sql(`select identity_subject from platform_signup_pending where email = '${RE}' and used_at is null`);
+    const sentBefore = mail.sent.length;
+    const { subject: newSubj } = await copyA.reissue({ subject: oldSubj, email: RE, firmName: "Maple Immigration (Sample)", link: (c) => `https://app.staging.example.test/sign-up/verify#token=${"T".repeat(43)}&code=${c}` });
+    const newMail = mail.sent.at(-1), newCode = newMail?.text.match(/verification code is (\d{6})\./)?.[1] ?? "";
+    const [o, n] = [oldSubj.split(":"), newSubj.split(":")];
+    ok("CL-AD2 (review I3d) pass: Cognito's new code: one more platform email (platform.signup.verification) to the address, a new subject with the same registration id and the same end, and the new code confirms on it",
+      mail.sent.length === sentBefore + 1 && newMail?.to === RE && (newMail as { templateKey?: string }).templateKey === "platform.signup.verification" && /^\d{6}$/.test(newCode) && newSubj !== oldSubj && n[2] === o[2] && n[3] === o[3] && await copyA.confirm({ subject: newSubj, code: newCode }), { oldSubj, newSubj });
+    ok("CL-AD2 (review I3d) fail: the old code on the new subject is refused (unless the two codes happen to be equal), and the new code on the old subject is refused",
+      (before.code === newCode || !(await copyA.confirm({ subject: newSubj, code: before.code }))) && (before.code === newCode || !(await copyA.confirm({ subject: oldSubj, code: newCode }))));
+    ok("CL-AD2 (review I3d) pass: the chosen password is still held for the new subject (same registration id), so the Owner needs no set-password link", copyA.holds(newSubj) && !newMail?.text.includes(PASSWORD));
+  }
+
   // ------------------------------------------------------------------- the password never leaves for Cognito only
   ok("PF-5cog (5) fail: the password is in no email, no answer, no printed line and no database row (only the AdminSetUserPassword request carries it)",
     !mail.sent.some((x) => x.text.includes(PASSWORD)) && !JSON.stringify(made).includes(PASSWORD) && !printed.includes(PASSWORD) && !printed.includes(SECRET)

@@ -14,7 +14,7 @@ export const Plans = z.object({
 });
 export type Plans = z.infer<typeof Plans>;
 export type Period = "MONTHLY" | "YEARLY";
-export type Problem = { status: number; code?: string; detail?: string; errors: string[] };
+export type Problem = { status: number; code?: string; detail?: string; errors: string[]; waitSeconds?: number };
 
 export async function call<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -26,7 +26,8 @@ export async function call<T>(path: string, body?: unknown): Promise<T> {
   if (!res.ok) {
     const d = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
     throw { status: res.status, code: typeof d.code === "string" ? d.code : undefined, detail: typeof d.detail === "string" ? d.detail : res.status >= 500 ? "Something went wrong on our side. Please try again." : undefined,
-      errors: Array.isArray(d.errors) ? d.errors.filter((e): e is string => typeof e === "string") : [] } satisfies Problem;
+      errors: Array.isArray(d.errors) ? d.errors.filter((e): e is string => typeof e === "string") : [],
+      ...(typeof d.waitSeconds === "number" ? { waitSeconds: d.waitSeconds } : {}) } satisfies Problem;   // CL-AD2: "Send a new code"'s wait
   }
   return data as T;
 }

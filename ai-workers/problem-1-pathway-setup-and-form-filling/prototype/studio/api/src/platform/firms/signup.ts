@@ -45,11 +45,22 @@ export type SignUpPorts = {
    *  shows the plan table's own cents. Left out = a billing provider is wired (read its prices). */
   stripePrices?: boolean;
 };
-type Limits = { signupPerIp: number; verifyPerIp: number; windowMinutes: number; minFillSeconds: number };
-const LIMITS: Limits = { signupPerIp: 10, verifyPerIp: 30, windowMinutes: 10, minFillSeconds: 3 };
+type Limits = { signupPerIp: number; verifyPerIp: number; resendPerIp: number; windowMinutes: number; minFillSeconds: number };
+/** CL-AD2: resendPerIp (Sample): an office behind one address may have several people signing up; each address still gets
+ *  at most 3 emails an hour and each sign-up one code a minute. */
+const LIMITS: Limits = { signupPerIp: 10, verifyPerIp: 30, resendPerIp: 20, windowMinutes: 10, minFillSeconds: 3 };
 /** A pending sign-up lives 24 hours (Sample; the migration's ceiling). */
 export const PENDING_HOURS = 24;
 const WRONG_CODES = 5, MAILS_PER_EMAIL_HOUR = 3;
+/** CL-AD2 (QA-1428): the wait between two codes for one sign-up (Sample; P-1111 has no figure for it). */
+export const RESEND_WAIT_SECONDS = 60;
+/** CL-AD2: the answer to "Send a new code" (it names no email and says nothing about any account). */
+export const RESENT = "We have sent a new code. It can take a few minutes to arrive: check your spam folder too. Only the newest code works.";
+export const RESEND_TOO_SOON = "A new code was sent less than a minute ago. Wait a minute, then ask again.";
+/** CL-AD2 break m2: a link whose sign-up a newer code (or a newer sign-up) replaced points to the newest email, not to
+ *  "Sign up again" (which would replace the live one too). Only the token's holder sees it; it names no account. */
+export const REPLACED_WORDS = "We have sent a newer code to this email. Open the link in the newest email, or type its code.";
+export const RESEND_HOUR_LIMIT = "We have sent 3 emails to this address in the last hour. Wait up to an hour, then ask again, or use the newest code you have.";
 export const PURGE_JOB = "platform.signup.purge";
 export const ACCEPTED = "If this email can be used, we have sent a message to it. Open it to confirm your sign-up.";
 export const ALREADY = "You already have an account. Sign in.";
@@ -101,6 +112,7 @@ const words = (i: z.core.$ZodIssue) => {
   const f = i.path.join(".") || "body";
   return i.message.startsWith(`${f}:`) ? i.message : `${f}: check this answer`;
 };
+const ResendBody = z.strictObject({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
 const VerifyBody = z.strictObject({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), code: z.string().regex(/^\d{6}$/) });
 /** R1.90: the invited form: the link names the email and the country, so the body cannot. Its plan and period are the
  *  default; the person may pick another active plan or period (SA-2-22 "The sign-up page offers only Active, Public plans";
@@ -125,6 +137,8 @@ export class FirmSignUp {
   private readonly hits = new Map<string, number[]>();
   private readonly mailsTo = new Map<string, number[]>();
   private readonly wrongCodes = new Map<string, number>();
+  /** CL-AD2 review I1: the sign-ups whose new code is being sent now: a second press meanwhile waits (one code per press). */
+  private readonly resending = new Set<string>();
   constructor(private readonly db: PrismaClient, private readonly ports: SignUpPorts) {
     this.limits = { ...LIMITS, ...ports.limits };
     this.formKey = ports.formKey ?? randomBytes(32);
@@ -333,6 +347,54 @@ export class FirmSignUp {
     return { status: "check-email", message: ACCEPTED, sentTo: link.email };
   }
 
+  /** CL-AD2 (QA-1428): POST /api/public/signup/resend { token }: "Not received? Send a new code". The body carries only the
+   *  email link's token (never an email), so the door cannot be asked whether an address has an account. A live pending
+   *  sign-up is replaced, in one transaction under the email's lock, by a new one: a new token and a new code, the same
+   *  fields and the same end (a new code never extends the 24 hours), the wrong-code count carried over. The old link and
+   *  the old code stop working (the old row is REPLACED, the table's one allowed change). Limits: one code a minute per
+   *  sign-up, the door's 3 emails an hour per address (shared with sign-up), the per-IP limit. Unknown, used, expired or
+   *  ended-by-wrong-codes tokens are verify's one 404. The answer carries the new token, for the page's memory only. */
+  resend(body: unknown, ip: string) { return asBypass("platform.firms.signup", () => this.resendDoor(body, ip)); }
+  private async resendDoor(body: unknown, ip: string) {
+    this.ready();
+    this.limit(`resend:${ip}`, this.limits.resendPerIp);
+    const { token } = parse(ResendBody, body, (e) => { throw problem(FIELD_ERROR_STATUS, "CHECK_FIELDS", "Check the link", "This link is not complete. Open it again from the email.", { fields: fieldsOf(e) }); });
+    const { now, pending } = await this.db.$transaction(async (tx) => {
+      const at = await dbNow(tx), row = await tx.platformSignupPending.findUnique({ where: { tokenHash: sha(token) } });
+      await touchPlatform(tx, { step: "signup.resend", key: row?.id ?? null });   // PF-12b: the read's firm-less line (the pending id, never the email)
+      return { now: at, pending: row };
+    });
+    if (pending?.outcome === "REPLACED" && pending.expiresAt > now) throw problem(404, "REPLACED", "A newer code was sent", REPLACED_WORDS);   // break m2
+    if (!pending || pending.usedAt || pending.expiresAt.getTime() - now.getTime() < 60_000 || (this.wrongCodes.get(pending.id) ?? 0) >= WRONG_CODES) throw notFound();
+    const since = now.getTime() - pending.createdAt.getTime();
+    if (since < RESEND_WAIT_SECONDS * 1000) throw problem(429, "RESEND_TOO_SOON", "Please wait", RESEND_TOO_SOON, { waitSeconds: Math.ceil((RESEND_WAIT_SECONDS * 1000 - since) / 1000) });
+    // Review I1: two presses at once (two tabs, a retry) would each email a code and only one could work: the second waits.
+    if (this.resending.has(pending.id)) throw problem(429, "RESEND_TOO_SOON", "Please wait", RESEND_TOO_SOON, { waitSeconds: RESEND_WAIT_SECONDS });
+    this.resending.add(pending.id);
+    try { return await this.resendWork(pending); } finally { this.resending.delete(pending.id); }
+  }
+  private async resendWork(pending: Prisma.PlatformSignupPendingGetPayload<object>) {
+    if (!this.perEmail(pending.email)) throw problem(429, "RESEND_HOUR_LIMIT", "Please wait", RESEND_HOUR_LIMIT, { waitSeconds: this.perEmailWait(pending.email) });   // break m4: the wait, so the page holds the button
+    const next = randomBytes(32).toString("base64url");
+    const { subject } = await this.ports.identity.reissue({ subject: pending.identitySubject, email: pending.email, firmName: pending.firmName, link: (code) => `${this.ports.appUrl}/sign-up/verify#token=${next}&code=${code}` });
+    const made = await this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`platform_signup:${pending.email}`}))`;
+      const at = await dbNow(tx);
+      const ended = await tx.platformSignupPending.updateMany({ where: { id: pending.id, usedAt: null, expiresAt: { gt: at } }, data: { usedAt: at, outcome: "REPLACED" } });
+      if (ended.count !== 1) return null;   // confirmed, replaced or expired meanwhile: the email just sent carries a code that matches nothing
+      const row = await tx.platformSignupPending.create({ data: {
+        email: pending.email, firmName: pending.firmName, countryCode: pending.countryCode, planCode: pending.planCode, period: pending.period, webAddress: pending.webAddress, identitySubject: subject,
+        termsVersionIds: pending.termsVersionIds, termsAcceptedAt: pending.termsAcceptedAt, tokenHash: sha(next), createdAt: at, expiresAt: pending.expiresAt, signupLinkId: pending.signupLinkId,
+      }, select: { id: true } });
+      await touchPlatform(tx, { step: "signup.resend", key: row.id });
+      return row;
+    });
+    if (!made) throw notFound();
+    const wrong = this.wrongCodes.get(pending.id);
+    if (wrong) this.wrongCodes.set(made.id, wrong);
+    return { status: "sent", message: RESENT, token: next, waitSeconds: RESEND_WAIT_SECONDS };
+  }
+
   verify(body: unknown, ip: string) { return asBypass("platform.firms.signup", () => this.verifyDoor(body, ip)); }
   private async verifyDoor(body: unknown, ip: string) {
     this.ready();
@@ -349,6 +411,7 @@ export class FirmSignUp {
       if (!row || row.usedAt || row.expiresAt <= at || (this.wrongCodes.get(row.id) ?? 0) >= WRONG_CODES) await touchPlatform(tx, { step: "signup.verify-refused", key: row?.id ?? null });   // 5 wrong codes end the link (break m5)
       return { now: at, pending: row };
     });
+    if (pending?.outcome === "REPLACED" && pending.expiresAt > now) throw problem(404, "REPLACED", "A newer code was sent", REPLACED_WORDS);
     if (!pending || pending.usedAt || pending.expiresAt <= now) throw notFound();
     if ((this.wrongCodes.get(pending.id) ?? 0) >= WRONG_CODES) throw notFound();
     if (!(await this.ports.identity.confirm({ subject: pending.identitySubject, code: parsed.data.code }))) {
@@ -459,6 +522,12 @@ export class FirmSignUp {
     const want = Buffer.from(this.stamp(new Date(Number(ms))).split(".")[1]), have = Buffer.from(mac);
     const age = this.ports.clock.now().getTime() - Number(ms);
     return want.length === have.length && timingSafeEqual(want, have) && age >= 0 && age <= 2 * 3600_000 ? age : null;
+  }
+
+  /** CL-AD2 break m4: seconds until this address may be sent another email (its oldest email this hour turns an hour old). */
+  private perEmailWait(email: string): number {
+    const now = this.ports.clock.now().getTime(), list = (this.mailsTo.get(email) ?? []).filter((t) => t > now - 3600_000);
+    return list.length ? Math.max(1, Math.ceil((Math.min(...list) + 3600_000 - now) / 1000)) : 1;
   }
 
   private perEmail(email: string): boolean {

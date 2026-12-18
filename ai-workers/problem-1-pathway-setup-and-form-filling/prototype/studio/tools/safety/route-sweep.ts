@@ -66,6 +66,7 @@ export const ALLOW: Record<string, string> = {
   "POST /api/link/code": "sign-in itself: no session exists yet",
   "POST /api/public/signup": "a new firm signs up: no session exists yet",
   "POST /api/public/signup/verify": "a stranger with a one-time token in the path or body: the token is the only key",
+  "POST /api/public/signup/resend": "a stranger with a one-time token in the path or body: the token is the only key (CL-AD2: Send a new code)",
   "POST /api/public/signup/:token": "a stranger with a one-time token in the path or body: the token is the only key",
   "POST /api/platform/session/local": "sign-in itself: no session exists yet",
   "POST /api/platform/session/callback": "sign-in itself: no session exists yet",

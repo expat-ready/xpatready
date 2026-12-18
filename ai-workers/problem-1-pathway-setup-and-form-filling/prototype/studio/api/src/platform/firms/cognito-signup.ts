@@ -18,7 +18,7 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { MailPort } from "../../../../ports/mail.ts";
 import { PASSWORD_RULE_WORDS, passwordBreaksRule, type IdentityAdminPort } from "../identity/session/provider.ts";
-import type { SignUpIdentity } from "./signup-identity.ts";
+import { newCodeText, type SignUpIdentity } from "./signup-identity.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const PREFIX = "cognito-signup:v1";
@@ -47,6 +47,17 @@ export class CognitoSignUp implements SignUpIdentity {
     // Sent before the door stores its pending row (LocalSignUp's order, review m1 of #2456): a store that then fails
     // leaves a link that answers "not valid any more", and the person signs up again.
     await this.mail.send({ platformAccount: true, to: input.email, replyTo: "no-reply@expatready.com", subject: "Your ExpatReady verification code", text, class: "TRANSACTIONAL", templateKey: "platform.signup.verification", idempotencyKey: `signup:${PREFIX}:${id}` });
+    return { subject };
+  }
+
+  /** CL-AD2 (QA-1428): a new code for the same registration id (so the held password stays), with a new salt; the
+   *  code's end stays the registration's. The old subject's code no longer matches the new subject. */
+  async reissue(input: { subject: string; email: string; firmName: string; link: (code: string) => string }) {
+    const m = SUBJECT.exec(input.subject);
+    if (!m || Number(m[2]) <= this.now().getTime()) throw new Error("no live registration");
+    const salt = randomBytes(16).toString("hex"), code = String(randomInt(1_000_000)).padStart(6, "0");
+    const subject = `${PREFIX}:${m[1]}:${m[2]}:${salt}:${codeHash(salt, code)}`;
+    await this.mail.send({ platformAccount: true, to: input.email, replyTo: "no-reply@expatready.com", subject: "Your new ExpatReady verification code", text: newCodeText(input.firmName, code, input.link(code)), class: "TRANSACTIONAL", templateKey: "platform.signup.verification", idempotencyKey: `signup:${PREFIX}:${m[1]}:${salt}` });
     return { subject };
   }
 

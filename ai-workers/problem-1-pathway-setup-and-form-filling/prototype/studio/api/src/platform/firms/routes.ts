@@ -28,6 +28,10 @@ export class PlatformSignUpController {
   @Post("signup/verify") @HttpCode(200)
   verify(@Body() b: unknown, @Req() r: R) { return this.s.verify(b, ipOf(r)); }
 
+  // CL-AD2 (QA-1428): "Not received? Send a new code" (before "signup/:token", so it is matched first).
+  @Post("signup/resend") @HttpCode(200)
+  resend(@Body() b: unknown, @Req() r: R) { return this.s.resend(b, ipOf(r)); }
+
   // R1.90: a private single-use link (after verify, so "signup/verify" is matched first). Unknown, used and expired → 404.
   // Mark, route and handler on one line, as plans: QA-53's reader takes a line that ends at the mark's ")" for a
   // controller-level mark (Lead 15 on #3040: the route was unseen, 234 of 235).

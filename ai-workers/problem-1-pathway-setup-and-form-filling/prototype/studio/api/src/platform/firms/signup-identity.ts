@@ -17,6 +17,9 @@ export interface SignUpIdentity {
   readonly via: "local" | "cognito";
   /** Registers the person and sends the provider's verification email; `link(code)` is our page's link with the code. */
   register(input: { email: string; password: string; firmName: string; link: (code: string) => string }): Promise<{ subject: string }>;
+  /** CL-AD2 (QA-1428): a new code for the same registration, emailed with `link(code)`; the old code stops working. The
+   *  returned subject replaces the pending row's (the code's end stays the registration's: a new code never extends it). */
+  reissue(input: { subject: string; email: string; firmName: string; link: (code: string) => string }): Promise<{ subject: string }>;
   /** Whether `code` is the one the email carried (and is still valid). */
   confirm(input: { subject: string; code: string }): Promise<boolean>;
   /** PF-5cog: the provider's own password rule, checked on the form before any email (null: the password is fine). */
@@ -31,6 +34,8 @@ export interface SignUpIdentity {
   passwordPending?(u: { subject: string | null; email: string }): Promise<boolean>;
 }
 
+/** CL-AD2: the new-code email's words (local and Cognito alike). */
+export const newCodeText = (firmName: string, code: string, link: string) => `You asked for a new code to sign up "${firmName}" with this email address.\nYour new verification code is ${code}.\nOr open this link to confirm: ${link}\nOnly this newest code works: any code we sent before no longer does. If you did not ask for this, ignore this email: nothing is set up without the code.`;
 const hash = (s: string) => createHash("sha256").update(s).digest();
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -49,6 +54,20 @@ export class LocalSignUp implements SignUpIdentity {
     // Keyed by this registration (a new sign-up is a new registration and a new email). The email is sent before the
     // door stores its pending sign-up, as Cognito's SignUp sends its own; if that store then fails, the link answers
     // "not valid any more" and the person signs up again (review m1 of #2456; Cognito's adapter keeps the same order).
+    if (this.mail) await this.mail.send({ platformAccount: true, ...mail, replyTo: "no-reply@expatready.com", class: "TRANSACTIONAL", templateKey: "platform.signup.verification", idempotencyKey: `signup:${subject}` });
+    return { subject };
+  }
+
+  /** CL-AD2: a new code under a new subject (as Cognito's: only the pending row's subject decides which code works; the
+   *  door ends the old row, so its code stops working); its end is unchanged. */
+  async reissue(input: { subject: string; email: string; firmName: string; link: (code: string) => string }) {
+    const had = this.codes.get(input.subject);
+    if (!had || had.until <= this.now().getTime()) throw new Error("no live registration");
+    const code = String(randomInt(1_000_000)).padStart(6, "0");
+    const subject = `local-signup:${hash(`${input.email}:${randomInt(2 ** 47)}`).toString("hex").slice(0, 32)}`;
+    this.codes.set(subject, { hash: hash(code), until: had.until });
+    const mail = { to: input.email, subject: "Your new ExpatReady verification code", text: newCodeText(input.firmName, code, input.link(code)) };
+    this.mails.push({ ...mail, sentAt: this.now() });
     if (this.mail) await this.mail.send({ platformAccount: true, ...mail, replyTo: "no-reply@expatready.com", class: "TRANSACTIONAL", templateKey: "platform.signup.verification", idempotencyKey: `signup:${subject}` });
     return { subject };
   }
