@@ -88,7 +88,13 @@ live "$T/four.json" 60 "screens a" "forms b" "runtime c" "GJ7 d"; BUILD_LIVE="$T
 ok "plan lists the build row while 4 build lanes run (the 5th), exit 0" "$([ $code = 0 ] && grep -q '^1	fix' <<<"$out" && echo 1)" "$code $out"
 live "$T/old.json" 1500 "screens a"; BUILD_LIVE="$T/old.json" run plan
 ok "plan refuses a build row on a 25-minute-old sessions-live.json: refresh first" "$([ $code = 1 ] && has "REFUSED: row 1" && has "refresh first" && echo 1)" "$code $out"
-lane "/next runtime fix main red (P-214)" > "$T/briefs/n-1.md"; BUILD_LIVE="$T/five.json" run plan
+printf '2\t%s\t21:05 IST\n3\t%s\t21:06 IST\n4\t%s\t21:07 IST\n' "$S1" "$L1" "$L2" > "$T/held.tsv"
+BUILD_LIVE="$T/five.json" run started --started "$T/held.tsv"
+ok "started: the row plan refused is HELD (P-1093), not missed; exit 0 (review I2)" "$([ $code = 0 ] && has "HELD (P-1093): row 1" && ! has "MISSED START" && has "(1 held by the build-lane cap)" && echo 1)" "$code $out"
+BUILD_LIVE="$T/four.json" run started --started "$T/held.tsv"
+ok "started: with a free slot the unstarted build row is a MISSED START again" "$([ $code = 1 ] && has "MISSED START: row 1" && ! has "HELD" && echo 1)" "$code $out"
+lane "/next runtime fix main red
+Tag: P-214" > "$T/briefs/n-1.md"; BUILD_LIVE="$T/five.json" run plan
 ok "plan lists a P-214 build row while 5 build lanes run (exempt)" "$([ $code = 0 ] && grep -q '^1	fix' <<<"$out" && echo 1)" "$code $out"
 lane "/next runtime" > "$T/briefs/n-1.md"
 list "$R1" "$R2" "$R3" "$V4"; run plan

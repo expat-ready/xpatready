@@ -21,7 +21,8 @@ plan also applies the build-lane start cap (P-1093, build-lane-cap.py: at most 5
 sessions-live.json, fresh within 20 min): a row whose brief is a build brief (/next screens|forms|runtime, not P-214,
 review, qa or evidence) takes a free slot in row order; a build row past the free slots, or every build row when the
 file is missing or stale, is printed as "REFUSED: row <#> (...): <reason>" instead of its plan line, and plan exits 1.
-The desk quotes the refusal to the Lead (never routed around); the row stays unstarted until a slot frees.
+The desk quotes the refusal to the Lead (never routed around); the row stays unstarted until a slot frees. started applies
+the same rule to the rows not started: a build row the cap holds now is "HELD (P-1093): row <#> ...", never a MISSED START.
 A row whose Started cell begins with "void" (e.g. "void: fresh daily (P-1043)") is dropped: plan leaves it out and
 started neither needs nor counts it.
 A session id, at the start of its cell, is "session_01<20+ letters and digits>" (cloud) or "local_<uuid>" (Mac); one per row. No network, no model call, US$0. Test: check-night-list.sh.
@@ -94,6 +95,23 @@ def build_cap():
     spec = importlib.util.spec_from_file_location("build_lane_cap", os.path.join(TOOLS, "build-lane-cap.py"))
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
     return mod
+
+
+def held_rows(src, rows):
+    """{row number: reason} for the build rows among rows (in row order) that the build-lane cap holds now (P-1093)."""
+    cap, room, held = build_cap(), None, {}
+    for r in rows:
+        if cap.kind(src.brief(r["brief"]) or "") != "build":
+            continue
+        if room is None:
+            room = cap.room()   # (free, running, refusal line): read once, only when there is a build row
+        free, n, why = room
+        if why or free <= 0:
+            held[r["n"]] = why or ("Rule P-1093: build start refused: %d build lanes are running (cap %d; finish-first). "
+                                   "Start it when a build lane ends." % (n, cap.CAP))
+            continue
+        room = (free - 1, n + 1, None)
+    return held
 
 
 def strip_comments(t):
@@ -199,23 +217,15 @@ def main():
         print("night %s: %d rows, %s" % (night or "?", len(rows), "ready" if not bad else "%d problems" % len(bad)))
         return 1 if bad else 0
     if o["cmd"] == "plan":
-        cap, room, refused = build_cap(), None, 0
-        for r in rows if night != "none" else []:
-            if VOID.match(r["started"]):
+        live = [r for r in rows if not VOID.match(r["started"])] if night != "none" else []
+        held = held_rows(src, live)
+        for r in live:
+            if r["n"] in held:
+                print("REFUSED: row %s (%s %s): %s" % (r["n"], r["kind"], r["target"], held[r["n"]]))
                 continue
-            if cap.kind(src.brief(r["brief"]) or "") == "build":
-                if room is None:
-                    room = cap.room()   # (free, running, refusal line): read once, only when a build row is planned
-                free, _, why = room
-                if why or free <= 0:
-                    refused += 1
-                    print("REFUSED: row %s (%s %s): %s" % (r["n"], r["kind"], r["target"], why or
-                          "Rule P-1093: build start refused: %d build lanes are running (cap %d; finish-first). Start it when a build lane ends." % (room[1], cap.CAP)))
-                    continue
-                room = (free - 1, room[1] + 1, None)
             path = os.path.normpath(os.path.join(src.dir, r["brief"]))
             print("\t".join((r["n"], r["kind"], r["target"], "%s:%s" % (o["ref"], path) if o["ref"] else path)))
-        return 1 if refused else 0
+        return 1 if held else 0
     got = started_ids(o["started"])
     if broken or len({r["n"] for r in rows}) != len(rows):
         print("NOT READY: the list does not pass check (a broken table line or a repeated row number): nothing counted")
@@ -228,13 +238,20 @@ def main():
         if not sid:
             missed.append(r); continue
         ids.setdefault(sid, []).append(r["n"])
+    # P-1093 (review round 1, I2): a build row the cap holds now is HELD, not missed, so the desk's red never asks it to
+    # route around the cap; the same rule as plan, on the rows not started (a slot freed since is taken in row order).
+    held = held_rows(src, missed)
+    for r in [r for r in missed if r["n"] in held]:
+        print("HELD (P-1093): row %s (%s %s): %s" % (r["n"], r["kind"], r["target"], held[r["n"]]))
+    missed = [r for r in missed if r["n"] not in held]
     for r in missed:
         print("MISSED START: row %s (%s %s)" % (r["n"], r["kind"], r["target"]))
     shared = {sid: ns for sid, ns in ids.items() if len(ns) > 1}
     for sid, ns in shared.items():
         print("MISSED START: rows %s share one session %s (one session per row)" % (", ".join(ns), sid))
     total, void = len(live), (len(rows) - len(live) if night != "none" else 0)
-    print("night %s: %d of %d rows started%s" % (night or "?", total - len(missed), total, " (%d void)" % void if void else ""))
+    print("night %s: %d of %d rows started%s%s" % (night or "?", total - len(missed) - len(held), total,
+          " (%d void)" % void if void else "", " (%d held by the build-lane cap)" % len(held) if held else ""))
     return 1 if missed or shared else 0
 
 

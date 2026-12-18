@@ -5,8 +5,8 @@ start_session/create_session hook (lane-preflight.sh --hook, the Lead's and the 
 (night-list.py plan).
 
 A build brief: it names `/next screens`, `/next forms` or `/next runtime`, or has a line `Kind: build`. Exempt (never
-counted, never refused): a brief that names P-214 (a main-red fix), or whose kind is review, qa or evidence (a line
-`Kind: review|qa|evidence`, `/qa`, `/next evidence`, or the reviewer). Any other brief (Lead, desk, Enforcer) is no build.
+counted, never refused), only by a line that says so: a `Kind:` or `Tag:` line naming review, qa, evidence, main-red or
+P-214 (a main-red fix), or a first line starting `/qa` or `/next evidence`. A rule cited in passing never exempts. Any other brief (Lead, desk, Enforcer) is no build.
 Running build lanes come from the Founder desk's sessions-live.json (desk skill: every session, all pages, fetched_at
 in IST): rows not archived, running or active in the last 20 min, whose title is no Lead/desk/Enforcer/qa/CTO/canary
 (enforcer.sh C16's NOTLANE, after its status mark) and names no review, evidence or P-214. The file must be fresh: the
@@ -24,15 +24,19 @@ CAP = int(os.environ.get("BUILD_CAP", "5"))
 FRESH = 1200
 IST = d.timezone(d.timedelta(hours=5, minutes=30))
 BUILD = re.compile(r"/next\s+(screens|forms|runtime)\b|^[ \t*>-]*Kind\**:\**[ \t*]*build\b", re.I | re.M)
-EXEMPT = re.compile(r"\bP-214\b|^[ \t*>-]*Kind\**:\**[ \t*]*(review|qa|evidence)\b|(^|[\s`(])/qa\b|/next\s+evidence\b|screen-reviewer",
-                    re.I | re.M)
+# Exempt only by a line that says so (review round 1: "P-214" and "screen-reviewer" appear in passing in 21 of 84 real
+# build briefs): a `Kind:` or `Tag:` line naming review, qa, evidence, main-red or P-214, or a first line that starts
+# /qa or /next evidence.
+EXEMPT = re.compile(r"^[ \t*>-]*(Kind|Tags?)\**:\**[^\n]*?\b(review|qa|evidence|main-red|P-214)\b", re.I | re.M)
+FIRST_EXEMPT = re.compile(r"^[ \t*>#`-]*(/qa\b|/next\s+evidence\b)", re.I)
 NOTLANE = re.compile(r"^(Lead\b|Founder (desk|chat)\b|Desk\b|Strategy desk|Enforcer\b|qa\b|CTO\b|canary\b)", re.I)
 STATUSMARK = re.compile(r"^[^\w]*\s*(?:(CURRENT|LIVE|ACTIVE|STANDBY|ENDED|DONE|PAUSED)\b)?[\s·:|-]*")
 NOBUILD = re.compile(r"\breview|\bevidence\b|\bP-214\b", re.I)
 
 
 def kind(brief):
-    if EXEMPT.search(brief or ""):
+    first = next((l for l in (brief or "").splitlines() if l.strip()), "")
+    if EXEMPT.search(brief or "") or FIRST_EXEMPT.match(first):
         return "exempt"
     return "build" if BUILD.search(brief or "") else "other"
 
@@ -141,17 +145,28 @@ def selftest():
         os.environ["BUILD_LIVE"], os.environ["BUILD_NOW"] = path, str(now)
         return hook(brief)
     b = "Brief X: /next screens PL-11b. Done when: ... stop after 3 tries."
+    corpus = sorted(glob.glob(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "design", "briefs", "**", "*.md"), recursive=True))
+    leak = [os.path.basename(f) for f in corpus if re.search(r"/next\s+(screens|forms|runtime)\b", open(f, encoding="utf-8", errors="replace").read())
+            and kind(open(f, encoding="utf-8", errors="replace").read()) != "build"]
+    named = sum(1 for f in corpus if re.search(r"/next\s+(screens|forms|runtime)\b", open(f, encoding="utf-8", errors="replace").read()))
+    ok("the repository's own build briefs (design/briefs/**, %d naming /next screens|forms|runtime): none comes out exempt" % named, named >= 50 and not leak)
     five = live(["screens PL-11b", "forms F2", "runtime R9", "GJ7 walk fix", "Film 1 shell", "Lead 14", "Founder desk 6",
                  "qa after-merge", "Enforcer", "reviewer PR 7012", "evidence E3", "main red P-214 fix", "ENDED old lane"])
     four = live(["screens PL-11b", "forms F2", "runtime R9", "GJ7 walk fix", "Lead 14", "qa x"])
     ok("kind: /next screens|forms|runtime and Kind: build are builds", kind(b) == "build" and kind("Kind: build\nrow") == "build" and kind("/next runtime x") == "build")
-    ok("kind: P-214, Kind: review|qa|evidence, /qa, /next evidence are exempt",
-       all(kind(x) == "exempt" for x in ("/next runtime fix main red (P-214)", "Kind: review\n/next screens", "Kind: qa", "/qa after-merge", "/next evidence E3", "Kind: evidence")))
+    ok("kind: Tag: P-214, Kind: review|qa|evidence|main-red, a first line /qa or /next evidence are exempt",
+       all(kind(x) == "exempt" for x in ("/next runtime fix main red\nTag: P-214", "Kind: review\n/next screens", "Kind: qa", "/qa after-merge",
+                                         "/next evidence E3", "Kind: evidence", "**Kind:** main-red fix\n/next runtime")))
+    ok("kind: P-214, /qa and screen-reviewer named in passing do not exempt a build brief (review round 1, I1)",
+       all(kind(x) == "build" for x in ("/next runtime PF-9. Route registers in api/src/features/x.ts (P-214).",
+                                        "/next screens FO-6. After merge the /qa lane retests within 2 h.",
+                                        "/next forms F2. Launch the screen-reviewer and screen-breaker agents.",
+                                        "Brief ENFORCE (`/next runtime`): a brief tagged `P-214` is exempt.")))
     ok("kind: a Lead or desk brief is no build", kind("Resume as Lead 15. Read STATE.") == "other")
     code, why = run(b, five)
     ok("5 build lanes running: a 6th build start is refused", code == 1 and "5 build lanes are running (cap 5" in why)
     ok("4 build lanes running: the 5th build start is allowed", run(b, four) == (0, ""))
-    ok("5 running: a P-214 brief is allowed", run("/next runtime main red, P-214", five) == (0, ""))
+    ok("5 running: a brief tagged P-214 is allowed", run("/next runtime main red\nTag: P-214", five) == (0, ""))
     ok("5 running: review, qa and evidence briefs are allowed", all(run(x, five) == (0, "") for x in ("Kind: review\nPR 7012", "/qa after-merge", "/next evidence E3")))
     ok("5 running: a Lead brief is allowed", run("Resume as Lead 15", five) == (0, ""))
     stale = live(["a"], fetched=d.datetime.fromtimestamp(now - 1500, IST).strftime("%Y-%m-%dT%H:%M:%S IST"))
@@ -166,7 +181,7 @@ def selftest():
     ok("idle 60 min, not running: not counted (5th... allowed)", run(b, idle) == (0, ""))
     arch = live(["screens a", "forms b", "runtime c", "x d", "y e"], isArchived=True)
     ok("archived rows are not counted", run(b, arch) == (0, ""))
-    ok("BUILD_CAP is read once: room() says 1 free with 4 running", (os.environ.update(BUILD_LIVE=four) or room(now)[:2]) == (1, 4))
+    ok("room(): 1 free slot with 4 build lanes running", (os.environ.update(BUILD_LIVE=four) or room(now)[:2]) == (1, 4))
     print("build-lane-cap self-test: %d failed" % fails)
     return 1 if fails else 0
 

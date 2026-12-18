@@ -24,8 +24,14 @@ hook "$T/old.json" "/next forms F2"
 ok "a 25-minute-old sessions-live.json: refused, refresh first" "$(denied "refresh first" && echo 1)" "$out"
 hook "$T/missing.json" "/next runtime R9"
 ok "no sessions-live.json: refused, refresh first (never 0 lanes)" "$(denied "refresh first" && echo 1)" "$out"
-hook "$T/five.json" "/next runtime main red fix (P-214)"
-ok "5 build lanes: a P-214 fix passes this rule" "$(! grep -q "P-1093" <<<"$out" && echo 1)" "$out"
+hook "$T/five.json" "/next runtime main red fix
+Tag: P-214"
+ok "5 build lanes: a fix tagged P-214 passes this rule" "$(! grep -q "P-1093" <<<"$out" && echo 1)" "$out"
+hook "$T/five.json" "/next runtime PF-9: its route registers in its own feature file (P-214)"
+ok "5 build lanes: P-214 cited in passing does not exempt a build start (review I1)" "$(denied "5 build lanes are running" && echo 1)" "$out"
+out=$(jq -n --arg p "$(brief "Resume as Lead 15")" '{tool_name:"mcp__claude-code-remote__create_session",tool_input:{prompt:$p}}' \
+  | BUILD_CAP=abc BUILD_LIVE="$T/four.json" bash "$TOOLS/lane-preflight.sh" --hook 2>&1)
+ok "the cap's script crashes (BUILD_CAP=abc): the start is denied, fail closed, even a non-build one (review N2)" "$(denied "ValueError" && echo 1)" "$out"
 hook "$T/five.json" "/qa after-merge"
 ok "5 build lanes: a qa start passes this rule" "$(! grep -q "P-1093" <<<"$out" && echo 1)" "$out"
 hook "$T/old.json" "Kind: review
