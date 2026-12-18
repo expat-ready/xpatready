@@ -27,7 +27,7 @@ Answered today: #7627, #7631, #7732, #7747, #7748. Both diff reads are posted (#
 
 ## Owed
 1. The #7667 staging diff, before any deploy.
-2. L10: the 13 records rulings (cluster AK); 1083 and 1084 are Film 1 scenes, first.
+2. L10: 11 of the 13 records rulings (cluster AK). Ruled 18 Dec: QA-1084 is settled by the rewritten scene 7 (one part is opened on the family member's link), qa closes it; QA-1083: the script's "shows" column now says what Verify really answers, and the spoken line "Verify checks it, live" is true only when the filmed firm was set up through the screens. Desk asked to confirm the filmed firm.
 3. Nightly: #7680 and #7682 must merge before tonight's run for FILM-1-READY line 6. J-21's cause is not proven (one 30 s click time-out at `j_21.ts:84`).
 4. `cycle-plan.json` (16 Dec), and the R1.107 and human-sample lines of the full check.
 5. `BACKLOG.md` has PANEL-CANCEL-DIRTY twice (same text).
@@ -35,8 +35,8 @@ Answered today: #7627, #7631, #7732, #7747, #7748. Both diff reads are posted (#
 
 ## Account hand-over, round 2: done (17:15 IST)
 Full table: `history/account-handover-2026-12-18/round2-what-is-only-on-this-mac.md`. Nothing was deleted or dropped.
-* Two of the three truly missing notes are now in that folder: Lead 14's flow diagnostic and Desk 6's daily-journeys audit. The third, Desk 6's diagnostic evidence (P-1093), is NOT in git: the push guard reads two of its table rows as a possible secret. It stays in the old notes folder (`desk6-diagnostic-evidence-2026-12-18.md`) until the desk decides; my recommendation is the private repository.
-* Rows still to write: GJ10-PACK, PORTAL-TODO-ORDER, STRIPE-PRICES-V2, STOP-HOOK-ENFORCER. Also a proposal to weigh: run CodeQL only on main and nightly, because queued runs are not a machine shortage.
+* Two of the three truly missing notes are now in that folder: Lead 14's flow diagnostic and Desk 6's daily-journeys audit. The third, Desk 6's diagnostic evidence (P-1093), is NOT in git: the push guard reads two of its table rows as a possible secret. It stays in the old notes folder (`desk6-diagnostic-evidence-2026-12-18.md`) . Desk 7, 17:2x IST: it goes to no repository, the private one included, until the founder decides.
+* The four owed rows (GJ10-PACK, PORTAL-TODO-ORDER, STRIPE-PRICES-V2, STOP-HOOK-ENFORCER) are in BACKLOG. Still open: a proposal to weigh: run CodeQL only on main and nightly, because queued runs are not a machine shortage.
 * Requirements copy 2026-12-18: all 90 untracked files are byte-identical on `origin/claude/snapshot-1218` (https://github.com/expat-ready/xpatready/pull/7669), not on main. Keep that branch.
 * Only on this Mac: `claude/pipeline-ci-selftests` (a real `ci.yml` change, 3 Dec, for the founder's pipeline PRs); `add-automode-rules.py` on `lead/2026-11-04-lead1-handover`; stash 11's untracked files (a testing research report with 5 files, `g1-before-g2-2026-11-28.html`); in the artifacts export, the Release 1 tracker, UI-shell index and Screening room pages.
 * Private, never to this repository: `try-it-now/index.html` and `staging-personas/index.html` in that export. They go to the private repository.
@@ -44,3 +44,6 @@ Full table: `history/account-handover-2026-12-18/round2-what-is-only-on-this-mac
 
 ## Founder steps open (unchanged from Lead 20's hand-over)
 Draft #7585 and #7591; merge #7754 when green; decide REVIEWER-LINE-IN-QUEUE.
+
+## Standing orders from desk 7 (17:2x IST)
+No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and push this note after each item. Night list done. Running in helpers: the stuck-PR table (`stuck-prs.md`) and round 3 of the notes check (`round3.md`), both in the session's scratch folder, results to be copied here.
