@@ -34,6 +34,8 @@ import { ClientNotesPanel, Timeline } from "./case-notes"; // CS-NT1t, CS-NT1n
 import { FoldOut } from "@/components/fold-out";
 import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
 import { LINK_FROM_WORDS, type LinkFromKind } from "./case-links";   // RQ-07 part 2
+import { OpenLmiaFile } from "./lmia/open-file";   // CS-98s1a
+const LmiaFilePage = React.lazy(() => import("./lmia/file-page").then((m) => ({ default: m.LmiaFilePage })));   // CS-98s1a: its own chunk
 
 const SHOW = "agent/case:show", CREATE = "agent/case:create", EDIT = "agent/case:edit";
 /** SALES-ROLE (P-1049): the client list's own key (the server's, features/clients.ts). Sales / Intake holds it without
@@ -79,28 +81,37 @@ const MeCtx = React.createContext<Me | null>(null);
 
 /** /clients/*: the case area's frame around the staff pages. */
 export function ClientsApp() {
-  const firm = useFirmFrame();
-  const routes = (
-    <Routes>
-      <Route index element={<ClientListPage />} />
-      <Route path=":id" element={<ClientPage />} />
-      <Route path="*" element={<NotFoundBody back={{ to: "/clients", label: "Back to clients" }} />} />   {/* IR-12 BR-6 */}
-    </Routes>
+  return (
+    <CaseStaffFrame>
+      <Routes>
+        <Route index element={<ClientListPage />} />
+        <Route path="lmia-files/:id" element={<React.Suspense fallback={<Skeleton className="h-40 w-full" />}><LmiaFilePage /></React.Suspense>} />   {/* CS-98s1a: the LMIA file page */}
+        <Route path=":id" element={<ClientPage />} />
+        <Route path="*" element={<NotFoundBody back={{ to: "/clients", label: "Back to clients" }} />} />   {/* IR-12 BR-6 */}
+      </Routes>
+    </CaseStaffFrame>
   );
+}
+
+/** The case area's staff frame and sign-in (CS-98s1a: around the LMIA file page too, runtime/lmia/). */
+export function CaseStaffFrame({ children }: { children: React.ReactNode }) {
+  const firm = useFirmFrame();
   // QA-1302: signed in, the firm's own frame (its name, the signed-in person, Sign out, the Work and Settings menu), as
   // every firm page and the case area; it acts as the signed-in person and shows its own banner.
-  if (firm) return <PlatformFrame keepsPage><SessionRestored>{/* QA-1075 */}<StaffOnly>{routes}</StaffOnly></SessionRestored></PlatformFrame>;
+  if (firm) return <PlatformFrame keepsPage><SessionRestored>{/* QA-1075 */}<StaffOnly>{children}</StaffOnly></SessionRestored></PlatformFrame>;
   return (
     <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker /></>}>
       <SessionRestored>{/* QA-1075 */}
       <StaffOnly>
         <PlatformBanner />
-        {routes}
+        {children}
       </StaffOnly>
       </SessionRestored>
     </Frame>
   );
 }
+/** The signed-in staff member inside CaseStaffFrame. */
+export const useCaseMe = () => React.useContext(MeCtx)!;
 
 /** A signed-in staff member who may see cases, else the sign-in card or the no-access page (never a blank one). */
 function StaffOnly({ children }: { children: React.ReactNode }) {
@@ -250,6 +261,8 @@ function ClientPage() {
         : null}
       {c.fo_person_id ? <div className="max-w-2xl"><IdentityCheckPanel personId={c.fo_person_id} name={c.display_name} me={me} readOnly /></div> : null}
       {c.fo_person_id ? <ClientPortalAccessPanel personId={c.fo_person_id} name={c.display_name} me={me} /> : null}
+      {/* CS-98s1a (R1.98, concept CS-98-lmia r2 §1): an employer's LMIA file opens from its company client page. */}
+      {c.display_kind === "COMPANY" && me.keys.includes(CREATE) ? <OpenLmiaFile clientId={c.id} company={c.display_name} /> : null}
       <section aria-labelledby="client-cases" className="space-y-2">
         <div className="flex flex-wrap items-center gap-3">
           <h2 id="client-cases" className="text-lg font-semibold">Cases</h2>
