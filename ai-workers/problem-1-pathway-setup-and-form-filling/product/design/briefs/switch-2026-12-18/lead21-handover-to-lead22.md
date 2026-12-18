@@ -213,3 +213,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 5. At 08:00 leave one page: merged, proven, failed, what needs the founder.
 * "Start the batch" in ENFORCER-UPGRADE waits for the founder's own click. Nobody starts that work another way.
 * Refusals for the morning list: UI-7's reviewer Approve on #7763 and #7764; the earlier refusals of 18 Dec in this note.
+
+## 20:27 IST: the 30-minute check
+* UI-5 (session_01Ln6TiRtNTVxefSWgGuruVW) and ENFORCER-UPGRADE's pipeline batch are running: every Film 1 part now has a lane. Not started: rows 5, 4, 14.
+* https://github.com/expat-ready/xpatready/pull/7763 and https://github.com/expat-ready/xpatready/pull/7764 have their reviewer's Approve (posted 20:22 with the founder's go-ahead in that session) and are out of draft; their checks run.
+* https://github.com/expat-ready/xpatready/pull/7788 (ELIG-OFF-CASE): both questions answered, yes: the case export and the release-update notice stay. C6.9 needs a qa re-score after it merges. It waits for #7679 by itself.
+* Nothing has merged since 19:58. #7679 and #7715 have one check left each in batches 7783 and 7782. #7680 still had 25 checks running at 20:24.
