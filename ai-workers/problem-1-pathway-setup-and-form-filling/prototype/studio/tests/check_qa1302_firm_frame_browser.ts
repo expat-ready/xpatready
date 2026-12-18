@@ -87,9 +87,9 @@ async function signIn(p: Page, email = OWNER) {
 async function frameOf(p: Page) {
   const header = (await p.locator("header").first().innerText()).replace(/\s+/g, " ");
   const groups = await staffMenuGroups(p);
-  return { header, picker: await p.locator("header select").count(), groups, actor: await p.evaluate(() => localStorage.getItem("xr-actor")) };
+  return { header, signOut: await signOutControl(p).count(), picker: await p.locator("header select").count(), groups, actor: await p.evaluate(() => localStorage.getItem("xr-actor")) };
 }
-const firmFrame = (f: Awaited<ReturnType<typeof frameOf>>, name = NAME) => f.header.includes(FIRM) && f.header.includes(name) && /Sign out/.test(f.header) && f.picker === 0 && f.groups.includes("work") && f.groups.includes("firm");
+const firmFrame = (f: Awaited<ReturnType<typeof frameOf>>, name = NAME) => f.header.includes(FIRM) && f.header.includes(name) && f.signOut >= 1 && f.picker === 0 && f.groups.includes("work") && f.groups.includes("firm");
 
 const b = await chromium.launch(launchLib.launchOptions());
 try {

@@ -99,7 +99,7 @@ for (const c of CASES) {
     ok(`ADOPT-03 pass (${width} px): ${c.name}: the error state has no axe-core (WCAG 2.2 A/AA) violation`, axe.length === 0, axe);
     if (width === 1440 && c.menu) {
       // The frame's own links still work while the page has failed; coming back with the switch on fails it again.
-      await openAccountSection(p, c.menu.link);
+      if (c.staff) await openAccountSection(p, c.menu.link); else await p.locator(c.menu.link).first().click();   // staff: an address (the shell's helper); others: their frame's own selector
       await p.waitForURL((u) => u.pathname === c.menu!.to, { timeout: 15_000 }).catch(() => undefined);
       await p.waitForLoadState("networkidle").catch(() => undefined);
       // ADOPT-04 (Lead OK on #6866): a move is a React transition, committed a moment after the address changes: wait for the error state to go (5 s, then FAIL), never one read.

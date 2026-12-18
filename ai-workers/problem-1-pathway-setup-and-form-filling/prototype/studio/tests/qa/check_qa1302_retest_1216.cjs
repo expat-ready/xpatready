@@ -8,7 +8,7 @@
 const STUDIO = require("path").resolve(__dirname, "../..");
 const { chromium } = require(STUDIO + "/node_modules/playwright");
 const launch = require(STUDIO + "/acceptance/lib/launch-options.cjs");
-const { signOutViaUserMenu, visibleAccountSection, shownStaffMenu, staffMenuGroups } = require("../lib/shell.cjs"); // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutControl, signOutViaUserMenu, visibleAccountSection, shownStaffMenu, staffMenuGroups } = require("../lib/shell.cjs"); // UI-SHELL-TESTS: the shell's moving parts, read in one place
 const PORT = process.argv[2] || "4473", SHOTS = process.argv[3] || "";
 if (PORT === "4400") { console.log("refused: this check writes to a case; never the demo (:4400)"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`, OWNER = "representative@sample-firm.example.com", FIRM = "Sample immigration firm", NAME = "Elena Marchetti";
@@ -32,7 +32,7 @@ const shot = async (p, name) => { await p.evaluate(() => window.scrollTo(0, 0));
         const header = (await p.locator("header").first().innerText()).replace(/\s+/g, " ");
         const groups = await staffMenuGroups(p);
         const actor = await p.evaluate(() => localStorage.getItem("xr-actor"));
-        const firm = header.includes(FIRM) && header.includes(NAME) && /Sign out/.test(header) && groups.includes("work") && groups.includes("firm") && (await p.locator("header select").count()) === 0;
+        const firm = header.includes(FIRM) && header.includes(NAME) && (await signOutControl(p).count()) >= 1 && groups.includes("work") && groups.includes("firm") && (await p.locator("header select").count()) === 0;
         return { firm, actor, text: `header "${header.slice(0, 110)}" menu ${groups.join("+")} xr-actor=${actor}` };
       };
       const home = await frame(); await shot(p, `1-home-${w}`);

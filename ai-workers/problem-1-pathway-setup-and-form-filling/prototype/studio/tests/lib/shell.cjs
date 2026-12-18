@@ -37,6 +37,8 @@ const visibleAccountSection = (page, path) => page.locator(`[data-account-sectio
 /** Opens a My account entry as a person does: the wide menu's entry when that menu is shown (strict), else the narrow
  *  rows' entry. `opts` go to the click (timeout, modifiers). */
 async function openAccountSection(page, path, opts = {}) {
+  // Wait until one of the two menus is drawn, so the choice below never falls back only because the page is still loading.
+  await page.locator(`${WIDE}:visible, ${NARROW}:visible`).first().waitFor({ timeout: opts.timeout ?? 30_000 });
   if (await page.locator(WIDE).isVisible()) await accountSection(page, path).click(opts);
   else await visibleAccountSection(page, path).click(opts);
 }
