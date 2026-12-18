@@ -56,7 +56,7 @@ const WRONG_CODES = 5, MAILS_PER_EMAIL_HOUR = 3;
 export const RESEND_WAIT_SECONDS = 60;
 /** CL-AD2: the answer to "Send a new code" (it names no email and says nothing about any account). */
 export const RESENT = "We have sent a new code. It can take a few minutes to arrive: check your spam folder too. Only the newest code works.";
-export const RESEND_TOO_SOON = "A new code was sent less than a minute ago. Wait a minute, then ask again.";
+export const RESEND_TOO_SOON = "We sent you a code less than a minute ago. Wait a minute, then ask again.";
 /** CL-AD2 break m2: a link whose sign-up a newer code (or a newer sign-up) replaced points to the newest email, not to
  *  "Sign up again" (which would replace the live one too). Only the token's holder sees it; it names no account. */
 export const REPLACED_WORDS = "We have sent a newer code to this email. Open the link in the newest email, or type its code.";
@@ -376,7 +376,8 @@ export class FirmSignUp {
   private async resendWork(pending: Prisma.PlatformSignupPendingGetPayload<object>) {
     if (!this.perEmail(pending.email)) throw problem(429, "RESEND_HOUR_LIMIT", "Please wait", RESEND_HOUR_LIMIT, { waitSeconds: this.perEmailWait(pending.email) });   // break m4: the wait, so the page holds the button
     const next = randomBytes(32).toString("base64url");
-    const { subject } = await this.ports.identity.reissue({ subject: pending.identitySubject, email: pending.email, firmName: pending.firmName, link: (code) => `${this.ports.appUrl}/sign-up/verify#token=${next}&code=${code}` });
+    // Fresh review N1: a registration the identity provider no longer holds (the local stand-in restarted) is the one 404, never a 500.
+    const { subject } = await this.ports.identity.reissue({ subject: pending.identitySubject, email: pending.email, firmName: pending.firmName, link: (code) => `${this.ports.appUrl}/sign-up/verify#token=${next}&code=${code}` }).catch((e: unknown) => { if (e instanceof Error && e.message === "no live registration") throw notFound(); throw e; });
     const made = await this.db.$transaction(async (tx) => {
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`platform_signup:${pending.email}`}))`;
       const at = await dbNow(tx);

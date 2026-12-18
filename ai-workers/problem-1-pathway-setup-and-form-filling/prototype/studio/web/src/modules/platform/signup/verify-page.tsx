@@ -42,24 +42,29 @@ export function VerifyPage() {
   const [resend, setResend] = React.useState<Resend>({ at: "idle" }), [sending, setSending] = React.useState(false);
   const [wait, setWait] = React.useState(0), [renewed, setRenewed] = React.useState(false);
   const codeField = React.useRef<HTMLInputElement>(null);
+  /** Fresh review I1: Confirm waits while a new code is being sent (the old code may be ending), and a send's late answer
+   *  never replaces the done view (a ref: the state is stale inside the handlers). */
+  const sendingNow = React.useRef(false);
   React.useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait((w) => w - 1), 1000); return () => clearTimeout(t); }, [wait]);
   // Review N1: a "wait a minute" refusal goes once its wait is over (the button works again).
   React.useEffect(() => { if (wait === 0) setResend((r) => (r.at === "refused" && r.timed ? { at: "idle" } : r)); }, [wait]);
   const sendNew = async () => {
-    if (sending || inFlight.current || done.current || !link.current || wait > 0) return;
-    setSending(true); setError(null);
+    if (sendingNow.current || inFlight.current || done.current || !link.current || wait > 0) return;
+    sendingNow.current = true; setSending(true); setError(null);
     try {
       const { token } = link.current;
       const r = await call<{ message: string; token: string; waitSeconds: number }>("signup/resend", { token });
+      if (done.current) return;
       link.current = { token: r.token, code: "" }; held = link.current;
       setCode(""); setRenewed(true); setWait(r.waitSeconds); setResend({ at: "sent", words: r.message });
       codeField.current?.focus();
     } catch (x) {
+      if (done.current) return;
       const p = x as Problem;
       if (p.code === "REPLACED") { held = null; setView({ step: "closed", words: p.detail ?? EXPIRED, signUpAgain: false, newer: true }); }
       else if (p.status === 404 || p.status === 422) { held = null; setView({ step: "closed", words: EXPIRED, signUpAgain: true }); }
       else { const timed = typeof p.waitSeconds === "number" && p.waitSeconds > 0; if (timed) setWait(Math.min(p.waitSeconds!, 3600)); setResend({ at: "refused", words: p.detail ?? "No new code was sent. Please try again.", timed }); }
-    } finally { setSending(false); }
+    } finally { sendingNow.current = false; setSending(false); }
   };
   /** Break m1: one confirm at a time, and nothing replaces the done view once the firm key is shown. */
   const inFlight = React.useRef(false), done = React.useRef(false);
@@ -67,7 +72,7 @@ export function VerifyPage() {
   React.useEffect(() => { if (view.step !== "form") heading.current?.focus(); }, [view.step]);
   const confirm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (inFlight.current || done.current || !link.current) return;
+    if (inFlight.current || done.current || !link.current || sendingNow.current) return;
     if (!/^\d{6}$/.test(code.trim())) { setError("Type the 6 digits from the email."); return; }
     inFlight.current = true; setBusy(true); setError(null);
     try {

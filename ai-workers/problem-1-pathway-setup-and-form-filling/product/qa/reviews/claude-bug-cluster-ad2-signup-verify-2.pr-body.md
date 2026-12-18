@@ -34,7 +34,7 @@ This replaces https://github.com/expat-ready/xpatready/pull/7807, which merged w
 Sign up at `/sign-up`, open the email from the demo inbox, wait a minute on "Confirm your email", then press "Not received? Send a new code". Type the code from the newest email. On "Email confirmed", press Copy beside the firm key.
 
 ## Checks
-* `tests/check_cluster_ad2_signup_verify.ts` on a fresh isolated copy (`isolated.sh screens_ad2 4596 start PLATFORM_IDENTITY=local`): **36/36, exit 0**.
+* `tests/check_cluster_ad2_signup_verify.ts` on a fresh isolated copy (`isolated.sh screens_ad2 4596 start PLATFORM_IDENTITY=local`): **37/37, exit 0**. On 262f562150 the fresh reviewer ran it twice on fresh copies: 36/36, exit 0, both times.
   * API and browser at 1440 and 390 px, keyboard at 390.
   * axe: 0 WCAG A/AA violations on the six page states.
   * The two-at-once case, the carried wrong codes, the kept end, the per-IP limit and the replaced link.
@@ -65,7 +65,11 @@ Sign up at `/sign-up`, open the email from the demo inbox, wait a minute on "Con
       * N1: an old link said "newest email" even when that email no longer works;
       * N2: the same Nit as the reviewer's.
     * Both are fixed in the second commit, with check lines.
-  * A fresh reviewer reviews the whole head next (REVIEW.md §6).
+  * Fresh reviewer (REVIEW.md §6, whole head 262f562150): Changes, 1 Important, 2 Nits (`screens/CL-AD2/fresh-review.md`). All three are fixed in the third commit:
+    * I1: Confirm pressed while a new code is being sent waits, and a send's late answer never replaces the "Email confirmed" view. A new check line holds the resend answer; with the guard removed, the check exits 1.
+    * N1: a registration the identity provider no longer holds is the one 404, not a 500.
+    * N2: the wording is now "We sent you a code less than a minute ago."
+  * Fresh reviewer round 2, diff only, comes next.
 
 Mutation: removing the one-minute wait in `resendDoor` (`api/src/platform/firms/signup.ts`) makes `tests/check_cluster_ad2_signup_verify.ts` exit 1.
 

@@ -128,7 +128,15 @@ try {
   // Browser at 1440: after the minute, Send a new code; the page says which code counts; the newest code confirms.
   await w.waitForFunction(() => !document.querySelector("[data-signup-resend-button]")?.hasAttribute("aria-disabled"), null, { timeout: 15_000 });
   ok("QA-1428 (review N1): once the wait is over, the \"wait a minute\" words are gone and the button is available", (await w.locator('[data-signup-resend-words="refused"]').count()) === 0 && (await w.locator("[data-signup-resend-wait]").count()) === 0);
-  await resendButton(w).click(); await w.locator('[data-signup-resend-words="sent"]').waitFor({ timeout: 10_000 });
+  // Fresh review I1: Confirm pressed while the new code is being sent waits (no firm on the old code, no late answer over the done view)
+  let release: () => void = () => {};
+  const heldAnswer = new Promise<void>((r) => { release = r; });
+  await w.route("**/api/public/signup/resend", async (route) => { await heldAnswer; await route.continue(); });
+  await resendButton(w).click(); await wait(300);
+  await w.locator("[data-signup-confirm]").click(); await wait(1500);
+  const whileSending = { view: await w.locator("[data-signup-verify]").getAttribute("data-signup-verify"), firms: sql(`select count(*) from platform_firm where owner_email = '${wideEmail}'`) };
+  release(); await w.locator('[data-signup-resend-words="sent"]').waitFor({ timeout: 10_000 }); await w.unroute("**/api/public/signup/resend");
+  ok("QA-1428 (fresh review I1): Confirm pressed while a new code is being sent does nothing (still the form, no firm); the send then finishes", whileSending.view === "form" && whileSending.firms === "0", whileSending);
   const sentWords = await w.locator("[data-signup-resend]").innerText(), hint = await w.locator("[data-signup-verify-hint]").innerText();
   ok("QA-1428 pass (1440): the page says the code was sent, that only the newest works, the wait in words (1 minute), and empties the filled-in old code", sentWords.includes(RESENT) && /You can ask for another code in (1 minute|\d+ seconds)\./.test(sentWords) && hint.includes("Codes from earlier emails no longer work") && (await w.locator("[data-signup-code]").inputValue()) === "" && await w.evaluate(() => document.activeElement?.hasAttribute("data-signup-code")), { sentWords, hint });
   await axe("Confirm your email, new code sent (1440)", w); await shot(w, "ad2-verify-new-code-1440");
