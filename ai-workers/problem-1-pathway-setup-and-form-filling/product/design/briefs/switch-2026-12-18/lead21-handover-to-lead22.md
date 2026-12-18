@@ -236,7 +236,7 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Records PR: #7799 (this branch).
 
 ## 21:20 IST, 18 Dec (Lead 21)
-* **Merged:** #7682 at 21:12. **#7680** is queued, estimate 00:12 IST, limit 01:53. Two batches are ahead of it: 7797 (#7730, UI-4a) has shard 21 red after its retry; 7802 is stacked on it. The UI-4b lane was asked to read that log (the Mac cannot).
+* **Merged:** #7682 at 21:12. **#7680** is queued, estimate 00:12 IST, limit 01:53. Two batches are ahead of it: 7797 (#7730, UI-4a) has shard 21 red (`check_se2_picker_session_browser.ts`, line 86; not retried, by its own rule); 7802 is stacked on it. The UI-4b lane was asked to read that log (the Mac cannot).
 * **https://github.com/expat-ready/xpatready/pull/7801** (four staging-walk runs by hand): fresh reviewer approved 69f3bcfced, founder merges, outside 09:30 to 12:00 on 19 Dec.
 * **https://github.com/expat-ready/xpatready/pull/7756:** conflict cleared, Lead read posted.
 * **#7788:** Lead read posted on c5cd5598; waits for round 2 and green checks. **#7792, #7800:** questions answered; UI-8c is a backlog row.
@@ -245,3 +245,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **UI-5 (#7793):** the older lane is working (21:17), so the second session does not take over at 21:45.
 * **Drafts that need the founder's Ready once approved:** #7794, #7779, #7800, #7677, #7785, #7793.
 * **Maple walk:** `night/maple-walk-2026-12-19.md` (P-1120).
+
+## 21:23 IST, 18 Dec (Lead 21)
+* **Morning page started:** `night/morning-2026-12-19.md`; finish it by 08:00.
+* **UI-10 (https://github.com/expat-ready/xpatready/pull/7779):** the Lead read its app code and said so on the PR, apart from the reviewer's verdict. The desk and the Lead do not post that verdict (desk, 21:22). UI-10b is a backlog row.
+* **https://github.com/expat-ready/xpatready/pull/7788:** one static sweep is red; its lane was told. No slot (wip-cap) until a queued PR merges.
+* **https://github.com/expat-ready/xpatready/pull/7801:** every check done but `fast`; Claude Approvals stays red by rule until the founder merges.
