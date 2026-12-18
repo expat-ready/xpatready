@@ -2,7 +2,7 @@
 
 current_lead: local_5f512c28-eb1f-4ced-ad08-7c2eb20f237b Lead 21 · 18 Dec 16:58 IST (took over from Lead 20 local_56b70d68; hand-over: design/briefs/switch-2026-12-18/lead20-handover-to-lead21.md; check 366c5c6c at :08/:38)
 
-updated: 2026-12-18 21:32 IST (Lead 21: night plan, forecast, P-1119)
+updated: 2026-12-18 21:43 IST (Lead 21: night plan, forecast, P-1119)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
@@ -23,7 +23,7 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 | A638 | 17 Dec 15:4x-16:0x (via Desk 4) | FULL POWER for 6 hours to finish near-done work, best-in-class quality (P-1069); social sign-in now by best practice (P-1067); switch at 98% (P-1068); ONE document showing the 12-month plan and what is confirmed ready (P-1070, the tracker Dashboard) | in progress (Lead 9) |
 | A639 | 18 Dec 06:3x (typed to Desk 5, relayed) | "check what other standards like show password, reset password … basic stuff … an end-to-end quick study of what basic, standard functionality each screen is missing, then merge and batch everything and fix it up": qa lane BASICS-AUDIT (brief lead13-brief-basics-audit.md), then one fix lane per shared component; SHOW-PASSWORD is batch 1 | in progress (Lead 13) |
 | A637 | 17 Dec | Word for word in `history/STATE-2026-12-18-1733-lead21-moved-lines.md` (in force as written). |
-| A640 | 18 Dec (clicks for the founder; Lead 21) | Draft https://github.com/expat-ready/xpatready/pull/7585 and https://github.com/expat-ready/xpatready/pull/7591 (frees 2 of 8 merge slots); `@mergifyio requeue` on https://github.com/expat-ready/xpatready/pull/7682; close https://github.com/expat-ready/xpatready/pull/7182. Later, one merge for six pipeline PRs: `night/briefs/2026-12-18-13.md` | waits on the founder: draft #7585 and #7591, requeue #7682, close #7182 by 18 Dec |
+| A640 | 18 Dec (clicks for the founder; Lead 21) | Draft https://github.com/expat-ready/xpatready/pull/7585 and https://github.com/expat-ready/xpatready/pull/7591 (frees 2 of 8 merge slots); `@mergifyio requeue` on https://github.com/expat-ready/xpatready/pull/7682; close https://github.com/expat-ready/xpatready/pull/7182. Later, one merge for six pipeline PRs: `night/briefs/2026-12-18-13.md` | waits on the founder: one yes for the slot stall (top of `night/morning-2026-12-19.md`), close #7182, by 19 Dec; done: #7682 merged, #7585 and #7591 are drafts |
 
 ## Start here (next Lead)
 

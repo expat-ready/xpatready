@@ -61,7 +61,7 @@ The forecast is from 18:32 IST and more than two hours old after 20:32: refresh 
 
 ## 6. The forecast with tonight's lanes (20:37 IST) and the Sat 20:00 cut (P-1119)
 
-Two runs of `tools/forecast.py` on facts read at 20:27 IST. **As the tool stands** (F-20261218T1457Z): Film 1 P50 Sun 20 Dec 07:37, P90 Sun 20 Dec 18:11; Release 1 P50 Tue 22 Dec 23:37, P90 Wed 23 Dec 14:09. **Adjusted** (F-20261218T1506Z, `night/forecast-adjust-2026-12-18.py`; not written to `state/forecast.json`):
+Two runs of `tools/forecast.py` on facts read at 20:27 IST. **As the tool stands** (F-20261218T1457Z): Film 1 P50 Sun 20 Dec 07:37, P90 Sun 20 Dec 18:11; Release 1 P50 Tue 22 Dec 23:37, P90 Wed 23 Dec 14:09. **Adjusted** (F-20261218T1506Z, `night/forecast-adjust-2026-12-18.py.txt`; not written to `state/forecast.json`):
 
 | | P50 | P90 |
 |---|---|---|
