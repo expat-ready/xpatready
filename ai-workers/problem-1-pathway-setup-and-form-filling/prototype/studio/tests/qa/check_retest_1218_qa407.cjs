@@ -34,15 +34,13 @@ const TIME = /([A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s?[ap]\.m\.)/;
     let pick = null;
     for (const c of cases) {
       const v = await api(`/runtime/cases/${c.id}/prepare`).catch(() => null);   // the view Ready to file draws
-      for (const f of v?.filings || []) {
-        const rv = f.reviewed || f.readiness?.reviewed;
-        if (rv?.at) { pick = { id: c.id, ref: c.reference, at: rv.at, filing: f.id }; break; }
-      }
+      // readiness: one entry per filing; the newest approval is the one the latest Representative's review shows
+      for (const r of Object.values(v?.readiness || {})) if (r?.reviewed?.at && (!pick || r.reviewed.at > pick.at)) pick = { id: c.id, ref: c.reference, at: r.reviewed.at, filing: r.filing };
       if (pick) break;
     }
     ok("setup: a case whose filing the representative reviewed", !!pick, JSON.stringify(cases.map((c) => c.reference)).slice(0, 300));
     if (!pick) throw new Error("no reviewed filing");
-    const toronto = new Date(pick.at).toLocaleString("en-CA", { timeZone: "America/Toronto", month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    const toronto = new Date(pick.at).toLocaleString("en-CA", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "America/Toronto" });
     console.log(`INFO  case ${pick.ref} filing ${pick.filing} reviewed.at ${pick.at} = Toronto "${toronto}"`);
     const seen = { rec: {}, rev: {}, fo: {} };
     for (const tz of ZONES) for (const width of [1440, 390]) {
@@ -67,7 +65,7 @@ const TIME = /([A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s?[ap]\.m\.)/;
       const a = seen.rec[`UTC-${width}`], i = seen.rec[`Asia-Kolkata-${width}`];
       const norm = (s) => String(s).replace(/\s/g, "").replace(/\./g, "").toLowerCase();
       ok(`T1 ${width}: Ready to file's record line reads the same time in UTC and India`, a === i && TIME.test(a), `UTC "${a}" · India "${i}"`);
-      ok(`T1 ${width}: that time is the approval's time in Toronto`, norm(a).includes(norm(toronto).replace(/,/g, "").slice(0, 6)) || norm(a) === norm(toronto), `screen "${a}" · Toronto "${toronto}"`);
+      ok(`T1 ${width}: that time is the approval's time in Toronto`, norm(a) === norm(toronto), `screen "${a}" · Toronto "${toronto}"`);
       const ra = seen.rev[`UTC-${width}`], ri = seen.rev[`Asia-Kolkata-${width}`];
       ok(`T2 ${width}: the Representative's review header reads the same time in UTC and India`, ra === ri && TIME.test(ra), `UTC "${ra}" · India "${ri}"`);
     }

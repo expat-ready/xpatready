@@ -22,6 +22,8 @@ const results = [];
 const ok = (name, pass, detail = "") => { results.push(pass); console.log(`${pass ? "PASS" : "FAIL"}  ${name}${detail ? `  (${String(detail).replace(/\s+/g, " ").slice(0, 300)})` : ""}`); };
 const slug = (s) => s.replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "") || "root";
 
+// The text of a marker if the page has it now, else "" (never waits for an absent one).
+const textNow = async (p, sel) => ((await p.locator(sel).count()) ? (await p.locator(sel).first().innerText()).trim() : "");
 async function look(p) {
   // Wait for what a person sees (the sign-in card, the Content gate, the firm frame or the case area), never network idle.
   await p.locator("[data-sign-in-goal], [data-gate-content], [data-staff-name], [data-person-picker], main h1").first().waitFor({ timeout: 20_000 }).catch(() => {});
@@ -29,11 +31,11 @@ async function look(p) {
   const text = (await p.locator("body").innerText()).replace(/\s+/g, " ");
   return {
     text, path: new URL(p.url()).pathname,
-    goal: (await p.locator("[data-sign-in-goal]").first().innerText().catch(() => "")).trim(),
+    goal: await textNow(p, "[data-sign-in-goal]"),
     picker: await p.locator("[data-person-picker]").count(),
     acting: /Acting as/.test(text), simulated: /\(simulated\)|Simulated/.test(text),
     stored: await p.evaluate(() => localStorage.getItem("xr-actor")),
-    staffName: (await p.locator("[data-staff-name]").first().innerText().catch(() => "")).trim(),
+    staffName: await textNow(p, "[data-staff-name]"),
     gateContent: await p.locator("[data-gate-content]").count(),
   };
 }
