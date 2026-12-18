@@ -73,8 +73,10 @@ export const Select = React.forwardRef<HTMLSelectElement, React.ComponentProps<"
 Select.displayName = "Select";
 
 /** `calm`: the error is said politely (role status), for a filter whose list stays on screen (R1.30, QA-572), not as an alert. */
-export function Field({ label, hint, error, children, className, calm }: { label: string; hint?: React.ReactNode; error?: string | null; children: React.ReactNode; className?: string; calm?: boolean }) {
-  const id = React.useId();
+export function Field({ label, hint, error, children, className, calm, id: given }: { label: React.ReactNode; hint?: React.ReactNode; error?: string | null; children: React.ReactNode; className?: string; calm?: boolean;
+  /** UI-8 (an error summary's links, GOV.UK pattern): the control's id, so a link elsewhere on the page can focus it. */
+  id?: string }) {
+  const auto = React.useId(), id = given ?? auto;
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       <label htmlFor={id} className="text-xs font-medium text-text">{label}</label>

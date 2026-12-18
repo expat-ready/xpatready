@@ -57,9 +57,9 @@ async function state(name: string, scope: string, widths = [1440, 1024], tag?: s
 const run = Date.now().toString(36).slice(-4);
 async function openCase(combo: string, ref: string, earlier: boolean) {
   await p.goto(`${BASE}/cases`); await settle(); await p.getByRole("button", { name: "Open a case" }).click();
-  const sel = p.getByLabel("Combination (released)"); await sel.selectOption((await sel.locator("option", { hasText: combo }).first().getAttribute("value"))!);
+  const sel = p.getByLabel("Program", { exact: true }); await sel.selectOption((await sel.locator("option", { hasText: combo }).first().getAttribute("value"))!);
   if (earlier) { await p.getByLabel("UCI (optional)").fill("12345678"); await p.getByLabel("Study permit valid until (optional)").fill("2027-02-03"); }
-  await p.getByLabel("Your own reference (optional)").fill(ref); await p.getByLabel("Principal applicant's name").fill("Sample Client A");
+  await p.getByLabel("Your reference (optional)").fill(ref); await p.getByLabel("Principal applicant's name").fill("Sample Client A");
 }
 
 try {
@@ -67,7 +67,7 @@ try {
   await openCase("LMIA", `C617B-W-${run}`, true);
   ok("C6.17 BR-3: Open a case on the work permit shows \"Earlier stages\": the study permit, Done before we started, with its key details", /Done before we started/.test(await p.locator("[data-earlier-stages]").innerText()));
   await state("open-case-earlier-stages", "[role=dialog]");
-  await p.getByRole("button", { name: "Open case" }).click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/); await p.locator("[data-stage-strip]").waitFor();
+  await p.getByRole("button", { name: "Open the case" }).click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/); await p.locator("[data-stage-strip]").waitFor();
   const strip = await p.locator("[data-stage-strip]").innerText();
   ok("C6.17 BR-1, BR-8: the strip shows the study permit Done before we started and the current stage's deadline, labelled Sample (3 Feb 2027)", /Done before we started/.test(strip) && /Current/.test(strip) && /3 Feb 2027/.test(strip) && /Sample/.test(strip), strip);
   await state("strip-later-stage", "[data-stage-strip]");
@@ -79,7 +79,7 @@ try {
 
   // ---------------------------------------------------------------- Start next stage
   await openCase("Outside Canada", `C617B-S-${run}`, false);
-  await p.getByRole("button", { name: "Open case" }).click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/); await p.locator("[data-start-next]").waitFor(); await settle();
+  await p.getByRole("button", { name: "Open the case" }).click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/); await p.locator("[data-start-next]").waitFor(); await settle();
   // P-444 (QA-375): the study permit's checklist is worked out; the officer uploads the passport copy through its menu.
   const passport = p.locator("[data-documents-panel] [data-line]").filter({ has: p.locator("[data-line-label]", { hasText: /^Passport information page copy$/ }) }).first();
   await passport.waitFor(); await passport.locator("[data-line-menu]").click();

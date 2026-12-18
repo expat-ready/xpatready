@@ -43,8 +43,9 @@ export function OpeningTeam({ firm, value, onChange, errors }: { firm: ReturnTyp
   // The dialog shows what the server will use when nothing is chosen: the firm's defaults (a solo firm: one person, both).
   const rep = value.representative || defRep, off = value.officer || defOfficer;
   return (
-    <fieldset className="space-y-3 rounded-lg border border-border p-3">
-      <legend className="flex items-center gap-2 px-1 text-sm font-semibold">Case team <TeamStandIn /></legend>
+    <fieldset className="space-y-3 rounded-lg border border-border p-4" data-open-case-group="team">
+      <legend className="float-left mb-0! flex w-full items-center gap-2 text-base font-semibold">Case team <TeamStandIn /></legend>
+      <p className="clear-left mt-1! text-xs text-text-muted">Who works on the case. You can change it later from the case.</p>
       {firm.isLoading ? <Skeleton className="h-16 w-full" /> : firm.isError ? <Notice tone="warn" title="Your firm could not be read">{(firm.error as Error).message}</Notice> : (
         <>
           <Field label="Representative of record" hint="Licensed, named on IMM 5476; IRCC deals with them." error={errors.representative}>

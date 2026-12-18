@@ -25,6 +25,7 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { buildDocx } from "../../api/src/front-office/retainers/docx.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { readSetting, TIME_ZONE } from "../../api/src/platform/settings.ts";
+import { dateTimeWords } from "../../web/src/lib/format.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const POLL = Number(process.env.PROSPECT_WON_POLL_MS) || 500;   // the copy is started with the same value (the run line)
@@ -153,11 +154,11 @@ try {
   const cPanel = o.locator("[data-identity-panel]"), cRow = cPanel.locator("[data-check]").first();
   await cRow.waitFor({ timeout: 15_000 });
   const cText = await cRow.innerText(), checker = O.displayName;
-  // QA-611 (review M2): "when" is the stored checked_at, shown as the panel shows it (en-CA, medium date, short time,
-  // in the browser's zone); a time that is not the stored one fails here.
+  // QA-611 (review M2): "when" is the stored checked_at, shown as the panel shows it (ONE-FORMATTER, QA-613: the one
+  // formatter in the firm's zone, "2 Dec 2026, 06:46"); a time that is not the stored one fails here.
   const savedAt = (await db.foIdentityCheck.findFirstOrThrow({ where: { personId: person.id }, orderBy: { checkedAt: "desc" } })).checkedAt.toISOString();
   const shownWhen = await cRow.locator("[data-checked]").innerText(), shownIso = await cRow.locator("[data-checked]").getAttribute("data-checked");
-  const expectWhen = await o.evaluate((iso) => new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)), savedAt);
+  const expectWhen = dateTimeWords(savedAt, zone);
   ok("J-110 W6 pass: the client page lists the check with method, document type and country, expiry, who checked and when",
     (await cPanel.locator("[data-check]").count()) === 1 && /Document copy/.test(cText) && (await cRow.locator("[data-doc]").innerText()) === "Passport, IN ···4K9Z"
       && (await cRow.locator("[data-expiry]").innerText()) === new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${TODAY}T00:00:00Z`))

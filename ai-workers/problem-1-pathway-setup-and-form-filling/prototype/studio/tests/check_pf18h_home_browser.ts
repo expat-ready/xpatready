@@ -38,6 +38,8 @@ import { fakeJobs } from "../ports/jobs.ts";
 import { NOTIFICATION_KIND } from "../ports/notifications.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { accountSection, openAccountSection, staffMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4718), process.argv[3] ?? "xr_studio_pf18h"];
@@ -269,11 +271,11 @@ try {
   await pm.context().close();
 
   // ---------------------------------------------------------------------------------------------- landing and menu
-  const pl = await tab(TO); await pl.goto(`${BASE}/account`); await pl.locator('[data-staff-menu] [data-account-section="/home"]').waitFor({ timeout: 60_000 });
-  await pl.locator('[data-staff-menu] [data-account-section="/home"]').click(); await pl.waitForURL(`${BASE}/home`); await section(pl).waitFor();
+  const pl = await tab(TO); await pl.goto(`${BASE}/account`); await accountSection(pl, "/home").waitFor({ timeout: 60_000 });
+  await openAccountSection(pl, "/home"); await pl.waitForURL(`${BASE}/home`); await section(pl).waitFor();
   // ADOPT-05 (Q1 (A)): Home heads the Work group, so it is still the menu's first entry.
-  ok("PF-18h: Home is the first entry of the staff menu (the Work group's first) and opens the Home page", (await pl.locator('[data-staff-menu] a').first().getAttribute("data-account-section")) === "/home"
-    && (await pl.locator('[data-staff-menu] nav[aria-label="Work"] a').first().getAttribute("data-account-section")) === "/home");
+  ok("PF-18h: Home is the first entry of the staff menu (the Work group's first) and opens the Home page", (await staffMenu(pl).locator('a').first().getAttribute("data-account-section")) === "/home"
+    && (await staffMenu(pl).locator('nav[aria-label="Work"] a').first().getAttribute("data-account-section")) === "/home");
   await pl.context().close();
   ok("PF-18h: no page error in any tab", errs.length === 0, errs);
 } catch (e) {

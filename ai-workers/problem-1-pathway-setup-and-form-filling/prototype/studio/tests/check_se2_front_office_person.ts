@@ -116,8 +116,10 @@ try {
   // ---------------------------------------------------------------- S8 the person picker sends them where they can work (reviewer I3)
   ok("SE-2 S8 pass (I3): the front office person's first page is the staff Home, signed in as user-F on sample-firm (not the case list, which refuses them)",
     homeOf(FRONT) === "/home" && JSON.stringify(staffPagesOf(FRONT)) === JSON.stringify({ firmKey: "sample-firm", actorId: FRONT }), { home: homeOf(FRONT), staff: staffPagesOf(FRONT) });
-  ok("SE-2 S8 fail side: every other firm person still starts at the case list, a Studio person at the programs, with no staff sign-in",
-    PEOPLE.filter((x) => x.id !== FRONT).every((x) => staffPagesOf(x.id) === null && homeOf(x.id) === (x.group === "staff" ? "/content" : "/cases")));
+  // QA-1342 (FILM-MAJORS-FIX): the firm's case people are signed in to their Sample firm too, and still start at the case list.
+  const FIRM_OF: Record<string, string> = { "user-O": "sample-firm", "user-R": "sample-firm", "user-T": "sample-firm", "user-S": "sample-solo" };
+  ok("SE-2 S8 fail side: every other firm person still starts at the case list (the case people signed in to their firm, QA-1342), a Studio person or client at their own first page with no staff sign-in",
+    PEOPLE.filter((x) => x.id !== FRONT).every((x) => JSON.stringify(staffPagesOf(x.id)) === JSON.stringify(FIRM_OF[x.id] ? { firmKey: FIRM_OF[x.id], actorId: x.id } : null) && homeOf(x.id) === (x.group === "staff" ? "/content" : "/cases")));
 
   ownerOnly = (await q<{ k: string }>("select permission_key as k from platform_role_permission o where role = 'OWNER' and not exists (select 1 from platform_role_permission x where x.role <> 'OWNER' and x.permission_key = o.permission_key) order by 1")).map((x) => x.k);
 } catch (e) {

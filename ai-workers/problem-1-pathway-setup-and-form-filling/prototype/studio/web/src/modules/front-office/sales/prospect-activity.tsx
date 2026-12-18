@@ -12,6 +12,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FoldArrow } from "@/components/fold-out";
 import { can, KEY, type Me } from "./contract";
 import { staffApi, StaffApiError } from "./session";
+import { arrivedLabel } from "./time";
+import { useFirmZone } from "@/lib/firm-zone";
+import { zoneWords } from "@/lib/format";
 import { sureOr } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
 const LOG_CALL = "agent/prospect:log-call", NOTE_MAX = 5000, FIRST = 10;
@@ -27,7 +30,6 @@ const wordsOf = (l: Line) => WORDS[l.type] ?? (l.type.startsWith("person.") ? "C
 const KIND: Record<Line["kind"], string> = { NOTE: "Note", CALL: "Call", AUDIT: "Change", EVENT: "Change" };
 /** AG-2-37a's seven outcomes in words. */
 const OUTCOMES: [string, string][] = [["CONNECTED", "Connected"], ["NO_ANSWER", "No answer"], ["LEFT_VOICEMAIL", "Left a voicemail"], ["BUSY", "Busy"], ["WRONG_NUMBER", "Wrong number"], ["CALLBACK_REQUESTED", "Callback requested"], ["NOT_IN_SERVICE", "Not in service"]];
-const when = (at: string) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const len = (s: string) => [...s.normalize("NFC").trim()].length;   // break m6: as the server counts
 /** "2026-11-26T09:20" (a datetime-local value, the person's own time) as ISO 8601 with its offset, as the server asks. */
 function withOffset(local: string) {
@@ -44,7 +46,7 @@ const minutesOf = (s: string) => (/^\d{1,4}([.,]\d{1,2})?$/.test(s.trim()) ? Num
 const nowLocal = () => { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
 
 export function ProspectActivity({ prospectId, name, me }: { prospectId: string; name: string; me: Me | undefined }) {
-  const qc = useQueryClient();
+  const qc = useQueryClient(), zone = useFirmZone();   // cluster G (review r1 I1): the timeline in the firm's zone, as Engaged above it
   // Review M1: under ["fo", "prospects"], so the page's own Move, Mark lost, Convert and Set value (which refresh that
   // prefix) refresh the timeline too.
   const key = ["fo", "prospects", "timeline", prospectId];
@@ -95,7 +97,7 @@ export function ProspectActivity({ prospectId, name, me }: { prospectId: string;
                   <div className="min-w-0 flex-1">
                     {l.kind === "NOTE" || l.kind === "CALL" ? <><p className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${cut && !long.has(id) ? "line-clamp-3" : ""}`} data-prospect-words><bdi>{l.summary}</bdi></p>
                       {cut ? <button type="button" className="text-xs font-medium text-text-link underline" aria-expanded={long.has(id)} onClick={() => setLong((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; })} data-prospect-show-more><FoldArrow open={long.has(id)} />{long.has(id) ? "Show less" : "Show all of it"}</button> : null}</> : <p>{wordsOf(l)}</p>}
-                    <p className="text-xs text-text-muted">{l.actorName ?? (l.actor ? "Someone at the firm" : "The system")} · <time dateTime={l.at} title={new Date(l.at).toString()}>{when(l.at)}</time></p>
+                    <p className="text-xs text-text-muted">{l.actorName ?? (l.actor ? "Someone at the firm" : "The system")} · <time dateTime={l.at} title={zone ? zoneWords(zone) : undefined}>{arrivedLabel(l.at, zone)}</time></p>
                   </div>
                 </li>); })}</ol>}
         {lines.length > shown.length ? <Button size="sm" variant="ghost" className="mt-2" onClick={() => { setAll(true); requestAnimationFrame(() => firstHidden.current?.focus()); }} data-prospect-timeline-more>Show all {lines.length} lines</Button>

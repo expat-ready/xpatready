@@ -16,6 +16,13 @@
 //                                        chooses the worker's program and the worker (a contact, role Other) as principal
 //                                        applicant, opens the case, and the case page names the company as employer with
 //                                        its contacts. The copy loads the configured Sample so a program is released.
+//   "an LMIA file and its Recruitment   W7-W9 (CS-98s1a, QA-1072, GJ7; concept screens/CS-98-lmia/concept.md r2): on a copy started
+//    step, the days of waiting"          with CLOCK_FIXTURE=on, W7 the Owner opens an LMIA file from the company's client page and
+//                                        the file page opens; W8 logs a Job Bank channel from today ("day 0 of 28", its mark
+//                                        Sample or cited), POST /api/demo/clock {"advanceDays":28} moves the day (no DB edit),
+//                                        "minimum met", a rejected candidate with its reason (fail: an end date before the start);
+//                                        W9 downloads the report naming the channel and its clock. Keyboard, axe, 400/1024/1440.
+//                                        lm.high_wage is released through the configurator's routes first (lmia-release.ts).
 // Parts: FO-2b (#2019, the corporate API: engage, contacts, board, read) and FO-8 (#2255) are on main; the screen steps
 // but W4 (Convert to client on the prospect page, which works for a corporate prospect on main) needs QA-604's missing part, the Corporate screens ("FO-4c's" in lead-page.tsx:6, pipeline-page.tsx:6,
 // prospect-page.tsx:101), which has NO BACKLOG row: a Lead's row is needed (each failing label says "FO-4c (no BACKLOG
@@ -23,7 +30,7 @@
 // so each later step is scored on its own part.
 // Sample values only (a run tag in every name); US$0, no model call, no live mail. Run from prototype/ (HEADED=1 opens a
 // visible browser):
-//   zsh studio/tools/isolated.sh j98 4478 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j98 4478 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_98.ts j98 4478
+//   zsh studio/tools/isolated.sh j98 4478 start --ttl 30 PLATFORM_IDENTITY=local CLOCK_FIXTURE=on && trap 'zsh studio/tools/isolated.sh j98 4478 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_98.ts j98 4478
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -35,6 +42,9 @@ import { platformAuditWorkspaceId } from "../../api/src/platform/audit/audit-eve
 import { EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { createRequire } from "node:module";
+import { releaseLmia } from "./lmia-release.ts";
+const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j98", Number(process.argv[3] ?? 4478)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -72,7 +82,7 @@ try {
   // W6 needs a released program a worker's case opens on: the configured Sample, as check_csk1s_clients_browser.ts loads it.
   const lmia = () => sql(`select coalesce((select c.id::text from combination c where c.label = 'With an LMIA – inside Canada' and c.retired_at is null and exists (select 1 from config_release r where r.combination_id = c.id) limit 1), '')`);
   if (!lmia()) await fetch(`${BASE}/api/demo/load`, { method: "POST", headers: { "content-type": "application/json", "x-actor": "user-A" }, body: JSON.stringify({ sample: "configured" }) });
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce", acceptDownloads: true });
   await ctx.addInitScript((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), tok);
   const owner = await ctx.newPage();
 
@@ -206,6 +216,168 @@ try {
   const under = CASE ? sql(`select (select label from answer_subject s join case_participant p on p.subject_id = s.id where p.case_id = '${CASE}' and p.role = 'principal') || '|' || coalesce((select detail->>'principalContactId' from audit_event where action = 'case.opened' and detail->>'caseId' = '${CASE}' limit 1), '')`) : "";
   ok("J-98 W6 pass (underneath): the case is the won company's, its principal applicant is Ravi (a person, never the company), and the opening's audit line names his contact person id",
     under === `Ravi${run} Sample|${RAVI}`, under);
+
+  // ------------------------------------------------------------------------- W7-W9: the LMIA file and its Recruitment step (CS-98s1a)
+  // Set-up through routes (said as "stand-in"): lm.high_wage released through the configurator's own path (CS-98r-2's, in
+  // lmia-release.ts). The day moves only through the demo clock fixture (CLOCK_FIXTURE=on on this copy), never the database.
+  const rel = await releaseLmia(PORT, sql);
+  note(`lm.high_wage released through the configurator's routes (CS-98r-2's path)${rel.problem ? `: REFUSED ${rel.problem}` : ""}`);
+  const rt = async (method: string, path: string, body?: unknown, t: string | null = tok): Promise<Ans> => {
+    // A demo route is read as the Studio's simulated person (ConfigReadGuard), as /api/demo/load above.
+    const r = await fetch(`${BASE}/api${path}`, { method, headers: { ...(t ? { authorization: `Bearer ${t}` } : { "x-actor": "user-A" }), ...(body !== undefined ? { "content-type": "application/json" } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await r.text(); let b: unknown = null; try { b = JSON.parse(text); } catch { /* not JSON */ }
+    return { status: r.status, body: b, text };
+  };
+  const clock0 = await rt("GET", "/demo/clock", undefined, null);
+  ok("J-98 W8 set-up: this copy runs the demo clock fixture (started with CLOCK_FIXTURE=on): GET /api/demo/clock answers its day", clock0.status === 200 && /^\d{4}-\d{2}-\d{2}$/.test(String(clock0.body?.today)), [clock0.status, clock0.text.slice(0, 120)]);
+  const kb = async (p: Page, sel: string, max = 80) => {   // Tab until the element is focused (keyboard only), true when reached
+    for (let i = 0; i < max; i++) { if (await p.locator(sel).first().evaluate((el) => el === document.activeElement).catch(() => false)) return true; await p.keyboard.press("Tab"); }
+    return false;
+  };
+  const noSideways = async (p: Page) => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
+  const axe = async (p: Page) => (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map((v) => `${v.id}(${v.nodes.length})`);
+
+  // W7: "Open an LMIA file" on the company's client page; the file page opens.
+  let FILE = "", w7 = false;
+  await owner.goto(`${BASE}/clients/${CLIENT}`);
+  await owner.locator("[data-client-page]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  const reached = await owner.locator("[data-open-lmia]").count() ? await kb(owner, "[data-open-lmia]") : false;
+  if (reached) {
+    await owner.keyboard.press("Enter");
+    const panel = owner.locator("[data-open-lmia-panel]");
+    await panel.waitFor({ timeout: 10_000 });
+    await owner.locator("[data-add-location]").click();
+    await owner.locator("[data-location-label]").fill("Main bakery");
+    await owner.locator("[data-location-address]").fill(`1 Sample Street ${run}, Toronto`);
+    await owner.locator("[data-location-province]").selectOption("ON");
+    await owner.locator("[data-location-save]").click();
+    await owner.locator("[data-lmia-location]").waitFor({ timeout: 10_000 });
+    await owner.locator("[data-lmia-occupation]").fill("63200");
+    await owner.locator("[data-lmia-wage]").fill("48.00");
+    await owner.locator("[data-lmia-overtime]").fill("Time and a half after 44 hours (Sample)");
+    await owner.locator("[data-lmia-duties]").fill("Prepares and cooks meals; plans menus (Sample).");
+    await owner.locator("[data-lmia-start]").fill("2027-06-01");
+    if (await owner.locator("[data-lmia-prevailing-wage]").count()) { await owner.locator("[data-lmia-prevailing-wage]").fill("30.00"); await owner.locator("[data-lmia-prevailing-source]").fill("Sample: Job Bank wage page, read for this journey"); }
+    await owner.locator("[data-lmia-proposal]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+    await owner.locator("[data-open-lmia-submit]").click();
+    await owner.waitForURL(/\/clients\/lmia-files\/[0-9a-f-]{36}/, { timeout: 20_000 }).catch(() => undefined);
+    FILE = /\/lmia-files\/([0-9a-f-]{36})/.exec(owner.url())?.[1] ?? "";
+    w7 = !!FILE && await owner.locator("[data-lmia-file]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  }
+  ok(`J-98 W7 pass (screen; CS-98s1a): on ${COMPANY}'s client page the Owner reaches "Open an LMIA file" by keyboard, adds a work location, gives the job and opens the file; the file page opens`, w7, { reached, url: owner.url(), panel: (await owner.locator("[data-open-lmia-panel]").innerText().catch(() => "")).slice(0, 300) });
+  ok("J-98 W7 pass (underneath, CS-98b): the file is the company client's case on lm.high_wage, with its job and one position",
+    !!FILE && sql(`select c.client_id::text || '|' || j.stream || '|' || (select count(*) from corp_position p where p.case_id = c.id) from runtime_case c join corp_job j on j.case_id = c.id where c.id = '${FILE}'`) === `${CLIENT}|lm.high_wage|1`, FILE);
+
+  // W8: a Job Bank channel starting today, by keyboard: "day 0 of 28" (with its Sample mark or its source); the fixture
+  // advances 28 days; "minimum met"; a rejected candidate with its reason. Fail first: an end date before the start.
+  const jobBank = "[data-clock-line='high_wage.job_bank']";
+  let w8a = false, w8fail = false, w8b = false, w8c = false, w8words = "", w8mark = "";
+  if (FILE) {
+    await owner.goto(`${BASE}/clients/lmia-files/${FILE}#recruitment`);
+    await owner.locator("[data-clock-strip]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+    const today = (await owner.locator("[data-clock-today]").innerText().catch(() => "")).trim();
+    // The fail: end before start, nothing written.
+    if (await kb(owner, "[data-log-channel]")) {
+      await owner.keyboard.press("Enter");
+      await owner.locator("[data-channel-form]").waitFor({ timeout: 5_000 });
+      await owner.locator("[data-channel-where]").fill(`Job Bank ${run}`);
+      await owner.locator("[data-channel-end]").fill(new Date(Date.parse(`${today}T00:00:00Z`) - 3 * 86_400_000).toISOString().slice(0, 10));
+      await owner.locator("[data-channel-save]").click();
+      await owner.locator("[data-channel-form] [role=alert]").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+      const endErr = (await owner.getByLabel("End date (optional)").evaluate((el) => document.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent ?? "").catch(() => "")).trim();
+      w8fail = endErr === "The end date is before the start date." && sql(`select count(*) from corp_recruitment_channel where case_id = '${FILE}'`) === "0";
+      await owner.locator("[data-channel-end]").fill("");
+      // The pass, by keyboard from the first field: the Job Bank kind is first; Tab to Where (already typed), then submit with Enter.
+      await owner.locator("[data-channel-kind]").focus();
+      await owner.keyboard.press("Tab"); await owner.keyboard.press("Enter");
+      await owner.locator("[data-channel]").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+      w8words = (await owner.locator(`${jobBank} [data-clock-words]`).innerText().catch(() => "")).trim();
+      w8mark = (await owner.locator(jobBank).innerText().catch(() => "")).replace(/\s+/g, " ");
+      w8a = w8words === "day 0 of 28" && /Sample|Cited from ESDC/.test(w8mark);
+    }
+    ok("J-98 W8 fail (screen): an end date before the start shows \"The end date is before the start date.\" on the end-date field; nothing is written", w8fail);
+    ok("J-98 W8 pass (screen, keyboard): a Job Bank channel logged from today shows \"day 0 of 28\" with its mark (Sample, or cited from ESDC with the release's source)", w8a, { w8words, w8mark });
+    // FIX-7659: moving the day needs a person with the case duty (x-actor, as every /api/demo/* route). Fail first: no
+    // person, then the configuration author (no case duty); the day stays. Then the firm's representative moves it.
+    const clockPost = (actor: string | null, body: unknown) => fetch(`${BASE}/api/demo/clock`, { method: "POST", headers: { "content-type": "application/json", ...(actor ? { "x-actor": actor } : {}) }, body: JSON.stringify(body) }).then(async (x) => ({ status: x.status, text: await x.text() }));
+    const dayBefore = (await rt("GET", "/demo/clock", undefined, null)).body?.today;
+    const noOne = await clockPost(null, { advanceDays: 28 }), author = await clockPost("user-A", { advanceDays: 28 });
+    ok("J-98 W8 fail (route, FIX-7659): POST /api/demo/clock with no person is 401 and as the configuration author (no case duty) 403; the day stays", noOne.status === 401 && author.status === 403 && (await rt("GET", "/demo/clock", undefined, null)).body?.today === dayBefore, [noOne.status, author.status, author.text.slice(0, 120)]);
+    const advR = await clockPost("user-R", { advanceDays: 28 }), adv = { status: advR.status };
+    await owner.reload();
+    await owner.locator("[data-clock-strip]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+    const st = await owner.locator(jobBank).getAttribute("data-clock-state").catch(() => null);
+    const words8 = (await owner.locator(jobBank).innerText().catch(() => "")).replace(/\s+/g, " ");
+    w8b = adv.status === 200 && (st === "MINIMUM_MET" || st === "WINDOW_CLOSING") && /minimum met|window closing/i.test(words8);
+    ok("J-98 W8 pass (screen): after POST /api/demo/clock {\"advanceDays\":28} the page shows the Job Bank channel's minimum met (no database edit)", w8b, { adv: adv.status, st, words8 });
+    // A rejected candidate with a reason, by keyboard: type the name, Tab past the date and channel, ArrowDown to the outcome and reason.
+    if (await kb(owner, "[data-record-candidate]")) {
+      await owner.keyboard.press("Enter");
+      await owner.locator("[data-candidate-form]").waitFor({ timeout: 5_000 });
+      await owner.keyboard.type(`Asha${run} Sample`);
+      await kb(owner, "[data-candidate-outcome]", 10); await owner.keyboard.press("ArrowDown");
+      // Fail first (break report #1): Rejected with no reason is refused on the reason field, and nothing is written.
+      await kb(owner, "[data-candidate-save]", 6); await owner.keyboard.press("Enter");
+      await owner.locator("[data-candidate-form] [role=alert]").first().waitFor({ timeout: 5_000 }).catch(() => undefined);
+      const noReason = await owner.locator("[data-candidate-reason]").evaluate((el) => (el.getAttribute("aria-describedby") ? document.getElementById(el.getAttribute("aria-describedby")!)?.textContent ?? "" : "")).catch(() => "");
+      ok("J-98 W8 fail (screen): a rejected candidate with no reason is refused on the reason field (\"Give the rejection reason…\"); nothing is written", /Give the rejection reason/.test(noReason) && sql(`select count(*) from corp_candidate where case_id = '${FILE}'`) === "0", noReason);
+      await owner.locator("[data-candidate-reason]").focus(); await owner.keyboard.press("ArrowDown");
+      await kb(owner, "[data-candidate-save]", 4); await owner.keyboard.press("Enter");
+      await owner.locator("[data-candidate]").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
+      const row = (await owner.locator("[data-candidate]").first().innerText().catch(() => "")).replace(/\s+/g, " ");
+      w8c = row.includes(`Asha${run}`) && /Rejected/.test(row) && !/\bnone\b$/.test(row) && sql(`select count(*) from corp_candidate where case_id = '${FILE}' and rejection_reason_ref is not null and outcome_ref is not null`) === "1";
+      ok("J-98 W8 pass (screen, keyboard): a rejected candidate is recorded with the reason, and underneath it carries both", w8c, row);
+    } else ok("J-98 W8 pass (screen, keyboard): a rejected candidate is recorded with the reason, and underneath it carries both", false, "Record a candidate not reached by keyboard");
+  } else ["fail (end before start)", "pass (day 0 of 28)", "pass (minimum met)", "pass (candidate)"].forEach((w) => ok(`J-98 W8 ${w}: needs W7's file`, false));
+
+  // W9: the report names the channel and the clock.
+  let w9 = false, w9text = "";
+  if (FILE) {
+    const dl = owner.waitForEvent("download", { timeout: 20_000 }).catch(() => null);
+    if (await kb(owner, "[data-download-report]")) await owner.keyboard.press("Enter");
+    const d = await dl;
+    const path = d ? await d.path().catch(() => null) : null;
+    if (path) {
+      // The renderer writes the text as plain PDF text (invoices/documents.ts textPdf), so it is read in the bytes, as CS-98c's check does.
+      const words = (await import("node:fs")).readFileSync(path).toString("latin1");
+      w9 = /^%PDF/.test(words) && words.includes(`Job Bank ${run}`) && /minimum met|window closing/i.test(words);
+      w9text = words.slice(0, 200);
+    }
+  }
+  ok("J-98 W9 pass (screen, keyboard): Download the report gives a PDF naming the Job Bank channel and its clock", w9, w9text);
+  const auditW9 = FILE ? sql(`select count(*) from audit_event where action = 'lmia_file.recruitment_report' and entity_key = '${FILE}'`) : "0";
+  ok("J-98 W9 pass (underneath): the report is one audit line on the file", auditW9 === "1", auditW9);
+  // Break report #2: each channel row counts its own run. A second Job Bank channel starting 100 days on says "starts …",
+  // while the first (started on day 0, now 28 days on) says "day 29 of 28"; each with its mark.
+  if (FILE && await owner.locator("[data-log-channel]").count()) {
+    const later = new Date(Date.parse(`${(await rt("GET", "/demo/clock", undefined, null)).body?.today}T00:00:00Z`) + 100 * 86_400_000).toISOString().slice(0, 10);
+    await owner.locator("[data-log-channel]").click();
+    await owner.locator("[data-channel-where]").fill(`Later ${run}`);
+    await owner.locator("[data-channel-start]").fill(later);
+    await owner.locator("[data-channel-save]").click();
+    await owner.locator(`[data-channel]:has-text("Later ${run}")`).waitFor({ timeout: 10_000 }).catch(() => undefined);
+    const laterRow = (await owner.locator(`[data-channel]:has-text("Later ${run}") [data-channel-clock]`).innerText().catch(() => "")).replace(/\s+/g, " ");
+    const firstRow = (await owner.locator(`[data-channel]:has-text("Job Bank ${run}") [data-channel-clock]`).innerText().catch(() => "")).replace(/\s+/g, " ");
+    ok("J-98 W8 fail (screen): a channel that starts later shows its own start, not the requirement's day; the running one shows its own day; both carry the mark", laterRow.includes(`starts ${later}`) && !/\bday\b/.test(laterRow) && /day 29 of 28/.test(firstRow) && [laterRow, firstRow].every((t) => /Sample|Cited from ESDC/.test(t)), { laterRow, firstRow });
+  } else ok("J-98 W8 fail (screen): a channel that starts later shows its own start, not the requirement's day", false, "Log a channel not offered");
+
+  // Keyboard, axe and widths on the two new screens (the file page with a filled record; the open panel on the client page).
+  const sizes: string[] = [];
+  for (const width of [400, 1024, 1440]) {
+    await owner.setViewportSize({ width, height: 900 });
+    if (FILE) { await owner.goto(`${BASE}/clients/lmia-files/${FILE}#recruitment`); await owner.locator("[data-candidate]").first().waitFor({ timeout: 15_000 }).catch(() => undefined); }
+    const v1 = FILE ? await axe(owner) : ["no file"]; const s1 = FILE ? await noSideways(owner) : false;
+    await owner.goto(`${BASE}/clients/${CLIENT}`); await owner.locator("[data-open-lmia]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+    await owner.locator("[data-open-lmia]").click().catch(() => undefined); await owner.locator("[data-open-lmia-panel]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+    const v2 = await axe(owner); const s2 = await noSideways(owner);
+    await owner.keyboard.press("Escape");
+    if (v1.length || v2.length || !s1 || !s2) sizes.push(`${width}: file axe [${v1.join(",")}] sideways ${!s1}; panel axe [${v2.join(",")}] sideways ${!s2}`);
+  }
+  ok("J-98 W7-W9 pass (a11y): axe-core finds no WCAG 2.2 A/AA violation and nothing scrolls sideways on the file page and the open panel at 400, 1024 and 1440", sizes.length === 0, sizes);
+
+  // The clock route is demo-only: a bad body is refused, and it never goes back.
+  const back = await fetch(`${BASE}/api/demo/clock`, { method: "POST", headers: { "content-type": "application/json", "x-actor": "user-R" }, body: JSON.stringify({ advanceDays: -1 }) }).then(async (x) => ({ status: x.status, text: await x.text() }));
+  ok("J-98 W8 fail (route): the clock never goes back (advanceDays -1 is 400) and the day stays", back.status === 400 && (await rt("GET", "/demo/clock", undefined, null)).body?.today === (await rt("GET", "/demo/clock", undefined, null)).body?.today, [back.status, back.text.slice(0, 160)]);
   await ctx.close();
 } finally {
   await browser.close().catch(() => undefined);

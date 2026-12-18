@@ -1,4 +1,4 @@
-# Rule register (as of **P-1106**, 18 Dec 10:2x IST, Lead 16: IDX-46 to IDX-67 moved word for word to `rules/decision-index-rows-2026-12-07-16.md` (IDX-72); before: Lead 15, IDX-71 widened to P-1106; before: P-1105; before: P-1104; before: P-1103; before: P-1102; before: P-1101; before: P-1100, 18 Dec 08:0x IST, Lead 15; before: P-1099, 18 Dec 07:5x IST, Lead 15; before: P-1096, 18 Dec 07:4x IST, Lead 15; before: P-1095, 18 Dec 07:5x IST, Lead 14, IDX-71 widened to P-1095; the earlier as-of chain, word for word: `history/RULES-2026-12-18-0745-lead14.md` line 3)
+# Rule register (as of **P-1118**, 18 Dec, ESTIMATE-STD; before: P-1117, Lead 19; the earlier as-of line, word for word: `history/RULES-asof-chain-2026-12-18-estimate-std.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -49,7 +49,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 |---|---|---|---|
 | IDX-44 | 43 rows moved word for word (D4, 7 Dec: register toward one page; nothing cut, P-188) to `rules/tech-lead.md` › Register rows moved from RULES.md: (IDX-37, P-478, P-486, P-486b, P-384, P-402, P-423, P-294, P-390, P-254, P-339b, P-338, P-348e, P-286, P-388, P-363, P-387, P-302, P-336, P-371, P-618, IDX-29, P-622, P-623, P-628, P-632, P-636, P-639, P-644, P-646, P-647, P-663, P-678, P-683, P-691, IDX-9, P-733, IDX-14, IDX-19, IDX-20, IDX-25, IDX-26, P-738). | prose | 7 Dec |
 | IDX-72 | Rows IDX-46 to IDX-67 (7-16 Dec decision index) stand as written; word for word in `rules/decision-index-rows-2026-12-07-16.md` (moved 18 Dec, Lead 16, size wall). | prose | 18 Dec |
-| IDX-71 | 17-18 Dec rows P-1078 to P-1106 stand as recorded in DECISIONS.md; summaries: `rules/decision-index-rows-2026-12-16-17.md`. | prose | 17 Dec |
+| IDX-71 | 17-18 Dec rows P-1078 to P-1117 stand as recorded in DECISIONS.md; summaries: `rules/decision-index-rows-2026-12-16-17.md`. | prose | 17 Dec |
 | IDX-70 | 17 Dec rows P-1046 to P-1077 stand as recorded in DECISIONS.md (live today: P-1067 social sign-in now, best practice; P-1068 switch at 98%; P-1069 FULL POWER 16:00-21:45 IST; P-1070 one tracker; P-1071 fast lane, 17 Dec only; P-1072 tracker = three lists; P-1073 sign-in lands on /home; P-1074 basics sweep; P-1075 social sign-in keeps our authenticator); summaries: `rules/decision-index-rows-2026-12-16-17.md`. | prose | 17 Dec |
 | IDX-69 | 17 Dec rows P-1042 to P-1045 (P-1044: prices Option B; P-1045: staging only, looks like the real product) stand as recorded in DECISIONS.md; the one-line summaries, word for word: `rules/decision-index-rows-2026-12-16-17.md`. | prose | 17 Dec |
 | IDX-68 | 16 Dec rows P-1034 to P-1041 stand as recorded in DECISIONS.md; the one-line summaries, word for word: `rules/decision-index-rows-2026-12-16-17.md`. | prose | 16 Dec |
@@ -68,6 +68,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-822 | `pr-suites` green before a merge (a Mergify condition since the switch, #4684, 3 Dec; was: before the label; partly reverses P-651 (2)). | CI: .mergify.yml (check-success = pr-suites; was: queue gate, owed, OS-3) | 25 Nov; E3 7 Dec |
 | P-734 | Daily number Proven; focus-list brief guard: `rules/tech-lead.md` › P-734. | hook: lane-preflight.sh (focus-check.py; only its test check-focus-list went with the switch, #4684, 3 Dec) | 19 Nov; E3 7 Dec |
 | IDX-17 | Word for word in `rules/tech-lead.md` › IDX-17 (moved 2 Dec, size wall). | script: records-only.sh (the queue gate's FULL_FROM went with the switch, #4684, 3 Dec) | 2 Dec; E3 7 Dec |
+| P-1118 | Dates from `tools/forecast.py` (`ESTIMATION.md`); replaces P-1110 (4). | CI: ci.yml | 18 Dec |
 
 ## Tokens, money, account (detail: `rules/tokens-money-account.md`)
 | ID | Rule | Enforced by | As of |

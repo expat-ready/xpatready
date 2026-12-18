@@ -17,6 +17,8 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { CARDS, HERO } from "../web/src/modules/front-door/claims.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { whereLine } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2]), DBNAME = process.argv[3] ?? "";
@@ -165,11 +167,11 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   ok("IR-12 BR-4: the menu's Content links to /content", await p.locator("[data-menu-column]").getByRole("link", { name: "Content", exact: true }).getAttribute("href") === "/content");
   for (const a of ["/structure", "/review", "/library/fields", "/library/forms", "/release", "/releases", "/ai", "/activity", "/start"]) {
     await settle(p, a, (u) => u.pathname === a);
-    ok(`IR-12 BR-4 pass: the old Content address ${a} still opens Content`, path(p) === a && await p.locator('[data-where="studio"]').count() === 1 && await p.locator("[data-not-found]").count() === 0, path(p));
+    ok(`IR-12 BR-4 pass: the old Content address ${a} still opens Content`, path(p) === a && await whereLine(p, "studio").count() === 1 && await p.locator("[data-not-found]").count() === 0, path(p));
   }
   await settle(p, "/library/nope", (u) => u.pathname === "/library/nope");
   const back = p.locator("[data-not-found-back]");
-  ok("IR-12 BR-6 pass: an unknown Content address shows the not-found body inside Content, back to /content", await p.locator("[data-not-found]").count() === 1 && await p.locator('[data-where="studio"]').count() === 1 && await back.getAttribute("href") === "/content", path(p));
+  ok("IR-12 BR-6 pass: an unknown Content address shows the not-found body inside Content, back to /content", await p.locator("[data-not-found]").count() === 1 && await whereLine(p, "studio").count() === 1 && await back.getAttribute("href") === "/content", path(p));
   await ctx.close();
 }
 
@@ -178,9 +180,9 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   const { ctx, p } = await open();
   await settle(p, "/no-such-page", (u) => u.pathname === "/no-such-page");
   const nf = p.locator("[data-not-found]");
-  ok("IR-12 BR-6 pass: signed out, /no-such-page shows the not-found page with the address asked", await nf.count() === 1 && (await p.locator("[data-not-found-address]").innerText()) === "/no-such-page" && await p.locator('[data-where="studio"]').count() === 0);
+  ok("IR-12 BR-6 pass: signed out, /no-such-page shows the not-found page with the address asked", await nf.count() === 1 && (await p.locator("[data-not-found-address]").innerText()) === "/no-such-page" && await whereLine(p, "studio").count() === 0);
   ok("IR-12 BR-6 pass: signed out, its ways on are Go to the home page (/) and Sign in", await p.locator("[data-not-found-home]").getAttribute("href") === "/" && (await p.locator("[data-not-found-home]").innerText()).includes("Go to the home page") && await p.locator("[data-not-found-sign-in]").count() === 1);
-  ok("IR-12 BR-6 pass: the browser tab reads \"Page not found · ExpatReady\"; the where-line says \"Page not found\", the heading's own words (copy audit C-1 row 25; was \"No such page\"), and the notice says it once (BK-3)", await p.title() === "Page not found · ExpatReady" && (await p.locator('[data-where="outside"]').innerText()).includes("Page not found") && !(await p.locator("body").innerText()).includes("No such page") && ((await p.locator("[data-not-found]").innerText()).match(/Page not found/g) ?? []).length === 1, await p.title());
+  ok("IR-12 BR-6 pass: the browser tab reads \"Page not found · ExpatReady\"; the where-line says \"Page not found\", the heading's own words (copy audit C-1 row 25; was \"No such page\"), and the notice says it once (BK-3)", await p.title() === "Page not found · ExpatReady" && (await whereLine(p, "outside").innerText()).includes("Page not found") && !(await p.locator("body").innerText()).includes("No such page") && ((await p.locator("[data-not-found]").innerText()).match(/Page not found/g) ?? []).length === 1, await p.title());
   const axe = await new AxeBuilder({ page: p }).withTags(TAGS).analyze();
   ok("IR-12 BIC-20 pass: the not-found page has no axe-core violation", axe.violations.length === 0, axe.violations.map((v) => v.id));
   await ctx.close();

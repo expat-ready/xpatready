@@ -207,7 +207,7 @@ try {
     ok("T3: Request again opens the dialog on Ask (gate open) or Not available yet (gate closed)", (await dialogMode(p)) === (gateOpen ? "ask" : "unavailable"));
     await p.keyboard.press("Escape");
     const r = await lineOn(Lr);
-    ok("T3 pass: a READY export → \"Download (expires <date>)\" in the sales module's date words", r.kind === "ready" && /^Download \(expires [A-Z][a-z]{2} \d{1,2}, \d{4}/.test(r.text.trim()), r);
+    ok("T3 pass: a READY export → \"Download (expires <date>)\" in the sales module's date words", r.kind === "ready" && /^Download \(expires \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2}\)/   /* ONE-FORMATTER: the firm's zone, "2 Dec 2026, 06:46" */.test(r.text.trim()), r);
     await p.locator("[data-export-download]").click();
     await line(p).getByRole("alert").waitFor({ timeout: 10_000 }).catch(() => undefined);
     ok("T3 §8.1 fail: the READY row's file is not stored here (the API answers FILE_MISMATCH 500): the line says \"Could not download the export. Please try again.\", no file", (await line(p).innerText()).includes(DOWNLOAD_FAILED));

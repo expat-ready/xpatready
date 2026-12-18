@@ -24,6 +24,9 @@ export class CorporateClientController {
   @Post("locations") @PermissionKeys("agent/case:edit")
   addLocation(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.addLocation(staffOf(r), idOf(id, "client"), b); }
 
+  @Get("choices") @PermissionKeys("agent/case:create")   // CS-98s1a: the open panel's streams and regions (a read)
+  choices(@Req() r: R, @Param("id") id: string) { return this.svc.choices(staffOf(r), id); }
+
   @Post("stream-proposal") @HttpCode(200) @PermissionKeys("agent/case:create")
   propose(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.propose(staffOf(r), idOf(id, "client"), b); }
 
