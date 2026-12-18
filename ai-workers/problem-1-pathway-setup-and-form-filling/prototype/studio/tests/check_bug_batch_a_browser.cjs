@@ -14,7 +14,7 @@ const call = async (method, p, body, actor = "user-O") => { const r = await fetc
 const yearsAgo = (y) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - y); return d.toISOString().slice(0, 10); };
 const T = { timeout: 20000 };
 const STAFF = /Confirm section|the officer's|is confirmed before filing/;
-const shot = async (p, name) => { for (const w of [1440, 390]) { await p.setViewportSize({ width: w, height: w === 390 ? 844 : 900 }); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: false }); } await p.setViewportSize({ width: 1440, height: 900 }); };
+const shot = async (p, name, at) => { for (const w of [1440, 390]) { await p.setViewportSize({ width: w, height: w === 390 ? 844 : 900 }); if (at) await at.scrollIntoViewIfNeeded(); await p.waitForTimeout(300);   // review round 1, finding 2: keep the row in view at each width await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: false }); } await p.setViewportSize({ width: 1440, height: 900 }); };
 
 (async () => {
   const vv = ((await call("GET", "/runtime/openable")).body ?? []).find((r) => /Visitor visa/.test(r.combination) && r.startable);
@@ -73,7 +73,7 @@ const shot = async (p, name) => { for (const w of [1440, 390]) { await p.setView
     const words = await row.innerText();
     ok("QA-360: the officer's row does not give the person's dead-link words (\"Ask whoever sent it for a new one\")", !/Ask whoever sent it/.test(words), words);
     ok("QA-360: the officer's row says when, and what staff can do", /This link was taken back on .*\. Send a new link to let them answer on their own again\./.test(words), words);
-    await row.scrollIntoViewIfNeeded(); await shot(o, "qa360-officer-own-links");
+    await shot(o, "qa360-officer-own-links", row);
     // Fail side (BR-10): the person's own dead-link page keeps its words for them.
     await b.reload();
     await b.getByText(/This link was taken back on /).first().waitFor(T);

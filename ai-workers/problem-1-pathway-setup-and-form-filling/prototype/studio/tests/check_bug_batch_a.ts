@@ -31,10 +31,11 @@ const STAFF = /officer|Confirm section/i;
 {
   const day = new Date("2026-11-09T12:00:00Z"), now = new Date("2026-11-10T12:00:00Z");
   const row = (o: Partial<LinkRow>): LinkRow => ({ sentAt: day, expiresAt: new Date("2026-11-20T12:00:00Z"), acceptedAt: null, voidedAt: null, voidWhy: null, newerSentAt: null, ...o } as LinkRow);
-  const dead = [row({ voidedAt: day, voidWhy: "taken_back" }), row({ voidedAt: day, voidWhy: "superseded", newerSentAt: day }), row({ voidedAt: day, voidWhy: "locked" }), row({ expiresAt: day })].map((l) => deadWords(l, now)!);
+  const dead = [row({ voidedAt: day, voidWhy: "taken_back" }), row({ voidedAt: day, voidWhy: "superseded", newerSentAt: day }), row({ voidedAt: day, voidWhy: "locked" }), row({ expiresAt: day }), row({ voidedAt: day, voidWhy: "not_adult" })].map((l) => deadWords(l, now)!);
   const staff = dead.map(A.officerLinkWhy);
   ok("QA-360 FIX: the officer's row never says \"Ask whoever sent it\" or \"Use the newest email\"", staff.every((w) => !/Ask whoever sent it|Use the newest email/.test(w)), staff);
   ok("QA-360 FIX: after a take back the officer reads when, and what staff can do", staff[0] === "This link was taken back on 9 Nov. Send a new link to let them answer on their own again.", staff[0]);
+  ok("QA-360 FIX (review round 1, finding 1): a link ended as not an adult never tells staff to send a new one", dead[4] === LINK_WORDS.notAdult && !/Send a new link|Ask whoever/.test(staff[4]) && /cannot have their own link/.test(staff[4]), staff[4]);
   ok("QA-360 fail side: the person's own dead-link page keeps its words (BR-10)", dead[0] === "This link was taken back on 9 Nov. Ask whoever sent it for a new one." && dead[2] === LINK_WORDS.locked);
   ok("QA-360 main: main shows the dead-link words to the officer as they are (fails the FIX test)", /Ask whoever sent it/.test(dead[0]));
   ok("QA-360 WIRED: the officer's row shows officerLinkWhy(p.link.why)", /data-officer-link-why>\{officerLinkWhy\(p\.link\.why\)/.test(src("runtime/privacy.tsx")));

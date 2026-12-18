@@ -1,6 +1,8 @@
 // BUG-BATCH A (P-1094, case page, C6): the rules behind the batch's Minor fixes, kept here without React so
 // `tests/check_bug_batch_a.ts` reads each one without a server. Each export names its row.
 
+import { LINK_WORDS } from "../../../contracts/person-link";
+
 // ---- QA-358
 const OFFICER_CONFIRM = / and is confirmed before filing \(the officer's "Confirm section"\)| and waits for the officer's "Confirm section"/;
 /** QA-358: on a person's own link the words under a part speak to that person and name no staff screen. An answer the
@@ -16,6 +18,8 @@ export function linkAnswerWords(why: string): string {
 /** QA-360 (1): the officer's "Own links and privacy" row speaks to staff, never the dead-link page's words for the person
  *  holding the link ("Ask whoever sent it for a new one": staff are often the sender). */
 export function officerLinkWhy(why: string): string {
+  // Review round 1, finding 1: a link ended because the person is not an adult cannot be sent again (no Send on that row).
+  if (why === LINK_WORDS.notAdult) return "This link no longer works: the person cannot have their own link (under 18, or no date of birth).";
   return why
     .replace(/ Ask whoever sent it for a new one\.$/, " Send a new link to let them answer on their own again.")
     .replace(/ Use the newest email\.$/, " Only the newest link works.");
