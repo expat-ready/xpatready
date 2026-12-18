@@ -44,7 +44,7 @@ p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.t
 await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a), officer);
 const panel = () => p.locator("[data-submission]");
 const settle = async () => { await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !document.querySelector(".animate-spin"), null, { timeout: 30_000 }); await p.waitForTimeout(300); };
-const open = async () => { await p.goto(`${BASE}/cases/${c.id}`); await panel().waitFor({ timeout: 30_000 }); await p.locator("[data-submission-group]").first().waitFor({ timeout: 30_000 }); await settle(); };
+const open = async () => { await p.goto(`${BASE}/cases/${c.id}/submission`); /* UI-9: Submission is its own tab */ await panel().waitFor({ timeout: 30_000 }); await p.locator("[data-submission-group]").first().waitFor({ timeout: 30_000 }); await settle(); };
 let n = 0;
 async function state(name: string, scope = "[data-submission]") {
   n++; const base = `${String(n).padStart(2, "0")}-${name}`;
