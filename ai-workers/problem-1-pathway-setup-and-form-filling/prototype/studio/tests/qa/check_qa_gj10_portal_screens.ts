@@ -18,8 +18,10 @@
 //      no page error, and the portal's pages call only /api/portal/* and /api/public/* (never x-actor);
 //   c8 the pay door (CP1-PORTAL-PAY, #7188; qa 16 Dec): an issued invoice on the case is a "Pay" to-do on Home; Pay opens the
 //      no-login pay page (same number, amount); the emailed link still works; the client pays on the fake card rail; the
-//      to-do goes. The draft route is asked to keep the case first (Question 1). The signing door (CP1-PORTAL-SIGN, #6838) is
-//      not on main: its to-do kinds are recorded, not walked.
+//      to-do goes. The draft route keeps the case (QA-1321, fixed by #7364; 18 Dec: no SQL unless it regresses);
+//   c9 the signing door (CP1-PORTAL-SIGN, #6838; qa 18 Dec): an agreement sent to the client is a "Sign" to-do on Home; Sign
+//      opens the signing page for their own recipient; they agree and sign on the fake adapter's page; the page comes back
+//      to Home and the to-do is gone; the emailed link of another agreement still opens. Widths: PHONE (390) and 1440 px.
 // Run from prototype/:
 //   zsh studio/tools/isolated.sh qa_gj10 4478 start --ttl 60 PLATFORM_IDENTITY=local AI_LIVE=off && trap 'zsh studio/tools/isolated.sh qa_gj10 4478 stop' EXIT && tsx studio/tests/qa/check_qa_gj10_portal_screens.ts 4478 xr_studio_qa_gj10
 import { createRequire } from "node:module";
@@ -29,6 +31,7 @@ import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { recorder } from "../runtime/api.ts";
 import { cp1Family, REP } from "../runtime/cp1-family.ts";
 import { moneyVisible } from "../lib/money-visible.ts";
+import { SIGN_LINK, sha, signSetup } from "../runtime/cp1-sign-setup.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4478), DBNAME = process.argv[3] ?? "xr_studio_qa_gj10";
@@ -37,6 +40,7 @@ const SHOTS = process.env.QA_SHOTS ?? "/tmp";
 const { ok, summary } = recorder();
 const errs: string[] = [], offPlane: string[] = [];
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
+const PHONE = Number(process.env.QA_PHONE ?? 390);   // the phone width (375 until 16 Dec; L13-1 asks 390)
 const OLD = "a sample twelve", NEW = "another sample twelve";
 
 try {
@@ -111,7 +115,7 @@ try {
   const doors = await a.locator("[data-portal-todo] [data-todo-title]").evaluateAll((els) => els.map((e) => ({ door: e.getAttribute("data-todo-door"), href: e.getAttribute("href"), text: (e.textContent ?? "").trim() })));
   await a.screenshot({ path: join(SHOTS, "gj10-c3-home.png"), fullPage: true });
   ok("GJ10 c3: after a normal refresh Home lists the case's to-dos", listed > 0 && doors.length > 0, { listed, doors: doors.slice(0, 6) });
-  for (const w of [375, 1440]) { const p = await fresh(w); await p.context().addInitScript((t) => { sessionStorage.setItem("xr-portal-session", JSON.stringify({ token: t, firmKey: "sample-firm", expiresAt: Date.now() + 3_000_000 })); }, A.token); await p.goto(home); await settled(p); await axe(p, "Home with to-dos", w); await p.context().close(); }
+  for (const w of [PHONE, 1440]) { const p = await fresh(w); await p.context().addInitScript((t) => { sessionStorage.setItem("xr-portal-session", JSON.stringify({ token: t, firmKey: "sample-firm", expiresAt: Date.now() + 3_000_000 })); }, A.token); await p.goto(home); await settled(p); await axe(p, "Home with to-dos", w); await p.context().close(); }
   // A to-do whose part asks one question (as the builder's B3 picks it): the wizard moves on once it is saved.
   const items = ((await api(A.token, "GET", `/portal/cases/${caseId}/still-needed`)).body as { items?: { id: string; questions: string[] }[] } | null)?.items ?? [];
   const oneQ = items.filter((i) => i.questions.length === 1 && !/^Entries in /.test(i.questions[0]));
@@ -122,7 +126,7 @@ try {
   const part = new URL(a.url()).searchParams.get("part");
   const heading = (await a.locator("h1").first().textContent({ timeout: 10_000 }).catch(() => "")) ?? "";
   ok("GJ10 c3: a \"To answer\" to-do opens its part of the questionnaire, headed with the part's title", onPart && heading.trim().length > 0 && (target?.text ?? "").startsWith(heading.trim()), { target, heading, url: a.url() });
-  if (onPart) for (const w of [375, 1440]) { const p = await fresh(w); await p.context().addInitScript((t) => { sessionStorage.setItem("xr-portal-session", JSON.stringify({ token: t, firmKey: "sample-firm", expiresAt: Date.now() + 3_000_000 })); }, A.token); await p.goto(a.url()); await p.locator("h1").first().waitFor({ timeout: 20_000 }).catch(() => undefined); await axe(p, "the questionnaire part", w); await p.context().close(); }
+  if (onPart) for (const w of [PHONE, 1440]) { const p = await fresh(w); await p.context().addInitScript((t) => { sessionStorage.setItem("xr-portal-session", JSON.stringify({ token: t, firmKey: "sample-firm", expiresAt: Date.now() + 3_000_000 })); }, A.token); await p.goto(a.url()); await p.locator("h1").first().waitFor({ timeout: 20_000 }).catch(() => undefined); await axe(p, "the questionnaire part", w); await p.context().close(); }
   const no = a.getByRole("radio", { name: "No", exact: true }).first();
   if (await no.count()) await no.check(); else await a.locator("main input[type=text], main textarea").first().fill("Sample answer from the portal");
   await a.getByRole("button", { name: "Save and continue" }).click();
@@ -138,12 +142,12 @@ try {
   const docDoor = doors.find((d) => d.door !== "questions");
   ok("GJ10 c4: a document to-do opens the case's page (no dead link), where Still needed says how the document is sent",
     !!docDoor && docDoor.href === `/portal/sample-firm/cases/${caseId}` && neededText.length > 20, { docDoor, neededText: neededText.slice(0, 400) });
-  for (const w of [375, 1440]) { const p = await fresh(w); await p.context().addInitScript((t) => { sessionStorage.setItem("xr-portal-session", JSON.stringify({ token: t, firmKey: "sample-firm", expiresAt: Date.now() + 3_000_000 })); }, A.token); await p.goto(`${home}/cases/${caseId}`); await p.locator("[data-still-needed]").first().waitFor({ timeout: 30_000 }).catch(() => undefined); await axe(p, "the case page", w); await p.context().close(); }
+  for (const w of [PHONE, 1440]) { const p = await fresh(w); await p.context().addInitScript((t) => { sessionStorage.setItem("xr-portal-session", JSON.stringify({ token: t, firmKey: "sample-firm", expiresAt: Date.now() + 3_000_000 })); }, A.token); await p.goto(`${home}/cases/${caseId}`); await p.locator("[data-still-needed]").first().waitFor({ timeout: 30_000 }).catch(() => undefined); await axe(p, "the case page", w); await p.context().close(); }
 
   // ------------------------------------------------------------------ c5 change the password on Account
   await a.goto(`${home}/account`);
   await a.locator("[data-portal-change-form]").waitFor({ timeout: 30_000 }).catch(() => undefined);
-  for (const w of [375, 1440]) { const p = await fresh(w); await p.context().addInitScript((t) => { sessionStorage.setItem("xr-portal-session", JSON.stringify({ token: t, firmKey: "sample-firm", expiresAt: Date.now() + 3_000_000 })); }, A.token); await p.goto(`${home}/account`); await p.locator("[data-portal-change-form]").waitFor({ timeout: 30_000 }).catch(() => undefined); await axe(p, "Account", w); await p.context().close(); }
+  for (const w of [PHONE, 1440]) { const p = await fresh(w); await p.context().addInitScript((t) => { sessionStorage.setItem("xr-portal-session", JSON.stringify({ token: t, firmKey: "sample-firm", expiresAt: Date.now() + 3_000_000 })); }, A.token); await p.goto(`${home}/account`); await p.locator("[data-portal-change-form]").waitFor({ timeout: 30_000 }).catch(() => undefined); await axe(p, "Account", w); await p.context().close(); }
   await a.getByLabel("Current password", { exact: true }).fill("wrong current password");
   await a.getByLabel("New password", { exact: true }).fill(NEW);
   await a.locator("[data-portal-change]").click();
@@ -183,10 +187,11 @@ try {
   const probeId = String(probe.body?.id ?? ""), probeCase = probeId ? sql(`select coalesce(case_id::text, '') from money_invoice where id = '${probeId}'`) : "";
   ok("GJ10 c8 (API): the firm's draft route takes the case (caseId) and keeps it, so a real invoice can reach the client's portal (CP1-PORTAL-PAY Question 1)",
     probe.status < 300 && probeCase === caseId, { status: probe.status, answer: probe.text.slice(0, 160), stored: probeCase || "(none)" });
-  const d = await api(staffToken, "POST", "/front-office/money/invoices", { personId: person, currency: "CAD" }), inv = String(d.body?.id ?? "");
-  const caseByRoute = inv ? sql(`select coalesce(case_id::text, '') from money_invoice where id = '${inv}'`) : "";
-  ok("GJ10 c8 setup: the firm's draft invoice for Client A is made through FO-7b's route (without a case: the route takes none)", d.status < 300 && !!inv, [d.status, d.text.slice(0, 200)]);
-  if (inv && caseByRoute !== caseId) sql(`update money_invoice set case_id = '${caseId}' where id = '${inv}'`);   // the builder's own workaround, to walk on
+  // Since #7364 (QA-1321) the route keeps the case: that draft is the one walked. Only if it did not (a regression, and the
+  // line above is red) is a draft without a case given its case by SQL, the 16 Dec workaround, so the rest can be walked.
+  let inv = probeCase === caseId ? probeId : "";
+  if (!inv) { const d = await api(staffToken, "POST", "/front-office/money/invoices", { personId: person, currency: "CAD" }); inv = String(d.body?.id ?? ""); if (inv) sql(`update money_invoice set case_id = '${caseId}' where id = '${inv}'`); console.log("data  c8 fallback: the case set by SQL (QA-1321 regressed)"); }
+  ok("GJ10 c8 setup: the firm's draft invoice for Client A's case is made through FO-7b's route", !!inv, inv ? "draft made" : probe.text.slice(0, 200));
   await api(staffToken, "POST", `/front-office/money/invoices/${inv}/lines`, { kind: "FEE", description: "Professional fee: application review (Sample)", unitMinor: 138500 });
   const iss = await api(staffToken, "POST", `/front-office/money/invoices/${inv}/issue`), number = String((iss.body?.invoice as { number?: string } | undefined)?.number ?? "");
   const emailed = await api(staffToken, "POST", `/front-office/money/invoices/${inv}/pay-link`), emailPath = new URL(String(emailed.body?.url ?? "http://x/")).pathname;
@@ -199,8 +204,8 @@ try {
   await c.screenshot({ path: join(SHOTS, "gj10-c8-home-pay.png"), fullPage: true });
   ok("GJ10 c8 (by screens): Home's To do shows \"Pay Invoice <number>\", \"To pay\" and \"Amount due CAD 1,385.00\"",
     (await payRow.count()) === 1 && rowText.includes(`Pay Invoice ${number}`) && rowText.includes("To pay") && rowText.includes("Amount due CAD 1,385.00"), rowText);
-  for (const w of [375, 1440]) { const p = await fresh(w); await signInBy(p, email, NEW); await p.waitForURL((u) => u.pathname === "/portal/sample-firm", { timeout: 30_000 }).catch(() => undefined); await settled(p); await axe(p, "Home with a payment to-do", w);
-    if (w === 375) { const h = (await p.locator(`[data-portal-todo="${caseId}~pay:${inv}"] [data-todo-door=pay]`).boundingBox())?.height ?? 0; ok("GJ10 c8: at 375 px the Pay button is at least 44 px tall", h >= 44, h); }
+  for (const w of [PHONE, 1440]) { const p = await fresh(w); await signInBy(p, email, NEW); await p.waitForURL((u) => u.pathname === "/portal/sample-firm", { timeout: 30_000 }).catch(() => undefined); await settled(p); await axe(p, "Home with a payment to-do", w);
+    if (w === PHONE) { const h = (await p.locator(`[data-portal-todo="${caseId}~pay:${inv}"] [data-todo-door=pay]`).boundingBox())?.height ?? 0; ok(`GJ10 c8: at ${PHONE} px the Pay button is at least 44 px tall`, h >= 44, h); }
     await p.context().close(); }
   await payRow.locator("[data-todo-door=pay]").focus(); await c.keyboard.press("Enter");   // keyboard, as a person might
   await c.waitForURL(/\/money\/pay\//, { timeout: 30_000 }).catch(() => undefined);
@@ -210,7 +215,7 @@ try {
   await c.screenshot({ path: join(SHOTS, "gj10-c8-pay-page.png"), fullPage: true });
   ok("GJ10 c8 (by screens): Pay opens the no-login pay page for that invoice: the same number and \"CAD 1,385.00\" due, no password asked",
     portalPayPath.startsWith("/money/pay/") && shownN === number && shownDue === "CAD 1,385.00" && (await c.locator("input[type=password]").count()) === 0, { portalPayPath, shownN, shownDue, payState });
-  for (const w of [375, 1440]) { const p = await fresh(w); await p.goto(`${BASE}${portalPayPath}`); await p.locator("[data-pay-number]").waitFor({ timeout: 30_000 }).catch(() => undefined); await axe(p, "the pay page from the portal", w); await p.context().close(); }
+  for (const w of [PHONE, 1440]) { const p = await fresh(w); await p.goto(`${BASE}${portalPayPath}`); await p.locator("[data-pay-number]").waitFor({ timeout: 30_000 }).catch(() => undefined); await axe(p, "the pay page from the portal", w); await p.context().close(); }
   const e = await fresh(); await e.goto(`${BASE}${emailPath}`); await e.locator("[data-pay-number]").waitFor({ timeout: 30_000 }).catch(() => undefined);
   ok("GJ10 c8: the emailed link still opens the same invoice after the portal's Pay (number and amount due)",
     (await e.locator("[data-pay-number]").textContent().catch(() => null)) === number && (await e.locator("[data-pay-due]").textContent().catch(() => null)) === shownDue);
@@ -243,11 +248,59 @@ try {
   await e.reload(); await e.locator("[data-pay-state]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
   ok("GJ10 c8: once paid, the emailed link no longer offers payment", (await e.locator("[data-pay-card]").count()) === 0 && (await e.locator("[data-pay-number]").count()) === 0, await e.locator("h1").first().textContent().catch(() => null));
   await e.context().close();
-  // The signing door: CP1-PORTAL-SIGN (#6838) is not on main; record the to-do kinds the case offers (no verdict).
-  const cTok = await c.evaluate(() => JSON.parse(sessionStorage.getItem("xr-portal-session") ?? "{}").token as string | undefined).catch(() => undefined);
-  const kinds = ((await api(cTok ?? null, "GET", "/portal/todos")).body as { todos?: { kind: string; door?: string }[] } | null)?.todos?.map((t) => `${t.kind}/${t.door ?? "-"}`) ?? [];
-  console.log(`data  to-do kinds/doors on the case now: ${[...new Set(kinds)].join(", ") || "(none)"}; agreement door = CP1-PORTAL-SIGN #6838, not on main`);
   await c.context().close();
+
+  // ------------------------------------------------------------------ c9 the signing door (CP1-PORTAL-SIGN, #6838, merged 17 Dec)
+  // Setup as the builder's checks share it (tests/runtime/cp1-sign-setup.ts): a won Corporate prospect for Client A's case
+  // and a second person (Bea), written by SQL (a stand-in for FO-8's prospect.won, said); the door's email code off for the
+  // firm (FO-6cs proves it). Two agreements go to Client A and one to Bea through FO-6d's real send (staff sending is GJ4's).
+  const S = await signSetup(F);
+  const TITLE = "Engagement agreement (Sample)";
+  const q1 = await S.send(TITLE, S.personA), qBea = await S.send("Bea's letter (Sample)", S.bea), q2 = await S.send("Second agreement (Sample)", S.personA);
+  const emailed2 = await S.tokenOf(S.emailA, q2.id);
+  ok("GJ10 c9 setup: two agreements sent to Client A and one to Bea through FO-6d's send; the emailed link of the second is in the inbox", q1.status === 201 && qBea.status === 201 && q2.status === 201 && !!emailed2, [q1.status, qBea.status, q2.status]);
+  const signFresh = async (w: number) => { const p = await fresh(w); await p.context().route(/boldsign\.com|signing\.fake\.invalid/, (r) => r.abort()); return p; };
+  const openAll = async (p: Page) => { const ok2 = await settled(p); const fold = p.locator("[data-todo-fold][aria-expanded=false]"); if (await fold.count()) await fold.click(); return ok2; };
+  const signRow = (p: Page, req: string) => p.locator(`[data-portal-todo="${caseId}~sign:${req}"]`);
+  // The client signs in BY SCREENS (the password from c5) and finds the agreement on Home.
+  const g = await signFresh(1440); await signInBy(g, email, NEW);
+  await g.waitForURL((u) => u.pathname === "/portal/sample-firm", { timeout: 30_000 }).catch(() => undefined); await openAll(g);
+  const r1 = signRow(g, q1.id), r1Door = await r1.locator("[data-todo-door=sign]").textContent().catch(() => null), r1Status = await r1.locator("[data-todo-status-words]").textContent().catch(() => null);
+  await g.screenshot({ path: join(SHOTS, "gj10-c9-home-sign-1440.png"), fullPage: true });
+  ok(`GJ10 c9 (by screens): Home's To do shows "Sign ${TITLE}", "To sign"`, (await r1.count()) === 1 && r1Door === `Sign ${TITLE}` && r1Status === "To sign", { r1Door, r1Status });
+  ok("GJ10 c9 fail: Bea's agreement is no to-do of Client A's (two Sign buttons: Client A's two)", (await signRow(g, qBea.id).count()) === 0 && (await g.locator("[data-todo-door=sign]").count()) === 2, await g.locator("[data-todo-door=sign]").count());
+  for (const w of [PHONE, 1440]) { const p = await signFresh(w); await signInBy(p, email, NEW); await p.waitForURL((u) => u.pathname === "/portal/sample-firm", { timeout: 30_000 }).catch(() => undefined); await openAll(p); await axe(p, "Home with agreement to-dos", w);
+    if (w === PHONE) { const h = (await signRow(p, q1.id).locator("[data-todo-door=sign]").boundingBox())?.height ?? 0; await p.screenshot({ path: join(SHOTS, `gj10-c9-home-sign-${PHONE}.png`), fullPage: true }); ok(`GJ10 c9: at ${PHONE} px the Sign button is at least 44 px tall`, h >= 44, h); }
+    await p.context().close(); }
+  // Sign (keyboard, Enter) opens the signing page for Client A's own recipient, no sign-in asked.
+  await r1.locator("[data-todo-door=sign]").focus(); await g.keyboard.press("Enter");
+  await g.waitForURL(/\/sign\/[0-9a-f]{32}\.[A-Za-z0-9_-]{43}\?back=/, { timeout: 30_000 }).catch(() => undefined);
+  await g.getByLabel("I agree to sign this agreement electronically.").waitFor({ timeout: 30_000 }).catch(() => undefined);
+  const signUrl = new URL(g.url()), portalTok = SIGN_LINK.exec(signUrl.pathname)?.[1] ?? "";
+  const signerOf = portalTok ? sql(`select person_id || ' ' || request_id from fo_signer where portal_link_sha256 = '${sha(portalTok)}'`) : "";
+  await g.screenshot({ path: join(SHOTS, "gj10-c9-sign-page-1440.png"), fullPage: true });
+  ok("GJ10 c9 (by screens): Sign opens that agreement's signing page for Client A's own recipient, returning to this portal's Home, no password asked",
+    signerOf === `${S.personA} ${q1.id}` && signUrl.searchParams.get("back") === "/portal/sample-firm" && (await g.getByLabel("I agree to sign this agreement electronically.").count()) === 1 && (await g.locator("input[type=password]").count()) === 0, { path: signUrl.pathname.replace(/\.[A-Za-z0-9_-]{43}/, ".…"), signerOf });
+  for (const w of [PHONE, 1440]) { const p = await signFresh(w); await p.goto(g.url()); await p.getByLabel("I agree to sign this agreement electronically.").waitFor({ timeout: 30_000 }).catch(() => undefined); await axe(p, "the signing page from the portal", w); if (w === PHONE) await p.screenshot({ path: join(SHOTS, `gj10-c9-sign-page-${PHONE}.png`), fullPage: true }); await p.context().close(); }
+  // Continue without agreeing first: the page must not go on (a person's slip).
+  await g.getByRole("button", { name: "Continue to sign" }).click().catch(() => undefined); await g.waitForTimeout(500);   // Flaky-reason: a fail line about what does NOT appear; 0.5 s lets a wrong frame show before it is read
+  ok("GJ10 c9 fail: \"Continue to sign\" without the agreement ticked does not open the signing frame", (await g.locator("[data-signing-frame]").count()) === 0, await g.locator("[role=alert], [data-field-error]").first().textContent().catch(() => null));
+  await g.getByLabel("I agree to sign this agreement electronically.").check(); await g.getByRole("button", { name: "Continue to sign" }).click();
+  await g.frameLocator("[data-signing-frame]").getByRole("button", { name: "Sign" }).click({ timeout: 30_000 }).catch(() => undefined);
+  await g.waitForURL((u) => u.pathname === "/portal/sample-firm", { timeout: 45_000 }).catch(() => undefined); await openAll(g);
+  await g.screenshot({ path: join(SHOTS, "gj10-c9-home-after-sign-1440.png"), fullPage: true });
+  const signedRow = sql(`select count(*) from fo_signer where request_id = '${q1.id}' and person_id = '${S.personA}' and signed_at is not null`);
+  ok("GJ10 c9 (by screens): once signed the page comes back to Home by itself, still signed in; that to-do is gone and the other agreement stays",
+    new URL(g.url()).pathname === "/portal/sample-firm" && (await r1.count()) === 0 && (await signRow(g, q2.id).count()) === 1 && signedRow === "1", { url: g.url(), signedRow });
+  // The emailed link of the second agreement still opens it after the portal is used (CP1-PORTAL-SIGN: emailed links untouched).
+  const em = await signFresh(1440); await em.goto(`${BASE}/sign/${emailed2}`); await em.getByLabel("I agree to sign this agreement electronically.").waitFor({ timeout: 30_000 }).catch(() => undefined);
+  ok("GJ10 c9: the emailed link of the second agreement still opens it to sign", (await em.getByLabel("I agree to sign this agreement electronically.").count()) === 1 && (await em.locator("[data-sign-state=not-found]").count()) === 0, await em.locator("h1").first().textContent().catch(() => null));
+  await em.context().close();
+  const gTok = await g.evaluate(() => JSON.parse(sessionStorage.getItem("xr-portal-session") ?? "{}").token as string | undefined).catch(() => undefined);
+  const kinds = ((await api(gTok ?? null, "GET", "/portal/todos")).body as { todos?: { kind: string; door?: string }[] } | null)?.todos?.map((t) => `${t.kind}/${t.door ?? "-"}`) ?? [];
+  console.log(`data  to-do kinds/doors on the case now: ${[...new Set(kinds)].join(", ") || "(none)"}`);
+  await g.context().close();
+  S.cleanup();
 
   ok("GJ10 c7: no page error in the walk", errs.length === 0, errs.slice(0, 5));
   ok("GJ10 c7: the portal's pages called only /api/portal/* and /api/public/*, never x-actor", offPlane.length === 0, [...new Set(offPlane)].slice(0, 8));
