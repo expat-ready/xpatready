@@ -33,8 +33,14 @@ Answered today: #7627, #7631, #7732, #7747, #7748. Both diff reads are posted (#
 5. `BACKLOG.md` has PANEL-CANCEL-DIRTY twice (same text).
 6. STAGING-WALK-SCREENSHOTS has only a name; its scope was not found.
 
-## Account hand-over, round 2
-A read-only helper compares the notes, branches and stashes. Its table goes to the shared notes folder as `round2-account-handover.md`. Nothing was deleted or dropped.
+## Account hand-over, round 2: done (17:15 IST)
+Full table: `history/account-handover-2026-12-18/round2-what-is-only-on-this-mac.md`. Nothing was deleted or dropped.
+* Two of the three truly missing notes are now in that folder: Lead 14's flow diagnostic and Desk 6's daily-journeys audit. The third, Desk 6's diagnostic evidence (P-1093), is NOT in git: the push guard reads two of its table rows as a possible secret. It stays in the old notes folder (`desk6-diagnostic-evidence-2026-12-18.md`) until the desk decides; my recommendation is the private repository.
+* Rows still to write: GJ10-PACK, PORTAL-TODO-ORDER, STRIPE-PRICES-V2, STOP-HOOK-ENFORCER. Also a proposal to weigh: run CodeQL only on main and nightly, because queued runs are not a machine shortage.
+* Requirements copy 2026-12-18: all 90 untracked files are byte-identical on `origin/claude/snapshot-1218` (https://github.com/expat-ready/xpatready/pull/7669), not on main. Keep that branch.
+* Only on this Mac: `claude/pipeline-ci-selftests` (a real `ci.yml` change, 3 Dec, for the founder's pipeline PRs); `add-automode-rules.py` on `lead/2026-11-04-lead1-handover`; stash 11's untracked files (a testing research report with 5 files, `g1-before-g2-2026-11-28.html`); in the artifacts export, the Release 1 tracker, UI-shell index and Screening room pages.
+* Private, never to this repository: `try-it-now/index.html` and `staging-personas/index.html` in that export. They go to the private repository.
+* Not checked: the private repository, and the other 77 notes folders on this Mac (Desk 5, Leads 15 to 20 among them).
 
 ## Founder steps open (unchanged from Lead 20's hand-over)
 Draft #7585 and #7591; merge #7754 when green; decide REVIEWER-LINE-IN-QUEUE.
