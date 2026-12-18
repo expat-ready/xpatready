@@ -4,7 +4,8 @@
 //   QA-1314  pageTitle(): a firm page's tab names the page ("Home · ExpatReady"), never "ExpatReady" alone
 //   QA-1303  one on-screen name for the set-up area: "Content" (PRODUCT §4, P-926; "Pathway Configurator" is internal only)
 //   QA-1331, QA-426  shortName(): a person's name reads "Alex S." in a narrow header; a role-name stays whole, no two alike
-//   QA-1427  <SkipLink />: "Skip to main content" to #main-content, hidden until focused, moves focus to <main>
+//   QA-1427  <SkipLink />: "Skip to main content" to #main-content; in the browser, with the app's CSS: out of sight until focused, then
+//            fixed in view, and Enter moves focus to <main>
 //   QA-1128  /help: topics in named groups of at most 7, every entry once and in the list's order, headings h1 > h2 > h3,
 //            at 1440 and 390 px (no sideways scroll), axe (WCAG 2.2 A/AA) 0 on the whole page; /help#<id> still focuses
 // Each line fails on main (the helpers are missing there; /help is one flat list of every topic). Sample only; US$0, no model
@@ -19,6 +20,7 @@ import * as React from "react";
 import { chromium, type Page } from "playwright";
 import { HELP } from "../web/src/modules/platform/help/help-entries.ts";
 import { PEOPLE } from "../web/src/lib/simulated-people.ts";
+import { ROLE_WORDS } from "../web/src/modules/platform/staff/contract.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 
@@ -48,14 +50,17 @@ const shown = t ? Object.values(t.AREA_NAMES).filter(Boolean) : [];
 ok("QA-1303 (helper; on screen after the frame wiring): the set-up area has one on-screen name, \"Content\", and no area reads \"Pathway Configurator\" or \"Immigration programs\" (PRODUCT §4, P-926)", t?.AREA_NAMES.studio === "Content" && shown.length > 0 && !shown.some((n) => /pathway configurator|immigration programs|product studio/i.test(String(n))), shown);
 
 const short = (s: string) => t ? t.shortName(s) : null;
+const short2 = (s: string, kind: "name" | "role") => t ? t.shortName(s, kind) : null;
 ok("QA-1331 (helper; on screen after the frame wiring): a person's name reads short in a narrow header: \"Alex Sample\" → \"Alex S.\", \"Jordan Example\" → \"Jordan E.\"", short("Alex Sample") === "Alex S." && short("Jordan Example") === "Jordan E." && short("  Ana  ") === "Ana", [short("Alex Sample"), short("Jordan Example"), short("  Ana  ")]);
 const picked = PEOPLE.map((p) => short(p.name));
 ok("QA-426 (helper; on screen after the frame wiring): the person picker's simulated people stay whole and distinct in their short form (\"Configuration author\", \"Case officer\" never become \"C…\")", t !== null && new Set(picked).size === PEOPLE.length && PEOPLE.every((p) => short(p.name) === p.name), picked);
 
 // Typed here, not by `typeof import(...)`: the api typecheck, which reads tests/, has no JSX setting for a .tsx file.
+const roles = Object.values(ROLE_WORDS).map((r) => r.label);
+ok("QA-1331 (helper; on screen after the frame wiring): a role's label standing in for a name stays whole (\"Case Manager\", \"Case Officer\", never \"Case M.\")", t !== null && roles.length > 0 && roles.every((r) => short2(r, "role") === r) && short2("Case Manager", "role") === "Case Manager", roles.map((r) => short2(r, "role")));
 const sk = await load<{ SkipLink: React.ComponentType; MAIN_ID: string }>("../web/src/components/skip-link.tsx");
 const html = sk ? renderToStaticMarkup(React.createElement(sk.SkipLink)) : "";
-ok("QA-1427 (helper; on screen after the frame wiring): <SkipLink /> is a link \"Skip to main content\" to #main-content, hidden until it has focus", sk?.MAIN_ID === "main-content" && /^<a [^>]*href="#main-content"/.test(html) && html.includes(">Skip to main content</a>") && /class="[^"]*\bsr-only\b[^"]*\bfocus:not-sr-only\b/.test(html), html.slice(0, 160));
+ok("QA-1427 (helper; on screen after the frame wiring): <SkipLink /> is a link \"Skip to main content\" to #main-content", sk?.MAIN_ID === "main-content" && /^<a [^>]*href="#main-content"/.test(html) && html.includes(">Skip to main content</a>"), html.slice(0, 160));
 
 // Typed here, not by `typeof import(...)`: the api typecheck, which reads tests/, has no "@/" path for help-page's imports.
 type HelpGroup = { name: string; id: string; entries: { id: string }[] };
@@ -92,6 +97,20 @@ try {
     ok(`QA-1128 @${width}: no sideways scroll`, wide <= 0, wide);
     const r = await new AxeBuilder({ page: p }).withTags(TAGS).analyze();
     ok(`QA-1128 @${width}: axe (WCAG 2.2 A/AA) finds 0 problems on /help`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`).join(" | ") || undefined);
+    // QA-1427 by behaviour, with the app's own CSS (fresh review Nit 3): the skip link's markup put first in this page's body
+    // is out of sight until focused, then fixed inside the viewport; Enter puts focus on <main id="main-content">.
+    const skip = html ? await p.evaluate(async (markup) => {
+      const box = document.createElement("div"); box.innerHTML = markup; const a = box.firstElementChild as HTMLAnchorElement; document.body.prepend(a);
+      // As wiring step 2 sets it: <main id="main-content" tabIndex={-1}>. The markup has no React handler, so this tests the
+      // plain fragment link a person gets before scripts run; the handler adds the same focus with no scroll jump.
+      const main = document.querySelector("main"); if (main) { main.id = "main-content"; main.tabIndex = -1; }
+      const r0 = a.getBoundingClientRect(); a.focus(); await new Promise((r) => setTimeout(r, 50));
+      const r1 = a.getBoundingClientRect(), pos = getComputedStyle(a).position;
+      return { hiddenBefore: r0.bottom <= 0, pos, inView: r1.top >= 0 && r1.left >= 0 && r1.bottom <= innerHeight && r1.right <= innerWidth, height: Math.round(r1.height) };
+    }, html) : null;
+    let mainFocused = false;
+    if (skip) { await p.keyboard.press("Enter"); mainFocused = await p.evaluate(() => document.activeElement?.id === "main-content"); }
+    ok(`QA-1427 @${width}: the skip link is out of sight until focused, then fixed in view (at least 44 px), and Enter puts focus on <main>`, !!skip && skip.hiddenBefore && skip.pos === "fixed" && skip.inView && skip.height >= 44 && mainFocused, { ...skip, mainFocused });
     await p.goto(`${BASE}/help#retainer-check`);
     const focused = await p.waitForFunction(() => document.activeElement?.id === "retainer-check-h", undefined, { timeout: 10_000 }).then(() => true, () => false);
     ok(`QA-1128 @${width}: /help#<id> still focuses that entry's heading inside its group`, focused, await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));

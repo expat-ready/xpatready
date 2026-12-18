@@ -42,13 +42,14 @@ export function usePageTitle(page: string | null | undefined, area: AreaKey = "o
   }, [page, area, active]);
 }
 
-/** A person's short name for a narrow header or picker (QA-1331, QA-426): "Alex Sample" → "Alex S.". A name that reads
- *  as a role ("Case officer", "Configuration author": the second word starts lower case), one already short ("Client A") or a
- *  single word stays whole, since cutting it would make two people read alike. The full name always stays in the element's title and accessible name. */
-export function shortName(full: string): string {
+/** A person's short name for a narrow header or picker (QA-1331, QA-426): "Alex Sample" → "Alex S.". Only a person's own name
+ *  is cut: `kind` "role" (a role's label standing in for a name, such as personWords' "Case Manager" or "Case Officer") always
+ *  stays whole, since capital letters cannot tell a role from a name (fresh review, Important 1). A name that reads as a role
+ *  ("Case officer": a later word starts lower case), one already short ("Client A") or a single word stays whole too, so two
+ *  people never read alike. The full words always stay in the element's title and accessible name. */
+export function shortName(full: string, kind: "name" | "role" = "name"): string {
   const words = full.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
-  if (words.length < 2) return words[0] ?? "";
-  // A role ("Case officer") or a name already short ("Client A") stays whole.
+  if (kind === "role" || words.length < 2) return words.join(" ");
   if (!words.slice(1).every((w) => /^\p{Lu}/u.test(w)) || words[words.length - 1].length === 1) return words.join(" ");
   return `${words[0]} ${words[words.length - 1][0]}.`;
 }

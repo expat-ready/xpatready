@@ -7,7 +7,7 @@
 import * as React from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Frame, useWhere } from "@/components/frame";
-import { AREA_NAMES } from "@/lib/page-title";
+import { AREA_NAMES, usePageTitle } from "@/lib/page-title";
 import { HELP, type HelpEntry } from "./help-entries";
 
 /** Each topic's group, by the entry's id; the words are the area names people see on screen (PRODUCT §4). */
@@ -45,7 +45,7 @@ function Place() { useWhere([{ label: "Help" }], null); return null; }
 export function HelpPage() {
   const { hash } = useLocation();
   const groups = React.useMemo(() => helpGroups(), []);
-  React.useEffect(() => { document.title = "Help · ExpatReady"; }, []);
+  usePageTitle("Help");   // "Help · ExpatReady", through the one title rule (fresh review Nit 2)
   // A "?" panel's "All help topics" opens /help#<id>: that entry's heading takes focus, so the reader starts there.
   // After the frame's own first paint (a frame may move focus as a page opens), so the entry keeps it.
   React.useEffect(() => {
