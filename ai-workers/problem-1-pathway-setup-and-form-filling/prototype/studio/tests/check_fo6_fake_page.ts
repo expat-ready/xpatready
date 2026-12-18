@@ -5,7 +5,7 @@
 //   * the fake's embedded link is the copy's page only when a link base is given, else signing.fake.invalid (unchanged);
 //   * a nonce is the page's only key: once, 10 minutes, for its own document and signer; a signature ends every link that
 //     signer was given; a cancel ends the document's;
-//   * the page answers 404 outside local, shows the title escaped and the signer's side, never a name or an address.
+//   * the page answers 404 outside local and staging, shows the title escaped and the signer's side, never a name or an address.
 // The end-to-end walk (sign on the page, CLIENT_SIGNED, the firm signer last) is check_fo6_door.ts E on an isolated copy.
 // Sample values only; US$0, no vendor call. Run from prototype/:  tsx studio/tests/check_fo6_fake_page.ts
 import "reflect-metadata";
@@ -17,12 +17,13 @@ const { ok, summary } = recorder();
 const { signingFeatureFor } = await import("../api/src/features/front-office-signing.ts");
 const { assertStandInPageAllowed, FakeSigningPageController, useStandInEnvironment } = await import("../api/src/front-office/signing/fake-page.ts");
 const { fakeSigning } = await import("../api/src/front-office/signing/port.ts");
+const { platformConfig } = await import("../api/src/platform/config/settings.ts");
 const { useSigningPort } = await import("../api/src/front-office/signing/handlers.ts");
 
 const refused = (fn: () => unknown): string | null => { try { fn(); return null; } catch (e) { return String((e as Error)?.message ?? e); } };
 const statusOf = async (fn: () => unknown): Promise<number | null> => { try { await fn(); return null; } catch (e) { return (e as { getStatus?: () => number }).getStatus?.() ?? -1; } };
 
-// ---------------------------------------------------------------------------------------------- local only, failing closed
+// ------------------------------------------------------------------------------- local and staging only, failing closed
 const has = (env: string) => (signingFeatureFor(env).controllers as unknown[]).includes(FakeSigningPageController);
 ok("FO-6 4c fake page: the feature registers the stand-in page with PLATFORM_ENVIRONMENT=local", has("local"));
 ok("FO-6 4c fake page (STAGING-STAND-IN-SIGNING): the feature registers the stand-in page on staging (test)", has("test"));
@@ -93,15 +94,19 @@ try {
   } finally { globalThis.fetch = realFetch; (q as { act: typeof q.act }).act = realAct; }
   // The page reads the environment from PF-24's loader (kept after its first read), so the test swaps the page's source.
   const env = useStandInEnvironment(() => "production");
-  ok("FO-6 4c fake page (break m3): the page's controller cannot be made outside local, however it is registered (the start fails)", !!refused(() => new FakeSigningPageController()));
+  ok("FO-6 4c fake page (break m3): the page's controller cannot be made in production, however it is registered (the start fails)", !!refused(() => new FakeSigningPageController()));
   const outside = await statusOf(() => ctrl.show(l6.doc, l6.signer, l6.nonce, res()));
   useStandInEnvironment(env);
-  ok("FO-6 4c fake page (plan m6): at request time outside local the page is the one 404, even with a live nonce", outside === 404, outside);
+  ok("FO-6 4c fake page (plan m6): at request time in production the page is the one 404, even with a live nonce", outside === 404, outside);
   useStandInEnvironment(() => "test");
   const onStaging = await statusOf(() => ctrl.show(l6.doc, l6.signer, l6.nonce, res())), madeOnStaging = refused(() => new FakeSigningPageController());
   useStandInEnvironment(() => undefined);
   const unsetMade = refused(() => new FakeSigningPageController()), unsetShow = await statusOf(() => ctrl.show(l6.doc, l6.signer, l6.nonce, res()));
   useStandInEnvironment(env);
+  // Break m1: the page's own source (put back above) is PF-24's loader, not a fixed value: this process loaded `local`.
+  const own = useStandInEnvironment(env); useStandInEnvironment(own);
+  ok("FO-6 4c fake page (STAGING-STAND-IN-SIGNING break m1): the page's environment is the loader's (platformConfig().environment), never a fixed value",
+    own() === platformConfig().environment && platformConfig().environment === "local", { own: own(), loaded: platformConfig().environment });
   ok("FO-6 4c fake page (Lead 29): with no environment the controller cannot be made and the page is the one 404", !!unsetMade && unsetShow === 404, { unsetShow });
   ok("FO-6 4c fake page (STAGING-STAND-IN-SIGNING): on staging (test) the controller is made and a live nonce opens the page", onStaging === null && madeOnStaging === null, { onStaging, madeOnStaging });
   useSigningPort({ ...q, provider: "BOLDSIGN" } as never);

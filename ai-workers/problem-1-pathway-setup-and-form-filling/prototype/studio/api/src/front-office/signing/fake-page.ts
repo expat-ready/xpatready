@@ -115,7 +115,7 @@ export class FakeSigningPageController {
   /** 4c break m3: the start fails however the page is registered outside local and staging (Nest makes controllers at start). */
   constructor() { assertStandInPageAllowed([FakeSigningPageController], environmentNow()); }
 
-  @OpenRead("the copy's stand-in for the signing vendor's frame on the fake adapter, local only, its nonce the key, FO-6 part 4c") @Get(":doc/:signer/:nonce")   // QA-53 REVIEWED
+  @OpenRead("the copy's stand-in for the signing vendor's frame on the fake adapter, local copies and staging only (never production), its nonce the key, FO-6 part 4c") @Get(":doc/:signer/:nonce")   // QA-53 REVIEWED
   show(@Param("doc") doc: string, @Param("signer") signer: string, @Param("nonce") nonce: string, @Res({ passthrough: true }) res: Rs) {
     headers(res);
     const f = fake(), p = takePending(doc, signer, nonce);

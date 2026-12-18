@@ -19,7 +19,7 @@ import { fakeSigning, type SigningPort } from "./port.ts";
 
 export type SigningAdapter = "boldsign" | "fake-page" | "fake";
 /** Where the stand-in signing page may exist: a lane copy and staging. Never production (fake-page.ts fails the start). */
-export const STAND_IN_ENVIRONMENTS: readonly string[] = ["local", "test"];
+export const STAND_IN_ENVIRONMENTS: readonly string[] = Object.freeze(["local", "test"]);   // frozen: break m4
 export type BoldSignSettings = Readonly<{ apiKey: Secret | null; webhookSecret: Secret | null }>;
 export type SigningChoice = Readonly<{ adapter: SigningAdapter; note: string | null }>;
 
