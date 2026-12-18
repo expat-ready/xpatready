@@ -92,9 +92,9 @@ try {
   await p.goto(BASE); await p.evaluate(() => localStorage.setItem("xr-actor", "user-O"));
   const settle = async () => { await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !document.querySelector(".animate-spin"), null, { timeout: 30_000 }); await p.waitForTimeout(300); };
   await p.goto(`${BASE}/cases`); await settle(); await p.getByRole("button", { name: "Open a case" }).click();
-  const sel = p.getByLabel("Combination (released)"); await sel.selectOption((await sel.locator("option", { hasText: "Outside Canada" }).first().getAttribute("value"))!);
-  await p.getByLabel("Your own reference (optional)").fill(`J74-${Date.now().toString(36).slice(-4)}`); await p.getByLabel("Principal applicant's name").fill("Sample Client J74");
-  await p.getByRole("button", { name: "Open case" }).click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/); await p.locator("[data-start-next]").waitFor(); await settle();
+  const sel = p.getByLabel("Program", { exact: true }); await sel.selectOption((await sel.locator("option", { hasText: "Outside Canada" }).first().getAttribute("value"))!);
+  await p.getByLabel("Your reference (optional)").fill(`J74-${Date.now().toString(36).slice(-4)}`); await p.getByLabel("Principal applicant's name").fill("Sample Client J74");
+  await p.getByRole("button", { name: "Open the case" }).click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/); await p.locator("[data-start-next]").waitFor(); await settle();
   const caseId = p.url().split("/").pop()!;
   const team = sql(`select string_agg(role || ':' || user_id, ',' order by role) from case_team_member where case_id = '${caseId}' and ended_at is null`);
   await dl.sweep();

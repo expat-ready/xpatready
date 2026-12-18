@@ -77,7 +77,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await btn.click();
     const dlg = p.getByRole("dialog", { name: "Open a case" });
     await dlg.waitFor({ timeout: 15000 }).catch(() => {});
-    const sel = dlg.getByLabel("Combination (released)");
+    const sel = dlg.getByLabel("Program", { exact: true });
     await sel.waitFor({ timeout: 15000 }).catch(() => {});
     const url = new URL(p.url());
     step(`${W}: the click lands on the case list with the Open a case dialog (${url.pathname}${url.search})`, url.pathname === "/cases" && url.searchParams.get("open") === released.combination_id && await dlg.isVisible(), p.url());
@@ -90,9 +90,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await p.screenshot({ path: path.join(SHOTS, `pr2-dialog-chosen-${width}.png`) });
     // Opening the case lands on it, on that combination.
     const reference = `BK3-L-${width}`;
-    await dlg.getByLabel("Your own reference (optional)").fill(reference);
+    await dlg.getByLabel("Your reference (optional)").fill(reference);
     await dlg.getByLabel("Principal applicant's name").fill("Sample Applicant");
-    await dlg.getByRole("button", { name: "Open case" }).click();
+    await dlg.getByRole("button", { name: "Open the case" }).click();
     await p.waitForURL((u) => /^\/cases\/[0-9a-f-]{36}$/.test(u.pathname), { timeout: 30000 }).catch(() => {});
     const caseId = new URL(p.url()).pathname.split("/")[2];
     await openCaseDetails(p, 30000); await p.locator("[data-case-release]").waitFor({ timeout: 30000 }).catch(() => {});
@@ -145,7 +145,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     await p.locator("[data-asked-off]").waitFor({ timeout: 15000 }).catch(() => {});
     const off = (await p.locator("[data-asked-off]").textContent().catch(() => "")) ?? "";
     step(`${W}: /cases?open=<released, not ready> says that combination is not ready for new cases`, off.includes(`"${released.combination}" is not ready for new cases`), off);
-    step(`${W}: and the dialog does not offer it`, !(await p.getByRole("dialog").getByLabel("Combination (released)").locator("option").allTextContents().catch(() => [])).some((o) => o.startsWith(`${released.combination} ·`)));
+    step(`${W}: and the dialog does not offer it`, !(await p.getByRole("dialog").getByLabel("Program", { exact: true }).locator("option").allTextContents().catch(() => [])).some((o) => o.startsWith(`${released.combination} ·`)));
     await p.unroute("**/api/runtime/openable");
     await p.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
     await p.getByRole("dialog").waitFor({ state: "detached", timeout: 15000 }).catch(() => {});

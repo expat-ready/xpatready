@@ -198,7 +198,7 @@ try {
       const text = await words(p);
       // The dialog's "Client login that answers" still lists "Client A (simulated)" (demo scaffolding, reported to the Lead,
       // not this gate): the simulated *staff* person (the picker, "Acting as") is what must not show.
-      const r = { listed, dialog, refused: refusedText(text), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text), couldNot: /Could not load the released combinations/.test(text), clientLogins: /Client A \(simulated\)/.test(text) };
+      const r = { listed, dialog, refused: refusedText(text), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text), couldNot: /Could not load the programs/.test(text), clientLogins: /Client A \(simulated\)/.test(text) };
       ok("G8 (staging, signed in) /cases › Open a case: the dialog opens with its released combinations, never \"Simulated people work only on a local copy\"", r.listed && r.dialog && !r.refused && !r.couldNot && r.picker === 0 && !r.acting, { ...r, refusedCalls: refusedCalls.slice(-5) });
       await p.screenshot({ path: join(SHOTS, "g8-open-a-case-signed-in-1440.png"), fullPage: true });
       await p.keyboard.press("Escape");
