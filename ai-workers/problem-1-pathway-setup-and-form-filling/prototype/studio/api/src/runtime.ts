@@ -378,6 +378,8 @@ export class Runtime {
     // QA-310 (cluster K): with its pack number, so the case's audit line says the release as every screen does (P-1028).
     const release = await this.db.configRelease.findFirst({ where: { combinationId: b.combinationId }, orderBy: { version: "desc" }, include: { packVersion: { select: { version: true } } } });
     if (!release) fail(`"${combination!.label}" has no released version yet: a case opens only on a released configuration.`, HttpStatus.CONFLICT);
+    // QA-408 (cluster K; review nit 2): the combination's place for the audit line, read before anything is written.
+    const place = placeOf((await combinationTrails(this.db, workspaceId)).get(combination!.id) ?? combination!.label);
     // S4 (SA-1B-90): a case opens only on a startable release. The case officer reads a plain sentence (review M2 on
     // ea7f28b2: no field paths or keys, no author's step); the catalogue's own lines go in `missing` for the authors.
     const missing = await this.programs.startableMissing(b.combinationId, release!);
@@ -472,7 +474,7 @@ export class Runtime {
       // Break m1: with no reference given, the clash can only be the case number (the firm's counter behind its cases).
       fail(b.reference ? "A case with this reference already exists; give the new case its own reference." : "The case could not be given its case number, so nothing was created. Ask the Lead.", HttpStatus.CONFLICT);
     }
-    await this.audit.log(workspaceId, by, "opened", "case", id!, `${actor.name} opened case ${short(id!)} on "${placeOf((await combinationTrails(this.db, workspaceId)).get(combination!.id) ?? combination!.label)}", ${releaseLabel(release!)} (${release!.sha256.slice(0, 12)}); representative of record ${nameIn(firm!, representative)}, case officers ${officers.map((o) => nameIn(firm!, o)).join(", ")}${stagesWritten.stages > 1 ? `; a stage of a route (${stagesWritten.stages} stages, ${stagesWritten.doneBefore} done before we started)` : ""}`, undefined, b.combinationId);
+    await this.audit.log(workspaceId, by, "opened", "case", id!, `${actor.name} opened case ${short(id!)} on "${place}", ${releaseLabel(release!)} (${release!.sha256.slice(0, 12)}); representative of record ${nameIn(firm!, representative)}, case officers ${officers.map((o) => nameIn(firm!, o)).join(", ")}${stagesWritten.stages > 1 ? `; a stage of a route (${stagesWritten.stages} stages, ${stagesWritten.doneBefore} done before we started)` : ""}`, undefined, b.combinationId);
     // CS-K1 (Lead 61, comment 6900282370 on #1867): a directly opened case's new client writes an audit line, no client.created.
     const mc = madeClient as { id: string; code: string } | null;   // set inside the transaction (TS cannot see it)
     if (mc) await this.audit.log(workspaceId, by, "added", "case client", mc.id, `${actor.name} opened case ${short(id!)} for a new client, ${mc.code}`);
