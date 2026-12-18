@@ -3,17 +3,18 @@
 // side menu reach it here instead: a person sees a section's entry when the hub lists it (the same visibleSections rule).
 import type { Locator, Page } from "playwright";
 import shell from "./shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { visibleAccountSection } = shell;
+const { visibleAccountSection, openAccountSection } = shell;
 
 export const SETTINGS = "/platform/settings";
-/** The side menu's "Settings" entry (the wide column or, below 768 px, the narrow rows: whichever is shown). */
+/** The side menu's "Settings" entry as shown (the wide column; below 768 px only while the phone menu drawer is open, UI-4b). */
 export const settingsEntry = (p: Page): Locator => visibleAccountSection(p, SETTINGS);
 /** A section's entry on the hub page. */
 export const hubItem = (p: Page, path: string): Locator => p.locator(`[data-settings-hub] [data-settings-section="${path}"]`);
 
-/** Opens the hub by the side menu's "Settings" entry, as a person does, and waits for its list. */
+/** Opens the hub by the side menu's "Settings" entry, as a person does (below 768 px: "Open menu", then the entry in the
+ *  drawer, UI-4b), and waits for its list. */
 export async function openHub(p: Page): Promise<void> {
-  await settingsEntry(p).click();
+  await openAccountSection(p, SETTINGS);
   await p.waitForURL((u) => new URL(u).pathname === SETTINGS, { timeout: 30_000 });
   await p.locator("[data-settings-hub]").waitFor({ timeout: 60_000 });
 }

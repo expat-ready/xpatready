@@ -4,7 +4,7 @@
 // Until someone is signed in it shows the sign-in card; a session ended by a newer sign-in shows "Signed in elsewhere".
 import * as React from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { BadgeCheck, Building2, Calendar, CalendarDays, ChartColumn, Clock, FileText, Filter, Flag, Folder, House, Inbox, LifeBuoy, ListChecks, Mail, MessageSquare, Bell, Settings, UserRound, Users, Video, type LucideIcon } from "lucide-react";   // UI-2: the menu's icons
+import { Search, BadgeCheck, Building2, Calendar, CalendarDays, ChartColumn, Clock, FileText, Filter, Flag, Folder, House, Inbox, LifeBuoy, ListChecks, Mail, MessageSquare, Bell, Settings, UserRound, Users, Video, type LucideIcon } from "lucide-react";   // UI-2: the menu's icons
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
@@ -24,6 +24,7 @@ import { SignedInElsewhere } from "./signed-in-elsewhere";
 import { signOutHere } from "@/lib/sync/drafts";
 import { TermsPage, useTermsPending } from "./terms/terms-gate";
 import { FindBox } from "./find/find-box";
+import { WORDS as FIND_WORDS } from "./find/find-words";   // UI-4b: the drawer's Search names it as Find does
 import { HelpButton } from "./settings/help-button";   // PF-18s part 2: the "?" on every staff page (AG-16-63)
 import { NotificationBell } from "./notifications/bell";   // PF-18ns: the bell on every staff page (R1.50)
 import { SUPPORT_CREATE_KEY } from "./settings/support-contract";
@@ -32,6 +33,8 @@ import { PlatformBanner } from "./platform-banner";   // PF-114 part 2
 import { TasksCount } from "./tasks/badge";   // PF-29f p4: the Tasks entry's count (BR-12)
 import { firmWords, logoPath, personWords } from "./header-identity";   // IR-3: names, never the key or an email prefix
 import { useHeaderFirm } from "./header-firm";   // IR-3: the firm's name and logo read
+import { FirmMark } from "./firm-mark";   // UI-4b: the firm's logo or monogram in its colour
+import { MenuButton, MenuDrawer, useMenuDrawer } from "./menu-drawer";   // UI-4b: the phone menu drawer
 import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03: the page fails below the small menu, which stays
 import { pageCrumb } from "./nav-config";   // BASICS-SWEEP-NAV: the page's own crumb (a line of its own: the nav-config import above is changed by an open PR)
 
@@ -153,9 +156,9 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   // hub page itself, its own address, keeps NavLink's "page").
   const { pathname } = useLocation();
   const inSettings = normPath(pathname) !== SETTINGS_PATH && underSettings(pathname);
-  // UI-2: the wide column draws each entry with its icon (menuItemClass); the narrow rows keep their look (UI-4's drawer).
-  const cls = small ? item : ({ isActive }: { isActive: boolean }) => menuItemClass(isActive);
-  const icon = (e: NavEntry) => { const I = !small && e.icon ? ICONS[e.icon] : null; return I ? <I aria-hidden data-nav-icon={e.icon} /> : null; };
+  // UI-2: the wide column draws each entry with its icon (menuItemClass); UI-4b: so does the phone drawer (`small`), the same menu.
+  const cls = ({ isActive }: { isActive: boolean }) => menuItemClass(isActive);
+  const icon = (e: NavEntry) => { const I = e.icon ? ICONS[e.icon] : null; return I ? <I aria-hidden data-nav-icon={e.icon} /> : null; };
   const link = (e: NavEntry) => e.to === SETTINGS_PATH && inSettings
     ? <Link key={e.to} to={e.to} aria-current="true" className={cls({ isActive: true })} data-account-section={e.to}>{icon(e)}{e.label}</Link>
     : e.source === "account"
@@ -171,32 +174,31 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   // Work group's own home entry (Home, /home, nav-config.ts) is drawn as the group's heading: the word "Work" is the link
   // to /home, highlighted on /home, and keeps its entry's attribute; it is not listed again under the heading.
   const homeOf = (s: NavSection) => s.group.id === "work" ? s.entries.find((e) => e.to === s.group.home) ?? null : null;
-  const headLink = (s: NavSection, e: NavEntry, small: boolean) => <NavLink key={`${e.to}-head`} to={e.to} end data-nav-group-home
+  const headLink = (s: NavSection, e: NavEntry) => <NavLink key={`${e.to}-head`} to={e.to} end data-nav-group-home
     {...(e.source === "account" ? { "data-account-section": e.to } : { "data-work-link": e.to })}
-    className={({ isActive }) => small ? cn("rounded-lg text-xs font-medium outline-none hover:text-text-link hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 flex min-h-9 shrink-0 items-center px-2", isActive ? "bg-primary/10 text-text-link" : "text-text-muted")
-      // UI-2: in the wide column the Work heading (a link to Home, NAV-HOME-FIX) is drawn as a section header: blue with its dot while
-      // the current page is in Work, and the selected tint while the page is Home itself.
-      : cn("flex h-8 items-center gap-2 rounded-lg px-2 font-heading text-sm font-semibold outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50",
+    // UI-2: the Work heading (a link to Home, NAV-HOME-FIX) is drawn as a section header: blue with its dot while the current page
+    // is in Work, and the selected tint while the page is Home itself (UI-4b: in the phone drawer too).
+    className={({ isActive }) => cn("flex h-8 items-center gap-2 rounded-lg px-2 font-heading text-sm font-semibold outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50",
         here === s.group.id ? "text-text-link before:size-1.5 before:shrink-0 before:rounded-full before:bg-primary before:content-['']" : "text-text", isActive && SELECTED_BG)}
-    data-nav-group-head={!small && here === s.group.id ? "current" : ""}>{s.group.label}</NavLink>;
+    data-nav-group-head={here === s.group.id ? "current" : ""}>{s.group.label}</NavLink>;
   const body = (s: NavSection) => { const h = homeOf(s); return h ? s.entries.filter((e) => e !== h) : s.entries; };
   const demoBox = "rounded-lg border border-dashed border-border";
   // DEMO-MENU: off a local copy /api/demo is a 404 and the Sample firm's pages are not there: no Demo group.
   const local = useDemoOn(), recording = useRecording();
   const demoOn = local && !recording;   // IR-1: and never while recording
-  // Below 768 px the side column is hidden (as every area's menu): the same groups show as rows above the page, each named.
-  // PF-19ms (Lead 46 on #5621): each row is one line that scrolls sideways inside itself (the page never does), so the menu
-  // stays one line per group however many entries a role sees and the page's heading shows on the first screen.
+  // UI-4b (concept §2.1 "Phone"; mockup menu-open-390): below 768 px the side column is hidden and the same menu, drawn the
+  // same way, is the content of the menu drawer (menu-drawer.tsx), which the header's menu button opens. It replaces the rows
+  // above the page (PF-19ms), so the page's heading is the first thing under the header.
   return small
-    ? <div className="-mt-2 mb-4 flex flex-col gap-2 md:hidden" data-staff-menu-small>
-        {sections.map((s) => <nav aria-label={`${s.group.label} sections`} key={s.group.id} className="flex items-center gap-1 overflow-x-auto" data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!, true) : <span className="shrink-0 pr-1 text-xs font-medium text-text-muted">{s.group.label}</span>}{body(s).map(link)}</nav>)}
-        {demoOn ? <nav aria-label="Demo sections" className={cn("flex items-center gap-1 overflow-x-auto p-1", demoBox)}><span className="shrink-0 px-1 text-xs font-medium text-text-muted">Demo</span>{demo}</nav> : null}</div>
+    ? <div className="flex flex-col" data-staff-menu-small>
+        {sections.map((s, i) => <nav aria-label={`${s.group.label} sections`} key={s.group.id} className={i ? "mt-3" : undefined} data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!) : groupHead(s.group.label, here === s.group.id)}<div className="mt-1 flex flex-col gap-1">{body(s).map(link)}</div></nav>)}
+        {demoOn ? <nav aria-label="Demo sections" className={cn("mt-3 p-1", demoBox)}>{groupHead("Demo · public pages", false)}{demo}</nav> : null}</div>
     // UI-2 (concept §2.1, §3; F2): a 248 px white column (--side-w) with a 1 px border, 12 px inside, 12 px between groups;
     // it stays in view while the page scrolls (sticky below the header and the open-items strip, --ws-top) and scrolls itself;
     // as tall as the window less the header, the strip and a Sample ribbon (--sample-ribbon-h, 0 once it scrolls away), so its foot
     // is the window's foot, at the top and scrolled, however short the menu (review Nit 2, round 2 R2-1).
     : <div className="hidden w-[var(--side-w)] shrink-0 self-start border-r border-border bg-surface-raised px-3 pt-4 pb-6 md:sticky md:top-[var(--ws-top,3.5rem)] md:block md:h-[calc(100dvh-var(--ws-top,3.5rem)-var(--sample-ribbon-h,0px))] md:overflow-y-auto" data-staff-menu>
-        {sections.map((s, i) => <nav aria-label={s.group.label} key={s.group.id} className={i ? "mt-3" : undefined} data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!, false) : groupHead(s.group.label, here === s.group.id)}<div className="mt-1 flex flex-col gap-1">{body(s).map(link)}</div></nav>)}
+        {sections.map((s, i) => <nav aria-label={s.group.label} key={s.group.id} className={i ? "mt-3" : undefined} data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!) : groupHead(s.group.label, here === s.group.id)}<div className="mt-1 flex flex-col gap-1">{body(s).map(link)}</div></nav>)}
         {demoOn ? <nav aria-label="Demo" className={cn("mt-3 p-1", demoBox)}>{groupHead("Demo · public pages", false)}{demo}</nav> : null}</div>;
 }
 
@@ -276,11 +278,32 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
   const pending = useTermsPending(token, !!who);   // PF-5t part 2: terms to accept (428 TERMS_PENDING) replace the page
   // IR-3: the firm's own name and logo (a staff read: a new firm is still setting up, which the open door does not answer).
   const firm = useHeaderFirm(token, who?.firmId);
+  const drawer = useMenuDrawer();   // UI-4b: the phone menu drawer (its button in the header)
   const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
   const landing = useSignInLanding(who);   // SIGNIN-LANDING: a new sign-in's page is decided before it is drawn
+  const findOn = !!pageWho && pending.checked && !pending.terms, helpOn = findOn && !!pageWho && pageWho.keys.includes(SUPPORT_CREATE_KEY);
+  const firmName = firmWords(pageWho ? firm.data?.name : null, pageWho?.firmKey ?? ""), firmLogo = pageWho ? logoPath(firm.data?.logo ?? null, window.location.origin) : null;
+  const drawerOn = !!pageWho && !area;   // UI-4b: the phone drawer holds the side menu; an area page keeps its own menu
   return (
-    <Frame area="outside" workspace={!!pageWho} pageBoundary nameOnPhone={!!pageWho} title={firmWords(pageWho ? firm.data?.name : null, pageWho?.firmKey ?? "")} logo={pageWho ? logoPath(firm.data?.logo ?? null, window.location.origin) : null} home="/home"
-      controls={pageWho ? <>{pending.checked && !pending.terms ? <FindBox /> : null}{pending.checked && !pending.terms ? <NotificationBell /> : null}{pending.checked && !pending.terms && pageWho.keys.includes(SUPPORT_CREATE_KEY) ? <HelpButton /> : null}{/* QA-1331: below 640 px the name sits above Sign out (it was squeezed to one letter beside it), cut at Sign out's width
+    <Frame area="outside" workspace={!!pageWho} pageBoundary nameOnPhone={!!pageWho} title={firmName} logo={firmLogo} home="/home"
+      // UI-4b (concept §2.2): the firm's logo, or its monogram in its brand colour (UI-4a's read), beside its full name; below
+      // 768 px the menu button and its drawer (the firm on top, then the same menu); a Bookings-like area keeps its own menu.
+      mark={pageWho ? <FirmMark name={firmName} logo={firmLogo} colour={firm.data?.colour} /> : null}
+      menuButton={drawerOn ? <MenuButton drawer={drawer} /> : null}
+      drawer={drawerOn ? <MenuDrawer drawer={drawer} label="Menu"
+        top={<><div className="flex items-center gap-3"><FirmMark name={firmName} logo={firmLogo} colour={firm.data?.colour} /><p className="min-w-0 font-heading text-base leading-5 font-semibold [overflow-wrap:anywhere]" data-menu-drawer-firm>{firmName}</p></div>
+          {findOn ? <div className="mt-3 flex items-center gap-2">
+            {/* Search at the drawer's top (mockup menu-open-390): it closes the drawer and opens Find's box across the header. */}
+            <button type="button" onClick={() => { drawer.close(false); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("header [data-find-open]")?.click()); }} data-menu-drawer-find
+              className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border-strong bg-surface-raised px-3 text-left text-sm text-text-muted outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+              <Search aria-hidden className="size-4 shrink-0" /><span className="truncate">{FIND_WORDS.label}</span></button>
+            {helpOn ? <HelpButton /> : null}
+          </div> : null}</>}>
+        <AccountMenu me={pageWho} small /></MenuDrawer> : null}
+      // UI-4b (concept §2.2 Phone; the tech lead's question on #7786, recommendation taken): below 768 px Find's button and Help
+      // leave the header for the drawer (Find's box still opens across the header); the bell, the name and Sign out stay. A page
+      // with its own area menu has no drawer, so there they stay in the header (review I1 on 0202463293: the Money pages).
+      controls={pageWho ? <>{findOn ? <div className={cn("contents", drawerOn && "max-md:[&_[data-find-open]]:hidden max-md:[&>[data-find]]:-mr-2")} data-find-slot><FindBox /></div> : null}{findOn ? <NotificationBell /> : null}{helpOn ? <div className={cn("contents", drawerOn && "max-md:[&>[data-help-button]]:hidden")}><HelpButton /></div> : null}{/* QA-1331: below 640 px the name sits above Sign out (it was squeezed to one letter beside it), cut at Sign out's width
           with the whole name in its tip; from 640 px the wrapper is display: contents, so the row is as before. */}
         <div className="grid shrink-0 justify-items-end sm:contents" data-staff-who>
           <span className="w-0 min-w-full truncate text-right text-xs font-medium leading-4 max-[359px]:hidden sm:w-auto sm:min-w-0 sm:text-left sm:text-sm sm:leading-5" title={personWords(pageWho)} data-staff-name>{personWords(pageWho)}</span>
@@ -293,7 +316,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
         : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} goal={signInGoal} />)
         : me.isError && !who && !kept ? <SignInCard failed={refused} />
           : (!who || !pending.checked || !acting || landing) && !kept ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
-            : <><div hidden={!!pending.terms}><MeCtx.Provider value={pageWho!}>{area ? null : <AccountMenu me={pageWho!} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
+            : <><div hidden={!!pending.terms}><MeCtx.Provider value={pageWho!}>{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
                 const page = <RouteBoundary home={{ to: "/home", label: "Go to your home" }}>{children}</RouteBoundary>;
                 return !area && hubSectionOf(loc.pathname) ? <HubSection keys={pageWho!.keys}>{page}</HubSection> : page;
               })()}</MeCtx.Provider></div>

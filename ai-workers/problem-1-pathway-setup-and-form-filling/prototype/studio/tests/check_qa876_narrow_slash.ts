@@ -28,7 +28,8 @@ const home = async (): Promise<Page> => {
   await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
   await p.goto(`${BASE}/home`); await p.waitForURL(/\/home$/, { timeout: 20_000 });
-  await p.locator("[data-find-open]").waitFor({ state: "visible", timeout: 30_000 });
+  // UI-4b (#7786): at 390 Find's button is in the menu drawer; "/" still opens the header's box, so the box being there is enough.
+  await p.locator("header [data-find]").waitFor({ state: "attached", timeout: 30_000 }); await p.locator("header [data-menu-button]").waitFor({ timeout: 30_000 });
   // A plain link and a plain field of the test's own, in a fixed box on <body>, so neither depends on Home's content and a
   // lazy route remounting <main> (ADOPT-04, #6866) cannot drop them (QA860-LAZY-WAIT); the "/" listener is on the document.
   await p.evaluate(`(() => { const m = document.createElement("div"); m.id = "qa876-box"; m.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:2147483647"; document.body.append(m); const a = document.createElement("a"); a.id = "qa876-link"; a.href = "#qa876"; a.textContent = "A link"; const i = document.createElement("input"); i.id = "qa876-other"; i.setAttribute("aria-label", "Other field"); m.append(a, i); })()`);
