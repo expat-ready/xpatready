@@ -1,10 +1,10 @@
 {
- "id": "F-20261218T1025Z",
- "generated_at": "2026-12-18T10:25:49.106362+00:00",
+ "id": "F-20261218T1252Z",
+ "generated_at": "2026-12-18T12:52:38.850124+00:00",
  "method": "ESTIMATION.md: reference classes, CPM with resource-constrained scheduling, Critical Chain (replaces P-1110 (4))",
  "sources": {
   "bugs": "origin/main",
-  "clusters": "origin/lead/2026-12-17"
+  "clusters": "origin/main"
  },
  "resources": {
   "_what": "The real resource limits the schedule uses (ESTIMATION.md, method 2). One line each; a change is a records edit. Defaults set 18 Dec by the ESTIMATE-STD lane and put to the tech lead as a 'Question for the tech lead' on PR #7742; each source is named.",
@@ -329,828 +329,801 @@
  },
  "inventory": {
   "to_shape": 8,
-  "ready": 70,
-  "building": 17,
-  "in_review": 13,
-  "founder_gate": 4,
-  "ci_queue": 8,
-  "merged_awaiting_qa_rows": 12,
+  "ready": 65,
+  "building": 19,
+  "in_review": 15,
+  "founder_gate": 6,
+  "ci_queue": 13,
+  "merged_awaiting_qa_rows": 9,
   "proven_works": "110/110",
   "bugs_open": 233,
   "by_type": {
-   "product": 98,
-   "test": 3,
-   "pipeline": 14,
+   "product": 94,
+   "test": 8,
+   "pipeline": 22,
    "records": 5,
    "docs": 0
   }
  },
  "plan_problems": [],
  "merged_awaiting_qa": [
-  358,
-  360,
-  393,
-  407,
   509,
   744,
-  847,
+  1072,
+  1111,
+  1122,
   1291,
-  1344,
+  1342,
   1345,
-  1347,
   1348
  ],
  "dates": {
   "flight": {
-   "p50_h": 97.78,
-   "buffer_h": 14.04,
+   "p50_h": 92.5,
+   "buffer_h": 14.13,
    "bounds": {
-    "cpm_h": 4.65,
-    "resource_h": 8.0,
+    "cpm_h": 5.28,
+    "resource_h": 17.5,
     "resource": "qa",
     "per_resource_h": {
-     "queue": 2.8,
-     "qa": 8.0,
-     "founder": 1.52,
+     "queue": 3.33,
+     "qa": 17.5,
+     "founder": 2.38,
      "lead": 0.75,
-     "review": 3.08,
-     "build": 0.88
+     "review": 3.58,
+     "build": 0.54
     }
    },
    "engine_status": "OPTIMAL/OPTIMAL/FEASIBLE",
    "bounds_ok": true,
-   "p50": "2026-12-22T12:12:49.106362+00:00",
-   "p90": "2026-12-23T02:15:12.337125+00:00",
-   "p50_ist": "Tue 22 Dec 17:42 IST",
-   "p90_ist": "Wed 23 Dec 07:45 IST"
+   "p50": "2026-12-22T09:22:38.850124+00:00",
+   "p90": "2026-12-22T23:30:38.708614+00:00",
+   "p50_ist": "Tue 22 Dec 14:52 IST",
+   "p90_ist": "Wed 23 Dec 05:00 IST"
   },
   "film1": {
-   "p50_h": 31.78,
-   "buffer_h": 9.6,
+   "p50_h": 34.5,
+   "buffer_h": 10.48,
    "bounds": {
-    "cpm_h": 9.63,
-    "resource_h": 31.0,
+    "cpm_h": 7.53,
+    "resource_h": 34.5,
     "resource": "qa",
     "per_resource_h": {
-     "queue": 3.18,
-     "qa": 31.0,
-     "review": 3.02,
-     "build": 1.32,
-     "founder": 0.11,
+     "qa": 34.5,
+     "queue": 2.91,
+     "review": 2.82,
+     "founder": 0.54,
+     "build": 0.83,
      "lead": 4.0
     }
    },
    "engine_status": "OPTIMAL/OPTIMAL/FEASIBLE",
    "bounds_ok": true,
-   "p50": "2026-12-19T18:12:49.106362+00:00",
-   "p90": "2026-12-20T03:48:40.780359+00:00",
-   "p50_ist": "Sat 19 Dec 23:42 IST",
-   "p90_ist": "Sun 20 Dec 09:18 IST"
+   "p50": "2026-12-19T23:22:38.850124+00:00",
+   "p90": "2026-12-20T09:51:13.038436+00:00",
+   "p50_ist": "Sun 20 Dec 04:52 IST",
+   "p90_ist": "Sun 20 Dec 15:21 IST"
   },
   "r1": {
-   "p50_h": 97.78,
-   "buffer_h": 14.04,
+   "p50_h": 100.0,
+   "buffer_h": 14.58,
    "bounds": {
-    "cpm_h": 35.73,
-    "resource_h": 97.0,
+    "cpm_h": 33.9,
+    "resource_h": 100.0,
     "resource": "qa",
     "per_resource_h": {
-     "queue": 7.82,
-     "qa": 97.0,
-     "review": 7.57,
-     "build": 2.62,
-     "founder": 0.22,
+     "qa": 100.0,
+     "queue": 7.54,
+     "review": 7.37,
+     "founder": 0.65,
+     "build": 2.14,
      "lead": 4.0
     }
    },
    "engine_status": "OPTIMAL/OPTIMAL/FEASIBLE",
    "bounds_ok": true,
-   "p50": "2026-12-22T12:12:49.106362+00:00",
-   "p90": "2026-12-23T02:15:12.337125+00:00",
-   "p50_ist": "Tue 22 Dec 17:42 IST",
-   "p90_ist": "Wed 23 Dec 07:45 IST"
+   "p50": "2026-12-22T16:52:38.850124+00:00",
+   "p90": "2026-12-23T07:27:17.417178+00:00",
+   "p50_ist": "Tue 22 Dec 22:22 IST",
+   "p90_ist": "Wed 23 Dec 12:57 IST"
   },
   "after": {
-   "p50_h": 112.28,
-   "buffer_h": 14.69,
+   "p50_h": 116.5,
+   "buffer_h": 15.31,
    "bounds": {
-    "cpm_h": 35.73,
-    "resource_h": 111.5,
+    "cpm_h": 33.9,
+    "resource_h": 116.5,
     "resource": "qa",
     "per_resource_h": {
-     "queue": 9.09,
-     "qa": 111.5,
-     "review": 8.29,
-     "build": 2.86,
-     "founder": 0.22,
+     "qa": 116.5,
+     "queue": 8.81,
+     "review": 8.09,
+     "founder": 0.65,
+     "build": 2.37,
      "lead": 4.5
     }
    },
    "engine_status": "OPTIMAL/OPTIMAL/FEASIBLE",
    "bounds_ok": true,
-   "p50": "2026-12-23T02:42:49.106362+00:00",
-   "p90": "2026-12-23T17:24:21.621674+00:00",
-   "p50_ist": "Wed 23 Dec 08:12 IST",
-   "p90_ist": "Wed 23 Dec 22:54 IST"
+   "p50": "2026-12-23T09:22:38.850124+00:00",
+   "p90": "2026-12-24T00:40:57.670438+00:00",
+   "p50_ist": "Wed 23 Dec 14:52 IST",
+   "p90_ist": "Thu 24 Dec 06:10 IST"
   }
  },
  "critical_chain": {
   "film1": [
    {
-    "row": "PR-7630",
-    "task": "merge",
+    "row": "QA-film1",
+    "task": "retest",
     "start": 0.0,
-    "end": 0.78,
-    "res": "queue:product",
+    "end": 2.5,
+    "res": "qa",
     "why": "starts now"
    },
    {
-    "row": "PR-7630",
+    "row": "PR-7749",
     "task": "retest",
-    "start": 0.78,
-    "end": 2.28,
-    "res": "qa",
-    "why": "after its own previous step"
-   },
-   {
-    "row": "PR-7627",
-    "task": "retest",
-    "start": 2.28,
-    "end": 3.78,
+    "start": 2.5,
+    "end": 3.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-A",
+    "row": "PR-7756",
     "task": "retest",
-    "start": 3.78,
-    "end": 4.78,
+    "start": 3.5,
+    "end": 5.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "PR-7736",
     "task": "retest",
-    "start": 4.78,
-    "end": 5.28,
+    "start": 5.0,
+    "end": 5.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "PR-7659",
+    "row": "CL-A",
     "task": "retest",
-    "start": 5.28,
-    "end": 5.78,
+    "start": 5.5,
+    "end": 6.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-D",
+    "row": "PR-7753",
     "task": "retest",
-    "start": 5.78,
-    "end": 6.78,
+    "start": 6.5,
+    "end": 8.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-AM",
+    "row": "PR-7627",
     "task": "retest",
-    "start": 6.78,
-    "end": 7.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-I-1",
-    "task": "retest",
-    "start": 7.28,
-    "end": 8.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-B",
-    "task": "retest",
-    "start": 8.78,
-    "end": 9.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-I-2",
-    "task": "retest",
-    "start": 9.78,
-    "end": 11.28,
+    "start": 8.5,
+    "end": 10.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "PR-7741",
     "task": "retest",
-    "start": 11.28,
-    "end": 11.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-S",
-    "task": "retest",
-    "start": 11.78,
-    "end": 13.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-I-3",
-    "task": "retest",
-    "start": 13.78,
-    "end": 14.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-C",
-    "task": "retest",
-    "start": 14.28,
-    "end": 18.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AK",
-    "task": "retest",
-    "start": 18.28,
-    "end": 24.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-G",
-    "task": "retest",
-    "start": 24.78,
-    "end": 28.28,
+    "start": 10.0,
+    "end": 10.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-AD2",
     "task": "retest",
-    "start": 28.28,
-    "end": 29.28,
+    "start": 10.5,
+    "end": 11.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-L",
+    "row": "CL-I-1",
     "task": "retest",
-    "start": 29.28,
-    "end": 30.78,
+    "start": 11.5,
+    "end": 13.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7751",
+    "task": "retest",
+    "start": 13.0,
+    "end": 15.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-C",
+    "task": "retest",
+    "start": 15.5,
+    "end": 19.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-K",
     "task": "retest",
-    "start": 30.78,
-    "end": 31.78,
+    "start": 19.5,
+    "end": 20.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-I-2",
+    "task": "retest",
+    "start": 20.5,
+    "end": 21.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7748",
+    "task": "retest",
+    "start": 21.5,
+    "end": 26.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-L",
+    "task": "retest",
+    "start": 26.0,
+    "end": 27.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AM",
+    "task": "retest",
+    "start": 27.5,
+    "end": 28.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AK",
+    "task": "retest",
+    "start": 28.0,
+    "end": 34.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    }
   ],
   "r1": [
    {
-    "row": "PR-7630",
-    "task": "merge",
+    "row": "QA-film1",
+    "task": "retest",
     "start": 0.0,
-    "end": 0.78,
-    "res": "queue:product",
+    "end": 2.5,
+    "res": "qa",
     "why": "starts now"
    },
    {
-    "row": "PR-7630",
+    "row": "PR-7749",
     "task": "retest",
-    "start": 0.78,
-    "end": 2.28,
-    "res": "qa",
-    "why": "after its own previous step"
-   },
-   {
-    "row": "PR-7627",
-    "task": "retest",
-    "start": 2.28,
-    "end": 3.78,
+    "start": 2.5,
+    "end": 3.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-A",
+    "row": "PR-7756",
     "task": "retest",
-    "start": 3.78,
-    "end": 4.78,
+    "start": 3.5,
+    "end": 5.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "PR-7736",
     "task": "retest",
-    "start": 4.78,
-    "end": 5.28,
+    "start": 5.0,
+    "end": 5.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "PR-7659",
+    "row": "CL-A",
     "task": "retest",
-    "start": 5.28,
-    "end": 5.78,
+    "start": 5.5,
+    "end": 6.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-D",
+    "row": "PR-7753",
     "task": "retest",
-    "start": 5.78,
-    "end": 6.78,
+    "start": 6.5,
+    "end": 8.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-AM",
+    "row": "PR-7627",
     "task": "retest",
-    "start": 6.78,
-    "end": 7.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-I-1",
-    "task": "retest",
-    "start": 7.28,
-    "end": 8.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-B",
-    "task": "retest",
-    "start": 8.78,
-    "end": 9.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-I-2",
-    "task": "retest",
-    "start": 9.78,
-    "end": 11.28,
+    "start": 8.5,
+    "end": 10.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "PR-7741",
     "task": "retest",
-    "start": 11.28,
-    "end": 11.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-S",
-    "task": "retest",
-    "start": 11.78,
-    "end": 13.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-I-3",
-    "task": "retest",
-    "start": 13.78,
-    "end": 14.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-C",
-    "task": "retest",
-    "start": 14.28,
-    "end": 18.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AK",
-    "task": "retest",
-    "start": 18.28,
-    "end": 24.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-G",
-    "task": "retest",
-    "start": 24.78,
-    "end": 28.28,
+    "start": 10.0,
+    "end": 10.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-AD2",
     "task": "retest",
-    "start": 28.28,
-    "end": 29.28,
+    "start": 10.5,
+    "end": 11.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
-    "row": "CL-L",
+    "row": "CL-I-1",
     "task": "retest",
-    "start": 29.28,
-    "end": 30.78,
+    "start": 11.5,
+    "end": 13.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7751",
+    "task": "retest",
+    "start": 13.0,
+    "end": 15.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-C",
+    "task": "retest",
+    "start": 15.5,
+    "end": 19.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-K",
     "task": "retest",
-    "start": 30.78,
-    "end": 31.78,
+    "start": 19.5,
+    "end": 20.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-I-2",
+    "task": "retest",
+    "start": 20.5,
+    "end": 21.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "PR-7748",
+    "task": "retest",
+    "start": 21.5,
+    "end": 26.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-L",
+    "task": "retest",
+    "start": 26.0,
+    "end": 27.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AM",
+    "task": "retest",
+    "start": 27.5,
+    "end": 28.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AK",
+    "task": "retest",
+    "start": 28.0,
+    "end": 34.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "QA-r1",
+    "task": "retest",
+    "start": 34.5,
+    "end": 35.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "PR-7682",
     "task": "retest",
-    "start": 31.78,
-    "end": 32.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-T-2",
-    "task": "retest",
-    "start": 32.28,
-    "end": 32.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AA2",
-    "task": "retest",
-    "start": 32.78,
-    "end": 34.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AD3",
-    "task": "retest",
-    "start": 34.28,
-    "end": 35.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AC-2",
-    "task": "retest",
-    "start": 35.78,
-    "end": 37.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AO-4",
-    "task": "retest",
-    "start": 37.28,
-    "end": 38.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AP",
-    "task": "retest",
-    "start": 38.28,
-    "end": 39.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-F",
-    "task": "retest",
-    "start": 39.78,
-    "end": 41.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-M-3",
-    "task": "retest",
-    "start": 41.28,
-    "end": 41.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-J-3",
-    "task": "retest",
-    "start": 41.78,
-    "end": 43.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-R-2",
-    "task": "retest",
-    "start": 43.28,
-    "end": 43.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-J-4",
-    "task": "retest",
-    "start": 43.78,
-    "end": 44.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AB-3",
-    "task": "retest",
-    "start": 44.28,
-    "end": 45.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AB-4",
-    "task": "retest",
-    "start": 45.78,
-    "end": 46.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-U",
-    "task": "retest",
-    "start": 46.28,
-    "end": 48.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-V-1",
-    "task": "retest",
-    "start": 48.28,
-    "end": 49.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-J-1",
-    "task": "retest",
-    "start": 49.78,
-    "end": 51.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-H-2",
-    "task": "retest",
-    "start": 51.28,
-    "end": 52.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-R-1",
-    "task": "retest",
-    "start": 52.78,
-    "end": 54.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-H-1",
-    "task": "retest",
-    "start": 54.28,
-    "end": 55.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AC-1",
-    "task": "retest",
-    "start": 55.78,
-    "end": 57.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AB-1",
-    "task": "retest",
-    "start": 57.28,
-    "end": 58.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-W-3",
-    "task": "retest",
-    "start": 58.78,
-    "end": 59.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-N-4",
-    "task": "retest",
-    "start": 59.78,
-    "end": 60.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AO-2",
-    "task": "retest",
-    "start": 60.28,
-    "end": 61.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-V-3",
-    "task": "retest",
-    "start": 61.78,
-    "end": 63.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AO-3",
-    "task": "retest",
-    "start": 63.28,
-    "end": 64.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-V-2",
-    "task": "retest",
-    "start": 64.78,
-    "end": 66.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-T-1",
-    "task": "retest",
-    "start": 66.28,
-    "end": 67.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-J-2",
-    "task": "retest",
-    "start": 67.78,
-    "end": 69.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-X-2",
-    "task": "retest",
-    "start": 69.28,
-    "end": 70.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AO-1",
-    "task": "retest",
-    "start": 70.78,
-    "end": 72.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-N-2",
-    "task": "retest",
-    "start": 72.28,
-    "end": 73.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-Y",
-    "task": "retest",
-    "start": 73.78,
-    "end": 75.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-M-2",
-    "task": "retest",
-    "start": 75.28,
-    "end": 76.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-X-1",
-    "task": "retest",
-    "start": 76.78,
-    "end": 78.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-W-1",
-    "task": "retest",
-    "start": 78.28,
-    "end": 79.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-P",
-    "task": "retest",
-    "start": 79.78,
-    "end": 82.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-M-1",
-    "task": "retest",
-    "start": 82.78,
-    "end": 84.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AI",
-    "task": "retest",
-    "start": 84.28,
-    "end": 85.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-O",
-    "task": "retest",
-    "start": 85.28,
-    "end": 86.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-N-3",
-    "task": "retest",
-    "start": 86.78,
-    "end": 88.28,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-W-2",
-    "task": "retest",
-    "start": 88.28,
-    "end": 89.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-AA1",
-    "task": "retest",
-    "start": 89.78,
-    "end": 91.78,
-    "res": "qa",
-    "why": "waits for a free qa (limiting resource)"
-   },
-   {
-    "row": "CL-N-1",
-    "task": "retest",
-    "start": 91.78,
-    "end": 93.28,
+    "start": 35.0,
+    "end": 35.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "CL-AB-2",
     "task": "retest",
-    "start": 93.28,
-    "end": 94.78,
+    "start": 35.5,
+    "end": 37.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AC-1",
+    "task": "retest",
+    "start": 37.0,
+    "end": 38.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-M-2",
+    "task": "retest",
+    "start": 38.5,
+    "end": 40.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-M-3",
+    "task": "retest",
+    "start": 40.0,
+    "end": 40.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AC-2",
+    "task": "retest",
+    "start": 40.5,
+    "end": 42.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-N-1",
+    "task": "retest",
+    "start": 42.0,
+    "end": 43.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-N-2",
+    "task": "retest",
+    "start": 43.5,
+    "end": 45.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AD3",
+    "task": "retest",
+    "start": 45.0,
+    "end": 46.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-N-3",
+    "task": "retest",
+    "start": 46.5,
+    "end": 48.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-O",
+    "task": "retest",
+    "start": 48.0,
+    "end": 49.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AI",
+    "task": "retest",
+    "start": 49.5,
+    "end": 50.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-R-1",
+    "task": "retest",
+    "start": 50.5,
+    "end": 52.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-T-1",
+    "task": "retest",
+    "start": 52.0,
+    "end": 53.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AO-1",
+    "task": "retest",
+    "start": 53.5,
+    "end": 55.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-V-1",
+    "task": "retest",
+    "start": 55.0,
+    "end": 56.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-V-2",
+    "task": "retest",
+    "start": 56.5,
+    "end": 58.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AO-2",
+    "task": "retest",
+    "start": 58.0,
+    "end": 59.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-W-1",
+    "task": "retest",
+    "start": 59.5,
+    "end": 61.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AO-4",
+    "task": "retest",
+    "start": 61.0,
+    "end": 62.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AB-1",
+    "task": "retest",
+    "start": 62.0,
+    "end": 63.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AP",
+    "task": "retest",
+    "start": 63.5,
+    "end": 64.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-J-1",
+    "task": "retest",
+    "start": 64.5,
+    "end": 66.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-H-1",
+    "task": "retest",
+    "start": 66.0,
+    "end": 67.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-J-2",
+    "task": "retest",
+    "start": 67.5,
+    "end": 69.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AA2",
+    "task": "retest",
+    "start": 69.0,
+    "end": 70.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AB-4",
+    "task": "retest",
+    "start": 70.5,
+    "end": 71.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-W-2",
+    "task": "retest",
+    "start": 71.0,
+    "end": 72.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-X-2",
+    "task": "retest",
+    "start": 72.5,
+    "end": 74.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AO-3",
+    "task": "retest",
+    "start": 74.0,
+    "end": 75.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-R-2",
+    "task": "retest",
+    "start": 75.5,
+    "end": 76.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-T-2",
+    "task": "retest",
+    "start": 76.0,
+    "end": 76.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-H-2",
+    "task": "retest",
+    "start": 76.5,
+    "end": 77.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-W-3",
+    "task": "retest",
+    "start": 77.5,
+    "end": 78.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-M-1",
+    "task": "retest",
+    "start": 78.5,
+    "end": 80.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-F",
+    "task": "retest",
+    "start": 80.0,
+    "end": 81.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-J-3",
+    "task": "retest",
+    "start": 81.5,
+    "end": 83.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-V-3",
+    "task": "retest",
+    "start": 83.0,
+    "end": 84.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AB-3",
+    "task": "retest",
+    "start": 84.5,
+    "end": 86.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-N-4",
+    "task": "retest",
+    "start": 86.0,
+    "end": 86.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-P",
+    "task": "retest",
+    "start": 86.5,
+    "end": 89.5,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    },
    {
     "row": "PR-7484",
     "task": "retest",
-    "start": 94.78,
-    "end": 97.78,
+    "start": 89.5,
+    "end": 92.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-U",
+    "task": "retest",
+    "start": 92.5,
+    "end": 94.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-Y",
+    "task": "retest",
+    "start": 94.5,
+    "end": 96.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-J-4",
+    "task": "retest",
+    "start": 96.0,
+    "end": 96.5,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-X-1",
+    "task": "retest",
+    "start": 96.5,
+    "end": 98.0,
+    "res": "qa",
+    "why": "waits for a free qa (limiting resource)"
+   },
+   {
+    "row": "CL-AA1",
+    "task": "retest",
+    "start": 98.0,
+    "end": 100.0,
     "res": "qa",
     "why": "waits for a free qa (limiting resource)"
    }
@@ -1161,54 +1134,54 @@
   "status": "OPTIMAL/OPTIMAL/FEASIBLE",
   "bounds": {
    "flight": {
-    "cpm_h": 4.65,
-    "resource_h": 8.0,
+    "cpm_h": 5.28,
+    "resource_h": 17.5,
     "resource": "qa",
     "per_resource_h": {
-     "queue": 2.8,
-     "qa": 8.0,
-     "founder": 1.52,
+     "queue": 3.33,
+     "qa": 17.5,
+     "founder": 2.38,
      "lead": 0.75,
-     "review": 3.08,
-     "build": 0.88
+     "review": 3.58,
+     "build": 0.54
     }
    },
    "film1": {
-    "cpm_h": 9.63,
-    "resource_h": 31.0,
+    "cpm_h": 7.53,
+    "resource_h": 34.5,
     "resource": "qa",
     "per_resource_h": {
-     "queue": 3.18,
-     "qa": 31.0,
-     "review": 3.02,
-     "build": 1.32,
-     "founder": 0.11,
+     "qa": 34.5,
+     "queue": 2.91,
+     "review": 2.82,
+     "founder": 0.54,
+     "build": 0.83,
      "lead": 4.0
     }
    },
    "r1": {
-    "cpm_h": 35.73,
-    "resource_h": 97.0,
+    "cpm_h": 33.9,
+    "resource_h": 100.0,
     "resource": "qa",
     "per_resource_h": {
-     "queue": 7.82,
-     "qa": 97.0,
-     "review": 7.57,
-     "build": 2.62,
-     "founder": 0.22,
+     "qa": 100.0,
+     "queue": 7.54,
+     "review": 7.37,
+     "founder": 0.65,
+     "build": 2.14,
      "lead": 4.0
     }
    },
    "after": {
-    "cpm_h": 35.73,
-    "resource_h": 111.5,
+    "cpm_h": 33.9,
+    "resource_h": 116.5,
     "resource": "qa",
     "per_resource_h": {
-     "queue": 9.09,
-     "qa": 111.5,
-     "review": 8.29,
-     "build": 2.86,
-     "founder": 0.22,
+     "qa": 116.5,
+     "queue": 8.81,
+     "review": 8.09,
+     "founder": 0.65,
+     "build": 2.37,
      "lead": 4.5
     }
    }
@@ -1217,55 +1190,15 @@
  },
  "lane_starts": [
   {
-   "at": "Fri 18 Dec 15:55 IST",
+   "at": "Fri 18 Dec 18:22 IST",
    "h": 0.0,
    "lane": "build",
-   "row": "CL-AA1",
+   "row": "CL-AM",
    "task": "build",
-   "title": "Person matching at arrival and Find (4 rows)"
+   "title": "Passkey on the staging pool (1 rows)"
   },
   {
-   "at": "Fri 18 Dec 15:55 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "CL-AD2",
-   "task": "build",
-   "title": "Sign-up verify page (2 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 15:55 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "CL-AH-1",
-   "task": "build",
-   "title": "Settings and console one-offs (3 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 15:55 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "CL-AP",
-   "task": "build",
-   "title": "Signing and pay door pages (3 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 15:55 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "CL-Z-1",
-   "task": "build",
-   "title": "Server repeat and concurrency (3 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 15:55 IST",
-   "h": 0.0,
-   "lane": "build",
-   "row": "PR-6527",
-   "task": "build",
-   "title": "runtime: R1.1 DD-3 \u2014 compiled production image; migrations f"
-  },
-  {
-   "at": "Fri 18 Dec 15:55 IST",
+   "at": "Fri 18 Dec 18:22 IST",
    "h": 0.0,
    "lane": "lead",
    "row": "PR-7021",
@@ -1273,31 +1206,47 @@
    "title": "records: 14 Dec rows for the next lanes (P-1013 20:00 rows, "
   },
   {
-   "at": "Fri 18 Dec 15:55 IST",
-   "h": 0.0,
-   "lane": "review",
-   "row": "PR-7182",
-   "task": "review",
-   "title": "pipeline: Enforcer C22 + P-1030 \u2014 no idle standbys; auto-com"
-  },
-  {
-   "at": "Fri 18 Dec 15:55 IST",
+   "at": "Fri 18 Dec 18:22 IST",
    "h": 0.0,
    "lane": "build",
-   "row": "PR-7371",
+   "row": "PR-7057",
    "task": "build",
-   "title": "pipeline: GOLDEN-BOTH-STATES \u2014 every PR's suites run the gol"
+   "title": "runtime: RDS-ROTATION-INSIGHTS \u2014 RDS rotates the admin passw"
   },
   {
-   "at": "Fri 18 Dec 15:55 IST",
+   "at": "Fri 18 Dec 18:22 IST",
    "h": 0.0,
    "lane": "build",
-   "row": "PR-7484",
+   "row": "PR-7464",
    "task": "build",
-   "title": "screens: bulk Minor fixes, group I (validation and limits) \u2014"
+   "title": "runtime: RESET-POLL-WINDOW \u2014 the demo reset holds the won-pr"
   },
   {
-   "at": "Fri 18 Dec 15:55 IST",
+   "at": "Fri 18 Dec 18:22 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-7588",
+   "task": "build",
+   "title": "runtime: SOCIAL-SIGN-IN part b \u2014 invited staff sign in with "
+  },
+  {
+   "at": "Fri 18 Dec 18:22 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-7669",
+   "task": "build",
+   "title": "records: requirements copy 2026-12-18 (the team's 15 Dec set"
+  },
+  {
+   "at": "Fri 18 Dec 18:22 IST",
+   "h": 0.0,
+   "lane": "build",
+   "row": "PR-7723",
+   "task": "build",
+   "title": "runtime: SE2-TEAM-REFUSAL-WORDS (C6.11) \u2014 the case team's re"
+  },
+  {
+   "at": "Fri 18 Dec 18:22 IST",
    "h": 0.0,
    "lane": "build",
    "row": "PR-7732",
@@ -1305,433 +1254,459 @@
    "title": "screens: UI-9 (UI-SHELL-POLISH) \u2014 case tabs with their own a"
   },
   {
-   "at": "Fri 18 Dec 15:55 IST",
+   "at": "Fri 18 Dec 18:22 IST",
+   "h": 0.0,
+   "lane": "review",
+   "row": "PR-7749",
+   "task": "review",
+   "title": "screens: BUG-BATCH-B \u2014 film-path Minor batch B: QA-1313, QA-"
+  },
+  {
+   "at": "Fri 18 Dec 18:22 IST",
    "h": 0.0,
    "lane": "build",
-   "row": "PR-7736",
+   "row": "PR-7763",
    "task": "build",
-   "title": "runtime: QA-1421 \u2014 the client portal warns before it signs a"
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-A2 \u2014 the Tasks pill takes "
   },
   {
-   "at": "Fri 18 Dec 15:59 IST",
-   "h": 0.07,
+   "at": "Fri 18 Dec 18:22 IST",
+   "h": 0.0,
    "lane": "build",
-   "row": "PR-7057",
+   "row": "PR-7764",
    "task": "build",
-   "title": "runtime: RDS-ROTATION-INSIGHTS \u2014 RDS rotates the admin passw"
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-7 \u2014 Plan and billing as ca"
   },
   {
-   "at": "Fri 18 Dec 15:59 IST",
-   "h": 0.07,
+   "at": "Fri 18 Dec 18:22 IST",
+   "h": 0.0,
    "lane": "build",
-   "row": "PR-7742",
+   "row": "PR-7765",
    "task": "build",
-   "title": "pipeline: ESTIMATE-STD \u2014 founder-facing dates only from fore"
+   "title": "pipeline: STALL-1218 \u2014 the Enforcer catches stalls it missed"
   },
   {
-   "at": "Fri 18 Dec 16:03 IST",
-   "h": 0.13,
-   "lane": "build",
-   "row": "PR-7546",
-   "task": "build",
-   "title": "UX-IA-PER-SCREEN (R1.80): what sits inside every screen, 69 "
+   "at": "Fri 18 Dec 18:22 IST",
+   "h": 0.0,
+   "lane": "qa",
+   "row": "QA-film1",
+   "task": "retest",
+   "title": "retest of 5 merged rows"
   },
   {
-   "at": "Fri 18 Dec 16:04 IST",
-   "h": 0.15,
-   "lane": "build",
-   "row": "PR-6677",
-   "task": "build",
-   "title": "pipeline: STAGING-DISPATCH-ALLOW \u2014 the lane REST guard allow"
-  },
-  {
-   "at": "Fri 18 Dec 16:05 IST",
-   "h": 0.17,
-   "lane": "build",
-   "row": "CL-AJ-1",
-   "task": "build",
-   "title": "Tests and tools only (3 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 16:05 IST",
-   "h": 0.17,
-   "lane": "build",
-   "row": "PR-7039",
-   "task": "build",
-   "title": "runtime: RDS-OWNER-LOGIN-ROLE \u2014 the owner's address signs in"
-  },
-  {
-   "at": "Fri 18 Dec 16:05 IST",
-   "h": 0.17,
-   "lane": "build",
-   "row": "PR-7522",
-   "task": "build",
-   "title": "runtime: R1.1 STAGING-PRODUCTION-READY \u2014 staging's six peopl"
-  },
-  {
-   "at": "Fri 18 Dec 16:05 IST",
-   "h": 0.17,
+   "at": "Fri 18 Dec 18:23 IST",
+   "h": 0.02,
    "lane": "build",
    "row": "PR-7677",
    "task": "build",
    "title": "screens: R1.80 UI-SHELL-POLISH UI-2 \u2014 the side menu's look ("
   },
   {
-   "at": "Fri 18 Dec 16:07 IST",
-   "h": 0.2,
-   "lane": "review",
-   "row": "PR-7634",
-   "task": "review",
-   "title": "screens: UI-6 (UI-SHELL-POLISH) \u2014 case page header: the next"
-  },
-  {
-   "at": "Fri 18 Dec 16:07 IST",
-   "h": 0.2,
-   "lane": "review",
-   "row": "PR-7679",
-   "task": "review",
-   "title": "screens: UI-8 (UI-SHELL-POLISH) \u2014 Open a case becomes the ri"
-  },
-  {
-   "at": "Fri 18 Dec 16:08 IST",
-   "h": 0.22,
+   "at": "Fri 18 Dec 18:26 IST",
+   "h": 0.07,
    "lane": "build",
-   "row": "CL-G",
+   "row": "PR-7484",
    "task": "build",
-   "title": "Date, time and phone formatting (7 rows)"
+   "title": "screens: bulk Minor fixes, group I (validation and limits) \u2014"
   },
   {
-   "at": "Fri 18 Dec 16:09 IST",
-   "h": 0.23,
+   "at": "Fri 18 Dec 18:27 IST",
+   "h": 0.08,
    "lane": "build",
-   "row": "CL-AM",
+   "row": "CL-AC-1",
    "task": "build",
-   "title": "Passkey on the staging pool (1 rows)"
+   "title": "Messages and consent (3 rows)"
   },
   {
-   "at": "Fri 18 Dec 16:09 IST",
-   "h": 0.23,
+   "at": "Fri 18 Dec 18:27 IST",
+   "h": 0.08,
    "lane": "build",
-   "row": "PR-7588",
+   "row": "PR-7546",
    "task": "build",
-   "title": "runtime: SOCIAL-SIGN-IN part b \u2014 invited staff sign in with "
+   "title": "UX-IA-PER-SCREEN (R1.80): what sits inside every screen, 69 "
   },
   {
-   "at": "Fri 18 Dec 16:09 IST",
-   "h": 0.23,
+   "at": "Fri 18 Dec 18:28 IST",
+   "h": 0.1,
    "lane": "build",
-   "row": "PR-7723",
+   "row": "CL-AH-1",
    "task": "build",
-   "title": "runtime: SE2-TEAM-REFUSAL-WORDS (C6.11) \u2014 the case team's re"
+   "title": "Settings and console one-offs (3 rows)"
   },
   {
-   "at": "Fri 18 Dec 16:10 IST",
-   "h": 0.25,
-   "lane": "lead",
-   "row": "CL-AK",
-   "task": "shape",
-   "title": "Records rulings (13 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 16:14 IST",
-   "h": 0.32,
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.17,
    "lane": "build",
-   "row": "PR-7741",
+   "row": "CL-AA1",
    "task": "build",
-   "title": "runtime: QA-1420 \u2014 staff change their own password on My acc"
+   "title": "Person matching at arrival and Find (4 rows)"
   },
   {
-   "at": "Fri 18 Dec 16:15 IST",
-   "h": 0.33,
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.17,
    "lane": "build",
    "row": "CL-AA2",
    "task": "build",
    "title": "Booking background jobs (3 rows)"
   },
   {
-   "at": "Fri 18 Dec 16:16 IST",
-   "h": 0.35,
-   "lane": "build",
-   "row": "PR-7464",
-   "task": "build",
-   "title": "runtime: RESET-POLL-WINDOW \u2014 the demo reset holds the won-pr"
-  },
-  {
-   "at": "Fri 18 Dec 16:16 IST",
-   "h": 0.35,
-   "lane": "build",
-   "row": "PR-7669",
-   "task": "build",
-   "title": "records: requirements copy 2026-12-18 (the team's 15 Dec set"
-  },
-  {
-   "at": "Fri 18 Dec 16:17 IST",
-   "h": 0.37,
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.17,
    "lane": "build",
    "row": "CL-AI",
    "task": "build",
    "title": "Trust and pay-link state (2 rows)"
   },
   {
-   "at": "Fri 18 Dec 16:18 IST",
-   "h": 0.38,
-   "lane": "review",
-   "row": "PR-7484",
-   "task": "review",
-   "title": "screens: bulk Minor fixes, group I (validation and limits) \u2014"
-  },
-  {
-   "at": "Fri 18 Dec 16:24 IST",
-   "h": 0.48,
-   "lane": "review",
-   "row": "PR-7522",
-   "task": "review",
-   "title": "runtime: R1.1 STAGING-PRODUCTION-READY \u2014 staging's six peopl"
-  },
-  {
-   "at": "Fri 18 Dec 16:35 IST",
-   "h": 0.67,
-   "lane": "review",
-   "row": "PR-7064",
-   "task": "review",
-   "title": "tooling: decision-impact counts named backlog rows that cite"
-  },
-  {
-   "at": "Fri 18 Dec 16:38 IST",
-   "h": 0.72,
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.17,
    "lane": "build",
-   "row": "CL-AC-1",
+   "row": "PR-7371",
    "task": "build",
-   "title": "Messages and consent (3 rows)"
+   "title": "pipeline: GOLDEN-BOTH-STATES \u2014 every PR's suites run the gol"
   },
   {
-   "at": "Fri 18 Dec 16:40 IST",
-   "h": 0.75,
+   "at": "Fri 18 Dec 18:32 IST",
+   "h": 0.17,
    "lane": "build",
-   "row": "CL-AK",
+   "row": "PR-7747",
    "task": "build",
-   "title": "Records rulings (13 rows)"
+   "title": "runtime: R1.80 CORP-GOLDEN \u2014 the golden story's Sample emplo"
   },
   {
-   "at": "Fri 18 Dec 16:42 IST",
-   "h": 0.78,
-   "lane": "build",
-   "row": "CL-A",
-   "task": "build",
-   "title": "Shell route guard (2 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 16:42 IST",
-   "h": 0.78,
-   "lane": "qa",
-   "row": "PR-7630",
-   "task": "retest",
-   "title": "runtime: R1.80 STRAY-PICKER-SESSION (FILM-MAJORS-FIX) \u2014 the "
-  },
-  {
-   "at": "Fri 18 Dec 16:43 IST",
-   "h": 0.8,
+   "at": "Fri 18 Dec 18:33 IST",
+   "h": 0.18,
    "lane": "review",
+   "row": "PR-7679",
+   "task": "review",
+   "title": "screens: UI-8 (UI-SHELL-POLISH) \u2014 Open a case becomes the ri"
+  },
+  {
+   "at": "Fri 18 Dec 18:36 IST",
+   "h": 0.23,
+   "lane": "build",
+   "row": "CL-AD2",
+   "task": "build",
+   "title": "Sign-up verify page (2 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 18:36 IST",
+   "h": 0.23,
+   "lane": "build",
    "row": "PR-6527",
-   "task": "review",
+   "task": "build",
    "title": "runtime: R1.1 DD-3 \u2014 compiled production image; migrations f"
   },
   {
-   "at": "Fri 18 Dec 16:47 IST",
-   "h": 0.87,
+   "at": "Fri 18 Dec 18:36 IST",
+   "h": 0.23,
+   "lane": "build",
+   "row": "PR-7039",
+   "task": "build",
+   "title": "runtime: RDS-OWNER-LOGIN-ROLE \u2014 the owner's address signs in"
+  },
+  {
+   "at": "Fri 18 Dec 18:38 IST",
+   "h": 0.27,
+   "lane": "build",
+   "row": "PR-7522",
+   "task": "build",
+   "title": "runtime: R1.1 STAGING-PRODUCTION-READY \u2014 staging's six peopl"
+  },
+  {
+   "at": "Fri 18 Dec 18:40 IST",
+   "h": 0.3,
+   "lane": "build",
+   "row": "PR-6677",
+   "task": "build",
+   "title": "pipeline: STAGING-DISPATCH-ALLOW \u2014 the lane REST guard allow"
+  },
+  {
+   "at": "Fri 18 Dec 18:40 IST",
+   "h": 0.3,
+   "lane": "build",
+   "row": "PR-7754",
+   "task": "build",
+   "title": "pipeline: WIP-CAP-APPROVED \u2014 wip-cap counts only approved pr"
+  },
+  {
+   "at": "Fri 18 Dec 18:40 IST",
+   "h": 0.3,
    "lane": "review",
-   "row": "CL-AA2",
+   "row": "PR-7765",
    "task": "review",
-   "title": "Booking background jobs (3 rows)"
+   "title": "pipeline: STALL-1218 \u2014 the Enforcer catches stalls it missed"
   },
   {
-   "at": "Fri 18 Dec 16:49 IST",
-   "h": 0.9,
-   "lane": "lead",
-   "row": "CL-AK",
-   "task": "review",
-   "title": "Records rulings (13 rows)"
+   "at": "Fri 18 Dec 18:42 IST",
+   "h": 0.33,
+   "lane": "build",
+   "row": "CL-Z-1",
+   "task": "build",
+   "title": "Server repeat and concurrency (3 rows)"
   },
   {
-   "at": "Fri 18 Dec 16:53 IST",
-   "h": 0.97,
-   "lane": "review",
-   "row": "PR-7731",
-   "task": "review",
-   "title": "tests: UI-SHELL-TESTS \u2014 PR body in product/qa/reviews/, wher"
-  },
-  {
-   "at": "Fri 18 Dec 16:59 IST",
-   "h": 1.07,
-   "lane": "review",
-   "row": "PR-7588",
-   "task": "review",
-   "title": "runtime: SOCIAL-SIGN-IN part b \u2014 invited staff sign in with "
-  },
-  {
-   "at": "Fri 18 Dec 17:04 IST",
-   "h": 1.15,
+   "at": "Fri 18 Dec 18:50 IST",
+   "h": 0.47,
    "lane": "review",
    "row": "PR-7371",
    "task": "review",
    "title": "pipeline: GOLDEN-BOTH-STATES \u2014 every PR's suites run the gol"
   },
   {
-   "at": "Fri 18 Dec 17:04 IST",
-   "h": 1.15,
+   "at": "Fri 18 Dec 18:51 IST",
+   "h": 0.48,
+   "lane": "review",
+   "row": "PR-7484",
+   "task": "review",
+   "title": "screens: bulk Minor fixes, group I (validation and limits) \u2014"
+  },
+  {
+   "at": "Fri 18 Dec 18:54 IST",
+   "h": 0.53,
    "lane": "lead",
-   "row": "UI-10",
-   "task": "shape",
-   "title": "UI-SHELL-POLISH UI-10 (settings and My account, after part 1"
-  },
-  {
-   "at": "Fri 18 Dec 17:12 IST",
-   "h": 1.28,
-   "lane": "review",
-   "row": "CL-AH-1",
+   "row": "PR-7669",
    "task": "review",
-   "title": "Settings and console one-offs (3 rows)"
+   "title": "records: requirements copy 2026-12-18 (the team's 15 Dec set"
   },
   {
-   "at": "Fri 18 Dec 17:21 IST",
-   "h": 1.43,
+   "at": "Fri 18 Dec 19:02 IST",
+   "h": 0.67,
    "lane": "review",
-   "row": "PR-7620",
+   "row": "PR-7736",
    "task": "review",
-   "title": "qa: after-merge 17 Dec \u2014 carry over #7379's records (16 Dec "
+   "title": "runtime: QA-1421 \u2014 the client portal warns before it signs a"
   },
   {
-   "at": "Fri 18 Dec 17:22 IST",
-   "h": 1.45,
+   "at": "Fri 18 Dec 19:09 IST",
+   "h": 0.78,
+   "lane": "build",
+   "row": "CL-A",
+   "task": "build",
+   "title": "Shell route guard (2 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:09 IST",
+   "h": 0.78,
    "lane": "build",
    "row": "CL-C",
    "task": "build",
    "title": "Shell frame (8 rows)"
   },
   {
-   "at": "Fri 18 Dec 17:24 IST",
-   "h": 1.48,
+   "at": "Fri 18 Dec 19:09 IST",
+   "h": 0.78,
+   "lane": "review",
+   "row": "PR-7747",
+   "task": "review",
+   "title": "runtime: R1.80 CORP-GOLDEN \u2014 the golden story's Sample emplo"
+  },
+  {
+   "at": "Fri 18 Dec 19:09 IST",
+   "h": 0.78,
+   "lane": "lead",
+   "row": "UI-A2",
+   "task": "shape",
+   "title": "UI-SHELL-POLISH UI-A2"
+  },
+  {
+   "at": "Fri 18 Dec 19:19 IST",
+   "h": 0.95,
+   "lane": "review",
+   "row": "CL-Z-1",
+   "task": "review",
+   "title": "Server repeat and concurrency (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:20 IST",
+   "h": 0.97,
+   "lane": "review",
+   "row": "PR-7764",
+   "task": "review",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-7 \u2014 Plan and billing as ca"
+  },
+  {
+   "at": "Fri 18 Dec 19:31 IST",
+   "h": 1.15,
+   "lane": "review",
+   "row": "CL-AA2",
+   "task": "review",
+   "title": "Booking background jobs (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:31 IST",
+   "h": 1.15,
+   "lane": "build",
+   "row": "CL-AP",
+   "task": "build",
+   "title": "Signing and pay door pages (2 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:31 IST",
+   "h": 1.15,
+   "lane": "build",
+   "row": "CL-H-1",
+   "task": "build",
+   "title": "Wide tables at narrow widths (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 19:31 IST",
+   "h": 1.15,
+   "lane": "review",
+   "row": "PR-6677",
+   "task": "review",
+   "title": "pipeline: STAGING-DISPATCH-ALLOW \u2014 the lane REST guard allow"
+  },
+  {
+   "at": "Fri 18 Dec 19:38 IST",
+   "h": 1.27,
+   "lane": "review",
+   "row": "PR-7588",
+   "task": "review",
+   "title": "runtime: SOCIAL-SIGN-IN part b \u2014 invited staff sign in with "
+  },
+  {
+   "at": "Fri 18 Dec 19:39 IST",
+   "h": 1.28,
+   "lane": "lead",
+   "row": "UI-5",
+   "task": "shape",
+   "title": "UI-SHELL-POLISH UI-5 (waits on #7631)"
+  },
+  {
+   "at": "Fri 18 Dec 19:39 IST",
+   "h": 1.28,
+   "lane": "build",
+   "row": "UI-A2",
+   "task": "build",
+   "title": "UI-SHELL-POLISH UI-A2"
+  },
+  {
+   "at": "Fri 18 Dec 19:44 IST",
+   "h": 1.37,
    "lane": "review",
    "row": "CL-A",
    "task": "review",
    "title": "Shell route guard (2 rows)"
   },
   {
-   "at": "Fri 18 Dec 17:28 IST",
-   "h": 1.55,
+   "at": "Fri 18 Dec 19:49 IST",
+   "h": 1.45,
    "lane": "review",
-   "row": "PR-7723",
+   "row": "PR-6527",
    "task": "review",
-   "title": "runtime: SE2-TEAM-REFUSAL-WORDS (C6.11) \u2014 the case team's re"
+   "title": "runtime: R1.1 DD-3 \u2014 compiled production image; migrations f"
   },
   {
-   "at": "Fri 18 Dec 17:34 IST",
-   "h": 1.65,
-   "lane": "build",
-   "row": "CL-B",
-   "task": "build",
-   "title": "Not-found and failed-read states (2 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 17:34 IST",
-   "h": 1.65,
-   "lane": "lead",
-   "row": "PR-7546",
-   "task": "review",
-   "title": "UX-IA-PER-SCREEN (R1.80): what sits inside every screen, 69 "
-  },
-  {
-   "at": "Fri 18 Dec 17:34 IST",
-   "h": 1.65,
-   "lane": "build",
-   "row": "UI-10",
-   "task": "build",
-   "title": "UI-SHELL-POLISH UI-10 (settings and My account, after part 1"
-  },
-  {
-   "at": "Fri 18 Dec 17:36 IST",
-   "h": 1.68,
+   "at": "Fri 18 Dec 19:56 IST",
+   "h": 1.57,
    "lane": "review",
-   "row": "CL-AA1",
+   "row": "PR-7064",
    "task": "review",
-   "title": "Person matching at arrival and Find (4 rows)"
+   "title": "tooling: decision-impact counts named backlog rows that cite"
   },
   {
-   "at": "Fri 18 Dec 17:39 IST",
-   "h": 1.73,
+   "at": "Fri 18 Dec 20:00 IST",
+   "h": 1.63,
    "lane": "review",
-   "row": "CL-AC-1",
+   "row": "PR-7182",
    "task": "review",
-   "title": "Messages and consent (3 rows)"
+   "title": "pipeline: Enforcer C22 + P-1030 \u2014 no idle standbys; auto-com"
   },
   {
-   "at": "Fri 18 Dec 17:40 IST",
+   "at": "Fri 18 Dec 20:07 IST",
    "h": 1.75,
-   "lane": "review",
-   "row": "PR-7742",
-   "task": "review",
-   "title": "pipeline: ESTIMATE-STD \u2014 founder-facing dates only from fore"
+   "lane": "build",
+   "row": "CL-K",
+   "task": "build",
+   "title": "Release numbered two ways (2 rows)"
   },
   {
-   "at": "Fri 18 Dec 17:49 IST",
-   "h": 1.9,
+   "at": "Fri 18 Dec 20:09 IST",
+   "h": 1.78,
+   "lane": "build",
+   "row": "UI-5",
+   "task": "build",
+   "title": "UI-SHELL-POLISH UI-5 (waits on #7631)"
+  },
+  {
+   "at": "Fri 18 Dec 20:09 IST",
+   "h": 1.78,
    "lane": "lead",
-   "row": "UI-7",
+   "row": "UI-8b",
    "task": "shape",
-   "title": "UI-SHELL-POLISH UI-7"
+   "title": "UI-SHELL-POLISH UI-8b (after UI-8 #7679)"
   },
   {
-   "at": "Fri 18 Dec 17:59 IST",
-   "h": 2.07,
+   "at": "Fri 18 Dec 20:11 IST",
+   "h": 1.82,
+   "lane": "build",
+   "row": "CL-I-1",
+   "task": "build",
+   "title": "Build notes on screen (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 20:11 IST",
+   "h": 1.82,
    "lane": "review",
+   "row": "PR-7756",
+   "task": "review",
+   "title": "qa: after-merge retest QA-RETEST-1218 \u2014 closed QA-1340, QA-1"
+  },
+  {
+   "at": "Fri 18 Dec 20:18 IST",
+   "h": 1.93,
+   "lane": "review",
+   "row": "CL-AH-1",
+   "task": "review",
+   "title": "Settings and console one-offs (3 rows)"
+  },
+  {
+   "at": "Fri 18 Dec 20:18 IST",
+   "h": 1.93,
+   "lane": "build",
    "row": "CL-AJ-1",
-   "task": "review",
+   "task": "build",
    "title": "Tests and tools only (3 rows)"
-  },
-  {
-   "at": "Fri 18 Dec 18:05 IST",
-   "h": 2.17,
-   "lane": "review",
-   "row": "CL-C",
-   "task": "review",
-   "title": "Shell frame (8 rows)"
   }
  ],
  "resource_use_h": {
+  "qa": {
+   "test": 6.0,
+   "product": 102.5,
+   "pipeline": 1.5,
+   "records": 6.5
+  },
   "queue:product": {
-   "product": 78.4,
-   "test": 2.4
+   "product": 75.2,
+   "test": 4.0
   },
   "queue:records": {
    "records": 0.5
   },
-  "qa": {
-   "product": 105.0,
-   "records": 6.5
-  },
   "founder": {
-   "pipeline": 5.6
+   "pipeline": 8.8
   },
   "queue:pipeline": {
-   "pipeline": 2.8
+   "pipeline": 4.4
   },
   "lead": {
    "records": 1.6,
    "product": 3.5
   },
   "review": {
-   "pipeline": 5.0,
-   "product": 34.6,
+   "pipeline": 8.0,
+   "product": 31.7,
    "test": 1.0
   },
   "build": {
-   "pipeline": 0.6,
-   "product": 30.8,
+   "pipeline": 0.8,
+   "product": 25.4,
    "records": 0.0
   },
   "GitHub runners (PR checks)": {
-   "pipeline": 1.2,
-   "product": 17.2,
+   "pipeline": 1.6,
+   "product": 16.2,
    "records": 0.3
   }
  },
@@ -1759,8 +1734,8 @@
   },
   {
    "lever": "+1 qa retest lane",
-   "film1_sooner_h": 15.5,
-   "r1_sooner_h": 48.5,
+   "film1_sooner_h": 16.7,
+   "r1_sooner_h": 49.7,
    "cost": "one more cloud session (weekly plan), US$0 paid",
    "quality_risk": "none: retests read only"
   },
@@ -1774,6 +1749,63 @@
  ],
  "rows": [
   {
+   "id": "QA-film1",
+   "title": "retest of 5 merged rows",
+   "type": "test",
+   "stage": "merged",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    1072,
+    1111,
+    1122,
+    1342,
+    1345
+   ],
+   "depends_on": [],
+   "files": 0,
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 20:52 IST"
+  },
+  {
+   "id": "QA-r1",
+   "title": "retest of 1 merged rows",
+   "type": "test",
+   "stage": "merged",
+   "bar": "r1",
+   "size": null,
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    509
+   ],
+   "depends_on": [],
+   "files": 0,
+   "start": "Sun 20 Dec 04:52 IST",
+   "end": "Sun 20 Dec 05:22 IST"
+  },
+  {
+   "id": "QA-after",
+   "title": "retest of 3 merged rows",
+   "type": "test",
+   "stage": "merged",
+   "bar": "after",
+   "size": null,
+   "size_assumed": null,
+   "pr": null,
+   "qa_rows": [
+    744,
+    1291,
+    1348
+   ],
+   "depends_on": [],
+   "files": 0,
+   "start": "Wed 23 Dec 11:52 IST",
+   "end": "Wed 23 Dec 13:22 IST"
+  },
+  {
    "id": "PR-7678",
    "title": "screens: SHOW-PASSWORD \u2014 a \"Show password\" button on the sign-up, sign-in and set-password",
    "type": "product",
@@ -1785,8 +1817,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 29,
-   "start": "Fri 18 Dec 16:35 IST",
-   "end": "Fri 18 Dec 17:22 IST"
+   "start": "Fri 18 Dec 19:09 IST",
+   "end": "Fri 18 Dec 19:56 IST"
   },
   {
    "id": "PR-7680",
@@ -1800,8 +1832,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 2,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 16:42 IST"
+   "start": "Fri 18 Dec 20:07 IST",
+   "end": "Fri 18 Dec 20:54 IST"
   },
   {
    "id": "PR-7703",
@@ -1815,23 +1847,53 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 11,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 16:42 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 19:09 IST"
   },
   {
-   "id": "PR-7743",
-   "title": "records: Lead 19, 18 Dec (P-1110 to P-1114, resume file, root-cause pack, capacity model, ",
+   "id": "PR-7761",
+   "title": "qa: after-merge 18 Dec \u2014 person's walk of #7630, #7572, #7708 at 1440 and 390 px (tests/qa",
+   "type": "test",
+   "stage": "ci_queue",
+   "bar": "flight",
+   "size": "S",
+   "size_assumed": null,
+   "pr": 7761,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 2,
+   "start": "Fri 18 Dec 19:09 IST",
+   "end": "Fri 18 Dec 19:56 IST"
+  },
+  {
+   "id": "PR-7766",
+   "title": "qa: c75 fix \u2014 review round 1 recorded (Approve, 1 Nit)",
+   "type": "test",
+   "stage": "ci_queue",
+   "bar": "flight",
+   "size": "S",
+   "size_assumed": null,
+   "pr": 7766,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 2,
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 19:09 IST"
+  },
+  {
+   "id": "PR-7770",
+   "title": "records: Lead 21 takes over; night list and 14 briefs; quiet PRs sorted; notes-check rows",
    "type": "records",
    "stage": "ci_queue",
    "bar": "flight",
    "size": null,
    "size_assumed": null,
-   "pr": 7743,
+   "pr": 7770,
    "qa_rows": [],
    "depends_on": [],
-   "files": 39,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 16:03 IST"
+   "files": 41,
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 18:30 IST"
   },
   {
    "id": "PR-7627",
@@ -1839,7 +1901,7 @@
    "type": "product",
    "stage": "ci_queue",
    "bar": "film1",
-   "size": "S",
+   "size": "M",
    "size_assumed": null,
    "pr": 7627,
    "qa_rows": [
@@ -1848,28 +1910,9 @@
     1343
    ],
    "depends_on": [],
-   "files": 5,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 19:42 IST"
-  },
-  {
-   "id": "PR-7630",
-   "title": "runtime: R1.80 STRAY-PICKER-SESSION (FILM-MAJORS-FIX) \u2014 the picker's firm people are signe",
-   "type": "product",
-   "stage": "ci_queue",
-   "bar": "film1",
-   "size": "M",
-   "size_assumed": null,
-   "pr": 7630,
-   "qa_rows": [
-    1340,
-    1341,
-    1342
-   ],
-   "depends_on": [],
-   "files": 9,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 18:12 IST"
+   "files": 6,
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Sat 19 Dec 04:22 IST"
   },
   {
    "id": "PR-7631",
@@ -1883,8 +1926,89 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 30,
-   "start": "Fri 18 Dec 16:35 IST",
-   "end": "Fri 18 Dec 17:22 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 19:09 IST"
+  },
+  {
+   "id": "PR-7634",
+   "title": "screens: UI-6 (UI-SHELL-POLISH) \u2014 case page header: the next step is the one primary, reco",
+   "type": "product",
+   "stage": "ci_queue",
+   "bar": "film1",
+   "size": "L",
+   "size_assumed": null,
+   "pr": 7634,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 21,
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 19:09 IST"
+  },
+  {
+   "id": "PR-7748",
+   "title": "screens: bug cluster G \u2014 one formatter for dates, times and phones in the firm's zone (QA-",
+   "type": "product",
+   "stage": "ci_queue",
+   "bar": "film1",
+   "size": "L",
+   "size_assumed": null,
+   "pr": 7748,
+   "qa_rows": [
+    311,
+    330,
+    407,
+    613,
+    813,
+    922,
+    1129,
+    1310,
+    1365
+   ],
+   "depends_on": [],
+   "files": 35,
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Sat 19 Dec 20:22 IST"
+  },
+  {
+   "id": "PR-7751",
+   "title": "screens: CL-B \u2014 one not-found, error and no-access state with a heading and Try again (QA-",
+   "type": "product",
+   "stage": "ci_queue",
+   "bar": "film1",
+   "size": "M",
+   "size_assumed": null,
+   "pr": 7751,
+   "qa_rows": [
+    393,
+    1344,
+    1346,
+    1347,
+    1423
+   ],
+   "depends_on": [],
+   "files": 9,
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Sat 19 Dec 09:52 IST"
+  },
+  {
+   "id": "PR-7753",
+   "title": "screens: CL-S bug cluster S (Add-person limits and filing rows) \u2014 QA-248: Add person says ",
+   "type": "product",
+   "stage": "ci_queue",
+   "bar": "film1",
+   "size": "S",
+   "size_assumed": null,
+   "pr": 7753,
+   "qa_rows": [
+    248,
+    284,
+    313,
+    433
+   ],
+   "depends_on": [],
+   "files": 4,
+   "start": "Fri 18 Dec 19:09 IST",
+   "end": "Sat 19 Dec 02:52 IST"
   },
   {
    "id": "PR-7682",
@@ -1900,8 +2024,8 @@
    ],
    "depends_on": [],
    "files": 3,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Sun 20 Dec 00:12 IST"
+   "start": "Fri 18 Dec 19:23 IST",
+   "end": "Sun 20 Dec 05:52 IST"
   },
   {
    "id": "PR-7691",
@@ -1915,8 +2039,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 7,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 16:35 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 19:23 IST"
   },
   {
    "id": "PR-7692",
@@ -1930,8 +2054,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 8,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 16:35 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 19:16 IST"
   },
   {
    "id": "PR-7696",
@@ -1945,8 +2069,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 6,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 16:49 IST"
+   "start": "Fri 18 Dec 18:48 IST",
+   "end": "Fri 18 Dec 19:37 IST"
   },
   {
    "id": "PR-7700",
@@ -1960,8 +2084,38 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 20,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 16:35 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 19:02 IST"
+  },
+  {
+   "id": "PR-7752",
+   "title": "pipeline: MAIN-REVERT-AUTO \u2014 a 30-min grace before the main-red revert; the clean revert m",
+   "type": "pipeline",
+   "stage": "founder_gate",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7752,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 7,
+   "start": "Fri 18 Dec 18:48 IST",
+   "end": "Fri 18 Dec 19:28 IST"
+  },
+  {
+   "id": "PR-7755",
+   "title": "pipeline: RECORDS-FIRST + FOUNDER-CLICK \u2014 records and pipeline PRs get priority high; foun",
+   "type": "pipeline",
+   "stage": "founder_gate",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7755,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 7,
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 19:23 IST"
   },
   {
    "id": "PR-7021",
@@ -1975,8 +2129,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 2,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 16:18 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 18:45 IST"
   },
   {
    "id": "PR-7064",
@@ -1990,8 +2144,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 1,
-   "start": "Fri 18 Dec 16:35 IST",
-   "end": "Fri 18 Dec 17:44 IST"
+   "start": "Fri 18 Dec 19:56 IST",
+   "end": "Fri 18 Dec 21:05 IST"
   },
   {
    "id": "PR-7182",
@@ -2005,8 +2159,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 2,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 17:04 IST"
+   "start": "Fri 18 Dec 20:00 IST",
+   "end": "Fri 18 Dec 21:09 IST"
   },
   {
    "id": "PR-7585",
@@ -2020,8 +2174,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 8,
-   "start": "Fri 18 Dec 21:23 IST",
-   "end": "Fri 18 Dec 22:39 IST"
+   "start": "Sat 19 Dec 00:54 IST",
+   "end": "Sat 19 Dec 02:10 IST"
   },
   {
    "id": "PR-7591",
@@ -2035,8 +2189,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 8,
-   "start": "Fri 18 Dec 21:16 IST",
-   "end": "Fri 18 Dec 22:32 IST"
+   "start": "Sat 19 Dec 01:19 IST",
+   "end": "Sat 19 Dec 02:35 IST"
   },
   {
    "id": "PR-7620",
@@ -2050,8 +2204,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 18,
-   "start": "Fri 18 Dec 17:21 IST",
-   "end": "Fri 18 Dec 18:36 IST"
+   "start": "Fri 18 Dec 22:12 IST",
+   "end": "Fri 18 Dec 23:35 IST"
   },
   {
    "id": "PR-7635",
@@ -2065,8 +2219,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 4,
-   "start": "Fri 18 Dec 18:26 IST",
-   "end": "Fri 18 Dec 19:35 IST"
+   "start": "Sat 19 Dec 01:46 IST",
+   "end": "Sat 19 Dec 10:06 IST"
   },
   {
    "id": "PR-7715",
@@ -2080,55 +2234,38 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 9,
-   "start": "Fri 18 Dec 20:00 IST",
-   "end": "Fri 18 Dec 21:09 IST"
+   "start": "Fri 18 Dec 22:54 IST",
+   "end": "Sat 19 Dec 09:40 IST"
   },
   {
-   "id": "PR-7634",
-   "title": "screens: UI-6 (UI-SHELL-POLISH) \u2014 case page header: the next step is the one primary, reco",
-   "type": "product",
+   "id": "PR-7742",
+   "title": "ESTIMATE-STD: dates from capability and capacity, one engine (OR-Tools CP-SAT) checked by ",
+   "type": "pipeline",
    "stage": "in_review",
-   "bar": "film1",
-   "size": "L",
+   "bar": "flight",
+   "size": null,
    "size_assumed": null,
-   "pr": 7634,
+   "pr": 7742,
    "qa_rows": [],
    "depends_on": [],
-   "files": 20,
-   "start": "Fri 18 Dec 16:07 IST",
-   "end": "Fri 18 Dec 17:29 IST"
-  },
-  {
-   "id": "PR-7659",
-   "title": "screens + runtime: R1.98 CS-98s1a \u2014 Open an LMIA file from the company client, its Recruit",
-   "type": "product",
-   "stage": "in_review",
-   "bar": "film1",
-   "size": "L",
-   "size_assumed": null,
-   "pr": 7659,
-   "qa_rows": [
-    1072
-   ],
-   "depends_on": [],
-   "files": 24,
-   "start": "Fri 18 Dec 19:54 IST",
-   "end": "Fri 18 Dec 21:42 IST"
+   "files": 17,
+   "start": "Sat 19 Dec 00:23 IST",
+   "end": "Sat 19 Dec 10:06 IST"
   },
   {
    "id": "PR-7679",
    "title": "screens: UI-8 (UI-SHELL-POLISH) \u2014 Open a case becomes the right panel, with groups and a l",
-   "type": "product",
+   "type": "pipeline",
    "stage": "in_review",
    "bar": "film1",
-   "size": "L",
+   "size": null,
    "size_assumed": null,
    "pr": 7679,
    "qa_rows": [],
    "depends_on": [],
-   "files": 39,
-   "start": "Fri 18 Dec 16:07 IST",
-   "end": "Fri 18 Dec 17:29 IST"
+   "files": 40,
+   "start": "Fri 18 Dec 18:33 IST",
+   "end": "Fri 18 Dec 19:54 IST"
   },
   {
    "id": "PR-7730",
@@ -2142,23 +2279,79 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 6,
-   "start": "Fri 18 Dec 21:52 IST",
-   "end": "Fri 18 Dec 23:08 IST"
+   "start": "Fri 18 Dec 23:05 IST",
+   "end": "Sat 19 Dec 00:21 IST"
   },
   {
-   "id": "PR-7731",
-   "title": "tests: UI-SHELL-TESTS \u2014 PR body in product/qa/reviews/, where the opener reads it",
+   "id": "PR-7736",
+   "title": "runtime: QA-1421 \u2014 the client portal warns before it signs a client out, with Stay signed ",
+   "type": "pipeline",
+   "stage": "in_review",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7736,
+   "qa_rows": [
+    1421
+   ],
+   "depends_on": [],
+   "files": 26,
+   "start": "Fri 18 Dec 19:02 IST",
+   "end": "Fri 18 Dec 23:52 IST"
+  },
+  {
+   "id": "PR-7741",
+   "title": "runtime: QA-1420 \u2014 staff change their own password on My account \u203a Profile (current, new w",
+   "type": "product",
+   "stage": "in_review",
+   "bar": "film1",
+   "size": "L",
+   "size_assumed": null,
+   "pr": 7741,
+   "qa_rows": [
+    1420
+   ],
+   "depends_on": [],
+   "files": 18,
+   "start": "Fri 18 Dec 20:39 IST",
+   "end": "Sat 19 Dec 04:52 IST"
+  },
+  {
+   "id": "PR-7749",
+   "title": "screens: BUG-BATCH-B \u2014 film-path Minor batch B: QA-1313, QA-1344, QA-1346, QA-1431 fixed, ",
+   "type": "pipeline",
+   "stage": "in_review",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7749,
+   "qa_rows": [
+    1313,
+    1431
+   ],
+   "depends_on": [],
+   "files": 35,
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 21:52 IST"
+  },
+  {
+   "id": "PR-7756",
+   "title": "qa: after-merge retest QA-RETEST-1218 \u2014 closed QA-1340, QA-1341, QA-1363, QA-358; QA-360, ",
    "type": "test",
    "stage": "in_review",
    "bar": "film1",
    "size": "L",
    "size_assumed": null,
-   "pr": 7731,
-   "qa_rows": [],
+   "pr": 7756,
+   "qa_rows": [
+    358,
+    360,
+    1363
+   ],
    "depends_on": [],
-   "files": 65,
-   "start": "Fri 18 Dec 16:53 IST",
-   "end": "Fri 18 Dec 18:08 IST"
+   "files": 23,
+   "start": "Fri 18 Dec 20:11 IST",
+   "end": "Fri 18 Dec 23:22 IST"
   },
   {
    "id": "PR-6527",
@@ -2172,8 +2365,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 26,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 17:52 IST"
+   "start": "Fri 18 Dec 18:36 IST",
+   "end": "Fri 18 Dec 20:58 IST"
   },
   {
    "id": "PR-6677",
@@ -2187,8 +2380,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 5,
-   "start": "Fri 18 Dec 16:04 IST",
-   "end": "Fri 18 Dec 19:44 IST"
+   "start": "Fri 18 Dec 18:40 IST",
+   "end": "Fri 18 Dec 20:40 IST"
   },
   {
    "id": "PR-7039",
@@ -2202,8 +2395,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 7,
-   "start": "Fri 18 Dec 16:05 IST",
-   "end": "Fri 18 Dec 19:46 IST"
+   "start": "Fri 18 Dec 18:36 IST",
+   "end": "Sat 19 Dec 09:40 IST"
   },
   {
    "id": "PR-7057",
@@ -2217,8 +2410,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 13,
-   "start": "Fri 18 Dec 15:59 IST",
-   "end": "Sat 19 Dec 00:24 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Sat 19 Dec 01:39 IST"
   },
   {
    "id": "PR-7371",
@@ -2232,8 +2425,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 8,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 18:13 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 20:08 IST"
   },
   {
    "id": "PR-7464",
@@ -2247,8 +2440,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 5,
-   "start": "Fri 18 Dec 16:16 IST",
-   "end": "Fri 18 Dec 20:54 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Sat 19 Dec 01:10 IST"
   },
   {
    "id": "PR-7522",
@@ -2262,8 +2455,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 13,
-   "start": "Fri 18 Dec 16:05 IST",
-   "end": "Fri 18 Dec 17:33 IST"
+   "start": "Fri 18 Dec 18:38 IST",
+   "end": "Fri 18 Dec 21:34 IST"
   },
   {
    "id": "PR-7588",
@@ -2277,8 +2470,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 15,
-   "start": "Fri 18 Dec 16:09 IST",
-   "end": "Fri 18 Dec 18:15 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 20:58 IST"
   },
   {
    "id": "PR-7669",
@@ -2292,8 +2485,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 90,
-   "start": "Fri 18 Dec 16:16 IST",
-   "end": "Fri 18 Dec 19:03 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 19:17 IST"
   },
   {
    "id": "PR-7723",
@@ -2307,23 +2500,38 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 5,
-   "start": "Fri 18 Dec 16:09 IST",
-   "end": "Fri 18 Dec 18:27 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Sat 19 Dec 00:14 IST"
   },
   {
-   "id": "PR-7742",
-   "title": "pipeline: ESTIMATE-STD \u2014 founder-facing dates only from forecast.py on healthy-run standar",
+   "id": "PR-7754",
+   "title": "pipeline: WIP-CAP-APPROVED \u2014 wip-cap counts only approved product PRs; a fix-own-red push ",
    "type": "pipeline",
    "stage": "building",
    "bar": "flight",
    "size": null,
    "size_assumed": null,
-   "pr": 7742,
+   "pr": 7754,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 4,
+   "start": "Fri 18 Dec 18:40 IST",
+   "end": "Sat 19 Dec 09:40 IST"
+  },
+  {
+   "id": "PR-7765",
+   "title": "pipeline: STALL-1218 \u2014 the Enforcer catches stalls it missed (C07/C08 needs_input, C16 bri",
+   "type": "pipeline",
+   "stage": "building",
+   "bar": "flight",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7765,
    "qa_rows": [],
    "depends_on": [],
    "files": 10,
-   "start": "Fri 18 Dec 15:59 IST",
-   "end": "Fri 18 Dec 18:49 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 19:49 IST"
   },
   {
    "id": "PR-7546",
@@ -2337,8 +2545,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 100,
-   "start": "Fri 18 Dec 16:03 IST",
-   "end": "Fri 18 Dec 17:57 IST"
+   "start": "Fri 18 Dec 18:27 IST",
+   "end": "Fri 18 Dec 23:27 IST"
   },
   {
    "id": "PR-7677",
@@ -2352,8 +2560,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 18,
-   "start": "Fri 18 Dec 16:05 IST",
-   "end": "Fri 18 Dec 23:55 IST"
+   "start": "Fri 18 Dec 18:23 IST",
+   "end": "Fri 18 Dec 23:28 IST"
   },
   {
    "id": "PR-7732",
@@ -2366,43 +2574,54 @@
    "pr": 7732,
    "qa_rows": [],
    "depends_on": [],
-   "files": 12,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 23:40 IST"
+   "files": 16,
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Sat 19 Dec 00:02 IST"
   },
   {
-   "id": "PR-7736",
-   "title": "runtime: QA-1421 \u2014 the client portal warns before it signs a client out, with Stay signed ",
+   "id": "PR-7747",
+   "title": "runtime: R1.80 CORP-GOLDEN \u2014 the golden story's Sample employer: one LMIA file, two positi",
+   "type": "pipeline",
+   "stage": "building",
+   "bar": "film1",
+   "size": null,
+   "size_assumed": null,
+   "pr": 7747,
+   "qa_rows": [],
+   "depends_on": [],
+   "files": 13,
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Fri 18 Dec 20:18 IST"
+  },
+  {
+   "id": "PR-7763",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-A2 \u2014 the Tasks pill takes the shell's info tint (UI-1a t",
    "type": "product",
    "stage": "building",
    "bar": "film1",
-   "size": "L",
+   "size": "M",
    "size_assumed": null,
-   "pr": 7736,
-   "qa_rows": [
-    1421
-   ],
+   "pr": 7763,
+   "qa_rows": [],
    "depends_on": [],
-   "files": 23,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Fri 18 Dec 21:12 IST"
+   "files": 8,
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Sat 19 Dec 00:50 IST"
   },
   {
-   "id": "PR-7741",
-   "title": "runtime: QA-1420 \u2014 staff change their own password on My account \u203a Profile (current, new w",
+   "id": "PR-7764",
+   "title": "screens: R1.80 UI-SHELL-POLISH UI-7 \u2014 Plan and billing as cards, one primary in the header",
    "type": "product",
    "stage": "building",
    "bar": "film1",
-   "size": "L",
+   "size": "M",
    "size_assumed": null,
-   "pr": 7741,
-   "qa_rows": [
-    1420
-   ],
+   "pr": 7764,
+   "qa_rows": [],
    "depends_on": [],
-   "files": 14,
-   "start": "Fri 18 Dec 16:14 IST",
-   "end": "Sat 19 Dec 03:42 IST"
+   "files": 7,
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Fri 18 Dec 20:36 IST"
   },
   {
    "id": "PR-7484",
@@ -2423,8 +2642,8 @@
    ],
    "depends_on": [],
    "files": 11,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Tue 22 Dec 17:42 IST"
+   "start": "Fri 18 Dec 18:26 IST",
+   "end": "Tue 22 Dec 14:52 IST"
   },
   {
    "id": "CL-A",
@@ -2441,16 +2660,16 @@
    ],
    "depends_on": [
     {
-     "id": "PR-7630",
+     "id": "PR-7751",
      "why": "file",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/lib/api.ts"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/App.tsx"
      ]
     }
    ],
    "files": 4,
-   "start": "Fri 18 Dec 16:42 IST",
-   "end": "Fri 18 Dec 20:42 IST"
+   "start": "Fri 18 Dec 19:09 IST",
+   "end": "Sat 19 Dec 00:52 IST"
   },
   {
    "id": "CL-AD2",
@@ -2467,8 +2686,8 @@
    ],
    "depends_on": [],
    "files": 1,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Sat 19 Dec 21:12 IST"
+   "start": "Fri 18 Dec 18:36 IST",
+   "end": "Sat 19 Dec 05:52 IST"
   },
   {
    "id": "CL-AM",
@@ -2484,56 +2703,8 @@
    ],
    "depends_on": [],
    "files": 1,
-   "start": "Fri 18 Dec 16:09 IST",
-   "end": "Fri 18 Dec 23:12 IST"
-  },
-  {
-   "id": "CL-B",
-   "title": "Not-found and failed-read states (2 rows)",
-   "type": "product",
-   "stage": "ready",
-   "bar": "film1",
-   "size": "M",
-   "size_assumed": null,
-   "pr": null,
-   "qa_rows": [
-    1346,
-    1423
-   ],
-   "depends_on": [
-    {
-     "id": "PR-7627",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7634",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7679",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/ui/controls.tsx",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7484",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    }
-   ],
-   "files": 9,
-   "start": "Fri 18 Dec 17:34 IST",
-   "end": "Sat 19 Dec 01:42 IST"
+   "start": "Fri 18 Dec 18:22 IST",
+   "end": "Sat 19 Dec 22:22 IST"
   },
   {
    "id": "CL-C",
@@ -2556,13 +2727,6 @@
    ],
    "depends_on": [
     {
-     "id": "PR-7630",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/frame.tsx"
-     ]
-    },
-    {
      "id": "PR-7631",
      "why": "file",
      "on": [
@@ -2571,64 +2735,8 @@
     }
    ],
    "files": 2,
-   "start": "Fri 18 Dec 17:22 IST",
-   "end": "Sat 19 Dec 10:12 IST"
-  },
-  {
-   "id": "CL-D",
-   "title": "Primary button height (2 rows)",
-   "type": "product",
-   "stage": "ready",
-   "bar": "film1",
-   "size": "S",
-   "size_assumed": null,
-   "pr": null,
-   "qa_rows": [
-    1111,
-    1122
-   ],
-   "depends_on": [
-    {
-     "id": "PR-7679",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/ui/controls.tsx"
-     ]
-    },
-    {
-     "id": "CL-B",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/ui/controls.tsx"
-     ]
-    }
-   ],
-   "files": 1,
-   "start": "Fri 18 Dec 19:24 IST",
-   "end": "Fri 18 Dec 22:42 IST"
-  },
-  {
-   "id": "CL-G",
-   "title": "Date, time and phone formatting (7 rows)",
-   "type": "product",
-   "stage": "ready",
-   "bar": "film1",
-   "size": "M",
-   "size_assumed": null,
-   "pr": null,
-   "qa_rows": [
-    1365,
-    922,
-    613,
-    1310,
-    311,
-    330,
-    1129
-   ],
-   "depends_on": [],
-   "files": 7,
-   "start": "Fri 18 Dec 16:08 IST",
-   "end": "Sat 19 Dec 20:12 IST"
+   "start": "Fri 18 Dec 19:09 IST",
+   "end": "Sat 19 Dec 13:52 IST"
   },
   {
    "id": "CL-I-1",
@@ -2640,16 +2748,16 @@
    "size_assumed": null,
    "pr": null,
    "qa_rows": [
-    1363,
     1304,
-    1306
+    1306,
+    1309
    ],
    "depends_on": [
     {
-     "id": "PR-7371",
+     "id": "PR-7748",
      "why": "file",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/finished-story.ts"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/compliance/conflict/conflict-panel.tsx"
      ]
     },
     {
@@ -2658,15 +2766,29 @@
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/portal/copy.ts"
      ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
+     "id": "PR-7371",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/finished-story.ts"
+     ]
     }
    ],
    "files": 9,
-   "start": "Fri 18 Dec 19:24 IST",
-   "end": "Sat 19 Dec 00:42 IST"
+   "start": "Fri 18 Dec 20:11 IST",
+   "end": "Sat 19 Dec 07:22 IST"
   },
   {
    "id": "CL-I-2",
-   "title": "Build notes on screen (3 rows)",
+   "title": "Build notes on screen (2 rows)",
    "type": "product",
    "stage": "ready",
    "bar": "film1",
@@ -2674,57 +2796,15 @@
    "size_assumed": null,
    "pr": null,
    "qa_rows": [
-    1309,
-    1313,
-    435
-   ],
-   "depends_on": [
-    {
-     "id": "PR-7371",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/finished-story.ts"
-     ]
-    },
-    {
-     "id": "PR-7736",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/portal/copy.ts"
-     ]
-    },
-    {
-     "id": "CL-I-1",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/finished-story.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/setup-strip.tsx",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/assessment/share/documents.tsx"
-     ]
-    }
-   ],
-   "files": 9,
-   "start": "Fri 18 Dec 21:21 IST",
-   "end": "Sat 19 Dec 03:12 IST"
-  },
-  {
-   "id": "CL-I-3",
-   "title": "Build notes on screen (1 rows)",
-   "type": "product",
-   "stage": "ready",
-   "bar": "film1",
-   "size": "M",
-   "size_assumed": null,
-   "pr": null,
-   "qa_rows": [
+    435,
     1116
    ],
    "depends_on": [
     {
-     "id": "PR-7371",
+     "id": "PR-7748",
      "why": "file",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/finished-story.ts"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/compliance/conflict/conflict-panel.tsx"
      ]
     },
     {
@@ -2735,16 +2815,21 @@
      ]
     },
     {
-     "id": "CL-I-1",
-     "why": "file",
+     "id": "PR-7749",
+     "why": "contract",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/finished-story.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/setup-strip.tsx",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/assessment/share/documents.tsx"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
      ]
     },
     {
-     "id": "CL-I-2",
+     "id": "PR-7371",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/finished-story.ts"
+     ]
+    },
+    {
+     "id": "CL-I-1",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/finished-story.ts",
@@ -2754,8 +2839,8 @@
     }
    ],
    "files": 9,
-   "start": "Fri 18 Dec 23:13 IST",
-   "end": "Sat 19 Dec 06:12 IST"
+   "start": "Fri 18 Dec 22:01 IST",
+   "end": "Sat 19 Dec 15:52 IST"
   },
   {
    "id": "CL-K",
@@ -2786,6 +2871,13 @@
      ]
     },
     {
+     "id": "PR-7753",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
      "id": "PR-7679",
      "why": "file",
      "on": [
@@ -2798,18 +2890,11 @@
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
      ]
-    },
-    {
-     "id": "CL-B",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
     }
    ],
    "files": 3,
-   "start": "Fri 18 Dec 19:24 IST",
-   "end": "Sat 19 Dec 23:42 IST"
+   "start": "Fri 18 Dec 20:07 IST",
+   "end": "Sat 19 Dec 14:52 IST"
   },
   {
    "id": "CL-L",
@@ -2842,6 +2927,13 @@
      ]
     },
     {
+     "id": "PR-7753",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
      "id": "PR-7679",
      "why": "file",
      "on": [
@@ -2849,14 +2941,14 @@
      ]
     },
     {
-     "id": "PR-7484",
-     "why": "file",
+     "id": "PR-7749",
+     "why": "contract",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
      ]
     },
     {
-     "id": "CL-B",
+     "id": "PR-7484",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
@@ -2871,78 +2963,8 @@
     }
    ],
    "files": 5,
-   "start": "Fri 18 Dec 20:47 IST",
-   "end": "Sat 19 Dec 22:42 IST"
-  },
-  {
-   "id": "CL-S",
-   "title": "Add-person limits and filing rows (4 rows)",
-   "type": "product",
-   "stage": "ready",
-   "bar": "film1",
-   "size": "S",
-   "size_assumed": null,
-   "pr": null,
-   "qa_rows": [
-    433,
-    284,
-    248,
-    313
-   ],
-   "depends_on": [
-    {
-     "id": "PR-7627",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7634",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7679",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "PR-7484",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "CL-B",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "CL-K",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "CL-L",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    }
-   ],
-   "files": 2,
-   "start": "Fri 18 Dec 22:10 IST",
-   "end": "Sat 19 Dec 05:42 IST"
+   "start": "Fri 18 Dec 21:30 IST",
+   "end": "Sat 19 Dec 21:52 IST"
   },
   {
    "id": "CL-AA1",
@@ -2961,8 +2983,8 @@
    ],
    "depends_on": [],
    "files": 7,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Tue 22 Dec 11:42 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Tue 22 Dec 22:22 IST"
   },
   {
    "id": "CL-AA2",
@@ -2980,8 +3002,8 @@
    ],
    "depends_on": [],
    "files": 1,
-   "start": "Fri 18 Dec 16:15 IST",
-   "end": "Sun 20 Dec 02:12 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Mon 21 Dec 16:52 IST"
   },
   {
    "id": "CL-AB-1",
@@ -2999,6 +3021,14 @@
    ],
    "depends_on": [
     {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/retainer-page.tsx"
+     ]
+    },
+    {
      "id": "CL-K",
      "why": "contract",
      "on": [
@@ -3007,8 +3037,8 @@
     }
    ],
    "files": 6,
-   "start": "Fri 18 Dec 20:47 IST",
-   "end": "Mon 21 Dec 02:42 IST"
+   "start": "Fri 18 Dec 21:30 IST",
+   "end": "Mon 21 Dec 09:52 IST"
   },
   {
    "id": "CL-AB-2",
@@ -3025,6 +3055,14 @@
     853
    ],
    "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/retainer-page.tsx"
+     ]
+    },
     {
      "id": "CL-K",
      "why": "contract",
@@ -3043,8 +3081,8 @@
     }
    ],
    "files": 6,
-   "start": "Fri 18 Dec 23:07 IST",
-   "end": "Tue 22 Dec 14:42 IST"
+   "start": "Fri 18 Dec 23:22 IST",
+   "end": "Sun 20 Dec 07:22 IST"
   },
   {
    "id": "CL-AB-3",
@@ -3061,6 +3099,14 @@
     523
    ],
    "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/retainer-page.tsx"
+     ]
+    },
     {
      "id": "CL-K",
      "why": "contract",
@@ -3088,8 +3134,8 @@
     }
    ],
    "files": 6,
-   "start": "Sat 19 Dec 00:57 IST",
-   "end": "Sun 20 Dec 13:42 IST"
+   "start": "Sat 19 Dec 02:54 IST",
+   "end": "Tue 22 Dec 08:22 IST"
   },
   {
    "id": "CL-AB-4",
@@ -3104,6 +3150,14 @@
     796
    ],
    "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/declined.tsx",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/retainers/retainer-page.tsx"
+     ]
+    },
     {
      "id": "CL-K",
      "why": "contract",
@@ -3140,8 +3194,8 @@
     }
    ],
    "files": 6,
-   "start": "Sat 19 Dec 02:47 IST",
-   "end": "Sun 20 Dec 14:12 IST"
+   "start": "Sat 19 Dec 04:44 IST",
+   "end": "Mon 21 Dec 17:22 IST"
   },
   {
    "id": "CL-AC-1",
@@ -3159,8 +3213,8 @@
    ],
    "depends_on": [],
    "files": 6,
-   "start": "Fri 18 Dec 16:38 IST",
-   "end": "Mon 21 Dec 01:12 IST"
+   "start": "Fri 18 Dec 18:27 IST",
+   "end": "Sun 20 Dec 08:52 IST"
   },
   {
    "id": "CL-AC-2",
@@ -3188,8 +3242,8 @@
     }
    ],
    "files": 6,
-   "start": "Fri 18 Dec 18:55 IST",
-   "end": "Sun 20 Dec 05:12 IST"
+   "start": "Fri 18 Dec 21:51 IST",
+   "end": "Sun 20 Dec 12:22 IST"
   },
   {
    "id": "CL-AD3",
@@ -3222,8 +3276,8 @@
     }
    ],
    "files": 5,
-   "start": "Fri 18 Dec 18:15 IST",
-   "end": "Sun 20 Dec 03:42 IST"
+   "start": "Fri 18 Dec 20:58 IST",
+   "end": "Sun 20 Dec 16:52 IST"
   },
   {
    "id": "CL-AI",
@@ -3240,8 +3294,8 @@
    ],
    "depends_on": [],
    "files": 3,
-   "start": "Fri 18 Dec 16:17 IST",
-   "end": "Tue 22 Dec 05:12 IST"
+   "start": "Fri 18 Dec 18:32 IST",
+   "end": "Sun 20 Dec 20:52 IST"
   },
   {
    "id": "CL-AO-1",
@@ -3259,7 +3313,7 @@
    ],
    "depends_on": [
     {
-     "id": "CL-B",
+     "id": "PR-7749",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
@@ -3283,8 +3337,8 @@
     }
    ],
    "files": 9,
-   "start": "Fri 18 Dec 22:10 IST",
-   "end": "Mon 21 Dec 16:12 IST"
+   "start": "Fri 18 Dec 22:53 IST",
+   "end": "Mon 21 Dec 01:22 IST"
   },
   {
    "id": "CL-AO-2",
@@ -3302,7 +3356,7 @@
    ],
    "depends_on": [
     {
-     "id": "CL-B",
+     "id": "PR-7749",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
@@ -3335,8 +3389,8 @@
     }
    ],
    "files": 9,
-   "start": "Sat 19 Dec 00:00 IST",
-   "end": "Mon 21 Dec 05:42 IST"
+   "start": "Sat 19 Dec 00:43 IST",
+   "end": "Mon 21 Dec 05:52 IST"
   },
   {
    "id": "CL-AO-3",
@@ -3354,7 +3408,7 @@
    ],
    "depends_on": [
     {
-     "id": "CL-B",
+     "id": "PR-7749",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
@@ -3396,8 +3450,8 @@
     }
    ],
    "files": 9,
-   "start": "Sat 19 Dec 02:04 IST",
-   "end": "Mon 21 Dec 08:42 IST"
+   "start": "Sat 19 Dec 02:33 IST",
+   "end": "Mon 21 Dec 21:52 IST"
   },
   {
    "id": "CL-AO-4",
@@ -3414,7 +3468,7 @@
    ],
    "depends_on": [
     {
-     "id": "CL-B",
+     "id": "PR-7749",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
@@ -3465,12 +3519,12 @@
     }
    ],
    "files": 9,
-   "start": "Sat 19 Dec 03:54 IST",
-   "end": "Sun 20 Dec 06:12 IST"
+   "start": "Sat 19 Dec 04:23 IST",
+   "end": "Mon 21 Dec 08:22 IST"
   },
   {
    "id": "CL-AP",
-   "title": "Signing and pay door pages (3 rows)",
+   "title": "Signing and pay door pages (2 rows)",
    "type": "product",
    "stage": "ready",
    "bar": "r1",
@@ -3479,13 +3533,20 @@
    "pr": null,
    "qa_rows": [
     880,
-    923,
-    1431
+    923
    ],
-   "depends_on": [],
+   "depends_on": [
+    {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/signing/door.ts"
+     ]
+    }
+   ],
    "files": 2,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Sun 20 Dec 07:42 IST"
+   "start": "Fri 18 Dec 19:31 IST",
+   "end": "Mon 21 Dec 10:52 IST"
   },
   {
    "id": "CL-F",
@@ -3510,6 +3571,13 @@
      ]
     },
     {
+     "id": "PR-7751",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/App.tsx"
+     ]
+    },
+    {
      "id": "CL-A",
      "why": "file",
      "on": [
@@ -3518,8 +3586,8 @@
     }
    ],
    "files": 5,
-   "start": "Fri 18 Dec 18:23 IST",
-   "end": "Sun 20 Dec 09:12 IST"
+   "start": "Fri 18 Dec 20:43 IST",
+   "end": "Tue 22 Dec 03:52 IST"
   },
   {
    "id": "CL-H-1",
@@ -3533,31 +3601,31 @@
    "qa_rows": [
     413,
     505,
-    813
+    394
    ],
    "depends_on": [
     {
-     "id": "CL-G",
+     "id": "PR-7751",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/staff/team-page.tsx"
      ]
     },
     {
-     "id": "CL-S",
+     "id": "PR-7749",
      "why": "file",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/filing-changes.tsx"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/review-items.tsx"
      ]
     }
    ],
    "files": 4,
-   "start": "Fri 18 Dec 23:54 IST",
-   "end": "Sun 20 Dec 23:42 IST"
+   "start": "Fri 18 Dec 19:31 IST",
+   "end": "Mon 21 Dec 13:52 IST"
   },
   {
    "id": "CL-H-2",
-   "title": "Wide tables at narrow widths (3 rows)",
+   "title": "Wide tables at narrow widths (2 rows)",
    "type": "product",
    "stage": "ready",
    "bar": "r1",
@@ -3565,23 +3633,22 @@
    "size_assumed": null,
    "pr": null,
    "qa_rows": [
-    394,
     282,
     1115
    ],
    "depends_on": [
     {
-     "id": "CL-G",
+     "id": "PR-7751",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/staff/team-page.tsx"
      ]
     },
     {
-     "id": "CL-S",
+     "id": "PR-7749",
      "why": "file",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/filing-changes.tsx"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/review-items.tsx"
      ]
     },
     {
@@ -3595,8 +3662,8 @@
     }
    ],
    "files": 4,
-   "start": "Sat 19 Dec 01:17 IST",
-   "end": "Sun 20 Dec 20:42 IST"
+   "start": "Fri 18 Dec 22:13 IST",
+   "end": "Mon 21 Dec 23:52 IST"
   },
   {
    "id": "CL-J-1",
@@ -3614,17 +3681,17 @@
    ],
    "depends_on": [
     {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
      "id": "PR-7484",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
-     ]
-    },
-    {
-     "id": "CL-B",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
      ]
     },
     {
@@ -3664,8 +3731,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 05:44 IST",
-   "end": "Sun 20 Dec 19:12 IST"
+   "start": "Sat 19 Dec 06:13 IST",
+   "end": "Mon 21 Dec 12:22 IST"
   },
   {
    "id": "CL-J-2",
@@ -3683,17 +3750,17 @@
    ],
    "depends_on": [
     {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
      "id": "PR-7484",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
-     ]
-    },
-    {
-     "id": "CL-B",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
      ]
     },
     {
@@ -3742,8 +3809,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 07:34 IST",
-   "end": "Mon 21 Dec 13:12 IST"
+   "start": "Sat 19 Dec 08:03 IST",
+   "end": "Mon 21 Dec 15:22 IST"
   },
   {
    "id": "CL-J-3",
@@ -3761,17 +3828,17 @@
    ],
    "depends_on": [
     {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
      "id": "PR-7484",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
-     ]
-    },
-    {
-     "id": "CL-B",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
      ]
     },
     {
@@ -3829,8 +3896,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 09:24 IST",
-   "end": "Sun 20 Dec 11:12 IST"
+   "start": "Sat 19 Dec 09:53 IST",
+   "end": "Tue 22 Dec 05:22 IST"
   },
   {
    "id": "CL-J-4",
@@ -3846,17 +3913,17 @@
    ],
    "depends_on": [
     {
+     "id": "PR-7749",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
+     ]
+    },
+    {
      "id": "PR-7484",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/document-supplies.ts"
-     ]
-    },
-    {
-     "id": "CL-B",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/proposals.tsx"
      ]
     },
     {
@@ -3923,8 +3990,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 11:14 IST",
-   "end": "Sun 20 Dec 12:12 IST"
+   "start": "Sat 19 Dec 11:43 IST",
+   "end": "Tue 22 Dec 18:52 IST"
   },
   {
    "id": "CL-M-1",
@@ -3942,12 +4009,11 @@
    ],
    "depends_on": [
     {
-     "id": "CL-G",
+     "id": "PR-7748",
      "why": "file",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
      ]
     },
     {
@@ -3987,8 +4053,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 13:04 IST",
-   "end": "Tue 22 Dec 04:12 IST"
+   "start": "Sat 19 Dec 13:33 IST",
+   "end": "Tue 22 Dec 02:22 IST"
   },
   {
    "id": "CL-M-2",
@@ -4006,12 +4072,11 @@
    ],
    "depends_on": [
     {
-     "id": "CL-G",
+     "id": "PR-7748",
      "why": "file",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
      ]
     },
     {
@@ -4060,8 +4125,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 14:27 IST",
-   "end": "Mon 21 Dec 20:42 IST"
+   "start": "Sat 19 Dec 14:56 IST",
+   "end": "Sun 20 Dec 10:22 IST"
   },
   {
    "id": "CL-M-3",
@@ -4077,12 +4142,11 @@
    ],
    "depends_on": [
     {
-     "id": "CL-G",
+     "id": "PR-7748",
      "why": "file",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts",
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
      ]
     },
     {
@@ -4140,8 +4204,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 15:50 IST",
-   "end": "Sun 20 Dec 09:42 IST"
+   "start": "Sat 19 Dec 16:19 IST",
+   "end": "Sun 20 Dec 10:52 IST"
   },
   {
    "id": "CL-N-1",
@@ -4195,8 +4259,8 @@
     }
    ],
    "files": 2,
-   "start": "Sat 19 Dec 13:04 IST",
-   "end": "Tue 22 Dec 13:12 IST"
+   "start": "Sat 19 Dec 13:33 IST",
+   "end": "Sun 20 Dec 13:52 IST"
   },
   {
    "id": "CL-N-2",
@@ -4258,8 +4322,8 @@
     }
    ],
    "files": 2,
-   "start": "Sat 19 Dec 14:27 IST",
-   "end": "Mon 21 Dec 17:42 IST"
+   "start": "Sat 19 Dec 14:56 IST",
+   "end": "Sun 20 Dec 15:22 IST"
   },
   {
    "id": "CL-N-3",
@@ -4329,8 +4393,8 @@
     }
    ],
    "files": 2,
-   "start": "Sat 19 Dec 15:50 IST",
-   "end": "Tue 22 Dec 08:12 IST"
+   "start": "Sat 19 Dec 16:19 IST",
+   "end": "Sun 20 Dec 18:22 IST"
   },
   {
    "id": "CL-N-4",
@@ -4406,8 +4470,8 @@
     }
    ],
    "files": 2,
-   "start": "Sat 19 Dec 17:13 IST",
-   "end": "Mon 21 Dec 04:12 IST"
+   "start": "Sat 19 Dec 17:42 IST",
+   "end": "Tue 22 Dec 08:52 IST"
   },
   {
    "id": "CL-O",
@@ -4439,13 +4503,6 @@
      ]
     },
     {
-     "id": "CL-I-3",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/privacy.tsx"
-     ]
-    },
-    {
      "id": "CL-K",
      "why": "contract",
      "on": [
@@ -4454,8 +4511,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 01:26 IST",
-   "end": "Tue 22 Dec 06:42 IST"
+   "start": "Fri 18 Dec 23:52 IST",
+   "end": "Sun 20 Dec 19:52 IST"
   },
   {
    "id": "CL-P",
@@ -4516,8 +4573,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 13:04 IST",
-   "end": "Tue 22 Dec 02:42 IST"
+   "start": "Sat 19 Dec 13:33 IST",
+   "end": "Tue 22 Dec 11:52 IST"
   },
   {
    "id": "CL-R-1",
@@ -4534,6 +4591,20 @@
     1141
    ],
    "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
     {
      "id": "CL-K",
      "why": "contract",
@@ -4616,8 +4687,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 17:13 IST",
-   "end": "Sun 20 Dec 22:12 IST"
+   "start": "Sat 19 Dec 17:42 IST",
+   "end": "Sun 20 Dec 22:22 IST"
   },
   {
    "id": "CL-R-2",
@@ -4632,6 +4703,20 @@
     130
    ],
    "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
     {
      "id": "CL-K",
      "why": "contract",
@@ -4723,8 +4808,8 @@
     }
    ],
    "files": 5,
-   "start": "Sat 19 Dec 18:36 IST",
-   "end": "Sun 20 Dec 11:42 IST"
+   "start": "Sat 19 Dec 19:05 IST",
+   "end": "Mon 21 Dec 22:22 IST"
   },
   {
    "id": "CL-T-1",
@@ -4756,6 +4841,20 @@
      ]
     },
     {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "PR-7753",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
      "id": "PR-7679",
      "why": "file",
      "on": [
@@ -4770,22 +4869,6 @@
      ]
     },
     {
-     "id": "CL-B",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "CL-G",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
-     ]
-    },
-    {
      "id": "CL-K",
      "why": "file",
      "on": [
@@ -4794,13 +4877,6 @@
     },
     {
      "id": "CL-L",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "CL-S",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
@@ -4842,8 +4918,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 17:13 IST",
-   "end": "Mon 21 Dec 11:42 IST"
+   "start": "Sat 19 Dec 17:42 IST",
+   "end": "Sun 20 Dec 23:52 IST"
   },
   {
    "id": "CL-T-2",
@@ -4873,6 +4949,20 @@
      ]
     },
     {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "PR-7753",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
      "id": "PR-7679",
      "why": "file",
      "on": [
@@ -4887,22 +4977,6 @@
      ]
     },
     {
-     "id": "CL-B",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "CL-G",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
-     ]
-    },
-    {
      "id": "CL-K",
      "why": "file",
      "on": [
@@ -4911,13 +4985,6 @@
     },
     {
      "id": "CL-L",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "CL-S",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
@@ -4968,8 +5035,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 19:03 IST",
-   "end": "Sun 20 Dec 00:42 IST"
+   "start": "Sat 19 Dec 19:32 IST",
+   "end": "Mon 21 Dec 22:52 IST"
   },
   {
    "id": "CL-U",
@@ -4996,8 +5063,8 @@
     }
    ],
    "files": 3,
-   "start": "Fri 18 Dec 20:47 IST",
-   "end": "Sun 20 Dec 16:12 IST"
+   "start": "Fri 18 Dec 21:30 IST",
+   "end": "Tue 22 Dec 16:52 IST"
   },
   {
    "id": "CL-V-1",
@@ -5015,19 +5082,31 @@
    ],
    "depends_on": [
     {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "PR-7751",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/representative-review.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
      "id": "PR-7484",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/findings.ts"
-     ]
-    },
-    {
-     "id": "CL-G",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
      ]
     },
     {
@@ -5084,8 +5163,8 @@
     }
    ],
    "files": 11,
-   "start": "Sat 19 Dec 20:53 IST",
-   "end": "Sun 20 Dec 17:42 IST"
+   "start": "Sat 19 Dec 21:22 IST",
+   "end": "Mon 21 Dec 02:52 IST"
   },
   {
    "id": "CL-V-2",
@@ -5103,19 +5182,31 @@
    ],
    "depends_on": [
     {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "PR-7751",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/representative-review.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
      "id": "PR-7484",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/findings.ts"
-     ]
-    },
-    {
-     "id": "CL-G",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
      ]
     },
     {
@@ -5181,8 +5272,8 @@
     }
    ],
    "files": 11,
-   "start": "Sat 19 Dec 22:43 IST",
-   "end": "Mon 21 Dec 10:12 IST"
+   "start": "Sat 19 Dec 23:12 IST",
+   "end": "Mon 21 Dec 04:22 IST"
   },
   {
    "id": "CL-V-3",
@@ -5200,19 +5291,31 @@
    ],
    "depends_on": [
     {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
+     ]
+    },
+    {
+     "id": "PR-7751",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/representative-review.tsx"
+     ]
+    },
+    {
+     "id": "PR-7749",
+     "why": "contract",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
+     ]
+    },
+    {
      "id": "PR-7484",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/findings.ts"
-     ]
-    },
-    {
-     "id": "CL-G",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/readiness.ts",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/engine/runtime/readiness.ts"
      ]
     },
     {
@@ -5287,8 +5390,8 @@
     }
    ],
    "files": 11,
-   "start": "Sun 20 Dec 00:33 IST",
-   "end": "Mon 21 Dec 07:12 IST"
+   "start": "Sun 20 Dec 01:02 IST",
+   "end": "Tue 22 Dec 06:52 IST"
   },
   {
    "id": "CL-W-1",
@@ -5351,8 +5454,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 20:53 IST",
-   "end": "Mon 21 Dec 23:42 IST"
+   "start": "Sat 19 Dec 21:22 IST",
+   "end": "Mon 21 Dec 07:22 IST"
   },
   {
    "id": "CL-W-2",
@@ -5424,8 +5527,8 @@
     }
    ],
    "files": 7,
-   "start": "Sat 19 Dec 22:43 IST",
-   "end": "Tue 22 Dec 09:42 IST"
+   "start": "Sat 19 Dec 23:12 IST",
+   "end": "Mon 21 Dec 18:52 IST"
   },
   {
    "id": "CL-W-3",
@@ -5505,8 +5608,8 @@
     }
    ],
    "files": 7,
-   "start": "Sun 20 Dec 00:33 IST",
-   "end": "Mon 21 Dec 03:42 IST"
+   "start": "Sun 20 Dec 01:02 IST",
+   "end": "Tue 22 Dec 00:52 IST"
   },
   {
    "id": "CL-X-1",
@@ -5538,6 +5641,13 @@
      ]
     },
     {
+     "id": "PR-7753",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
      "id": "PR-7679",
      "why": "file",
      "on": [
@@ -5545,14 +5655,14 @@
      ]
     },
     {
-     "id": "PR-7484",
-     "why": "file",
+     "id": "PR-7749",
+     "why": "contract",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
      ]
     },
     {
-     "id": "CL-B",
+     "id": "PR-7484",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
@@ -5571,13 +5681,6 @@
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "CL-S",
-     "why": "file",
-     "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
      ]
     },
@@ -5651,8 +5754,8 @@
     }
    ],
    "files": 6,
-   "start": "Sat 19 Dec 20:53 IST",
-   "end": "Mon 21 Dec 22:12 IST"
+   "start": "Sat 19 Dec 21:22 IST",
+   "end": "Tue 22 Dec 20:22 IST"
   },
   {
    "id": "CL-X-2",
@@ -5684,6 +5787,13 @@
      ]
     },
     {
+     "id": "PR-7753",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+     ]
+    },
+    {
      "id": "PR-7679",
      "why": "file",
      "on": [
@@ -5691,14 +5801,14 @@
      ]
     },
     {
-     "id": "PR-7484",
-     "why": "file",
+     "id": "PR-7749",
+     "why": "contract",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
      ]
     },
     {
-     "id": "CL-B",
+     "id": "PR-7484",
      "why": "file",
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
@@ -5717,13 +5827,6 @@
      "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/forms.tsx",
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/pages/workspace/forms.tsx",
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
-     ]
-    },
-    {
-     "id": "CL-S",
-     "why": "file",
-     "on": [
       "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/cases.tsx"
      ]
     },
@@ -5806,8 +5909,8 @@
     }
    ],
    "files": 6,
-   "start": "Sat 19 Dec 22:43 IST",
-   "end": "Mon 21 Dec 14:42 IST"
+   "start": "Sat 19 Dec 23:12 IST",
+   "end": "Mon 21 Dec 20:22 IST"
   },
   {
    "id": "CL-Y",
@@ -5824,13 +5927,6 @@
     188
    ],
    "depends_on": [
-    {
-     "id": "PR-7659",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/main.ts"
-     ]
-    },
     {
      "id": "PR-7484",
      "why": "file",
@@ -5880,8 +5976,8 @@
     }
    ],
    "files": 6,
-   "start": "Sat 19 Dec 14:27 IST",
-   "end": "Mon 21 Dec 19:12 IST"
+   "start": "Sat 19 Dec 14:56 IST",
+   "end": "Tue 22 Dec 18:22 IST"
   },
   {
    "id": "CL-AF",
@@ -5908,8 +6004,8 @@
     }
    ],
    "files": 2,
-   "start": "Fri 18 Dec 19:54 IST",
-   "end": "Wed 23 Dec 02:42 IST"
+   "start": "Fri 18 Dec 22:06 IST",
+   "end": "Wed 23 Dec 11:52 IST"
   },
   {
    "id": "CL-AH-1",
@@ -5927,8 +6023,8 @@
    ],
    "depends_on": [],
    "files": 4,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Tue 22 Dec 19:12 IST"
+   "start": "Fri 18 Dec 18:28 IST",
+   "end": "Wed 23 Dec 14:52 IST"
   },
   {
    "id": "CL-AH-2",
@@ -5954,8 +6050,8 @@
     }
    ],
    "files": 4,
-   "start": "Fri 18 Dec 18:11 IST",
-   "end": "Tue 22 Dec 22:12 IST"
+   "start": "Fri 18 Dec 21:17 IST",
+   "end": "Tue 22 Dec 23:52 IST"
   },
   {
    "id": "CL-AJ-1",
@@ -5971,10 +6067,18 @@
     326,
     841
    ],
-   "depends_on": [],
+   "depends_on": [
+    {
+     "id": "PR-7747",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh"
+     ]
+    }
+   ],
    "files": 3,
-   "start": "Fri 18 Dec 16:05 IST",
-   "end": "Tue 22 Dec 23:42 IST"
+   "start": "Fri 18 Dec 20:18 IST",
+   "end": "Wed 23 Dec 08:52 IST"
   },
   {
    "id": "CL-AJ-2",
@@ -5992,6 +6096,13 @@
    ],
    "depends_on": [
     {
+     "id": "PR-7747",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh"
+     ]
+    },
+    {
      "id": "CL-AJ-1",
      "why": "file",
      "on": [
@@ -6002,8 +6113,8 @@
     }
    ],
    "files": 3,
-   "start": "Fri 18 Dec 18:58 IST",
-   "end": "Wed 23 Dec 01:12 IST"
+   "start": "Fri 18 Dec 23:00 IST",
+   "end": "Wed 23 Dec 10:22 IST"
   },
   {
    "id": "CL-AJ-3",
@@ -6020,6 +6131,13 @@
     614
    ],
    "depends_on": [
+    {
+     "id": "PR-7747",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh"
+     ]
+    },
     {
      "id": "CL-AJ-1",
      "why": "file",
@@ -6040,8 +6158,8 @@
     }
    ],
    "files": 3,
-   "start": "Fri 18 Dec 20:22 IST",
-   "end": "Wed 23 Dec 08:12 IST"
+   "start": "Sat 19 Dec 00:28 IST",
+   "end": "Wed 23 Dec 05:52 IST"
   },
   {
    "id": "CL-AJ-4",
@@ -6058,6 +6176,13 @@
     697
    ],
    "depends_on": [
+    {
+     "id": "PR-7747",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh"
+     ]
+    },
     {
      "id": "CL-AJ-1",
      "why": "file",
@@ -6087,8 +6212,8 @@
     }
    ],
    "files": 3,
-   "start": "Fri 18 Dec 21:45 IST",
-   "end": "Wed 23 Dec 04:12 IST"
+   "start": "Sat 19 Dec 01:56 IST",
+   "end": "Wed 23 Dec 07:22 IST"
   },
   {
    "id": "CL-AJ-5",
@@ -6104,6 +6229,13 @@
     1190
    ],
    "depends_on": [
+    {
+     "id": "PR-7747",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-golden.sh"
+     ]
+    },
     {
      "id": "CL-AJ-1",
      "why": "file",
@@ -6142,8 +6274,8 @@
     }
    ],
    "files": 3,
-   "start": "Fri 18 Dec 23:19 IST",
-   "end": "Tue 22 Dec 20:12 IST"
+   "start": "Sat 19 Dec 03:19 IST",
+   "end": "Tue 22 Dec 23:22 IST"
   },
   {
    "id": "CL-E",
@@ -6167,17 +6299,10 @@
      ]
     },
     {
-     "id": "CL-B",
-     "why": "file",
+     "id": "PR-7749",
+     "why": "contract",
      "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/ui/controls.tsx"
-     ]
-    },
-    {
-     "id": "CL-D",
-     "why": "file",
-     "on": [
-      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/components/ui/controls.tsx"
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/contracts/workspace.ts"
      ]
     },
     {
@@ -6189,12 +6314,12 @@
     }
    ],
    "files": 4,
-   "start": "Fri 18 Dec 20:47 IST",
-   "end": "Wed 23 Dec 05:12 IST"
+   "start": "Fri 18 Dec 21:30 IST",
+   "end": "Wed 23 Dec 02:52 IST"
   },
   {
    "id": "CL-Qm",
-   "title": "Client link one-offs (1 rows)",
+   "title": "Client link one-offs (2 rows)",
    "type": "product",
    "stage": "ready",
    "bar": "after",
@@ -6202,9 +6327,17 @@
    "size_assumed": null,
    "pr": null,
    "qa_rows": [
+    847,
     319
    ],
    "depends_on": [
+    {
+     "id": "PR-7748",
+     "why": "file",
+     "on": [
+      "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/runtime/questionnaire.tsx"
+     ]
+    },
     {
      "id": "CL-K",
      "why": "contract",
@@ -6256,8 +6389,8 @@
     }
    ],
    "files": 2,
-   "start": "Sat 19 Dec 19:59 IST",
-   "end": "Tue 22 Dec 20:42 IST"
+   "start": "Sat 19 Dec 20:28 IST",
+   "end": "Wed 23 Dec 01:52 IST"
   },
   {
    "id": "CL-Z-1",
@@ -6275,8 +6408,8 @@
    ],
    "depends_on": [],
    "files": 3,
-   "start": "Fri 18 Dec 15:55 IST",
-   "end": "Wed 23 Dec 06:42 IST"
+   "start": "Fri 18 Dec 18:42 IST",
+   "end": "Wed 23 Dec 04:22 IST"
   },
   {
    "id": "CL-Z-2",
@@ -6302,8 +6435,8 @@
     }
    ],
    "files": 3,
-   "start": "Fri 18 Dec 19:10 IST",
-   "end": "Tue 22 Dec 21:12 IST"
+   "start": "Fri 18 Dec 20:18 IST",
+   "end": "Wed 23 Dec 00:22 IST"
   },
   {
    "id": "CL-AK",
@@ -6331,8 +6464,8 @@
    ],
    "depends_on": [],
    "files": 0,
-   "start": "Fri 18 Dec 16:10 IST",
-   "end": "Sat 19 Dec 16:42 IST"
+   "start": "Fri 18 Dec 21:09 IST",
+   "end": "Sun 20 Dec 04:52 IST"
   },
   {
    "id": "UI-10",
@@ -6352,8 +6485,8 @@
     }
    ],
    "files": 0,
-   "start": "Fri 18 Dec 17:04 IST",
-   "end": "Fri 18 Dec 20:34 IST"
+   "start": "Fri 18 Dec 20:39 IST",
+   "end": "Fri 18 Dec 23:19 IST"
   },
   {
    "id": "UI-3",
@@ -6367,8 +6500,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 0,
-   "start": "Fri 18 Dec 19:36 IST",
-   "end": "Fri 18 Dec 23:26 IST"
+   "start": "Fri 18 Dec 23:19 IST",
+   "end": "Sat 19 Dec 02:39 IST"
   },
   {
    "id": "UI-5",
@@ -6388,8 +6521,8 @@
     }
    ],
    "files": 0,
-   "start": "Fri 18 Dec 20:06 IST",
-   "end": "Fri 18 Dec 22:57 IST"
+   "start": "Fri 18 Dec 19:39 IST",
+   "end": "Sat 19 Dec 01:14 IST"
   },
   {
    "id": "UI-7",
@@ -6403,8 +6536,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 0,
-   "start": "Fri 18 Dec 17:49 IST",
-   "end": "Fri 18 Dec 20:23 IST"
+   "start": "Fri 18 Dec 22:33 IST",
+   "end": "Sat 19 Dec 00:53 IST"
   },
   {
    "id": "UI-8b",
@@ -6424,8 +6557,8 @@
     }
    ],
    "files": 0,
-   "start": "Fri 18 Dec 18:36 IST",
-   "end": "Fri 18 Dec 21:34 IST"
+   "start": "Fri 18 Dec 20:09 IST",
+   "end": "Fri 18 Dec 22:48 IST"
   },
   {
    "id": "UI-A2",
@@ -6439,8 +6572,8 @@
    "qa_rows": [],
    "depends_on": [],
    "files": 0,
-   "start": "Fri 18 Dec 19:06 IST",
-   "end": "Fri 18 Dec 22:08 IST"
+   "start": "Fri 18 Dec 19:09 IST",
+   "end": "Sat 19 Dec 01:01 IST"
   },
   {
    "id": "CL-AG",
@@ -6456,54 +6589,54 @@
    ],
    "depends_on": [],
    "files": 0,
-   "start": "Fri 18 Dec 20:36 IST",
-   "end": "Tue 22 Dec 21:42 IST"
+   "start": "Fri 18 Dec 22:03 IST",
+   "end": "Wed 23 Dec 00:52 IST"
   }
  ],
  "losses": {
   "window_min": 1440,
   "availability": {
-   "min": 283,
-   "cause": "main red: 16 failed batches in runs of 2+",
+   "min": 173,
+   "cause": "main red: 11 failed batches in runs of 2+",
    "owner": "the Lead (stop the line: revert after 30 min red)",
    "evidence": [
-    50031828910,
-    50031882858,
-    50041156471,
-    50041167559,
-    50050204883,
     50145822204,
     50142461573,
     50231557588,
     50227859463,
     50245918902,
     50249201816,
-    50251010527
+    50251010527,
+    50254371514,
+    50256139395,
+    50260561898,
+    50260958458
    ]
   },
   "performance": {
-   "min": 161,
-   "cause": "green batches over 60 min: 161 min (54); PR checks over 45 min: 0 min (50)",
+   "min": 170,
+   "cause": "green batches over 60 min: 170 min (62); PR checks over 45 min: 0 min (67)",
    "owner": "pipeline (the Lead)"
   },
   "quality": {
-   "min": 2025,
-   "cause": "3 isolated failed batches; 41 Approve resets",
+   "min": 1830,
+   "cause": "2 isolated failed batches; 38 Approve resets",
    "owner": "the lane whose PR failed; the reviewer for resets",
    "evidence": [
-    50050850241,
     50168861325,
     50265552934
    ]
   }
  },
  "date_list": [
-  "Sat 19 Dec 23:42 IST",
-  "Sun 20 Dec 09:18 IST",
-  "Tue 22 Dec 17:42 IST",
-  "Wed 23 Dec 07:45 IST",
-  "Wed 23 Dec 08:12 IST",
-  "Wed 23 Dec 22:54 IST"
+  "Sun 20 Dec 04:52 IST",
+  "Sun 20 Dec 15:21 IST",
+  "Thu 24 Dec 06:10 IST",
+  "Tue 22 Dec 14:52 IST",
+  "Tue 22 Dec 22:22 IST",
+  "Wed 23 Dec 05:00 IST",
+  "Wed 23 Dec 12:57 IST",
+  "Wed 23 Dec 14:52 IST"
  ],
  "buffer_status": {
   "film1": {

@@ -37,11 +37,12 @@ Times from broken days are never used. They show up as losses, beside the plan.
 
    If either fails, the check fails and the date is not quoted.
 
-**Today** (forecast:F-20261218T1025Z):
-- **Film 1 path, last retest:** P50 Sat 19 Dec 23:42 IST; P90 Sun 20 Dec 09:18 IST; buffer 9.6 h, green.
-- **R1 bar:** P50 Tue 22 Dec 17:42 IST; P90 Wed 23 Dec 07:45 IST.
+**Today** (forecast:F-20261218T1252Z):
+- **Film 1 path, last retest:** P50 Sun 20 Dec 04:52 IST; P90 Sun 20 Dec 15:21 IST; buffer 10.48 h, green.
+- **R1 bar:** P50 Tue 22 Dec 22:22 IST; P90 Wed 23 Dec 12:57 IST.
 - **The limiting resource is the single qa retest lane.** Both chains end in back-to-back retests.
-  - One more qa lane brings Film 1 15.5 h sooner and R1 48.5 h sooner.
+  - One more qa lane brings Film 1 16.7 h sooner and R1 49.7 h sooner.
+  - The retests include bugs whose fix is merged but not yet retested: one retest-only row per bar (`QA-film1`, `QA-r1`, `QA-after`).
   - More build lanes, reviewer lanes or check places change neither date.
 
 The founder's screen is `state/forecast.md`: one table of chains, P50, buffer and zone, then the critical chain, the limiting resource and the levers. No diagram.
@@ -109,13 +110,13 @@ Non-product PRs share the 2 check places, the reviewer lanes and the founder, so
   - **Licence:** Apache-2.0.
   - **Reconsider when:** the solve needs over 60 s, or one schedule must be shared with people outside the repo.
 - **Cross-check:** not a second tool, but the two textbook bounds above. Today:
-  - Film 1: engine 31.8 h ≥ CPM 9.6 h and ≥ qa bound 31.0 h.
-  - R1: 97.8 h ≥ CPM 35.7 h and ≥ qa bound 97.0 h.
+  - Film 1: engine 34.5 h ≥ CPM 7.53 h and ≥ qa bound 34.5 h.
+  - R1: 100.0 h ≥ CPM 33.9 h and ≥ qa bound 100.0 h.
 
 ## If the date is too late: capacity levers (recomputed each run by the engine)
 | Lever | Film 1 / R1 sooner today | Cost | Quality risk |
 |---|---|---|---|
-| +1 qa retest lane | **15.5 h / 48.5 h** | one more cloud session (weekly plan), US$0 paid | none: retests are read-only |
+| +1 qa retest lane | **16.7 h / 49.7 h** | one more cloud session (weekly plan), US$0 paid | none: retests are read-only |
 | +2 build lanes | 0 / 0 | two sessions, US$0 paid | more PRs waiting for review and the queue (the cap of 8 holds them) |
 | +2 reviewer lanes | 0 / 0 | two sessions, US$0 paid | none while each reviewer stays fresh |
 | +1 check place (max_parallel_checks 3) | 0 / 0 | needs more runner jobs (3 × 60 + 56 > 180, P-1104); larger runners are paid per minute | a failed batch throws away more stacked work |
