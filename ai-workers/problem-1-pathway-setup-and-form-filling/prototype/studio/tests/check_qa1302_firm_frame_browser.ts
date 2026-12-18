@@ -198,7 +198,9 @@ try {
     for (const [sub, refused] of [["review", /This page is for the case officer/], ["eligibility", /This page is for the firm's staff/]] as const) {
       await p.goto(`${BASE}/cases/${family}/${sub}`, { waitUntil: "networkidle" }); await p.waitForTimeout(1500);
       const t = await p.locator("main").innerText();
-      ok(`QA-1302 FF6 pass: the invited person opens the case's ${sub} page as staff`, new URL(p.url()).pathname === `/cases/${family}/${sub}` && !refused.test(t) && (await frameOf(p)).header.includes(WHO), t.slice(0, 120));
+      // ELIG-OFF-CASE (P-1095 (3)): the case check page is switched off on the case; its old address lands on the case itself.
+      const lands = sub === "eligibility" ? `/cases/${family}` : `/cases/${family}/${sub}`;
+      ok(`QA-1302 FF6 pass: the invited person opens the case's ${sub} address as staff${sub === "eligibility" ? " and lands on the case (ELIG-OFF-CASE)" : ""}`, new URL(p.url()).pathname === lands && !refused.test(t) && (await frameOf(p)).header.includes(WHO), t.slice(0, 120));
     }
     await p.context().close(); }
 

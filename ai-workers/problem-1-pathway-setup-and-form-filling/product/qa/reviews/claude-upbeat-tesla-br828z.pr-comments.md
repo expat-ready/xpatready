@@ -1,0 +1,7 @@
+<!-- ELIG-OFF-CASE (branch claude/upbeat-tesla-br828z, PR #7788): steps for Lead 21 or the Founder desk. A lane's label write is refused by hook P-911, word for word: "Rule P-911 (lane REST): `repos/expat-ready/xpatready/issues/7788/labels` is not one of the two allowed paths (repos/expat-ready/xpatready/pulls, repos/expat-ready/xpatready/issues/<n>/comments). ... everything else (labels, ready, merge, gate lines) goes in the comments file for the Lead (product/qa/reviews/<branch>.pr-comments.md)." -->
+
+1. Add the label `review: approved` to PR #7788, once CI is green on its head. The reviews:
+   * Reviewer: Approve ba1ac2aa9c513f0c3b0754d9a9948da9af83bda2 (posted). It comes from the fresh reviewer (REVIEW.md §6.3): whole head 9d32fdbb Approve (0 Important), then its diff-only second round on ba1ac2aa Approve (0 Important, 0 Nit).
+   * Every commit after ba1ac2aa changes only product/qa/reviews/claude-upbeat-tesla-br828z.* (this file), the records tail the reviewer gate accepts.
+2. CI on 9d32fdbb (the last code head before the Nit commit): green except `wip-cap` (yours, a slot). ba1ac2aa changed only a comment in cases.tsx, MODULE.md, a failure message in j_106.ts, review records and the PR body.
+3. Records for you (from the reviews): STAND-INS.md SI-1, design/requirements-register register.csv SA-1B-197 and SA-1B-204, evidence.py:87 still name the removed page; qa re-scores C6.9 after the merge.
