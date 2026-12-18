@@ -325,3 +325,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7792 (CL-A): approved by a fresh reviewer, Lead read on a4a9670b. https://github.com/expat-ready/xpatready/pull/7785 (UI-1b): staged Approve posted on 0eea414f, so the opener can open it.
 * The review gate counts claude[bot]'s approval on the exact head (reviewer-gate.py, bot path). So https://github.com/expat-ready/xpatready/pull/7764 and https://github.com/expat-ready/xpatready/pull/7787 need only a slot. Drafts still need a "Reviewer: Approve" comment.
 * https://github.com/expat-ready/xpatready/pull/7779 (UI-10) is open; nothing left for the founder there.
+
+## 23:30 IST, 18 Dec (Lead 21)
+* https://github.com/expat-ready/xpatready/pull/7753 (CL-S) broke batch 7812: its check was written before UI-8 changed the Open a case panel. The lane is gone; the Lead merged main and updated three names (71e73bd3). It is out of the queue until CI is green on that head.
+* Sweep of 20 waiting PRs for the same names: only https://github.com/expat-ready/xpatready/pull/7791's retest script (tests/qa, not run by CI; lane B told). https://github.com/expat-ready/xpatready/pull/7785 is right after the merge with main.
+* https://github.com/expat-ready/xpatready/pull/7764: no Lead line posted, none needed (reviewer-gate says Reviewed on 520dcbe9).
+* CL-AD2 is up as https://github.com/expat-ready/xpatready/pull/7817 (draft).
