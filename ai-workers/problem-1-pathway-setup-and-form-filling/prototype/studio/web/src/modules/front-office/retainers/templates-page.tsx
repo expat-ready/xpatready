@@ -16,6 +16,8 @@ import { Loading } from "../sales/loading";
 import { SalesFrame, useStaff } from "../sales/sales-frame";
 import { staffApi, StaffApiError, staffToken } from "../sales/session";
 import { TemplateChecklist } from "./contract";
+import { dateWords, LOADING_TIME } from "@/lib/format";
+import { useFirmZone } from "@/lib/firm-zone";
 
 const KEY = "agent/retainer:configure-template";
 const Row = z.object({ id: z.string(), name: z.string(), kind: z.string(), version: z.number(), active: z.boolean(), placeholders: z.array(z.string()), warnings: z.array(z.string()), updatedAt: z.string() });
@@ -36,9 +38,11 @@ async function saveFile(path: string, name: string) {
   if (!res.ok) throw new Error();
   const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30_000);   // review m9
 }
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { dateStyle: "medium" });
+/** QA-613: through the one formatter (lib/format.ts), in the firm's zone; "…" while the zone loads. */
+const day = (iso: string, zone: string | null) => (zone ? dateWords(iso, zone) : LOADING_TIME);
 
 function TemplatesBody() {
+  const zone = useFirmZone();   // QA-613: dates in the firm's zone, never the browser's
   const me = useStaff(), qc = useQueryClient(), toast = useToast(), key = ["fo", "retainer-templates", "all"];
   const list = useQuery({ enabled: can(me, KEY), queryKey: key, queryFn: async () => z.array(Row).parse(await staffApi("/front-office/retainer-templates")) });
   const [panel, setPanel] = React.useState<"upload" | string | null>(null), [name, setName] = React.useState(""), [file, setFile] = React.useState<File | null>(null);
@@ -86,7 +90,7 @@ function TemplatesBody() {
               <tr key={t.id} data-template-row={t.name} className="border-t border-border">
                 <td className="max-w-[24rem] px-3 py-2 [overflow-wrap:anywhere]"><Button variant="link" size="sm" className="h-auto whitespace-normal text-left [overflow-wrap:anywhere]" onClick={() => start(t.id)}>{t.name}</Button>{t.warnings.length ? <Pill tone="warn" className="ml-2" title={t.warnings.join(" ")}>warning</Pill> : null}</td>
                 <td className="px-3 py-2">{t.kind === "RETAINER" ? "Retainer" : "Consultation agreement"}</td><td className="px-3 py-2">{t.version}</td><td className="px-3 py-2">{t.placeholders.length}</td>
-                <td className="px-3 py-2"><Pill tone={t.active ? "ok" : "neutral"}>{t.active ? "Active" : "Inactive"}</Pill></td><td className="px-3 py-2">{day(t.updatedAt)}</td>
+                <td className="px-3 py-2"><Pill tone={t.active ? "ok" : "neutral"}>{t.active ? "Active" : "Inactive"}</Pill></td><td className="px-3 py-2">{day(t.updatedAt, zone)}</td>
               </tr>
             ))}
           </Table>}
