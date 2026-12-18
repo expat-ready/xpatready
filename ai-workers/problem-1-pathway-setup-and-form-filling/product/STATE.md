@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_56b70d68-e448-4da9-be3c-6156bd6e4667 Lead 20 · 18 Dec 16:15 IST (new account; took over from Lead 19 local_efe38e51, ended; hand-over: design/briefs/switch-2026-12-18/lead19-handover-to-lead20.md; check 2e190295 at :13/:43)
+current_lead: local_5f512c28-eb1f-4ced-ad08-7c2eb20f237b Lead 21 · 18 Dec 16:58 IST (took over from Lead 20 local_56b70d68; hand-over: design/briefs/switch-2026-12-18/lead20-handover-to-lead21.md; check 366c5c6c at :08/:38)
 
-updated: 2026-12-18 16:25 IST (Lead 20: took over on the new account; earlier chain in `history/STATE-2026-12-18-1620-lead20-moved-lines.md`)
+updated: 2026-12-18 17:33 IST (Lead 21: took over from Lead 20 at its context limit)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
@@ -22,9 +22,12 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 | A635-A636 | 15-17 Dec | Word for word in `history/STATE-2026-12-18-0836-lead15-moved-lines.md` (in force as written). |
 | A638 | 17 Dec 15:4x-16:0x (via Desk 4) | FULL POWER for 6 hours to finish near-done work, best-in-class quality (P-1069); social sign-in now by best practice (P-1067); switch at 98% (P-1068); ONE document showing the 12-month plan and what is confirmed ready (P-1070, the tracker Dashboard) | in progress (Lead 9) |
 | A639 | 18 Dec 06:3x (typed to Desk 5, relayed) | "check what other standards like show password, reset password … basic stuff … an end-to-end quick study of what basic, standard functionality each screen is missing, then merge and batch everything and fix it up": qa lane BASICS-AUDIT (brief lead13-brief-basics-audit.md), then one fix lane per shared component; SHOW-PASSWORD is batch 1 | in progress (Lead 13) |
-| A637 | 17 Dec 06:1x (typed to desk 2, relayed) | "Every audit finding gets an enforcer": the desk audit's six mistakes each get a PASS/FAIL check with a self-test (E1 stale founder step, E2 wrong owner, E3 tracker drift, E4 forecast method, E5 retest lag, E6 sign-in 401); row ENF-DESK-AUDIT in BACKLOG.md (Lead 5, 06:2x IST); pipeline PR, founder merges | open (row shaped) |
+| A637 | 17 Dec | Word for word in `history/STATE-2026-12-18-1733-lead21-moved-lines.md` (in force as written). |
+| A640 | 18 Dec (clicks for the founder; Lead 21) | Draft https://github.com/expat-ready/xpatready/pull/7585 and https://github.com/expat-ready/xpatready/pull/7591 (frees 2 of 8 merge slots); `@mergifyio requeue` on https://github.com/expat-ready/xpatready/pull/7682; close https://github.com/expat-ready/xpatready/pull/7182. Later, one merge for six pipeline PRs: `night/briefs/2026-12-18-13.md` | waits on the founder: draft #7585 and #7591, requeue #7682, close #7182 by 18 Dec |
 
 ## Start here (next Lead)
+
+⏱ **Lead 21, 17:08 IST 18 Dec.** Night list ready: `night/NIGHT-LIST.md`, 12 briefs that can start now (5 build rows, 7 qa rows), all pass brief-check. Nine cloud lanes run on the new account; none waits for an answer at 17:06 (two wait on CI). Diff reads posted on #7736 and #7741. Nine rows added to BACKLOG (L9 and the two reads). The 18 Dec nightly: most of its reds have merged fixes; #7680 and #7682 are still open; J-21 was one 30 s click time-out, cause not proven. A suites-only hand run on f423401701 was green (run 50269260275); it is not a nightly. `check_c75_review_page_browser` fails on main twice (GJ14 lane, 17:03): that lane finds the cause. `tools/app-view.js` is refused on claude.ai in the built-in browser since today: read the sidebar with read_page, then each lane with the cloud list_events tool. Still owed: the #7667 staging diff, the 13 records rulings (L10), cycle-plan.json.
 
 ⏱ **Lead 20 in flight, 16:2x IST 18 Dec (new account, weekly 0%; Lead 19's line word for word in `history/STATE-2026-12-18-1620-lead20-moved-lines.md`, still in force).** Open items L1-L13 and the desk's table: RESUME-ON-NEW-ACCOUNT.md §6. Restart order: `design/briefs/switch-2026-12-18/lead20-restart-waves.md`; the desk starts the lanes after its canary push. Film 1 blocker found: https://github.com/expat-ready/xpatready/pull/7631 (UI-1a) conflicts with main in `components/frame.tsx` since #7572. https://github.com/expat-ready/xpatready/pull/7743 merged 16:4x. Owed by the Lead: diff reads on https://github.com/expat-ready/xpatready/pull/7736 (6422325bfd) and https://github.com/expat-ready/xpatready/pull/7741 (a6058756ac); row REVIEWER-LINE-IN-QUEUE (the queue takes a green PR with no reviewer Approve; founder decides); R1.98 to Partial (qa told). Owed: the #7667 staging diff before any deploy; rows L9; rulings L10; a brief for the quarantine gap (L4).
 
@@ -55,5 +58,5 @@ Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lea
 15 Dec: Lead 2 (local_f17147ee, to 06:55), Lead 3 (local_793820dd, 06:55-22:12), Lead 4 (local_539ef04d, from 22:12).
 16 Dec: Lead 1 (local_9dd890c1, to 11:39), Lead 2 (local_23df2571, 11:39-16:4x), Lead 3 (local_8b37cac3, 16:4x-23:0x), Lead 4 (local_66262045, from 23:0x; to 06:0x 17 Dec).
 17 Dec: Lead 5 (local_35d5b091, 06:0x-06:19; fresh daily), Lead 6 (local_ca558900, 06:19-07:37), Lead 7 (local_caccb5ea, 07:37-08:24; fresh Lead at Lead 6's 66% context), Lead 8 (local_cab88261, 08:24-15:4x), Lead 9 (local_42cb388e, from 15:4x; FULL POWER).
-18 Dec: Lead 13 (local_3fb1bac3, 06:1x-06:4x), Lead 14 (local_234553b7, 06:4x-07:4x), Lead 15 (local_b5bba1b0, 07:4x-10:1x), Lead 16 (local_fca679e1, 10:1x-11:1x), Lead 17 (local_6bbba36d, 11:1x-12:0x), Lead 18 (local_109f4940, 12:0x-14:5x), Lead 19 (local_efe38e51, 14:5x-16:0x); new account: Lead 20 (local_56b70d68, from 16:15).
+18 Dec: Lead 13 (local_3fb1bac3, 06:1x-06:4x), Lead 14 (local_234553b7, 06:4x-07:4x), Lead 15 (local_b5bba1b0, 07:4x-10:1x), Lead 16 (local_fca679e1, 10:1x-11:1x), Lead 17 (local_6bbba36d, 11:1x-12:0x), Lead 18 (local_109f4940, 12:0x-14:5x), Lead 19 (local_efe38e51, 14:5x-16:0x); new account: Lead 20 (local_56b70d68, 16:15-16:58), Lead 21 (local_5f512c28, from 16:58).
 
