@@ -173,7 +173,8 @@ try {
   // G2: staging, sign in on the card at a case address (first sign-in: authenticator set-up).
   let secret: Buffer | null = null, used = 0, g2: { close: () => Promise<void>; p: Page } | null = null;
   {
-    const ctx = await staging(), p = await ctx.newPage(), at = `/cases/${CASE}/eligibility`;
+    // ELIG-OFF-CASE (P-1095 (3)): was the case's eligibility address, which now lands on the case itself; the case address.
+    const ctx = await staging(), p = await ctx.newPage(), at = `/cases/${CASE}`;
     await look(p, at);
     await typePassword(p, OWNER);
     const setUp = await p.locator('[data-step="set-up"]').waitFor({ timeout: 15_000 }).then(() => true, () => false);

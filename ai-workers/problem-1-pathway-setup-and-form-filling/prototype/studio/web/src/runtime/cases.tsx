@@ -30,7 +30,6 @@ import { ROLE_WORDS } from "@/modules/front-office/sales/contract"; // FO-98c: c
 import { EmployerLinkFor, EmployerLinkLine } from "./employer";
 import { KindFilter, kindOf, kindWord, useListKind, type ListKind } from "./kind-filter";   // CORP-FILTERS (P-1040)
 import { EarlierFactsCard } from "./earlier-facts";
-import { EligibilityCard, EligibilityPage } from "./eligibility";
 import { clientOf, PeopleAndFilings } from "./filing-changes"; // C6.13, A24-3
 import { ReleaseNotice } from "./release-update"; // C9.5
 import { EarlierStages, earlierOf, StageStrip } from "./stages"; // C6.17
@@ -74,6 +73,12 @@ const ROLE: Record<string, string> = { case: "Application", principal: "Principa
 /** B115: a role the words above do not name (the sponsor) is shown in the release's own words. */
 const roleOf = (p: CasePerson) => ROLE[p.role] ?? p.role_label ?? p.role.replace(/_/g, " ");
 
+/** ELIG-OFF-CASE: /cases/:id/eligibility (the old case check page) → /cases/:id, keeping any query and section address. */
+function ToCase() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate to={{ pathname: pathname.replace(/\/eligibility\/?$/, ""), search, hash }} replace />;
+}
+
 /** QA-1302: the case area's routes, the same in both frames. */
 function CaseRoutes() {
   return (
@@ -83,7 +88,10 @@ function CaseRoutes() {
       <Route path="clients/:clientKey" element={<ClientCasesPage />} />
       <Route path=":id" element={<KnownCase><CasePage /></KnownCase>} />
       <Route path=":id/questionnaire" element={<KnownCase><ClientPage /></KnownCase>} />
-      <Route path=":id/eligibility" element={<KnownCase><EligibilityPage /></KnownCase>} />
+      {/* ELIG-OFF-CASE (P-1095 (3), CR-283; AG07-D49 "No eligibility or score on a case"): the case check is switched off on
+          the case; its old address moves to the case's own address, /cases/:id, whose KnownCase answers as for any case address
+          (an unknown id: Page not found there; a malformed id: KnownCase here, before the move). */}
+      <Route path=":id/eligibility" element={<KnownCase><ToCase /></KnownCase>} />
       <Route path=":id/review" element={<KnownCase><ReviewPage /></KnownCase>} />
       <Route path=":id/representative-review" element={<KnownCase><RepresentativeReviewLatest /></KnownCase>} />
       <Route path=":id/representative-review/:round" element={<KnownCase><RepresentativeReviewPage /></KnownCase>} />
@@ -630,8 +638,7 @@ function CasePage() {
       </div>
       <div id="documents" tabIndex={-1} className="space-y-5 outline-none" data-case-section="documents">
         <LazySection open={open} label="Documents"><DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
-        <ItemChannels caseId={c.id} />
-        <EligibilityCard caseId={c.id} people={c.people} /></LazySection>
+        <ItemChannels caseId={c.id} /></LazySection>
       </div>
       <div id="forms" tabIndex={-1} className="space-y-5 outline-none" data-case-section="forms"><LazySection open={open} label="Forms"><FormsPanel caseId={c.id} /></LazySection></div>
       <div id="review" tabIndex={-1} className="space-y-5 outline-none" data-case-section="review"><LazySection open={open} label="Review"><FindingsPanel caseId={c.id} people={c.people} openLink={`/cases/${c.id}/review`} /></LazySection></div>
