@@ -20,6 +20,8 @@ import { chromium, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { staffMenu } = shell;
 
 const PORT = Number(process.argv[2] ?? 4463), BASE = `http://localhost:${PORT}`, DB = process.argv[3] ?? "xr_studio_se2pick";
 const psql = (q: string) => execFileSync("/opt/homebrew/opt/postgresql@18/bin/psql", [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-Atc", q], { encoding: "utf8" }).trim();
@@ -49,7 +51,7 @@ const pickFrontOfficeOnSignIn = async (p: Page) => {
   await p.locator("summary:has-text('More people')").first().click();
   await p.getByRole("button", { name: /Front office/ }).first().click();
   await p.waitForURL(/\/home$/, { timeout: 20_000 });
-  await p.locator("[data-staff-menu]").first().waitFor({ timeout: 20_000 });
+  await staffMenu(p).first().waitFor({ timeout: 20_000 });
 };
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
@@ -85,7 +87,7 @@ try {
   await r.getByLabel("Firm key").fill("sample-firm");
   await r.getByLabel("Work email").fill("representative@sample-firm.example.com");
   await r.locator("[data-stand-in-sign-in] button[type=submit]").click();
-  await r.locator("[data-staff-menu]").first().waitFor({ timeout: 20_000 });
+  await staffMenu(r).first().waitFor({ timeout: 20_000 });
   // QA-1302 (#7272): signed in on purpose, /cases is the firm's frame with no simulated picker; the person changes on the
   // Sign in page's cards instead (P3's path).
   await r.goto(`${BASE}/sign-in`);

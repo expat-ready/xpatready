@@ -255,6 +255,9 @@ class AppModule {}
 
 async function main() {
   const port = Number(process.env.STUDIO_PORT ?? 4400);
+  // CS-98s1a: the demo clock fixture never starts off a local copy (staging is PLATFORM_ENVIRONMENT=test): one line, no value.
+  const clockRefused = (await import("./demo-clock.ts")).clockFixtureRefusal();
+  if (clockRefused) { console.error(clockRefused); process.exit(1); }
   // P-214: a new feature registers itself in api/src/features/<feature>.ts, not in the @Module list above.
   await registerFeatures(AppModule);
   await (await import("./platform/identity/sample-seed.ts")).seedSampleOnStart(); await (await import("./firms.ts")).fillCaseFirmIdsOnStart();   // P-571 (2), PF-4: PF-3's Sample seed after migrations, only with PLATFORM_SAMPLE_SEED=on (default off; never in production); CS-W1 (breaker M1): then the cases made before the seed get their platform firm

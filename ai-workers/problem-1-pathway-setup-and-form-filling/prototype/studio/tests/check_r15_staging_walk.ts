@@ -73,6 +73,8 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { compareDecoys, realShape, type Start } from "./lib/passkey-decoy-probe.ts";
 import { phoneContext, phoneLook } from "./lib/phone-look.ts";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutViaUserMenu } = shell;
 
 /** Report only on its first runs; "fail" once the tech lead says so. */
 const WALK_GATE = "warn" as "warn" | "fail";
@@ -352,7 +354,7 @@ async function film(): Promise<number> {
     if (await seen(true)) throw new Error("watch");
     at = "signing out";
     if (!inBudget()) throw new Error("budget");
-    await q.getByRole("button", { name: "Sign out" }).click({ timeout: 15_000 });
+    await signOutViaUserMenu(q, { timeout: 15_000 });
     // SIGNIN-LANDING (R1.80): Sign out opens the front door; a browser still holding a sign-in mark hands / on to /home's
     // sign-in card (IR-12 BR-1). Either is signed out with no page kept.
     await q.locator("[data-door-sign-in]").first().or(q.getByRole("heading", { name: "Sign in to your firm" })).first().waitFor({ timeout: 30_000 });
@@ -369,7 +371,7 @@ async function film(): Promise<number> {
     watching = false; clearInterval(watch);
     if (saw) fail(`keeping the film to a sign-in (stopped while ${at}): ${SAW[saw] ?? "the page showed what no film should"}`);
     // as the walk: past the budget the session is left to run out
-    if (inSession && inBudget()) await q.getByRole("button", { name: "Sign out" }).click({ timeout: 10_000 }).catch(() => undefined);
+    if (inSession && inBudget()) await signOutViaUserMenu(q, { timeout: 10_000 }).catch(() => undefined);
     await ctx.close().catch(() => undefined);   // ends the recording
   }
   if (pageErrors.length) fail(`${pageErrors.length} page error(s) during the film`); else ok("no page error in the film");
@@ -412,7 +414,7 @@ async function phone(): Promise<number> {
     say(`FAIL  phone: M5 staff Home on a phone: stopped (${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)})${verdict ? "" : ": no verdict"}`);
     return verdict ? 0 : 1;
   } finally {
-    if (inSession && inBudget()) await q.getByRole("button", { name: "Sign out" }).first().click({ timeout: 10_000 }).catch(() => undefined);
+    if (inSession && inBudget()) await signOutViaUserMenu(q, { timeout: 10_000 }).catch(() => undefined);
     await browser.close().catch(() => undefined);
     if (errors.length) say(`INFO  phone: page errors: ${errors.slice(0, 3).join(" | ")}`);
     say(verdict ? `staging phone walk: a verdict for M5 against ${BASE}; M1-M4 not on staging today` : `staging phone walk: no verdict against ${BASE}`);
@@ -451,7 +453,7 @@ try {
 
   // 3. Sign out
   if (!inBudget()) { warn(`Sign out: past the walk's ${BUDGET_MS / 1000}-second budget, so the passkey steps were not tried`); throw new Error("stop"); }
-  await p.getByRole("button", { name: "Sign out" }).click();
+  await signOutViaUserMenu(p);
   // SIGNIN-LANDING (R1.80): Sign out opens the front door (its "Sign in" opens the card), or /home's card (IR-12 BR-1).
   const door = p.locator("[data-door-sign-in]").first(), cardHeading = p.getByRole("heading", { name: "Sign in to your firm" });
   const out = await door.or(cardHeading).first().waitFor({ timeout: 30_000 }).then(async () => {
@@ -545,10 +547,10 @@ try {
     const c2 = await newContext(), q = await c2.newPage();
     try { if (await passwordSignIn(q)) removed = await removeOurs(q, before, ", after a new password sign-in"); else warn("clean-up: could not sign in to remove the passkey this walk added: it is still on the smoke staff user (remove it in My account › Profile)"); }
     catch (e) { warn(`clean-up: stopped: ${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)}`); }
-    finally { if (inBudget()) await q.getByRole("button", { name: "Sign out" }).click({ timeout: 10_000 }).catch(() => undefined); await c2.close(); }
+    finally { if (inBudget()) await signOutViaUserMenu(q, { timeout: 10_000 }).catch(() => undefined); await c2.close(); }
   }
   // past the budget the session is left to run out (a sign-out ends every session of the user, the deploy's too)
-  if (inBudget()) await p.getByRole("button", { name: "Sign out" }).click({ timeout: 10_000 }).catch(() => undefined);
+  if (inBudget()) await signOutViaUserMenu(p, { timeout: 10_000 }).catch(() => undefined);
   if (errors.length) warn(`page errors: ${errors.slice(0, 3).join(" | ")}`); else pass("no page error in the walk");
   await browser.close();
 }

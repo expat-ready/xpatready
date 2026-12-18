@@ -2,10 +2,12 @@
 // the settings hub at /platform/settings; the side menu keeps one "Settings" entry. The checks that found a firm entry in the
 // side menu reach it here instead: a person sees a section's entry when the hub lists it (the same visibleSections rule).
 import type { Locator, Page } from "playwright";
+import shell from "./shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { visibleAccountSection } = shell;
 
 export const SETTINGS = "/platform/settings";
 /** The side menu's "Settings" entry (the wide column or, below 768 px, the narrow rows: whichever is shown). */
-export const settingsEntry = (p: Page): Locator => p.locator(`[data-account-section="${SETTINGS}"]:visible`).first();
+export const settingsEntry = (p: Page): Locator => visibleAccountSection(p, SETTINGS);
 /** A section's entry on the hub page. */
 export const hubItem = (p: Page, path: string): Locator => p.locator(`[data-settings-hub] [data-settings-section="${path}"]`);
 

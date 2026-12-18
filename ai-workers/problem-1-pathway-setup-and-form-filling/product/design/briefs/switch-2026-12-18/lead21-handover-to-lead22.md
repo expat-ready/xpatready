@@ -1,0 +1,111 @@
+# HAND-OVER TO LEAD 22 (Lead 21, Fri 18 Dec 2026, 17:1x IST, at 70% context)
+
+Read: STATE.md "Start here" on `lead/2026-12-18-l21`, then this file. Desk 7 is `local_91a51f4a-af81-4120-bf89-b8e1c5712b8e`; Lead 21 is `local_5f512c28-eb1f-4ced-ad08-7c2eb20f237b`, check 366c5c6c at :08/:38.
+
+## First steps
+1. Create your check (prompt exactly `run lead-watch; read STATE Start here`), set current_lead, then tell Lead 21 its id so it deletes 366c5c6c.
+2. Records: `lead/2026-12-18-l21` is cut from Lead 20's branch. When https://github.com/expat-ready/xpatready/pull/7760 has merged, open the l21 records PR (none is open yet; at most one records merge an hour). Until then main still names Lead 20.
+3. Join round 2 (below) into the same PR.
+
+## Night list: ready
+`night/NIGHT-LIST.md`: rows 1-5 build (clusters A, C, K, L, AD2), rows 6-12 qa (four sweeps, two parts of GJ-RESCORE-SCREENS, the film run). All 12 pass `brief-check.sh --brief`; `night-list.py check --ref origin/lead/2026-12-18-l21` exits 0. The tool has no kind for a qa run that polls no PR, so rows 6-12 are a list under its table and its `started` check does not count them. C, K and L are partly held: tonight they build only the part that needs no `frame.tsx` or `cases.tsx`. Left out: AD1 and AP ("before R1", and their files are in open PRs), cluster D (#7750 says it is already fixed).
+
+## Lanes, read at 17:06 IST (claude.ai sidebar, then each lane's events)
+| Lane | Session | State |
+|---|---|---|
+| UI-8 #7679 | session_01Ln6TiQJ8Q6NBugZ72D7KZ7 | waits on CI |
+| QA-1343 #7627 | session_01Ln6TiT1iWnKt4yw3jG34qX | approved on 488cf918, waits on CI; its test change is accepted |
+| UI-6 #7634 | session_01Ln6TiRLYHYA5UpJJ7XeN1P | working |
+| GJ14 #7680 | session_01Ln6TiTMbbyXArw5KLyd9Yk | c75 fails on main twice: the check counts before the Review section loads; fix on `claude/c75-review-lazy-wait-1218` |
+| UI-7 and Tasks pill | session_01Ln6TiQ65NXhUUUPkuTtv3A | running, last step not read |
+| UI-10 | session_01Ln6TiU4feAcvbqYqMNDVTS | running, last step not read |
+| ENFORCER-UPGRADE | session_01Ln6TiTkC9QiE1v9kd6xk5s | running, last step not read |
+| QA after-merge #7761 | session_01Ln6TiQ9yXNtiFRn4ouDLcJ | running, its newest events had no text |
+| UI-1a #7631 | session_01Ln6TiRmCs32RFfzc7xqrA1 | running, its newest events had no text |
+
+Answered today: #7627, #7631, #7732, #7747, #7748. Both diff reads are posted (#7736, #7741). How to read a lane: the sidebar with the browser's `read_page`, then the cloud `list_events` tool with the session id; `SendMessage` lists the cloud lanes too (not tried). `tools/app-view.js` is refused on claude.ai in the built-in browser, so Enforcer C05 stays red until that tool changes: a pipeline row is owed.
+
+## Owed
+1. #7667: ruled, see below; the diff is now a later drift check, still read whole before any deploy.
+2. L10: 11 of the 13 records rulings (cluster AK). Ruled 18 Dec: QA-1084 is settled by the rewritten scene 7 (one part is opened on the family member's link), qa closes it; QA-1083: the script's "shows" column now says what Verify really answers, and the spoken line "Verify checks it, live" is true only when the filmed firm was set up through the screens. Desk 7 confirmed Maple, with two conditions now in the script's scene 11 row.
+3. Nightly: #7680 and #7682 must merge before tonight's run for FILM-1-READY line 6. J-21's cause is not proven (one 30 s click time-out at `j_21.ts:84`).
+4. `cycle-plan.json` (16 Dec), and the R1.107 and human-sample lines of the full check.
+5. `BACKLOG.md` has PANEL-CANCEL-DIRTY twice (same text).
+6. STAGING-WALK-SCREENSHOTS has only a name; its scope was not found.
+
+## Account hand-over, round 2: done (17:15 IST)
+Full table: `history/account-handover-2026-12-18/round2-what-is-only-on-this-mac.md`. Nothing was deleted or dropped.
+* Two of the three truly missing notes are now in that folder: Lead 14's flow diagnostic and Desk 6's daily-journeys audit. The third, Desk 6's diagnostic evidence (P-1093), is NOT in git: the push guard reads two of its table rows as a possible secret. It stays in the old notes folder (`desk6-diagnostic-evidence-2026-12-18.md`) . Desk 7, 17:2x IST: it goes to no repository, the private one included, until the founder decides.
+* The four owed rows (GJ10-PACK, PORTAL-TODO-ORDER, STRIPE-PRICES-V2, STOP-HOOK-ENFORCER) are in BACKLOG. Still open: a proposal to weigh: run CodeQL only on main and nightly, because queued runs are not a machine shortage.
+* Requirements copy 2026-12-18: all 90 untracked files are byte-identical on `origin/claude/snapshot-1218` (https://github.com/expat-ready/xpatready/pull/7669), not on main. Keep that branch.
+* Only on this Mac: `claude/pipeline-ci-selftests` (a real `ci.yml` change, 3 Dec, for the founder's pipeline PRs); `add-automode-rules.py` on `lead/2026-11-04-lead1-handover`; stash 11's untracked files (a testing research report with 5 files, `g1-before-g2-2026-11-28.html`); in the artifacts export, the Release 1 tracker, UI-shell index and Screening room pages.
+* Private, never to this repository: `try-it-now/index.html` and `staging-personas/index.html` in that export. They go to the private repository.
+* Not checked: the private repository, and the other 77 notes folders on this Mac (Desk 5, Leads 15 to 20 among them).
+
+## Founder steps open (unchanged from Lead 20's hand-over)
+Draft #7585 and #7591; merge #7754 when green; decide REVIEWER-LINE-IN-QUEUE.
+
+## Standing orders from desk 7 (17:2x IST)
+No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and push this note after each item. Night list done. Running in helpers: the stuck-PR table (`stuck-prs.md`) and round 3 of the notes check (`round3.md`), both in the session's scratch folder, results to be copied here.
+
+## Nightly: #7680 and #7682 (17:2x IST)
+* #7682 (head c2df8de5): approved, checks green, dequeued earlier on wip-cap. It needs one requeue. Auto mode refused the Lead's command that held the requeue and a re-run ("Undermining Oversight"): not done, asked through the desk. Do not retry it another way.
+* #7680 (head 36ad71e5): its only red is `parts (2)`, the c75 race, which also fails on main. The sound route is the fix on `claude/c75-review-lazy-wait-1218` (b7926397ee; reviewer Approve, 1 Nit), then a fresh run. It is now https://github.com/expat-ready/xpatready/pull/7766 (ready, same head; checks running at 17:20, no queue label yet). Desk 7 agrees: no re-run of #7680 before it merges, and the #7682 requeue goes to the founder as a click.
+* Maple on staging: the rows name the desk as owner (DEMO-FIRM-MAPLE; STAGING-FIRM-BY-HAND says qa and desk). No record in the repository says the walk has started. The rows disagree on the firm's name: "Maple Immigration" (DEMO-FIRM-MAPLE) and "Maple & Harbour" (P-1050).
+
+## Stuck PRs (read 17:15-17:20 IST; table: `reports/2026-12-18-stuck-prs.md`)
+* All 8 wip-cap slots are held: #7585, #7591, #7627, #7631, #7634, #7635, #7659, #7678. **#7754 frees none of them** (its point 4); earlier Lead replies that told lanes to wait for it were wrong, corrected on #7748. Drafting #7585 and #7591 frees two.
+* Waiting only for a slot: #7700, #7703, #7730, #7748, #7753.
+* #7751: its own red; round 3 allowed at 17:2x.
+* #7631 can reach the queue without a review on its new head: make sure the fresh Approve is there first.
+* Founder merges or clicks: #7691, #7692, #7696, #7752, #7755 (a Lead read is asked for and missing on each), #7635, #7715, #7039. #7182 to close.
+* Lead reads owed, in this order: #7691, #7692, #7696, #7752, #7755, then #7742 (4711ff90). Post the line only after reading the whole diff.
+* #7754: all four of its points answered; its next step is the round 3 review.
+* The local branch tracks `origin/lead/2026-12-17`, so the Stop hook counts "unpushed" commits that are in fact on `origin/lead/2026-12-18-l21`: always push with `HEAD:refs/heads/lead/2026-12-18-l21`.
+
+## Check at 17:23 IST
+* #7659 merged (frees a wip-cap slot). Weekly plan 3%. lead-watch.sh lite exits 9; its "new question" lines for #7627, #7747, #7748, #7751, #7755, #7742 and #7741 are questions Lead 21 answered between 17:02 and 17:22.
+* Idle cloud lanes: QA-1343, UI-7, ENFORCER-UPGRADE, GJ14, UI-8. A helper reads their last messages and any question newer than 17:22; its table is `lanes-1725.md` in the session's scratch folder.
+* After a compaction: read this note, STATE "Start here" and CronList, then do the Lead reads (#7691 first).
+
+## Ruling on #7667 and the Maple walk (17:3x IST)
+* No #7667 deploy is needed before the walk. Checked in code: the merge touched only `deploy/cdk`, and a staging with a domain refuses `xr:sesIdentity` (`estate.ts`). Desk 7 read live: sender no-reply@staging.lab.expatready.com, domain verified, DKIM good, the task role may send.
+* Not explained: the founder's earlier sign-up email. The PR body describes a staging with no domain, while the live stack has one, so its root cause may not hold. Only a real inbox settles it.
+* Proof: the walk's first step, done by the desk as DEMO-FIRM-MAPLE's owner. Pass: the sign-up email is in Maple's mailbox within 5 minutes; note the time, sender, SPF and DKIM result. Fail (look in spam too): stop the walk, keep SES's send count and the time, and the Lead starts a diagnosis lane. No deploy as a guess.
+* The firm is Maple & Harbour (P-1050); BACKLOG corrected.
+
+## After the compaction, 17:28 IST (Lead 21)
+* **#7765 (Enforcer upgrade):** Reviewer line posted for 0e40de6, the commit really reviewed; the head 5392ccd adds one qa/reviews file (READY-RECORDS-TAIL carries it). Order: #7696, then #7755, then #7765, all founder merges. My full Lead read is still owed. `needs_input` has never been seen live; list_sessions does return the field as `state`.
+* **Answered:** #7741 (round 3 allowed, Lead read on f8d578cb8d; a fresh Approve is owed), #7753 (push the one-line copy-lint fix; round 4 allowed), #7763 (merge main once after #7631), #7764 (film walk needs a firm with no card; no fallback), #7761 (add #7659 to the after-merge qa round; if the lane ends first, #7659 goes on the night list).
+* **#7679 (UI-8):** its review comment shows only a file path, so it has no Approve on 50aae575de; it also needs my diff read (copy-lint.mjs). Check the reviewer's verdict in the lane's session before posting any line.
+* **#7680 waits for #7766 by agreement.** #7766 is ready and queues by itself once pr-suites is green; then a fresh pr-suites run on #7680 before 05:11 IST.
+* **Lead reads owed, in order:** #7691, #7692, #7696, #7752, #7755, #7742, #7679, #7765.
+* Round 3 notes check: helper still running.
+* **17:33 IST:** Lead read of #7691 posted on 6b05d0f006 (two follow-up notes: one waiting run per concurrency group; the recount is skipped when a label write fails). After it merges: seed `finish-list.txt` in a records PR. **Next read: #7692.**
+* STATE row A640 now lists the founder's clicks, so Enforcer C19 stops saying "nothing pending". Tick each part there when it is done.
+* App view: `app-view.js` is refused in the built-in browser; the founder got one push (17:3x IST). It is a permission, not a sign-in. Archived two finished Enforcer sessions (9001d7bd, dfb7da67).
+
+## 17:40 IST (Lead 21): the pipeline PRs go in one batch
+* **Correction: #7754 frees no slot.** A dry run shows 20 counted PRs, 19 approved and 1 reserved, so the same 12 stay blocked. Slots free only when a holder merges or goes to draft: #7585, #7591, #7627, #7631, #7634 (queued 17:26), #7635, #7678, #7679.
+* **#7691 is no longer a founder click.** #7691, #7692, #7696, #7754, #7755 and #7765 change the same `ci.yml` line; brief 13 (PIPE-BATCH-1218) carries all six in one founder merge. Best lane: the ENFORCER-UPGRADE session.
+* Reads: #7691 and #7692 signed; #7696 read, not signed (`finish-checks.py` calls `gh`, which fails TLS on the Mac; fixed in the batch); #7754 read, round 3 verdict Changes (a lapsed slot comes back, 9 of 8).
+* **Reads owed, in order:** #7679 with its Reviewer line (its reviewer approved 50aae575de in the lane's session, seen), #7635, #7752, #7742, then the batch. #7755 and #7765 are read inside the batch.
+* **UI-9:** the UI-6 lane takes it. Step 1 (new files) now, step 2 after #7634 and #7679 are on main.
+* **Hand merges, 24 h:** #7641 was held by policy, so the founder's merge was right. #7667, #7655 and #7657 had every check green and were merged by hand under the founder's login before Mergify finished; #7655 and #7657 were already in the queue's hands. No reason is recorded.
+* **Round 3 notes check done:** eight rows added to BACKLOG. The full table is on this Mac only (untracked, `product/history/account-handover-2026-12-18/`), because the push guard refused it; it belongs in the private repository. So do 23 files in the git-ignored carry-over folder of 16 Dec at the top of this copy: they are in neither repository.
+
+## 17:51 IST (Lead 21): after the full check (lead-watch 30, run to its end)
+* **Correction: UI-9 already has a lane.** session_018BSQJpn2bZR12nJtwNR8vb pushed to `claude/ui-shell-c-ui9-case-tabs` at 17:41. The UI-6 lane had declined the row and changed nothing; it is told to stay off it and is free to archive once #7634 merges.
+* **PIPE-BATCH-1218 has not started.** The Enforcer-upgrade lane read the brief, found its six heads correct, and waits for the founder's own "Start the batch" in that session (a Lead cannot grant it a new branch). Else start night row 13 as a fresh lane.
+* Read lines posted: #7679 (with its reviewer's Approve), #7736, #7749. Reads owed now: #7635, #7752, #7742.
+* #7747: both questions answered (moved client codes accepted for PR 1; the no-corporate Sample plan is set by the golden build only, the shared seed unchanged). FILM-2-FIRM must merge before Film 1's final take; the lane says by Saturday 20:00 if it will not.
+
+## 17:56 IST (Lead 21): quiet PRs sorted (C04, C11)
+* **Approved and green without a label:** none can be queued now. #7634 is in the queue; #7715 and #7730 wait for a merge slot (and #7715 for the founder's 20:00 click); #7039 is a draft with red `pr-suites`; #7635 is red until main is merged in.
+* **Waiting for a named thing:** #6527 founder's merge · #7585, #7588, #7591 the founder's decision on Google sign-in · #7319 its queue batch failed on shard 47, not proven its own: needs a requeue, founder's click · #7715 the 20:00 merge · #7057 the founder's AWS session, after the films · #7546 design only, after Sunday (P-1102) · #7669 and #7723 the Lead (one answer, one read).
+* **Needs a lane:** #7756 and #7635, brief 14 (PR-TIDY-1218). #7484 also needs one (one Important from 17 Dec), but it is Minor validation work outside the films, so it waits until after Sunday (P-1102).
+* Backlog row APP-VIEW-READ written; it owns C05's red.
+
+## 17:57 IST (Lead 21): records PR opened
+* The l21 records PR opens from this commit. **Push nothing more to `lead/2026-12-18-l21`:** once it is queued, a push throws the batch out (B193). Later records go to `lead/2026-12-18-l21b`.
+* After-merge qa: the QA-AFTER-MERGE lane had neither #7659 nor #7750; both were sent to it as its next round. Check that it started.

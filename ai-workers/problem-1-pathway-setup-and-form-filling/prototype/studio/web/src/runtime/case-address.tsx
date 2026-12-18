@@ -46,7 +46,7 @@ export function KnownCase({ children }: { children: React.ReactNode }) {
 
 /** The not-found body, and the frame's line and tab named "No such page" (as the area's own catch-all route), never the
  *  page the address would have been ("Case", "Client questionnaire") nor a link to a case that does not exist. */
-function NoSuchCase() {
+export function NoSuchCase() {
   useWhere([{ label: "Cases", to: "/cases" }, { label: "No such page" }], BACK_TO_CASES);
   return <NotFoundBody back={BACK_TO_CASES} />;
 }

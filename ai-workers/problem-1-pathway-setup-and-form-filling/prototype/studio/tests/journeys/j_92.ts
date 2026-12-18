@@ -32,6 +32,8 @@ import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { openHub } from "../lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
+import shell from "../lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { staffMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j92", PORT = Number(process.argv[3] ?? 4783), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -75,7 +77,7 @@ const dialog = (p: Page) => p.locator('[role="dialog"]');
 try {
   // ------------------------------------------------------------------------------------------ W1 Firm profile by screens
   const p = await tab();
-  await p.goto(`${BASE}/account`); await p.locator('[data-staff-menu]').waitFor({ timeout: 60_000 });
+  await p.goto(`${BASE}/account`); await staffMenu(p).waitFor({ timeout: 60_000 });
   await openHub(p);   // ADOPT-13: Firm profile is in the settings hub (Settings in the side menu)
   const sections = await p.locator("[data-settings-hub] [data-settings-section]").allInnerTexts();
   const profileEntry = sections.find((s) => /firm profile/i.test(s));
