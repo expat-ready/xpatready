@@ -21,6 +21,7 @@ import { contradicts, roundsWords } from "./review-check-words";
 import { reapproveWords, roundDoneWords } from "./minor-batch-e"; // QA-378, QA-436
 import { noRetryOnRefusal, useCaseWhere } from "./questionnaire";
 import { FoldOut } from "@/components/fold-out";
+import { torontoWhen } from "./bug-batch-a";   // BUG-BATCH A (QA-407)
 
 const TONE: Record<FormStamp["state"], string> = { to_check: "neutral", checked: "info", changed_since_review: "warn", approved: "ok", approval_withdrawn: "warn", sent_back: "danger", not_stamped_waits: "neutral" };
 const ROW_TONE: Record<ReviewRoundFiling["status"], string> = { sent: "neutral", under_review: "info", approved: "ok", sent_back: "danger" };
@@ -31,7 +32,7 @@ const STATE_TIPS: Record<FormStamp["state"], string> = {
   sent_back: "Sent back to the case officer in this round.", not_stamped_waits: "Not stamped: waits for an answer that decides whether it applies.",
 };
 /** Dates in Toronto, the database's zone, as the server's words ("8 Nov") read them. */
-const when = (at: string) => new Date(at).toLocaleString("en-CA", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "America/Toronto" });
+const when = torontoWhen;   // QA-407: one rule with Ready to file's record line
 const value = (v: unknown): string => v === null || v === undefined || v === "" ? "no answer" : typeof v === "boolean" ? (v ? "Yes" : "No") : typeof v === "object" ? Object.values(v as Record<string, unknown>).filter((x) => x !== null && x !== "").join(" ") : String(v);
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const focusLater = (el: () => HTMLElement | null | undefined) => requestAnimationFrame(() => el()?.focus());
