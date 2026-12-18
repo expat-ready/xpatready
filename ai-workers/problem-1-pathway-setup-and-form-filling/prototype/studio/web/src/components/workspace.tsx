@@ -622,7 +622,7 @@ export function WorkspaceStrip() {
           </div> : null}
         </nav>
         {row.length >= 3 ? <button type="button" data-ws-close-all title={`Close all${pinnedNote}`} onClick={() => ws.closeMany(loose(row))} disabled={!loose(row).length}
-          className="mr-3 mb-1 h-7 shrink-0 self-center rounded px-2.5 text-xs font-semibold text-primary outline-none hover:bg-primary/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:text-text-muted">Close all</button> : null}
+          className="mr-3 mb-1 h-7 shrink-0 self-center rounded-lg px-2.5 text-xs font-semibold text-primary outline-none hover:bg-primary/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:text-text-muted">Close all</button> : null}
       </div>
       {more && folded.length ? <ul ref={moreList} aria-label="More open items" data-ws-more-list className="absolute right-3 top-full z-30 mt-1 max-h-96 w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-lg border border-border bg-surface-raised p-1 shadow-lg">
         {folded.map((t) => <li key={t.id} className="flex items-center gap-1">

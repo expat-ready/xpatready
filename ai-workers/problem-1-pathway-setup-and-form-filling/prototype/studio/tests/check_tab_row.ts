@@ -367,7 +367,7 @@ try {
     await p.keyboard.press("Shift+F10");
     ok("R10 Shift+F10 on the focused tab opens its menu, focus in it", await until(async () => (await p.locator("[data-ws-tab-menu]").count()) === 1 && await p.evaluate(() => !!document.activeElement?.closest("[data-ws-tab-menu]")), 3000));
     await p.keyboard.press("Escape");
-    ok("R10 Escape closes the menu and focus goes back to the tab", await until(async () => (await p.locator("[data-ws-tab-menu]").count()) === 0 && await p.evaluate(() => document.activeElement?.getAttribute("data-ws-path") ?? ""), 3000) && await p.evaluate(() => document.activeElement?.getAttribute("data-ws-path")) === LEAD.path);
+    ok("R10 Escape closes the menu and focus goes back to the tab", await until(async () => (await p.locator("[data-ws-tab-menu]").count()) === 0 && !!(await p.evaluate(() => document.activeElement?.getAttribute("data-ws-path") ?? "")), 3000) && await p.evaluate(() => document.activeElement?.getAttribute("data-ws-path")) === LEAD.path);
     await p.keyboard.press("Enter");
     ok("R10 Enter on the lead's tab brings the lead back", await until(async () => at(p) === LEAD.path, 15_000), { at: at(p) });
     // The 1440 shot, as the mockup: a pinned case-like first tab, the shown tab, an unsaved dot, two leads, "+N" and Close all, the menu open.

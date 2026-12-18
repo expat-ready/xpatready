@@ -138,6 +138,14 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
 * PL-22c: "Close all" used `rounded-md`, which is not a token radius; it now uses `rounded`.
 * Locally: check_bk2 16/16, check_bk3 159/159, check_pl22_tokens_guard 28/28; `tsc` and `eslint` clean.
 
+## Review round 6 (fresh reviewer, diff since 11c2dbca, head 426a1309): **Approve**, 0 Important, 1 Nit, 1 Pre-existing
+* Record: `product/qa/reviews/claude-ui-shell-c-ui10-tab-row.review-r6.md`.
+* N1 (taken): Close all now uses `rounded-lg` (8 px), as the mockup's `.closeall` draws it (`shell.html:142`, `--r`). That is still a token radius: check_pl22_tokens_guard 28/28.
+* P1 (for a later row): the check_bk3 "nav with no name" pattern depends on the order of the attributes.
+
+## CI `types` on 426a1309: fixed
+* `tests/check_tab_row.ts(370)` TS2322: the wait returned `string | false`. It is now `!!(...)`, a boolean. Locally `node product/tools/typecheck.mjs`: PASS, no new type errors (15 known, 0 fixed).
+
 ## Question for the tech lead
 Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?
 
