@@ -36,6 +36,10 @@ const r = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", he
 const TOKEN = ((await r.json()) as { token?: string }).token;
 if (!TOKEN) { console.log("STOP  local sign-in refused (start the copy with PLATFORM_IDENTITY=local)"); process.exit(1); }
 const me = (await (await fetch(`${BASE}/api/platform/me`, { headers: { authorization: `Bearer ${TOKEN}` } })).json()) as { staffId: string; firmId: string };
+// The firm's logo, if another check on this copy uploaded one: put aside for H1-H5 (the monogram case), back for H3's logo case.
+const LOGO_KEY = "platform.branding.logo";
+const savedLogo = sql(`select value::text from platform_firm_setting where firm_id = '${me.firmId}' and key = '${LOGO_KEY}'`);
+sql(`delete from platform_firm_setting where firm_id = '${me.firmId}' and key = '${LOGO_KEY}'`);
 const header = (await (await fetch(`${BASE}/api/platform/branding/header`, { headers: { authorization: `Bearer ${TOKEN}` } })).json()) as { name: string; logo: string | null; colour?: string };
 ok("UI-4b setup: the Sample firm has no logo and the read answers a #rrggbb colour (UI-4a)", header.logo === null && /^#[0-9a-f]{6}$/i.test(header.colour ?? ""), header);
 const unread = (n: number) => {
@@ -157,5 +161,14 @@ unread(2);
   await q.context().close();
 }
 unread(0);
+// H3's other half: with a logo the header draws it at 32 px and no monogram (only when this copy has a logo to put back).
+if (savedLogo) {
+  sql(`insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${me.firmId}', '${LOGO_KEY}', '${savedLogo.replace(/'/g, "''")}'::jsonb, 'check:ui4b')`);
+  const p = await at(1440);
+  await p.locator("header [data-firm-logo]").waitFor({ timeout: 20_000 }).catch(() => undefined);
+  const l = await p.evaluate(() => { const i = document.querySelector<HTMLImageElement>("header [data-firm-logo]"); return { logo: i ? { w: i.getBoundingClientRect().width, h: i.getBoundingClientRect().height, loaded: i.complete && i.naturalWidth > 0 } : null, mono: !!document.querySelector("header [data-firm-monogram]") }; });
+  ok("UI-4b H3: with a logo the header draws it at 32 px and no monogram", !!l.logo && l.logo.w === 32 && l.logo.h === 32 && l.logo.loaded && !l.mono, l);
+  await p.context().close();
+} else console.log("note  UI-4b H3 logo case not run: this copy has no logo to put back (the monogram case ran)");
 await browser.close();
 process.exit(summary() ? 1 : 0);
