@@ -146,8 +146,10 @@ try {
 
   // ---------------------------------------------------------------- Cancel, then the change
   await w.p.getByRole("button", { name: "Cancel", exact: true }).click();
+  // Focus moves on the next frame (change-password.tsx close()): wait for it, as a person would, rather than read it at once (CI parts (10) on f8d578cb).
+  const focusBack = await w.p.waitForFunction(() => document.activeElement?.hasAttribute("data-change-password-open") === true, undefined, { timeout: 5_000 }).then(() => true, () => false);
   ok("QA-1420 fail: Cancel closes the form, sends nothing and returns focus to Change password",
-    (await form.count()) === 0 && await open.evaluate((e) => e === document.activeElement) && lines("platform.staff.password_changed", id) === 0);
+    (await form.count()) === 0 && focusBack && lines("platform.staff.password_changed", id) === 0);
   await open.click(); await form.waitFor();
   await current.fill(SAMPLE); await next.fill(N1);
   await w.p.getByRole("button", { name: "Save new password" }).click();
