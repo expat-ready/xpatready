@@ -1,4 +1,4 @@
-# Rule register (as of **P-1093**, 18 Dec 07:4x IST, Lead 14, IDX-71 widened to P-1093; before: as of P-1092, 18 Dec 07:1x IST, Lead 14, IDX-71 widened to P-1092; before: as of P-1090, 18 Dec 06:5x IST, Lead 14, IDX-71 widened to P-1090; before: as of P-1086, 18 Dec 06:1x IST, Lead 13, IDX-71 widened to P-1086; before: as of P-1085, 18 Dec 06:1x IST, Lead 13, IDX-71 widened to P-1085; before: as of P-1081, 17 Dec 22:02 IST, Lead 10, IDX-71 added; the earlier as-of chain, word for word: `history/RULES-2026-12-17-2202-lead10.md` line 1)
+# Rule register (as of **P-1093**, 18 Dec 07:4x IST, Lead 14, IDX-71 widened to P-1093; the earlier as-of chain, word for word: `history/RULES-2026-12-18-0745-lead14.md` line 3)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
