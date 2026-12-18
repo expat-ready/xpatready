@@ -15,7 +15,7 @@ import { Frame } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import { problemOf } from "@/modules/front-office/sales/contract";
 import { SignInCard } from "./frame";
-import { staffToken, useStaffToken } from "./session";
+import { staffHandle, useStaffToken } from "./session";
 
 /** The pool's password rule as the server words it (provider.ts PASSWORD_RULE_WORDS; check_ag1_recover_browser.ts fails
  *  when the two differ); the server decides. */
@@ -83,7 +83,7 @@ export function ResetPage() {
   const [busy, setBusy] = React.useState(false);
   const [errors, setErrors] = React.useState<{ email?: string; code?: string; password?: string; confirm?: string; form?: string }>({});
   const [done, setDone] = React.useState<string | null>(null);
-  const token = useStaffToken(), [tokenThen, setTokenThen] = React.useState<string | null>(null);   // a sign-in from the card below opens Home
+  const token = useStaffToken(), [tokenThen, setTokenThen] = React.useState<string | null>(null);   // a sign-in from the card below opens Home (handles compared, QA-1302: a refreshed or dormant session is the same one)
   const emailField = React.useRef<HTMLInputElement>(null), codeField = React.useRef<HTMLInputElement>(null), passwordField = React.useRef<HTMLInputElement>(null), confirmField = React.useRef<HTMLInputElement>(null), doneRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => { (state.email ? codeField : emailField).current?.focus(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
   React.useEffect(() => { if (done) doneRef.current?.focus(); }, [done]);
@@ -100,7 +100,7 @@ export function ResetPage() {
     const a = await door("reset", { email: who, code: typed, password });
     setBusy(false);
     setPassword(""); setConfirm("");   // never kept past the answer, whatever it is
-    if (a.ok) { setCode(""); setTokenThen(staffToken()); setDone(typeof a.body?.words === "string" ? a.body.words : "Your password is changed. Sign in with your new password and your authenticator code."); return; }
+    if (a.ok) { setCode(""); setTokenThen(staffHandle()); setDone(typeof a.body?.words === "string" ? a.body.words : "Your password is changed. Sign in with your new password and your authenticator code."); return; }
     if (a.status === 422 && a.code === "PASSWORD_RULE") { setErrors({ password: a.words || PASSWORD_RULE_WORDS }); focus(passwordField); return; }
     if (a.status === 401) { setCode(""); setErrors({ code: a.words }); focus(codeField); return; }
     setErrors({ form: a.words });

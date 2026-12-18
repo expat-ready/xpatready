@@ -220,6 +220,23 @@ try {
   ok("AG1-RECOVER (d): no page error", errors.length === 0, errors);
   await p.screenshot({ path: join(SHOTS, "signed-in-after-reset-1440.png"), fullPage: true });
 
+  // Fresh review on 53f373e8 (Important): a remembered session that has been refreshed or has gone dormant keeps its handle
+  // while its live token changes or runs out. Resetting from such a tab shows "Password changed", never a jump to Home.
+  // The tab signed in above keeps its session (memory only): it moves to the forgot page inside the app, no reload.
+  await p.evaluate(() => { history.pushState({}, "", "/sign-in/forgot"); dispatchEvent(new PopStateEvent("popstate")); });
+  await p.locator("[data-forgot-email]").waitFor({ timeout: 20_000 });
+  await ctx.clock.install();
+  await p.clock.fastForward(61 * 60_000);   // the access token runs out, unused: the session is dormant, its handle kept
+  await p.locator("[data-forgot-email]").focus(); await p.keyboard.press("Control+A"); await p.keyboard.type(email); await p.keyboard.press("Enter");
+  await p.waitForFunction(() => document.activeElement?.hasAttribute("data-reset-code"), undefined, { timeout: 15_000 });
+  await door.idle();
+  const code2 = /is (\d{6})\./.exec(mail.inbox(email).filter((m) => m.subject === "Reset your password").at(-1)?.text ?? "")?.[1] ?? ""; secrets.push(code2);
+  const NEW_PW2 = `New-Pass-${randomBytes(5).toString("hex")}B2`; secrets.push(NEW_PW2);
+  await fill(code2, NEW_PW2);
+  await Promise.race([p.locator("[data-reset-done]").waitFor({ timeout: 15_000 }), p.waitForURL((x) => x.pathname === "/home", { timeout: 15_000 })]).catch(() => {});
+  ok("AG1-RECOVER (c) fail: a tab whose remembered session went dormant (its handle kept, no live token: handle and token differ) shows \"Password changed\" after the reset, not Home",
+    new URL(p.url()).pathname === "/sign-in/reset" && (await p.locator("[data-reset-done]").count()) === 1 && fake.users.get(email)?.password === NEW_PW2, [p.url(), fake.users.get(email)?.password === NEW_PW2]);
+
   // fail: the console and "Confirm it's you" never show the link (the firm's own sign-in card only)
   const src = readFileSync(join(STUDIO, "web", "src", "modules", "platform", "password-sign-in.tsx"), "utf8");
   ok("AG1-RECOVER (a) fail: the link is drawn only on the firm's own card (plane firm, no fixed email): never on the console or Confirm it's you",
