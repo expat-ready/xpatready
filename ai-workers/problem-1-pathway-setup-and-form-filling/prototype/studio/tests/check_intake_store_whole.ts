@@ -19,7 +19,7 @@ import { PY, STUDIO } from "../api/src/core.ts";
 
 const run = promisify(execFile);
 let pass = 0, fail = 0;
-const ok = (name: string, c: boolean, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
+const ok = (name: string, c: boolean, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
 
 /** A one-page PDF whose title and text carry a form code and edition (the shape check_screen01_api uploads). */
 function pdf(title: string, text: string) {
