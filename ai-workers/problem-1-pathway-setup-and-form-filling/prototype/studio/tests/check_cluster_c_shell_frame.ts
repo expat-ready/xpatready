@@ -9,7 +9,7 @@
 //            at 1440 and 390 px (no sideways scroll), axe (WCAG 2.2 A/AA) 0 on the whole page; /help#<id> still focuses
 // Each line fails on main (the helpers are missing there; /help is one flat list of every topic). Sample only; US$0, no model
 // call, live AI off. The browser part needs an isolated copy (never :4400). From prototype/:
-//   zsh studio/tools/isolated.sh cl_c 4491 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cluster_c_shell_frame.ts 4491
+//   zsh studio/tools/isolated.sh cl_c 4491 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_cluster_c_shell_frame.ts 4491
 // run-suites.sh runs every tsx suite with the api tsconfig, so the check runs itself again under the web one, which has the
 // web files' "@/" path (help-page.tsx imports the frame by it), as check_bulk_minor_messages_f_panel.ts does.
 import { spawnSync } from "node:child_process";
@@ -52,7 +52,8 @@ ok("QA-1331: a person's name reads short in a narrow header: \"Alex Sample\" →
 const picked = PEOPLE.map((p) => short(p.name));
 ok("QA-426: the person picker's simulated people stay whole and distinct in their short form (\"Configuration author\", \"Case officer\" never become \"C…\")", t !== null && new Set(picked).size === PEOPLE.length && PEOPLE.every((p) => short(p.name) === p.name), picked);
 
-const sk = await load<typeof import("../web/src/components/skip-link.tsx")>("../web/src/components/skip-link.tsx");
+// Typed here, not by `typeof import(...)`: the api typecheck, which reads tests/, has no JSX setting for a .tsx file.
+const sk = await load<{ SkipLink: React.ComponentType; MAIN_ID: string }>("../web/src/components/skip-link.tsx");
 const html = sk ? renderToStaticMarkup(React.createElement(sk.SkipLink)) : "";
 ok("QA-1427: <SkipLink /> is a link \"Skip to main content\" to #main-content, hidden until it has focus", sk?.MAIN_ID === "main-content" && /^<a [^>]*href="#main-content"/.test(html) && html.includes(">Skip to main content</a>") && /class="[^"]*\bsr-only\b[^"]*\bfocus:not-sr-only\b/.test(html), html.slice(0, 160));
 

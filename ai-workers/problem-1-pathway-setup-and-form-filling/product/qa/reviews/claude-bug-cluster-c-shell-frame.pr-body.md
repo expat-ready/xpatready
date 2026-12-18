@@ -21,14 +21,23 @@ Prepares, fixed on screen only when the frame wiring below lands: QA-1314, QA-13
 A person opening /help saw 14 equal links in one block. Now they see five short labelled lists, each under its group's name, and each group's entries below under that name. Tonight nothing else on screen changes: the helpers wait for the frame's wiring.
 
 ## Checks and results
-* Pure part (no server): pending.
-* Browser part, fresh isolated copy: pending.
-* Main: pending.
+* This branch, `tests/check_cluster_c_shell_frame.ts` on a fresh isolated copy each time (`isolated.sh cl_c 4491 start AI_LIVE=off PLATFORM_IDENTITY=local`, started and stopped in the same command): run 1 **19/19, exit 0**; run 2 **19/19, exit 0**. The browser lines run at 1440 and 390 px; axe (WCAG 2.2 A/AA, whole page) **0** at both widths; no sideways scroll at 390.
+* `run-suites.sh --only "check_cluster_c_shell_frame.ts check_pl9_help.ts check_adopt04_chunks.ts check_pf18s_help_browser.ts check_copy_c1_shell_words.ts"`: 19/19, 164/164, 12, 30/30, 17/17, each by its usage line. `--changed` chose all 447 suites (a new `lib/` file reads as shared by every page), so per `/next` §4 only the touched files' suites ran here; the PR's GitHub check runs the rest.
+* Main's files (help-page.tsx from origin/main, the two new files removed; same check, fresh copy): **6/19, exit 13**. Every row line fails: QA-1314 ×3, QA-1303, QA-1331, QA-426, QA-1427, QA-1128 ×2 pure and ×2 at each width ("lists":[{"label":"","links":14}]). The 6 that pass on main are guards that must hold on both: no sideways scroll, axe 0, `/help#<id>` focus, at each width.
+* `npm run typecheck`: no new type errors (15 known). eslint on the four files: 0. `graph.mjs --check`: G1 0 · G2 0 · G4 0 · G5 0. `count-any.mjs --against origin/main`: 413 = base.
+* Walk at 1440 and 390 px (`product/screens/CL-C/screenshots/help-1440.png`, `help-390.png`, git-ignored): five named lists at the top (three columns at 1440, one at 390), each group's entries below under its h2. First Tab still lands on the first topic (the skip link is not wired yet).
 
-Mutation: pending.
+Mutation: the check's own line "QA-1128 (mutation)" feeds `helpGroups` nine entries of one group and demands 7 + 2 with the second numbered: with `MOST_IN_GROUP` set to 99 the line fails (one group of 9; run: 8/9, exit 1; reverted). Main's files (above) fail every row line.
 
-## Frame wiring (patch note for after UI-4b merges; `components/frame.tsx`, `App.tsx`)
-pending
+## Frame wiring (patch note for after UI-4b merges; `components/frame.tsx`, `modules/platform/frame.tsx`, `App.tsx`)
+By anchor, not line number (UI-1b and UI-4b move the lines). About 15 minutes; then the check gains browser lines for QA-1314, QA-1427, QA-1331 and QA-426.
+1. `components/frame.tsx` imports: `import { SkipLink, MAIN_ID } from "./skip-link";` and `import { APP_NAME, pageTitle, usePageTitle } from "@/lib/page-title";`; replace `export const APP_NAME = "ExpatReady";` with `export { APP_NAME };` (callers keep their import). Keep `appName` and `tabName` for their callers, written as `appName = (area) => \`${APP_NAME} · ${area}\``.
+2. QA-1427: first child of the root `<div … data-frame={area}>`, before `<header>`: `<SkipLink />`. The `<main className="min-w-0 flex-1 …">` gains `id={MAIN_ID} tabIndex={-1}` and `outline-none`. The same two lines in each frame with its own `<main>`: `modules/portal/frame.tsx`, `modules/front-office/public-sign/frame.tsx`, `modules/front-office/booking-public/frame.tsx` (PlatformFrame draws `Frame`, so it gets it from there). Check: on Clients, first Tab = "Skip to main content", Enter → focus on `main#main-content`, next Tab inside the page.
+3. QA-1314: replace the title `React.useEffect` (the one with `staffTab`) by `usePageTitle(page, area === "cases" ? "cases" : "outside", shown && (area === "cases" || staffTab));`. Same words as today for Cases; a firm page reads "Home · ExpatReady". Note: main already has a QA-1314 branch in that effect (BASICS-SWEEP-NAV N2), so a retest may find the firm tabs fixed already; the hook makes it one rule.
+4. QA-1303: `App.tsx`'s `title="Content"`, `tabName(here.label, "Content")` and `appName("Content")` read `AREA_NAMES.studio` / `pageTitle(here?.label, "studio")`; `where.ts`'s `HOME` label and the two `{ label: "Content" }` crumbs read `AREA_NAMES.studio`. "Immigration programs" is not in `web/src` on main ec1e19bec3 (grep), so that part looks already gone: retest.
+5. QA-1331: `modules/platform/frame.tsx`'s `[data-staff-name]` span: keep `title={personWords(pageWho)}`, and draw `<span className="sm:hidden" aria-hidden>{shortName(personWords(pageWho))}</span><span className="max-sm:sr-only">{personWords(pageWho)}</span>` inside it, so 390 px shows "Alex S." and a screen reader the full name. UI-4b (#7786) rewrites this header: put it in UI-4b's version.
+6. QA-426: the person picker's `<select>` keeps `{p.name}` (the simulated names are role words and stay whole through `shortName`); give the `<label data-person-picker>` `max-sm:min-w-32` so "Configuration author" is not cut to "C…". Local copies only (never in recording).
+7. QA-1460 (the staff menu at 390 px) is UI-4b's phone menu drawer, not this note.
 
 Duplicate check: searched origin/main ec1e19bec3 at about 22:20 IST 18 Dec: branches (`claude/bug-cluster-*`: a, b, g, s only), 66 open PRs by title for every row id and by file for help-page.tsx, page-title.ts, skip-link.tsx and the check; none.
 Docs read: none (no new library API; React `useEffect`, `react-dom/server` `renderToStaticMarkup` and Playwright/axe calls as the studio's other checks use them).
@@ -38,4 +47,5 @@ On the demo: open /help: five named groups of topics.
 Cost: US$0, live AI off, never :4400.
 
 ## Questions
-pending
+1. Question for the tech lead: QA-1303 expects "Pathway Configurator" on screen, but PRODUCT §4 and P-926 (and P-984) say that name is internal only and the set-up area reads "Content" on screen. Recommendation: one on-screen name, "Content" (`AREA_NAMES.studio`), as built; the row closes on "one name, and no link from the firm's pages" (the link part is already on main: `frame.tsx`'s "Content" link shows only to a Studio person). Taken, since it can be undone in one line.
+2. Question for the tech lead: QA-1128 has three parts; this PR fixes only /help. Recommendation: the qa retest lane closes the /help part and keeps the row open for the staff-nav parts until UI-2 (#7677) and UI-4b (#7786) merge.
