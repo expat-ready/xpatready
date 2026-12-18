@@ -73,9 +73,9 @@ async function main() {
     }
     // L5: from Leads, Cases in the staff menu opens the cases list in the same shell.
     await open(p, "/front-office/leads");
-    await p.locator('[data-staff-menu] a[href="/cases"]').click();
-    await p.waitForURL(/\/cases$/, { timeout: 20_000 }); await p.locator("main h1").first().waitFor({ timeout: 20_000 });
-    ok("UI-3b L5: Cases from Leads' staff menu opens the cases list, the firm still named", (await firmName(p)) === firm && (await p.locator("[data-staff-menu]").count()) === 1);
+    const cases = p.locator('[data-staff-menu] a[href="/cases"]');
+    if (await cases.count()) { await cases.click(); await p.waitForURL(/\/cases$/, { timeout: 20_000 }); await p.locator("main h1").first().waitFor({ timeout: 20_000 }); }
+    ok("UI-3b L5: Cases from Leads' staff menu opens the cases list, the firm still named", /\/cases$/.test(p.url()) && (await firmName(p)) === firm && (await p.locator("[data-staff-menu]").count()) === 1, p.url());
     await wide.c.close();
 
     const narrow = await signedIn(b, 390), q = narrow.p;
