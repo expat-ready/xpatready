@@ -9,8 +9,9 @@
 //   C3 a stored colour that no longer fits its rule (3:1 on white): read as not set, so the brand primary.
 //   C4 the answer's fields are name, logo and colour only (no firm id, no key), for an active firm and a new one.
 //   C5 the web type refuses an answer without a colour, or with one that is not #rrggbb.
+//   C6 (UI-4b) another firm's colour in the same table never answers this firm's read.
 // Mutation: header() without colour -> C1, C2, C3, C4 fail; the fallback NEUTRAL_COLOUR -> C2, C3 fail; the
-//   fallback "" -> C2 fails; HeaderFirm.colour made optional -> C5 fails.
+//   fallback "" -> C2 fails; the read not scoped to the firm (the stand-in ignores firmId) -> C2, C6 fail; HeaderFirm.colour made optional -> C5 fails.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PrismaClient } from "@prisma/client";
@@ -23,12 +24,13 @@ import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
 const HEX = /^#[0-9a-fA-F]{6}$/;
-const FIRM = "0b6f3c2e-5d1a-4c8e-9f2a-7e1d3b4a5c6d";
+const FIRM = "0b6f3c2e-5d1a-4c8e-9f2a-7e1d3b4a5c6d", OTHER = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f", OTHER_COLOUR = "#0f5c2e";
 const prev = console.warn; const warned: string[] = []; console.warn = (m: string) => { warned.push(String(m)); };
 
 /** The two tables header() reads, for one firm: its row and its stored settings (key -> value). */
 function db(firm: { key: string; operatingName: string; status: string }, settings: Record<string, unknown>) {
-  const rows = () => Object.entries(settings).map(([key, value]) => ({ firmId: FIRM, key, value }));
+  // UI-4b (round 1 Nit 2): another firm's colour sits in the same table; a read for FIRM must never answer it.
+  const rows = () => [...Object.entries(settings).map(([key, value]) => ({ firmId: FIRM, key, value })), { firmId: OTHER, key: BRAND_COLOUR.key, value: OTHER_COLOUR }];
   return {
     platformFirm: { findUniqueOrThrow: async (q: { where: { id: string } }) => { if (q.where.id !== FIRM) throw new Error("no firm"); return firm; } },
     platformFirmSetting: {
@@ -60,6 +62,10 @@ ok(`UI-4a C2 pass: the fallback meets the server's own colour rule (${contrastOn
   contrastOnWhite(HEADER_COLOUR_FALLBACK) >= MIN_CONTRAST && BRAND_COLOUR.schema.safeParse(HEADER_COLOUR_FALLBACK).success && HEADER_COLOUR_FALLBACK !== NEUTRAL_COLOUR);
 const c2b = await header(fresh);
 ok("UI-4a C2 pass: a new firm still setting up (no logo served) gets the brand primary too", c2b.colour === primary && c2b.logo === null && parses(c2b));
+
+// C6 (UI-4b, round 1 Nit 2)
+ok(`UI-4a C6 fail: another firm's colour (${OTHER_COLOUR}) never answers this firm's read: with none of its own it gets the brand primary, with its own it gets its own`,
+  c2.colour === primary && c2b.colour === primary && c1.colour === own && ![c1, c2, c2b].some((r) => r.colour === OTHER_COLOUR));
 
 // C3
 const weak = "#4f9fe0";
