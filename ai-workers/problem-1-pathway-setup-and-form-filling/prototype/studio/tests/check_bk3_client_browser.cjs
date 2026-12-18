@@ -116,8 +116,8 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     step(`${W}: Cancel stays on Client B's page`, new URL(p.url()).pathname === "/cases/clients/user-Q" && (await p.getByLabel("Client login that answers").count()) === 0, p.url());
     if (width === 1440) {
       await p.locator("[data-client-open-case]").click(); await p.getByLabel("Client login that answers").waitFor({ timeout: 15000 });
-      await p.getByLabel("Your own reference (optional)").fill("BK3C-B2"); await p.getByLabel("Principal applicant's name").fill("Sample Principal Five");
-      await p.getByRole("button", { name: "Open case" }).click();
+      await p.getByLabel("Your reference (optional)").fill("BK3C-B2"); await p.getByLabel("Principal applicant's name").fill("Sample Principal Five");
+      await p.getByRole("button", { name: "Open the case" }).click();
       await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 30000 });
       const made = await api(`/runtime/cases/${p.url().split("/").pop()}`, { actor: "user-O" });
       step(`${W}: the case opened from Client B's page is Client B's (BR-8)`, made.body?.reference === "BK3C-B2" && made.body?.client === "user-Q", { ref: made.body?.reference, client: made.body?.client });
