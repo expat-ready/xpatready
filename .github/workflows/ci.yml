@@ -430,7 +430,7 @@ jobs:
           bash "$P/tools/switch.sh" --self-test   # caps review (#7358, question 3; Lead 2, 16 Dec): the account-switch gate
           python3 -I "$P/tools/start-cap-guard.py" --self-test   # caps review (#7358): the turn cap
           python3 -I "$P/tools/lab-cap.py" --self-test   # caps review (#7358): wip and lab are report lines
-          python3 -I "$P/tools/wip-cap.py" --self-test   # P-1093: 9 product PRs -> the newest outside the finish list fails wip-cap
+          python3 -I "$P/tools/wip-cap.py" --self-test   # P-1093, P-1115: 9 approved product PRs -> the 9th fails; unapproved pass, not counted; fix-own-red keeps its slot
           node "$S/tools/check-gate-b.mjs"
           node "$S/tools/check-works-set.mjs"
       - name: every port's fake and real adapters run one shared contract (studio/tools/check-port-contracts.mjs, timed)
