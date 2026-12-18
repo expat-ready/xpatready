@@ -12,12 +12,19 @@
 //   QA-1351  as the Case officer, the case list, a case and its client questionnaire log no console error and no refused
 //            GET /api/demo/status; the Owner signed in on Tasks neither; API: the case officer and the Owner read
 //            /api/demo/status (200), nobody and an unknown name are still refused 401 (the error page's test switch);
+//   L        (fresh whole-head review, Important 1) the platform session and a client-money page's state each load first in a
+//            Node of their own without "before initialization" (the Sign out listener set is lib/sync/forget-bus.ts, which
+//            imports nothing); fail side: the same probe throws on a head whose api.ts imports drafts.tsx;
 //   K        axe-core 0 serious or critical (WCAG 2.2 A/AA) on the not-found page and the front door, no sideways scroll,
 //            no page error.
 // Mutation: on origin/main's web and api every QA-1345, QA-1330 and QA-1351 "pass" line fails. Sample firm and people; live
 // AI off, US$0, no model or vendor call. Run from prototype/:
 //   zsh studio/tools/isolated.sh cla 4471 start PLATFORM_IDENTITY=local AI_LIVE=off && tsx studio/tests/check_cluster_a_shell_route_guard.ts 4471 xr_studio_cla
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { call, firms, openCase, PORT, signInStaff, sql, yearsAgo } from "../acceptance/lib/m3.ts";
@@ -39,6 +46,19 @@ const AUTHOR = "user-A", OFFICER = "user-O", OWNER = "user-R";
   ok("CL-A G: the guard's page list is the Shell's route table, path for path", JSON.stringify(paths) === JSON.stringify([...STUDIO_PAGES]), { shell: paths.length, guard: STUDIO_PAGES.length, onlyShell: paths.filter((p) => !(STUDIO_PAGES as readonly string[]).includes(p)), onlyGuard: STUDIO_PAGES.filter((p) => !paths.includes(p)) });
 }
 
+// ------------------------------------------------------------------------------------------------ L: load order
+{
+  const studio = fileURLToPath(new URL("..", import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), "cla-load-"));
+  for (const m of ["modules/platform/session.ts", "modules/client-money/trust/state.ts"]) {
+    const probe = join(dir, m.replace(/\W/g, "_") + ".mts");
+    writeFileSync(probe, `import(${JSON.stringify(join(studio, "web/src", m))}).then(() => { console.log("LOADED"); process.exit(0); }, (e) => { console.log("ERR " + String(e).slice(0, 200)); process.exit(1); });\n`);
+    let out: string;
+    try { out = execFileSync("npx", ["tsx", "--tsconfig", join(studio, "web/tsconfig.json"), probe], { cwd: studio, encoding: "utf8", timeout: 180_000 }); } catch (e) { out = String((e as { stdout?: string }).stdout ?? e); }
+    ok(`CL-A L: ${m} loads first with no "before initialization" (no import cycle through the Sign out listeners)`, out.includes("LOADED") && !/before initialization/.test(out), { out: out.trim().slice(0, 200) });
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 const comboId = (key: string) => sql(`select c.id from combination c where c.combination_key='${key}' and exists (select 1 from config_release r where r.combination_id=c.id)`);
 if (!comboId("vv.single")) { const l = await call("POST", "/demo/load", { sample: "configured" }, AUTHOR); if (l.status >= 300) { console.error("STOP  the configured checkpoint did not load", l.status); process.exit(2); } }
@@ -52,6 +72,9 @@ if (!real.id) { console.error("STOP  setup: no case opened"); process.exit(2); }
   const as = async (actor: string | null) => (await fetch(`${BASE}/api/demo/status`, { headers: actor === null ? {} : { "x-actor": actor } })).status;
   const o = await as(OFFICER), r = await as(OWNER), a = await as(AUTHOR), none = await as(null), unknown = await as("zz-nobody");
   ok("CL-A QA-1351 pass (API): the Case officer and the Owner read GET /api/demo/status (200), as the Configuration author does", o === 200 && r === 200 && a === 200, { officer: o, owner: r, author: a });
+  { const body = async (actor: string) => (await (await fetch(`${BASE}/api/demo/status`, { headers: { "x-actor": actor } })).json()) as Record<string, unknown>;
+    const caseSide = await body(OFFICER), client = await body("user-P"), author = await body(AUTHOR);
+    ok("CL-A QA-1351 pass (API, breaker S2): a case person or a client gets only { local: true }, never the demo's counts, folder or file hashes; the Configuration author still gets the demo's state", JSON.stringify(caseSide) === "{\"local\":true}" && JSON.stringify(client) === "{\"local\":true}" && "scope" in author && "loaded" in author, { caseSide, client, author: Object.keys(author) }); }
   ok("CL-A QA-1351 fail side (API): nobody and an unknown name are still refused 401 (the error page's test switch reads it)", none === 401 && unknown === 401, { none, unknown });
 }
 

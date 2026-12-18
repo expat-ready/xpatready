@@ -137,11 +137,12 @@ class SourcesController {
 class DemoController {
   constructor(@Inject(Demo) private readonly d: Demo) {}
   // CL-A (QA-1351, bug cluster A): every page asks this once, as the stored person, to know it is on a local copy (web
-  // lib/api.ts useDemoOn, useLocalCopy). A case read: any known person, a case person too, gets the demo's state (a local
-  // copy's scaffolding only: off one every /api/demo/* path is a bare 404 first, demo-off.ts); nobody and an unknown name
-  // keep their 401, which the error page's test switch reads (route-boundary.tsx). It was a configuration read: a case
-  // person got 403, a console error on every page they opened.
-  @CaseRead() @Get("status") status() { return this.d.status(); }
+  // lib/api.ts useDemoOn, useLocalCopy). A case read: any known person gets 200 (a local copy's scaffolding only: off one
+  // every /api/demo/* path is a bare 404 first, demo-off.ts); nobody and an unknown name keep their 401, which the error
+  // page's test switch reads (route-boundary.tsx). A case person gets only `{ local: true }` (breaker S2: never the demo's
+  // counts, folder or file hashes; and no heavy read on each of their page loads, CI part 8 on #7792); the configuration
+  // people the demo's state, as before. It was a configuration read: a case person got 403, a console error on every page.
+  @CaseRead() @Get("status") status(@Headers("x-actor") a: H) { return actorOf(a).area === "studio" ? this.d.status() : { local: true }; }
   @Post("load") load(@Headers("x-actor") a: H, @Body() b: { sample?: string } | null) { return this.d.load(actorOf(a), b); }
   @Post("reset") reset(@Headers("x-actor") a: H, @Body() b: any) { return this.d.reset(actorOf(a), b?.confirm); }
   @Post("release-with-sources") releaseWithSources(@Headers("x-actor") a: H) { return this.d.releaseWithSources(actorOf(a)); }

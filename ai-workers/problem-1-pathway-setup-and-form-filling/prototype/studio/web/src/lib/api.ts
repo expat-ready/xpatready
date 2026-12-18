@@ -8,10 +8,10 @@ import { installMaintenanceWatch } from "./maintenance";
 // cycle (session.ts imports queryClient from here): safe because each side uses the other's export only inside a function,
 // never while the module loads; keep it that way.
 import { endSession, staffHandle, staffToken } from "../modules/platform/session";
-// CL-A (QA-1330): an explicit Sign out (drafts.tsx onForget) ends every kept person at once (below). drafts.tsx imports
-// session.ts, which imports this file: a cycle, so onForget is called only inside a function, never while modules load
-// (CI part 13 on #7792: a suite that loads session.ts first met drafts.tsx's listener set before it was made).
-import { onForget } from "./sync/drafts";
+// CL-A (QA-1330): an explicit Sign out (drafts.tsx forget) ends every kept person at once (below). The listener set lives in
+// ./sync/forget-bus, which imports nothing: importing drafts.tsx here made a cycle (drafts.tsx → session.ts → this file) that
+// broke whenever session.ts loaded first (fresh whole-head review on #7792, Important 1; CI part 13).
+import { onForget } from "./sync/forget-bus";
 
 // PF-113 part 2 (concept BR-11): one observer notices the guard's 503 MAINTENANCE_MODE for every call the app makes.
 if (typeof window !== "undefined") installMaintenanceWatch(window as unknown as Parameters<typeof installMaintenanceWatch>[0]);
@@ -46,7 +46,7 @@ const viewers = new Set<() => void>();
  *  returns the way to stop. Not a change of simulated person: no "Now:" notice, nothing stored. */
 export function actAsSession(token: string, id: string, keeps = false): () => void {
   const mine = { token, id, keeps };
-  if (!releaseHooked) { releaseHooked = true; onForget(releaseKept); }   // CL-A: never at module load (the cycle above)
+  if (!releaseHooked) { releaseHooked = true; onForget(releaseKept); }   // CL-A: once, with the first holder
   holders.push(mine);
   viewers.forEach((l) => l());
   return () => { const i = holders.indexOf(mine); if (i >= 0) { holders.splice(i, 1); viewers.forEach((l) => l()); } };
@@ -55,7 +55,7 @@ export function actAsSession(token: string, id: string, keeps = false): () => vo
  *  client page whose session ended under it) stayed the current person until its frame unmounted, so the front door the
  *  Sign out opens (`/`, IR-12 BR-1, read in the same render) still found a "chosen" person and handed the signed-out
  *  visitor on to the simulated case area, whose case page then read "Your sign-in is no longer valid" with no way to
- *  sign in. Registered with the first holder (actAsSession), never at module load. The order among onForget's
+ *  sign in. Registered once, with the first holder (actAsSession). The order among onForget's
  *  listeners does not matter: they all run in one task, and the front door is drawn in the render after them. A session
  *  that ends by itself (no Sign out) keeps its page as before (QA-1302 option 1). */
 function releaseKept() {

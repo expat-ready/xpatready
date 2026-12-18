@@ -84,3 +84,65 @@ Journeys from round 1, plus (7): the Owner signs out on a case, signs in again a
 **Score 9.5/10: pass.**
 
 Reviewer: Approve fcdbe72f6904b40641625e2fea624fee8c76a13a
+
+## Fresh whole-head review (REVIEW.md §6, after the two-round limit): de5d27bbd5371848600783d218ec23e1e6895255
+
+A reviewer with no earlier round on this PR. I read the whole change against main (`git diff origin/main...de5d27bbd5`) and judged the code myself; the earlier rounds' notes were used only to avoid repeating findings.
+
+**1 Important, 0 Nit, 1 Pre-existing.** Risky PR (permissions: `GET /api/demo/status` opens to case people), so the Important must be fixed or resolved before Approve.
+
+### What I ran (US$0, live AI off, never :4400)
+* Own isolated copy `rev3_cla` :4531 (`PLATFORM_IDENTITY=local`, `AI_LIVE=off`; stopped afterwards, database and files removed): `tests/check_cluster_a_shell_route_guard.ts 4531 xr_studio_rev3_cla` **28/28 exit 0** (1440 and 390 px, axe 0 serious or critical, no sideways scroll, no page error).
+* `tests/check_bulk_minor_messages_f_panel.ts` (CI part 13's suite): **5/5, 0 failed**. Also `check_qa1078_join_kept.ts` 10/10 and `check_bulk_minor_d_dates.ts` 15/15 (the other Node suites that load web modules).
+* Load-order probe (a one-line `await import(...)` per module, `tsx --tsconfig web/tsconfig.json`), head against an origin/main worktree: see finding 1.
+* My own browser walk (system Chrome, 1024 px) as the Case officer (user-O), Client A (user-P) and the Configuration author (user-A) on `/CONTENT/`, `/content/zz`, `/library/fields/x/y`, `/review/change/1`, `/library`, `/content`, `/cases`, with every response of 400 or more listed.
+* Note: while I reviewed, uncommitted edits appeared in this checkout (`api/src/main.ts`, `tests/check_cluster_a_shell_route_guard.ts`, `tests/check_forms_qa53.ts`, timestamps 17:06-17:07 UTC; not mine, untouched). They are not part of de5d27bbd5 and are not reviewed here; every run above used the committed head (the check printed no "breaker S2" line; a client still got the 2430-byte full status).
+
+### The questions asked about de5d27bbd5
+* **Can a kept holder exist without the listener?** No. `keeps` is set only when a holder is made, in `actAsSession` (`web/src/lib/api.ts:47-49`), and that function registers `releaseKept` before it pushes the holder; nothing else writes `keeps = true`. The flag is set before the call, but `onForget` cannot throw by then (drafts.tsx has loaded once any React frame runs). Registered once per page, never removed: fine.
+* **Does listener order matter?** No. `forget()` (`lib/sync/drafts.tsx:119-124`) runs every listener synchronously; `releaseKept` only clears `keeps` and pokes the viewers' `setState`, and the workspace's `startAlone`, `useFirmFrame`'s `setLeftAt` and the sign-in gate's state are all batched into the same render (a React click handler in this window; one message-handler task, `forget(); endSession(null)`, in the same person's other windows, where `startAlone` also opens `/`). Whichever listener runs first, the render after them sees `keeps` false. One small point: when Sign out is made while the session is still live, `live()` still returns the holder by its handle until `endSession` runs, which is the intended order (the page stays that person's until the session ends).
+* **Does any other module-load-time call in the diff have the same cycle risk?** Yes, through the diff's new import edge rather than a new call: finding 1.
+
+### Findings
+1. **Important, import cycle (load-order TDZ, `Cannot access … before initialization`); de5d27bbd5 fixes the symptom, not the root cause.** `web/src/lib/api.ts:14` adds `import { onForget } from "./sync/drafts"`, closing the cycle `session.ts → api.ts → drafts.tsx → session.ts`. `drafts.tsx` itself calls `session.ts` while it loads: `let who = staffScope();` (`lib/sync/drafts.tsx:32`) and `onStaffChange(...)` (`:36`). So whenever `session.ts` is the first module of the cycle to load, `drafts.tsx` runs before `session.ts` has set up its state, and loading fails. The comment at `api.ts:11-13` says the cycle is safe; it is not.
+   Repro (`prototype/studio`, `node_modules/.bin/tsx --tsconfig web/tsconfig.json probe.mts`, where probe.mts is `await import("<abs>/web/src/<module>")`):
+   | module loaded first | origin/main | de5d27bbd5 |
+   |---|---|---|
+   | `modules/platform/session.ts` | ok | `ReferenceError: Cannot access 'memory' before initialization` (`session.ts:77`, via `drafts.tsx:32`) |
+   | `modules/client-money/trust/state.ts` (an app module whose first import is session.ts) | ok | same ReferenceError |
+   | `lib/sync/drafts.tsx`, `lib/api.ts` | ok | ok |
+   The browser app works today only because `main.tsx` reaches `api.ts` before `session.ts`, and no Node suite yet imports a session-first module. About 20 web modules import `session.ts` before any `lib/api` (all of `modules/client-money/**`, `platform/client-access/panel.tsx`, `platform/mailbox/thread-panel.tsx`). So the next Node suite that loads one of them, or a lazy chunk or test entry that reaches `session.ts` first, fails the way CI part 13 did.
+   Fix (root cause): take the cycle out. Move `forgotten` and `onForget` into a module that imports nothing (for example `lib/sync/forget-bus.ts`). `drafts.tsx` imports it and re-exports `onForget` for its current callers, and `api.ts` imports the bus instead of `drafts.tsx`. Then `releaseKept` can even be registered at module load. Correct the comment at `api.ts:11-13`. Add a fail-first line to the CL-A check: a child `tsx` that imports `modules/platform/session.ts` first and `modules/client-money/trust/state.ts` first, each exiting 0 (both fail on de5d27bbd5).
+
+### Pre-existing (not caused by this PR; for a later row)
+* **P1, stale tab title (Configuration author's Page not found):** `web/src/App.tsx:157-161`. For a person who is not a case person, `view` is always `"page"`, so the Shell's title effect still runs on its own catch-all Page not found. As user-A: `/content/zz` has h1 "Page not found" but the tab reads "ExpatReady · Content", and `/library/fields/x/y` reads "Fields · ExpatReady · Content" (the case person's view, new here, correctly reads "Page not found · ExpatReady"). Fix: skip the effect on the Shell's own `*` route too (for example, a not-found flag from `isStudioPage(loc.pathname)` for every person).
+* Already raised in round 1 (the Content shell's configuration reads), not repeated: my walk shows the Case officer's new Page not found at `/content/zz` and `/library` still logs three 403s (`/api/runs?active=1`, `/api/draft?summary=1`, `/api/review-queue?filter=needs`), as `/content` does on main. The PR's console-error lines cover the case pages only, so the PR's claims hold.
+
+### Other parts of the diff
+* `lib/shell-route-guard.ts` + `App.tsx`: correct. The case person's notice is shown only where `matchPath` finds a Content page (case-insensitive, trailing slash allowed), which matches the default `Routes` matching. The check's G line keeps the list equal to the Shell's route table. My walk: `/content/zz` and `/library/fields/x/y` show Page not found with "Go to your home" → `/cases` for user-O and user-P, and `/review/change/1` still shows the configuration people's notice. (`/CONTENT/` is Page not found for every person, the author too: the top-level router does not send it to the Shell. Consistent, not a finding.)
+* `runtime/session-restored.tsx` (`leftAt`/`leaving`): correct for this window and for the same person's other windows (there the workspace's `onForget` sets NOBODY, then `endSession(null)` makes `startAlone` open `/`, so the address changes and `leaving` ends). A window of another person never hears the message (`drafts.tsx:74`).
+* `api/src/main.ts` `@CaseRead()` on `demo/status`: off a local copy, still a bare 404 first. Nobody and an unknown name still get 401 (check line). A client gets the full status, about 0.17 s per page load on my copy (3 calls: 0.165, 0.182, 0.160 s): this is breaker S2, already answered as Minor, not repeated.
+* Card rows (`MODULE*.rows/CL-A.md`) and records: consistent with the code.
+
+### Journey test (reviewer role, fresh)
+Journeys: (1) Case officer at a mistyped Content address → Page not found, "Go to your home" → their cases; (2) the same at a real Content page → the configuration people's notice with "Open your cases"; (3) Client A at stray addresses; (4) Configuration author at stray addresses (unchanged); (5) the Owner signs out on a case page → front door with Sign in; (6) signs in again as the same person → the same case in the firm's frame; (7) the case pages with no refused demo-status read or console error. (1)-(4) were walked in my own browser run; (5)-(7) are covered by the check's browser lines (both widths). Data underneath: `xr-actor` null after Sign out and sign-in again (check line); `/api/demo/status` 200/401/404 by caller.
+| criterion | score | evidence |
+|---|---|---|
+| task completed | 1 | every journey reached its goal |
+| next step obvious | ½ | "Go to your home" for a client opens `/cases`, which says it is not theirs (breaker S3, Minor) |
+| plain words | 1 | "Page not found", "Go to your home", "Sign in" |
+| feedback and state | 1 | the tab title says Page not found for the case person; Sign out shows the front door at once |
+| correct data | 1 | no kept or simulated person after Sign out |
+| error recovery | 1 | a mistyped address has a way home; signing in again returns to the case |
+| accessibility and screen sizes | 1 | axe 0 serious or critical, 390/1024/1440 px no sideways scroll |
+| speed | 1 | stray-address pages drawn in 0.7-0.9 s on my copy |
+| visual quality | ½ | judged from the DOM and the check only; I did not look at screenshots in a visible browser |
+| trust and sources | 1 | Sample ribbon on the front door; nothing official shown |
+**Score 9/10: pass.** Not tested: a real screen reader, an intended user's unaided walk (D17/D20 stay with the founder). The journey score does not override finding 1.
+
+Fresh reviewer: Changes de5d27bbd5371848600783d218ec23e1e6895255
+
+### Builder's answer (after the fresh whole-head review)
+* Important 1: fixed at the root. `web/src/lib/sync/forget-bus.ts` (no imports) holds the Sign out listener set; `drafts.tsx` re-exports `onForget` and calls `runForget()` in `forget()`; `api.ts` imports the bus, not `drafts.tsx`; the comment is corrected. Reproduced before (`session.ts` first and `client-money/trust/state.ts` first: `Cannot access 'memory' before initialization`), `LOADED` after. Check line L added.
+* The uncommitted changes the reviewer saw were the builder's (CI parts 8 and 22: `api/src/main.ts` narrows the status a case person reads to `{ "local": true }`; `check_forms_qa53.ts` reviewed list; the check's S2 line). They are in the same new head, for the next whole-head review.
+* P1 (the author's stale tab title on the Shell's own Page not found): pre-existing, not this cluster's rows; to CL-A2.
