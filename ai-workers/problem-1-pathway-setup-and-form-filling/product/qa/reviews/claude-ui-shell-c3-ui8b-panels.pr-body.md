@@ -14,7 +14,7 @@ Title: screens: UI-8b (UI-SHELL-POLISH) — Add a lead, Business address, Change
 3. `saas/address-panel.tsx`: groups, the summary lists each refused field in form order with the server's words for that field (was "Check these: Postal code." at the bottom and focus on the field), Close → Cancel.
 4. `saas/plan-change-panel.tsx`: Period and Plan as groups, the refusal moves from the bottom to the summary at the top.
 5. `staff/invite-panel.tsx`: each person is a group; the summary names each flagged row ("Person 1: This person is already on your firm's staff.") and links to its Email or Name field, with the form's own sentence ("Not everyone was invited. …") under it; Close → Cancel.
-6. Suites that pinned the old behaviour now pin the new one: `check_fo4al_add_lead_browser.ts` AL2 (focus on the summary, its link to Source), `check_pf5s2_billing_browser.ts` DW3 (focus on the summary, its line has the postal code's words, the link focuses the field) and DW5 (Cancel in place of Close), `check_copy_c2_billing_words.ts` row 57 (the address lists each field with its own words; the tax numbers form keeps its line), `journeys/j_20.ts` W1 break m5 (focus on the summary, its first line reaches row 1's Email), `journeys/j_27.ts` W3 and AL7 (the words now show twice, at the field and in the summary: `.first()`).
+6. Suites that pinned the old behaviour now pin the new one: `check_fo4al_add_lead_browser.ts` AL2 (focus on the summary, its link to Source), `check_pf5s2_billing_browser.ts` DW3 (focus on the summary, its line has the postal code's words, the link focuses the field) and DW5 (Cancel in place of Close), `check_copy_c2_billing_words.ts` row 57 (the address lists each field with its own words; the tax numbers form keeps its line), `journeys/j_20.ts` W1 break m5 (focus on the summary, its first line reaches row 1's Email), `journeys/j_27.ts` W3 and `check_fo4al_add_lead_browser.ts`'s later "Pick a source." wait (the words now show twice, at the field and in the summary: `.first()`).
 
 **Done when** (each line is a check in `tests/check_ui8b_panels_browser.ts`, run for every panel at 1440 and 390 px):
 * Q1 the team's right panel: 560 px at 1440, the full width at 390, against the window's right edge.
@@ -27,11 +27,17 @@ Title: screens: UI-8b (UI-SHELL-POLISH) — Add a lead, Business address, Change
 
 Stop after 3 tries on any step.
 
-**Mutation.** RESULTS-PENDING
+**Mutation.** I removed the focus move in `ErrorSummary` (`components/ui/form-panel.tsx`), rebuilt a fresh copy and ran the check: exit 1, the 8 Q5 "focus moves to it" checks failed (all four panels at both widths). Reverted.
 
-**Checks.** RESULTS-PENDING
+**Checks** (this cloud copy, 18 Dec; isolated copies, never :4400; head rebuilt on origin/main 62d5e9288f after #7679 merged).
+* `check_ui8b_panels_browser.ts` on a fresh isolated copy, twice: **67/67, exit 0** and **67/67, exit 0**.
+* The same check with the four panel files put back to origin/main: **33/67, exit 1** (34 failed: Q2-Q5 for every panel; Q1, Q6 axe and no page error pass on main).
+* `run-suites.sh --only` (before the rebase, the same two commits on main + #7679): `check_fo4al_add_lead_browser.ts` 27/27, `check_fo4_sales_browser.ts` 47/47, `check_fo9s_duplicates_browser.ts` 32/32, `check_ir15_confirm_dialog_browser.ts` 15/15, `check_pf16_plan_change_browser.ts` 34/34, `check_pf4dn_invite_name.ts` 15/15, `check_pf5s2_billing_browser.ts` 55/55, `check_pf6_staff_browser.ts` 93/93, **axe journey `check_pl11_a11y.ts` 250/250 (0 problems)**, `check_ui8b_panels_browser.ts` 67/67. `check_copy_c2_billing_words.ts` failed row 56 there (it matched the old code shape of an unchanged sentence); fixed in the second commit, now 18/18.
+* Journeys: `j_20.ts` 66 passed, exit 0; `j_27.ts` 11 passed, exit 0.
+* `tsc --noEmit` (web) 0 errors; `npm run lint` (web) exit 0; `graph.mjs --check` exit 0; any ratchet 413 (base 413).
+* Not run here: the rest of the browser suites `select-suites.mjs` picks (a new shared web file selects every browser suite); the PR's own check runs them.
 
-**Before and after.** RESULTS-PENDING
+**Before and after** (`product/screens/UI-SHELL-POLISH/design/built/`, the Owner signed in, each panel just after its refusal; 256 colours to stay under the push guard): `ui8b-<panel>-before-problem-{1440,390}.png` (the panels as on main) and `ui8b-<panel>-after-problem-{1440,390}.png`, for `add-lead`, `address`, `plan-change` and `invite`. Mockup: `design/mockups/dialog-1440.png`, `dialog-390.png`. They match the mockup's shape: groups with a 16/600 legend and a purpose line, the summary at the top in the danger tone with underlined links, Cancel left and the primary right in the pinned footer, the full width at 390.
 
 **Not done here, with why (never silent):**
 * **Upload template** (`front-office/retainers/templates-page.tsx`) is in §11.1's list and in Lead 19's brief, but not in Lead 21's Touches line (one lane per file, P-1078). Left for a follow-up; question 1 below.
