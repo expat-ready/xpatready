@@ -38,10 +38,10 @@ export function AddressPanel({ open, onOpenChange, current, beforeStripe, retry 
       if (x instanceof StaffApiError) {
         setError(x);
         const bad = Object.keys(x.problem.fields ?? {}).filter((k) => k in LABEL);
-        setFailed(bad.length ? `Please check: ${bad.map((k) => LABEL[k]).join(", ")}.` : x.message);
+        setFailed(bad.length ? `Check these: ${bad.map((k) => LABEL[k]).join(", ")}.` : x.message);
         // Review m6: focus moves to the first refused field, so a keyboard or screen-reader user lands on its words.
         if (bad.length) window.setTimeout(() => form.current?.querySelector<HTMLElement>(`[data-address-field="${ORDER.find((k) => bad.includes(k))}"]`)?.focus(), 0);
-      } else setFailed("Could not save the address. Please try again.");
+      } else setFailed("The address was not saved. Try again in a minute.");
     } finally { setBusy(false); }
   };
   // Break m5, R2-m2: one question before a typed address is thrown away, whichever way the panel is closed (Escape, the

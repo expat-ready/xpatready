@@ -47,6 +47,13 @@ const PRICES = [
 sql(`update platform_plan set monthly_price_cents = 5000, yearly_price_cents = 50000, stripe_monthly_price_id = 'price_soloMonth', stripe_yearly_price_id = 'price_soloYear', currency = 'cad' where code = 'solo' returning id`);
 sql(`update platform_plan set monthly_price_cents = 10000, yearly_price_cents = 100000, stripe_monthly_price_id = 'price_teamMonth', stripe_yearly_price_id = 'price_teamYear', currency = 'cad' where code = 'team' returning id`);
 sql(`update platform_plan set monthly_price_cents = 20000, yearly_price_cents = null, stripe_monthly_price_id = 'price_firmMonth', stripe_yearly_price_id = null, currency = 'cad' where code = 'firm' returning id`);   // Firm has no yearly price: "Not offered" (BR-2)
+// PRICING-APPLY (P-1044): the Team plan is the "Up to 4 users" band now; this suite's Solo-fits case (BR-5) was written
+// for its old 5 seats, so on this suite's own database the plan is lent its fifth seat back. The plans' names are the
+// bands' now ("Up to 10 users"): BR-6 reads the Firm plan's name from the table rather than typing it.
+sql(`update platform_plan set seats_limit = 5 where code = 'team' and seats_limit < 5 returning id`);
+const FIRM_NAME = sql(`select name from platform_plan where code = 'firm'`);
+const TEAM_NAME = sql(`select name from platform_plan where code = 'team'`);
+const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const A = sql(`select id from platform_firm where key = 'sample-firm'`);
 const SUB = sql(`select id from platform_subscription where firm_id = '${A}' and status <> 'ENDED' order by created_at desc limit 1`);
 const staff = (role: string) => {
@@ -240,9 +247,9 @@ try {
   // ------------------------------------------------------------------------------------------ BR-6 the result (raise)
   // The summary is re-read after the note shows (reread() invalidates it): wait for the record's plan, up to 10 s; a
   // summary that never re-reads still fails the line below with the old heading.
-  const reRead = await p.locator("[data-billing-summary] h2", { hasText: /^Firm/ }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  const reRead = await p.locator("[data-billing-summary] h2", { hasText: new RegExp(`^${esc(FIRM_NAME)}`) }).waitFor({ timeout: 10_000 }).then(() => true, () => false);
   const note = await text(p, "[data-change-note]"), heading = await text(p, "[data-billing-summary] h2");
-  ok("R1.91-2 BR-6 pass (applied): \"You're on Firm, monthly.\" with the amount charged, the panel closed, the summary re-read from our record (Firm plan)", /^You're on Firm, monthly\. \$/.test(note ?? "") && planOf() === "firm" && reRead && /^Firm/.test(heading ?? "") && await p.getByRole("dialog", { name: "Change plan" }).count() === 0, { note, heading, reRead });
+  ok("R1.91-2 BR-6 pass (applied): \"You're on Firm, monthly.\" with the amount charged, the panel closed, the summary re-read from our record (Firm plan)", new RegExp(`^You're on ${esc(FIRM_NAME)}, monthly\\. \\$`).test(note ?? "") && planOf() === "firm" && reRead && new RegExp(`^${esc(FIRM_NAME)}`).test(heading ?? "") && await p.getByRole("dialog", { name: "Change plan" }).count() === 0, { note, heading, reRead });
 
   // ------------------------------------------------------------------------------------------ BR-5 lower plan only when it fits
   await setSub();
@@ -285,7 +292,7 @@ try {
   await p.locator("[data-change-confirm]").click(); await p.locator("[data-change-booked]").waitFor({ timeout: 20_000 });
   await p.locator("[data-change-withdraw]").click(); await p.locator("[data-withdraw-confirm]").click();
   await p.locator("[data-change-booked]").waitFor({ state: "detached", timeout: 20_000 });
-  ok("R1.91-2 BR-6 fail (withdraw): asked once (\"Keep your current plan after …?\"); Keep it booked changes nothing; Withdraw removes the line, the booking and Stripe's schedule, Change plan on again", /^Keep your current plan after .+\?$/.test(ask ?? "") && kept === "1" && openBookings() === "0" && stripe.renewals.size === 0 && /^Withdrawn\. You stay on Team/.test((await text(p, "[data-change-note]")) ?? "") && await p.locator("[data-change-plan]").isEnabled(), { ask, kept });
+  ok("R1.91-2 BR-6 fail (withdraw): asked once (\"Keep your current plan after …?\"); Keep it booked changes nothing; Withdraw removes the line, the booking and Stripe's schedule, Change plan on again", /^Keep your current plan after .+\?$/.test(ask ?? "") && kept === "1" && openBookings() === "0" && stripe.renewals.size === 0 && new RegExp(`^Withdrawn\\. You stay on ${esc(TEAM_NAME)}`).test((await text(p, "[data-change-note]")) ?? "") && await p.locator("[data-change-plan]").isEnabled(), { ask, kept });
   // Review I1, breaker I-2: a move booked elsewhere (another tab) after the page read the state: the keyboard press reads
   // it again, shows the booked line, opens no panel, and focus goes to Withdraw, never <body>.
   await visit(p);

@@ -1,0 +1,2 @@
+Entry points: PRICING-APPLY (P-1044): `/pricing` shows four bands, each with its allowance line (`modules/platform/signup/pricing-included.ts` `allowance(plan)`, from `/api/public/plans`' `includedApplications` and `overage`); the monthly prices carry no Sample word, the yearly prices are tagged Sample (`[data-price-sample]`, hidden while recording); the Sample ribbon names only yearly prices (`components/sample-ribbon-words.ts`).
+Tests: tests/check_pricing_apply.ts, tests/check_pl3_pricing_browser.ts
