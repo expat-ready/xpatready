@@ -30,7 +30,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { SecretRefused, type SecretBoxPort } from "../../../../../ports/secret-box.ts";
 import { Db } from "../../../core.ts";
-import { withFirm } from "../../firm-scope.ts";
+import { firmScope, withFirm } from "../../firm-scope.ts";
 import { parseInput, strict } from "../../http/input.ts";
 import { actorWord, auditStaff } from "../audit.ts";
 import { problem, unauthorized } from "../keys.ts";
@@ -227,6 +227,13 @@ export class SignInDoor {
     return { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" };
   }
   /** The person an attempt was opened for (its staff id), read as their firm, or null (QA-833's line on a wrong code). */
+  /** Whether every session of this person was ended at or after `since` (a revocation row other than another device's sign-in). */
+  private async endedSince(staffId: string | null | undefined, since: number): Promise<boolean> {
+    const p = await this.personOf(staffId);
+    if (!p) return false;
+    const r = await withFirm(p.firmId, () => this.db.platformSessionRevocation.findFirst({ where: firmScope(p.firmId, { staffId: p.staffId, revokedAt: { gte: new Date(since) }, reason: { not: "another-device" } }), select: { revokedAt: true } }));
+    return !!r;
+  }
   async personOf(staffId: string | null | undefined): Promise<Person | null> {
     if (!staffId || !UUID_RE.test(staffId)) return null;
     const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f;
@@ -275,7 +282,7 @@ export class SignInDoor {
     // PF-27 (SA-2-34): a locked firm's staff, said only after the right password; counted like any refusal (the reason is never said).
     if (p?.locked) { await this.refusedLine(p, "firm locked"); return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" }); }
     this.byAddress.give(address); this.byEmailAddress.give(pair); this.byEmail.give(email);
-    const attempt = box.seal(OWNER, JSON.stringify({ s: a.session, u: a.username, p: p?.staffId ?? null, st: a.step, x: now + ATTEMPT_MS, n: randomBytes(16).toString("base64url") }));
+    const attempt = box.seal(OWNER, JSON.stringify({ s: a.session, u: a.username, p: p?.staffId ?? null, st: a.step, x: now + ATTEMPT_MS, t: now, n: randomBytes(16).toString("base64url") }));
     if (attempt.length > ATTEMPT_MAX) problem(502, "Sign-in failed", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
     return a.step === "set-up"
       ? { step: a.step, attempt, key: a.key, otpauth: `otpauth://totp/ExpatReady:${encodeURIComponent(email)}?secret=${a.key}&issuer=ExpatReady&algorithm=SHA1&digits=6&period=30`, words: "Install an authenticator app, add this key to it, then type the 6-digit code it shows." }
@@ -284,7 +291,7 @@ export class SignInDoor {
 
   async code(input: unknown, address = "unknown") {
     const box = this.sealer(), body = parseInput(CodeInput, input), now = this.clock.now();
-    let a: { s: string; u: string; p?: string | null; st: "code" | "set-up"; x: number; n: string };
+    let a: { s: string; u: string; p?: string | null; st: "code" | "set-up"; x: number; t?: number; n: string };
     try { a = JSON.parse(box.open(OWNER, body.attempt)); } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return refused(); throw e; }
     if (typeof a?.s !== "string" || typeof a.u !== "string" || (a.st !== "code" && a.st !== "set-up") || typeof a.x !== "number" || typeof a.n !== "string") return refused();
     for (const m of [this.usedNonces, this.wrongCodes] as Map<string, number | { x: number }>[]) for (const [n, v] of m) if ((typeof v === "number" ? v : v.x) <= now) m.delete(n);
@@ -312,6 +319,9 @@ export class SignInDoor {
     }
     if (this.usedNonces.has(a.n)) return expired();   // a parallel try on this attempt signed in first
     this.usedNonces.set(a.n, a.x); this.byAddress.give(address); this.codesByPerson.give(a.u);
+    // AG1-RECOVER break B3: an attempt opened before the person's sessions were all ended (a password reset, a sign-out
+    // everywhere, deactivation; never another device's sign-in) cannot be finished after it: start again.
+    if (await this.endedSince(a.p, a.t ?? a.x - ATTEMPT_MS)) return expired();
     // Cognito (part 2b): our authenticate runs before answering (concept §2 door 2): the guard's checks on the new token, the
     // sign-in recorded, the older session ended, one audit line. A refusal there (not a staff member, not active, firm locked)
     // is the answer, and no token leaves.

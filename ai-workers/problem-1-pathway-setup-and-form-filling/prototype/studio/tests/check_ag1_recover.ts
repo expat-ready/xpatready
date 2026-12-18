@@ -167,6 +167,11 @@ try {
   await C.door.idle();
   ok(`AG1-RECOVER (1) fail: over ${RC.RECOVER_LIMITS.forgotEmail} codes per email in 15 minutes the answer is the same and nothing more is sent`,
     fake.seen.filter((x) => x.op === "ForgotPassword").length === before, fake.seen.filter((x) => x.op === "ForgotPassword").length - before);
+  // break B2: over the per-email reset limit the answer is 429 "wait", the same for every email, never "that code didn't work".
+  const overEmail: Res[] = [];
+  for (let i = 0; i <= RC.RECOVER_LIMITS.resetEmail; i++) overEmail.push(await reset("nobody.flood@example.com", "000000", strong(), `198.51.100.${170 + i}`));
+  ok(`AG1-RECOVER (2) fail: over ${RC.RECOVER_LIMITS.resetEmail} reset tries for one email → 429 TOO_MANY_TRIES with the wait words (before: 401)`,
+    overEmail.slice(0, -1).every((x) => x.status === 401) && overEmail.at(-1)?.status === 429 && overEmail.at(-1)?.body.code === "TOO_MANY_TRIES", overEmail.map((x) => x.status));
   let slowAnswer: Res | null = null;
   for (let i = 0; i <= RC.RECOVER_LIMITS.forgotAddress; i++) slowAnswer = await forgot(`n${i}@example.com`, "192.0.2.77");
   ok(`AG1-RECOVER (1) pass: more than ${RC.RECOVER_LIMITS.forgotAddress} forgot tries from one address → 429, whatever the email`, slowAnswer?.status === 429 && slowAnswer.body.code === "TOO_MANY_TRIES", slowAnswer?.body);
@@ -194,6 +199,29 @@ try {
       && Number(sql(`select count(*) from audit_event where detail::text like '%${wrongCode}%'`)) === 0, wrong.body);
   const nobody = await reset("nobody.reset@example.com", code, strong());
   ok("AG1-RECOVER (2) fail: an unknown email with a code gets the same 401 and words as a wrong code", nobody.status === 401 && JSON.stringify(nobody.body) === JSON.stringify(wrong.body), nobody.body);
+  // break B1: the reset door asks the provider for every email alike; time, Cognito's attempt limit and a busy Cognito tell
+  // no active staff email from an unknown or deactivated one (with any 6-digit code, no code asked first).
+  fake.slow("ConfirmForgotPassword", 700);
+  const tStaff = await reset(P.email, wrongCode, strong(), "198.51.100.140"), tNobody = await reset("nobody.slow@example.com", wrongCode, strong(), "198.51.100.141"),
+    tGone = await reset(deactivated.email, wrongCode, strong(), "198.51.100.142");
+  fake.slow("ConfirmForgotPassword", 0);
+  ok("AG1-RECOVER (2) fail: with the provider 700 ms slow, a wrong code for a staff email, an unknown one and a deactivated one take the same time class (within 200 ms) and get the same 401",
+    Math.max(tStaff.ms, tNobody.ms, tGone.ms) - Math.min(tStaff.ms, tNobody.ms, tGone.ms) < 200 && [tStaff, tNobody, tGone].every((x) => x.status === 401 && JSON.stringify(x.body) === JSON.stringify(wrong.body)),
+    [tStaff, tNobody, tGone].map((x) => [x.status, Math.round(x.ms)]));
+  const answers: Res[] = [];
+  for (const [who, n] of [[P.email, 150], ["nobody.limit@example.com", 151]] as const) {
+    // The SDK retries a throttling answer: every try of the call gets it.
+    for (let i = 0; i < 5; i++) fake.failAt("ConfirmForgotPassword", { status: 400, type: "LimitExceededException", message: "Attempt limit exceeded, please try after some time." });
+    answers.push(await reset(who, wrongCode, strong(), `198.51.100.${n}`)); fake.clearForced();
+    for (let i = 0; i < 5; i++) fake.failAt("ConfirmForgotPassword", { status: 400, type: "TooManyRequestsException", message: "Too many requests" });
+    answers.push(await reset(who, wrongCode, strong(), `198.51.100.${n + 10}`)); fake.clearForced();
+  }
+  ok("AG1-RECOVER (2) fail: Cognito's attempt limit and a busy Cognito give a staff email and an unknown one the same status and body",
+    answers[0].status === 429 && answers[1].status === 503 && answers[2].status === answers[0].status && answers[3].status === answers[1].status
+      && JSON.stringify(answers[2].body) === JSON.stringify(answers[0].body) && JSON.stringify(answers[3].body) === JSON.stringify(answers[1].body), answers.map((x) => [x.status, x.body?.code]));
+  // break B3: a sign-in started with the old password before the reset is ended by it (its code step is refused).
+  const openAttempt = await C.call("POST", "/api/platform/session/sign-in", { body: { email: P.email, password: P_PW } });
+  ok("setup: P opens a sign-in with the old password (step code) before the reset", openAttempt.status === 200 && openAttempt.body.step === "code", openAttempt.body);
   const NEW_PW = strong();
   const done = await reset(P.email, ` ${code.slice(0, 3)} ${code.slice(3)} `, NEW_PW);
   ok("AG1-RECOVER (2) pass: the right code (spaces allowed) and a policy-meeting password → 200, the words say signed out everywhere and to sign in with the new password and the code",
@@ -214,6 +242,13 @@ try {
     Number(sql(`select count(*) from platform_session_revocation where staff_id = '${P.id}' and reason = 'password-reset'`)) === 1
       && Number(sql(`select count(*) from audit_event where action = 'platform.staff.password_reset' and detail->>'staffId' = '${P.id}'`)) === 1
       && fake.seen.some((x) => x.op === "AdminUserGlobalSignOut") && ![...fake.refreshTokens.values()].some((k) => k.email === P.email));
+  {
+    const next = () => Math.max(Math.floor(clock.now() / 30_000), (fake.users.get(P.email)?.lastStep ?? -1) + 1);
+    if (next() > Math.floor(clock.now() / 30_000) + 1) await new Promise((r) => setTimeout(r, 30_000 - (clock.now() % 30_000) + 50));   // a step not used yet (as signIn)
+    const step = next();
+    const late = await C.call("POST", "/api/platform/session/sign-in/code", { body: { attempt: openAttempt.body.attempt, code: totpAt(fromBase32(keys.get(P.email)!), step) } });
+    ok("AG1-RECOVER (3) fail: the sign-in opened before the reset cannot be finished after it (its code step → 401 ATTEMPT_EXPIRED, start again; no token)", late.status === 401 && late.body?.code === "ATTEMPT_EXPIRED" && !late.body?.token, [late.status, late.body?.code]);
+  }
   clock.skew += 2_000;
   const fresh = await signIn(P, NEW_PW);
   const meFresh = fresh.token ? await C.call("GET", "/api/platform/me", { token: fresh.token }) : null;

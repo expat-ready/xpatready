@@ -42,6 +42,7 @@ type Entry = { counts: Partial<Record<Kind, number>>; route: string; open?: stri
 const SENDERS: Record<string, Entry> = {
   "platform/identity/service.ts": { counts: { mailSend: 1, anySend: 1 }, route: "staff invitation: MAIL_PORT, bound useExisting MESSAGES_MAIL (features/platform-staff-read.ts; PF-19r part 1)" },
   "platform/identity/session/service.ts": { counts: { mailIn: 2 }, route: "two-step reset notice and (PF-4bs part 4) the new set-password link: MAIL_PORT (MESSAGES_MAIL) in the caller's transaction (PF-19r part 1)" },
+  "platform/identity/session/recover.ts": { counts: {}, route: "AG1-RECOVER: the local stand-in's password reset code, through email-sender.ts's handleCustomEmail with MAIL_PORT (bound useExisting MESSAGES_MAIL, features/platform-staff-read.ts); on Cognito the provider calls that sender itself" },
   "platform/identity/session/first-owner.ts": { counts: { mailIn: 2 }, route: "PF-4bs part 4: staging's first Owner invitation and its resend's set-password link: the tool's MessagesMail (MessagePort's outbox) in its own transaction; the service's sweep sends it" },
   "platform/identity/session/email-sender.ts": { counts: { mailSend: 1, anySend: 1 }, route: "the identity provider's code emails: the MailPort its caller gives (no caller in api/src; PF-19r part 1 tests it over MessagesMail). Not verified: the deployed function's wiring" },
   "platform/complaints/complaints.ts": { counts: { mailIn: 1 }, route: "complaint reminder: COMPLAINT_PORTS.mail = MESSAGES_MAIL (features/platform-complaints.ts; PF-19r part 1)" },
@@ -95,6 +96,9 @@ const CALLER_GIVES: Record<string, RegExp> = {
   "platform/entitlements/limit-changes.ts": /\bnew PlanLimitChanges\(|\bsendNotices\(/,
 };
 
+/** A caller of a CALLER_GIVES sender whose binding is classified (the file is in SENDERS, saying which MailPort it gives). */
+const CALLERS_CLASSIFIED: Record<string, string[]> = { "platform/identity/session/email-sender.ts": ["platform/identity/session/recover.ts"] };
+
 /** A file that holds a mail or message port, a mail stand-in, a raw transport or the demo inbox, by any name: it must be in
  *  the table even when it sends nothing, and every `.send(`/`.sendIn(` in it is counted whatever its receiver is called
  *  (review M2: `this.email.send`, `m.send` on a MailPort parameter, `port.send(tx, …)`, a call split over lines). */
@@ -119,7 +123,7 @@ function audit(files: Map<string, string>) {
     // A stand-in mail in app code is a bypass wherever it sits (features or not).
     for (const { n, l } of lines) if (/\bfakeMail\(|\bnew LocalMail\(/.test(l) && !STANDIN_DEFAULTS[file]?.test(l)) problems.push(`${file}:${n}: a stand-in mail (fakeMail or LocalMail) in the app's code`);
     if (file.startsWith("features/")) for (const { n, l } of lines) if (/provide:\s*MAIL_PORT\b/.test(l) && !/useExisting:\s*MESSAGES_MAIL\b/.test(l)) problems.push(`${file}:${n}: MAIL_PORT bound to something other than MESSAGES_MAIL`);
-    for (const [owner, call] of Object.entries(CALLER_GIVES)) if (file !== owner) for (const { n, l } of lines) if (call.test(l)) problems.push(`${file}:${n}: calls ${owner}'s sender: classify the MailPort it gives`);
+    for (const [owner, call] of Object.entries(CALLER_GIVES)) if (file !== owner && !(CALLERS_CLASSIFIED[owner]?.includes(file) && SENDERS[file])) for (const { n, l } of lines) if (call.test(l)) problems.push(`${file}:${n}: calls ${owner}'s sender: classify the MailPort it gives`);
   }
   const byFile = new Map<string, Partial<Record<Kind, number>>>();
   for (const h of hits) { const c = byFile.get(h.file) ?? {}; c[h.kind] = (c[h.kind] ?? 0) + 1; byFile.set(h.file, c); }

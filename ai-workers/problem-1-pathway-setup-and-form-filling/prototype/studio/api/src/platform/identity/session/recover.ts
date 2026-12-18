@@ -9,8 +9,9 @@
 //   the answer leaves at MIN_FORGOT_MS after it arrived. Only the per-address limit says 429, the same for every email.
 // * Cognito makes the code and mails it through our custom sender ("Reset your password", email-sender.ts) from the SES
 //   sender sign-up uses; the local stand-in hands the door its code and the door sends it through the same sender's words.
-// * The reset door checks the pool's password rule first (the code stays usable), then the person (not staff, not active,
-//   firm locked: the code's one refusal), then ConfirmForgotPassword. On success every session of the person ends: our
+// * The reset door checks the pool's password rule first (the code stays usable), then asks ConfirmForgotPassword for every
+//   email alike (break B1: no shortcut for unknown people), then the person (not staff, not active, firm locked: the code's
+//   one refusal). On success every session of the person ends: our
 //   revocation row (the guard refuses every token signed in at or before it, refreshed ones too: they keep their sign-in
 //   time) and the provider's global sign-out (its refresh tokens). Two-step sign-in is not reset here: the next sign-in
 //   asks for the password and the authenticator code (only an Owner or Admin resets two-step, service.ts resetTwoStep).
@@ -88,7 +89,7 @@ export class RecoverDoor {
     const email = emailOrNull(body.email);
     // Counted before any await; over the per-email limit nothing is sent, and the answer is the same.
     if (email && this.forgotByEmail.take(email, now)) {
-      const work = this.send(port, email, address).catch((e: unknown) => console.warn(`recover: a reset code was not sent (${nameOf(e)})`));
+      const work = this.issue(port, email, address).catch((e: unknown) => console.warn(`recover: a reset code was not sent (${nameOf(e)})`));
       this.running.add(work); void work.finally(() => this.running.delete(work));
     }
     await settle(since, MIN_FORGOT_MS);
@@ -96,7 +97,7 @@ export class RecoverDoor {
   }
 
   /** The forgot door's work, after its answer is decided: a staff member, active, firm not locked → the provider's code. */
-  private async send(port: RecoverPort, email: string, address: string) {
+  private async issue(port: RecoverPort, email: string, address: string) {
     const p = await this.signIn.person(email);
     if (!p || !p.active || p.locked) return;
     const r = await port.forgot(email, address);
@@ -110,22 +111,27 @@ export class RecoverDoor {
 
   async reset(input: unknown, address: string) {
     const since = performance.now(), port = this.ready(), body = parseInput(ResetInput, input), now = this.clock.now();
-    if (!this.resetByAddress.take(address, now)) return slow();
+    if (!this.resetByAddress.take(address, now)) { await settle(since, MIN_RESET_REFUSAL_MS); return slow(); }
     const email = emailOrNull(body.email);
     const refuse = async (p: Person | null, why: string | null) => { if (p && why) await this.signIn.refusedLine(p, why); await settle(since, MIN_RESET_REFUSAL_MS); return codeRefused(); };
     if (!email) return refuse(null, null);
     // The pool's rule first (no try counted, nothing asked), so the code stays usable for a better password.
     if (passwordBreaksRule(body.password)) { this.resetByAddress.give(address); return passwordRule(); }
-    if (!this.resetByEmail.take(email, now)) return refuse(null, null);
+    // Over the per-email limit: the same 429 for every email (it is counted for unknown ones too), never "that code didn't
+    // work" for a code that was not checked (break B2).
+    if (!this.resetByEmail.take(email, now)) { await settle(since, MIN_RESET_REFUSAL_MS); return slow(); }
     const code = body.code.replace(/\s+/g, "");
     const p = await this.signIn.person(email);
-    if (!/^\d{6}$/.test(code) || !p || !p.active || p.locked) return refuse(p, p ? "reset code refused" : null);
+    if (!/^\d{6}$/.test(code)) return refuse(p, p ? "reset code refused" : null);
+    // break B1: the provider is asked for every email alike (Cognito answers a wrong code for nobody by that email, the app
+    // client prevents user-existence errors), so time, attempt limit and a busy provider tell no staff email from another.
+    // A person who is not active, or whose firm is locked, never resets here: Cognito's answer is then the code's refusal.
     let r: RecoverAnswer;
     try { r = await port.confirmForgot(email, code, body.password, address); }
     catch (e) { if (notChecked(e)) this.resetByEmail.give(email); throw e; }
     if (!r.ok && r.why === "rule") { this.resetByEmail.give(email); return passwordRule(); }
-    if (!r.ok && r.why === "slow") return slow();
-    if (!r.ok) return refuse(p, "reset code refused");
+    if (!r.ok && r.why === "slow") { await settle(since, MIN_RESET_REFUSAL_MS); return slow(); }
+    if (!r.ok || !p || !p.active || p.locked) return refuse(p, p ? "reset code refused" : null);
     this.resetByAddress.give(address); this.resetByEmail.give(email);
     const who = await this.endSessions(p);
     // The revocation row already ends every session at our guard; the provider's sign-out ends its refresh tokens too.
