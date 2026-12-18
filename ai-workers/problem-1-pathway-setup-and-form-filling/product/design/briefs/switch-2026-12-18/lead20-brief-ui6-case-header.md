@@ -1,9 +1,9 @@
-# Brief W1-3 · UI-6, finish #7634 (cloud screens lane; Lead 20, 18 Dec 16:2x IST)
+# Brief (wave 4, when quiet) · UI-6, finish #7634 (cloud screens lane; Lead 20, 18 Dec 16:2x IST)
 
 Item: R1.80
 
 Row UI-SHELL-POLISH, PR UI-6. Film 1 path (P-1107). Order in `runtime/cases.tsx`: #7627, #7634, #7679, then UI-9.
-**PR:** https://github.com/expat-ready/xpatready/pull/7634 (draft at 14:56 IST) · **branch:** `claude/ui6-case-header` · **head:** c025faf21915d309cdeae26fb4afe4e7fa0946a8 (committed 12:43 IST; no conflict with main at 16:17).
+**PR:** https://github.com/expat-ready/xpatready/pull/7634 (draft at 14:56 IST) · **branch:** `claude/ui6-case-header` · **head:** 65a953528fe84ba4277a54f2be7296229fb2b9a1 at 16:19 IST, and moving: the old account's lane pushed at 16:17. Start only after 30 quiet minutes, on the head of that time.
 
 **Do:** the old account ran a round-2 reviewer (brief `lead18-brief-review-7634-r2.md`). Its verdict is a PR comment, which the Lead could not read from git.
 * `Reviewer: Approve` on this exact head: change nothing. Read the checks and report any red with its cause.
