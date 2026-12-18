@@ -56,7 +56,7 @@ import { CaseAreaNav } from "./clients"; // CS-K1s
 import { useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
 import type { CaseListRow, OpenableRelease } from "../../../contracts/runtime";
 import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
-import { KnownCase } from "./case-address";   // STRAY-CASE-NOTFOUND (QA-1343)
+import { KnownCase, NoSuchCase } from "./case-address";   // STRAY-CASE-NOTFOUND (QA-1343)
 
 /** Simulated case people (the firm and the clients of lib/simulated-people.ts, BK-4a); the picker is demo chrome. */
 const PEOPLE = ALL_PEOPLE.filter((p) => isCasePerson(p.id));
@@ -409,7 +409,9 @@ function ClientCasesPage() {
   const [open, setOpen] = React.useState(false);
   useWhere(who && staff ? [{ label: "Cases", to: "/cases" }, { label: who.name }] : null);
   if (!staff) return <Notice title="This page is for the firm's staff">Clients open their questionnaire from the link their officer sends. Choose a firm person under Acting as to see this client's cases.</Notice>; {/* BK-4a (P-484, BR-1): points at the one picker */}
-  if (!who) return <Notice title="No such client"><Link className="text-text-link underline" to="/cases">Back to cases</Link></Notice>;
+  // QA-1343 (the last 2 of its 16 addresses): a client key that names no client is the area's one Page not found
+  // (IR-12 BR-6), as every other unknown address under /cases, never a "No such client" notice in the case frame.
+  if (!who) return <NoSuchCase />;
   const next = more ? more.next : cases.data?.next ?? null;
   async function loadMore() {
     if (!next || loading) return;
