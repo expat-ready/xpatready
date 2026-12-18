@@ -40,22 +40,22 @@ const load = async <T,>(path: string): Promise<T | null> => { try { return await
 type Titles = typeof import("../web/src/lib/page-title.ts");
 const t = await load<Titles>("../web/src/lib/page-title.ts");
 const title = (page: string, area?: Parameters<Titles["pageTitle"]>[1]) => t ? t.pageTitle(page, area) : null;
-ok("QA-1314: a firm page's tab names the page: Home → \"Home · ExpatReady\", Tasks → \"Tasks · ExpatReady\"", title("Home") === "Home · ExpatReady" && title("Tasks") === "Tasks · ExpatReady", [title("Home"), title("Tasks")]);
-ok("QA-1314: an area's page keeps the area: \"Clients · ExpatReady · Cases\", \"Forms · ExpatReady · Content\"", title("Clients", "cases") === "Clients · ExpatReady · Cases" && title("Forms", "studio") === "Forms · ExpatReady · Content", [title("Clients", "cases"), title("Forms", "studio")]);
-ok("QA-1314: the area's own first page, an empty page name or the app's name read the app's title alone (no \"· ·\")", title("Content", "studio") === "ExpatReady · Content" && title("  ") === "ExpatReady" && title("ExpatReady") === "ExpatReady", [title("Content", "studio"), title("  "), title("ExpatReady")]);
+ok("QA-1314 (helper; on screen after the frame wiring): a firm page's tab names the page: Home → \"Home · ExpatReady\", Tasks → \"Tasks · ExpatReady\"", title("Home") === "Home · ExpatReady" && title("Tasks") === "Tasks · ExpatReady", [title("Home"), title("Tasks")]);
+ok("QA-1314 (helper; on screen after the frame wiring): an area's page keeps the area: \"Clients · ExpatReady · Cases\", \"Forms · ExpatReady · Content\"", title("Clients", "cases") === "Clients · ExpatReady · Cases" && title("Forms", "studio") === "Forms · ExpatReady · Content", [title("Clients", "cases"), title("Forms", "studio")]);
+ok("QA-1314 (helper; on screen after the frame wiring): the area's own first page, an empty page name or the app's name read the app's title alone (no \"· ·\")", title("Content", "studio") === "ExpatReady · Content" && title("  ") === "ExpatReady" && title("ExpatReady") === "ExpatReady", [title("Content", "studio"), title("  "), title("ExpatReady")]);
 
 const shown = t ? Object.values(t.AREA_NAMES).filter(Boolean) : [];
-ok("QA-1303: the set-up area has one on-screen name, \"Content\", and no area reads \"Pathway Configurator\" or \"Immigration programs\" (PRODUCT §4, P-926)", t?.AREA_NAMES.studio === "Content" && shown.length > 0 && !shown.some((n) => /pathway configurator|immigration programs|product studio/i.test(String(n))), shown);
+ok("QA-1303 (helper; on screen after the frame wiring): the set-up area has one on-screen name, \"Content\", and no area reads \"Pathway Configurator\" or \"Immigration programs\" (PRODUCT §4, P-926)", t?.AREA_NAMES.studio === "Content" && shown.length > 0 && !shown.some((n) => /pathway configurator|immigration programs|product studio/i.test(String(n))), shown);
 
 const short = (s: string) => t ? t.shortName(s) : null;
-ok("QA-1331: a person's name reads short in a narrow header: \"Alex Sample\" → \"Alex S.\", \"Jordan Example\" → \"Jordan E.\"", short("Alex Sample") === "Alex S." && short("Jordan Example") === "Jordan E." && short("  Ana  ") === "Ana", [short("Alex Sample"), short("Jordan Example"), short("  Ana  ")]);
+ok("QA-1331 (helper; on screen after the frame wiring): a person's name reads short in a narrow header: \"Alex Sample\" → \"Alex S.\", \"Jordan Example\" → \"Jordan E.\"", short("Alex Sample") === "Alex S." && short("Jordan Example") === "Jordan E." && short("  Ana  ") === "Ana", [short("Alex Sample"), short("Jordan Example"), short("  Ana  ")]);
 const picked = PEOPLE.map((p) => short(p.name));
-ok("QA-426: the person picker's simulated people stay whole and distinct in their short form (\"Configuration author\", \"Case officer\" never become \"C…\")", t !== null && new Set(picked).size === PEOPLE.length && PEOPLE.every((p) => short(p.name) === p.name), picked);
+ok("QA-426 (helper; on screen after the frame wiring): the person picker's simulated people stay whole and distinct in their short form (\"Configuration author\", \"Case officer\" never become \"C…\")", t !== null && new Set(picked).size === PEOPLE.length && PEOPLE.every((p) => short(p.name) === p.name), picked);
 
 // Typed here, not by `typeof import(...)`: the api typecheck, which reads tests/, has no JSX setting for a .tsx file.
 const sk = await load<{ SkipLink: React.ComponentType; MAIN_ID: string }>("../web/src/components/skip-link.tsx");
 const html = sk ? renderToStaticMarkup(React.createElement(sk.SkipLink)) : "";
-ok("QA-1427: <SkipLink /> is a link \"Skip to main content\" to #main-content, hidden until it has focus", sk?.MAIN_ID === "main-content" && /^<a [^>]*href="#main-content"/.test(html) && html.includes(">Skip to main content</a>") && /class="[^"]*\bsr-only\b[^"]*\bfocus:not-sr-only\b/.test(html), html.slice(0, 160));
+ok("QA-1427 (helper; on screen after the frame wiring): <SkipLink /> is a link \"Skip to main content\" to #main-content, hidden until it has focus", sk?.MAIN_ID === "main-content" && /^<a [^>]*href="#main-content"/.test(html) && html.includes(">Skip to main content</a>") && /class="[^"]*\bsr-only\b[^"]*\bfocus:not-sr-only\b/.test(html), html.slice(0, 160));
 
 // Typed here, not by `typeof import(...)`: the api typecheck, which reads tests/, has no "@/" path for help-page's imports.
 type HelpGroup = { name: string; id: string; entries: { id: string }[] };

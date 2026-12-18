@@ -2,7 +2,7 @@
 // Tab reaches on every frame, so a keyboard person passes the logo and the side menu (about 25 stops) in one press. Hidden
 // until it has focus; on focus it sits over the header's top-left corner. Pressing it moves focus to the page's <main>
 // (which takes tabIndex -1 for that), not only the scroll position, so the next Tab is inside the page.
-// The frame renders <SkipLink /> first in its root and gives its <main> `id={MAIN_ID} tabIndex={-1}`: the wiring is in the CL-C PR body.
+// The frame renders <SkipLink /> first in its root and gives its <main> `id={MAIN_ID} tabIndex={-1}` and `scroll-mt-14`: the wiring is in the CL-C PR body.
 import * as React from "react";
 
 /** The id the frame's <main> carries, the skip link's target. */
@@ -15,8 +15,7 @@ export function SkipLink({ target = MAIN_ID }: { target?: string }) {
     if (!el) return;   // no target on this page: the plain fragment link stands
     e.preventDefault();
     if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
-    el.focus({ preventScroll: true });
-    el.scrollIntoView({ block: "start" });
+    el.focus();   // the browser scrolls it in; <main>'s scroll-mt-14 keeps its top clear of the 56 px sticky header (review Nit 2)
   };
   return (
     <a href={`#${target}`} onClick={onClick} data-skip-link
