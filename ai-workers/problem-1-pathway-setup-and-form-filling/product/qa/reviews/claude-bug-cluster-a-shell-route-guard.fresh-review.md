@@ -43,3 +43,22 @@ Journeys: (1) Case officer at a mistyped Content address → Page not found, "Go
 **Score 9/10: pass.** Not tested: a real screen reader, an intended user's unaided walk (D17/D20 stay with the founder), a main copy's fail run.
 
 Fresh reviewer: Approve e8507e35ebfd68406425a0f1d27d950701591dff
+
+
+### Merge resolution review (78fa4a65a7)
+Fresh reviewer, resolved lines only (REVIEW.md §6: a push after Approve gets a diff-only review of that push). Read code only, no copy started. Approved head: e8507e35eb; merge 78fa4a65a7 (parents a4a9670b6f, records only after e8507e35eb, and a400eeae2f = main with #7751).
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+1. **The conflict was resolved keeping both sides exactly.** `git show --remerge-diff 78fa4a65a7 -- …/web/src/App.tsx`: the one conflict hunk (Shell, App.tsx:198-200 at 78fa4a65a7) now reads `view === "not-found" ? <NotFoundBody /> : casePerson ? <PageNoAccess …/> : <Suspense><Routes>`. Against main's parent the only differences are CL-A's own lines (the `shellView` import, `const view`, the title effect's `view === "not-found"` early return and dependency, the `view` test first). Against the branch parent the only differences are CL-B's own lines (the `PageNoAccess` import, and the refusal as `PageNoAccess` with `title="This page is for the configuration people"`, `data-studio-refused`, `way={{ to: "/cases", label: "Open your cases" }}` and the same words as before). The merged comment names both rows. Nothing was dropped from either side, and nothing was added beyond them.
+2. **The two PRs' rules agree, and neither check's selectors break.** `lib/shell-route-guard.ts:21-24` refuses only on a Content page that exists. CL-B's only refusal assertion (`tests/check_cluster_b_not_found_state.ts:113-117`) opens `/content` as the case officer, which is a Studio page, so `shellView` gives "not-for-case-person" and the PageNoAccess shows: `[data-page-state="no-access"]`, an h1 title, the way "Open your cases → /cases", no retry. CL-A's assertions use text, link role and data marks, not the Notice's markup:
+   * stray addresses (`check_cluster_a_shell_route_guard.ts:119-131`) look for `[data-not-found]`, `[data-not-found-home]` and a count of 0 for the refusal text. They are unaffected because NotFoundBody is unchanged (main did not touch `components/not-found-page.tsx`).
+   * `/content` (`:135-137`) uses `getByText("This page is for the configuration people").waitFor()`, which matches only the PageNoAccess h1 (the words paragraph has no such substring, so there is no strict-mode clash). It also needs exactly one `getByRole("link", { name: "Open your cases" })`, which is PageNoAccess's way `<Link>` (`components/page-states.tsx:99`), and 0 `[data-not-found]`.
+   * Line G (`:42-46`) parses `<Route path="…"` between `function Shell()` and the first `</Routes>`. The new two-line comment has no such text, so the lists stay equal.
+
+   Neither check asserts anything the other contradicts.
+3. **The merge adds no hidden conflicts in other files.** `git diff e8507e35eb 78fa4a65a7 --stat` (161 files) intersected with this PR's 15 files gives only `web/src/App.tsx` (handled above) and this PR's own `pr-body.md` (+1 line, the records commit a4a9670b6f, not from main). Main changed none of the files CL-A depends on (`lib/api.ts`, `lib/sync/*`, `runtime/session-restored.tsx`, `api/src/main.ts`, `components/not-found-page.tsx`, `modules/front-door/*`, `components/frame.tsx`, the test helpers `acceptance/lib/m3.ts` and `tests/runtime/api.ts`). Its `components/ui/controls.tsx` change is `Field`'s `id`/`label` only, which CL-A does not use.
+
+Journey score: unchanged from the whole-head review of e8507e35eb (the merge changes only the refusal's look on an existing Content page, which CL-B's review covered). Not re-walked: reading code only, as asked. The builder runs both checks on the merged head.
+
+Fresh reviewer: Approve 78fa4a65a7880b922d36b6d31ed526fa8b85f445
