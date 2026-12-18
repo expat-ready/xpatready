@@ -54,7 +54,7 @@ await main("BK-19", "Read back a validated copy by screens (1440 px)", async () 
     const blocked = async () => (await readiness.getByText(/no validated copy read back/i).count()) >= 1;
 
     // The officer files IMM 5257 on Paper (a barcode form to validate), as J-C3 does.
-    await r.goto(`${BASE}/cases/${c.id}`);
+    await r.goto(`${BASE}/cases/${c.id}/documents`);
     await r.getByRole("button", { name: "Change channel: IMM 5257 for Sample Client A" }).click(T);
     const dlg = r.getByRole("dialog");
     await dlg.getByLabel("Paper", { exact: true }).check(T);
@@ -62,6 +62,7 @@ await main("BK-19", "Read back a validated copy by screens (1440 px)", async () 
     await dlg.getByLabel(/Why on paper/).fill(REASON);
     await dlg.getByRole("button", { name: "Save" }).click(T);
     await dlg.waitFor({ state: "detached", ...T });
+    await r.locator("[data-case-tab=forms]").click(T); await r.waitForURL(/\/forms$/, T);   // UI-9: the forms are on their own tab
     await row.scrollIntoViewIfNeeded();
     await row.getByRole("button", { name: /Generate a copy/ }).click(T);
     await row.getByRole("button", { name: "Read back the validated copy" }).waitFor(T);

@@ -60,7 +60,7 @@ await main("BK-21", "an open case keeps its released IRCC account until a releas
     const page = await ctx.newPage();
     await page.goto(BASE); await page.evaluate((x) => localStorage.setItem("xr-actor", x), f.officer!);
     const settle = async () => { await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !document.querySelector(".animate-spin"), null, { timeout: 30_000 }); await page.waitForTimeout(300); };
-    await page.goto(`${BASE}/cases/${a.id}`);
+    await page.goto(`${BASE}/cases/${a.id}/documents`);
     const head = page.locator("[data-item-channels] [data-portal]");
     await head.waitFor({ timeout: 30_000 }); await settle();
     const caseLine = await head.innerText();
@@ -76,7 +76,7 @@ await main("BK-21", "an open case keeps its released IRCC account until a releas
       ok(`BK-21 DW1 pass (screen): the ${online.form} answer sheet says "Filed through APR Portal"`, sheetLine.includes(APR), sheetLine);
     }
     const panel = page.locator("[data-submission]");
-    await page.goto(`${BASE}/cases/${a.id}`); await panel.locator("[data-submission-group]").first().waitFor({ timeout: 30_000 }); await settle();
+    await page.goto(`${BASE}/cases/${a.id}/submission`); await panel.locator("[data-submission-group]").first().waitFor({ timeout: 30_000 }); await settle();
     await panel.getByRole("button", { name: "Record the submission…" }).click();
     const dialog = page.getByRole("dialog"); await dialog.waitFor({ timeout: 10_000 }); await page.waitForTimeout(250);
     const said = await dialog.innerText();
