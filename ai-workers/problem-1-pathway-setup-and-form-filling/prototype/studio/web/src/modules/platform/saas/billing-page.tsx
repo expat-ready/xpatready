@@ -248,10 +248,10 @@ function Summary({ invoices }: { invoices: boolean }) {
           {changeOpen || ownerCard ? <div className="flex shrink-0 flex-wrap items-center gap-2" data-plan-actions>{changeOpen}{ownerCard}</div> : null}
         </div>
         {b.hold ? <p className="mt-3 text-sm text-text-danger" data-billing-hold>On hold since {day(b.hold.since)} ({b.hold.reason === "payment needed" ? "payment needed" : "business address needed"}). Your firm's data is kept until {day(b.hold.deletionDate)}.</p> : null}
-        <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-0.5 text-sm sm:grid-cols-[10rem_1fr] sm:gap-y-3">
-          {dates ? <><dt className="text-text-muted">Dates</dt><dd className="mb-2.5 sm:mb-0" data-billing-dates>{dates}</dd></> : null}
+        <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[10rem_1fr] sm:gap-y-3">
+          {dates ? <><dt className="text-text-muted">Dates</dt><dd className="mb-2 sm:mb-0" data-billing-dates>{dates}</dd></> : null}
           <dt className="text-text-muted">Seats</dt>
-          <dd className="mb-2.5 sm:mb-0"><Tooltip><TooltipTrigger asChild><span tabIndex={0} className="rounded-lg underline decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring" data-billing-seats>{seatsLine(b)}</span></TooltipTrigger><TooltipContent>Active and suspended staff plus open invitations</TooltipContent></Tooltip>
+          <dd className="mb-2 sm:mb-0"><Tooltip><TooltipTrigger asChild><span tabIndex={0} className="rounded-lg underline decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring" data-billing-seats>{seatsLine(b)}</span></TooltipTrigger><TooltipContent>Active and suspended staff plus open invitations</TooltipContent></Tooltip>
             {seatsPct !== null ? <div className="mt-2 h-2 max-w-[280px] overflow-hidden rounded-full bg-border" aria-hidden data-seats-meter><div className="h-full rounded-full bg-primary" style={{ width: `${seatsPct}%` }} /></div> : null}</dd>
           {cardOnFile ? <><dt className="text-text-muted">Payment card</dt><dd data-billing-card={b.cardOnFile ? "on-file" : "not-on-file"}>{cardOnFile}</dd></> : null}
         </dl>
