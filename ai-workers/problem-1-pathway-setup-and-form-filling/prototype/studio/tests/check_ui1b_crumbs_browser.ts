@@ -148,4 +148,4 @@ try {
     }
   }
 } finally { await b.close(); }
-process.exit(summary("UI-1b crumbs above the title") ? 0 : 1);
+process.exit(summary() ? 1 : 0);   // summary() returns the number of failures

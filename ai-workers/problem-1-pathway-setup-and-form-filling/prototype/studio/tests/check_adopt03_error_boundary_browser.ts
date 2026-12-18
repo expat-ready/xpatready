@@ -170,7 +170,8 @@ for (const width of [1440, 375]) {
   const menu = staffMenu(p, { narrow: width !== 1440 });
   ok(`ADOPT-03 pass (${width} px): signed in, /platform/no-such-page is the not-found body inside the staff shell, its menu there`, nf && await menu.locator("a[data-work-link]").count() > 0 && await p.locator("[data-staff-name]").count() === 1 && await p.locator("[data-public-footer]").count() === 0);
   if (width === 1440) {
-    ok("ADOPT-03 pass (review N2): the place line names it \"Page not found\"", (await whereLine(p).innerText()).includes("Page not found"));
+    // UI-1b: no crumb row on a page with no parents; the place itself (the tab's words) names it.
+    ok("ADOPT-03 pass (review N2): the place names it \"Page not found\"", (await p.locator("main[data-place-name]").getAttribute("data-place-name")) === "Page not found" && (await p.title()).startsWith("Page not found"));
     ok("ADOPT-03 pass: the not-found body names the address and leads back to Home", (await p.locator("[data-not-found-address]").innerText()) === "/platform/no-such-page" && await p.locator("[data-not-found-back]").getAttribute("href") === "/home");
     const axe = await axeOn(p, "[data-not-found]");
     ok("ADOPT-03 pass: the not-found body in the shell has no axe-core violation", axe.length === 0, axe);
