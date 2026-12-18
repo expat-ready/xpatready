@@ -379,7 +379,7 @@ function NewCaseDialog({ close, initial, client }: { close: () => void; initial?
         {askedOff !== undefined ? <div data-asked-off><Notice tone="warn" title={askedOff ? `"${askedOff.combination}" is not ready for new cases` : "That combination has no release a case can open on"}>{combos.length ? "Choose another program below, or ask the people who set it up." : "Ask the people who set it up."}</Notice></div> : null}
         <fieldset className="space-y-3 rounded-lg border border-border p-4" data-open-case-group="program">
           <legend className="float-left mb-0! w-full text-base font-semibold">Program</legend>
-          <p className="clear-left mt-0.5! text-xs text-text-muted">What the client is applying for.</p>
+          <p className="clear-left mt-1! text-xs text-text-muted">What the client is applying for.</p>
           {releases.isLoading ? <Skeleton className="h-9 w-full" /> : loadFailed ? <Notice tone="warn" title="Could not load the programs">{releases.error instanceof Error ? releases.error.message : "Close this and try again."}</Notice> : !combos.length ? (notReady.length ? null : (
             // §11.1: the empty state sits inside the select, so the field is still where the eye expects it.
             <Field id={ids.combinationId} label="Program" hint="Nothing is released yet: a case opens only on a released program." error={errors.combinationId}>
@@ -402,7 +402,7 @@ function NewCaseDialog({ close, initial, client }: { close: () => void; initial?
         </fieldset>
         <fieldset className="space-y-3 rounded-lg border border-border p-4" data-open-case-group="client">
           <legend className="float-left mb-0! w-full text-base font-semibold">Client</legend>
-          <p className="clear-left mt-0.5! text-xs text-text-muted">The person this case is for. Their family comes next.</p>
+          <p className="clear-left mt-1! text-xs text-text-muted">The person this case is for. Their family comes next.</p>
           <Field id={ids.principal} label="Principal applicant's name" hint="As on their passport. The client sees it as written." error={errors.principal}><Input value={f.principal} onChange={(e) => setF({ ...f, principal: e.target.value })} /></Field>
           {/* A24-2 (P-492, CS-7): every case gets a case number when it opens; the firm's own reference is optional. */}
           <Field id={ids.reference} label={<>Your reference <span className="font-normal text-text-muted">(optional)</span></>}
