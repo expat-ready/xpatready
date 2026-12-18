@@ -43,7 +43,7 @@ Run on the head before this body commit (601790e2, the same app and test code), 
 
 | Suite | Result |
 |---|---|
-| `check_ui5_home_leads_browser` (new; H1, H2, L1, L2, P, A at 1440, 390 and 320) | 42/42 |
+| `check_ui5_home_leads_browser` (new; H1, H2, L1, L2, P, A at 1440, 390 and 320) | 42/42 (46/46 after review round 1) |
 | `check_pl11_a11y` (the axe journey) | 250/250 |
 | `check_ui1a_page_scaffold` | 46/46 |
 | `fo4_sales` | 47/47 |
@@ -62,6 +62,28 @@ Run on the head before this body commit (601790e2, the same app and test code), 
 * `qa/check_r130_filters_widths.ts`: 55/56 on this branch, 54/56 on main. The one failure (400 px, Source then Referral, rows 0) also fails on main, together with 1024 px, so it is a timing problem that was already there.
 * **Film 1 walk unchanged:** all 12 scenes PASS. The run ends only on `video.saveAs` ENOENT, the same missing ffmpeg 1013 in the cloud image that UI-1a reported. No scene changed.
 * tsc and eslint are clean. Graph G1 0, G2 0, G4 0, G5 0 (unchanged). Explicit `any`: 413, the same as the base.
+
+## Review round 1 (Block 94e1885c, comment 7845204829): fixed in 9c922402
+* **I1, Leads:** with Filters shut, a narrowed list looked like the whole list. Now, while Filters is shut and a filter is on, a line under the bar says which ones are on, in Message many's own words. For example: "Showing leads from Phone, owned by …, arrived from 2026-11-18." It also names custom-field filters. Filters points to that line (`aria-describedby`). The whole list shows no such line.
+* **Nit 1:** `aria-controls` is set only while the panel is on the page.
+* **Nit 2** (Home's purpose line against copy-audit row 33) is left to copy batch C-5, which owns the words.
+* New lines in `check_ui5_home_leads_browser.ts`:
+  * shut Filters on `?from=` and on `?source=Phone`: the line names them and is tied to Filters
+  * the whole list shows no line
+  * a fail case
+* They fail on 94e1885c, which has no such line.
+* Re-run on 9c922402 through `run-suites.sh --only`, exit 0:
+
+  | Suite | Result |
+  |---|---|
+  | `check_ui5_home_leads_browser` | 46/46 |
+  | `check_pl11_a11y` | 250/250 |
+  | `fo4_sales` | 47/47 |
+  | `fo4sf` | 35/35 |
+  | `r130_prospect_source` | 32/32 |
+  | `fo12s` | 68/68 |
+
+* Home is untouched since round 1.
 
 ## Before and after (1440 and 390, the Sample firm's Owner, recording on)
 Files: `design/before/ui-5/` and `design/after/ui-5/` (`<page>-<1440|390>.png`). The Sample firm's Owner, recording on, the same seeded data on both copies (two leads added by screens for the filled Leads). The concept's own before shots in `design/before/` are untouched. Mockups: `design/mockups/`.
