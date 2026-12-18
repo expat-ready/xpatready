@@ -60,7 +60,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
 
   try {
     // ── the case page: the Review panel links to the page ──
-    await p.goto(`${BASE}/cases/${caseId}`); await as("user-O"); await p.reload(); await settle();
+    await p.goto(`${BASE}/cases/${caseId}/findings`); await as("user-O"); await p.reload(); await settle();
     const link = p.locator("[data-open-review]");
     step("case page: the Review panel has Open Review", await link.count() === 1);
     await link.focus(); await p.keyboard.press("Enter");

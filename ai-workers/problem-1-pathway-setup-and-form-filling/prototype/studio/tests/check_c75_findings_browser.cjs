@@ -71,7 +71,7 @@ const ago = (y) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() -
     await put(sub.case, "case.intended_stay_from", "2030-03-01"); await put(sub.case, "case.intended_stay_to", "2030-04-15");
     await put(sub.A, "person.passport_expiry_date", "2035-06-30"); await put(sub.S, "person.passport_expiry_date", "2030-04-01"); await put(sub.K2, "person.passport_expiry_date", "2030-03-20");
 
-    await as("user-O"); await p.goto(`${BASE}/cases/${c.id}`); await settle();
+    await as("user-O"); await p.goto(`${BASE}/cases/${c.id}/findings`); await settle();
     await until(async () => (await p.locator("[data-finding]").count()) === 2, "two findings listed");
     let t = await panel();
     step("C7.5 the Review panel lists the two passport findings in words, with person, form and fact", /Sample Spouse A's passport expires on Apr 1, 2030, before the visit ends on Apr 15, 2030\./.test(t) && /Sample Child A2's passport expires on Mar 20, 2030/.test(t) && /IMM 5257 · Expiry date of the passport/.test(t), t.slice(0, 300));

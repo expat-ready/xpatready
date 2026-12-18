@@ -79,7 +79,7 @@ async function counts(p) {
 }
 
 async function walk(p, id, tag, shot) {
-  await p.goto(`${BASE}/cases/${id}`); await openCaseDetails(p);
+  await p.goto(`${BASE}/cases/${id}/people`); await openCaseDetails(p);
   await p.getByText(/questions for this household/).first().waitFor(T);
   await p.locator('[role="tablist"][aria-label="Whose answers"]').waitFor(T);
   const before = await counts(p);
