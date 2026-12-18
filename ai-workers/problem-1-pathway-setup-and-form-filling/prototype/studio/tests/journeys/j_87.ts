@@ -92,7 +92,12 @@ try {
   const sawList = await link.waitFor({ timeout: 15_000 }).then(() => true, () => false);
   const t2 = now();
   if (sawList) await link.click();
-  const opened = sawList && await cp.waitForURL(/\/system\/privacy\/breaches\/[0-9a-f-]{36}$/, { timeout: 15_000 }).then(() => cp.getByText(DESC).first().waitFor({ timeout: 15_000 })).then(() => true, () => false);
+  // NIGHTLY-RED-1218 (nightly 18 Dec, run 50185395768 walks batch 4; reproduced 1 in 3 under load, every time with the page chunk delayed): the breach page loads
+  // on first use (ADOPT-04, lazyPage), and until it has drawn, the list page's own link still shows DESC, so "the URL moved
+  // and DESC shows" could pass, and networkidle settle, before the breach was read at all; the count then found no line.
+  // The page is open once its own status line shows, drawn only from the breach's read (data-breach-status, breach-page.tsx),
+  // and that read commits firm A's line before it answers (SystemAccessLines, lines.ts), so the count is exact from there.
+  const opened = sawList && await cp.waitForURL(/\/system\/privacy\/breaches\/[0-9a-f-]{36}$/, { timeout: 15_000 }).then(() => cp.locator("[data-breach-status]").waitFor({ timeout: 15_000 })).then(() => cp.getByText(DESC).first().waitFor({ timeout: 15_000 })).then(() => true, () => false);
   await cp.waitForLoadState("networkidle").catch(() => undefined);
   const w2A = ours(A, t2, `and actor like '%${ourId}%'`), w2B = ours(B, t2);
   const w2Id = sql(`select coalesce((select id::text from audit_event where firm_id = '${A}' and actor_type::text = 'OUR_STAFF' and at >= '${t2}' and actor like '%${ourId}%' order by at desc limit 1), '')`);
