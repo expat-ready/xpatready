@@ -6,9 +6,11 @@
 //   Q3 "(optional)" in words, in the muted tone (not part of the bold label); none on Change plan, which has no optional field.
 //   Q4 pinned footer: Cancel (not Close) left of the one filled button.
 //   Q5 a refusal shows "There is a problem" above the groups and focus moves to it; a line about a field carries the
-//      field's own words and moves focus to that field. Refusals used: Add a lead saved empty (the panel's own checks),
-//      Business address with postal code "12345" (the server's 422), Invite people with an email already on the staff
-//      (the server's flag), Change plan with a declined card (402 PAYMENT_FAILED from a stubbed route: no Stripe here).
+//      field's own words and moves focus to that field; no two lines read the same (review I1: "This is required." three
+//      times named no field). Refusals used: Add a lead saved empty (the panel's own checks), Business address with the
+//      street number and the city left empty and postal code "12345" (the server's 422), Invite people with an email
+//      already on the staff and the same email again on row 2 (review I2: the row's summary line and its field must say
+//      the same), Change plan with a declined card (402 PAYMENT_FAILED from a stubbed route: no Stripe here).
 //   Q6 no sideways scroll in the page at 390; axe WCAG 2.2 A/AA: no serious or critical violation in the panel, with the
 //      summary shown, at both widths.
 // Fails on origin/main (no groups, no summary, Close in the footer). Mutation (PR): drop the summary's focus move in
@@ -92,7 +94,7 @@ const KINDS: Kind[] = [
     optional: "Unit", linked: true, primary: /^Save address$/,
     refuse: async (p) => {
       const d = panel(p), fill = (k: string, v: string) => d.locator(`[data-address-field=${k}]`).fill(v);
-      await fill("street_number", "100"); await fill("street_name", "Sample Street"); await fill("city", "Toronto");
+      await fill("street_number", ""); await fill("street_name", "Sample Street"); await fill("city", "");
       await d.locator("[data-address-field=province_state]").selectOption("ON"); await fill("postal_code", "12345");
       await d.locator("[data-address-save]").click();
     } },
@@ -106,7 +108,11 @@ const KINDS: Kind[] = [
     } },
   { key: "invite", title: "Invite people", url: "/platform/team", open: async (p) => { await p.locator("[data-invite-open]").click(); },
     optional: "Name, person 1", linked: true, primary: /^Send invitation$/,
-    refuse: async (p) => { await panel(p).getByLabel("Email, person 1").fill(STAFF); await panel(p).locator("[data-send-invites]").click(); } },
+    refuse: async (p) => {
+      const d = panel(p);
+      await d.getByLabel("Email, person 1").fill(STAFF); await d.locator("[data-add-row]").click();
+      await d.getByLabel("Email, person 2").fill(STAFF); await d.locator("[data-send-invites]").click();
+    } },
 ];
 
 const axe = async (p: Page, name: string) => {
@@ -159,13 +165,15 @@ try {
     }) : null;
     ok(`${name} Q5: the refusal shows "There is a problem" above the groups, and focus moves to it`, !!where && where.focused && where.title === "There is a problem" && where.above, where);
     if (k.linked) {
-      const link = sum.locator("[data-error-summary-link]").first();
-      const words = (await link.textContent().catch(() => ""))?.trim() ?? "";
-      const target = (await link.getAttribute("href").catch(() => null))?.slice(1) ?? "";
-      const note = target ? await p.evaluate((id) => document.getElementById(`${id}-note`)?.textContent?.trim() ?? "", target) : "";
+      // Every line: the words under its field (an invite line starts "Person N: "), no two lines the same.
+      const lines = await sum.locator("[data-error-summary-link]").evaluateAll((as) => as.map((a) => { const target = a.getAttribute("href")?.slice(1) ?? "";
+        return { words: a.textContent?.trim() ?? "", target, note: document.getElementById(`${target}-note`)?.textContent?.trim() ?? "" }; }));
+      const same = lines.length >= (k.key === "add-lead" ? 3 : 2) && lines.every((l) => l.note.length > 0 && l.words.endsWith(l.note)) && new Set(lines.map((l) => l.words)).size === lines.length;
+      ok(`${name} Q5 (BIC-13): each summary line carries the words under its field, and no two lines read the same`, same, lines);
+      const link = sum.locator("[data-error-summary-link]").first(), target = lines[0]?.target ?? "";
       await link.click().catch(() => undefined);
       const focused = await p.evaluate((id) => document.activeElement?.id === id, target);
-      ok(`${name} Q5 (BIC-13): the summary's line carries the words under its field, and following it focuses the field`, !!target && focused && words.length > 0 && words.endsWith(note) && note.length > 0, { words, note, target, focused });
+      ok(`${name} Q5: following a summary line focuses its field`, !!target && focused, { target, focused });
     } else ok(`${name} Q5: the refusal says nothing was changed`, /Nothing was changed/.test(await sum.innerText().catch(() => "")));
     await p.screenshot({ path: join(SHOTS, `ui8b-${k.key}-problem-${w}.png`) });
     if (w < 600) ok(`${name} Q6: no sideways page scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));

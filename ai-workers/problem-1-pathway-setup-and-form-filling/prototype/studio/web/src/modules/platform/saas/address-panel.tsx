@@ -10,6 +10,10 @@ import { PROVINCES, SetAddressAnswer, WORDS, type AddressValue } from "./billing
 type Form = { unit: string; street_number: string; street_name: string; city: string; province_state: string; postal_code: string };
 const LABEL: Record<string, string> = { unit: "Unit", street_number: "Street number", street_name: "Street name", city: "City", province_state: "Province or territory", postal_code: "Postal code" };
 const ORDER = ["unit", "street_number", "street_name", "city", "province_state", "postal_code"];
+/** UI-8b review I1 (BIC-13): the server's field words are generic ("This is required."), so the panel names the field, in
+ *  the same words on the field and in the summary: "Enter the city.", "Postal code is not in the expected format." */
+const ENTER: Record<string, string> = { unit: "Enter the unit.", street_number: "Enter the street number.", street_name: "Enter the street name.", city: "Enter the city.", province_state: "Choose the province or territory.", postal_code: "Enter the postal code." };
+const named = (k: string, m: string) => (/^This is required\.?$/.test(m.trim()) ? ENTER[k] ?? m : m.replace(/^This\b/, LABEL[k] ?? "This"));
 /** UI-8b: each field's id, so a line of the problem summary can focus it. */
 const idOf = (k: string) => `address-${k.replace("_", "-")}`;
 const formOf = (a: AddressValue | null): Form => ({ unit: a?.unit ?? "", street_number: a?.street_number ?? "", street_name: a?.street_name ?? "", city: a?.city ?? "", province_state: a?.province_state ?? "", postal_code: a?.postal_code ?? "" });
@@ -42,7 +46,7 @@ export function AddressPanel({ open, onOpenChange, current, beforeStripe, retry 
         // UI-8b (§11.1, G21; was review m6's focus on the first refused field): "There is a problem" lists each refused
         // field in the form's order with the words shown under it, each line a link to its field; focus moves to it.
         const bad = ORDER.filter((k) => k in (x.problem.fields ?? {}));
-        setFailed(bad.length ? bad.map((k) => ({ message: x.field(k) ?? LABEL[k], target: idOf(k), key: k })) : [{ message: x.message }]);
+        setFailed(bad.length ? bad.map((k) => ({ message: named(k, x.field(k) ?? ""), target: idOf(k), key: k })) : [{ message: x.message }]);
       } else setFailed([{ message: "The address was not saved. Try again in a minute." }]);
       setRefused((n) => n + 1);
     } finally { setBusy(false); }
@@ -50,7 +54,7 @@ export function AddressPanel({ open, onOpenChange, current, beforeStripe, retry 
   // Break m5, R2-m2: one question before a typed address is thrown away, whichever way the panel is closed (Escape, the
   // X, the overlay or the footer's Close).
   const mayClose = () => JSON.stringify(f) === JSON.stringify(formOf(current)) || window.confirm("Discard the address you typed?");
-  const fieldError = (k: string) => error?.field(k) ?? null;
+  const fieldError = (k: string) => { const m = error?.field(k); return m ? named(k, m) : null; };
   return (
     <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} confirmClose={mayClose} title="Business address"
       description={retry ? WORDS.retryStripe : beforeStripe ? WORDS.beforeCard : WORDS.addressNeeded}

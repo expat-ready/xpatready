@@ -100,7 +100,7 @@ try {
   await owner.getByLabel("First name", { exact: true }).fill(man);
   await owner.getByLabel("Email", { exact: true }).fill(`mia.${run}@j27.example`);
   await owner.getByRole("button", { name: "Save lead" }).click();
-  await owner.locator("[data-add-lead]").getByText("Pick a source.").first().waitFor({ timeout: 10_000 });
+  await owner.locator("#add-lead-source-note").getByText("Pick a source.").waitFor({ timeout: 10_000 });   // at the field itself (UI-8b: the summary repeats it)
   await shot(owner, "w3-add-lead-no-source-1440");
   ok("J-27 W3 (fail): Add a lead with no source says \"Pick a source.\" at the field and saves nothing", sql(`select count(*) from fo_person where given_names = '${man}'`) === "0");
   await owner.getByLabel("Source", { exact: true }).fill("Phone call");

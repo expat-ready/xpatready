@@ -47,6 +47,9 @@ export function InvitePanel({ open, onOpenChange, roles, me, seats, returnFocus 
   // and invites the rest.
   const twice = (r: Row) => !!r.email.trim() && rows.some((o) => o.n < r.n && o.email.trim().toLowerCase() === r.email.trim().toLowerCase());
   // A duplicate row takes no seat (the server gives it none), so the seat line and the warning do not count it (review m3).
+  // UI-8b review I2 (BIC-13): one source for a row's email words, on the field and in the summary: the server's flag when
+  // there is one, else the form's own "already on another row".
+  const emailError = (r: Row) => r.error ?? (twice(r) ? "This email is already on another row." : null);
   const people = rows.filter((r) => !twice(r)).length;
   const after = seats.used + people, over = after - seats.limit, free = Math.max(0, seats.limit - seats.used);
   const send = async () => {
@@ -79,16 +82,16 @@ export function InvitePanel({ open, onOpenChange, roles, me, seats, returnFocus 
       <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0" data-invite-form>
         <p className="text-sm" data-invite-seats>{over > 0 ? `${seats.used} of ${seats.limit} seats used · ${people} on this form` : `${after} of ${seats.limit} seats after these invites`}</p>
         {formError ? <div data-invite-form-error><ErrorSummary shown={refused} problems={rows.flatMap((r, i) => [
-          ...(r.error ? [{ message: `Person ${i + 1}: ${r.error}`, target: `invite-email-${r.n}`, key: `email-${i + 1}` }] : []),
+          ...(emailError(r) ? [{ message: `Person ${i + 1}: ${emailError(r)}`, target: `invite-email-${r.n}`, key: `email-${i + 1}` }] : []),
           ...(r.nameError ? [{ message: `Person ${i + 1}: ${r.nameError}`, target: `invite-name-${r.n}`, key: `name-${i + 1}` }] : [])])}>
           <p><span className="font-semibold">{formError.title}.</span> {formError.text}</p>
         </ErrorSummary></div> : null}
         {over > 0 ? <div data-invite-seat-warning><Notice tone="warn" title="More people than free seats">{seatWords(free, over)}</Notice></div> : null}
         {rows.map((r, i) => {
-          const money = moneyKeysAdded(roles, r.roles), dup = twice(r);
+          const money = moneyKeysAdded(roles, r.roles);
           return (
             <PanelGroup key={r.n} name="person" legend={`Person ${i + 1}`} purpose={i ? undefined : "Their email, and the roles they get."} data-invite-row={i + 1}>
-              <Field id={`invite-email-${r.n}`} label={`Email, person ${i + 1}`} error={dup ? "This email is already on another row." : r.error}>
+              <Field id={`invite-email-${r.n}`} label={`Email, person ${i + 1}`} error={emailError(r)}>
                 <Input type="email" value={r.email} autoComplete="off" onChange={(e) => set(r.n, { email: e.target.value, error: null })} />
               </Field>
               {/* PF-4dn: after the email, the one required field, which keeps the panel's first focus (PF-6 DW8). */}

@@ -30,10 +30,15 @@ Stop after 3 tries on any step.
 **Mutation.** I removed the focus move in `ErrorSummary` (`components/ui/form-panel.tsx`), rebuilt a fresh copy and ran the check: exit 1, the 8 Q5 "focus moves to it" checks failed (all four panels at both widths). Reverted.
 
 **Checks** (this cloud copy, 18 Dec; isolated copies, never :4400; head rebuilt on origin/main 62d5e9288f after #7679 merged).
-* `check_ui8b_panels_browser.ts` on a fresh isolated copy, twice: **67/67, exit 0** and **67/67, exit 0**.
+* `check_ui8b_panels_browser.ts` on a fresh isolated copy, twice (round-1 head, 67 checks): **67/67, exit 0** and **67/67, exit 0**; after the round-1 fix it has 73 checks (see below).
 * The same check with the four panel files put back to origin/main: **33/67, exit 1** (34 failed: Q2-Q5 for every panel; Q1, Q6 axe and no page error pass on main).
 * `run-suites.sh --only` (before the rebase, the same two commits on main + #7679): `check_fo4al_add_lead_browser.ts` 27/27, `check_fo4_sales_browser.ts` 47/47, `check_fo9s_duplicates_browser.ts` 32/32, `check_ir15_confirm_dialog_browser.ts` 15/15, `check_pf16_plan_change_browser.ts` 34/34, `check_pf4dn_invite_name.ts` 15/15, `check_pf5s2_billing_browser.ts` 55/55, `check_pf6_staff_browser.ts` 93/93, **axe journey `check_pl11_a11y.ts` 250/250 (0 problems)**, `check_ui8b_panels_browser.ts` 67/67. `check_copy_c2_billing_words.ts` failed row 56 there (it matched the old code shape of an unchanged sentence); fixed in the second commit, now 18/18.
 * Journeys: `j_20.ts` 66 passed, exit 0; `j_27.ts` 11 passed, exit 0.
+* **Review round 1** (fresh Opus reviewer on 86a262c9bf: Changes; `product/screens/UI-SHELL-POLISH/review-ui8b.md`), answered in the next commit:
+  * I1, Business address: the summary said "This is required." three times without naming the fields. The panel now names the field in the same words on the field and in the summary ("Enter the street number.", "Enter the city.", "Postal code is not in the expected format.").
+  * I2, Invite people: a duplicate row's summary line and its field used different words. Both now come from one helper: the server's flag when there is one, otherwise the form's own "This email is already on another row."
+  * Nit, the j_27 and fo4al waits for "Pick a source." now read the field's own note (`#add-lead-source-note`), not the first match.
+  * Fail test: the check now leaves two address fields empty, puts the same email on two invite rows, and requires every summary line to carry its field's words with no two lines the same. Against round 1's panels it ran **69/73, exit 1** (I1 and I2 at both widths). With the fix it runs **73/73, exit 0**. After the fix, `check_fo4al` 27/27, `check_pf5s2` 55/55, `check_pf6` 93/93, `check_pf4dn` 15/15, `check_copy_c2` 18/18, `j_20` 66 passed with exit 0, `j_27` 11 passed with exit 0, and web lint exit 0.
 * `tsc --noEmit` (web) 0 errors; `npm run lint` (web) exit 0; `graph.mjs --check` exit 0; any ratchet 413 (base 413).
 * Not run here: the rest of the browser suites `select-suites.mjs` picks (a new shared web file selects every browser suite); the PR's own check runs them.
 

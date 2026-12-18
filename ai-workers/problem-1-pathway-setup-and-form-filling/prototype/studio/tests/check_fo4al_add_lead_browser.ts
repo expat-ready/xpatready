@@ -190,7 +190,7 @@ try {
   // m3: a source the server refuses ("this is required." for emoji only) is said in the panel's words.
   await fill(o, { given: `Emo${run}`, email: `emo.${run}@example.org`, source: "🙂🙂" });
   await o.getByRole("button", { name: "Save lead" }).click();
-  await o.locator("[data-add-lead]").getByText("Pick a source.").first().waitFor({ timeout: 10_000 });
+  await o.locator("#add-lead-source-note").getByText("Pick a source.").waitFor({ timeout: 10_000 });   // at the field itself (UI-8b: the summary repeats it)
   ok("FO-4al AL7 m3: an emoji-only source is refused as \"Pick a source.\", nothing saved", leads(`Emo${run}`) === "0");
 
   // ---------------------------------------------------------------- AL6: keyboard, axe, widths
