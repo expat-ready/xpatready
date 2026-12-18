@@ -387,3 +387,7 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Batches restarted on main 6694f31d: https://github.com/expat-ready/xpatready/pull/7763 and https://github.com/expat-ready/xpatready/pull/7764 (~03:11), then https://github.com/expat-ready/xpatready/pull/7800 (~04:08), https://github.com/expat-ready/xpatready/pull/7785 (~04:12), https://github.com/expat-ready/xpatready/pull/7822 (~04:33), https://github.com/expat-ready/xpatready/pull/7779 (~05:08).
 * https://github.com/expat-ready/xpatready/pull/7826 (UI-3b): fresh reviewer's Approve 6d1f6ee1 posted; web code read by the Lead. The ready-opener should open it (no gate file in it). Follow-ups for the backlog: Bookings' own menu look and its gap below 1280 px; "Unassigned leads" never marked current; the Web form place line; no skip link; breaker m2 (no current entry on a lead's page, UI-3a).
 * New: https://github.com/expat-ready/xpatready/pull/7832 (recruitment routes name an unknown field); draft, waits for its fresh reviewer.
+
+## 02:31 IST, 19 Dec (Lead 21), check done 02:31
+* **"Main red" on b30c5a0e is a false alarm; do not revert.** Run 50376186868: all 19 red parts failed at git checkout, 01:29 to 01:31 IST, "suites skipped" in every one. Main's newer commit 6694f31d is being tested (run 50377900929, 0 failed at 02:28); a test failing THERE is real.
+* https://github.com/expat-ready/xpatready/pull/7826 (UI-3b) approved, open, waits for a slot.
