@@ -76,6 +76,10 @@ try {
   // with a service, and one won client with its first case, opened by the Owner (user-R), so both lists have a row.
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DB}`, options: "-c TimeZone=UTC" }) });
   await seedSampleFirms(db); await seedSampleFirmsFrontOffice(db); await db.$disconnect();
+  // PRICING-APPLY (P-1044): the Team plan is the "Up to 4 users" band now; the Sample firm seeds 4 people on it, and DW5's
+  // invitation was written for its old 5 seats, so on this suite's own database the plan is lent its fifth seat back (as
+  // PF-17 and the seat helper do; the database owner may, the app's roles may not). Idempotent.
+  sql(`update platform_plan set seats_limit = 5 where code = 'team' and seats_limit < 5`);
   const signIn = async (actorId: string) => { const r = await call("POST", "/api/platform/session/local", { body: { firmKey: "sample-firm", actorId, secondStep: true } }); if (r.status !== 200) throw new Error(JSON.stringify(r.body)); return r.body.token as string; };
   const staffO = sql(`select id from platform_staff where actor_id = 'user-O'`);
   const as = (role: string) => sql(`update platform_role_grant set role = '${role}' where staff_id = '${staffO}' and ended_at is null`);

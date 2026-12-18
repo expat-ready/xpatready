@@ -28,11 +28,12 @@ const SHOTS = join(import.meta.dirname, "..", "..", "..", "product", "screens", 
 const { ok, summary } = recorder();
 const PSQL = existsSync("/opt/homebrew/opt/postgresql@18/bin/psql") ? "/opt/homebrew/opt/postgresql@18/bin/psql" : "psql";
 const sql = (q: string) => execFileSync(PSQL, [`postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-type Row = { code: string; seats: number | null; limits: { metric: string; limit: number | null }[] };
+type Row = { code: string; seats: number | null; apps: number | null; over: number | null; cur: string; limits: { metric: string; limit: number | null }[] };
 /** The plan table as stored: active plans, fewest seats first, their limits in the enum's order. */
-const stored = (): Row[] => JSON.parse(sql(`select coalesce(json_agg(json_build_object('code', p.code, 'seats', p.seats_limit, 'limits',
+// PRICING-APPLY: the plan's allowance and overage price are plan-table facts too (included_applications, overage_price_cents).
+const stored = (): Row[] => JSON.parse(sql(`select coalesce(json_agg(json_build_object('code', p.code, 'seats', p.seats_limit, 'apps', p.included_applications, 'over', p.overage_price_cents, 'cur', p.currency, 'limits',
   (select coalesce(json_agg(json_build_object('metric', l.metric::text, 'limit', l.limit_value) order by l.metric), '[]') from platform_plan_limit l where l.plan_id = p.id)) order by p.seats_limit), '[]') from platform_plan p where p.active`));
-const want = (r: Row) => included({ seatsLimit: r.seats, limits: r.limits }).map((i) => i.words);
+const want = (r: Row) => included({ seatsLimit: r.seats, limits: r.limits, includedApplications: r.apps, overage: r.over === null ? null : { amountCents: r.over, currency: r.cur } }).map((i) => i.words);
 const seen = (p: Page) => p.locator("[data-plan]").evaluateAll((els) => els.map((e) => ({ code: e.getAttribute("data-plan") ?? "", name: e.querySelector("h2")?.textContent ?? "",
   items: [...e.querySelectorAll("[data-included-item]")].map((li) => (li.textContent ?? "").trim()) })));
 const open = async (p: Page) => { await p.goto(`${BASE}/pricing`); await p.locator("[data-plan]").first().waitFor({ timeout: 20_000 }); };
