@@ -22,3 +22,5 @@ Item: R1.80
 Model: Opus 5.5, effort: medium (P-608, P-788).
 
 **Do it yourself:** use your own tools: git (fetch, commit, push to this lane's branch only), the studio's test scripts on an isolated copy, `product/tools/` scripts, and the visible browser for shots. Start with `bash product/tools/cloud-setup.sh`. Before any write, `git fetch` and check that no commit on the branch is under 30 minutes old; if one is, another session may own it: stop and report. If a permission is refused, report the text word for word and stop that step.
+
+Duplicate check: the lane runs the search in "Duplicate check first" above before building, and writes its result here in the PR body.
