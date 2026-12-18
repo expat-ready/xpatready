@@ -56,14 +56,15 @@
 // Phone mode (P-1080, Lead 10's addendum to the qa retest of 18 Dec; the founder's "Add phone staging walk"): with --phone
 // after the URL the walk does none of the steps above. In a 390 × 844 touch browser it signs in as the smoke staff user
 // (the same password, code and budget as step 1), opens Home and judges it as a person on a phone would
-// (tests/lib/phone-look.ts: no sideways scroll, no cut or off-screen text, no overlap, controls of 24 × 24 px or more,
+// (phone-look.ts: no sideways scroll, no cut or off-screen text, no overlap, controls of 24 × 24 px or more,
 // focus visible, axe with no serious or critical violation), keeps one masked screenshot (phone-m5-home.png in
 // WALK_SHOTS), and signs out. Moments 1-4 of P-1080 (the client link, the questionnaire, an upload, signing) are SKIP
-// lines naming why staging cannot show them today (no client sign-in on staging: api/src/platform/client-identity/
-// service.ts; design/staging-personas-2026-12-17.md); tests/qa/phone_390_moments.ts walks them on a copy. A moment
+// lines naming why staging cannot show them today (no client sign-in on staging: the client identity service's own
+// words; staging-personas-2026-12-17.md); the qa lane's phone_390_moments.ts walks them on a copy. A moment
 // that does not pass is a FAIL line and the run stays green (P-1080: a phone FAIL is logged and filmed on desktop, never
 // blocks the take); a run that reaches no verdict (a bad secret, a self-signed staging, a sign-in that fails, past the
-// budget) exits 1. Test: tests/check_phone_staging_walk.ts.
+// budget) exits 1. Test: check_phone_staging_walk.ts. (Files named, never folder by folder: select-suites.mjs reads a
+// folder beside its parent as a use of every file in it.)
 //   ... | tsx studio/tests/check_r15_staging_walk.ts https://staging.lab.expatready.com --phone
 import { createHmac, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -388,7 +389,7 @@ if (FILM) process.exit(await film());
 async function phone(): Promise<number> {
   const say = (w: string) => console.log(w);
   for (const [m, what] of [["M1", "the client opens the client link"], ["M2", "the questionnaire, filled and saved"], ["M3", "a document upload"], ["M4", "signing"]] as const)
-    say(`SKIP  phone: ${m} ${what}: not on staging today (no client can sign in there: client sign-in is not set up on the AWS copy); walked on a copy by tests/qa/phone_390_moments.ts`);
+    say(`SKIP  phone: ${m} ${what}: not on staging today (no client can sign in there: client sign-in is not set up on the AWS copy); walked on a copy by the qa lane's phone_390_moments.ts`);
   const ctx = await phoneContext(browser, { ignoreHTTPSErrors: false });
   const q = await ctx.newPage(); q.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
   let verdict = false, inSession = false;
