@@ -19,7 +19,7 @@ const BIO = "Biometrics waits for the date of birth";
 const results: boolean[] = [];
 const ok = (name: string, pass: boolean, detail: unknown = "") => { results.push(pass); console.log(`${pass ? "PASS" : "FAIL"}  ${name}${detail === "" ? "" : ` — ${typeof detail === "string" ? detail : JSON.stringify(detail).slice(0, 400)}`}`); };
 // node:http, not fetch: the checkpoint load can outlast fetch's 300 s header wait on a busy machine.
-const call = (method: string, path: string, body?: unknown, actor = OFFICER) => new Promise<{ status: number; body: any }>((done) => {
+const call = (method: string, path: string, body?: unknown, actor = OFFICER) => new Promise<{ status: number; body: unknown }>((done) => {
   const data = body === undefined ? "" : JSON.stringify(body);
   const rq = request({ host: "localhost", port: PORT, path: `/api${path}`, method, headers: { "x-actor": actor, "content-type": "application/json", "content-length": Buffer.byteLength(data) } }, (r) => {
     let t = ""; r.setEncoding("utf8"); r.on("data", (c) => (t += c)); r.on("end", () => { let b = null; try { b = JSON.parse(t); } catch { /* not JSON */ } done({ status: r.statusCode ?? 0, body: b }); });
@@ -103,11 +103,11 @@ const addPerson = (caseId: string, role: string, name: string) => call("POST", `
       await noSideways("the Visitor visa case page");
 
       // QA-313 (main 8b64e5245d): after Add filing back, the spouse's row shows the add-back and its reason.
-      const view = (await call("GET", `/runtime/cases/${vv}`)).body;
+      const view = (await call("GET", `/runtime/cases/${vv}`)).body as { people?: { role: string; subject_id: string }[] } | null;
       const spouse = (view?.people ?? []).find((x: { role: string }) => x.role === "spouse_or_partner")?.subject_id;
       const change = async (kind: string, reason: string) => {
         const pre = await call("POST", `/runtime/cases/${vv}/filing-changes`, { kind, subject: spouse, preview: true });
-        return pre.status < 300 ? call("POST", `/runtime/cases/${vv}/filing-changes`, { kind, subject: spouse, basis: pre.body?.basis, reason }) : pre;
+        return pre.status < 300 ? call("POST", `/runtime/cases/${vv}/filing-changes`, { kind, subject: spouse, basis: (pre.body as { basis?: unknown } | null)?.basis, reason }) : pre;
       };
       const removed = await change("remove_filing", "Stays home");
       const back = await change("add_back", `Travelling after all ${width}`);
