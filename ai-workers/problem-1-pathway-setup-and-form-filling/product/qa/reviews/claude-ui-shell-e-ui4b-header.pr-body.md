@@ -20,6 +20,7 @@ Duplicate check: searched open PRs and branches (`branding/header`, `header-firm
 ## Plan
 1. New files with their tests, unwired (this commit): `header-monogram.ts`, `firm-mark.tsx`, `menu-drawer.tsx`, `tests/check_ui4b_header_rules.ts`.
 2. When UI-1b, UI-2 and UI-4a have merged: wire the header in `components/frame.tsx` (header part only: firm mark slot, full firm name 16 px / 600 heading font, never cut at 1440, up to 2 lines below 1280 and at 390 with no "…", the area line in 12 px, menu button slot) and `modules/platform/frame.tsx` (FirmMark with the read's colour; the phone drawer with the firm and Search on top replacing the rows above the page; the unread dot in brand blue, its count in the bell's label).
+2b. At the wiring, after UI-4a (#7730), UI-2 (#7677) and UI-1b (#7785) are on main: cherry-pick 93b8b81a39beaaece205c7506808024355b5e652 (UI-4a's two round-1 Nits, from `claude/ui-shell-e-ui4a-nits`, asked by the tech lead on 18 Dec): the header route's reason names the colour (`api/src/platform/branding/routes.ts`, a permission route's text, so the tech lead reads that head too), and `tests/check_ui4a_header_colour_contract.ts` shows that a second firm's colour never answers this firm's read. Reviewer: read that commit.
 3. Browser check `tests/check_ui4b_header_browser.ts` at 1440 and 390 (fails on origin/main), axe journey, shots beside `home-1440` and `menu-open-390`; fresh reviewer on the head.
 
 ## Done when; stop after 3 tries on any one check
