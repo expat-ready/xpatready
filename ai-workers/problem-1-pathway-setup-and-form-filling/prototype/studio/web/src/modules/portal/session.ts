@@ -65,6 +65,8 @@ const portalBase = (firmKey: string) => `/portal/${encodeURIComponent(firmKey)}`
 function returnable(firmKey: string, path: string): boolean {
   const base = portalBase(firmKey);
   if (typeof path !== "string" || path.startsWith("//") || /[\\\s]/.test(path)) return false;
+  // No dot segment, plain or encoded, and no encoded slash: the browser resolves them on navigation (breaker S1).
+  if (/%2e|%2f|%5c/i.test(path) || /(^|\/)\.{1,2}(\/|\?|$)/.test(path)) return false;
   if (path !== base && !path.startsWith(`${base}/`) && !path.startsWith(`${base}?`)) return false;
   return !/^\/(sign-in|forgot-password|reset|activate)(\/|\?|$)/.test(path.slice(base.length));
 }
@@ -155,7 +157,7 @@ export async function portalApi<T>(path: string, init: { method?: string; json?:
   if (!res.ok) {
     const p = problemOf(data, res.status);
     const s = token && res.status === 401 ? read() : null;
-    if (s && s.token === token && !KEEPS_SESSION.has(p.code ?? "")) { if (p.code === "TOKEN_EXPIRED") expire(s); else endPortalSession(p.code ?? "NOT_SIGNED_IN", p.detail); }
+    if (s && s.token === token && !KEEPS_SESSION.has(p.code ?? "")) { if (p.code === "TOKEN_EXPIRED") expire(s); else { if (p.code === "SESSION_MAX_AGE") rememberReturn(s); endPortalSession(p.code ?? "NOT_SIGNED_IN", p.detail); } }
     throw p;
   }
   return data as T;

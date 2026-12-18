@@ -8,6 +8,10 @@
 //     Escape keeps it open; Stay signed in → the dialog gone, the page and the typed text kept, the focus back, a later end (pass);
 //     left alone → Sign in with "You were signed out after 1 minute. Sign in again to carry on." → signing in returns to the page;
 //   browser 390 px: the same run-out; another client signing in on that tab goes Home, not to the first client's page (fail case);
+//   a 60-minute session (review r1 I1): the warning at 2 minutes (none at 2:05), "after 60 minutes" when it runs out;
+//   the staff panel (review r1 I2): Stay signed in writes platform.client.session_kept and keeps "A session may be open now";
+//   the limit (review r1 I3, breaker M1): 20 Stay signed in at once on one sign-in → 11 kept, 9 SESSION_MAX_AGE; a renewed
+//     token cannot restart the count; a kept page with dot segments is never followed (breaker S1);
 //   axe-core WCAG 2.2 A/AA on the dialog and on Sign in at 1440 and 390 px, no sideways scroll; no page error.
 // Two Sample clients made by SQL (CP1-PASSWORD's fixture pattern), invited by the Owner and activated through the API. US$0, no
 // model call; live AI off. Screenshots (deviceScaleFactor 1, git-ignored) in product/screens/QA-1421/screenshots/.
@@ -52,7 +56,7 @@ ok("QA-1421 pass: a local copy with the stand-in takes it; unset, a client's ses
 // ------------------------------------------------------------------------------------------------ fixture (Sample)
 const FA = sql(`select id from platform_firm where key = 'sample-firm'`), W = sql(`select id from workspace where key = 'demo'`);
 const run = randomUUID().slice(0, 8);
-const PEOPLE = ["A", "B"].map((x) => ({ x, id: randomUUID(), email: `client.${x.toLowerCase()}.qa1421.${run}@example.test`, caseId: randomUUID() }));
+const PEOPLE = ["A", "B", "C"].map((x) => ({ x, id: randomUUID(), email: `client.${x.toLowerCase()}.qa1421.${run}@example.test`, caseId: randomUUID() }));
 for (const P of PEOPLE) {
   const CMB = randomUUID(), K = randomUUID();
   sql(`set session_replication_role = replica;
@@ -79,7 +83,7 @@ for (const P of PEOPLE) {
   const activated = await api(null, "POST", `/portal/invitations/sample-firm/${await linkOf(P.email)}/activate`, { password: PW });
   ok(`QA-1421 setup: Client ${P.x} is a Sample client of sample-firm, invited and active, with a ${activated.body?.expiresIn}-second session on this copy`, !!TR && invited.status === 200 && activated.status === 200 && activated.body?.expiresIn === 60, { invited: invited.status, activated: activated.body });
 }
-const [A, B] = PEOPLE;
+const [A, B, C] = PEOPLE;
 
 // ------------------------------------------------------------------------------------------------ the API
 const signInApi = async (email: string) => (await api(null, "POST", "/portal/session/sign-in", { firmKey: "sample-firm", email, password: PW })).body;
@@ -97,6 +101,26 @@ await api(stay.body?.token, "POST", "/portal/session/end");
 const afterEnd = await api(stay.body?.token, "POST", "/portal/session/stay"), oldAfterEnd = await api(s1?.token, "POST", "/portal/session/stay");
 ok("QA-1421 fail: after Sign out, Stay signed in with the new or the old token → 401 SESSION_ENDED (no session outlives a sign-out)", afterEnd.status === 401 && afterEnd.body?.code === "SESSION_ENDED" && oldAfterEnd.status === 401, { afterEnd: afterEnd.body, old: oldAfterEnd.status });
 ok("QA-1421 pass: Stay signed in is not a sign-in (last_sign_in_at unchanged, no sign-in line for it)", sql(`select coalesce(last_sign_in_at::text, '') from platform_client_account where firm_id = '${FA}' and email = '${A.email}'`) === lastBefore);
+
+// Review r1 I2: Stay signed in keeps the staff panel's "A session may be open now" true past the last sign-in's hour.
+const sB = await signInApi(B.email);
+const mayBeOpen = async () => (await api(TR, "GET", `/platform/clients/${B.id}/portal`)).body?.sessionMayBeOpen;
+const accountB = sql(`select id from platform_client_account where firm_id = '${FA}' and email = '${B.email}'`);
+sql(`update platform_client_account set last_sign_in_at = now() - interval '61 minutes' where id = '${accountB}'`);
+ok("QA-1421 fail: with the last sign-in over an hour ago and no Stay signed in, the staff panel says no session may be open", (await mayBeOpen()) === false);
+const keptB = await api(sB?.token, "POST", "/portal/session/stay");
+const keptLines = Number(sql(`select count(*) from audit_event where firm_id = '${FA}' and action = 'platform.client.session_kept' and entity_key = '${accountB}'`));
+ok("QA-1421 pass: Stay signed in writes one platform.client.session_kept line, and the staff panel then says a session may be open", keptB.status === 200 && keptLines === 1 && (await mayBeOpen()) === true, { keptB: keptB.status, keptLines });
+
+// Review r1 I3, breaker M1: at most 11 Stay signed in per sign-in (12 hours on a 60-minute session), even 20 at once.
+const sC = await signInApi(C.email);
+const burst = await Promise.all(Array.from({ length: 20 }, () => api(sC?.token, "POST", "/portal/session/stay")));
+const kept = burst.filter((r) => r.status === 200), refusedMax = burst.filter((r) => r.status === 401 && r.body?.code === "SESSION_MAX_AGE");
+ok("QA-1421 pass/fail: 20 Stay signed in at once on one sign-in → exactly 11 kept, 9 refused 401 SESSION_MAX_AGE in words", kept.length === 11 && refusedMax.length === 9 && /Sign in again/.test(refusedMax[0]?.body?.detail ?? ""), burst.map((r) => r.status));
+const chained = await api(kept[0]?.body?.token, "POST", "/portal/session/stay");
+ok("QA-1421 fail: a renewed token cannot start a new count (the limit is per sign-in) → 401 SESSION_MAX_AGE", chained.status === 401 && chained.body?.code === "SESSION_MAX_AGE", chained.body);
+const sC2 = await signInApi(C.email);
+ok("QA-1421 pass: a new sign-in may Stay signed in again", (await api(sC2?.token, "POST", "/portal/session/stay")).status === 200);
 
 // ------------------------------------------------------------------------------------------------ the browser
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
@@ -164,7 +188,29 @@ async function narrow() {
   ok("QA-1421 fail: another client signing in on the same tab goes to their Home, never to the first client's page", await heading(p, "Welcome, Client B (Sample)") && new URL(p.url()).pathname === "/portal/sample-firm", p.url());
 }
 
-await Promise.all([wide(), narrow()]);
+/** Review r1 I1: a real 60-minute session (its length as the server gives it, 3600 s, set on the stored session): the warning
+ *  comes 2 minutes before the end, never at 2:05, and the run-out says "after 60 minutes". */
+async function real() {
+  const p = await tab(1440);
+  await p.goto(`${BASE}/portal/sample-firm/sign-in`); await heading(p, "Sign in to your portal");
+  await signIn(p, C.email); await heading(p, "Welcome, Client C (Sample)");
+  const hour = async (leftMs: number) => { await p.evaluate((ms) => { const s = JSON.parse(sessionStorage.getItem("xr-portal-session") ?? "{}"); sessionStorage.setItem("xr-portal-session", JSON.stringify({ ...s, lengthS: 3600, expiresAt: Date.now() + ms })); }, leftMs); await p.reload(); };
+  await hour(125_000); await heading(p, "Welcome, Client C (Sample)");
+  ok("QA-1421 fail (60-minute session): no warning with 2:05 left", (await dialog(p).count()) === 0);
+  await dialog(p).waitFor({ timeout: 15_000 });
+  const left = (await expiresAt(p)) - Date.now();
+  ok("QA-1421 pass (60-minute session): the warning comes 2 minutes before the end", left > 110_000 && left <= 120_500, { left });
+  await hour(3000);
+  await heading(p, "Sign in to your portal", 15_000);
+  // Breaker S1: a kept page with dot segments (plain or encoded) is never followed; Sign in goes Home.
+  await p.evaluate(() => { const r = JSON.parse(sessionStorage.getItem("xr-portal-return") ?? "null"); if (r) sessionStorage.setItem("xr-portal-return", JSON.stringify({ ...r, path: "/portal/sample-firm/x/%2e%2e/%2e%2e/sample-solo" })); });
+  const crafted = await p.evaluate(() => sessionStorage.getItem("xr-portal-return"));
+  ok("QA-1421 pass (60-minute session): the run-out says \"You were signed out after 60 minutes. Sign in again to carry on.\"", (await p.locator("[data-portal-ended]").textContent()) === "You were signed out after 60 minutes. Sign in again to carry on.", await p.locator("[data-portal-ended]").textContent().catch(() => null));
+  await signIn(p, C.email);
+  ok("QA-1421 fail (breaker S1): a kept page that walks out with encoded dot segments is not followed; Sign in goes Home", !!crafted && await heading(p, "Welcome, Client C (Sample)") && new URL(p.url()).pathname === "/portal/sample-firm", { crafted, url: p.url() });
+}
+
+await Promise.all([wide(), narrow(), real()]);
 ok("QA-1421: no page error in any walk", errs.length === 0, errs);
 await browser.close();
 console.log(`\n${pass} passed, ${fail} failed`);

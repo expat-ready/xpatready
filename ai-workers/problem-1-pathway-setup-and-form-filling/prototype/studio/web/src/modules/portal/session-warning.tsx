@@ -23,12 +23,13 @@ export function SessionWarning({ token }: { token: string }) {
   const expiresAt = expiry?.expiresAt ?? 0, warnAt = expiresAt - warnLeadMs(expiry?.lengthS);
   const open = !!expiry && now >= warnAt && now < expiresAt;
   // One timer to the warning, then a tick each second while it shows (the countdown); none while the page is simply in use.
+  const live = !!expiry;
   React.useEffect(() => {
-    if (!expiry) return;
+    if (!live) return;
     if (Date.now() < warnAt) { const t = setTimeout(() => setNow(Date.now()), Math.min(warnAt - Date.now(), 2_147_000_000)); return () => clearTimeout(t); }
     const i = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(i);
-  }, [expiry, warnAt, open]);   // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the session's end and whether the warning shows
+  }, [live, warnAt, open]);   // keyed on the session's end (numbers, not the hook's new object each render; review r1 Nit 4)
 
   const stay = async () => {
     if (busy) return;

@@ -17,6 +17,7 @@ function endedWords(ended: Ended | null): string | null {
   const code = ended?.code;
   if (!code) return null;
   if (code === "TOKEN_EXPIRED") return COPY.timedOut(ended?.minutes ?? 60);   // QA-1421: the time ran out
+  if (code === "SESSION_MAX_AGE") return ended?.detail ?? COPY.signInAgain;   // QA-1421: Stay signed in's limit, in the server's words
   return code === "SIGNED_OUT" ? COPY.signedOut : code === "SIGNED_OUT_HERE" ? COPY.signedOutHere : code === "PASSWORD_RESET" ? COPY.passwordReset : COPY.signInAgain;
 }
 

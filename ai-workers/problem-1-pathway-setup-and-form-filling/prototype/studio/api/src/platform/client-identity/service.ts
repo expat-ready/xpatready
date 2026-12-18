@@ -27,6 +27,12 @@ export const ClientLocalSignInBody = strict({ firmKey: z.string().max(100), emai
 const UNKNOWN = "No client portal account signs in with that firm and email.";
 export const PAUSED = "Your access to the portal is paused. Contact your firm.";
 const ENDED = "This portal account is closed. Contact your firm.";
+/** QA-1421: the line "Stay signed in" writes; the staff panel's "A session may be open now" reads its newest. */
+export const KEPT_ACTION = "platform.client.session_kept";
+/** QA-1421 (Sample, the Lead to confirm): Stay signed in at most 11 times per sign-in, so a session lasts at most 12 of its
+ *  lengths (12 hours); WCAG 2.2 SC 2.2.1 asks to allow at least ten extensions. */
+export const STAY_LIMIT = 11;
+export const STAY_LIMIT_WORDS = "You've stayed signed in for as long as the portal allows. Sign in again to carry on.";
 const FIRM_CLOSED = "This firm's portal is closed. Sign-in is no longer possible.";
 /** The port this server's configuration names: the stand-in with PLATFORM_IDENTITY=local; otherwise one that refuses every
  *  client token, saying so (the client Cognito pool is not wired yet). */
@@ -117,13 +123,27 @@ export class ClientIdentity {
 
   /** QA-1421 (WCAG 2.2 SC 2.2.1 Timing Adjustable): "Stay signed in" (POST /api/portal/session/stay). The guard has already
    *  checked this session (known, ACTIVE, not ended, firm open), so no password is asked. A new token for the same account and
-   *  the same sign-in time, lasting the session's own length again: sign-out, a password change or a pause still end it, as
-   *  any session (auth_time against sessions_ended_at). It is not a sign-in: last_sign_in_at does not move and no line is
-   *  written (as the staff's refresh). The client Cognito pool is not wired (clientIdentityPortFromConfig): there, every client
-   *  token is refused at the guard, so this route is never reached. */
+   *  the same sign-in time, lasting the session's own length again: sign-out or a password change still end it, as any session
+   *  (auth_time against sessions_ended_at); a pause refuses it while it lasts (breaker S2). It is not a sign-in: last_sign_in_at
+   *  does not move. It writes one line, `platform.client.session_kept` with the session's sign-in time, as the client (review r1
+   *  I2): the staff panel's "A session may be open now" reads its time (staff/service.ts), and each renewal is on the trail.
+   *  At most STAY_LIMIT per sign-in (review r1 I3, breaker M1): a token taken from a page cannot keep an account open for ever;
+   *  counted under the account's row lock, so parallel calls cannot pass it. The client Cognito pool is not wired
+   *  (clientIdentityPortFromConfig): there, every client token is refused at the guard, so this route is never reached. */
   async stay(c: ClientContext) {
     if (!(this.port instanceof ClientLocalIdentity)) return problem(401, "Sign in again", "Client sign-in is not set up on this server yet.", { code: "SIGN_IN_NOT_SET_UP" });
-    return { token: this.port.issue(c.accountId, { authTimeMs: c.authTime * 1000 }), tokenType: "Bearer", expiresIn: this.port.ttlSeconds, firmKey: c.firmKey };
+    const port = this.port, authTime = String(c.authTime);
+    const out = await this.db.$transaction(async (tx): Promise<"ended" | "limit" | "kept"> => {
+      const [row] = await tx.$queryRaw<{ ended: Date | null }[]>`select sessions_ended_at as ended from platform_client_account where id = ${c.accountId}::uuid and firm_id = ${c.firmId}::uuid for update`;
+      if (!row || (row.ended && c.authTime * 1000 <= row.ended.getTime())) return "ended";   // ended while this call waited for the lock
+      const used = await tx.auditEvent.count({ where: { firmId: c.firmId, action: KEPT_ACTION, entity: "platform_client_account", entityKey: c.accountId, detail: { path: ["authTime"], equals: authTime } } });
+      if (used >= STAY_LIMIT) return "limit";
+      await this.line(tx, { id: c.accountId, firmId: c.firmId, personId: c.personId }, KEPT_ACTION, "a client chose Stay signed in; the session goes on", { authTime }, null, null);
+      return "kept";
+    });
+    if (out === "ended") return unauthorized("This session was ended. Sign in again.", "SESSION_ENDED");
+    if (out === "limit") return unauthorized(STAY_LIMIT_WORDS, "SESSION_MAX_AGE");
+    return { token: port.issue(c.accountId, { authTimeMs: c.authTime * 1000 }), tokenType: "Bearer", expiresIn: port.ttlSeconds, firmKey: c.firmKey };
   }
 
   /** Sign out: every session of this account signed in until now ends (POST /api/portal/session/end). */
