@@ -19,6 +19,12 @@ export function useOldAnchors(caseId: string, current: CaseTabKey) {
 }
 
 const memory = scrollMemory();
+// The workspace keeps other open records mounted but hidden (UI-6): only the case page in view reads or moves the scroll.
+const rowOf = (id: string) => document.querySelector<HTMLElement>(`[data-case-tabs-of="${CSS.escape(id)}"]`);
+const inView = (id: string) => !!rowOf(id)?.offsetParent;
+// The tab's own panel still shown: when it hides (another tab opens) the page may clamp the scroll before this hook hears
+// of the new tab, and that clamp is not where the reader left the tab.
+const panelShown = (id: string, tab: CaseTabKey) => { const panel = rowOf(id)?.parentElement?.querySelector<HTMLElement>(`[data-case-tab-panel="${tab}"]`); return !!panel && !panel.hidden; };
 
 /** Each tab's scroll kept for the session's life in this browser tab. Call with the tab shown; `ready` once it has drawn. */
 export function useTabScroll(caseId: string, current: CaseTabKey, ready: boolean) {
@@ -26,7 +32,7 @@ export function useTabScroll(caseId: string, current: CaseTabKey, ready: boolean
   const shown = React.useRef<{ caseId: string; tab: CaseTabKey } | null>(null);
   // Remember the position continuously for the tab in view (the page's scroll is shared, so it is read before it changes).
   React.useEffect(() => {
-    const save = () => { if (shown.current) memory.save(shown.current.caseId, shown.current.tab, window.scrollY); };
+    const save = () => { const s = shown.current; if (s && inView(s.caseId) && panelShown(s.caseId, s.tab)) memory.save(s.caseId, s.tab, window.scrollY); };
     window.addEventListener("scroll", save, { passive: true });
     return () => window.removeEventListener("scroll", save);
   }, []);
@@ -35,10 +41,10 @@ export function useTabScroll(caseId: string, current: CaseTabKey, ready: boolean
     const was = shown.current;
     shown.current = { caseId, tab: current };
     if (was && was.caseId === caseId && was.tab === current) return;
-    if (hash) return; // the address names a place: the jump goes there (useJumpOnLoad)
+    if (hash || !inView(caseId)) return; // the address names a place: the jump goes there (useJumpOnLoad)
     const y = memory.read(caseId, current);
     // First visit: the tab's top, just under the header (not the page's top when the case's header is long).
     if (y !== null) window.scrollTo({ top: y });
-    else if (was) { const row = document.querySelector<HTMLElement>("[data-case-tabs]"); if (row && row.getBoundingClientRect().top < 0) window.scrollTo({ top: Math.max(0, row.getBoundingClientRect().top + window.scrollY - 72) }); }
+    else if (was) { const row = rowOf(caseId); if (row && row.getBoundingClientRect().top < 0) window.scrollTo({ top: Math.max(0, row.getBoundingClientRect().top + window.scrollY - 72) }); }
   }, [caseId, current, ready, hash]);
 }

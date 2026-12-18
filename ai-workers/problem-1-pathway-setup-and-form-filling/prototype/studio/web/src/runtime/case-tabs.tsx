@@ -34,7 +34,7 @@ export function CaseTabRow({ caseId, current, counts = {} }: { caseId: string; c
     if (l < el.scrollLeft) el.scrollLeft = l - 16; else if (r > el.scrollLeft + el.clientWidth) el.scrollLeft = r - el.clientWidth + 16;
   }, [current]);
   return (
-    <nav aria-label="Case" className="relative border-b border-border" data-case-tabs>
+    <nav aria-label="Case" className="relative border-b border-border" data-case-tabs data-case-tabs-of={caseId}>
       <ul ref={row} className="-mb-px flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {CASE_TABS.map((t) => {
           const on = t.key === current, badge = counts[t.key];

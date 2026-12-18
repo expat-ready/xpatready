@@ -78,3 +78,11 @@ export function CaseTabSections({ tab, active = true, children }: { tab: CaseTab
     </div>
   );
 }
+
+/** One tab's panels on the case page: drawn once the tab is first opened, then kept while another tab shows (hidden), so it
+ *  keeps what was opened and typed in it (§11.3 "its own scroll and filters kept when you come back"). */
+export function CaseTab({ tab, current, seen, children }: { tab: CaseTabKey; current: CaseTabKey; seen: ReadonlySet<CaseTabKey>; children: React.ReactNode }) {
+  const on = tab === current;
+  if (!on && !seen.has(tab)) return null;
+  return <div hidden={!on} data-case-tab-panel={tab}><CaseTabSections tab={tab} active={on}>{children}</CaseTabSections></div>;
+}
