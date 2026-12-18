@@ -487,6 +487,15 @@ try {
   clock.t += 15 * 60_000 - 1_000;
   const inTime = await call("GET", fake.login(s15b.location!, gL), { cookie: cookieOf(s15b, SD.SOCIAL_COOKIE) });
   ok("R1: the same callback one second inside its 15 minutes is exchanged and reaches the code step", stepOf(inTime) === "code", inTime.location);
+  // review round 3 Nit 1 and 2: wrong codes sent in parallel on one attempt are all counted
+  clock.t += 16 * 60_000;
+  const par = await round(gL);
+  const parAnswers = await Promise.all(Array.from({ length: 6 }, () => sendCode(par.social, "000000")));
+  const parRefused = parAnswers.filter((r) => r.body.code === "CODE_REFUSED").length, parEnded = parAnswers.filter((r) => r.body.code === "ATTEMPT_EXPIRED").length;
+  ok("Nit 1: six wrong codes sent in parallel on one attempt: at most four CODE_REFUSED, the rest ATTEMPT_EXPIRED, all 401", parAnswers.every((r) => r.status === 401) && parRefused <= 4 && parRefused + parEnded === 6, parAnswers.map((r) => r.body.code));
+  clock.t += 31_000;
+  const parRight = await sendCode(par.social, codeFor(L));
+  ok("Nit 1: the right code after those six parallel wrong codes is refused (ATTEMPT_EXPIRED), no next round", parRight.status === 401 && parRight.body.code === "ATTEMPT_EXPIRED" && !("next" in parRight.body), parRight.body);
   // review N-a: link()'s own checks
   clock.t += 16 * 60_000;
   await setting(owner.id, { google: false, microsoft: false, domain: null });

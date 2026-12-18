@@ -267,8 +267,12 @@ export class SocialDoor {
     if (!this.ready) return problem(503, "Sign-in not set up", SOCIAL_WORDS.off, { code: "SOCIAL_NOT_SET_UP" });
     const body = parseInput(SocialCodeInput, input), c = this.codeStep(req), now = this.clock.now();
     for (const m of [this.used, this.wrong] as Map<string, number | { x: number }>[]) for (const [k, v] of m) if ((typeof v === "number" ? v : v.x) <= now) m.delete(k);
+    // #7588 review round 3 Nit 1: each try is counted here, before anything waits (the password door's order, sign-in.ts), so
+    // tries sent in parallel share one count: at most five codes are ever checked on one attempt, and the sixth is refused here
     const tries = this.wrong.get(c.n) ?? { n: 0, x: c.x };
+    if (tries.n >= LIMITS.codesPerAttempt) { this.used.set(c.n, c.x); this.clear(res); return problem(401, "Start again", SOCIAL_WORDS.wrongCodes, { code: "ATTEMPT_EXPIRED" }); }
     if (!this.codesByPerson.take(c.s, now)) return problem(429, "Too many tries", SOCIAL_WORDS.slow, { code: "TOO_MANY_TRIES" });
+    const mine = ++tries.n; this.wrong.set(c.n, tries);
     const who = await this.staffBy({ id: c.s });
     if (!who) return problem(401, "Start again", SOCIAL_WORDS.expired, { code: "ATTEMPT_EXPIRED" });
     const no = await this.allowed(who, c.p, null);   // deactivated, locked or turned off since the callback
@@ -276,10 +280,9 @@ export class SocialDoor {
     const code = body.code.replace(/\s+/g, ""), s = this.secretOf(c.s), at = Math.floor(now / 30_000), last = this.lastStep.get(c.s) ?? -1;
     const hit = /^\d{6}$/.test(code) ? [at - 1, at, at + 1].find((x) => x > last && sameText(totp(s, x), code)) : undefined;
     if (hit === undefined) {
-      // #7588 review R1: the fifth wrong code spends the attempt before anything waits, so a try that arrives meanwhile meets
-      // codeStep's one-use check (the attempt's own count needs no second check on the way in)
-      tries.n++; this.wrong.set(c.n, tries);
-      const spent = tries.n >= LIMITS.codesPerAttempt;
+      // #7588 review R1: the fifth counted try, when wrong, spends the attempt before the audit line waits, so a later try
+      // meets codeStep's one-use check (and the count above refuses it even before that)
+      const spent = mine >= LIMITS.codesPerAttempt;
       if (spent) this.used.set(c.n, c.x);
       await this.line(who, "platform.staff.sign_in_refused", `a sign-in with ${PROVIDER_NAME[c.p]} was refused (wrong code)`, { why: "wrong_code", method: c.p });
       if (spent) { this.clear(res); return problem(401, "Start again", SOCIAL_WORDS.wrongCodes, { code: "ATTEMPT_EXPIRED" }); }
