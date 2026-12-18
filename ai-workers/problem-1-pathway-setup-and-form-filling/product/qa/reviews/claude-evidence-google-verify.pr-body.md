@@ -1,5 +1,7 @@
 Title: records: Google verification pack for staff sign-in (CR-735, GOOGLE-VERIFY-PREP)
 
+Status: ready for review (records only; not labelled).
+
 **Records only:** one new file, `product/evidence/google-verification-pack-2026-12-18.md`, plus this body. No app code, no Google sign-in, nothing submitted or created on Google; live AI off; cost US$0.
 
 **Why.** Lead 14's brief GOOGLE-VERIFY-PREP (CR-735, an outside dependency): the team's 15 Dec set says Google verification takes "at least 10 weeks before launch" (`evidence/requirements-diff-2026-12-18.md` §7.6, https://github.com/expat-ready/xpatready/pull/7669). P-1092: check that claim against Google's own pages.
@@ -23,11 +25,11 @@ Checks: records-only (no suites selected). Mutation: none (no code). Explainer: 
 
 On the demo: nothing changes on :4400.
 
-**Questions for the tech lead** (also in file §8):
-1. Should sign-in get its own production Google project? Recommended, so sign-in does not wait for Gmail's CASA review.
-2. Who shapes the CDK row for the Cognito custom domain `auth.expatready.com`? It reverses #7585's prefix-domain-only check.
-3. Which lane builds the public home page on expatready.com with privacy and terms, and will the founder publish the Sample legal text without counsel? (Unconfirmed: no counsel.)
-4. Can a staff member unlink Google sign-in in the product?
+**Questions for the tech lead: answered by Lead 15** (18 Dec, 08:4x IST, via Founder desk 6; recorded in file §8):
+1. Should sign-in get its own production Google project? Answer: yes; the founder creates it.
+2. Who shapes the CDK row for the sign-in domain? Answer: the Lead shapes GOOGLE-SIGNIN-DOMAIN.
+3. Who builds the home and privacy pages? Answer: a screens lane, by ~20 Dec. The text stays Sample until the founder decides to publish. (Unconfirmed: no counsel.)
+4. Can staff unlink Google sign-in? Answer: yes, from their own security settings, only while they keep a password and an authenticator. Built after Sunday.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
