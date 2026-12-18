@@ -30,7 +30,10 @@ On the demo: nothing changes.
 Cost: US$0.
 
 ## Review
-Not yet.
+Round 1 (independent reviewer, fresh context, read-only) on 0d41961ba65bc78448ff407132771aa9b111d7f9: **0 Important, 1 Nit. Approve.** Root cause confirmed from `case-lazy.tsx` (the skeleton has no `aria-busy`/`.animate-spin`; `count()` does not wait). Not weaker: the link is in the panel header regardless of the findings query, `=== 1` is kept, and a section that never opens throws at 30 s → FAIL. The selector `[data-findings]` is exact, and `data-case-section="review"` is unique (`cases.tsx:580`). No pipeline file changed.
+* Nit (left as is): the "skeleton left" count is read after the wait, so it is almost always 0; it helps only when the panel draws without its link.
+
+Reviewer: Approve 0d41961ba65bc78448ff407132771aa9b111d7f9
 
 ## Questions
 None. Pipeline note (not changed here, for the founder): see the L4 finding on #7680.
