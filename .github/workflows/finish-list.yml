@@ -7,7 +7,8 @@
 # or the script; a PR event (wip-cap-trigger.yml completes: a new PR whose title names a listed row); the schedule as
 # backstop; by hand. Token: GITHUB_TOKEN, pull-requests: write and issues: write (labels; issues: write also creates the label
 # the first time, as the repository's other labellers hold) and checks: write (the wip-cap recount); no
-# secret. No concurrency group (P-371: nothing is cancelled); every run recomputes every PR.
+# secret. Concurrency group `wip-cap`, shared with wip-cap.yml, cancel-in-progress false (Lead 15's read): its wip-cap
+# recount and wip-cap.yml's never run at once, so neither posts a stale count; nothing is cancelled (P-371).
 # Test: python3 -I product/tools/finish-list.py --self-test, and ... check --list product/finish-list.txt (ci.yml). US$0.
 name: finish-list
 on:
@@ -23,6 +24,9 @@ on:
     - cron: "4,34 * * * *"
   workflow_dispatch:
 permissions: {}
+concurrency:
+  group: wip-cap
+  cancel-in-progress: false
 jobs:
   label:
     runs-on: ubuntu-latest

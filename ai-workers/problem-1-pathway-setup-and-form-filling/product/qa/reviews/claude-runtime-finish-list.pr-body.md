@@ -25,6 +25,7 @@ Docs read: none (no new library API; docs.github.com is not reachable from this 
 Explainer: the Lead types a PR number or row id into finish-list.txt; within minutes those PRs carry `finish-list`, are merged ahead of others in their queue, and pass the 8-PR cap first.
 
 ## Review
+* Lead 15 read of `a54fc6bb` (not blocking): (1) concurrency: fixed, `concurrency: group: wip-cap` (cancel-in-progress false), shared with wip-cap.yml, so the two wip-cap posts never race. (2) #7690 and #7691 share hunks in ci.yml, .mergify.yml and check-queue-rules.py: the second to merge gets main merged in on conflict (P-270).
 * Round 1 (`2c0c093`): Changes. I1 (`#7012 note` silently dropped as a comment) fixed: refused by `check`, self-test cases added. Nits: `GJ7-2`/`PL-GJ7` no longer match; `issues: write` added; `plan` without `--prs` prints usage (exit 2). Question: the stand-in API test is now in the self-test (ci).
 
 ## Risk
