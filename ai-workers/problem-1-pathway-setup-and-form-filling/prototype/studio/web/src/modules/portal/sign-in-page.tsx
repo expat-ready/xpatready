@@ -9,12 +9,14 @@ import { Button, Input, Notice } from "@/components/ui/controls";
 import { isProblem, PASSWORD_MAX, PASSWORD_MIN, Session, type Problem } from "./contract";
 import { COPY } from "./copy";
 import { PageHeading, PasswordField, PortalFrame, useFrameBrand } from "./frame";
-import { endPortalSession, portalApi, setPortalSession, usePortalEnded, usePortalToken } from "./session";
+import { endPortalSession, portalApi, setPortalSession, takePortalReturn, usePortalEnded, usePortalToken, type Ended } from "./session";
 import { StateBody } from "./states";
 
 /** Why Sign in shows: signed out on purpose, or a session that ended by itself (BR-6). */
-function endedWords(code: string | undefined): string | null {
+function endedWords(ended: Ended | null): string | null {
+  const code = ended?.code;
   if (!code) return null;
+  if (code === "TOKEN_EXPIRED") return COPY.timedOut(ended?.minutes ?? 60);   // QA-1421: the time ran out
   return code === "SIGNED_OUT" ? COPY.signedOut : code === "SIGNED_OUT_HERE" ? COPY.signedOutHere : code === "PASSWORD_RESET" ? COPY.passwordReset : COPY.signInAgain;
 }
 
@@ -30,7 +32,8 @@ export function SignInPage() {
   const [busy, setBusy] = React.useState(false);
   const emailField = React.useRef<HTMLInputElement>(null), passwordField = React.useRef<HTMLInputElement>(null);
   const emailId = React.useId(), sending = React.useRef(false);
-  if (token) return <Navigate to={`/portal/${encodeURIComponent(firmKey)}`} replace />;
+  const [goTo, setGoTo] = React.useState<string | null>(null);   // QA-1421: the page a timed-out client was on, once they sign in again
+  if (token) return <Navigate to={goTo ?? `/portal/${encodeURIComponent(firmKey)}`} replace />;
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,8 +46,10 @@ export function SignInPage() {
     setBusy(true); sending.current = true;
     try {
       const s = Session.parse(await portalApi("/session/sign-in", { method: "POST", json: { firmKey, email: who, password } }));
+      const back = takePortalReturn(s.firmKey, s.token);
+      setGoTo(back);
       setPortalSession({ token: s.token, expiresIn: s.expiresIn, firmKey: s.firmKey });
-      navigate(`/portal/${encodeURIComponent(s.firmKey)}`, { replace: true });
+      navigate(back ?? `/portal/${encodeURIComponent(s.firmKey)}`, { replace: true });
     } catch (x) {
       setBusy(false); sending.current = false; setPassword("");   // BR-3: the password never stays after a refusal
       setRefused(!isProblem(x) ? COPY.odd : x.status === 0 ? COPY.noAnswer : x.detail ?? COPY.loadFailed);
@@ -52,7 +57,7 @@ export function SignInPage() {
     }
   };
 
-  const why = refused ? null : endedWords(ended?.code);
+  const why = refused ? null : endedWords(ended);
   return (
     <PortalFrame title={COPY.signInTitle} firmName={null} drawn={drawn}>
       <section className="flex flex-col gap-4" data-portal-page="sign-in">

@@ -17,7 +17,7 @@ import { IDENTITY_PORT } from "../identity/service.ts";
 import { logPort } from "../observability/log.ts";
 import { firmAllows } from "./firm-allows.ts";
 import { clientActorWord, type ClientContext } from "./keys.ts";
-import { CLIENT_LOCAL_TTL_SECONDS, ClientLocalIdentity } from "./local.ts";
+import { ClientLocalIdentity } from "./local.ts";
 import { portalOn } from "./portal-switch.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -32,7 +32,7 @@ const FIRM_CLOSED = "This firm's portal is closed. Sign-in is no longer possible
  *  client token, saying so (the client Cognito pool is not wired yet). */
 export function clientIdentityPortFromConfig(clock: PlatformClock): IdentityPort {
   const c = platformConfig().identity;
-  if (c.via === "local") return new ClientLocalIdentity(c.localSecret ? c.localSecret.reveal() : null, () => clock.now());
+  if (c.via === "local") return new ClientLocalIdentity(c.localSecret ? c.localSecret.reveal() : null, () => clock.now(), c.clientTestSessionSeconds);
   return { via: "cognito", async verify() { throw new IdentityRefused("Client sign-in is not set up on this server yet.", "SIGN_IN_NOT_SET_UP"); } };
 }
 /** An account's status as the words a client reads (401 at sign-in and at every request). */
@@ -112,7 +112,18 @@ export class ClientIdentity {
       return { at };
     });
     if ("refused" in out) return refuseStatus(out.refused);
-    return { token: (this.port as ClientLocalIdentity).issue(a.id, { authTimeMs: out.at }), tokenType: "Bearer", expiresIn: CLIENT_LOCAL_TTL_SECONDS, firmKey: firm.key };
+    return { token: (this.port as ClientLocalIdentity).issue(a.id, { authTimeMs: out.at }), tokenType: "Bearer", expiresIn: (this.port as ClientLocalIdentity).ttlSeconds, firmKey: firm.key };
+  }
+
+  /** QA-1421 (WCAG 2.2 SC 2.2.1 Timing Adjustable): "Stay signed in" (POST /api/portal/session/stay). The guard has already
+   *  checked this session (known, ACTIVE, not ended, firm open), so no password is asked. A new token for the same account and
+   *  the same sign-in time, lasting the session's own length again: sign-out, a password change or a pause still end it, as
+   *  any session (auth_time against sessions_ended_at). It is not a sign-in: last_sign_in_at does not move and no line is
+   *  written (as the staff's refresh). The client Cognito pool is not wired (clientIdentityPortFromConfig): there, every client
+   *  token is refused at the guard, so this route is never reached. */
+  async stay(c: ClientContext) {
+    if (!(this.port instanceof ClientLocalIdentity)) return problem(401, "Sign in again", "Client sign-in is not set up on this server yet.", { code: "SIGN_IN_NOT_SET_UP" });
+    return { token: this.port.issue(c.accountId, { authTimeMs: c.authTime * 1000 }), tokenType: "Bearer", expiresIn: this.port.ttlSeconds, firmKey: c.firmKey };
   }
 
   /** Sign out: every session of this account signed in until now ends (POST /api/portal/session/end). */
