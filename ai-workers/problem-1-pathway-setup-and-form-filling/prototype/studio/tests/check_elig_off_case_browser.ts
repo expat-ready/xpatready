@@ -117,6 +117,6 @@ await main("ELIG-OFF-CASE", "No eligibility check on a case; the lead's assessme
     const results = (Array.isArray(res.body?.assessments) ? res.body?.assessments : Array.isArray(res.body) ? res.body : [res.body]) as { outcome?: string | null }[];
     ok("ELIG-OFF-CASE pass: the lead's assessment runs and gives its result (the engine kept for the AG-03 qualifier)", res.status === 201 && results.length > 0, res);
     const hist = await fo("GET", "/history");
-    ok("ELIG-OFF-CASE pass: the lead's run is in its history with an outcome", hist.status === 200 && ((hist.body?.assessments ?? []) as { outcome?: string | null }[]).length > 0, hist.status);
+    ok("ELIG-OFF-CASE pass: the lead's run is in its history with an outcome", hist.status === 200 && ((hist.body?.items ?? []) as { outcome?: string | null }[]).some((x) => !!x.outcome), { status: hist.status, items: hist.body?.items });
   } finally { await db.$disconnect(); }
 });
