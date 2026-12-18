@@ -53,15 +53,15 @@ const shot = async (p, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: 
     await p.goto(`${BASE}/cases`);
     await p.getByRole("button", { name: "Open a case" }).click(T);
     const dlg = p.getByRole("dialog");
-    const select = dlg.getByLabel("Combination (released)");
+    const select = dlg.getByLabel("Program", { exact: true });
     await select.waitFor(T);
     const options = await select.locator("option").evaluateAll((os) => os.map((o) => ({ value: o.value, text: o.textContent ?? "" })));
     const opt = options.find((o) => (typeof which === "string" ? o.text.startsWith(which) : which.test(o.text)));
     if (!opt) throw new Error(`no released combination ${which} in Open a case: ${options.map((o) => o.text).join(" | ")}`);
     await select.selectOption(opt.value);
-    await dlg.getByLabel("Your own reference (optional)").fill(ref);
+    await dlg.getByLabel("Your reference (optional)").fill(ref);
     await dlg.getByLabel("Principal applicant's name").fill("Sample Client A");
-    await dlg.getByRole("button", { name: "Open case" }).click();
+    await dlg.getByRole("button", { name: "Open the case" }).click();
     await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
     await p.getByRole("heading", { name: "People and filings" }).waitFor(T);
     return p.url().split("/").pop();
