@@ -1,57 +1,59 @@
 #!/usr/bin/env python3
-"""Forecast from standard capacity (ESTIMATION.md; founder 18 Dec 2026, "an absolute framework"; replaces P-1110 (4)).
+"""Forecast from capability and capacity (ESTIMATION.md; founder 18 Dec 2026; replaces P-1110 (4) by P-1111).
 
-Every founder-facing date comes from this tool. It never forecasts from the last 24 h of measured speed: the plan uses
-the founder-approved standard times (product/state/standards.json), and the measured losses are reported beside it.
+Never from the last 24 h of measured speed. Four established methods, each in one function below:
+  1 reference-class forecasting  every row has a size class (S/M/L by countable facts, standard-times.size_class) and a
+    (task_times())               PR type (product, test, pipeline, records, docs, standard-times.pr_type); its task times
+                                 are the medians of HEALTHY past PRs of that class or type (state/standards-measured.json,
+                                 written by standard-times.py); a time with no healthy sample is the founder-approved
+                                 proposal (state/standards.json), labelled so.
+  2 CPM + resource-constrained   rows sharing a file form a chain; a row that changes a contract precedes the rows that
+    scheduling (schedule())      import it; a serial schedule-generation pass (Kolisch 1996) places every task on the real
+                                 resources (state/resources.json): build lanes, reviewer lanes, qa lanes, the Lead, the
+                                 merge queue's check places (max_parallel_checks) with each queue's batch size and
+                                 priority, the cap of approved-unmerged PRs, the founder's click window.
+  3 Critical Chain               tasks at their median, no per-task padding; ONE project buffer at the end of each chain
+    (critical_chain())           (to Film 1, to R1), sized by the square root of the sum of squares of (p90 - median) of
+                                 the chain's tasks (Leach 2000); buffer consumption against chain completion is the one
+                                 health signal (green, amber, red; fever chart).
+  4 enforcement (verify())       a plan row past "to shape" without size, files or depends_on fails; a founder-facing
+                                 forecast line without forecast:<id> of the latest forecast.json, or with a date not in it,
+                                 or with forecast.json over 2 h old, fails.
+Also measured each run, beside the plan and never in it: losses (Availability, Performance, Quality) with cause and owner,
+and forecast vs actual with each slip attributed to one named loss.
 
-  (a) inventory   remaining work by stage, counted from origin/main and GitHub: to shape (bug clusters with open rows
-                  and no PR), building (draft PRs), in review (open, not approved), CI/queue (approved or queued),
-                  founder gate (an approved pipeline/tooling PR), merged awaiting qa (open QA rows a merged PR named),
-                  proven (Release 1 Works). Bugs by root-cause cluster and by R1 bar (reports/2026-12-18-bug-clusters.md).
-  (b) standards   standards.json, approved 18 Dec.
-  (c) constraint  the merge queue's standard capacity = batch_size x batches per hour with main green (prs_per_hour),
-                  and the build lanes' standard capacity = lanes / item_total; the binding one is named.
-  (d) plan date   for each R1 bar (cumulative: in flight, before Film 1, before R1, after R1): now + max(lane hours /
-                  lanes, merges / queue capacity, retest hours) + the standard tail (one batch + the retest window).
-  (e) losses      over the window since the previous forecast (24 h when none): Availability (minutes the queue was
-                  stopped by main red: two or more failed batches in a row, until the next green batch), Performance
-                  (batch minutes over the standard; PR-check minutes over the standard), Quality (isolated failed
-                  batches x the batch standard, Approve resets, re-opened bug rows). Each with cause and owner.
-  (f) dates       P50 = the plan date; P90 = now + (P50 - now) / OEE standard (the named buffer in standards.json).
-  (g) vs actual   product/state/forecast-history.jsonl gets one line per run; the slip since the previous run is
-                  attributed to the one largest loss measured in between (or "scope added" when the inventory grew).
-
-Writes product/state/forecast.json and prints a short table (also product/state/forecast.md).
-
-  python3 -I product/tools/forecast.py [--now ISO] [--facts FILE] [--dump FILE] [--no-write] [--lanes N]
-  python3 -I product/tools/forecast.py --verify [--base REF] [--now ISO]   # the check (CI, the Lead's check)
-  python3 -I product/tools/forecast.py --self-test
-
---verify fails (exit 1) when a line added since --base in a founder-facing file (STATE.md, design/release-1-plan.md,
-design/completion-register.csv, reports/*.md) states a forecast (a date with P50, P90, forecast, ETA, est., plan date,
-expected, lands, done by, close(s) by) and either does not carry `forecast:<id>` of the current forecast.json, or names a
-date that is not one of forecast.json's dates, or when such a line exists and forecast.json is over 2 h older than the
-commit (or --now). completion-register.csv: a changed row with a non-empty "ETA IST" cell is a forecast line.
-Read-only on GitHub (GET only), US$0. Test: --self-test (no network), run by ci.yml.
+  python3 -I product/tools/forecast.py [--now ISO] [--facts FILE] [--dump FILE] [--no-write]   # gather, plan, write
+  python3 -I product/tools/forecast.py --verify [--base REF] [--now ISO]                       # the check (ci.yml)
+  python3 -I product/tools/forecast.py --self-test                                             # planted cases, no network
+Writes state/plan.json (rows), state/forecast.json, state/forecast.md (the table), state/forecast-history.jsonl, and
+state/forecast-baseline.json once (the buffer's baseline; reset only by a DECISIONS row).
+Read-only on GitHub (GET only), US$0.
 """
-import argparse, json, math, os, re, subprocess, sys, tempfile
+import argparse, csv, importlib.util, json, math, os, re, subprocess, sys
 from datetime import datetime, timedelta, timezone
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
-PH = os.path.dirname(TOOLS)                      # .../product
+PH = os.path.dirname(TOOLS)
 ROOT = os.path.abspath(os.path.join(PH, "..", "..", ".."))
 REL = "ai-workers/problem-1-pathway-setup-and-form-filling/product"
+STUDIO = "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio"
 STATE = os.path.join(PH, "state")
 IST = timezone(timedelta(hours=5, minutes=30))
 MAX_AGE_H = 2.0
 CLUSTERS_PATH = f"{REL}/reports/2026-12-18-bug-clusters.md"
 FOUNDER_FILES = (f"{REL}/STATE.md", f"{REL}/design/release-1-plan.md", f"{REL}/design/completion-register.csv")
 FOUNDER_DIRS = (f"{REL}/reports/",)
-PRODUCT_KIND = re.compile(r"^\s*(screens|runtime|tests|deploy|screens \+ runtime)\b", re.I)
-GATE_KIND = re.compile(r"^\s*(pipeline|tooling)\b", re.I)
-BREAKER = re.compile(r"sign[- ]?in|password|permission|role|money|stripe|pay\b|payment|trust|session", re.I)
 QA_ID = re.compile(r"\bQA-(\d{1,5})\b")
 APPROVE = re.compile(r"^\W*reviewer:\s*approve[sd]?\W+([0-9a-f]{7,40})", re.I | re.M)
+BARS = ("flight", "film1", "r1", "after")
+STAGES = ("to_shape", "ready", "building", "in_review", "founder_gate", "ci_queue")
+INFLIGHT = ("building", "in_review", "founder_gate", "ci_queue")
+QUEUE_OF = {"product": "product", "test": "product", "pipeline": "pipeline", "records": "records", "docs": "records"}
+QUEUE_PRIORITY = ("product", "pipeline", "records")       # .mergify.yml file order (urgent and verdicts are not planned)
+TICK = 0.1
+
+_spec = importlib.util.spec_from_file_location("standard_times", os.path.join(TOOLS, "standard-times.py"))
+ST = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(ST)
 
 
 def iso(s):
@@ -67,23 +69,18 @@ def git(*a):
 
 
 def show(path, refs=("origin/main",)):
-    """(text, ref) of the first ref holding path; the working tree last."""
     for r in refs:
         p = git("show", f"{r}:{path}")
         if p.returncode == 0:
             return p.stdout, r
     f = os.path.join(ROOT, path)
-    if os.path.exists(f):
-        return open(f, encoding="utf-8").read(), "working tree"
-    return None, None
+    return (open(f, encoding="utf-8").read(), "working tree") if os.path.exists(f) else (None, None)
 
 
 def lead_refs():
-    p = git("for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/remotes/origin/lead/")
-    return [r for r in p.stdout.split() if r]
+    return [r for r in git("for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/remotes/origin/lead/").stdout.split() if r]
 
 
-# ---------- reading ----------
 def gh(path):
     p = subprocess.run(["bash", os.path.join(TOOLS, "gh.sh"), "api", path], capture_output=True, text=True, timeout=90, cwd=ROOT)
     if p.returncode != 0:
@@ -91,14 +88,50 @@ def gh(path):
     return json.loads(p.stdout)
 
 
+def jload(name, default=None):
+    p = os.path.join(STATE, name)
+    return json.load(open(p)) if os.path.exists(p) else default
+
+
+# ---------- 1. reference classes: the task times ----------
+def task_times(std, meas):
+    """-> {key: {p50, p90, basis, n, ids}}. A p90 not measured (n < 2): 2 x median (Goldratt's 50% rule: a median is
+    about half a safe estimate), and the basis says so."""
+    h, out = std["hours"], {}
+    def put(key, m, proposed):
+        if m and m.get("n"):
+            p90 = m["p90"] if m.get("n", 0) >= 2 and m.get("p90") else 2 * m["median"]
+            out[key] = {"p50": m["median"], "p90": max(p90, m["median"]), "basis": m["basis"], "n": m["n"], "ids": m.get("ids", [])[:6]}
+        else:
+            out[key] = {"p50": proposed, "p90": 2 * proposed, "basis": "proposed (no healthy sample)", "n": 0, "ids": []}
+    cl, ty, ms = (meas or {}).get("classes", {}), (meas or {}).get("types", {}), (meas or {}).get("measures", {})
+    proposed_build = {"S": h["build_row"], "M": h["build_row"], "L": h["build_cluster"]}
+    for c in "SML":
+        put(f"build:{c}", cl.get(c, {}).get("build"), proposed_build[c])
+        put(f"review:{c}", cl.get(c, {}).get("review"), h["first_review"] + (h["breaker_review"] if c != "S" else 0))
+        put(f"checks:{c}", cl.get(c, {}).get("checks"), h["pr_checks"])
+    for t in ("pipeline", "records", "docs"):
+        put(f"checks:{t}", ty.get(t, {}).get("checks"), h["pr_checks"] if t == "pipeline" else 0.25)
+        put(f"build:{t}", ty.get(t, {}).get("build"), 1.0)
+    put("batch:product", ms.get("batch"), h["batch"])
+    put("batch:pipeline", ty.get("pipeline", {}).get("checks"), h["pr_checks"])
+    put("batch:records", ty.get("records", {}).get("checks"), 0.25)
+    put("rereview", ms.get("rereview"), h["rereview"])
+    put("founder_click", ms.get("founder_click"), h["founder_click"])
+    put("shape", None, h["shape"])
+    put("retest_row", None, h["retest_row"])
+    put("lead_review", None, 0.25)
+    return out
+
+
+# ---------- reading ----------
 def parse_clusters(text):
-    """-> (clusters {key: {name, rows, one_pr}}, bar {film1|r1|after: [keys]})."""
     clusters, bar, cur = {}, {"film1": [], "r1": [], "after": []}, None
-    for line in text.splitlines():
-        m = re.match(r"^\|\s*([A-Z]{1,2}\d?|Qm)\s*\|\s*([^|]+)\|[^|]*\|\s*(\d+):\s*([\d ]+)\|\s*([^|]*)\|", line)
-        if m:
-            clusters[m.group(1)] = {"name": m.group(2).strip(), "rows": [int(x) for x in m.group(4).split()],
-                                    "one_pr": m.group(5).strip().lower().startswith("yes")}
+    for line in (text or "").splitlines():
+        c = [x.strip() for x in line.strip().strip("|").split("|")] if line.startswith("|") else []
+        if len(c) >= 8 and re.fullmatch(r"[A-Z]{1,2}\d?|Qm", c[0]) and re.match(r"\d+:", c[3]):
+            clusters[c[0]] = {"name": c[1], "rows": [int(x) for x in c[3].split(":", 1)[1].split()],
+                              "one_pr": c[4].lower().startswith("yes"), "files": [x.strip() for x in c[7].split(",") if x.strip()]}
             continue
         if line.startswith("**Before Film 1"):
             cur = "film1"
@@ -115,21 +148,47 @@ def parse_clusters(text):
     return clusters, bar
 
 
+def resolve_files(names, tree):
+    """Short names from the cluster table (frame.tsx, web/src/App.tsx, platform/messages/*) -> repo paths under studio."""
+    out = []
+    for n in names:
+        n = re.sub(r"\s*\(.*?\)\s*", "", n).replace("`", "").strip()
+        base = n.split("/")[-1].replace("*", "")
+        if not n or " " in n or ("." not in base and not n.endswith("*")):
+            continue
+        hits = [t for t in tree if t.endswith("/" + n) or (n.endswith("*") and f"/{n[:-1]}" in t)] or \
+               [t for t in tree if t.split("/")[-1] == base]
+        out += [h for h in hits if "/tests/" not in h][:3]
+    return sorted(set(out))
+
+
+def imports_of(paths):
+    """Contract files each app file imports (read from this copy's tree)."""
+    out = {}
+    for p in paths:
+        f = os.path.join(ROOT, p)
+        if not os.path.exists(f) or not p.endswith((".ts", ".tsx")):
+            continue
+        found = set()
+        for m in re.finditer(r"from ['\"]([^'\"]*contracts/[^'\"]+)['\"]", open(f, encoding="utf-8", errors="ignore").read()):
+            target = os.path.normpath(os.path.join(os.path.dirname(p), m.group(1)))
+            found.add(target if target.endswith((".ts", ".json")) else target + ".ts")
+        out[p] = sorted(found)
+    return out
+
+
 def gather(now, since):
     f = {"now": now.isoformat(), "since": since.isoformat(), "sources": {}}
-    bugs, ref = show(f"{REL}/qa/BUGS.md")
+    bugs, f["sources"]["bugs"] = show(f"{REL}/qa/BUGS.md")
     f["bugs_open"] = sorted({int(m) for m in re.findall(r"^\| QA-(\d+)", bugs or "", re.M)})
-    f["sources"]["bugs"] = ref
-    caps, ref = show(f"{REL}/qa/CAPABILITIES.md")
+    caps, _ = show(f"{REL}/qa/CAPABILITIES.md")
     rows = re.findall(r"^\| R1\.\d+ \|.*$", caps or "", re.M)
     f["works"] = [sum(1 for r in rows if re.search(r"\|\s*Works\b", r)), len(rows)]
-    ctext, ref = show(CLUSTERS_PATH, ("origin/main", *lead_refs()))
-    f["sources"]["clusters"] = ref
-    f["clusters"], f["bar"] = parse_clusters(ctext or "")
-    mg, _ = show(".mergify.yml")
-    m = re.search(r"- name: product\n\s+batch_size:\s*(\d+)", mg or "")
-    f["mergify"] = {"batch_size": int(m.group(1)) if m else None,
-                    "max_parallel_checks": int((re.search(r"max_parallel_checks:\s*(\d+)", mg or "") or [0, 0])[1])}
+    ctext, f["sources"]["clusters"] = show(CLUSTERS_PATH, ("origin/main", *lead_refs()))
+    f["clusters"], f["bar"] = parse_clusters(ctext)
+    tree = git("ls-tree", "-r", "--name-only", "origin/main", "--", STUDIO).stdout.split()
+    for c in f["clusters"].values():
+        c["paths"] = resolve_files(c["files"], tree)
     pulls = []
     for page in (1, 2):
         got = gh(f"repos/{{owner}}/{{repo}}/pulls?state=open&per_page=100&page={page}")
@@ -139,59 +198,271 @@ def gather(now, since):
     keep = lambda p: {"number": p["number"], "title": p["title"], "draft": p["draft"], "head": p["head"]["ref"],
                       "labels": [l["name"] for l in p["labels"]], "body": (p.get("body") or "")[:4000],
                       "created_at": p["created_at"], "updated_at": p["updated_at"], "merged_at": p.get("merged_at")}
-    f["open_prs"] = [keep(p) for p in pulls]
+    f["open_prs"] = []
+    for p in pulls:
+        k = keep(p)
+        if k["head"].startswith(("mergify/", "dependabot/")) or now - iso(k["updated_at"]) > timedelta(days=4):
+            continue                                       # batches, bots and PRs quiet 4 days (parked) are not planned
+        try:
+            k["files"] = [{"filename": x["filename"], "status": x["status"]} for x in gh(f"repos/{{owner}}/{{repo}}/pulls/{k['number']}/files?per_page=100")]
+        except RuntimeError:
+            k["files"] = []
+        f["open_prs"].append(k)
     closed = gh("repos/{owner}/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=100")
     f["merged_prs"] = [keep(p) for p in closed if p.get("merged_at") and iso(p["merged_at"]) >= now - timedelta(days=3)]
     runs = []
     for page in range(1, 8):
         got = gh(f"repos/{{owner}}/{{repo}}/actions/workflows/ci.yml/runs?per_page=100&page={page}"
                  f"&created=>={since.strftime('%Y-%m-%dT%H:%M:%SZ')}")["workflow_runs"]
-        runs += [{k: r.get(k) for k in ("id", "head_branch", "conclusion", "run_started_at", "updated_at", "created_at")}
-                 for r in got]
+        runs += [{k: r.get(k) for k in ("id", "head_branch", "conclusion", "run_started_at", "updated_at", "created_at")} for r in got]
         if len(got) < 100:
             break
     f["runs"] = runs
-    # Approve resets: PRs in review or merged in the window; one comments read each (capped at 60 reads).
-    look = [p for p in f["open_prs"] + f["merged_prs"] if iso(p["updated_at"]) >= since and PRODUCT_KIND.match(p["title"])]
     f["approves"] = {}
-    for p in look[:60]:
+    for p in [p for p in f["open_prs"] + f["merged_prs"] if iso(p["updated_at"]) >= since][:60]:
         try:
             cs = gh(f"repos/{{owner}}/{{repo}}/issues/{p['number']}/comments?per_page=100")
         except RuntimeError:
             continue
-        shas = []
-        for c in cs:
-            if c.get("author_association") in ("OWNER", "MEMBER", "COLLABORATOR") and iso(c["created_at"]) >= since:
-                shas += [s[:7] for s in APPROVE.findall(c.get("body") or "")]
-        f["approves"][str(p["number"])] = sorted(set(shas))
+        f["approves"][str(p["number"])] = sorted({s[:7] for c in cs if c.get("author_association") in ("OWNER", "MEMBER", "COLLABORATOR")
+                                                  and iso(c["created_at"]) >= since for s in APPROVE.findall(c.get("body") or "")})
+    paths = sorted({x["filename"] for p in f["open_prs"] for x in p["files"]} | {x for c in f["clusters"].values() for x in c["paths"]})
+    f["imports"] = imports_of(paths)
     return f
 
 
-# ---------- computing ----------
-def stage_of(p):
-    if p["head"].startswith(("mergify/", "dependabot/")):
-        return None
-    if GATE_KIND.match(p["title"]):
-        return "founder_gate" if "review: approved" in p["labels"] else ("building" if p["draft"] else "in_review")
-    if not PRODUCT_KIND.match(p["title"]):
-        return None                                       # records, qa reports, deps: not product inventory
-    if "review: approved" in p["labels"] or "queued" in p["labels"]:
-        return "ci_queue"
-    return "building" if p["draft"] else "in_review"
+# ---------- the plan rows ----------
+def rank(r):
+    st = {"ci_queue": 0, "founder_gate": 1, "in_review": 2, "building": 3, "ready": 4, "to_shape": 5}[r["stage"]]
+    return (st, BARS.index(r["bar"]) if r["bar"] in BARS else 9, r["id"])
 
 
+def build_plan(f, manual):
+    """Rows from open PRs, from bug clusters with rows no PR names, and the Lead's own rows (source 'lead', kept)."""
+    opn = set(f["bugs_open"])
+    film = {r for k in f["bar"]["film1"] for r in f["clusters"].get(k, {}).get("rows", [])}
+    r1 = {r for k in f["bar"]["r1"] for r in f["clusters"].get(k, {}).get("rows", [])}
+    rows, named_open, named_merged = [], set(), set()
+    for p in f["merged_prs"]:
+        named_merged |= {int(x) for x in QA_ID.findall(p["title"] + " " + p["body"])}
+    for p in f["open_prs"]:
+        ids = sorted({int(x) for x in QA_ID.findall(p["title"] + " " + p["body"])} & opn)
+        named_open |= set(ids)
+        files = p.get("files", [])
+        t = ST.pr_type(files) if files else "docs"
+        approved = "review: approved" in p["labels"] or "queued" in p["labels"]
+        stage = ("founder_gate" if t == "pipeline" else "ci_queue") if approved else ("building" if p["draft"] else "in_review")
+        bar = "film1" if set(ids) & film or re.search(r"FILM|UI-SHELL|R1\.80", p["title"]) else ("r1" if set(ids) & r1 else "flight")
+        rows.append({"id": f"PR-{p['number']}", "title": p["title"][:90], "pr": p["number"], "type": t, "stage": stage, "bar": bar,
+                     "size": ST.size_class(p["title"], files) if t in ("product", "test") else None,
+                     "files": [x["filename"] for x in files], "qa_rows": ids, "source": "pr", "depends_on": []})
+    awaiting = sorted((named_merged & opn) - named_open)
+    per = 3                                                # rows per PR in a cluster with no shared cause (resources.json asks)
+    for key, c in f["clusters"].items():
+        where = next((b for b, ks in f["bar"].items() if key in ks), "after")
+        todo = [r for r in c["rows"] if r in opn and r not in named_open and r not in awaiting]
+        if not todo:
+            continue
+        parts = [todo] if c["one_pr"] else [todo[i:i + per] for i in range(0, len(todo), per)]
+        for i, part in enumerate(parts, 1):
+            fl = [{"filename": x, "status": "modified"} for x in c.get("paths", [])]
+            rows.append({"id": f"CL-{key}" + (f"-{i}" if len(parts) > 1 else ""), "title": f"{c['name']} ({len(part)} rows)",
+                         "pr": None, "type": "product", "stage": "ready" if fl else "to_shape", "bar": where,
+                         "size": ST.size_class(c["name"], fl) if fl else None, "files": c.get("paths", []),
+                         "qa_rows": part, "source": "cluster", "depends_on": []})
+    have = {r["id"] for r in rows}
+    for m in manual or []:
+        if m.get("source") == "lead" and m["id"] not in have:
+            rows.append(json.loads(json.dumps(m)))
+    order = sorted(rows, key=rank)
+    imp = f.get("imports", {})
+    for i, r in enumerate(order):
+        mine = set(r["files"])
+        uses = {c for x in r["files"] for c in imp.get(x, [])}
+        declared = [d if isinstance(d, str) else d["id"] for d in r["depends_on"]]
+        r["depends_on"] = [d if isinstance(d, dict) else {"id": d, "why": "declared", "on": []} for d in r["depends_on"]]
+        for e in order[:i]:
+            if e["stage"] in INFLIGHT and r["stage"] in INFLIGHT:
+                continue                                  # both already in flight: nothing left to order
+            changes = {x for x in e["files"] if ST.CONTRACT.search(x)}
+            shared = mine & set(e["files"])
+            why = "file" if shared else ("contract" if changes & uses else None)
+            if why and e["id"] not in declared:
+                r["depends_on"].append({"id": e["id"], "why": why, "on": sorted(shared or (changes & uses))[:3]})
+                declared.append(e["id"])
+    return order, awaiting
+
+
+def plan_problems(rows):
+    """Enforcement 4: a row past 'to shape' needs size (product and test), files and depends_on (an empty list is fine)."""
+    bad = []
+    for r in rows:
+        if r.get("stage") == "to_shape" or r.get("source") == "pr":
+            continue                                       # a PR's facts come from GitHub; shaping fills a new row
+        miss = [k for k in ("files", "depends_on") if r.get(k) is None or (k == "files" and not r.get(k))]
+        if r.get("type") in ("product", "test") and r.get("size") not in ("S", "M", "L"):
+            miss.append("size")
+        if miss:
+            bad.append(f"FAIL plan row {r['id']} ({r.get('stage')}) lacks {', '.join(miss)}: shape it (ESTIMATION.md, enforcement) or set stage to_shape")
+    return bad
+
+
+# ---------- 2. the schedule ----------
+def tasks_of(r, T):
+    """The row's remaining tasks: (name, resource, p50, p90)."""
+    t, c = r["type"], (r.get("size") or r.get("size_assumed") or "M")
+    g = lambda k: (T[k]["p50"], T[k]["p90"])
+    build = g(f"build:{c}") if t in ("product", "test") else g(f"build:{t}")
+    checks = g(f"checks:{c}") if t in ("product", "test") else g(f"checks:{t}")
+    review = g(f"review:{c}") if t in ("product", "test", "pipeline") else g("lead_review")
+    rres = "review" if t in ("product", "test", "pipeline") else "lead"
+    s, seq = r["stage"], []
+    if s == "to_shape":
+        seq.append(("shape", "lead", *g("shape")))
+    if s in ("to_shape", "ready"):
+        seq.append(("build", "build", *build))
+    if s == "building":
+        seq.append(("build", "build", build[0] / 2, build[1] / 2))   # EVM 50/50 rule: half the build is done
+    if s in ("to_shape", "ready", "building"):
+        seq.append(("checks", None, *checks))
+    if s in ("to_shape", "ready", "building", "in_review"):
+        seq.append(("review", rres, *review))
+    if t == "pipeline" and s != "ci_queue":
+        seq.append(("founder", "founder", *g("founder_click")))
+    seq.append(("merge", "queue:" + QUEUE_OF[t], *g("batch:" + QUEUE_OF[t])))
+    if r.get("qa_rows"):
+        rr = T["retest_row"]
+        seq.append(("retest", "qa", rr["p50"] * len(r["qa_rows"]), rr["p90"] * len(r["qa_rows"])))
+    return seq
+
+
+def in_window(t_abs, res):
+    w = res.get("founder_hours_ist", [9, 23])
+    return w[0] <= t_abs.astimezone(IST).hour < w[1]
+
+
+def schedule(rows, T, res, now, max_h=1500):
+    """Serial schedule generation, tick by tick (Kolisch 1996): finish what ends; form merge batches on free check places
+    (queues in .mergify.yml order, up to each queue's batch size); start ready tasks by priority on free resources.
+    Each task keeps what its start waited for (its own previous task, a dependency's merge, or the task that freed the
+    resource), so the critical chain is traced back from the end."""
+    cap = {"build": res["build_lanes"], "review": res["reviewer_lanes"], "qa": res["qa_lanes"], "lead": res["lead_lanes"]}
+    busy, last_rel = {k: 0 for k in cap}, {k: None for k in cap}
+    places, place_rel, bsize = res["check_places"], None, res["batch_size"]
+    R = {r["id"]: {"row": r, "seq": tasks_of(r, T), "i": 0, "ready": 0.0, "why": ("start", None), "log": [], "end": None,
+                   "run": None, "queued": False} for r in rows}
+    deps = {rid: [d["id"] for d in x["row"].get("depends_on", []) if d["id"] in R] for rid, x in R.items()}
+    merged_at, batches, waiting = {}, [], {q: [] for q in QUEUE_PRIORITY}
+    approved = sum(1 for x in R.values() if x["row"]["stage"] in ("ci_queue", "founder_gate"))
+    order = sorted(R, key=lambda k: rank(R[k]["row"]))
+    finished = lambda x: x["i"] >= len(x["seq"])
+    t = 0.0
+    while t < max_h and not all(finished(x) for x in R.values()):
+        for rid in order:                                  # 1 finish tasks
+            x = R[rid]
+            if x["run"] and x["run"]["end"] <= t + 1e-9:
+                e = x["run"]; x["log"].append(e); x["run"] = None
+                if e["res"] in cap:
+                    busy[e["res"]] -= 1; last_rel[e["res"]] = (rid, e["task"])
+                x["ready"], x["why"], x["i"] = e["end"], ("prev", (rid, e["task"])), x["i"] + 1
+                if e["task"] == "review":
+                    approved += 1
+                if finished(x):
+                    x["end"] = e["end"]
+        for b in [b for b in batches if b["end"] <= t + 1e-9]:
+            batches.remove(b); place_rel = (b["members"][0], "merge")
+            for rid in b["members"]:
+                x = R[rid]
+                x["log"].append({"task": "merge", "start": b["start"], "end": b["end"], "res": "queue:" + b["queue"], "why": b["why"][rid]})
+                x["ready"], x["why"], x["i"], x["queued"] = b["end"], ("prev", (rid, "merge")), x["i"] + 1, False
+                merged_at[rid] = b["end"]; approved -= 1
+                if finished(x):
+                    x["end"] = b["end"]
+        for rid in order:                                  # 2 join the queue
+            x = R[rid]
+            if not x["run"] and not x["queued"] and not finished(x) and x["ready"] <= t + 1e-9 and x["seq"][x["i"]][0] == "merge":
+                waiting[x["seq"][x["i"]][1][6:]].append(rid); x["queued"] = True
+        while len(batches) < places:                       # 3 batches on free check places
+            q = next((q for q in QUEUE_PRIORITY if waiting[q]), None)
+            if not q:
+                break
+            members, waiting[q] = waiting[q][:bsize[q]], waiting[q][bsize[q]:]
+            dur = max(R[m]["seq"][R[m]["i"]][2] for m in members)
+            why = {m: (("res", place_rel) if place_rel and t > R[m]["ready"] + 1e-9 else R[m]["why"]) for m in members}
+            batches.append({"queue": q, "members": members, "start": t, "end": t + dur, "why": why})
+        for rid in order:                                  # 4 start tasks by priority
+            x = R[rid]
+            if x["run"] or x["queued"] or finished(x) or x["ready"] > t + 1e-9:
+                continue
+            name, kind, p50, p90 = x["seq"][x["i"]]
+            if kind and kind.startswith("queue:"):
+                continue
+            if name in ("build", "shape") and x["why"][0] == "start":
+                if any(d not in merged_at for d in deps[rid]):
+                    continue
+                if deps[rid]:
+                    last = max(deps[rid], key=lambda d: merged_at[d])
+                    x["why"], x["ready"] = ("dep", (last, "merge")), max(x["ready"], merged_at[last])
+                    if x["ready"] > t + 1e-9:
+                        continue
+            if name == "review" and approved >= res["approved_unmerged_cap"]:
+                continue
+            if name == "founder" and not in_window(now + timedelta(hours=t), res):
+                continue
+            if kind in cap:
+                if busy[kind] >= cap[kind]:
+                    continue
+                busy[kind] += 1
+            why = x["why"] if t <= x["ready"] + 1e-9 else (("res", last_rel[kind]) if kind in cap and last_rel[kind] else ("wait", None))
+            x["run"] = {"task": name, "start": t, "end": t + p50, "res": kind, "why": why}
+        t = round(t + TICK, 4)
+    return R
+
+
+def critical_chain(R, target_ids):
+    """From the latest-ending row among target_ids back through what each start waited for. -> (end_h, chain)."""
+    ends = [(R[i]["end"], i) for i in target_ids if i in R and R[i]["end"] is not None]
+    if not ends:
+        return 0.0, []
+    end, rid = max(ends)
+    chain, cur, seen = [], (rid, R[rid]["log"][-1]["task"]), set()
+    while cur and cur not in seen:
+        seen.add(cur)
+        x = R.get(cur[0])
+        ent = next((e for e in reversed(x["log"]) if e["task"] == cur[1]), None) if x else None
+        if not ent:
+            break
+        s = next((s for s in x["seq"] if s[0] == cur[1]), None)
+        chain.append({"row": cur[0], "task": cur[1], "start": round(ent["start"], 2), "end": round(ent["end"], 2), "res": ent["res"],
+                      "p50": s[2] if s else ent["end"] - ent["start"], "p90": s[3] if s else ent["end"] - ent["start"]})
+        kind, ref = ent["why"]
+        cur = tuple(ref) if kind in ("prev", "dep", "res") and ref else None
+    return end, list(reversed(chain))
+
+
+def ssq_buffer(chain):
+    """Critical Chain project buffer: square root of the sum of squares of each chain task's (p90 - median) (Leach 2000)."""
+    return math.sqrt(sum(max(0.0, c["p90"] - c["p50"]) ** 2 for c in chain))
+
+
+def fever(consumed, complete):
+    """Fever-chart zones (Leach 2000). Judgement: the line positions (10%/30% at the start, rising 60 points to the end)
+    are common defaults, not measured here."""
+    if consumed <= 0.10 + 0.60 * complete:
+        return "green"
+    return "amber" if consumed <= 0.30 + 0.60 * complete else "red"
+
+
+# ---------- losses (measured, beside the plan, never in it) ----------
 def losses(f, std):
-    """Availability, Performance, Quality over the window, each {min, cause, owner, evidence}."""
     since, h = iso(f["since"]), std["hours"]
-    done = [r for r in f["runs"] if r.get("conclusion") in ("success", "failure") and r.get("run_started_at")
-            and iso(r["updated_at"]) >= since]
+    done = [r for r in f["runs"] if r.get("conclusion") in ("success", "failure") and r.get("run_started_at") and iso(r["updated_at"]) >= since]
     dur = lambda r: (iso(r["updated_at"]) - iso(r["run_started_at"])).total_seconds() / 60
     batches = sorted([r for r in done if str(r["head_branch"]).startswith("mergify/")], key=lambda r: r["updated_at"])
     red_min, red_ids, iso_fail, i = 0.0, [], [], 0
     while i < len(batches):
         if batches[i]["conclusion"] != "failure":
-            i += 1
-            continue
+            i += 1; continue
         j = i
         while j < len(batches) and batches[j]["conclusion"] == "failure":
             j += 1
@@ -204,200 +475,165 @@ def losses(f, std):
         i = j
     ok_b = [r for r in batches if r["conclusion"] == "success"]
     slow_b = sum(max(0.0, dur(r) - h["batch"] * 60) for r in ok_b)
-    pr_runs = [r for r in done if not str(r["head_branch"]).startswith("mergify/") and r["conclusion"] == "success"
-               and dur(r) > 20]                         # a code PR's checks (a notes-only run ends in minutes)
+    pr_runs = [r for r in done if not str(r["head_branch"]).startswith("mergify/") and r["conclusion"] == "success" and dur(r) > 20]
     slow_pr = sum(max(0.0, dur(r) - h["pr_checks"] * 60) for r in pr_runs)
     resets = sum(max(0, len(v) - 1) for v in f.get("approves", {}).values())
-    reopened = f.get("reopened", 0)
-    q_min = len(iso_fail) * h["batch"] * 60 + resets * h["rereview"] * 60
-    window = max(1.0, (iso(f["now"]) - since).total_seconds() / 60)
-    return {
-        "window_min": round(window),
-        "availability": {"min": round(red_min), "cause": f"main red: {len(red_ids)} failed batches in runs of 2+",
-                         "owner": "the Lead (stop the line: revert after 30 min red, approved 18 Dec)",
-                         "evidence": red_ids[:12]},
-        "performance": {"min": round(slow_b + slow_pr),
-                        "cause": f"batches over {h['batch']*60:.0f} min: {slow_b:.0f} min over {len(ok_b)} green batches; "
-                                 f"PR checks over {h['pr_checks']*60:.0f} min: {slow_pr:.0f} min over {len(pr_runs)} runs",
-                        "owner": "pipeline (the Lead): runner cap 180 jobs, shards"},
-        "quality": {"min": round(q_min), "cause": f"{len(iso_fail)} isolated failed batches (the PR's own red or flaky); "
-                                                   f"{resets} Approve resets; {reopened} re-opened rows",
-                    "owner": "the lane whose PR failed; the reviewer for resets",
-                    "evidence": iso_fail[:12]},
-        "batches": {"green": len(ok_b), "failed": len(batches) - len(ok_b)},
-    }
+    return {"window_min": round(max(1.0, (iso(f["now"]) - since).total_seconds() / 60)),
+            "availability": {"min": round(red_min), "cause": f"main red: {len(red_ids)} failed batches in runs of 2+",
+                             "owner": "the Lead (stop the line: revert after 30 min red)", "evidence": red_ids[:12]},
+            "performance": {"min": round(slow_b + slow_pr), "cause": f"green batches over {h['batch']*60:.0f} min: {slow_b:.0f} min ({len(ok_b)}); "
+                            f"PR checks over {h['pr_checks']*60:.0f} min: {slow_pr:.0f} min ({len(pr_runs)})", "owner": "pipeline (the Lead)"},
+            "quality": {"min": round(len(iso_fail) * h["batch"] * 60 + resets * h["rereview"] * 60),
+                        "cause": f"{len(iso_fail)} isolated failed batches; {resets} Approve resets",
+                        "owner": "the lane whose PR failed; the reviewer for resets", "evidence": iso_fail[:12]}}
 
 
-def compute(f, std, lanes=None, prev=None):
-    now, h, q = iso(f["now"]), std["hours"], std["queue"]
-    lanes = lanes or std["lanes"]["build"]
-    inv = {k: [] for k in ("to_shape", "building", "in_review", "ci_queue", "founder_gate")}
-    named_open, named_merged = set(), set()
-    opn = set(f["bugs_open"])
-    for p in f["open_prs"]:
-        ids = {int(x) for x in QA_ID.findall(p["title"] + " " + p["body"])}
-        s = stage_of(p)
-        if s:
-            inv[s].append({"pr": p["number"], "title": p["title"][:80], "breaker": bool(BREAKER.search(p["title"]))})
-            named_open |= ids
-    for p in f["merged_prs"]:
-        named_merged |= {int(x) for x in QA_ID.findall(p["title"] + " " + p["body"])}
-    awaiting_qa = sorted((named_merged & opn) - named_open)
-    per = std["cluster_rows_per_pr_when_no_shared_cause"]
-    bars = {}
-    for key, c in f["clusters"].items():
-        open_rows = [r for r in c["rows"] if r in opn]
-        todo = [r for r in open_rows if r not in named_open and r not in awaiting_qa]
-        where = next((b for b, ks in f["bar"].items() if key in ks), "after")
-        items = 0 if not todo else (1 if c["one_pr"] else math.ceil(len(todo) / per))
-        bars.setdefault(where, []).append({"cluster": key, "name": c["name"], "open_rows": len(open_rows),
-                                           "rows_no_pr": len(todo), "items": items})
-        if items:
-            inv["to_shape"].append({"cluster": key, "bar": where, "items": items})
-    # standard hours of lane work left, by stage (EVM's 50/50 rule: a building item has half its build done)
-    def lane_h(stage, it):
-        rv = h["first_review"] + (h["breaker_review"] if it.get("breaker") else 0) + h["fixes"]
-        return {"to_shape": it.get("items", 1) * (h["shape"] + h["build_cluster"] + h["pr_checks"] + rv),
-                "building": h["build_row"] / 2 + h["pr_checks"] + rv, "in_review": rv,
-                "ci_queue": 0.0, "founder_gate": 0.0}[stage]
-    def plan(stages_items, retest_rows):
-        work = sum(lane_h(s, it) for s, it in stages_items)
-        merges = sum(it.get("items", 1) for s, it in stages_items)
-        gate = any(s == "founder_gate" for s, _ in stages_items)
-        lane_t, queue_t = work / lanes, merges / q["prs_per_hour"]
-        qa_t = retest_rows * h["retest_row"] / std["lanes"]["qa"]
-        body = max(lane_t, queue_t + (h["founder_click"] if gate else 0), qa_t)
-        tail = (h["batch"] + h["retest_window"]) if merges else (h["retest_window"] if retest_rows else 0)
-        p50 = now + timedelta(hours=body + tail)
-        p90 = now + timedelta(hours=(body + tail) / std["buffer"]["oee"])
-        bind = "build lanes" if lane_t >= queue_t and lane_t >= qa_t else ("merge queue" if queue_t >= qa_t else "qa retest")
-        return {"work_h": round(work, 2), "merges": merges, "lane_h": round(lane_t, 2), "queue_h": round(queue_t, 2),
-                "qa_h": round(qa_t, 2), "constraint": bind, "p50": p50.isoformat(), "p90": p90.isoformat(),
-                "p50_ist": ist(p50), "p90_ist": ist(p90)}
-    flight = [(s, it) for s in ("building", "in_review", "ci_queue", "founder_gate") for it in inv[s]]
-    rows_in = lambda b: sum(x["open_rows"] for x in bars.get(b, []))
-    acc, dates, scope = list(flight), {}, {}
-    dates["in_flight"] = plan(acc, len(awaiting_qa))
-    rows_acc = len(awaiting_qa)
-    for b in ("film1", "r1", "after"):
-        acc += [("to_shape", it) for it in inv["to_shape"] if it["bar"] == b]
-        rows_acc += rows_in(b)                            # every open row of the bar needs its retest
-        dates[b] = plan(acc, rows_acc)
-    inventory = {k: len(v) for k, v in inv.items()}
-    inventory["to_shape_items"] = sum(it["items"] for it in inv["to_shape"])
-    inventory["merged_awaiting_qa_rows"] = len(awaiting_qa)
-    inventory["proven_works"] = f"{f['works'][0]}/{f['works'][1]}"
-    inventory["bugs_open"] = len(opn)
-    loss = losses(f, std)
+# ---------- compute ----------
+LEVERS = [("build_lanes", 2, "+2 build lanes", "two more cloud sessions (weekly plan), US$0 paid", "more PRs waiting for review and the queue; the cap of 8 holds them"),
+          ("reviewer_lanes", 2, "+2 reviewer lanes", "two more fresh reviewer sessions (weekly plan), US$0 paid", "none while each reviewer stays fresh (REVIEW.md §6)"),
+          ("check_places", 1, "+1 check place (max_parallel_checks 3)", "needs more runner jobs: 3 x 60 + 56 > the 180 cap (P-1104); larger runners are paid per minute (founder's question)", "a failed batch throws away more stacked work"),
+          ("qa_lanes", 1, "+1 qa retest lane", "one more cloud session (weekly plan), US$0 paid", "none: retests read only"),
+          ("founder_24h", 0, "founder clicks at any hour", "the founder's night hours", "none")]
+
+
+def run_schedule(rows, T, res, now, targets):
+    R = schedule(rows, T, res, now)
+    out = {}
+    for b, ids in targets.items():
+        end, chain = critical_chain(R, ids)
+        buf = ssq_buffer(chain)
+        out[b] = {"p50_h": round(end, 2), "buffer_h": round(buf, 2), "chain": chain,
+                  "p50": (now + timedelta(hours=end)).isoformat(), "p90": (now + timedelta(hours=end + buf)).isoformat()}
+    return R, out
+
+
+def compute(f, std, meas, res, manual=None, prev=None, baseline=None, levers=True):
+    now = iso(f["now"])
+    T = task_times(std, meas)
+    rows, awaiting = build_plan(f, manual)
+    for r in rows:
+        if r["stage"] == "to_shape" and r.get("type") in ("product", "test") and not r.get("size"):
+            r["size_assumed"] = "M"                        # unshaped: planned as M until shaped (the table says so)
+    pick = lambda bars: [r["id"] for r in rows if r["bar"] in bars]
+    targets = {"flight": [r["id"] for r in rows if r["stage"] in INFLIGHT], "film1": pick(("film1",)),
+               "r1": pick(("film1", "r1")), "after": pick(("film1", "r1", "after"))}
+    R, dates = run_schedule(rows, T, res, now, targets)
+    for d in dates.values():
+        d["p50_ist"], d["p90_ist"] = ist(iso(d["p50"])), ist(iso(d["p90"]))
+    starts = sorted([{"at": ist(now + timedelta(hours=e["start"])), "h": round(e["start"], 2), "lane": e["res"], "row": rid, "task": e["task"],
+                      "title": R[rid]["row"]["title"][:60]} for rid, x in R.items() for e in x["log"] if e["task"] in ("shape", "build", "review", "retest")],
+                    key=lambda s: (s["h"], s["row"]))
+    use = {}
+    for x in R.values():
+        for e in x["log"]:
+            k = e["res"] or "GitHub runners (PR checks)"
+            use.setdefault(k, {}); use[k][x["row"]["type"]] = round(use[k].get(x["row"]["type"], 0) + e["end"] - e["start"], 1)
+    lever_rows = []
+    if levers:
+        for key, add, name, cost, risk in LEVERS:
+            r2 = json.loads(json.dumps(res))
+            if key == "founder_24h":
+                r2["founder_hours_ist"] = [0, 24]
+            else:
+                r2[key] = res[key] + add
+            _, d2 = run_schedule(rows, T, r2, now, {"film1": targets["film1"], "r1": targets["r1"]})
+            lever_rows.append({"lever": name, "film1_sooner_h": round(dates["film1"]["p50_h"] - d2["film1"]["p50_h"], 1),
+                               "r1_sooner_h": round(dates["r1"]["p50_h"] - d2["r1"]["p50_h"], 1), "cost": cost, "quality_risk": risk})
     stamp = now.astimezone(timezone.utc)
-    out = {
-        "id": "F-" + stamp.strftime("%Y%m%dT%H%MZ"), "generated_at": stamp.isoformat(), "method": "ESTIMATION.md standard capacity (replaces P-1110 (4))",
-        "standards": "product/state/standards.json (approved 18 Dec 2026)", "sources": f.get("sources", {}),
-        "inventory": inventory, "inventory_detail": {k: v for k, v in inv.items()}, "merged_awaiting_qa": awaiting_qa,
-        "bugs_by_bar": {b: {"clusters": len(v), "open_rows": sum(x["open_rows"] for x in v),
-                            "rows_no_pr": sum(x["rows_no_pr"] for x in v), "items": sum(x["items"] for x in v)}
-                        for b, v in bars.items()},
-        "bugs_by_cluster": {x["cluster"]: {k: x[k] for k in ("name", "open_rows", "rows_no_pr", "items")} | {"bar": b}
-                            for b, v in bars.items() for x in v},
-        "constraint": {"queue_prs_per_hour": q["prs_per_hour"], "queue_basis": f"batch_size {q['batch_size']} x 1 batch/h landing "
-                       f"(max_parallel_checks {q['max_parallel_checks']}, the 2nd stacked on the 1st; batch {h['batch']} h) with main green",
-                       "lanes": lanes, "lane_items_per_hour": round(lanes / h["item_total"], 2),
-                       "binding": dates["film1"]["constraint"],
-                       "mergify_now": f.get("mergify")},
-        "dates": dates, "buffer": std["buffer"], "losses": loss,
-    }
-    out["date_list"] = sorted({d[k] for d in dates.values() for k in ("p50_ist", "p90_ist")})
-    # (g) forecast vs actual
-    if prev:
-        p_old, p_new = iso(prev["dates"]["film1"]["p50"]), iso(dates["film1"]["p50"])
-        elapsed = (now - iso(prev["generated_at"])).total_seconds() / 60
-        slip = round((p_new - p_old).total_seconds() / 60)
-        grew = inventory["to_shape_items"] + sum(inventory[k] for k in ("building", "in_review", "ci_queue", "founder_gate")) - \
-            (prev["inventory"].get("to_shape_items", 0) + sum(prev["inventory"].get(k, 0) for k in ("building", "in_review", "ci_queue", "founder_gate")))
-        named = max(("availability", "performance", "quality"), key=lambda k: loss[k]["min"])
-        if slip <= 0:
-            why = "on plan or ahead"
-        elif loss[named]["min"] > 0:
-            why = f"{named}: {loss[named]['cause']} ({loss[named]['min']} min; owner {loss[named]['owner']})"
+    out = {"id": "F-" + stamp.strftime("%Y%m%dT%H%MZ"), "generated_at": stamp.isoformat(),
+           "method": "ESTIMATION.md: reference classes, CPM with resource-constrained scheduling, Critical Chain (replaces P-1110 (4))",
+           "sources": f.get("sources", {}), "resources": res,
+           "task_times": {k: {kk: v[kk] for kk in ("p50", "p90", "basis", "n", "ids")} for k, v in T.items()},
+           "inventory": {s: sum(1 for r in rows if r["stage"] == s) for s in STAGES} | {
+               "merged_awaiting_qa_rows": len(awaiting), "proven_works": f"{f['works'][0]}/{f['works'][1]}", "bugs_open": len(f["bugs_open"]),
+               "by_type": {t: sum(1 for r in rows if r["type"] == t) for t in ST.TYPES}},
+           "plan_problems": plan_problems(rows), "merged_awaiting_qa": awaiting,
+           "dates": {b: {k: v for k, v in d.items() if k != "chain"} for b, d in dates.items()},
+           "critical_chain": {b: [{k: c[k] for k in ("row", "task", "start", "end", "res")} for c in dates[b]["chain"]] for b in ("film1", "r1")},
+           "lane_starts": starts[:60], "resource_use_h": use, "levers": lever_rows,
+           "rows": [{k: r.get(k) for k in ("id", "title", "type", "stage", "bar", "size", "size_assumed", "pr", "qa_rows", "depends_on")} |
+                    {"files": len(r["files"]), "start": ist(now + timedelta(hours=R[r["id"]]["log"][0]["start"])) if R[r["id"]]["log"] else None,
+                     "end": ist(now + timedelta(hours=R[r["id"]]["end"])) if R[r["id"]]["end"] is not None else None} for r in rows],
+           "losses": losses(f, std)}
+    out["date_list"] = sorted({d[k] for d in out["dates"].values() for k in ("p50_ist", "p90_ist")})
+    out["buffer_status"] = {}
+    for b in ("film1", "r1"):
+        d = dates[b]
+        if baseline and b in baseline.get("bars", {}):
+            bl = baseline["bars"][b]
+            consumed = max(0.0, (iso(d["p50"]) - iso(bl["p50"])).total_seconds() / 3600) / max(0.1, bl["buffer_h"])
+            complete = max(0.0, min(1.0, 1 - sum(c["p50"] for c in d["chain"]) / max(0.1, bl["chain_work_h"])))
+            out["buffer_status"][b] = {"consumed": round(consumed, 2), "complete": round(complete, 2), "zone": fever(consumed, complete), "baseline": baseline["id"]}
         else:
-            why = f"scope added: inventory +{grew} items (not a loss; the Lead names the source)" if grew > 0 else \
-                  "unattributed: no loss measured and no scope added (the Lead investigates)"
-        out["vs_actual"] = {"previous_id": prev["id"], "minutes_since": round(elapsed), "film1_p50_before": prev["dates"]["film1"]["p50_ist"],
-                            "film1_p50_now": dates["film1"]["p50_ist"], "slip_min": slip, "attributed_to": why}
-    return out
+            out["buffer_status"][b] = {"consumed": 0.0, "complete": 0.0, "zone": "green", "baseline": "this run (the first)"}
+    out["_baseline"] = {"id": out["id"], "bars": {b: {"p50": dates[b]["p50"], "buffer_h": dates[b]["buffer_h"],
+                                                      "chain_work_h": round(sum(c["p50"] for c in dates[b]["chain"]), 2)} for b in ("film1", "r1")}}
+    if prev:
+        loss = out["losses"]
+        slip = round((iso(out["dates"]["film1"]["p50"]) - iso(prev["dates"]["film1"]["p50"])).total_seconds() / 60)
+        named = max(("availability", "performance", "quality"), key=lambda k: loss[k]["min"])
+        grew = sum(out["inventory"][s] for s in STAGES) - sum(prev.get("inventory", {}).get(s, 0) for s in STAGES)
+        why = "on plan or ahead" if slip <= 0 else (
+            f"{named}: {loss[named]['cause']} ({loss[named]['min']} min; owner {loss[named]['owner']})" if loss[named]["min"] > 0 else
+            (f"scope added: +{grew} rows (not a loss; the Lead names the source)" if grew > 0 else "unattributed (the Lead investigates)"))
+        out["vs_actual"] = {"previous_id": prev["id"], "film1_p50_before": prev["dates"]["film1"]["p50_ist"],
+                            "film1_p50_now": out["dates"]["film1"]["p50_ist"], "slip_min": slip, "attributed_to": why}
+    return out, rows
 
 
 def table(fc):
     i, L = fc["inventory"], fc["losses"]
-    lines = [f"Forecast {fc['id']} ({ist(iso(fc['generated_at']))}) - standard capacity, ESTIMATION.md",
-             f"(a) inventory: to shape {i['to_shape']} clusters ({i['to_shape_items']} PRs) · building {i['building']} · in review {i['in_review']}"
-             f" · CI/queue {i['ci_queue']} · founder gate {i['founder_gate']} · merged awaiting qa {i['merged_awaiting_qa_rows']} rows"
-             f" · proven {i['proven_works']} · bugs open {i['bugs_open']}",
-             "    bugs by bar: " + "; ".join(f"{b} {v['clusters']} clusters/{v['open_rows']} rows ({v['rows_no_pr']} with no PR)"
-                                         for b, v in fc["bugs_by_bar"].items()),
-             f"(c) constraint: queue {fc['constraint']['queue_prs_per_hour']} PRs/h ({fc['constraint']['queue_basis']}); "
-             f"lanes {fc['constraint']['lanes']} x 1/{7.5} h = {fc['constraint']['lane_items_per_hour']} items/h; binding: {fc['constraint']['binding']}",
-             "| Bar | Work h | Merges | Lanes h | Queue h | qa h | Constraint | P50 | P90 |", "|---|---|---|---|---|---|---|---|---|"]
+    o = [f"Forecast {fc['id']} ({ist(iso(fc['generated_at']))}) - ESTIMATION.md (reference classes, CPM, Critical Chain)",
+         f"inventory: to shape {i['to_shape']} · ready {i['ready']} · building {i['building']} · in review {i['in_review']} · founder gate {i['founder_gate']}"
+         f" · CI/queue {i['ci_queue']} · merged awaiting qa {i['merged_awaiting_qa_rows']} rows · proven {i['proven_works']} · bugs open {i['bugs_open']}",
+         "rows by type: " + ", ".join(f"{k} {v}" for k, v in i["by_type"].items()),
+         "| Chain | P50 (medians) | Buffer (SSQ) | P90 = P50 + buffer | Buffer zone |", "|---|---|---|---|---|"]
     for b, d in fc["dates"].items():
-        lines.append(f"| {b} | {d['work_h']} | {d['merges']} | {d['lane_h']} | {d['queue_h']} | {d['qa_h']} | {d['constraint']} | {d['p50_ist']} | {d['p90_ist']} |")
-    lines.append(f"(f) P90 buffer: {fc['buffer']['name']}: P90 = now + (P50 - now) / {fc['buffer']['oee']}")
-    lines.append(f"(e) losses over {L['window_min']} min: availability {L['availability']['min']} min ({L['availability']['cause']}; "
-                 f"{L['availability']['owner']}) · performance {L['performance']['min']} min ({L['performance']['cause']}) · "
-                 f"quality {L['quality']['min']} min ({L['quality']['cause']})")
+        z = fc["buffer_status"].get(b)
+        o.append(f"| {b} | {d['p50_ist']} | {d['buffer_h']} h | {d['p90_ist']} | " +
+                 (f"{z['zone']} ({z['consumed']:.0%} used, {z['complete']:.0%} done)" if z else "-") + " |")
+    for b in ("film1", "r1"):
+        ch = fc["critical_chain"][b]
+        o.append(f"critical chain to {b} ({len(ch)} tasks): " + " -> ".join(f"{c['row']}:{c['task']}" for c in ch[-14:]))
+    o.append("next starts: " + "; ".join(f"{s['at'][4:-4]} {s['lane']} {s['row']} {s['task']}" for s in fc["lane_starts"] if s["task"] in ("build", "shape", "retest"))[:600])
+    o.append("levers (hours sooner, Film 1 / R1): " + "; ".join(f"{l['lever']} {l['film1_sooner_h']}/{l['r1_sooner_h']}" for l in fc["levers"]))
+    o.append(f"losses over {L['window_min']} min (beside the plan, never in it): availability {L['availability']['min']} min ({L['availability']['cause']})"
+             f" · performance {L['performance']['min']} min · quality {L['quality']['min']} min ({L['quality']['cause']})")
     v = fc.get("vs_actual")
-    lines.append(f"(g) vs actual: Film 1 P50 {v['film1_p50_before']} -> {v['film1_p50_now']}, slip {v['slip_min']} min = {v['attributed_to']}"
-                 if v else "(g) vs actual: first forecast, no earlier line")
-    lines.append(f"Cite as forecast:{fc['id']}")
-    return "\n".join(lines)
+    o.append(f"vs actual: Film 1 P50 {v['film1_p50_before']} -> {v['film1_p50_now']}, slip {v['slip_min']} min = {v['attributed_to']}" if v else "vs actual: first forecast")
+    o += fc["plan_problems"][:10]
+    o.append(f"Cite as forecast:{fc['id']}")
+    return "\n".join(o)
 
 
-# ---------- the check ----------
+# ---------- 4. the check ----------
 FORECAST_WORDS = re.compile(r"\bP50\b|\bP90\b|forecast|\bETA\b|\best\.|plan date|\bexpected\b|\blands?\b|done by|\bclos(e|es) by", re.I)
 DAY = re.compile(r"\b(\d{1,2}) (Dec|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov)\b|\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w* (\d{1,2})\b|\b20\d\d-(\d\d)-(\d\d)\b")
-MON = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 
 
 def days_in(s):
-    out = set()
-    for m in DAY.finditer(s):
-        if m.group(1):
-            out.add(int(m.group(1)))
-        elif m.group(4):
-            out.add(int(m.group(4)))
-        else:
-            out.add(int(m.group(6)))
-    return out
+    return {int(m.group(1) or m.group(4) or m.group(6)) for m in DAY.finditer(s)}
 
 
 def verify_lines(added, fc, ref_time):
-    """added: [(path, line)]. -> list of FAIL strings."""
-    fails, any_fc = [], False
-    ok_days = set()
+    fails, any_fc, ok_days = [], False, set()
     for d in fc.get("date_list", []):
         ok_days |= days_in(d)
     for path, line in added:
-        is_csv = path.endswith("completion-register.csv")
-        if is_csv:
-            cells = next(__import__("csv").reader([line]), [])
-            eta = cells[9].strip() if len(cells) > 9 else ""
-            if not eta or not days_in(eta):
+        if path.endswith("completion-register.csv"):
+            cells = next(csv.reader([line]), [])
+            if not (len(cells) > 9 and days_in(cells[9])):
                 continue
-            text = line
-        else:
-            if not (FORECAST_WORDS.search(line) and days_in(line)):
-                continue
-            text = line
+        elif not (FORECAST_WORDS.search(line) and days_in(line)):
+            continue
         any_fc = True
-        m = re.search(r"forecast:(F-\d{8}T\d{4}Z)", text)
-        short = text.strip()[:110]
+        m, short = re.search(r"forecast:(F-\d{8}T\d{4}Z)", line), line.strip()[:110]
         if not m:
             fails.append(f"FAIL hand-typed forecast (no forecast:<id>): {path}: {short}")
         elif m.group(1) != fc.get("id"):
             fails.append(f"FAIL cites {m.group(1)}, the latest is {fc.get('id')}: {path}: {short}")
-        else:
-            bad = days_in(text) - ok_days
-            if bad:
-                fails.append(f"FAIL date(s) {sorted(bad)} not in {fc['id']} ({', '.join(fc.get('date_list', []))}): {path}: {short}")
+        elif days_in(line) - ok_days:
+            fails.append(f"FAIL date(s) {sorted(days_in(line) - ok_days)} not in {fc['id']}: {path}: {short}")
     if any_fc and fc.get("generated_at"):
         age = (ref_time - iso(fc["generated_at"])).total_seconds() / 3600
         if age > MAX_AGE_H:
@@ -414,133 +650,136 @@ def verify(base, now):
     if diff.returncode != 0:
         diff = git("diff", "-U0", "--no-color", base, "HEAD", "--", *FOUNDER_FILES, *FOUNDER_DIRS)
         if diff.returncode != 0:
-            print(f"FAIL forecast check: git diff against {base} failed: {diff.stderr.strip()[:120]}")
-            return 1
+            print(f"FAIL forecast check: git diff against {base} failed: {diff.stderr.strip()[:120]}"); return 1
     added, path = [], None
     for l in diff.stdout.splitlines():
         if l.startswith("+++ "):
             path = l[6:] if l.startswith("+++ b/") else None
         elif l.startswith("+") and path and founder_facing(path):
             added.append((path, l[1:]))
-    p = os.path.join(STATE, "forecast.json")
-    fc = json.load(open(p)) if os.path.exists(p) else {}
+    fc = jload("forecast.json", {})
     head_t = git("log", "-1", "--format=%cI", "HEAD").stdout.strip()
-    ref_time = now or (iso(head_t) if head_t else datetime.now(timezone.utc))
-    fails, any_fc = verify_lines(added, fc, ref_time)
+    fails, any_fc = verify_lines(added, fc, now or (iso(head_t) if head_t else datetime.now(timezone.utc)))
     if any_fc and not fc:
-        fails.append("FAIL a founder-facing forecast line was added but product/state/forecast.json is missing")
+        fails.append("FAIL a founder-facing forecast line was added but state/forecast.json is missing")
+    plan = jload("plan.json", {"rows": []})
+    fails += plan_problems(plan.get("rows", []))
     for x in fails:
         print(x)
-    print(f"forecast check: {len(added)} added founder-facing lines read, {'FAIL' if fails else 'PASS'}"
-          f" (latest {fc.get('id', 'none')}, ESTIMATION.md (g))")
+    print(f"forecast check: {len(added)} added founder-facing lines, {len(plan.get('rows', []))} plan rows read, "
+          f"{'FAIL' if fails else 'PASS'} (latest {fc.get('id', 'none')})")
     return 1 if fails else 0
 
 
 # ---------- self-test ----------
 def self_test():
-    std = json.load(open(os.path.join(STATE, "standards.json")))
-    bad = 0
-    def check(name, cond):
+    std, bad = json.load(open(os.path.join(STATE, "standards.json"))), 0
+    def ck(name, c):
         nonlocal bad
-        print(("PASS " if cond else "FAIL ") + name)
-        bad += 0 if cond else 1
-    # 1. ESTIMATION.md's table carries the same approved numbers as standards.json
+        print(("PASS " if c else "FAIL ") + name); bad += 0 if c else 1
     est = open(os.path.join(PH, "ESTIMATION.md"), encoding="utf-8").read()
-    for k, v in std["hours"].items():
-        row = next((l for l in est.splitlines() if f"`{k}`" in l), "")
-        check(f"ESTIMATION.md row `{k}` says {v} h", bool(re.search(rf"\|\s*{v:g} h\b", row)))
-    # 2. compute on a planted inventory
-    now = datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc)
+    for k in ("build:S", "build:M", "build:L", "review:S", "checks:S", "batch:product", "rereview", "founder_click", "retest_row"):
+        ck(f"ESTIMATION.md's class table names `{k}`", f"`{k}`" in est)
+    now = datetime(2026, 12, 18, 4, 30, tzinfo=timezone.utc)       # 10:00 IST: inside the founder's window
     t = lambda m: (now - timedelta(minutes=m)).isoformat()
-    f = {"now": now.isoformat(), "since": t(24 * 60), "bugs_open": [1, 2, 3, 4, 5, 6], "works": [110, 110],
-         "clusters": {"A": {"name": "a", "rows": [1, 2], "one_pr": True}, "B": {"name": "b", "rows": [3, 4, 5, 6], "one_pr": False}},
-         "bar": {"film1": ["A"], "r1": ["B"], "after": []},
-         "open_prs": [{"number": 10, "title": "screens: x", "draft": True, "head": "claude/x", "labels": [], "body": "", "created_at": t(60), "updated_at": t(5)},
-                      {"number": 11, "title": "runtime: sign-in y QA-3", "draft": False, "head": "claude/y", "labels": [], "body": "", "created_at": t(60), "updated_at": t(5)},
-                      {"number": 12, "title": "screens: z", "draft": False, "head": "claude/z", "labels": ["review: approved"], "body": "", "created_at": t(60), "updated_at": t(5)},
-                      {"number": 13, "title": "pipeline: p", "draft": False, "head": "claude/p", "labels": ["review: approved"], "body": "", "created_at": t(60), "updated_at": t(5)},
-                      {"number": 14, "title": "records: r", "draft": False, "head": "lead/r", "labels": [], "body": "", "created_at": t(60), "updated_at": t(5)}],
-         "merged_prs": [{"number": 9, "title": "screens: fix QA-4", "draft": False, "head": "claude/q", "labels": [], "body": "", "created_at": t(300), "updated_at": t(60), "merged_at": t(60)}],
-         "runs": [{"id": 1, "head_branch": "mergify/merge-queue/a", "conclusion": "failure", "run_started_at": t(300), "updated_at": t(250), "created_at": t(300)},
-                  {"id": 2, "head_branch": "mergify/merge-queue/b", "conclusion": "failure", "run_started_at": t(240), "updated_at": t(200), "created_at": t(240)},
-                  {"id": 3, "head_branch": "mergify/merge-queue/c", "conclusion": "success", "run_started_at": t(190), "updated_at": t(110), "created_at": t(190)},
-                  {"id": 4, "head_branch": "mergify/merge-queue/d", "conclusion": "failure", "run_started_at": t(100), "updated_at": t(50), "created_at": t(100)},
-                  {"id": 5, "head_branch": "mergify/merge-queue/e", "conclusion": "success", "run_started_at": t(45), "updated_at": t(5), "created_at": t(45)}],
-         "approves": {"11": ["aaaaaaa", "bbbbbbb"]}}
-    fc = compute(f, std, lanes=2)
-    i = fc["inventory"]
-    check("stages: building 1, in review 1, CI/queue 1, founder gate 1, records left out",
-          (i["building"], i["in_review"], i["ci_queue"], i["founder_gate"]) == (1, 1, 1, 1))
-    check("QA-4 merged and open = merged awaiting qa", fc["merged_awaiting_qa"] == [4])
-    check("cluster A (one PR) to shape; B: rows 5, 6 with no PR = 1 PR", fc["bugs_by_cluster"]["A"]["items"] == 1 and fc["bugs_by_cluster"]["B"]["items"] == 1)
-    L = fc["losses"]
-    check("availability = 2 failed batches in a row, until the next green (140 min)", L["availability"]["min"] == 140)
-    check("performance = green batch 80 min over 60 (20 min)", L["performance"]["min"] == 20)
-    check("quality = 1 isolated failed batch (60) + 1 Approve reset (45)", L["quality"]["min"] == 105)
-    d = fc["dates"]["in_flight"]
-    # lane work: building 2+0.75+1.75 = 4.5; in review (breaker) 2.75 -> 7.25 h / 2 lanes = 3.625; queue 4/4 = 1 + founder 1
-    check("in-flight lane hours 3.62 h, P50 = now + 3.625 + 1 + 2", abs(iso(d["p50"]) - (now + timedelta(hours=6.625))).total_seconds() < 60)
-    check("P90 = now + (P50 - now) / 0.85", abs((iso(d["p90"]) - now).total_seconds() - 6.625 * 3600 / 0.85) < 60)
-    check("dates only grow with the bar", iso(fc["dates"]["film1"]["p50"]) >= iso(d["p50"]) and iso(fc["dates"]["r1"]["p50"]) >= iso(fc["dates"]["film1"]["p50"])
-          and iso(fc["dates"]["after"]["p50"]) >= iso(fc["dates"]["r1"]["p50"]))
-    prev = json.loads(json.dumps(fc)); prev["id"] = "F-20261218T0700Z"; prev["generated_at"] = (now - timedelta(hours=3)).isoformat()
-    prev["dates"]["film1"]["p50"] = (iso(fc["dates"]["film1"]["p50"]) - timedelta(minutes=90)).isoformat()
-    fc2 = compute(f, std, lanes=2, prev=prev)
-    check("a 90 min slip is attributed to the largest loss (availability)", fc2["vs_actual"]["slip_min"] == 90 and fc2["vs_actual"]["attributed_to"].startswith("availability"))
-    # 3. the check: hand-typed, stale, wrong id, wrong date fail; fresh output passes
-    good_day = fc["dates"]["film1"]["p50_ist"]   # e.g. "Fri 18 Dec 16:37 IST"
-    ok = f"Film 1 path P50 {good_day} (forecast:{fc['id']})"
+    meas = {"classes": {"S": {"build": {"median": 2.0, "p90": 4.0, "n": 9, "basis": "measured", "ids": ["#1"]},
+                              "review": {"median": 1.0, "p90": 2.0, "n": 9, "basis": "measured"}, "checks": {"median": 0.5, "p90": 0.75, "n": 9, "basis": "measured"}},
+                        "M": {"build": {"median": 3.0, "p90": 6.0, "n": 3, "basis": "measured, n<5"}}},
+            "types": {}, "measures": {"batch": {"median": 1.0, "p90": 1.5, "n": 40, "basis": "measured"}}}
+    T = task_times(std, meas)
+    ck("a measured class uses its median (S build 2 h, n 9)", T["build:S"]["p50"] == 2.0 and T["build:S"]["basis"] == "measured")
+    ck("n<5 is kept and labelled", T["build:M"]["basis"] == "measured, n<5" and T["build:M"]["p50"] == 3.0)
+    ck("no healthy sample: the approved proposal, labelled", T["build:L"]["p50"] == 6.0 and T["build:L"]["basis"].startswith("proposed"))
+    A, W = STUDIO + "/web/src/", STUDIO + "/contracts/"
+    f = {"now": now.isoformat(), "since": t(1440), "bugs_open": [1, 2, 3, 4, 5], "works": [110, 110],
+         "clusters": {"A": {"name": "frame", "rows": [1, 2], "one_pr": True, "files": [], "paths": [A + "frame.tsx"]},
+                      "B": {"name": "cases", "rows": [3], "one_pr": True, "files": [], "paths": [A + "cases.tsx"]},
+                      "C": {"name": "uses", "rows": [5], "one_pr": True, "files": [], "paths": [A + "list.tsx"]}},
+         "bar": {"film1": ["A", "B"], "r1": ["C"], "after": []},
+         "open_prs": [{"number": 10, "title": "screens: shell", "draft": True, "head": "claude/x", "labels": [], "body": "QA-4",
+                       "created_at": t(60), "updated_at": t(5), "files": [{"filename": A + "frame.tsx", "status": "modified"}, {"filename": W + "case.ts", "status": "modified"}]},
+                      {"number": 11, "title": "pipeline: queue", "draft": False, "head": "claude/p", "labels": ["review: approved"], "body": "",
+                       "created_at": t(60), "updated_at": t(5), "files": [{"filename": ".github/workflows/ci.yml", "status": "modified"}]},
+                      {"number": 12, "title": "records: rows", "draft": False, "head": "lead/r", "labels": ["review: approved"], "body": "",
+                       "created_at": t(60), "updated_at": t(5), "files": [{"filename": REL + "/DECISIONS.md", "status": "modified"}]}],
+         "merged_prs": [], "runs": [], "approves": {}, "imports": {A + "list.tsx": [W + "case.ts"]}}
+    res = jload("resources.json")
+    fc, rows = compute(f, std, meas, res, levers=False)
+    by = {r["id"]: r for r in rows}
+    ck("types by files: PR-10 product, PR-11 pipeline, PR-12 records", (by["PR-10"]["type"], by["PR-11"]["type"], by["PR-12"]["type"]) == ("product", "pipeline", "records"))
+    ck("stages: PR-10 building, PR-11 founder gate, PR-12 CI/queue", (by["PR-10"]["stage"], by["PR-11"]["stage"], by["PR-12"]["stage"]) == ("building", "founder_gate", "ci_queue"))
+    dep = lambda r: [d["id"] for d in by[r]["depends_on"]]
+    ck("a shared file chains rows: CL-A after PR-10 (frame.tsx)", dep("CL-A") == ["PR-10"])
+    ck("a contract change precedes its importer: CL-C after PR-10 (case.ts)", dep("CL-C") == ["PR-10"] and by["CL-C"]["depends_on"][0]["why"] == "contract")
+    ck("independent rows run in parallel: CL-B has no predecessor", dep("CL-B") == [])
+    st = {r["id"]: r for r in fc["rows"]}
+    ck("CL-B starts now, beside PR-10", st["CL-B"]["start"] == ist(now))
+    ch = [c["row"] + ":" + c["task"] for c in fc["critical_chain"]["film1"]]
+    ck("the Film 1 critical chain runs through PR-10's merge into CL-A", "PR-10:merge" in ch and ch[-1].startswith("CL-A"))
+    d = fc["dates"]["film1"]
+    ck("P90 = P50 + one SSQ buffer, no per-task padding", abs((iso(d["p90"]) - iso(d["p50"])).total_seconds() / 3600 - d["buffer_h"]) < 0.02 and d["buffer_h"] > 0)
+    ck("non-product work is on the schedule: records and pipeline batches use the check places",
+       "records" in fc["resource_use_h"].get("queue:records", {}) and "pipeline" in fc["resource_use_h"].get("queue:pipeline", {}))
+    ck("the founder's click is on the pipeline row's path", "pipeline" in fc["resource_use_h"].get("founder", {}))
+    ck("fever chart: 50% used at 20% done is red; 20% used at 50% done is green", fever(0.5, 0.2) == "red" and fever(0.2, 0.5) == "green")
+    ck("a ready row without files fails the plan check", any("lacks files" in x for x in plan_problems([{"id": "UI-9", "stage": "ready", "type": "product", "size": "S", "files": [], "depends_on": []}])))
+    ck("a ready row without size fails", any("size" in x for x in plan_problems([{"id": "UI-9", "stage": "ready", "type": "product", "files": ["a"], "depends_on": []}])))
+    ck("a to-shape row may lack them", plan_problems([{"id": "UI-9", "stage": "to_shape", "type": "product"}]) == [])
+    good = f"Film 1 P50 {d['p50_ist']} (forecast:{fc['id']})"
     r = lambda lines, at: verify_lines([("x/reports/r.md", l) for l in lines], fc, at)[0]
-    check("PASS on fresh output quoted with its id", r([ok], now + timedelta(minutes=30)) == [])
-    check("FAIL on a hand-typed date (no id)", any("hand-typed" in x for x in r(["Film 1 lands Sat 19 Dec 22:30 IST"], now)))
-    check("FAIL on a stale forecast.json (over 2 h)", any("h old" in x for x in r([ok], now + timedelta(hours=2, minutes=5))))
-    check("FAIL on an older forecast id", any("latest is" in x for x in r([ok.replace(fc["id"], "F-20261201T0000Z")], now)))
-    check("FAIL on a date not in the forecast", any("not in" in x for x in r([f"P50 Tue 29 Dec (forecast:{fc['id']})"], now)))
-    check("a record of the past (no forecast word) is not a forecast", r(["merged 17 Dec 15:35 IST, run 5002"], now) == [])
-    csv_line = 'CR-999,"x",R1.1,Release 1 capability,qa,Open,,,done when,Sat 19 Dec,,,yes,'
-    check("FAIL on a register ETA typed by hand", any("hand-typed" in x for x in verify_lines([("p/design/completion-register.csv", csv_line)], fc, now)[0]))
+    ck("PASS on fresh output quoted with its id", r([good], now + timedelta(minutes=30)) == [])
+    ck("FAIL on a hand-typed date", any("hand-typed" in x for x in r(["Film 1 lands Sat 19 Dec 22:30 IST"], now)))
+    ck("FAIL on a stale forecast.json (over 2 h)", any("h old" in x for x in r([good], now + timedelta(hours=2, minutes=5))))
+    ck("FAIL on an older id", any("latest is" in x for x in r([good.replace(fc["id"], "F-20261201T0000Z")], now)))
+    ck("FAIL on a date not in the forecast", any("not in" in x for x in r([f"P50 Tue 29 Dec (forecast:{fc['id']})"], now)))
+    ck("a record of the past is not a forecast", r(["merged 17 Dec 15:35 IST"], now) == [])
+    ck("FAIL on a register ETA typed by hand", any("hand-typed" in x for x in verify_lines(
+        [("p/design/completion-register.csv", 'CR-9,"x",R1.1,t,qa,Open,,,d,Sat 19 Dec,,,yes,')], fc, now)[0]))
     print(f"forecast self-test: {'PASS' if not bad else f'{bad} FAIL'}")
     return 1 if bad else 0
 
 
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("--now"); a.add_argument("--facts"); a.add_argument("--dump"); a.add_argument("--lanes", type=int)
-    a.add_argument("--no-write", action="store_true"); a.add_argument("--verify", action="store_true")
-    a.add_argument("--base", default="origin/main"); a.add_argument("--self-test", action="store_true")
+    a.add_argument("--now"); a.add_argument("--facts"); a.add_argument("--dump"); a.add_argument("--no-write", action="store_true")
+    a.add_argument("--verify", action="store_true"); a.add_argument("--base", default="origin/main"); a.add_argument("--self-test", action="store_true")
     o = a.parse_args()
     if o.self_test:
         return self_test()
-    now = iso(o.now) if o.now else datetime.now(timezone.utc)
     if o.verify:
         return verify(o.base, iso(o.now) if o.now else None)
-    hist = os.path.join(STATE, "forecast-history.jsonl")
-    prev = None
-    p = os.path.join(STATE, "forecast.json")
-    if os.path.exists(p):
-        prev = json.load(open(p))
-    since = iso(prev["generated_at"]) if prev and iso(prev["generated_at"]) < now and now - iso(prev["generated_at"]) < timedelta(hours=24) \
-        else now - timedelta(hours=24)
-    std = json.load(open(os.path.join(STATE, "standards.json")))
+    now = iso(o.now) if o.now else datetime.now(timezone.utc)
+    prev = jload("forecast.json")
+    prev = prev if prev and prev.get("dates", {}).get("film1", {}).get("p50") else None
+    since = iso(prev["generated_at"]) if prev and timedelta(0) < now - iso(prev["generated_at"]) < timedelta(hours=24) else now - timedelta(hours=24)
+    std, meas, res = jload("standards.json"), jload("standards-measured.json"), jload("resources.json")
+    manual = (jload("plan.json") or {}).get("rows", [])
     try:
         f = json.load(open(o.facts)) if o.facts else gather(now, since)
     except (RuntimeError, ValueError) as e:
         print(f"forecast: not computed: {e}"); return 3
     if o.dump:
         json.dump(f, open(o.dump, "w"), indent=1)
-    fc = compute(f, std, o.lanes, prev)
-    t = table(fc)
-    print(t)
-    if not o.no_write:
-        os.makedirs(STATE, exist_ok=True)
-        with open(p, "w") as w:
-            json.dump(fc, w, indent=1, default=str); w.write("\n")
-        with open(os.path.join(STATE, "forecast.md"), "w") as w:
-            w.write(t + "\n")
-        with open(hist, "a") as w:
-            w.write(json.dumps({"id": fc["id"], "inventory": fc["inventory"], "dates": {k: {"p50": v["p50_ist"], "p90": v["p90_ist"]} for k, v in fc["dates"].items()},
-                                "losses_min": {k: fc["losses"][k]["min"] for k in ("availability", "performance", "quality")},
-                                "vs_actual": fc.get("vs_actual")}) + "\n")
+    if o.facts and o.now:
+        f["now"] = now.isoformat()
+    baseline = jload("forecast-baseline.json")
+    fc, rows = compute(f, std, meas, res, manual, prev, baseline)
+    print(table(fc))
+    if o.no_write:
+        return 0
+    base = fc.pop("_baseline")
+    if not baseline:
+        json.dump(base, open(os.path.join(STATE, "forecast-baseline.json"), "w"), indent=1)
+    json.dump({"_what": "Plan rows (ESTIMATION.md). Rows from PRs and clusters are rebuilt each run; rows with source 'lead' are the Lead's, kept as written.",
+               "generated_by": fc["id"], "rows": rows}, open(os.path.join(STATE, "plan.json"), "w"), indent=1)
+    with open(os.path.join(STATE, "forecast.json"), "w") as w:
+        json.dump(fc, w, indent=1, default=str); w.write("\n")
+    with open(os.path.join(STATE, "forecast.md"), "w") as w:
+        w.write(table(fc) + "\n")
+    with open(os.path.join(STATE, "forecast-history.jsonl"), "a") as w:
+        w.write(json.dumps({"id": fc["id"], "dates": {k: {"p50": v["p50_ist"], "p90": v["p90_ist"]} for k, v in fc["dates"].items()},
+                            "buffer": fc["buffer_status"], "losses_min": {k: fc["losses"][k]["min"] for k in ("availability", "performance", "quality")},
+                            "vs_actual": fc.get("vs_actual")}) + "\n")
     return 0
 
 
