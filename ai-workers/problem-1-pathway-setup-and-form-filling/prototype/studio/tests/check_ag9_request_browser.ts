@@ -138,7 +138,7 @@ try {
   const missing2 = async () => ((await call("GET", `/runtime/cases/${c2.id}/checklist`, undefined, OFFICER)).body?.people as { lines: Line[] }[]).flatMap((x) => x.lines).filter((l) => !l.kept && ["not_requested", "requested", "rejected"].includes(l.state));
   const before4 = (await missing2()).length;
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/cases/${c2.id}`);
+  await page.goto(`/cases/${c2.id}/documents`);
   const caseBtn = page.locator("[data-request-case]");
   await caseBtn.waitFor({ timeout: 30_000 });
   const axe4 = await new AxeBuilder({ page }).include("[data-documents-panel]").withTags(TAGS).analyze();

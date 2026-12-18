@@ -207,6 +207,7 @@ await same("C7.6 / QA-229 pass (Ready to file)");
 await state("ready-to-file");
 
 // ---------------------------------------------------------------- C8.2's first step
+await p.locator("[data-case-tab=submission]").click(); await p.waitForURL(/\/submission$/);   // UI-9: Submission and fees is its own tab
 const recordBtn = p.locator("[data-submission]").getByRole("button", { name: /^Record the submission/ }).first();
 ok("C8.2 pass: \"Record the submission\" is enabled once the filing is Ready to file", await recordBtn.isEnabled());
 await press(recordBtn);
@@ -241,7 +242,7 @@ const fid2 = filingOf((await prepare(c2.id, officer)).p, P2)?.id ?? "";
 type Q = { subjectId: string; fact: string; required: boolean; hidden: boolean; group: string | null; value_type: string; collected_from: string; fills: { form: string }[]; value?: unknown };
 const q2 = ((await agent(c2.id))?.sections ?? []).flatMap((x: { questions: Q[] }) => x.questions)
   .find((q: Q) => q.subjectId === P2 && q.required && !q.hidden && !q.group && q.value_type === "text" && q.fills.some((x) => x.form === "IMM 5257"));
-await as(rep!); await p.goto(`${BASE}/cases/${c2.id}`);
+await as(rep!); await p.goto(`${BASE}/cases/${c2.id}/forms`);
 const filing2 = () => panel().locator(`[data-readiness-filing="${fid2}"]`);
 await filing2().waitFor({ timeout: 60_000 }); await settle();
 await press(filing2().getByRole("button", { name: "Review the filing" }));
