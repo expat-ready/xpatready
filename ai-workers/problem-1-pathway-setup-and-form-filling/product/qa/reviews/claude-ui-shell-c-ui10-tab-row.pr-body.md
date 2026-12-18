@@ -132,6 +132,12 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
 | check_x1_tabs_focus_browser.cjs | 48/48 |
 | check_signin_landing_browser.ts | 22/22 |
 
+## CI `fast` on a0fad06c (3 sweeps that pass on main): fixed
+* BK-2: the "+N" button has `aria-expanded` and no fold arrow. It is a menu button that opens the list of folded tabs, and concept §11.4 draws it as "+N", so it is now listed in `tests/check_bk2_fold_outs.ts` beside the other menu buttons. That file is outside the brief's list; this is the reason.
+* BK-3: the row's `<nav ref aria-label="Open items">` matched the "nav with no name" trail pattern because of the attribute order. The name now comes first: `<nav aria-label="Open items" ref>`.
+* PL-22c: "Close all" used `rounded-md`, which is not a token radius; it now uses `rounded`.
+* Locally: check_bk2 16/16, check_bk3 159/159, check_pl22_tokens_guard 28/28; `tsc` and `eslint` clean.
+
 ## Question for the tech lead
 Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?
 
