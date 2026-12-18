@@ -1,4 +1,6 @@
 import * as React from "react";
+import { NotFoundBody } from "@/components/not-found-page";   // QA-1344
+import { CONTENT_BACK, isNotFound } from "./bug-batch-b";   // QA-1344
 import { MustVerifySection } from "@/pages/must-verify-panel";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { GitMerge, Pencil, Plus, Save, Search, Undo2 } from "lucide-react";
@@ -138,7 +140,8 @@ export function FieldPage() {
   const [renaming, setRenaming] = React.useState(false); // G-CORE B2: the rename is confirmed in a dialog with "What this change touches"
   const savePlace = useAction(() => api(`/library/fields/${encodeURIComponent(key)}/placement`, { method: "POST", json: p }), { success: "Placement saved as a draft version", invalidate: inv });
   if (f.isLoading) return <Spinner label="Loading field" />;
-  if (f.isError) return <Notice tone="danger" title="Field not found">{(f.error as Error).message}</Notice>;
+  if (isNotFound(f.error)) return <NotFoundBody back={CONTENT_BACK.fields} />;   // QA-1344
+  if (f.isError) return <Notice tone="danger" title="This field could not be opened">{(f.error as Error).message}</Notice>;
   const v = f.data;
   const shown = (cur.labelChecked && cur.label) || fieldName(key);
   // C11.9 break round 2 minor: a retired field is read-only here until it is restored (each change would be refused).

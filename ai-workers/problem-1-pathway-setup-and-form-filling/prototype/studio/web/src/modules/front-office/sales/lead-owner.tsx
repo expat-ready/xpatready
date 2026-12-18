@@ -16,6 +16,7 @@ import { useOwners } from "./prospect-actions";
 import { staffApi, StaffApiError } from "./session";
 import { arrivedLabel } from "./time";
 import { placedOf } from "./placed-words.ts";
+import { useFirmZone } from "@/lib/firm-zone";
 const Timeline = z.object({ lines: z.array(z.object({ at: z.string(), kind: z.string(), type: z.string(), actor: z.string().nullable(), actorName: z.string().nullable(), summary: z.string(), refId: z.string().nullable() })), more: z.boolean() });
 const ASSIGNED = /assigned the lead to staff ([0-9a-f-]{36})/i;
 /** The lead's owner shown by the screen: null when nobody active owns it (none, or "(Inactive) Name", BR-4). */
@@ -65,6 +66,7 @@ export function AssignPanel({ lead, open, onOpenChange }: { lead: Lead; open: bo
 
 /** Who has owned the lead, and since when: its arrival, then each take and assign, oldest first (AG-2-13c rule 4). */
 export function OwnerHistory({ lead }: { lead: Lead }) {
+  const zone = useFirmZone();   // QA-613: times in the firm's zone, never the browser's
   const owners = useOwners();
   const t = useQuery({ queryKey: ["fo", "leads", "one", lead.id, "timeline", lead.ownerStaffId], queryFn: async () => Timeline.parse(await staffApi(`/front-office/leads/${lead.id}/timeline`)) });
   const all = t.data?.lines ?? [];
@@ -89,7 +91,7 @@ export function OwnerHistory({ lead }: { lead: Lead }) {
             <>
               {/* Empty or past the newest 500 lines, the section says so rather than standing blank (review m4, break 8). */}
               {lines.length ? <ol data-owner-history className="mt-2 flex flex-col gap-1.5">
-                {lines.map((x) => <li key={x.refId ?? x.at} className="flex flex-wrap justify-between gap-x-3 text-sm"><span>{words(x)}</span><time dateTime={x.at} className="text-text-muted">{arrivedLabel(x.at)}</time></li>)}
+                {lines.map((x) => <li key={x.refId ?? x.at} className="flex flex-wrap justify-between gap-x-3 text-sm"><span>{words(x)}</span><time dateTime={x.at} className="text-text-muted">{arrivedLabel(x.at, zone)}</time></li>)}
               </ol> : <p data-owner-history className="mt-2 text-sm text-text-muted">{t.data?.more ? "The owner changes are older than the newest 500 lines of this lead's history." : "No owner changes yet."}</p>}
               {lines.length && t.data?.more ? <p className="mt-1 text-xs text-text-muted">Older changes are not shown.</p> : null}
             </>

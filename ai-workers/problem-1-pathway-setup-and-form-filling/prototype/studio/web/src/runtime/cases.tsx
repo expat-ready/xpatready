@@ -5,7 +5,8 @@ import * as React from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, Plus, TriangleAlert, UserPlus } from "lucide-react";
 import { api, ApiError, getActor, isSessionPerson, personChosen, setActor, useAction, useActorId, useApi, useToast } from "@/lib/api";
-import { Button, Dialog, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
+import { Button, Dialog, Field, Input, Notice, Panel, Pill, Select, Table } from "@/components/ui/controls";
+import { sureOr } from "@/components/ui/confirm-dialog";   // UI-8: closing with typed values asks first
 import { Skeleton } from "@/components/ui/skeleton";
 import { casesLeaving, enterCasesAsStaff, Frame, leaveCasesAsStudio, PersonPicker, useWhere } from "@/components/frame"; // BK-3, BK-4a
 import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0): firm staff only, never the client view
@@ -13,6 +14,7 @@ import { PlatformFrame } from "@/modules/platform/frame";   // QA-1302: the firm
 import { CASE_OFFICER, isCasePerson, isClientPerson, isFirmStaff, PEOPLE as ALL_PEOPLE, personOf, STUDIO_AUTHOR } from "@/lib/simulated-people"; // BK-4a
 import { byPerson, caseWords, noRetryOnRefusal, Questionnaire, tabHash, toConfirmByTab, useCaseView, useCaseWhere, type CanAdd, type CaseInfo, type CasePerson } from "./questionnaire";
 import { FormsPanel } from "./forms";
+import { addPersonBiometricsLine } from "./cluster-s"; // CL-S QA-248
 import { ItemChannels } from "./item-channels"; // C11.6
 import { FindingsPanel } from "./findings";
 import { ReviewPage } from "./review";
@@ -53,7 +55,7 @@ import { CaseLinksLine, useNewCaseFromThisCase } from "./case-links"; // RQ-07 p
 import { CaseHeaderActions, useFillFirstScreen } from "./case-header"; // UI-6
 import type { MilestoneDeadline } from "../../../contracts/milestones";
 import { CaseAreaNav } from "./clients"; // CS-K1s
-import { useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
+import { unSimulated, useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
 import type { CaseListRow, OpenableRelease } from "../../../contracts/runtime";
 import { NotFoundBody } from "@/components/not-found-page";   // IR-12 BR-6
 import { KnownCase, NoSuchCase } from "./case-address";   // STRAY-CASE-NOTFOUND (QA-1343)
@@ -337,42 +339,84 @@ function NewCaseDialog({ close, initial, client }: { close: () => void; initial?
   const askedOff = initial && f.combinationId === initial && releases.isSuccess && !loadFailed && !combos.some((c) => c.combination_id === initial) ? notReady.find((r) => r.combination_id === initial) ?? null : undefined;
   const [earlier, setEarlier] = React.useState<Parameters<typeof EarlierStages>[0]["value"]>({});
   const earlierBody = earlierOf(chosenRelease, earlier);
-  const create = useAction(() => api<CaseInfo>("/runtime/cases", { method: "POST", json: { combinationId: chosen, ...(earlierBody ? { earlier: earlierBody } : {}), ...(f.reference.trim() ? { reference: f.reference } : {}), clientActor: f.clientActor, principal: { displayName: f.principal }, ...(team.representative ? { representative: team.representative } : {}), ...(team.officer ? { caseOfficers: [team.officer] } : {}), idempotencyKey: key } }), { success: (c) => `Case ${c.case_number} opened`, invalidate: [["runtime"]], onDone: (c) => { if (sp.has("open")) nav("/cases", { replace: true }); nav(`/cases/${c.id}`); } });
-  // Break m1: a 409 (the release stopped being ready while the dialog was open) reloads the list, so it is not offered again.
-  const submit = () => create.mutate(undefined, { onError: (e) => { if (e instanceof ApiError && e.status === 409) void releases.refetch(); const p = e instanceof ApiError ? e.problem.errors ?? [] : []; setErrors(Object.fromEntries(p.flatMap((x) => [[x.field.split(".")[0], x.message], [x.field, x.message]]))); } });
+  const create = useAction(() => api<CaseInfo>("/runtime/cases", { method: "POST", json: { combinationId: chosen, ...(earlierBody ? { earlier: earlierBody } : {}), ...(f.reference.trim() ? { reference: f.reference } : {}), clientActor: f.clientActor, principal: { displayName: f.principal }, ...(team.representative ? { representative: team.representative } : {}), ...(team.officer ? { caseOfficers: [team.officer] } : {}), idempotencyKey: key } }), { success: (c) => `Case ${c.case_number} opened`, invalidate: [["runtime"]], onDone: (c) => { if (sp.has("open")) nav("/cases", { replace: true }); nav(`/cases/${c.id}`); }, errorsInPlace: true });   // UI-8: the panel's summary says a refusal, never a toast over the fields
+  // UI-8 (UI-SHELL-POLISH §11.1, gap G21; GOV.UK error summary): a refused opening lists its problems at the top under
+  // "There is a problem", each linked to its field, with the same words on the field (BIC-13); focus moves to the summary.
+  const [problems, setProblems] = React.useState<{ field: string; message: string }[]>([]);
+  const summary = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => { if (problems.length) summary.current?.focus(); }, [problems]);
+  // Break m1: a 409 (the release stopped being ready while the panel was open) reloads the list, so it is not offered again.
+  const submit = () => create.mutate(undefined, { onError: (e) => {
+    if (e instanceof ApiError && e.status === 409) void releases.refetch();
+    const p = e instanceof ApiError ? e.problem.errors ?? [] : [];
+    setErrors(Object.fromEntries(p.flatMap((x) => [[x.field.split(".")[0], x.message], [x.field, x.message]])));
+    setProblems(p.length ? p : [{ field: "", message: e instanceof Error ? e.message : "The case could not be opened." }]);
+  } });
+  // IR-1, P-1019: with recording on, the prototype's own words leave the screen ("(simulated)", "Demo release"); with it
+  // off they stay, because the data is Sample (AGENTS rule 4).
+  const recording = useRecording();
+  const ids = { combinationId: "open-case-program", principal: "open-case-principal", reference: "open-case-reference", clientActor: "open-case-client" } as Record<string, string>;
+  const touched = React.useRef(false);
+  const NONE = !combos.length && !releases.isLoading && !loadFailed ? (notReady.length ? "No released combination is ready for new cases yet" : "Nothing is released yet") : undefined;
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title="Open a case" description="The case works from the combination's latest release, frozen now: a later release never changes it." guard
-      footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button busy={create.isPending} disabled={!combos.length} title={!combos.length && !releases.isLoading && !loadFailed ? (notReady.length ? "No released combination is ready for new cases yet" : "Nothing is released yet") : undefined} onClick={submit}>Open case</Button></>}>
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (combos.length) submit(); }}>
-        {askedOff !== undefined ? <div data-asked-off><Notice tone="warn" title={askedOff ? `"${askedOff.combination}" is not ready for new cases` : "That combination has no release a case can open on"}>{combos.length ? "Choose another released combination below, or ask the people who set it up." : "Ask the people who set it up."}</Notice></div> : null}
-        {releases.isLoading ? <Skeleton className="h-9 w-full" /> : loadFailed ? <Notice tone="warn" title="Could not load the released combinations">{releases.error instanceof Error ? releases.error.message : "Close this and try again."}</Notice> : !combos.length ? (notReady.length ? null : <Notice tone="warn" title="Nothing is released yet">A case opens only on a released combination.</Notice>) : (
-          <>
-          <Field label="Combination (released)" error={errors.combinationId}>
-            <Select value={chosen} onChange={(e) => setF({ ...f, combinationId: e.target.value })}>{combos.map((c) => <option key={c.combination_id} value={c.combination_id}>{c.combination} · {c.label}{c.demo ? " · Demo release" : ""}</option>)}</Select>
-          </Field>
-          {/* QA-158 (C5.5): a Demo release is marked wherever a release is shown, here as on Releases. */}
-          {chosenRelease?.demo ? <p className="flex flex-wrap items-center gap-2 text-xs text-text-muted" data-open-case-demo><Pill tone="warn">Demo release</Pill>Sample content: never counted as a real publish.</p> : null}
-          </>
-        )}
-        <EarlierStages release={chosenRelease} value={earlier} onChange={setEarlier} errors={errors} />
-        {notReady.length ? (
-          <Notice tone="warn" title={combos.length ? "Released, not ready for new cases" : "No released combination is ready for new cases yet"}>
-            <ul className="space-y-1 [overflow-wrap:anywhere]" data-testid="not-ready-for-cases">{notReady.map((r) => <li key={r.combination_id}><span className="font-medium">{r.combination} · {r.label}{r.demo ? " · Demo release" : ""}</span>: {r.why}</li>)}</ul>
-          </Notice>
+    // UI-8 (UI-SHELL-POLISH §11.1, P-1078 look-OK): the team's right panel (TEAM-PATTERNS: a pane that collects values is a
+    // right panel, never a centred modal), 560 px, full width on a phone; pinned header with one line of purpose, the
+    // fields in bordered groups (Program · Client · Case team), pinned footer: Cancel left, the one primary right, named
+    // for the act. Closing with typed values asks first (as the centred dialog's guard did).
+    <Panel open onOpenChange={(o) => { if (!o) close(); }} title="Open a case" description="Choose the program and the client. You can add family members and send the questionnaire next."
+      confirmClose={() => sureOr(!touched.current, "Discard your unsaved changes?")}
+      footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button busy={create.isPending} disabled={!combos.length} title={NONE} onClick={submit} data-open-case-submit>Open the case</Button></>}>
+      <form className="space-y-4" data-open-case-panel onSubmit={(e) => { e.preventDefault(); if (combos.length) submit(); }} onChangeCapture={() => { touched.current = true; }} onInputCapture={() => { touched.current = true; }}>
+        {problems.length ? (
+          <div ref={summary} tabIndex={-1} role="alert" aria-labelledby="open-case-problem-h" className="rounded-lg border-l-[3px] border-danger bg-danger/10 px-4 py-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" data-error-summary>
+            <h3 id="open-case-problem-h" className="text-sm font-semibold text-text-danger">There is a problem</h3>
+            <ul className="mt-1 space-y-1 text-sm">{problems.filter((x, i, all) => all.findIndex((y) => y.message === x.message) === i).map((x) => {
+              const target = ids[x.field.split(".")[0]];
+              return <li key={`${x.field}:${x.message}`}>{target
+                ? <a href={`#${target}`} className="font-medium text-text-danger underline" data-error-summary-link={x.field.split(".")[0]} onClick={(e) => { e.preventDefault(); const el = document.getElementById(target); el?.focus(); el?.scrollIntoView({ block: "center" }); }}>{x.message}</a>
+                : <span className="text-text-danger">{x.message}</span>}</li>;
+            })}</ul>
+          </div>
         ) : null}
-        {/* A24-2 (P-492, CS-7): every case gets a case number when it opens; the firm's own reference is optional. */}
-        <div className="flex flex-col gap-1" data-next-case-number={nextNumber.data?.case_number ?? ""}>
-          <p className="text-xs font-medium text-text">Case number</p>
-          <p className="text-sm">Given when you open{nextNumber.data?.case_number ? <span className="text-text-muted"> ({nextNumber.data.case_number} next)</span> : null}</p>
-        </div>
-        <Field label="Your own reference (optional)" hint="Your firm's reference, if you use one: 3 to 80 characters, not shaped like a case number" error={errors.reference}><Input value={f.reference} onChange={(e) => { setF({ ...f, reference: e.target.value }); if (errors.reference) setErrors(({ reference: _r, ...rest }) => rest); }} /></Field>
-        <Field label="Principal applicant's name" hint="Shown to the client as written; Sample names only in the prototype" error={errors.principal}><Input value={f.principal} onChange={(e) => setF({ ...f, principal: e.target.value })} /></Field>
-        <Field label="Client login that answers" error={errors.clientActor}><Select value={f.clientActor} onChange={(e) => setF({ ...f, clientActor: e.target.value })}><option value="user-P">Client A (simulated)</option><option value="user-Q">Client B (simulated)</option></Select></Field>
+        {askedOff !== undefined ? <div data-asked-off><Notice tone="warn" title={askedOff ? `"${askedOff.combination}" is not ready for new cases` : "That combination has no release a case can open on"}>{combos.length ? "Choose another program below, or ask the people who set it up." : "Ask the people who set it up."}</Notice></div> : null}
+        <fieldset className="space-y-3 rounded-lg border border-border p-4" data-open-case-group="program">
+          <legend className="float-left mb-0! w-full text-base font-semibold">Program</legend>
+          <p className="clear-left mt-1! text-xs text-text-muted">What the client is applying for.</p>
+          {releases.isLoading ? <Skeleton className="h-9 w-full" /> : loadFailed ? <Notice tone="warn" title="Could not load the programs">{releases.error instanceof Error ? releases.error.message : "Close this and try again."}</Notice> : !combos.length ? (notReady.length ? null : (
+            // §11.1: the empty state sits inside the select, so the field is still where the eye expects it.
+            <Field id={ids.combinationId} label="Program" hint="Nothing is released yet: a case opens only on a released program." error={errors.combinationId}>
+              <Select disabled value="" data-open-case-empty><option value="">No program is set up yet. Ask your firm's Owner to set one up.</option></Select>
+            </Field>)) : (
+            <>
+            <Field id={ids.combinationId} label="Program" hint="Only programs your firm has set up appear here. A case keeps the version it opens on." error={errors.combinationId}>
+              <Select value={chosen} onChange={(e) => setF({ ...f, combinationId: e.target.value })}>{combos.map((c) => <option key={c.combination_id} value={c.combination_id}>{c.combination} · {c.label}{c.demo && !recording ? " · Demo release" : ""}</option>)}</Select>
+            </Field>
+            {/* QA-158 (C5.5): a Demo release is marked wherever a release is shown, here as on Releases (not while recording, P-1019). */}
+            {chosenRelease?.demo && !recording ? <p className="flex flex-wrap items-center gap-2 text-xs text-text-muted" data-open-case-demo><Pill tone="warn">Demo release</Pill>Sample content: never counted as a real publish.</p> : null}
+            </>
+          )}
+          <EarlierStages release={chosenRelease} value={earlier} onChange={setEarlier} errors={errors} />
+          {notReady.length ? (
+            <Notice tone="warn" title={combos.length ? "Released, not ready for new cases" : "No released combination is ready for new cases yet"}>
+              <ul className="space-y-1 [overflow-wrap:anywhere]" data-testid="not-ready-for-cases">{notReady.map((r) => <li key={r.combination_id}><span className="font-medium">{r.combination} · {r.label}{r.demo && !recording ? " · Demo release" : ""}</span>: {r.why}</li>)}</ul>
+            </Notice>
+          ) : null}
+        </fieldset>
+        <fieldset className="space-y-3 rounded-lg border border-border p-4" data-open-case-group="client">
+          <legend className="float-left mb-0! w-full text-base font-semibold">Client</legend>
+          <p className="clear-left mt-1! text-xs text-text-muted">The person this case is for. Their family comes next.</p>
+          <Field id={ids.principal} label="Principal applicant's name" hint="As on their passport. The client sees it as written." error={errors.principal}><Input value={f.principal} onChange={(e) => setF({ ...f, principal: e.target.value })} /></Field>
+          {/* A24-2 (P-492, CS-7): every case gets a case number when it opens; the firm's own reference is optional. */}
+          <Field id={ids.reference} label={<>Your reference <span className="font-normal text-text-muted">(optional)</span></>}
+            hint={<>Your firm's own file number, if you use one: 3 to 80 characters, not shaped like a case number. <span data-next-case-number={nextNumber.data?.case_number ?? ""}>We give the case its number when it opens{nextNumber.data?.case_number ? ` (${nextNumber.data.case_number} next)` : ""}.</span></>}
+            error={errors.reference}><Input value={f.reference} onChange={(e) => { setF({ ...f, reference: e.target.value }); if (errors.reference) setErrors(({ reference: _r, ...rest }) => rest); }} /></Field>
+          <Field id={ids.clientActor} label="Client login that answers" error={errors.clientActor}><Select value={f.clientActor} onChange={(e) => setF({ ...f, clientActor: e.target.value })}><option value="user-P">{unSimulated("Client A (simulated)", recording)}</option><option value="user-Q">{unSimulated("Client B (simulated)", recording)}</option></Select></Field>
+        </fieldset>
         <OpeningTeam firm={firm} value={team} onChange={setTeam} errors={errors} />
         {combos.length ? <EmployerLinkFor combinationId={chosen} /> : null}
         <button type="submit" hidden />
       </form>
-    </Dialog>
+    </Panel>
   );
 }
 
@@ -645,11 +689,16 @@ function AddPersonDialog({ caseId, line, close }: { caseId: string; line: CanAdd
   const key = React.useMemo(() => crypto.randomUUID(), []); // one person per dialog, however often Add is pressed (QA-28)
   const add = useAction(() => api(`/runtime/cases/${caseId}/people`, { method: "POST", json: { role, displayName: name, idempotencyKey: key } }), { success: `${line.label} added: their questions are now asked`, invalidate: [["runtime"]], onDone: close });
   const submit = () => add.mutate(undefined, { onError: (e) => setError(e instanceof ApiError ? e.field("displayName") ?? e.message : e.message) });
+  // QA-248 (CL-S): only a name is asked, so say that their biometrics step waits for the date of birth (the page's own
+  // prepare read, cached under the same key; no new request).
+  const prep = useApi<{ items?: { kind: string }[] }>(["runtime", "view", caseId, "prepare"], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
+  const bio = addPersonBiometricsLine(role, prep.data?.items);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`Add ${/^[aeiou]/i.test(line.label) ? "an" : "a"} ${lower(line.label)}`} description="Within the limits of this case's release. Their questions are added to the Client questionnaire at once."
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button busy={add.isPending} onClick={submit}>Add</Button></>}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <Field label="Name" hint="Sample names only in the prototype" error={error}><Input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} autoFocus /></Field>
+        {/* QA-248 review Nit 2: the biometrics line is in the hint, so the Name input's aria-describedby reads it too */}
+        <Field label="Name" hint={<>Sample names only in the prototype{bio ? <>.{" "}<span className="mt-1 block text-sm" data-biometrics-waits>{bio}</span></> : null}</>} error={error}><Input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} autoFocus /></Field>
         <button type="submit" hidden />
       </form>
     </Dialog>

@@ -18,7 +18,7 @@ import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { signOutViaUserMenu, signOutCount, staffMenu, whereLine, crumbTrail } = shell;
+const { signOutViaUserMenu, signOutCount, staffMenu, readCrumbs } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4524), DBNAME = process.argv[3] ?? "xr_studio_screens_fo4";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -135,7 +135,8 @@ const lenaRow = cm.locator(`tr[data-lead-row]`, { hasText: lena }).first(); awai
 const rowText = await lenaRow.innerText();
 ok("FO-4 DW1 pass: the lead is in Unassigned leads (the first chip for a Case Manager) with its waited time", (await cm.locator('[data-chip="unassigned"][aria-pressed="true"]').count()) === 1 && /since it arrived/.test(rowText) && rowText.includes("Work permit (Sample)"), rowText);
 ok("FO-4 plain words: the source reads \"Website form\", never the stored code", rowText.includes("Website form") && !rowText.includes("WEBSITE"), rowText);
-ok("FO-4 frame: the place line reads Sales › Leads", /Sales\s*›\s*Leads/.test(await crumbTrail(cm).innerText()), await whereLine(cm).innerText());
+// UI-1b: Leads is the Sales area's first page, so no crumb row (parents only, "Sales" opens Leads itself); the place is Leads.
+{ const w = await readCrumbs(cm); ok("FO-4 frame: the place is Leads, in the Sales frame, with no crumb above its title (UI-1b)", w.place === "Leads" && w.crumbs.length === 0 && (await cm.locator('[data-frame="outside"]').count()) === 1, w); }
 ok("FO-4 BR-4: the menu badge counts the unassigned leads", /\d+ unassigned/.test(await cm.locator("[data-unassigned-badge]").innerText()));
 await axe("FO-4 Leads (1440 px)", cm);
 await shot(cm, "leads-unassigned-1440");

@@ -3,6 +3,7 @@
 // brings it back). Ids only on the wire; the words come from the kind (BR-1), the case number from the link's case (Q1 (a)).
 // No imports but zod, so a test reads it in Node.
 import { z } from "zod";
+import { dateTimeWords, zoneWords as zoneCaption } from "../../../lib/format.ts";   // the one formatter (cluster G); relative and pure, so a test still reads this file in Node
 
 export const NEEDS_YOU_KINDS = ["case-stage-deadline", "case-milestone-deadline"] as const;
 export const NeedsYouItem = z.object({
@@ -30,10 +31,10 @@ export const itemWords = (i: NeedsYouItem) => `${whatOf(i.kind)} on ${i.caseNumb
 /** The count in words (BR-8): never colour alone. */
 export const countWords = (n: number) => (n === 1 ? "1 item needs you" : `${n} items need you`);
 /** "21 Nov 2026, 09:00" in the person's zone (BR-7). */
-export const cameIn = (iso: string, zone: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone }).format(new Date(iso));
+export const cameIn = (iso: string, zone: string) => dateTimeWords(iso, zone);
 /** QA-1310: "Toronto time" for America/Toronto, "UTC" for UTC, the same words as the Tasks card beside it on Home
  *  (tasks/contract.ts), so one page names its zone one way. */
-export const zoneName = (zone: string) => (zone === "UTC" || zone === "Etc/UTC" ? "UTC" : `${(zone.split("/").pop() ?? zone).replace(/_/g, " ")} time`);
+export const zoneName = (zone: string) => zoneCaption(zone);
 
 export const COPY = {
   empty: "Nothing needs you right now.",

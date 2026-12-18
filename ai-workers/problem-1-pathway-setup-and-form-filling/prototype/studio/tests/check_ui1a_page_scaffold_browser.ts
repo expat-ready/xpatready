@@ -81,13 +81,14 @@ try {
     await open(p, "/platform/team");
     await p.addStyleTag({ content: "[data-page-scaffold] h1 { font-size: 20px !important; }" });
     ok("UI-1a S1 fail: a planted 20 px title is caught", !titleOk(await measure(p)));
-    // S4: the focus ring, on the first focusable control inside the page header or body.
+    // S4: the focus ring, on the first focusable control inside the page header (UI-1b: its crumb row, Back first). A
+    // side menu in the page body (Settings' own menu) draws its own ring on purpose (index.css), so it is not the subject.
     await open(p, "/platform/team");
     const ring = await p.evaluate(() => { const want = getComputedStyle(document.documentElement).getPropertyValue("--color-ring").trim(); return want; });
     let focused: { tag: string; style: string; width: string; offset: string; color: string; inMain: boolean } | null = null;
     for (let i = 0; i < 80 && !focused?.inMain; i++) {
       await p.keyboard.press("Tab");
-      focused = await p.evaluate(() => { const e = document.activeElement as HTMLElement; const s = getComputedStyle(e); return { tag: `${e.tagName} ${(e.textContent || "").trim().slice(0, 20)}`, style: s.outlineStyle, width: s.outlineWidth, offset: s.outlineOffset, color: s.outlineColor, inMain: !!e.closest("main") }; });
+      focused = await p.evaluate(() => { const e = document.activeElement as HTMLElement; const s = getComputedStyle(e); return { tag: `${e.tagName} ${(e.textContent || "").trim().slice(0, 20)}`, style: s.outlineStyle, width: s.outlineWidth, offset: s.outlineOffset, color: s.outlineColor, inMain: !!e.closest("[data-page-scaffold]") }; });
     }
     const ringRgb = await p.evaluate((v) => { const d = document.createElement("span"); d.style.color = v; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }, ring);
     const ringOk = !!focused?.inMain && focused.style === "solid" && focused.width === "2px" && focused.offset === "2px" && focused.color === ringRgb;

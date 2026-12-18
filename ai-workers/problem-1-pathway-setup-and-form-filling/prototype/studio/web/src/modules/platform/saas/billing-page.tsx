@@ -20,19 +20,61 @@ import { bookedLine, CHANGE_KEY, ChangeState, offReason, plainName, Withdrawn } 
 import { addressLines, addressOf, Billing, cardLabel, confirmed, notBilledOnStripe, datesLine, day, HandOff, invoiceUrl, Invoices, KEY, money, seatsLine, STATUS, stripeUrl, taxWords, trialLine, WORDS } from "./billing-contract";
 import { HOLD_KEY } from "../trial-banner";   // PF-5s-p3
 import { NewTabLink } from "@/components/new-tab-link";
+import { PageScaffold } from "@/components/frame";
+import { AlertTriangle, Check, Clock, CreditCard, Receipt } from "lucide-react";
 
 const SLOW_MS = 60_000;   // Sample (concept BR-6/BR-9)
 const refusal = (e: unknown, fallback: string) => e instanceof StaffApiError ? e.message : fallback;
+// UI-7 (UI-SHELL-POLISH concept §2.3, §8; design/mockups/billing-*): each part of the page is a card (P-1059 level 2:
+// white, 1 px border, 12 px corners, 24 px inside, 16 on a phone) with an 18 px / 600 heading.
+const CARD = "rounded-xl border border-border bg-surface-raised p-4 md:p-6";
+const CARD_TITLE = "font-heading text-lg font-semibold [overflow-wrap:anywhere]";
+// The words under the plan (§2.3, §6 same tab, §13 G15): what the one button to the payment provider does, and that the
+// person comes back. The Owner changes the card through Manage plan and billing; an Admin's button is the card's own.
+const HINT = {
+  owner: "To change the card or pay, use Manage plan and billing. It opens our payment provider's secure page in this tab. You come back here when you finish.",
+  admin: "It opens our payment provider's secure page in this tab. You come back here when you finish.",
+} as const;
+// Status is never colour alone (EXPERIENCE §1): the chip carries an icon and the word.
+const STATUS_ICON: Record<string, typeof Check | undefined> = { ok: Check, info: Clock, warn: AlertTriangle, danger: AlertTriangle };
+/** The first invoice's date, said only where it is known to come (a trial with a card on file, or a plan that renews and
+ *  is not set to cancel); otherwise no date, never a guess (FILM-1-READY line 22). */
+const firstInvoice = (b: Billing): string | null => {
+  if (b.cancelAtPeriodEnd || b.cardOnFile !== true) return null;
+  const at = b.status === "TRIAL" ? b.trialEndsAt : b.status === "ACTIVE" ? b.currentPeriodEnd : null;
+  return at && new Date(at).getTime() > Date.now() ? at : null;
+};
 
-function InvoiceList() {
-  const token = useStaffToken();
-  const q = useQuery({ queryKey: ["pf", "billing", "invoices", token], enabled: !!token, retry: false, queryFn: async () => Invoices.parse(await staffApi("/platform/billing/invoices")) });
+/** The page header (ADOPT-05 PageScaffold): the title, its one line of purpose and the page's one filled button. */
+function Header({ actions }: { actions?: React.ReactNode }) {
   return (
-    <section aria-labelledby="pf5s-invoices" className="mt-6">
-      <h2 id="pf5s-invoices" className="mb-2 text-base font-semibold">Invoices</h2>
+    <div className="mb-4 md:mb-6">
+      <PageScaffold title="Plan and billing" intro={<p>Your plan, seats, business address and invoices. Prices are in Canadian dollars, plus tax.</p>} actions={actions ?? undefined} />
+    </div>
+  );
+}
+
+/** The invoices read. The page starts it on open (Body), beside the plan read, so the list draws as soon as before. */
+function useInvoices(on = true) {
+  const token = useStaffToken();
+  return useQuery({ queryKey: ["pf", "billing", "invoices", token], enabled: !!token && on, retry: false, queryFn: async () => Invoices.parse(await staffApi("/platform/billing/invoices")) });
+}
+
+function InvoiceList({ first }: { first: string | null }) {
+  const q = useInvoices();
+  return (
+    <section aria-labelledby="pf5s-invoices" className={CARD} data-invoices-card>
+      <h2 id="pf5s-invoices" className={`${CARD_TITLE} mb-4`}>Invoices</h2>
       {q.isError ? <Notice tone="warn" title="Invoices not loaded"><span data-invoices-error>{refusal(q.error, "We could not load your invoices. Reload the page in a minute.")}</span></Notice>
         : !q.data ? <p role="status" className="text-sm text-text-muted">Loading invoices…</p>
-        : q.data.invoices.length === 0 ? <p className="text-sm text-text-muted" data-invoices-empty>No invoices yet.</p>
+        : q.data.invoices.length === 0 ? (
+          // UI-7 (§8 "an empty state for invoices"): what is empty, and when the first one comes where that is known.
+          <div className="flex flex-col items-center px-4 py-6 text-center text-sm text-text-muted" data-invoices-empty>
+            <span className="mb-3 grid size-10 place-items-center rounded-full bg-primary/10 text-text-link" aria-hidden><Receipt className="size-5" /></span>
+            <p className="text-base font-semibold text-text">No invoices yet.</p>
+            <p className="mt-1 max-w-[420px]" data-invoices-first>{first ? `Your first invoice appears here on ${day(first)}.` : "Your invoices appear here once your firm is billed."}</p>
+          </div>
+        )
         : (
           <Table head={["Invoice", "Date", "Amount", "Tax", "Status", ""]} label="Invoices">
             {q.data.invoices.map((i) => { const href = invoiceUrl(i.hostedUrl); return (
@@ -49,7 +91,7 @@ function InvoiceList() {
   );
 }
 
-function Summary() {
+function Summary({ invoices }: { invoices: boolean }) {
   const me = usePlatformStaff(), token = useStaffToken(), qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   // Kept for the page's life: the marker leaves the address once the record moves, the confirmation stays on screen.
@@ -106,8 +148,8 @@ function Summary() {
   }, [toResult, st.data]);
   const reread = () => { void qc.invalidateQueries({ queryKey: ["pf", "billing", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "change-state", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "invoices", token] }); };
 
-  if (q.isError && !b) return <Notice tone="danger" title="Plan not loaded"><span data-billing-refused>{refusal(q.error, "We could not load your plan. Reload the page in a minute.")}</span></Notice>;
-  if (!b) return <p role="status" className="text-sm text-text-muted" data-loading>Loading your plan…</p>;
+  if (q.isError && !b) return <><Header /><Notice tone="danger" title="Plan not loaded"><span data-billing-refused>{refusal(q.error, "We could not load your plan. Reload the page in a minute.")}</span></Notice>{invoices ? <div className="mt-4 md:mt-6"><InvoiceList first={null} /></div> : null}</>;
+  if (!b) return <><Header /><p role="status" className="text-sm text-text-muted" data-loading>Loading your plan…</p></>;
   const now = Date.now(), address = addressOf(b), status = STATUS[b.status], trial = trialLine(b, now, canCard), dates = datesLine(b, now);   // one clock for both lines
 
   const toStripe = async (which: "card" | "portal") => {
@@ -155,7 +197,7 @@ function Summary() {
     if (then && !next) void toStripe(then);
   };
   // One primary per role (BR-8, BIC-11): the Owner's is the portal; an Admin's is the card.
-  const portalButton = canPortal ? <Button onClick={start("portal")} busy={leaving === "portal"} disabled={!!leaving} data-stripe="portal">Manage plan and billing</Button> : null;
+  const portalButton = canPortal ? <Button onClick={start("portal")} busy={leaving === "portal"} disabled={!!leaving} data-stripe="portal"><CreditCard className="size-4" aria-hidden />Manage plan and billing</Button> : null;
   const off = canChange ? offReason(b, st.data ?? null) : null, booked = canChange && st.data ? bookedLine(st.data, b.plan.code) : null;
   // QA-1308: the first press reads the state; a refusal is said in the note, and the button stays on so a later press asks
   // again; a booked move or a cancel shows its line and the panel stays shut. Round 3 (review N-3): where the billing read
@@ -172,48 +214,73 @@ function Summary() {
   const changeOpen = canChange && b.status !== "ENDED" ? <Button ref={changeButton} variant="outline" onClick={() => void openChange()} busy={checking} disabled={!!off || !!leaving || checking} data-change-plan>Change plan</Button> : null;
   const cardButton = canCard ? <Button variant={canPortal ? "outline" : "default"} onClick={start("card")} busy={leaving === "card"} disabled={!!leaving} data-stripe="card">{cardLabel(b)}</Button> : null;
 
+  // UI-7 (UI-SHELL-POLISH concept §2.3, §7, §13 G15; P-1078): the page's one filled button sits in the page header. The
+  // Owner's is Manage plan and billing; an Admin's is the card button. The Owner's card button is outlined, beside Change
+  // plan, only while there is a card to add or something to pay (a trial with no card, an overdue or held plan): with a
+  // card on file and nothing owed, Manage plan and billing changes the card (G15), and the card row says "On file".
+  const nothingOwed = b.cardOnFile === true && (b.status === "TRIAL" || b.status === "ACTIVE") && b.firmStatus !== "PAYMENT_HOLD";
+  const ownerCard = canPortal && cardButton && !nothingOwed ? cardButton : null;
+  const primary = portalButton ?? cardButton;
+  // Review r1 N-1: the Owner is told to use Manage plan and billing only where no card button of its own is shown.
+  const hint = portalButton && !ownerCard ? HINT.owner : HINT.admin;
+  const seatsPct = b.seatsLimit ? Math.min(100, Math.round((b.seatsUsed / b.seatsLimit) * 100)) : null;
+  const cardOnFile = b.cardOnFile === true ? "On file" : b.cardOnFile === false ? "Not on file" : null;   // null: not known (Stripe unreachable), no claim
+  const StatusIcon = STATUS_ICON[status.tone];
+
   return (
     <TooltipProvider delayDuration={250}>
+      <Header actions={primary} />
       {noSub ? <Notice tone="info" className="mb-4"><span data-card-no-subscription>{WORDS.cardNoSubscription}</span></Notice>
         : returning ? (done ? <Notice tone="ok" title="Card saved" className="mb-4">Stripe confirmed your card.</Notice>
         : <Notice tone={slow ? "warn" : "info"} className="mb-4"><span data-billing-checking>{slow ? WORDS.slow : WORDS.checking}</span></Notice>) : null}
       {!b.billingAvailable ? <Notice tone="warn" title="Card details may be out of date" className="mb-4">We could not reach our payment provider. Reload the page in a few minutes.</Notice> : null}
-      <section aria-labelledby="pf5s-plan" className="rounded-xl border border-border bg-surface-raised p-5 shadow-sm" data-billing-summary>
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id="pf5s-plan" className="text-lg font-semibold">{b.plan.name} plan</h2>
-          <Tooltip><TooltipTrigger asChild><span tabIndex={0} className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Pill tone={status.tone}><span data-billing-status={b.status}>{status.label}</span></Pill></span></TooltipTrigger><TooltipContent data-status-tip>{status.tip}</TooltipContent></Tooltip>
-        </div>
-        {trial ? <p className="mt-2 text-sm" data-trial-line>{trial.text}{trial.next ? <> <strong className="font-medium">{trial.next}</strong></> : null}</p> : null}
-        {b.hold ? <p className="mt-2 text-sm text-text-danger" data-billing-hold>On hold since {day(b.hold.since)} ({b.hold.reason === "payment needed" ? "payment needed" : "business address needed"}). Your firm's data is kept until {day(b.hold.deletionDate)}.</p> : null}
-        <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
-          {dates ? <><dt className="text-text-muted">Dates</dt><dd data-billing-dates>{dates}</dd></> : null}
-          <dt className="text-text-muted">Seats</dt><dd><Tooltip><TooltipTrigger asChild><span tabIndex={0} className="rounded-lg underline decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring" data-billing-seats>{seatsLine(b)}</span></TooltipTrigger><TooltipContent>Active and suspended staff plus open invitations</TooltipContent></Tooltip></dd>
-        </dl>
-        {booked ? <p className="mt-3 rounded-lg bg-warn/15 px-3 py-2 text-sm" data-change-booked>{booked} <Button ref={withdrawButton} size="sm" variant="outline" className="ml-1" onClick={() => setWithdrawing("ask")} disabled={!!withdrawing} data-change-withdraw>Withdraw</Button></p> : null}
-        {changeNote ? <div ref={noteBox} tabIndex={-1} className="mt-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone={changeNote.tone}><span data-change-note>{changeNote.text}</span></Notice></div> : null}
-        {b.cardPayments === false ? <p className="mt-3 text-sm text-text-muted" data-card-payments-off>{b.cardPaymentsNote ?? WORDS.cardPaymentsOff}</p> : null}
-        {portalButton || cardButton || changeOpen ? (
-          <div className="mt-4 flex flex-col gap-2">
-            <div className="flex flex-wrap gap-2">{portalButton}{changeOpen}{cardButton}</div>
-            {changeOpen && off ? <p ref={offLine} tabIndex={-1} className="rounded-lg text-xs text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-ring" data-change-off>{off}</p> : null}
-            {portalButton || cardButton ? <p className="text-xs text-text-muted" data-stripe-hint>{WORDS.hint}</p> : null}{/* review I-2: no Stripe button, no Stripe hint */}
-            {isCard && !isPortal ? <p className="text-xs text-text-muted" data-admin-only>{WORDS.adminOnly}</p> : null}
+      {stripeError ? <div ref={errorBox} tabIndex={-1} className="mb-4 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone="danger"><span data-stripe-error>{stripeError}</span></Notice></div> : null}
+      <div className="flex flex-col gap-4 md:gap-6" data-billing-cards>
+      <section aria-labelledby="pf5s-plan" className={CARD} data-billing-summary>
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="pf5s-plan" className={CARD_TITLE}>{b.plan.name} plan</h2>
+              <Tooltip><TooltipTrigger asChild><span tabIndex={0} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"><Pill tone={status.tone} className="h-6 rounded-full px-2 font-semibold">{StatusIcon ? <StatusIcon className="size-3.5" aria-hidden /> : null}<span data-billing-status={b.status}>{status.label}</span></Pill></span></TooltipTrigger><TooltipContent data-status-tip>{status.tip}</TooltipContent></Tooltip>
+            </div>
+            {trial ? <p className="mt-1 text-sm text-text-muted" data-trial-line>{trial.text}{trial.next ? <> <strong className="font-medium text-text">{trial.next}</strong></> : null}</p> : null}
           </div>
-        ) : null}
-        {stripeError ? <div ref={errorBox} tabIndex={-1} className="mt-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone="danger"><span data-stripe-error>{stripeError}</span></Notice></div> : null}
+          {changeOpen || ownerCard ? <div className="flex shrink-0 flex-wrap items-center gap-2" data-plan-actions>{changeOpen}{ownerCard}</div> : null}
+        </div>
+        {b.hold ? <p className="mt-3 text-sm text-text-danger" data-billing-hold>On hold since {day(b.hold.since)} ({b.hold.reason === "payment needed" ? "payment needed" : "business address needed"}). Your firm's data is kept until {day(b.hold.deletionDate)}.</p> : null}
+        <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[10rem_1fr] sm:gap-y-3">
+          {dates ? <><dt className="text-text-muted">Dates</dt><dd className="mb-2 sm:mb-0" data-billing-dates>{dates}</dd></> : null}
+          <dt className="text-text-muted">Seats</dt>
+          <dd className="mb-2 sm:mb-0"><Tooltip><TooltipTrigger asChild><span tabIndex={0} className="rounded-lg underline decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring" data-billing-seats>{seatsLine(b)}</span></TooltipTrigger><TooltipContent>Active and suspended staff plus open invitations</TooltipContent></Tooltip>
+            {seatsPct !== null ? <div className="mt-2 h-2 max-w-[280px] overflow-hidden rounded-full bg-border" aria-hidden data-seats-meter><div className="h-full rounded-full bg-primary" style={{ width: `${seatsPct}%` }} /></div> : null}</dd>
+          {cardOnFile ? <><dt className="text-text-muted">Payment card</dt><dd data-billing-card={b.cardOnFile ? "on-file" : "not-on-file"}>{cardOnFile}</dd></> : null}
+        </dl>
+        {booked ? <p className="mt-4 rounded-lg bg-warn/15 px-3 py-2 text-sm" data-change-booked>{booked} <Button ref={withdrawButton} size="sm" variant="outline" className="ml-1" onClick={() => setWithdrawing("ask")} disabled={!!withdrawing} data-change-withdraw>Withdraw</Button></p> : null}
+        {changeNote ? <div ref={noteBox} tabIndex={-1} className="mt-4 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone={changeNote.tone}><span data-change-note>{changeNote.text}</span></Notice></div> : null}
+        {b.cardPayments === false ? <p className="mt-4 text-sm text-text-muted" data-card-payments-off>{b.cardPaymentsNote ?? WORDS.cardPaymentsOff}</p> : null}
+        {changeOpen && off ? <p ref={offLine} tabIndex={-1} className="mt-4 rounded-lg text-xs text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-ring" data-change-off>{off}</p> : null}
+        {portalButton || cardButton ? <p className="mt-4 text-xs text-text-muted" data-stripe-hint>{hint}</p> : null}{/* review I-2: no Stripe button, no Stripe hint */}
+        {isCard && !isPortal ? <p className="mt-1 text-xs text-text-muted" data-admin-only>{WORDS.adminOnly}</p> : null}
       </section>
 
       {b.hold || b.cancelAtPeriodEnd ? <DownloadYourData deletionDate={b.hold?.deletionDate ?? null} /> : null}{/* PF-11s C4 (SA-2-38) */}
-      <section aria-labelledby="pf5s-address-h" className="mt-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 id="pf5s-address-h" className="text-base font-semibold">Business address</h2>
-          <Button ref={editButton} variant="outline" size="sm" onClick={(e) => { opener.current = e.currentTarget; setPanel({ then: null }); }} data-address-edit>{address ? "Edit address" : "Add address"}</Button>
+      <section aria-labelledby="pf5s-address-h" className={CARD} data-address-card>
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div className="min-w-0">
+            <h2 id="pf5s-address-h" className={CARD_TITLE}>Business address</h2>
+            <p className="mt-1 text-sm text-text-muted">Printed on every invoice.</p>
+          </div>
+          <Button ref={editButton} variant="outline" className="shrink-0 self-start" onClick={(e) => { opener.current = e.currentTarget; setPanel({ then: null }); }} data-address-edit>{address ? "Edit address" : "Add address"}</Button>
         </div>
-        {address ? <p className="mt-1 text-sm [overflow-wrap:anywhere]" data-address-shown>{addressLines(address).map((l, i) => <React.Fragment key={i}>{i ? <br /> : null}{l}</React.Fragment>)}<br />Canada</p>
-          : <p className="mt-1 text-sm text-text-muted" data-address-missing>Not added yet. {WORDS.addressNeeded}</p>}
-        {savedNote ? <Notice tone={savedNote.tone} className="mt-2"><span data-address-saved>{savedNote.text}</span></Notice> : null}
+        {address ? <p className="mt-4 text-sm [overflow-wrap:anywhere]" data-address-shown>{addressLines(address).map((l, i) => <React.Fragment key={i}>{i ? <br /> : null}{l}</React.Fragment>)}<br />Canada</p>
+          : <p className="mt-4 text-sm text-text-muted" data-address-missing>Not added yet. {WORDS.addressNeeded}</p>}
+        {savedNote ? <Notice tone={savedNote.tone} className="mt-3"><span data-address-saved>{savedNote.text}</span></Notice> : null}
       </section>
-      <TaxNumbersSection t={b.taxNumbers} canEdit={isPortal} onSaved={reread} />{/* SA4-TAXNUM */}
+      {/* SA4-TAXNUM: its own file draws the section; this card gives it the page's card look (UI-7). */}
+      {/* Review r1 I-1: the section draws nothing where tax numbers are not asked (a firm outside Canada): then no empty card. */}
+      {b.taxNumbers?.asked ? <div className={`${CARD} [&>section]:mt-0 [&_#sa4-tax-h]:font-heading [&_#sa4-tax-h]:text-lg`} data-tax-card><TaxNumbersSection t={b.taxNumbers} canEdit={isPortal} onSaved={reread} /></div> : null}
+      {invoices ? <InvoiceList first={firstInvoice(b)} /> : null}
+      </div>
       {canChange ? <PlanChangePanel open={changing} onOpenChange={setChanging} current={b.plan} period={st.data?.period ?? null} returnFocus={() => (changeNote ? noteBox.current : changeButton.current)}
         onDone={(words) => { setChanging(false); setChangeNote({ tone: "ok", text: words }); reread(); }} onCard={() => { setChanging(false); goCard(); }} /> : null}
       <Dialog open={!!withdrawing} onOpenChange={(o) => { if (!o && withdrawing !== "busy") setWithdrawing(null); }} title="Withdraw the booked change?" returnFocus={() => withdrawButton.current ?? changeButton.current}
@@ -227,19 +294,22 @@ function Summary() {
 
 function Body() {
   const me = usePlatformStaff();
-  return (
+  const invoices = me.keys.includes(KEY.invoices);
+  useInvoices(invoices);   // started with the plan read, not after it
+  return me.keys.includes(KEY.view) ? <Summary invoices={invoices} /> : (
     <>
-      {me.keys.includes(KEY.view) ? <Summary /> : <p className="text-sm text-text-muted" data-billing-no-view>{WORDS.noView}</p>}
-      {me.keys.includes(KEY.invoices) ? <InvoiceList /> : null}
+      <Header />
+      <p className="mb-4 text-sm text-text-muted" data-billing-no-view>{WORDS.noView}</p>
+      {invoices ? <InvoiceList first={null} /> : null}
     </>
   );
 }
 
 export function BillingPage() {
+  // UI-7: the trail is unchanged here ("Settings › Plan and billing"); §13 G8's parents-only trail ("Settings") is the
+  // frame's (UI-1b), since PlatformFrame adds the page's own crumb (nav-config pageCrumb) to every page.
   return (
     <PlatformFrame crumbs={[{ label: "Plan and billing" }]}>
-      <h1 className="mb-1 text-2xl font-semibold">Plan and billing</h1>
-      <p className="mb-4 text-sm text-text-muted">Your firm's plan, payment card and invoices. Prices are in Canadian dollars, plus tax.</p>
       <Body />
     </PlatformFrame>
   );

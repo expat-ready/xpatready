@@ -94,7 +94,7 @@ const NONCE = /^[A-Za-z0-9_-]{43}$/;
 /** The fake: in memory, per firm. Webhooks are signed with an HMAC key made for this instance (a made-up value, never a
  *  secret). `act` plays a signer's step and returns the webhook calls the provider would make, in the order asked, so a
  *  test can force an out-of-order one: the order rule is our server's. */
-//  Part 4c: with `linkBase` giving a base (a lane copy, PLATFORM_ENVIRONMENT=local only: features/front-office-signing.ts),
+//  Part 4c: with `linkBase` giving a base (a lane copy or staging, PLATFORM_ENVIRONMENT=local or test: features/front-office-signing.ts),
 //  `embeddedLink` answers the copy's own stand-in page `<base>/api/public/sign-fake/<document>/<signer>/<nonce>`; the nonce
 //  (32 random bytes) is kept here with its firm, document, signer and the link's 10 minutes, and is used once. Without a
 //  base it answers signing.fake.invalid, as before (the contract and every suite's own fake are unchanged).
