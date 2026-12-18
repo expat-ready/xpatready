@@ -93,3 +93,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **UI-9:** the UI-6 lane takes it. Step 1 (new files) now, step 2 after #7634 and #7679 are on main.
 * **Hand merges, 24 h:** #7641 was held by policy, so the founder's merge was right. #7667, #7655 and #7657 had every check green and were merged by hand under the founder's login before Mergify finished; #7655 and #7657 were already in the queue's hands. No reason is recorded.
 * **Round 3 notes check done:** eight rows added to BACKLOG. The full table is on this Mac only (untracked, `product/history/account-handover-2026-12-18/`), because the push guard refused it; it belongs in the private repository. So do 23 files in the git-ignored carry-over folder of 16 Dec at the top of this copy: they are in neither repository.
+
+## 17:51 IST (Lead 21): after the full check (lead-watch 30, run to its end)
+* **Correction: UI-9 already has a lane.** session_018BSQJpn2bZR12nJtwNR8vb pushed to `claude/ui-shell-c-ui9-case-tabs` at 17:41. The UI-6 lane had declined the row and changed nothing; it is told to stay off it and is free to archive once #7634 merges.
+* **PIPE-BATCH-1218 has not started.** The Enforcer-upgrade lane read the brief, found its six heads correct, and waits for the founder's own "Start the batch" in that session (a Lead cannot grant it a new branch). Else start night row 13 as a fresh lane.
+* Read lines posted: #7679 (with its reviewer's Approve), #7736, #7749. Reads owed now: #7635, #7752, #7742.
+* #7747: both questions answered (moved client codes accepted for PR 1; the no-corporate Sample plan is set by the golden build only, the shared seed unchanged). FILM-2-FIRM must merge before Film 1's final take; the lane says by Saturday 20:00 if it will not.
