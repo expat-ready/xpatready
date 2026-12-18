@@ -1,0 +1,25 @@
+{
+  "_what": "The founder-approved PROPOSED standard times (18 Dec 2026, 16:1x IST, Desk 6), from the Lead's capacity page section 2. Since the founder's 16:1x/16:2x additions they are only the fallback: forecast.py uses the median of healthy past PRs (state/standards-measured.json, tools/standard-times.py) and falls back to a number here only where no healthy sample exists, labelled 'proposed (no healthy sample)'.",
+  "approved": "2026-12-18T16:15:00+05:30",
+  "hours": {
+    "shape": 0.5,
+    "build_row": 4.0,
+    "build_cluster": 6.0,
+    "first_review": 1.5,
+    "breaker_review": 1.0,
+    "rereview": 0.75,
+    "pr_checks": 0.75,
+    "fixes": 0.25,
+    "batch": 1.0,
+    "retest_window": 2.0,
+    "retest_row": 0.5,
+    "founder_click": 1.0,
+    "item_total": 7.5
+  },
+  "red_max_min": 30,
+  "approved_unmerged_cap": 8,
+  "buffer": {
+    "name": "Critical Chain project buffer, square root of the sum of squares",
+    "rule": "buffer = sqrt(sum over the chain's tasks of (p90 - median)^2) (Leach, Critical Chain Project Management, 2000); one buffer at the end of each chain (to Film 1, to R1); no padding in any task"
+  }
+}
