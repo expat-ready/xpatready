@@ -12,9 +12,11 @@ import { Button, Input, Notice, Panel, Pill, Textarea } from "@/components/ui/co
 import { Spinner } from "@/components/ui/spinner";
 import { ABOUT_WORDS, type SuppliesPanelView, type SuppliesWarning } from "../../../contracts/document-supplies";
 import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
+import { sourceProblem } from "./supplies-source";
 
 type About = keyof typeof ABOUT_WORDS;
-type Card = { id: number; source: string; quote: string; readOn: string; facts: { fact: string; about: About }[] };
+/** `sourceError`: QA-232, the Source box's own refusal, shown on it until the source is changed. */
+type Card = { id: number; source: string; quote: string; readOn: string; facts: { fact: string; about: About }[]; sourceError?: string };
 /** Today as the reader's own date (P-302: IST is the founder's day), YYYY-MM-DD. */
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 let seq = 0;
@@ -48,6 +50,14 @@ export function SuppliesPanel({ typeKey, combinationId, open, onClose, onSaved }
   const send = async () => {
     setError(null);
     const used = cards!.filter((c) => c.facts.length);
+    // QA-232: each line's source is checked on its own box first, with the server's words (a prefill "IMM 5484, page " has
+    // no page number yet); the first box in error takes focus.
+    const bad = used.map((c) => ({ c, why: sourceProblem(c.source) })).filter((b) => b.why);
+    if (bad.length) {
+      setCards((cs) => cs!.map((c) => { const b = bad.find((x) => x.c.id === c.id); return b ? { ...c, sourceError: b.why! } : c; }));
+      requestAnimationFrame(() => document.getElementById(`supplies-card-${bad[0].c.id}-source`)?.focus());
+      return;
+    }
     const missing = used.find((c) => c.source.trim().length < 3 || c.quote.trim().length < 3);
     if (missing) { setError("Each official line with facts needs its source (form, edition, page) and its quote."); return; }
     // Break R2 m: a line with words but no fact is never dropped silently.
@@ -107,7 +117,8 @@ function CardEditor({ n, c, label, fields, taken, onChange, onRemove }: { n: num
     <fieldset className="space-y-2 rounded-lg border border-border p-3" data-supplies-card={n} aria-labelledby={`${id}-legend`}>
       <legend id={`${id}-legend`} className="px-1 text-xs font-semibold">Official line {n}</legend>
       <div className="flex items-start gap-2">
-        <label className="block flex-1 text-xs font-medium">Source: form, edition, page<Input className="mt-1" value={c.source} placeholder="IMM 5484 (05-2026), page 1" onChange={(e) => onChange({ source: e.target.value })} data-supplies-source /></label>
+        <div className="flex-1"><label className="block text-xs font-medium">Source: form, edition, page<Input id={`${id}-source`} className="mt-1" value={c.source} placeholder="IMM 5484 (05-2026), page 1" onChange={(e) => onChange({ source: e.target.value, sourceError: undefined })} aria-invalid={c.sourceError ? true : undefined} aria-describedby={c.sourceError ? `${id}-source-error` : undefined} data-supplies-source /></label>
+          {c.sourceError ? <p id={`${id}-source-error`} className="mt-1 text-xs text-text-danger" data-supplies-source-error>{c.sourceError}</p> : null}</div>
         <label className="block w-36 text-xs font-medium">Date read<Input className="mt-1" type="date" value={c.readOn} onChange={(e) => onChange({ readOn: e.target.value })} data-supplies-read /></label>
       </div>
       <label className="block text-xs font-medium">The official words that say the document shows it<Textarea className="mt-1 min-h-14" value={c.quote} onChange={(e) => onChange({ quote: e.target.value })} data-supplies-quote /></label>

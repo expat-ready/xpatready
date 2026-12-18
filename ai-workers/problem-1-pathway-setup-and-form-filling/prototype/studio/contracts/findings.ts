@@ -43,7 +43,9 @@ export const FindingsQuery = z.object({
 
 /** Typed text (QA-25, as answers): no control, invisible or bidirectional characters, and some visible text. */
 const typed = (s: z.ZodString, what: string) => s.refine((x) => !INVISIBLE.test(x) && !LONE.test(x), `The ${what} holds a hidden or control character: type it again as plain text.`);
-const reason = typed(z.string({ error: "Give a reason: it is kept with the finding." }).trim().min(3, "Give a reason of at least 3 characters: it is kept with the finding.").max(1000, "Keep the reason under 1,000 characters."), "reason");
+const reason = typed(z.string({ error: "Give a reason: it is kept with the finding." }).trim().min(3, "Give a reason of at least 3 characters: it is kept with the finding.").max(1000, "Keep the reason under 1,000 characters.")
+  // QA-365: a reason with no letter or digit ("...", "---") is no reason, as a pass's reason on Ready to file (readiness.ts).
+  .refine((x) => /[\p{L}\p{N}]/u.test(x), "Give the reason in words: it is kept with the finding."), "reason");
 /** POST /api/runtime/findings/:id/{acknowledge · waive · dismiss} { reason }. */
 export const FindingReason = z.object({ reason });
 
