@@ -68,6 +68,8 @@ export const ALLOW: Record<string, string> = {
   "POST /api/public/signup/verify": "a stranger with a one-time token in the path or body: the token is the only key",
   "POST /api/public/signup/:token": "a stranger with a one-time token in the path or body: the token is the only key",
   "POST /api/platform/session/local": "sign-in itself: no session exists yet",
+  "POST /api/platform/session/forgot": "a staff member who forgot their password asks for a code: no session exists yet; the same answer and timing class for every email, limited per address (AG1-RECOVER)",
+  "POST /api/platform/session/reset": "the emailed reset code is the only key: no session exists yet; per-email and per-address limits, the pool policy checked first (AG1-RECOVER)",
   "POST /api/platform/session/callback": "sign-in itself: no session exists yet",
   "POST /api/public/invitations/:token/accept": "a stranger with a one-time token in the path or body: the token is the only key",
   "POST /api/public/unsubscribe/:token": "a stranger with a one-time token in the path or body: the token is the only key",
