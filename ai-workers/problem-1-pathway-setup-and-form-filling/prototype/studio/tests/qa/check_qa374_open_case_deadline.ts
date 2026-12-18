@@ -20,7 +20,7 @@ await main("QA-374", "Open a case at a later stage shows the deadline it will se
     await p.goto("/cases"); await w.settle(p, "cases");
     await p.getByRole("button", { name: "Open a case" }).click();
     const d = p.getByRole("dialog"); await d.waitFor();
-    const sel = d.getByLabel("Combination (released)");
+    const sel = d.getByLabel("Program", { exact: true });
     await sel.locator("option", { hasText: later.combination }).first().waitFor({ state: "attached" }); // options load after the dialog opens
     const opts = await sel.locator("option").evaluateAll((os) => os.map((o) => [(o as HTMLOptionElement).value, (o.textContent ?? "").replace(/\s+/g, " ").trim()]));
     const value = opts.find(([, s]) => s.startsWith(later.combination))?.[0] ?? "";
