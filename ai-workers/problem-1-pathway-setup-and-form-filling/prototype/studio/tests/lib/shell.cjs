@@ -27,9 +27,11 @@ const SEL = Object.freeze({
 // The menu's content exists only while it is open.
 const USER_MENU_BUTTON = "header [data-user-menu-button]";
 const USER_MENU = "[data-user-menu]";
-/** The control that offers Sign out: the header's user-menu button (one per signed-in page). Its click opens the menu;
- *  signOutViaUserMenu signs out. */
-const signOutControl = (page) => page.locator(USER_MENU_BUTTON);
+/** The header's own Sign out button, in a frame that has no user menu (the Sales area's frame keeps one). */
+const headerSignOut = (page) => page.locator("header").getByRole("button", { name: "Sign out", exact: true });
+/** The control that offers Sign out: the header's user-menu button (one per signed-in firm page), or, in a frame with no
+ *  user menu, the header's Sign out button. Its click opens the menu there; signOutViaUserMenu signs out either way. */
+const signOutControl = (page) => page.locator(USER_MENU_BUTTON).or(headerSignOut(page));
 /** Opens the user menu as a person does, unless it is open; resolves once its content is drawn. */
 async function openUserMenu(page, timeout = 30_000) {
   const btn = page.locator(USER_MENU_BUTTON);
@@ -41,8 +43,11 @@ async function openUserMenu(page, timeout = 30_000) {
 async function closeUserMenu(page) {
   if (await page.locator(USER_MENU).count()) { await page.keyboard.press("Escape"); await page.locator(USER_MENU).waitFor({ state: "detached", timeout: 5_000 }).catch(() => {}); }
 }
-/** Signs out as a person does: opens the user menu, chooses Sign out. Strict: exactly one user menu in the header. */
+/** Signs out as a person does: opens the user menu, chooses Sign out (a frame with no user menu: its header's Sign out).
+ *  Strict: exactly one user menu, or one Sign out, in the header. */
 async function signOutViaUserMenu(page, opts = {}) {
+  await signOutControl(page).first().waitFor({ timeout: opts.timeout ?? 30_000 });
+  if (!(await page.locator(USER_MENU_BUTTON).count())) { await headerSignOut(page).click(opts); return; }
   await openUserMenu(page, opts.timeout);
   await page.locator(`${USER_MENU} [data-sign-out]`).click(opts);
 }
