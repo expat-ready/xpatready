@@ -182,3 +182,7 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **All six Film 1 PRs (#7736, #7741, #7748, #7749, #7751, #7753) are green and lack only a merge slot.**
 * `check_c616_privacy_browser.cjs` has now passed only on retry 3 times (newest #7770): it joins the retry list, after Sunday unless it bounces a Film 1 batch.
 * lead-watch's "max_parallel_checks to 12" is not taken: P-1104 holds (180 runner jobs).
+
+## 19:43 IST check
+* https://github.com/expat-ready/xpatready/pull/7679: fresh reviewer Approve on f5c376ea (19:37) beside the Lead's line; it holds a slot and queues by itself when its last check is green. **When it merges: ELIG-OFF-CASE (row 16) can start, and UI-9 can wire (#7627 and #7634 are on main): tell it on #7732.**
+* #7631 is still in batch 7776. Nothing else new; the six Film 1 PRs still lack only a slot.
