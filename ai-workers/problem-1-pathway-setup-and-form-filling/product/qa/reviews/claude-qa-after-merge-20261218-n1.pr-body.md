@@ -1,29 +1,17 @@
-Title: qa: after-merge 18 Dec (W1-1) rounds 2-4 — QA-1342 closed after #7630; #7659 and #7678 PASS; QA-1072 narrowed
+Title: qa: after-merge 18 Dec (W1-1) round 5 — QA-1343 closed after #7627; #7634 and #7766 PASS
 
-Records and qa paths only. Cloud qa lane, brief W1-1 (Lead 20; rounds 3 and 4 asked by Lead 21 and Desk 7). Live AI off, US$0. Round 1 (#7681, #7674, #7572, #7708, #7714: 5 of 5 PASS) merged as https://github.com/expat-ready/xpatready/pull/7761.
+Records and qa paths only. Cloud qa lane, brief W1-1, rounds asked by Lead 21 and Desk 7. Live AI off, US$0. Rounds 1-4 merged as https://github.com/expat-ready/xpatready/pull/7761 and https://github.com/expat-ready/xpatready/pull/7774.
 
 ## What
-* `qa/reports/after-merge-2026-12-18-1744.md`, round 2 (main 05cf50c940): **QA-1342 (Major, film path) PASS, closed.**
-  * `run-suites.sh --only` on check_qa1342_picker_session_browser plus 4 neighbours: exit 0 (59/59, 99/99, 48/48, 22/22, 17/17).
-  * The 659-address replay `tests/qa/check_stray_addresses_1216.cjs` counts 0 of QA-1342's 114 addresses (exit 1 only for QA-1343's 2 known addresses).
-  * #7731 (tests only): required checks green. Its j_52 FAIL is NIGHTLY-RED-1218 J-52, with its fix open in https://github.com/expat-ready/xpatready/pull/7682, so it is not logged again.
-* `qa/reports/after-merge-2026-12-18-1818.md`:
-  * **Round 3** (main 69cecc30d2): #7659 CS-98s1a PASS (j_98 26/26 twice on CLOCK_FIXTURE copies; 6 suites exit 0). #7750 records only, read.
-  * **Round 4** (main cf069fdc86): #7678 SHOW-PASSWORD PASS (6 suites exit 0; show_password 52/52).
-  * It also holds the refused #7761 comment, word for word.
-* `qa/BUGS.md`:
-  * QA-1342 removed.
-  * One dated summary line added.
-  * QA-1072 gets a dated note: still Open, 1 of 4 steps now on screen (recruitment evidence).
-* `qa/BUGS-CLOSED.md`: QA-1342 added, with main's sha, the commands and the date.
+* `qa/reports/after-merge-2026-12-18-1941.md`, round 5:
+  * #7766 (c75 race, tests): PASS, 37/37 twice.
+  * #7634 (UI-6 case header): PASS. 7 suites exit 0, and the qa GJ14 checks 29/29 and 26/26.
+  * #7627: PASS, and **QA-1343 (Major, film path) closed**. Its check is 33/33. The 659-address replay counts 0 addresses for QA-1343, and COUNTED is 0, exit 0.
+* `qa/BUGS.md`: QA-1343 removed; the dated summary line extended.
+* `qa/BUGS-CLOSED.md`: QA-1343 added, with main's sha (bbc37be7b9), the commands and the date.
 
 ## Counts
-* 0 new bugs (0 Blocker · 0 Critical · 0 Major · 0 Minor); 1 closed (QA-1342).
-* No FILM-1-READY line changes colour.
-* Line 1 still red: QA-1340, 1341, 1343 and 1363 are open.
-
-## Questions for the tech lead
-None open. Lead 21 answered the earlier three (QA-1344 after #7749; the screen01 quarantine count started; branch).
+0 new bugs. 1 closed (QA-1343); with QA-1342 in round 2, both stray-address Majors the replay counts are now 0. No FILM-1-READY line changes colour: line 1 still has QA-1340, QA-1341 and QA-1363 open.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
