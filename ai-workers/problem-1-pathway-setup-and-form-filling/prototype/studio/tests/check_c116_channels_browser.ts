@@ -45,7 +45,7 @@ const panel = () => p.locator("[data-item-channels]");
 const row = (subject: string, form: string) => panel().locator(`[data-channel-person="${subject}"] [data-form="${form}"]`);
 const dialog = () => p.getByRole("dialog");
 const settle = async () => { await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !document.querySelector(".animate-spin"), null, { timeout: 30_000 }); await p.waitForTimeout(300); };
-const open = async () => { await p.goto(`${BASE}/cases/${c.id}`); await panel().locator("[data-channel-item]").first().waitFor({ timeout: 30_000 }); await settle(); };
+const open = async () => { await p.goto(`${BASE}/cases/${c.id}/documents`); await panel().locator("[data-channel-item]").first().waitFor({ timeout: 30_000 }); await settle(); };
 const press = async (loc: ReturnType<Page["locator"]>) => { await loc.focus(); await p.keyboard.press("Enter"); };
 let n = 0;
 async function state(name: string, scope = "[data-item-channels]") {

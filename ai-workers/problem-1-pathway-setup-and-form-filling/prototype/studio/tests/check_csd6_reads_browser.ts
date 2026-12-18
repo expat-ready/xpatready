@@ -62,7 +62,7 @@ try {
   })()`);
   const page = await ctx.newPage();
   const row = page.locator(`[data-line="${first!.id}"]`), dialog = page.getByRole("dialog");
-  const open = async () => { await page.goto(`/cases/${c.id}`); await row.waitFor({ timeout: 30_000 }); };
+  const open = async () => { await page.goto(`/cases/${c.id}/documents`); await row.waitFor({ timeout: 30_000 }); };
   // FLAKY-CSD6 (merge batch run 47936422700, part 12: the item's click timed out, "element is outside of the viewport", 58
   // retries). The ⋯ menu is a Radix popper drawn with position: fixed against the ⋯ (react-popper strategy "fixed"), so a
   // click on its item cannot scroll it into view: it is on screen only while the ⋯ is. The ⋯ was pressed as soon as the line

@@ -241,7 +241,7 @@ ok("BR-9: the client never sees the notice or the panel", (await notice().count(
   const did = Object.values(l1.last_move?.effects ?? {}).map(names).join(" ");
   ok("QA-1241 fail: what the move did (Prepare's list after it) names Kiran's work only, never a submitted filing's", /Kiran Raman/.test(did) && !/Priya|Arjun|Meera/.test(did), did);
   ok("QA-1241 pass: Ready to file no longer asks Kiran's filing to adopt the update (no expired-edition line, no \"Adopt update\")", !kLines.some((w) => w.code === "edition_expired" || w.code === "edition_superseded" || w.code === "release_update" || /Adopt update/.test(w.words)), kLines.map((w) => `${w.code}: ${w.words.slice(0, 80)}`));
-  await p.goto(`${BASE}/cases/${gfam}`); await kiranReady().waitFor({ timeout: 60_000 }); await settle();
+  await p.goto(`${BASE}/cases/${gfam}/forms`); await kiranReady().waitFor({ timeout: 60_000 }); await settle();
   ok("QA-1241 pass (by screens): Ready to file shows no \"Adopt update\" for Kiran, and the notice is gone", !/Adopt update/.test(await kiranReady().innerText()) && (await notice().count()) === 0);
   await state("family-after-move", "main", [1440]);
   const line = sql(`select summary from audit_event where action='moved_release' and entity_key='${gfam}' order by at desc limit 1`) ?? "";

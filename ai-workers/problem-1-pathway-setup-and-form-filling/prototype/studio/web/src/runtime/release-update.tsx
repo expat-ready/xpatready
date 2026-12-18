@@ -8,12 +8,14 @@
 import * as React from "react";
 import { Info, RefreshCw } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { api, ApiError, useActorId, useApi, useToast } from "@/lib/api";
 import { Button, Field, Notice, Panel, Pill, Textarea } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tip, TipProvider } from "@/components/status";
 import type { ReleaseChangeLine, ReleaseEffectLine, ReleaseLastMove, ReleaseMoved, ReleaseStay, ReleaseUpdate } from "../../../contracts/runtime";
 import { noRetryOnRefusal } from "./questionnaire";
+import { caseTabPath } from "./case-tabs-rules"; // UI-9: Prepare application is on the case's Forms tab
 
 type Effects = ReleaseUpdate["effects"];
 type View = ReleaseUpdate & { last_move: ReleaseLastMove | null };
@@ -52,6 +54,12 @@ function Filings({ moves, stays, to }: { moves: ReleaseUpdate["moves"]; stays: R
 }
 const LONG = 6;
 
+/** Focus an element once it is drawn and shown (a tab opened just now draws its panel a moment later); gives up after 5 s. */
+function focusWhenShown(id: string) {
+  const until = Date.now() + 5_000;
+  const go = () => { const el = document.getElementById(id); if (el && el.getClientRects().length) el.focus(); else if (Date.now() < until) requestAnimationFrame(go); };
+  requestAnimationFrame(go);
+}
 export function useReleaseUpdate(caseId: string) {
   const actor = useActorId();
   return useApi<View>(["runtime", "view", caseId, "release-update", actor], `/runtime/cases/${caseId}/release-update`, { retry: noRetryOnRefusal });
@@ -131,7 +139,7 @@ export function EffectGroups({ effects, fill, empty }: { effects: Effects; fill?
 
 function ReleasePanel({ caseId, close, returnFocus }: { caseId: string; close: () => void; returnFocus: () => HTMLElement | null }) {
   const q = useReleaseUpdate(caseId);
-  const qc = useQueryClient(), toast = useToast();
+  const qc = useQueryClient(), toast = useToast(), nav = useNavigate();
   const v = q.data;
   const [reason, setReason] = React.useState(v?.reason_default ?? "Adopting the current release");
   const [error, setError] = React.useState<string | null>(null);
@@ -157,7 +165,9 @@ function ReleasePanel({ caseId, close, returnFocus }: { caseId: string; close: (
       toast.push({ tone: "ok", text: `${r.words} See them in Prepare application.` });
       await qc.invalidateQueries({ queryKey: ["runtime"] });
       close();
-      requestAnimationFrame(() => document.getElementById("release-moved-h")?.focus());
+      // UI-9: the groups are in Prepare application, on the Forms tab: go there, then focus their heading once it is shown.
+      nav(caseTabPath(caseId, "forms"));
+      focusWhenShown("release-moved-h");
     } catch (e) {
       // Review F1 (round 1): every 409 reads the list again behind the panel (the case, its notice and Prepare); a stale
       // read or a case already moved to the newest release is the conflict state, any other 409 a named refusal.
