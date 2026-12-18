@@ -43,6 +43,8 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import shell from "../lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { openAccountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j102", PORT = Number(process.argv[3] ?? 4473), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -123,7 +125,7 @@ try {
   ok("J-102 setup: the two Sample firms are seeded, firm A's \"Everyone sees all\" is off; user-O signs in on the sign-in card, user-T (firm A) and user-S (firm B) by the local stand-in", !!firmAId && !!tok.O && !!tok.T && !!tok.S);
 
   // W0 (fails on the fake): before the records exist, the box finds nothing for the name.
-  await o.locator('a[data-account-section="/home"]:visible').first().click().catch(() => undefined); await settle(o);
+  await openAccountSection(o, "/home").catch(() => undefined); await settle(o);
   const before = await find(o, NADIA);
   ok(`J-102 W0 fail (before the records exist, P-606): "/" opens the top bar's find box and ${NADIA} answers "No matches"`, !!before && before.hits.length === 0 && /^No matches/.test(before.line), before ?? "no find box on the page");
   await shot(o, "w0-before-1440");

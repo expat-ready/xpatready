@@ -1,0 +1,2 @@
+Entry points: `RECORDING_PLACES`, `recordingAllowedOn()`, `askRecordingAllowed()` (`lib/demo-chrome.ts`, STAGING-RECORDING-CONFIG, P-1047): once per page load the app asks the open GET /api/health/ready which server it is; only `local` and `test` (staging) keep `?recording=on`; `production`, or no clear answer, turns recording off and clears it (never on production, never on by default)
+Tests: tests/check_staging_recording_config_browser.ts

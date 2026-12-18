@@ -1,0 +1,10 @@
+# Brief QA-RETEST-1218: qa retest of 3 Majors and BB-A's 3 Minors (cloud qa lane; Opus 5.5 medium; US$0; Lead 19, 18 Dec 15:2x IST)
+
+Founder decision (typed to Founder desk 6, 15:4x IST, "Yes, all four now"): a qa retest lane starts now, outside the 14-PR cap. P-1109 (bugs in batches with a daily count), P-1090 (retest within 2 h of a merge). Mode: `/qa after-merge` (skill qa), on origin/main as it is when you start; isolated copies only (never :4400), live AI off.
+
+**Rows:** QA-1340, QA-1341, QA-1363 (Majors; their fixes are on main: #7491 STRAY-SIGNIN-GATE and #7473; QA-1340/1341 "verified on main 99/99" by the STRAY-SIGNIN-GATE lane, not yet closed by qa), and BB-A's QA-358, QA-360, QA-407 (Minors; fixed by https://github.com/expat-ready/xpatready/pull/7693, merged 18 Dec 13:04 IST).
+
+**Do:** for each row, walk its Steps on a fresh isolated copy at 1440 and 390 px like a person, then run its check, twice. Pass → move the row to `qa/BUGS-CLOSED.md` with main's sha, the run, the date, and "How it was retested". Fail → keep it open with a "Re-opened (18 Dec retest)" note and the evidence. Anything new you see: a new QA- row, severity proposed. Also count `qa/CAPABILITIES.md` on main by script and name the row behind the tracker's 109 vs 110 (the founder's number); put the command and its output in the report.
+**Then:** after each Mergify batch lands on main, run the same round for every row whose fix merged in it (the PR body names its rows). One PR per round: branch `claude/qa-retest-1218-<hhmm>`, report `reports/after-merge-<date>-<hhmm>.md`, BUGS.md and BUGS-CLOSED.md updates; push the branch with `qa/reviews/<branch>.pr-body.md`, the qa PR opener App opens the draft; records-only, so the Lead labels it.
+**Rules:** never edit app code; questions as "Question for the tech lead" PR comments; push after every step (P-557).
+**Done when:** each of the 6 rows is closed with run evidence or re-opened with evidence, the capability count names its row, and the PR is open; first round by 18:00 IST. Stop after 3 tries on any step and report the refused text word for word on the PR.

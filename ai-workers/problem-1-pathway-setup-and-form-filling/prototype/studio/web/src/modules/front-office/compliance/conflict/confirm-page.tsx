@@ -13,6 +13,7 @@ import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { SalesFrame } from "../../sales/sales-frame";
 import { Loading } from "../../sales/loading";
 import { arrivedLabel } from "../../sales/time";
+import { useFirmZone } from "@/lib/firm-zone";
 import { CHOOSE_RESULT, ConflictCheck, ConflictMatch, MATCHED_ON, RESULTS, resultLabel } from "./contract";
 import { useLock } from "../../sales/prospect-actions";
 import { z } from "zod";
@@ -24,6 +25,7 @@ const path = (id: string) => `/front-office/conflict-checks/${encodeURIComponent
 const useCheck = (id: string) => useQuery({ queryKey: ["fo", "conflict-check", id], retry: false, queryFn: async () => ForConfirmation.parse(await staffApi(`${path(id)}/for-confirmation`)) });
 
 function ConfirmBody({ id }: { id: string }) {
+  const zone = useFirmZone();   // QA-613: times in the firm's zone, never the browser's
   const qc = useQueryClient();
   const one = useCheck(id);
   const [result, setResult] = React.useState(""), [disclosure, setDisclosure] = React.useState(""), [errors, setErrors] = React.useState<Record<string, string>>({}), [general, setGeneral] = React.useState<string | null>(null);
@@ -67,7 +69,7 @@ function ConfirmBody({ id }: { id: string }) {
       <section aria-labelledby="fo-confirm-check" className="rounded-xl border border-border bg-surface-raised p-4 text-sm">
         <h2 id="fo-confirm-check" className="text-sm font-semibold">The check</h2>
         <p className="mt-1 [overflow-wrap:anywhere]" data-searched>Searched for {[c.searched.name, c.searched.email, c.searched.phone].filter(Boolean).join(" · ")}</p>
-        <p className="text-xs text-text-muted" data-checked-by>{arrivedLabel(c.checkedAt)} by {c.checkedByName ?? "a colleague"}</p>
+        <p className="text-xs text-text-muted" data-checked-by>{arrivedLabel(c.checkedAt, zone)} by {c.checkedByName ?? "a colleague"}</p>
       </section>
       <section aria-labelledby="fo-confirm-matches" className="rounded-xl border border-border bg-surface-raised p-4">
         <h2 id="fo-confirm-matches" className="text-sm font-semibold">Matches, searched again with what you may see</h2>

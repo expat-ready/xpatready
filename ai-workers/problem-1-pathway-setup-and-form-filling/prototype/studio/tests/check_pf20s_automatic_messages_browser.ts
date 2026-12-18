@@ -27,6 +27,8 @@ import { recorder } from "./runtime/api.ts";
 import { timingSentence } from "../web/src/modules/platform/automation/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { sectionMenuHas } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { accountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4671), process.argv[3] ?? "xr_studio_pf20s"];
@@ -120,7 +122,7 @@ try {
   await owner.setViewportSize({ width: 1440, height: 900 });
 
   const officer = await tab(TO, "user-O");
-  await open(officer); await officer.locator('[data-staff-menu] [data-account-section="/home"]').waitFor({ timeout: 30_000 });
+  await open(officer); await accountSection(officer, "/home").waitFor({ timeout: 30_000 });
   const refused = await api(TO, "GET", R);
   ok("PF-20s J1 fail (BR-10): a Case Officer has no menu entry, the page shows the shared not-allowed state (QA-1180) and no row, and the API answers 403",
     await sectionMenuHas(officer, "/platform/automatic-messages") === 0 && await officer.locator("[data-auto-refused][data-no-access]").count() === 1 && await officer.locator("[data-auto-row]").count() === 0 && refused.status === 403, refused.status);

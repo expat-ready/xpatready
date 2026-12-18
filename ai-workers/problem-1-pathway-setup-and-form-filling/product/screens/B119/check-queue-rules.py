@@ -86,7 +86,8 @@ def _is_records(files):
     return r.stdout.strip() == "yes"
 
 
-ALL = ("ci", "pr-rules", "pr-suites", "gates", APPROVALS)  # gates: product queues need it since #6060 (Lead 72/73, 8 Dec)
+ALL = ("ci", "pr-rules", "pr-suites", "gates", APPROVALS, "wip-cap")  # gates: product queues need it since #6060 (Lead 72/73, 8 Dec); wip-cap: P-1093
+NOCAP = tuple(c for c in ALL if c != "wip-cap")
 
 
 def case(what, files, record, want, title="evidence: something", checks=ALL, draft=False, base="main",
@@ -191,6 +192,17 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("app code labelled urgent without gates: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites", APPROVALS), labels=("urgent",)),
     case("app code labelled urgent with Claude Approvals red: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites", "gates"), failed=(APPROVALS,), labels=("urgent",)),
     case("a draft labelled urgent: no queue", [f"{A}/api/src/demo.ts"], False, None, draft=True, labels=("urgent",)),
+    # P-1093 (finish-first, P-1090): product and product-alone need wip-cap green (wip-cap.yml, tools/wip-cap.py); an
+    # urgent fix (P-214), qa, pipeline and records are outside the cap.
+    case("app code with wip-cap red (over the 8-PR cap): no queue", [f"{A}/api/src/demo.ts"], False, None, checks=NOCAP, failed=("wip-cap",)),
+    case("app code with no wip-cap on its head: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=NOCAP),
+    case("a migration with wip-cap red: no queue (product-alone counts too)", [f"{A}/prisma/migrations/20261208000000_cases__x/migration.sql"], False, None, checks=NOCAP, failed=("wip-cap",)),
+    case("an R1 proof with wip-cap red: no queue", [f"{A}/api/src/demo.ts"], False, None, "runtime: x (R1.3)", checks=NOCAP, failed=("wip-cap",)),
+    case("app code labelled urgent with no wip-cap: urgent (P-214, outside the cap)", [f"{A}/api/src/demo.ts"], False, "urgent", "runtime: fix", checks=NOCAP, labels=("urgent",)),
+    case("app code titled ship-security: with wip-cap green (counted by its files now): product", [f"{A}/api/src/demo.ts"], False, "product", "ship-security: SEC-3 headers"),
+    case("a pipeline PR with no wip-cap: pipeline", [".mergify.yml"], False, "pipeline", checks=NOCAP),
+    case("records with no wip-cap: records", [f"{R}/STATE.md"], True, "records", checks=NOCAP),
+    case("a qa verdict with no wip-cap: verdicts", [f"{R}/qa/CAPABILITIES.md"], True, "verdicts", "qa: C1.1 Works", checks=NOCAP),
     case("an urgent XFA engine change without xfa-engine: no queue", ["packages/xfa-engine/src/x.ts"], False, None, labels=("urgent",)),
     case("a pipeline PR labelled urgent: pipeline", [".github/workflows/ci.yml"], False, "pipeline", labels=("urgent",)),
     case("records labelled urgent: records", [f"{R}/STATE.md"], True, "records", labels=("urgent",)),

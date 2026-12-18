@@ -3,8 +3,8 @@
 // checkpoint (C10.1). A client is the simulated login that answers a case. One pass and one fail side per rule:
 // BR-1 staff only (a client is refused, no case read sent) · BR-2 firm scope (the solo firm's case of the same login never
 // shows at the Sample firm) · BR-3 only this client's cases · BR-4 names and roles only · BR-5 one read per page view and
-// an honest count · BR-6 links both ways, neither changes the simulated person · BR-7 unknown login: "No such client", no
-// read · BR-8 "Open a case for Client B" opens the dialog with Client B chosen; Cancel stays on the page. axe (WCAG 2.2
+// an honest count · BR-6 links both ways, neither changes the simulated person · BR-7 unknown login: the area's Page not
+// found (QA-1343, IR-12 BR-6; was "No such client"), no read · BR-8 "Open a case for Client B" opens the dialog with Client B chosen; Cancel stays on the page. axe (WCAG 2.2
 // AA) on the page and the case header's link at both widths. Screenshots into product/screens/BK-3-client-page/screenshots/.
 // No model call (US$0).
 //   COPY_PREFIX=screens zsh studio/tools/isolated.sh screens_bk3c 4443 start && node studio/tests/check_bk3_client_browser.cjs 4443
@@ -116,8 +116,8 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     step(`${W}: Cancel stays on Client B's page`, new URL(p.url()).pathname === "/cases/clients/user-Q" && (await p.getByLabel("Client login that answers").count()) === 0, p.url());
     if (width === 1440) {
       await p.locator("[data-client-open-case]").click(); await p.getByLabel("Client login that answers").waitFor({ timeout: 15000 });
-      await p.getByLabel("Your own reference (optional)").fill("BK3C-B2"); await p.getByLabel("Principal applicant's name").fill("Sample Principal Five");
-      await p.getByRole("button", { name: "Open case" }).click();
+      await p.getByLabel("Your reference (optional)").fill("BK3C-B2"); await p.getByLabel("Principal applicant's name").fill("Sample Principal Five");
+      await p.getByRole("button", { name: "Open the case" }).click();
       await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 30000 });
       const made = await api(`/runtime/cases/${p.url().split("/").pop()}`, { actor: "user-O" });
       step(`${W}: the case opened from Client B's page is Client B's (BR-8)`, made.body?.reference === "BK3C-B2" && made.body?.client === "user-Q", { ref: made.body?.reference, client: made.body?.client });
@@ -127,10 +127,11 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
       step(`${W}: the case page's "Hand to Client A (simulated)" still acts as Client A (the one control that switches)`, (await actorNow()) === "user-P", await actorNow());
     }
 
-    // BR-7: an unknown login: "No such client", no read.
+    // BR-7: an unknown login: the area's one Page not found (QA-1343, IR-12 BR-6 superseded "No such client"), no read.
     await as("user-O"); listReads.length = 0;
-    await p.goto(`${BASE}/cases/clients/user-Z`); await p.getByText("No such client", { exact: true }).waitFor({ timeout: 30000 }); await settled();
-    step(`${W}: an unknown login reads "No such client" with Back to Cases (BR-7)`, (await p.locator("[data-where-back]").getAttribute("href")) === "/cases");
+    await p.goto(`${BASE}/cases/clients/user-Z`); await p.getByRole("heading", { name: "Page not found", exact: true }).waitFor({ timeout: 30000 }); await settled();
+    { const nf = { back: await p.locator("[data-where-back]").getAttribute("href"), body: await p.locator("[data-not-found-back]").getAttribute("href"), addr: await p.locator("[data-not-found-address]").innerText(), noSuch: await p.getByText("No such client", { exact: true }).count() };
+      step(`${W}: an unknown login reads "Page not found" with Back to Cases, line and body (BR-7, QA-1343)`, nf.back === "/cases" && nf.body === "/cases" && nf.addr === "/cases/clients/user-Z" && nf.noSuch === 0, nf); }
     step(`${W}: fail side: no case list read for an unknown login`, listReads.length === 0, listReads);
     // A bare /cases/clients goes to Cases.
     await p.goto(`${BASE}/cases/clients`); await p.waitForURL(/\/cases$/, { timeout: 15000 });

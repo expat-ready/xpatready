@@ -34,6 +34,8 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import shell from "../lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { openAccountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j39", PORT = Number(process.argv[3] ?? 4439), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -104,7 +106,7 @@ try {
   // --------------------------------------------------------------------------------------------- W1: sign in, book
   const c = await signIn(C.email);
   await settle(c);
-  await c.locator('a[data-account-section="/home"]:visible').first().click(); await settle(c);
+  await openAccountSection(c, "/home"); await settle(c);
   await shot(c, "w1-home-1440");
   const way = c.locator('a[href="/front-office/bookings"]').first(), hasWay = (await way.count()) > 0;
   ok("J-39 W1 way in: after sign-in, Home has a link to the Bookings calendar (no address typed)", hasWay, hasWay ? await way.innerText() : null);

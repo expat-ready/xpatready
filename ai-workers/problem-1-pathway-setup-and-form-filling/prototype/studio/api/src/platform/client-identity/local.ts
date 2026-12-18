@@ -4,7 +4,8 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { IdentityRefused, type IdentityPort, type VerifiedIdentity } from "../identity/port.ts";
 
 export const CLIENT_LOCAL_ISSUER = "expatready-local-standin-client";
-/** A client's local session lasts one hour (Sample, as the staff stand-ins'). */
+/** A client's local session lasts one hour (Sample, as the staff stand-ins'). QA-1421: the portal warns 2 minutes before it ends
+ *  and "Stay signed in" (POST /api/portal/session/stay) starts another hour; the length itself is unchanged. */
 export const CLIENT_LOCAL_TTL_SECONDS = 3600;
 const b64 = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 const HEADER = b64(JSON.stringify({ alg: "HS256", typ: "JWT" }));
@@ -15,14 +16,16 @@ export const clientPlaneKey = (secret: string | null) => (secret ? createHmac("s
 export class ClientLocalIdentity implements IdentityPort {
   readonly via = "local" as const;
   private readonly key: Buffer;
-  constructor(secret: string | null, private readonly now: () => number) { this.key = clientPlaneKey(secret); }
+  /** How long a token this stand-in issues lasts: one hour, or a local test copy's PLATFORM_CLIENT_TEST_SESSION_SECONDS (QA-1421). */
+  readonly ttlSeconds: number;
+  constructor(secret: string | null, private readonly now: () => number, ttlSeconds?: number | null) { this.key = clientPlaneKey(secret); this.ttlSeconds = ttlSeconds ?? CLIENT_LOCAL_TTL_SECONDS; }
 
   private sign(body: string) { return createHmac("sha256", this.key).update(body).digest(); }
 
   /** Issues a token for one client account id. authTimeMs: when this sign-in happened (milliseconds). */
   issue(accountId: string, o: { authTimeMs: number; secondStep?: boolean }): string {
     const nowS = this.now() / 1000;
-    const payload = b64(JSON.stringify({ iss: CLIENT_LOCAL_ISSUER, plane: "client", token_use: "access", sub: accountId, iat: nowS, exp: nowS + CLIENT_LOCAL_TTL_SECONDS, auth_time: o.authTimeMs / 1000, amr: o.secondStep ? ["pwd", "otp"] : ["pwd"] }));
+    const payload = b64(JSON.stringify({ iss: CLIENT_LOCAL_ISSUER, plane: "client", token_use: "access", sub: accountId, iat: nowS, exp: nowS + this.ttlSeconds, auth_time: o.authTimeMs / 1000, amr: o.secondStep ? ["pwd", "otp"] : ["pwd"] }));
     return `${HEADER}.${payload}.${b64(this.sign(`${HEADER}.${payload}`))}`;
   }
 

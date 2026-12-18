@@ -8,6 +8,7 @@ const STUDIO = require("path").resolve(__dirname, "../../..");
 const { chromium } = require(STUDIO + "/node_modules/playwright");
 const { default: AxeBuilder } = require(STUDIO + "/node_modules/@axe-core/playwright");
 const fs = require("fs");
+const { accountSection, visibleAccountSection, staffMenu, backLink, crumbTrail } = require("../../lib/shell.cjs"); // UI-SHELL-TESTS: the shell's moving parts, read in one place
 const [port, DB, out, run] = process.argv.slice(2);
 if (!port || port === "4400" || !/^xr_studio_(?!demo)\w+$/.test(DB || "")) { console.log("usage: <port, never 4400> <db> <outdir> <run>"); process.exit(2); }
 const BASE = `http://localhost:${port}`;
@@ -51,7 +52,7 @@ async function audit(row, name, open, include) {
   }
 }
 const tabTo = async (p, loc, max = 80) => { for (let i = 0; i < max; i++) { await p.keyboard.press("Tab"); if (await loc.evaluate((el) => el === document.activeElement).catch(() => false)) return i + 1; } return 0; };
-const crumb = (p) => p.locator("nav[aria-label=Path]").first().innerText().then((t) => t.replace(/\s+/g, " ").trim()).catch(() => "");
+const crumb = (p) => crumbTrail(p).first().innerText().then((t) => t.replace(/\s+/g, " ").trim()).catch(() => "");
 const h1 = (p) => p.locator("main h1").first().innerText().catch(() => "");
 const hubOpen = async (p) => { await p.locator("[data-settings-hub]").waitFor({ timeout: 30000 }); };
 const hubList = (p) => p.locator("[data-settings-hub] [data-settings-group]").evaluateAll((gs) => gs.map((g) => `${g.querySelector("h2")?.textContent}: ${[...g.querySelectorAll("a")].map((a) => a.textContent).join(", ")}`));
@@ -65,16 +66,16 @@ const hubList = (p) => p.locator("[data-settings-hub] [data-settings-group]").ev
     // ---------------------------------------------------------------- J1 Owner: home → Settings → Team → Offices, Back, Back
     {
       const { ctx, p } = await ctxFor({ width: 1440, token: OWNER });
-      await p.goto(BASE + "/home"); await p.locator("[data-staff-menu]").waitFor({ timeout: 30000 });
-      note(R, "J1 side menu, firm group entries", await p.locator("[data-staff-menu] nav").evaluateAll((ns) => ns.map((n) => `${n.getAttribute("aria-label")}: ${[...n.querySelectorAll("a")].map((a) => a.textContent.trim()).join(" | ")}`)));
-      const entry = p.locator(`[data-staff-menu] [data-account-section="/platform/settings"]`);
+      await p.goto(BASE + "/home"); await staffMenu(p).waitFor({ timeout: 30000 });
+      note(R, "J1 side menu, firm group entries", await staffMenu(p).locator('nav').evaluateAll((ns) => ns.map((n) => `${n.getAttribute("aria-label")}: ${[...n.querySelectorAll("a")].map((a) => a.textContent.trim()).join(" | ")}`)));
+      const entry = accountSection(p, "/platform/settings");
       note(R, "J1 keyboard: Tabs from page top to the Settings entry", await tabTo(p, entry));
       const t0 = Date.now(); await p.keyboard.press("Enter"); await hubOpen(p);
       note(R, "J1 Enter on Settings: hub, ms", { ms: Date.now() - t0, url: new URL(p.url()).pathname, h1: await h1(p), crumb: await crumb(p), intro: await p.locator("[data-settings-intro]").innerText().catch(() => "NONE") });
       note(R, "J1 hub groups (Owner)", await hubList(p));
       note(R, "J1 workspace tabs after opening the hub", await p.locator("[data-workspace-tab]").count());
       const t1 = Date.now(); await p.locator('[data-settings-hub] [data-settings-section="/platform/team"]').click(); await p.waitForURL(/\/platform\/team$/); await p.locator("main h1").first().waitFor();
-      note(R, "J1 Team from the hub: h1, crumb, menu column, current item, ms", { ms: Date.now() - t1, h1: await h1(p), crumb: await crumb(p), menu: await p.locator("[data-settings-menu]").isVisible(), current: await p.locator('[data-settings-menu] [aria-current]').evaluateAll((a) => a.map((x) => `${x.textContent}=${x.getAttribute("aria-current")}`)), sideCurrent: await p.locator('[data-staff-menu] [aria-current]').evaluateAll((a) => a.map((x) => `${x.textContent}=${x.getAttribute("aria-current")}`)) });
+      note(R, "J1 Team from the hub: h1, crumb, menu column, current item, ms", { ms: Date.now() - t1, h1: await h1(p), crumb: await crumb(p), menu: await p.locator("[data-settings-menu]").isVisible(), current: await p.locator('[data-settings-menu] [aria-current]').evaluateAll((a) => a.map((x) => `${x.textContent}=${x.getAttribute("aria-current")}`)), sideCurrent: await staffMenu(p).locator('[aria-current]').evaluateAll((a) => a.map((x) => `${x.textContent}=${x.getAttribute("aria-current")}`)) });
       await p.locator('[data-settings-menu] [data-settings-section="/platform/offices"]').click(); await p.waitForURL(/\/platform\/offices$/);
       note(R, "J1 Offices from the column: h1, crumb", { h1: await h1(p), crumb: await crumb(p) });
       await p.goBack(); await p.waitForURL(/\/platform\/team$/); note(R, "J1 Back → Team", { url: new URL(p.url()).pathname, h1: await h1(p) });
@@ -116,8 +117,8 @@ const hubList = (p) => p.locator("[data-settings-hub] [data-settings-group]").ev
     for (const width of [1024, 375]) {
       const { ctx, p } = await ctxFor({ width, token: OWNER });
       await p.goto(BASE + "/platform/team"); await p.locator("main h1").first().waitFor({ timeout: 30000 });
-      note(R, `J4 Team at ${width}: column shown, crumb, "All settings" link`, { column: await p.locator("[data-settings-menu]").isVisible(), crumb: await crumb(p), allSettings: await p.getByRole("link", { name: /All settings/ }).count(), back: await p.locator("[data-where-back]").count() });
-      if (width === 375) { await p.goto(BASE + "/home"); await p.waitForTimeout(800); const e = p.locator('[data-account-section="/platform/settings"]:visible').first(); note(R, "J4 375: Settings entry visible in the narrow menu", await e.count()); if (await e.count()) { await e.click(); await hubOpen(p).catch(() => {}); note(R, "J4 375: entry → hub", new URL(p.url()).pathname); } }
+      note(R, `J4 Team at ${width}: column shown, crumb, "All settings" link`, { column: await p.locator("[data-settings-menu]").isVisible(), crumb: await crumb(p), allSettings: await p.getByRole("link", { name: /All settings/ }).count(), back: await backLink(p).count() });
+      if (width === 375) { await p.goto(BASE + "/home"); await p.waitForTimeout(800); const e = visibleAccountSection(p, "/platform/settings"); note(R, "J4 375: Settings entry visible in the narrow menu", await e.count()); if (await e.count()) { await e.click(); await hubOpen(p).catch(() => {}); note(R, "J4 375: entry → hub", new URL(p.url()).pathname); } }
       await ctx.close();
     }
     // ---------------------------------------------------------------- J5 break it: odd addresses, signed out, two tabs

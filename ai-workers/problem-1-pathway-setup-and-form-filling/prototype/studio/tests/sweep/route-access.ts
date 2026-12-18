@@ -71,6 +71,7 @@ export const ACCESS: Access[] = [
   { path: "/cases/:id/representative-review/:round", plane: "studio", key: null, sample: "select '/cases/$CASE/representative-review/1'", why: "web/src/runtime/cases.tsx:96 (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/cases/:id/sheet/:itemId", plane: "studio", key: null, sample: `select '/cases/$CASE/sheet/${NO_ID}'`, why: "web/src/runtime/cases.tsx:97 (a made-up item: its own not-found words) (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/clients/:id", plane: "firm", key: "agent/case:show", sample: "select '/clients/' || client_id from runtime_case where id = '$CASE'", why: "web/src/runtime/clients.tsx:87, :179 (GET /runtime/clients/:id)" },
+  { path: "/clients/lmia-files/:id", plane: "firm", key: "agent/case:show", sample: "select '/clients/lmia-files/' || case_id from corp_job order by created_at limit 1", fallback: `/clients/lmia-files/${NO_ID}`, why: "web/src/runtime/clients.tsx:88, web/src/runtime/lmia/file-page.tsx:37 (GET /runtime/cases/:id/corporate; CS-98s1a)" },
   // ---------------------------------------------------------------- modules (web/src/modules/*/routes.tsx), paths relative to studio/
   { path: "/sign-in/callback", plane: "public", key: null, signIn: true, why: "web/src/modules/platform/callback-page.tsx:59 (code from the sign-in link)" },
   { path: "/home", plane: "firm", key: null, why: "api/src/platform/notifications/routes.ts:64 @AnyStaff" },
