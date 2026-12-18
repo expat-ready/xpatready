@@ -8,7 +8,10 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
-import { CASE_TABS, caseTabPath, nextTabOf, type CaseTabKey } from "./case-tabs-rules";
+import { useApi } from "@/lib/api";
+import type { StillNeeded } from "../../../contracts/still-needed";
+import { noRetryOnRefusal } from "./questionnaire";
+import { CASE_TABS, badgeWords, caseTabPath, nextTabOf, type CaseTabKey } from "./case-tabs-rules";
 
 export type CaseTabCounts = Partial<Record<CaseTabKey, { n: number; words: string } | null>>;
 
@@ -66,4 +69,13 @@ export function NextTab({ caseId, from, line }: { caseId: string; from: CaseTabK
       <Button asChild variant="secondary"><Link to={caseTabPath(caseId, next.key)}>Go to {next.label}</Link></Button>
     </section>
   );
+}
+
+/** §11.3: the count badges. Documents: the documents still missing on the case (the server's still-needed list, the same
+ *  read and cache key the case page's client view uses). Unknown while it loads or when refused: no badge. */
+export function useCaseTabCounts(caseId: string, actor: string): CaseTabCounts {
+  const needed = useApi<StillNeeded>(["runtime", "view", caseId, "still-needed", actor], `/runtime/cases/${caseId}/still-needed`, { retry: noRetryOnRefusal });
+  const docs = needed.data ? needed.data.items.filter((i) => i.kind === "document").length : null;
+  const words = badgeWords(docs, docs === 1 ? "document missing" : "documents missing");
+  return { documents: words && docs ? { n: docs, words } : null };
 }
