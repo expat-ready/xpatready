@@ -8,8 +8,8 @@
 //            the agreement under its heading and in the tab, and its foot is "Back to your portal", not "Reply to … email";
 //            the emailed link (no return) keeps its reply line (the fail side)
 // Screenshots go to $SHOTS (git-ignored; default var/shots-bug-batch-b). Exit 0 all pass · 1 a line failed · 2 no setup.
-//   zsh studio/tools/isolated.sh scr_bbb 4483 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on PLATFORM_ENVIRONMENT=local \
-//     && trap 'zsh studio/tools/isolated.sh scr_bbb 4483 stop' EXIT && bash studio/tools/demo-golden.sh 4483 && tsx studio/tests/check_bug_batch_b_browser.ts 4483 xr_studio_scr_bbb
+//   zsh studio/tools/isolated.sh scr_bbb 4483 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on PLATFORM_ENVIRONMENT=local && tsx studio/tests/check_bug_batch_b_browser.ts 4483 xr_studio_scr_bbb
+// It loads what it needs itself (the configured checkpoint, CP1's family); qa's retest runs it after tools/demo-golden.sh too.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
