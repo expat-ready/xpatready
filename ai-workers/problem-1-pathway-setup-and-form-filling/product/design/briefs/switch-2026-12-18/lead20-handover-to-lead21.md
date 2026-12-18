@@ -41,7 +41,7 @@ Read: STATE.md "Start here" on `lead/2026-12-18-l20` (https://github.com/expat-r
 7. `cycle-plan.json` is from 16 Dec; the R1.107 and human-sample lines in the full check are not looked at.
 
 ## Night list: your first real job
-No finished night list exists. At least 10 briefs must pass `brief-check.sh --brief` before the founder's last typed turn (PIPE-247a). Today several older briefs failed that check (no "Do it yourself", no model line); I fixed the ten marked below. Product lanes count against the cap of 8 approved PRs (P-1113); qa lanes do not, so half the list is qa.
+No finished night list exists. At least 10 briefs must pass `brief-check.sh --brief` before the founder's last typed turn (PIPE-247a). Today several older briefs failed that check (no "Do it yourself", no model line); I completed eight, named under the table. Product lanes count against the cap of 8 approved PRs (P-1113); qa lanes do not, so half the list is qa.
 
 | # | Candidate | Can start | Brief |
 |---|---|---|---|
@@ -60,7 +60,7 @@ No finished night list exists. At least 10 briefs must pass `brief-check.sh --br
 | 13 | Cluster AP signing and pay door pages (QA-880, QA-923, QA-1431) | check overlap with BB-B #7749 (QA-1431) | to write |
 
 Not duplicate-checked: 5 to 13. Check P-1102 too: before Sunday only what is in a film or what an investor touches.
-Briefs I completed: UI-10, UI-1b, UI-3, UI-4, UI-SHELL-B, UI-8b, clusters A, C, K, L.
+Briefs that pass brief-check now: UI-10, UI-1b, UI-SHELL-B, UI-8b, clusters A, C, K, L, and every `lead20-brief-*` file. **UI-3 and UI-4 still fail**: they need a "Duplicate check:" line with main's sha and the exact time, written from a real search just before they start (both wait on other merges). The commit ec628f855a says they pass; that is wrong.
 
 ## Founder steps open
 * Convert to draft (each holds a cap slot, work is after Sunday, P-1102): https://github.com/expat-ready/xpatready/pull/7585 and https://github.com/expat-ready/xpatready/pull/7591.
