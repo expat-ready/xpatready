@@ -52,3 +52,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * #7682 (head c2df8de5): approved, checks green, dequeued earlier on wip-cap. It needs one requeue. Auto mode refused the Lead's command that held the requeue and a re-run ("Undermining Oversight"): not done, asked through the desk. Do not retry it another way.
 * #7680 (head 36ad71e5): its only red is `parts (2)`, the c75 race, which also fails on main. The sound route is the fix on `claude/c75-review-lazy-wait-1218` (b7926397ee; reviewer Approve, 1 Nit), then a fresh run. It is now https://github.com/expat-ready/xpatready/pull/7766 (ready, same head; checks running at 17:20, no queue label yet). Desk 7 agrees: no re-run of #7680 before it merges, and the #7682 requeue goes to the founder as a click.
 * Maple on staging: the rows name the desk as owner (DEMO-FIRM-MAPLE; STAGING-FIRM-BY-HAND says qa and desk). No record in the repository says the walk has started. The rows disagree on the firm's name: "Maple Immigration" (DEMO-FIRM-MAPLE) and "Maple & Harbour" (P-1050).
+
+## Stuck PRs (read 17:15-17:20 IST; table: `reports/2026-12-18-stuck-prs.md`)
+* All 8 wip-cap slots are held: #7585, #7591, #7627, #7631, #7634, #7635, #7659, #7678. **#7754 frees none of them** (its point 4); earlier Lead replies that told lanes to wait for it were wrong, corrected on #7748. Drafting #7585 and #7591 frees two.
+* Waiting only for a slot: #7700, #7703, #7730, #7748, #7753.
+* #7751: its own red; round 3 allowed at 17:2x.
+* #7631 can reach the queue without a review on its new head: make sure the fresh Approve is there first.
+* Founder merges or clicks: #7691, #7692, #7696, #7752, #7755 (a Lead read is asked for and missing on each), #7635, #7715, #7039. #7182 to close.
