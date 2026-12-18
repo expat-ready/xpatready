@@ -40,7 +40,8 @@ export function useFirmFrame(): boolean {
   const fresh = !!token && token !== left && !pickerMade(token);
   if (fresh && !seen) setSeen(true);
   const firm = fresh || seen;
-  const leaving = leftAt === pathname;   // CL-A: signed out here; the front door replaces this page
+  const leaving = leftAt === pathname && !fresh;   // CL-A: signed out here; the front door replaces this page
+  if (leftAt !== null && !leaving) setLeftAt(null);   // review Nit 2: another address or a new sign-in ends it
   if (!firm && !leaving && !restoring && simulatedAt !== pathname) setSimulatedAt(pathname);
   if (firm && simulatedAt !== null && simulatedAt !== pathname) setSimulatedAt(null);
   return leaving || (firm && simulatedAt !== pathname);

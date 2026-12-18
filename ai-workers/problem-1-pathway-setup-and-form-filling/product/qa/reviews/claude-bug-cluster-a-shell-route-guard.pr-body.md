@@ -21,8 +21,12 @@ Fixes QA-1351
 * The breaker has no open Must; CI green on the head; `Reviewer: Approve <full head sha>` on the head from a fresh reviewer.
 * Stop after 3 tries on any step; a refused text goes on this PR word for word.
 
+## Review
+* **Round 1, fresh reviewer on 532a29b3ad: Approve, 0 Important, 2 Nit, 1 Pre-existing** (`screens/CL-A/review.md`). n1 the check asserted the not-found link's address, not its words → fixed: it asserts "Go to your home". n2 `leftAt` in `useFirmFrame` was never cleared → fixed: another address or a new sign-in ends it. Pre-existing: the Content shell's own reads (`/api/runs`, `/api/draft`, `/api/review-queue`) are refused to a case person on any Content address, on main's `/content` too: a follow-up row, not this cluster.
+* **Tech lead (Lead 21, comment 7845538196): keep both files beyond the brief.** Added the asked line: sign out on a case, sign in again as the same person, open the same case: the firm's frame, no simulated person (both widths). The breaker is asked to prove `/api/demo/status` is a bare 404 for a case person on a copy run as staging.
+
 ## Checks
-* **New check, fresh isolated copy built from the branch** (`zsh studio/tools/isolated.sh cla3 4474 start --ttl 120 AI_LIVE=off PLATFORM_IDENTITY=local`, head df8c1a64f2): **run 1 26/26, exit 0; run 2 26/26, exit 0** (1440 and 390 px; axe 0 serious or critical on the Case officer's Page not found and on the front door after Sign out; no sideways scroll; no page error).
+* **New check, fresh isolated copy built from the branch** after review round 1 and the tech lead's line (`zsh studio/tools/isolated.sh cla5 4476 start --ttl 90 AI_LIVE=off PLATFORM_IDENTITY=local`): **run 1 28/28, exit 0; run 2 28/28, exit 0** (1440 and 390 px; axe 0 serious or critical on the Case officer's Page not found and on the front door after Sign out; no sideways scroll; no page error). Round 1's 26-line check: 26/26 twice on copy cla3 (head df8c1a64f2).
 * **Fails on main** (05a5c7bc13, copy screens_cla 4471): **exit 9, 13/22**: every row line fails at both widths (QA-1345 ×2, QA-1351 API + ×4, QA-1330 ×2); only G, the fail sides and K pass.
 * **Mutation** (`onForget(releaseKept)` taken out, copy cla4 4475): **exit 2**: both QA-1330 lines fail (lands on `/cases`). The useFirmFrame half alone was try 2's state minus the reverted flag: also `/cases` (run on copy cla2, exit 2).
 * Tries on QA-1330: 3 of 3 used (try 1 `releaseKept` alone; try 2 a "leaving" mark in `components/frame.tsx`, reverted: the area's own arrival effect clears it on mount; try 3 the `useFirmFrame` half, passes).

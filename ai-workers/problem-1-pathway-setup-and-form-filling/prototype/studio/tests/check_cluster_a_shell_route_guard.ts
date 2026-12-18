@@ -7,7 +7,8 @@
 //            cases", and the Configuration author at /library still gets Page not found with "Back to Content";
 //   QA-1330  signed in as the Owner, a case page's Sign out lands on the front door `/` with a "Sign in" link, never the
 //            simulated case area or "Your sign-in is no longer valid"; fail side: before Sign out the case page is the
-//            firm's (Sign out in the header);
+//            firm's (Sign out in the header); (Lead 21) signing in again as the same person and opening the same case shows
+//            the firm's frame (Sign out, no simulated person stored, never the simulated case area);
 //   QA-1351  as the Case officer, the case list, a case and its client questionnaire log no console error and no refused
 //            GET /api/demo/status; the Owner signed in on Tasks neither; API: the case officer and the Owner read
 //            /api/demo/status (200), nobody and an unknown name are still refused 401 (the error page's test switch);
@@ -68,6 +69,17 @@ async function open(width: number, who: { actor?: string; staff?: string }): Pro
   p.on("response", (r) => { if (r.status() >= 400 && /\/api\/demo\/status(\?|$)/.test(r.url())) w.refused.push(`${r.status()} ${new URL(r.url()).pathname}`); });
   return { ctx, p, w };
 }
+/** Signs in as the Owner through the local stand-in on its own page (recording off shows it, IR-1), as a person does. */
+const OWNER_EMAIL = sql(`select email from platform_staff where actor_id = '${OWNER}' limit 1`);
+async function signInHere(p: Page): Promise<boolean> {
+  if (!OWNER_EMAIL) return false;
+  await p.goto(`${BASE}/account?recording=off`, { waitUntil: "networkidle" });
+  const key = p.getByLabel("Firm key");
+  if (!(await key.waitFor({ timeout: 30_000 }).then(() => true, () => false))) return false;
+  await key.fill("sample-firm"); await p.getByLabel("Work email").fill(OWNER_EMAIL);
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  return key.waitFor({ state: "detached", timeout: 30_000 }).then(() => true, () => false);
+}
 const h1s = async (p: Page) => (await p.locator("h1").allInnerTexts()).map((t) => t.trim()).filter(Boolean);
 const sideways = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
 async function axe(p: Page, name: string) {
@@ -91,7 +103,9 @@ try {
         const notice = await p.getByText("This page is for the configuration people").count();
         const h = await h1s(p);
         seen[at] = { nf, home, notice, h1: h, title: await p.title() };
-        if (nf && h.includes("Page not found") && home === "/cases" && notice === 0 && /Page not found/.test(await p.title())) good++;
+        const words = (await p.locator("[data-not-found-home]").innerText().catch(() => "")).trim();   // review Nit 1
+        seen[at] = { ...(seen[at] as object), words };
+        if (nf && h.includes("Page not found") && home === "/cases" && words === "Go to your home" && notice === 0 && /Page not found/.test(await p.title())) good++;
         if (at === "/library") { await axe(p, `the Case officer's Page not found at ${width} px`); ok(`CL-A K: no sideways scroll on the Case officer's Page not found at ${width} px`, !(await sideways(p))); }
       }
       ok(`CL-A QA-1345 pass @${width}: as the Case officer, every stray Content address (${STRAY.length}) is Page not found (h1, tab) with "Go to your home" → /cases, never the configuration people's notice`, good === STRAY.length, seen);
@@ -134,7 +148,8 @@ try {
 
     // ---------------------------------------------------------------------------------------- QA-1330
     {
-      const { ctx, p } = await open(width, { staff: OWNER });
+      const { ctx, p } = await open(width, {});
+      if (!(await signInHere(p))) { console.error("STOP  setup: the local sign-in page did not sign in (start the copy with PLATFORM_IDENTITY=local)"); process.exit(2); }
       await p.goto(`${BASE}/cases/${real.id}`, { waitUntil: "networkidle" });
       const out = p.locator("header").getByRole("button", { name: "Sign out", exact: true });
       const before = await out.first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
@@ -150,6 +165,14 @@ try {
         at === "/" && link?.text === "Sign in" && !!link.href && link.shown && !/no longer valid|could not be opened/i.test(body) && (await p.locator('[data-frame="cases"]').count()) === 0 && (await out.count()) === 0,
         { at, link, frames: await p.locator("[data-frame]").evaluateAll((ns) => ns.map((n) => n.getAttribute("data-frame"))), body: body.slice(0, 160) });
       if (at === "/") { await axe(p, `the front door after Sign out at ${width} px`); ok(`CL-A K: no sideways scroll on the front door after Sign out at ${width} px`, !(await sideways(p))); }
+      // Lead 21 (comment 7845538196): sign in again as the same person, open the same case: the firm's frame, no simulated person.
+      const again = await signInHere(p);
+      await p.goto(`${BASE}/cases/${real.id}`, { waitUntil: "networkidle" });
+      const back = await out.first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      const actor = await p.evaluate(() => localStorage.getItem("xr-actor"));
+      ok(`CL-A QA-1330 pass @${width} (Lead 21): signed in again as the same person, the same case shows the firm's frame (Sign out), no simulated person stored, never the simulated case area`,
+        again && back && (await out.count()) === 1 && actor === null && (await p.locator('[data-frame="cases"]').count()) === 0 && !/no longer valid|could not be opened/i.test(await p.locator("body").innerText()),
+        { again, back, actor, frames: await p.locator("[data-frame]").evaluateAll((ns) => ns.map((n) => n.getAttribute("data-frame"))) });
       await ctx.close();
     }
   }
