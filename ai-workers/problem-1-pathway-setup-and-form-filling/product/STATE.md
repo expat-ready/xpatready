@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_efe38e51-8c77-46a8-b727-a16f9804a4a6 Lead 19 · 18 Dec 14:5x IST (took over from Lead 18 local_109f4940 for the account switch, founder via desk 6; hand-over: side-session notes lead18-handover-2026-12-18.md, section HAND-OVER TO LEAD 19; check bd9d3991 at :07/:37)
+current_lead: local_56b70d68-e448-4da9-be3c-6156bd6e4667 Lead 20 · 18 Dec 16:15 IST (new account; took over from Lead 19 local_efe38e51, ended; hand-over: design/briefs/switch-2026-12-18/lead19-handover-to-lead20.md; check 2e190295 at :13/:43)
 
-updated: 2026-12-18 14:57 IST (Lead 19: took over, account-switch manifest; earlier chain of this line word for word in `history/STATE-2026-12-18-1515-lead19-moved-lines.md`)
+updated: 2026-12-18 16:25 IST (Lead 20: took over on the new account; earlier chain in `history/STATE-2026-12-18-1620-lead20-moved-lines.md`)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
@@ -26,7 +26,7 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 
 ## Start here (next Lead)
 
-⏱ **Lead 19 in flight, 14:5x IST 18 Dec (took over from Lead 18 for the ACCOUNT SWITCH NOW, founder via Desk 6; Lead 18's line word for word in `history/STATE-2026-12-18-1515-lead19-moved-lines.md`).** Switch manifest: RESUME-ON-NEW-ACCOUNT.md §6 "NOW" block (lanes, heads, restart briefs in `design/briefs/switch-2026-12-18/`, 5 speed-plan lanes UI-10, UI-7, UI-3, CORP-GOLDEN, BB-B to start, the #7667 staging diff owed: the Lead reads diff.txt before any deploy). UI-4, UI-1b, UI-9, CS-98s1a told to push + `Hand-over:` 14:52-14:54 (UI-1b, UI-4, UI-9 pushed by 14:56). Owed after the switch: Lead 18 hand-over list (in the same folder), DECISIONS row for the film-path WIP exception (founder YES 12:5x).
+⏱ **Lead 20 in flight, 16:2x IST 18 Dec (new account, weekly 0%; Lead 19's line word for word in `history/STATE-2026-12-18-1620-lead20-moved-lines.md`, still in force).** Open items L1-L13 and the desk's table: RESUME-ON-NEW-ACCOUNT.md §6. Restart order: `design/briefs/switch-2026-12-18/lead20-restart-waves.md`; the desk starts the lanes after its canary push. Film 1 blocker found: https://github.com/expat-ready/xpatready/pull/7631 (UI-1a) conflicts with main in `components/frame.tsx` since #7572. https://github.com/expat-ready/xpatready/pull/7743 merged 16:4x. Owed by the Lead: diff reads on https://github.com/expat-ready/xpatready/pull/7736 (6422325bfd) and https://github.com/expat-ready/xpatready/pull/7741 (a6058756ac); row REVIEWER-LINE-IN-QUEUE (the queue takes a green PR with no reviewer Approve; founder decides); R1.98 to Partial (qa told). Owed: the #7667 staging diff before any deploy; rows L9; rulings L10; a brief for the quarantine gap (L4).
 
 🎯 **P-1102 (18 Dec, to Sun 20 Dec): only what is in a film or what an investor touches.** NOW: main green + https://github.com/expat-ready/xpatready/pull/7667 on staging; Maple by screens (trial + test-card subscription); golden case by screens; STAGING-RECORDING-CONFIG; starter Sat 19, Parts 1-3 Sun 20; SHOW-PASSWORD, UI shell, AG1-RECOVER, TEAM-INVITE-MAIL-PROOF; GJ-RESCORE-SCREENS; GOOGLE-VERIFY-PREP; STAGING-NO-SEED-DEMO. AFTER SUNDAY: HUMAN-ONBOARDING-JOURNEY (automated), NO-TRIGGER-OFF-SQL, PRICING-STRIPE-SETUP-GUIDE, J91-PORTAL, BB-C..BB-F; BB-A/BB-B film-path bugs only.
 
@@ -55,5 +55,5 @@ Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lea
 15 Dec: Lead 2 (local_f17147ee, to 06:55), Lead 3 (local_793820dd, 06:55-22:12), Lead 4 (local_539ef04d, from 22:12).
 16 Dec: Lead 1 (local_9dd890c1, to 11:39), Lead 2 (local_23df2571, 11:39-16:4x), Lead 3 (local_8b37cac3, 16:4x-23:0x), Lead 4 (local_66262045, from 23:0x; to 06:0x 17 Dec).
 17 Dec: Lead 5 (local_35d5b091, 06:0x-06:19; fresh daily), Lead 6 (local_ca558900, 06:19-07:37), Lead 7 (local_caccb5ea, 07:37-08:24; fresh Lead at Lead 6's 66% context), Lead 8 (local_cab88261, 08:24-15:4x), Lead 9 (local_42cb388e, from 15:4x; FULL POWER).
-18 Dec: Lead 13 (local_3fb1bac3, 06:1x-06:4x), Lead 14 (local_234553b7, 06:4x-07:4x), Lead 15 (local_b5bba1b0, 07:4x-10:1x), Lead 16 (local_fca679e1, 10:1x-11:1x), Lead 17 (local_6bbba36d, from 11:1x).
+18 Dec: Lead 13 (local_3fb1bac3, 06:1x-06:4x), Lead 14 (local_234553b7, 06:4x-07:4x), Lead 15 (local_b5bba1b0, 07:4x-10:1x), Lead 16 (local_fca679e1, 10:1x-11:1x), Lead 17 (local_6bbba36d, 11:1x-12:0x), Lead 18 (local_109f4940, 12:0x-14:5x), Lead 19 (local_efe38e51, 14:5x-16:0x); new account: Lead 20 (local_56b70d68, from 16:15).
 

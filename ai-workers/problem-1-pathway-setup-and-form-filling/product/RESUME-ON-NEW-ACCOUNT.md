@@ -111,6 +111,61 @@ New Claude account. You are the Founder desk and you start the new Lead.
 
 ## 6. Lane manifest (filled at T-2h by the old Lead; empty until then)
 
+### SWITCH 18 Dec 15:5x IST (Mac clock): the desk's table, copied word for word by Lead 19 from Founder desk 6's hand-over (desk6-handover-2026-12-18.md), then Lead 19's open items
+
+The NEW LEAD's first act: post this table to the founder with each line's status read from GitHub (PRs, branches), not from this file.
+
+#### 16:4x IST — FIRST THING THE NEW DESK DOES (founder's order, 18 Dec)
+On the new account the new desk FIRST shows the founder, in chat, ONE table of everything below (status · owner · next step · ETA), checks each line against GitHub/branch state, and flags anything missing. Nothing drops silently.
+
+| # | Topic (decided 18 Dec) | Decision / status at 16:4x | Owner | Next step |
+|---|---|---|---|---|
+| 1 | Film 1 | P-1107: all polish, final take Mon 21 (Sun 20 14:00 cut-off → else Tue 22) | Lead | shell lanes UI-1b/4/9/7/10/3/A2/8b/5 |
+| 2 | Film 2 | P-1108: keeps LMIA (#7659 approved r3, GJ7) | Lead | #7659 queued when green; CORP-GOLDEN lane |
+| 3 | Bugs | P-1109 batches + daily count 21:00; P-1114 bar: before Film 1 14 clusters/65 rows, before R1 23/135, after R1 7/33; 233 open (9 Major) at 15:00 | Lead/qa | QA-RETEST-1218, QA-1420, QA-1421, BB-B, CLUSTER-B/D/G/S running; A, C, K, L briefed with start conditions |
+| 4 | Standard times | P-1111 approved, BUT only merge batch is measured (median 55 min, n=40); rest proposed → ESTIMATE-STD replaces with cited healthy medians | ESTIMATE-STD lane | PR tonight, founder merges |
+| 5 | Estimation framework | Founder rejects last-24h forecasting. Required: size classes S/M/L (reference-class), dependency graph + CPM with resource limits, Critical Chain buffer (no per-task padding), PR types (records/docs/settings/test/product, each own path, no product suites on non-product), contracts as graph predecessors, tool choice (default OR-Tools in forecast.py, US$0; Gantt view), capacity-lever table, check that fails on hand-typed/stale dates | ESTIMATE-STD cse_018BSQJr1NJLoHhTLUaunTx6 | PR claude/estimation-standard |
+| 6 | Stop the line | P-1112; #7698 merged. Today's workflow opens revert PR at once, still needs reviewer+merge → founder YES to 30-min grace + self-merging exact-inverse revert | Lead brief → pipeline PR | founder merges |
+| 7 | WIP cap | P-1113 = ≤8 APPROVED-unmerged; #7690 merged but counts OPEN PRs → founder YES to fix wip-cap.py. Quick unblock: founder drafted #6527, #7039; label finish-list (to create) on 7700/7678/7703/7682 | Lead brief → pipeline PR | founder merges |
+| 8 | Fast lane | Founder YES: records/decision/docs/pipeline PRs priority high + "founder-click" label, desk pages him when green | Lead brief → pipeline PR | founder merges |
+| 9 | Contracts & dependency graph | Agreed earlier for parallel building; never enforced. Founder asks why, and wants deterministic, rule-based enforcement | Lead + ESTIMATE-STD | answer + enforcement in framework |
+| 10 | Flaky quarantine gap | c75 skipped in one batch, ran in another (#7728 dropped #7678) | Lead | fix proposal, founder yes |
+| 11 | Founder merge slot | #7698 #7690 merged; #7715 ready (label when cap frees); #7691/#7692/#7696 need rebase; #7700 rerun; #7635 red | Lead | |
+| 12 | #7667 staging deploy | Diff not run (CloudShell would not load). Lead 18 diff lines in RESUME | desk | CloudShell diff only; deploy on Lead's "deploy" |
+| 13 | Account switch | Desk+Lead switch at ~96%; old cloud lanes run on to 100% (they push each step), new account resumes them from branches | founder | 3 steps below |
+| 14 | Google | Workspace trial, ₹500 UPI before 28 Dec; Cloud org 958268004839, project expat-ready-sign-in; $300 credit not started | founder | |
+| 15 | Artifacts | 8 exported to artifacts-export-2026-12-18/ in this notes folder (234 MB; personas = private repo only) | new desk | republish tracker, try-it-now, UI shell look, req v5.2, one-pager v5.1 |
+| 16 | STAGING-STAND-IN-SIGNING prompt | builder self-approve attempt; founder to Deny | founder | |
+| 17 | Lesson | CloudShell hang stalled desk 12:5x–14:4x | desk | short waits |
+
+Lanes started by desk 6 today (cloud): REVIEW-7630 cse_018BSQJqsqNKqVKxSqRor3L4; UI-9 cse_018BSQJpn2bZR12nJtwNR8vb; UI-1b cse_018BSQJnkPp3RgiA47HRbg3T; UI-4 cse_018BSQJrqWkYzA4TYp8v2tDJ; REVIEW-7659-R3 cse_018BSQJo3Fa8krUMRHV1XUXc; REVIEW-7634-R2 cse_018BSQJptV35o16aUMHwn7QC; BB-B cse_018BSQJr5eGezgCEdyV3k44P; REVIEW-7630-R2 cse_018BSQJo67yBYmnjanb9TyQx; QA-RETEST-1218 cse_018BSQJokZWjBYdkTeKBrSXY; QA-1420 cse_018BSQJofC3sxFQQGqCgsb8H; QA-1421 cse_018BSQJoCvz3TCZC34BzGxML; ESTIMATE-STD cse_018BSQJr1NJLoHhTLUaunTx6; CLUSTER-B cse_018BSQJrP438Ar18JVpJJ5L1; CLUSTER-D cse_018BSQJoE5h193J5QSx6vX5X; CLUSTER-G cse_018BSQJqq7Qqv6n9EY17ZwsJ; CLUSTER-S cse_018BSQJnim66LjgQUpKdpkU2; CORP-GOLDEN cse_018BSQJs1BAZDeqQN4v5g53T; UI-7 cse_018BSQJo4geteFeZbGCKsUJs.
+On the new account these cloud sessions are NOT visible: resume each from its branch/PR per RESUME §6.
+- 16:5x IST: founder chose ONE scheduling engine (TaskJuggler vs OR-Tools, lane picks via STANDARDS §1), cross-checked by two textbook bounds (critical-path length; total work ÷ capacity), no Mermaid/Gantt diagram; founder sees a one-screen table. ESTIMATE-STD told. Founder label steps: created/creating label finish-list, adds it to 7700/7678/7703/7682 (keep other labels). #6527 and #7039 drafted by founder.
+- 16:5x IST: FOUNDER SWITCHING NOW at 92% weekly. Lead 19 told to push RESUME + hand-over to Lead 20 and end. If Lead 19's "pushed <sha>" is missing, the new desk checks lead/2026-12-17 on GitHub first; this notes file is the backup.
+- 15:5x IST (Mac clock; earlier "16:xx" desk labels were ~1 h ahead in error): Lead 19 recorded P-1115/1116/1117; records PR #7743 approved. Desk started PIPE-FINISH-FIRST-3 cse_018BSQJs5SegePn4TwtH29yR (3 pipeline PRs: wip-cap approved-only, auto-revert 30 min, records-first + founder-click; founder merges each). Contracts answer: studio/contracts/ (46 zod files, STANDARDS §6, P-576/P-900/P-905) kept current by lanes, but no check forces contract-first; real collisions are shared SCREEN files (frame.tsx, cases.tsx, App.tsx). Lead proposes row CONTRACT-FIRST (contract PR alone, check fails contract + >3 screen files) after PIPE-FINISH-FIRST-3 — founder decision pending. Founder: Enforcer paused + Lead 11 archived by him; finish-list labels status unknown. Switch waits only for Lead 19's final push (it showed needs_input 15:45).
+
+#### Lead 19's open items at the switch (15:5x IST)
+| # | Item | State | Next step |
+|---|---|---|---|
+| L1 | Records PR https://github.com/expat-ready/xpatready/pull/7743 (Leads 16-19 records, P-1110..P-1117) | approved + labelled; head 338e5c3d plus this commit (re-approve after this push: `lead-pr.sh approve-records 7743`) | new Lead re-approves on the new head, watches it merge |
+| L2 | PIPE-FINISH-FIRST-3 (cse_018BSQJs5SegePn4TwtH29yR): brief `design/briefs/switch-2026-12-18/lead19-brief-pipe-finish-first-3.md`, P-1115 cap counts approved only, P-1116 auto-revert 30 min self-merging exact inverse, P-1117 records/pipeline priority high + founder-click | lane running on the old account | resume from its branch; founder merges each PR |
+| L3 | wip-cap blocks approved PRs #7700, #7678, #7703, #7682, #7715 | founder drafted #6527, #7039; finish-list label being created by founder | when a slot frees: `lead-pr.sh label 7715`; check the four pass wip-cap |
+| L4 | Flaky quarantine gap: check_c75 quarantined (skipped) in batch #7729, ran and failed in batch #7728 at the same time on main f423401; #7678 requeued with cover line | measured once | read pr-suites quarantine handling per batch; fix proposal to founder (pipeline PR) |
+| L5 | Contracts answer (sent to desk): studio/contracts/ 46 zod files, STANDARDS §6, P-576/P-900/P-905, kept current by lanes (83 commits since 11 Dec); no check forces contract first; real collisions are shared screen files | row CONTRACT-FIRST proposed | founder decision; fold into ESTIMATE-STD's dependency graph (table row 9) |
+| L6 | Why contracts + dependency graph were never enforced (founder asks) | answer below | post to the founder |
+| L7 | ESTIMATE-STD (cse_018BSQJr1NJLoHhTLUaunTx6) told by Lead 19 (16:2x) to replace proposed standards with cited healthy medians; by desk (16:5x) ONE engine (TaskJuggler vs OR-Tools, STANDARDS §1) cross-checked by critical-path length and work ÷ capacity, no diagram | running | post the capacity page on its PR (`reports/2026-12-18-standard-capacity-model.md`) if the lane has not |
+| L8 | Lanes answered 16:1x: CLUSTER-S (QA-248 words, not a DOB field; close #7745; QA-433/284/313 to retest), CLUSTER-D (QA-1111/1122 to retest if fixed), STAGING-RECORDING-CONFIG (follow-up row STAGING-WALK-SCREENSHOTS), AG1-RECOVER (wait for cap fix) | sent | check each PR |
+| L9 | Follow-up rows owed: LMIA-FILE-NO-ACCESS, BRANDING-NOT-SET-WORDS, STAGING-WALK-SCREENSHOTS, QA-248 date-of-birth field | not written | add to BACKLOG in the next records PR |
+| L10 | 12 LEAD-R / cluster AK records rulings | not done | Lead's own records PR |
+| L11 | Machines: 60 runs waiting, oldest 55 min at 16:00 check; repo lists only xr-mac-light (online, idle); xr-mac not visible at repo level | asked desk to check org runners | check before restarting lanes |
+| L12 | #7667 staging diff | owed (Lead reads diff.txt before any deploy) | as table row 12 |
+| L13 | 2 Enforcer skill files stashed in the main copy by the 15:37 sync (`git stash list`: "lead-sync 2026-12-18 15:37 IST"): the stale pre-merge copies; main's versions are in the tree | leave the stash; drop it once `git diff stash@{0}` shows only the old text | none urgent |
+
+#### Why the contracts and the dependency graph were never enforced (Lead 19's answer for the founder)
+* **Contracts first was agreed as text, never given an enforcer.** P-576 (14 Nov, order of work: "contracts, ports with fakes, schema first") is listed in `rules/goal-and-order.md` with enforcement "prose", meaning no check. P-900 and P-905 (4 Dec, parallel and stacked parts, "contract first") are rulings for one chain each, applied by the Lead in briefs. STANDARDS §6 "Contract first" is a Must checked only by the reviewer's reading. "Enforce rules, not text" (19 Nov) came after P-576, and P-576 was never revisited.
+* **A dependency graph was never a decision.** No DECISIONS row names a dependency graph or a depends-on field (searched 18 Dec). Order lived in briefs and STATE as start conditions ("after UI-9", "frame.tsx serial"), written by hand, so nothing could check them or compute a critical path.
+* **What enforces it now:** ESTIMATE-STD (table row 5) builds the graph with contracts as predecessors and a check that fails on hand-typed dates; row CONTRACT-FIRST (L5) adds a PR check. Both are proposals until merged.
+
 ### NOW: Fri 18 Dec 2026, filled by Lead 19 at 14:5x IST (switch NOW, founder via Founder desk 6; weekly 89% at 14:52 IST on claude.ai). This block replaces the 15 Dec block below for this switch.
 
 **Read first on the new account:** STATE "Start here" (Lead 19 line), then `design/briefs/switch-2026-12-18/lead18-handover-2026-12-18.md` (the Lead 18 hand-over, owed list in order). Every brief named below is in `design/briefs/switch-2026-12-18/` (copied from the desk's notes folder so nothing lives only on the Mac, P-557). Founder decisions in force: P-1107 (Film 1 keeps all UI polish, final take Mon 21 Dec), P-1108 (Film 2 keeps LMIA), P-1109 (bugs in batches, daily count); film-path lanes sit outside the 5-lane cap up to 14 open product PRs until Film 1 is recorded (founder "YES" to desk 6, 12:5x IST, a P-1093 exception; DECISIONS row owed by Lead 19).
