@@ -101,3 +101,49 @@ checks are N/A to a crumb row. D17 and D20 are simulated only. The others are un
 
 Reviewer: Changes 8dac37a0892ab9612286fc2b0175b2b9b91803de
 Verdict: Changes 8dac37a0892ab9612286fc2b0175b2b9b91803de
+
+---
+
+# Review, round 2 (diff only, P-277): head `b6186be39171a93566f2af678b132689e84290ac`
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Read only `git diff 8dac37a0..b6186be3` (7 code and test files, besides this review). Ran: isolated copy `rev_ui1b2` on :4461
+(stopped after); `tests/check_ui1b_crumbs_browser.ts 4461` twice: `46/46 passed`, **exit 0** both times; shot of
+`/settings/billing` at 390 px checked by eye. Risky PR (REVIEW §5)? No.
+
+## Round-1 findings
+* **I1 fixed (root cause).** `tests/check_ui1b_crumbs_browser.ts:173` is now `process.exit(summary() ? 1 : 0)`; `summary()`
+  returns the failure count (`tests/runtime/api.ts:31`). Seen: 46/46, exit 0, twice.
+* **I2 fixed (root cause).** `web/src/components/frame.tsx:115-146`: `FrameCrumbs` portals its row into a slot placed right
+  after the visible `[data-staff-menu-small]` rows when they come before the h1. Measured at 390 px on `/settings/billing`:
+  menu rows end at y 280, the "Settings" row is at y 296-320, the title at y 332 (12 px). The shot matches mockup `billing-390`.
+  New C3 line at both widths covers it.
+* **I3 fixed (root cause).** `web/src/components/where.ts:93-98`: `parentsOf` drops a last crumb whose words equal the title;
+  `PageScaffold` passes `title`, `FrameCrumbs` passes the h1's first line. Seen at 1440 and 390 px: `Content › Retail ›
+  Temporary residence › Visitors` above "Visitor visa". C1 has a pass and a fail side ("Transit visa" keeps 3); the browser
+  line is new. `check_screen01_browser.cjs:219` and `check_qa1313_configurator_first_look_browser.cjs:53` were updated to the
+  same rule and still prove the full path plus the title, so no check is weakened. No page file was touched.
+* **N1 fixed** (`marginLeft`/`marginRight` from the title's own box). **N3 fixed** (`place()` runs synchronously in the layout
+  effect; rAF only for observers). **N2** is outside this diff (not raised again). The module-card heads-up is answered by
+  `components/MODULE.rows/UI-1b.md`.
+* ADOPT-03 (`check_adopt03_error_boundary_browser.ts:174`) now proves "Page not found" by `main[data-place-name]` and the tab
+  title instead of the removed where-line: same claim, still a real assertion.
+
+## New in the fix
+* **N4 (Nit)** `tests/check_ui1b_crumbs_browser.ts:157-159` · bug class: check can pass vacuously · the phone billing line
+  accepts `menuFoot === null`, so if `[data-staff-menu-small]` is renamed the "below the menu rows" half passes without
+  measuring anything (today it reads 280). Fix: at 390 px require `menuFoot !== null`.
+* Noted, not a finding: the slot is a DOM node inserted into a React-owned parent (`rows.after(slot)`). React tolerates an
+  extra sibling, the cleanup removes it, and the MutationObserver drops it when the rows go; the comment explains it, and
+  UI-3 is expected to replace it.
+
+Not run by me: `check_screen01_browser.cjs`, `check_qa1313_…`, `check_adopt03_…` (the builder runs the changed suites; CI too).
+
+## Journey score (journey-test, reviewer role): 9 / 10, pass
+Same journeys as round 1. Correct data 1 (the combination trail no longer repeats the title); Accessibility and sizes 1
+(billing at 390 px: crumb 12 px above the title); Visual quality 1 (billing-390 and case-1440 match the mockups); Speed ½
+(no LCP/CLS strict run; the one-frame shift N3 is gone). Others unchanged at 1.
+
+Reviewer: Approve b6186be39171a93566f2af678b132689e84290ac
+Verdict: Approve b6186be39171a93566f2af678b132689e84290ac
