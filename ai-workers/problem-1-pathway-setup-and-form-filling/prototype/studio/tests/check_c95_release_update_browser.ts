@@ -203,10 +203,12 @@ ok("BR-9: the client never sees the notice or the panel", (await notice().count(
   ok("QA-1241 fail (unchanged refusal): a copy being filled still refuses the move (409 fill_running), nothing changed", queued && num(`select count(*) from form_instance where case_id='${gfam}' and status<>'GENERATED'`) === 0 && busy?.refused?.code === "fill_running" && busyMove.status === 409 && busyMove.body?.code === "fill_running" && gpins() === pins0 && audits() === audits0, { code: busy?.refused?.code, status: busyMove.status });
 
   // By screens: the panel says which filings move and which stay; Move is on (it was off, with "Can't move").
-  await as(OFFICER); await p.goto(`${BASE}/cases/${gfam}`); await notice().waitFor({ timeout: 60_000 });
+  // UI-9: Ready to file is on the Forms tab, the release notice on Overview.
+  await as(OFFICER); await p.goto(`${BASE}/cases/${gfam}/forms`);
   const kiranReady = () => p.locator(`[data-readiness-filing="${kiran?.id}"]`);
   await kiranReady().waitFor({ timeout: 60_000 }); await settle();
   ok("QA-1241 setup (by screens): Ready to file shows Kiran's line \"Adopt update to the current edition\" before the move", /Adopt update to the current edition/.test(await kiranReady().innerText()));
+  await p.locator("[data-case-tab=overview]").click(); await notice().waitFor({ timeout: 60_000 });
   await press(p.locator("[data-release-open]")); await p.locator("[data-release-filings]").waitFor({ timeout: 60_000 }); await settle();
   const movesText = await p.locator("[data-release-moves]").allInnerTexts(), staysText = await p.locator("[data-release-stays]").allInnerTexts();
   ok("QA-1241 pass (by screens): the panel lists Kiran's filing as moving to Release 8 and each submitted filing as \"Stays on Release 7, filed <day>\"",
