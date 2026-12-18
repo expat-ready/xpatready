@@ -9,7 +9,8 @@ import { installMaintenanceWatch } from "./maintenance";
 // never while the module loads; keep it that way.
 import { endSession, staffHandle, staffToken } from "../modules/platform/session";
 // CL-A (QA-1330): an explicit Sign out (drafts.tsx onForget) ends every kept person at once (below). drafts.tsx imports
-// nothing from here, so this import makes no cycle.
+// session.ts, which imports this file: a cycle, so onForget is called only inside a function, never while modules load
+// (CI part 13 on #7792: a suite that loads session.ts first met drafts.tsx's listener set before it was made).
 import { onForget } from "./sync/drafts";
 
 // PF-113 part 2 (concept BR-11): one observer notices the guard's 503 MAINTENANCE_MODE for every call the app makes.
@@ -45,6 +46,7 @@ const viewers = new Set<() => void>();
  *  returns the way to stop. Not a change of simulated person: no "Now:" notice, nothing stored. */
 export function actAsSession(token: string, id: string, keeps = false): () => void {
   const mine = { token, id, keeps };
+  if (!releaseHooked) { releaseHooked = true; onForget(releaseKept); }   // CL-A: never at module load (the cycle above)
   holders.push(mine);
   viewers.forEach((l) => l());
   return () => { const i = holders.indexOf(mine); if (i >= 0) { holders.splice(i, 1); viewers.forEach((l) => l()); } };
@@ -53,14 +55,15 @@ export function actAsSession(token: string, id: string, keeps = false): () => vo
  *  client page whose session ended under it) stayed the current person until its frame unmounted, so the front door the
  *  Sign out opens (`/`, IR-12 BR-1, read in the same render) still found a "chosen" person and handed the signed-out
  *  visitor on to the simulated case area, whose case page then read "Your sign-in is no longer valid" with no way to
- *  sign in. Registered at load, so it runs before the workspace's own onForget opens the front door. A session that ends
- *  by itself (no Sign out) keeps its page as before (QA-1302 option 1). */
+ *  sign in. Registered with the first holder (actAsSession), never at module load. The order among onForget's
+ *  listeners does not matter: they all run in one task, and the front door is drawn in the render after them. A session
+ *  that ends by itself (no Sign out) keeps its page as before (QA-1302 option 1). */
 function releaseKept() {
   let changed = false;
   for (const h of holders) if (h.keeps) { h.keeps = false; changed = true; }
   if (changed) viewers.forEach((l) => l());
 }
-onForget(releaseKept);
+let releaseHooked = false;   // registered with the first holder (actAsSession): until then there is nobody to release
 /** QA-1302: the signed-in staff member the firm's pages act as, or null (the simulated person). */
 export const sessionPersonId = () => live()?.id ?? null;
 /** QA-1302 (breaker B1): is this id the signed-in staff member the firm's pages act as? Staff a firm invited have no
