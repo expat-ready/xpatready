@@ -98,14 +98,35 @@ def build_cap():
 
 
 def held_rows(src, rows):
-    """{row number: reason} for the build rows among rows (in row order) that the build-lane cap holds now (P-1093)."""
-    cap, room, held = build_cap(), None, {}
+    """{row number: reason} for the build rows among rows (in row order) that the build-lane cap holds now (P-1093).
+    Fail open (Lead 15's read): when the lanes cannot be counted, or build-lane-cap.py cannot be loaded, a Lead start or
+    a brief naming P-214 is not held; a WARNING line goes to stderr instead."""
+    try:
+        cap = build_cap()
+    except Exception as e:   # the script itself is broken: hold every build-looking row but Lead and P-214 ones
+        why = "build-lane-cap.py could not be loaded (%s: %s)" % (type(e).__name__, str(e)[:80])
+        held = {}
+        for r in rows:
+            b = src.brief(r["brief"]) or ""
+            if not re.search(r"/next\s+(screens|forms|runtime)\b|^[ \t*>-]*Kind\**:\**[ \t*]*build\b", b, re.I | re.M):
+                continue
+            first = next((l for l in b.splitlines() if l.strip()), "")
+            if re.search(r"(^|[^A-Za-z0-9-])P-214([^0-9]|$)", b) or re.match(r"^[ \t*>#`-]*(/lead\b|/desk\b|Resume as Lead\b|Lead \d+\b)", first, re.I):
+                print("WARNING (P-1093, Lead 15): row %s: build-lane cap NOT checked: %s; not held (Lead or P-214, fail open)" % (r["n"], why), file=sys.stderr)
+            else:
+                held[r["n"]] = "Rule P-1093: build start refused: %s, so nothing was checked." % why
+        return held
+    room, held = None, {}
     for r in rows:
-        if cap.kind(src.brief(r["brief"]) or "") != "build":
+        b = src.brief(r["brief"]) or ""
+        if cap.kind(b) != "build":
             continue
         if room is None:
             room = cap.room()   # (free, running, refusal line): read once, only when there is a build row
         free, n, why = room
+        if why and cap.open_ok(b):
+            print("WARNING (P-1093, Lead 15): row %s: %s" % (r["n"], cap.warn(why.split(": build start refused: ")[-1].split(", so ")[0])), file=sys.stderr)
+            continue
         if why or free <= 0:
             held[r["n"]] = why or ("Rule P-1093: build start refused: %d build lanes are running (cap %d; finish-first). "
                                    "Start it when a build lane ends." % (n, cap.CAP))

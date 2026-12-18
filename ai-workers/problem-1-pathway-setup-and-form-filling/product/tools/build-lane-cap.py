@@ -12,8 +12,14 @@ in IST): rows not archived, running or active in the last 20 min, whose title is
 (enforcer.sh C16's NOTLANE, after its status mark) and names no review, evidence or P-214. The file must be fresh: the
 older of its fetched_at and its file time at most 20 min old; missing, unreadable or older -> the build start is refused
 with "refresh first" (never counted as 0 lanes).
+Fail open for P-214 and Lead starts (Lead 15's read): a Lead start (first line /lead, /desk, "Resume as Lead", "Lead <n>"
+or a `Kind: lead` line) is never a build. When the lanes cannot be counted (file missing, stale or unreadable, or this
+script crashes), a brief that names P-214 anywhere is allowed with a WARNING line instead of refused; any other build
+start is still refused. A crash before the script can judge (a syntax error, no python3) is handled the same way by
+lane-preflight.sh (open_ok in shell) and night-list.py.
 File: BUILD_LIVE, else the newest of ~/Library/Application Support/Claude/side-session-notes/{,*/}sessions-live.json.
-  python3 -I build-lane-cap.py hook         brief on stdin: exit 0 allowed (silent), exit 1 refused (the reason on stdout)
+  python3 -I build-lane-cap.py hook         brief on stdin: exit 0 allowed (silent, or a WARNING line on stdout when it
+                                            failed open), exit 3 refused (the reason on stdout); any other exit: it crashed
   python3 -I build-lane-cap.py room         prints "<free build slots> <running build lanes>"; exit 1 "refresh first" line
   python3 -I build-lane-cap.py kind         brief on stdin: prints build, exempt or other
   python3 -I build-lane-cap.py --self-test  planted briefs and files, both ways; exit 1 on any FAIL
@@ -32,10 +38,25 @@ FIRST_EXEMPT = re.compile(r"^[ \t*>#`-]*(/qa\b|/next\s+evidence\b)", re.I)
 NOTLANE = re.compile(r"^(Lead\b|Founder (desk|chat)\b|Desk\b|Strategy desk|Enforcer\b|qa\b|CTO\b|canary\b)", re.I)
 STATUSMARK = re.compile(r"^[^\w]*\s*(?:(CURRENT|LIVE|ACTIVE|STANDBY|ENDED|DONE|PAUSED)\b)?[\s·:|-]*")
 NOBUILD = re.compile(r"\breview|\bevidence\b|\bP-214\b", re.I)
+LEAD = re.compile(r"^[ \t*>#`-]*(/lead\b|/desk\b|Resume as Lead\b|Lead \d+\b)|^[ \t*>-]*Kind\**:\**[ \t*]*lead\b", re.I | re.M)
+MAINRED = re.compile(r"\bP-214\b")
+
+
+def open_ok(brief):
+    """True for a start that fails open when the lanes cannot be counted: a Lead start or a brief naming P-214."""
+    first = next((l for l in (brief or "").splitlines() if l.strip()), "")
+    return bool(LEAD.match(first) or re.search(r"^[ \t*>-]*Kind\**:\**[ \t*]*lead\b", brief or "", re.I | re.M) or MAINRED.search(brief or ""))
+
+
+def warn(why):
+    return ("WARNING (P-1093, Lead 15): build-lane cap NOT checked: %s. Allowed because the brief is a Lead start or names "
+            "P-214 (fail open); refresh sessions-live.json." % why)
 
 
 def kind(brief):
     first = next((l for l in (brief or "").splitlines() if l.strip()), "")
+    if LEAD.match(first) or re.search(r"^[ \t*>-]*Kind\**:\**[ \t*]*lead\b", brief or "", re.I | re.M):
+        return "lead"
     if EXEMPT.search(brief or "") or FIRST_EXEMPT.match(first):
         return "exempt"
     return "build" if BUILD.search(brief or "") else "other"
@@ -115,14 +136,24 @@ def room(now=None):
 
 
 def hook(brief):
+    try:
+        return judge(brief)
+    except Exception as e:   # a crash fails open only for Lead and P-214 starts (Lead 15's read)
+        why = "build-lane-cap.py crashed (%s: %s)" % (type(e).__name__, str(e)[:80])
+        return (0, warn(why)) if open_ok(brief) else (3, "Rule P-1093: build start refused: %s, so nothing was checked." % why)
+
+
+def judge(brief):
+    if os.environ.get("BUILD_CRASH") == "1":   # tests only: a crash inside the judge
+        raise RuntimeError("planted crash")
     k = kind(brief)
     if k != "build":
         return 0, ""
     free, n, why = room()
     if why:
-        return 1, why
+        return (0, warn(why.split(": build start refused: ")[-1].split(", so ")[0])) if open_ok(brief) else (3, why)
     if free <= 0:
-        return 1, ("Rule P-1093: build start refused: %d build lanes are running (cap %d; finish-first). Fix: finish or end a "
+        return 3, ("Rule P-1093: build start refused: %d build lanes are running (cap %d; finish-first). Fix: finish or end a "
                    "build lane first; a main-red fix (a brief naming P-214), a review, qa or evidence lane is exempt." % (n, CAP))
     return 0, ""
 
@@ -162,20 +193,35 @@ def selftest():
                                         "/next screens FO-6. After merge the /qa lane retests within 2 h.",
                                         "/next forms F2. Launch the screen-reviewer and screen-breaker agents.",
                                         "Brief ENFORCE (`/next runtime`): a brief tagged `P-214` is exempt.")))
-    ok("kind: a Lead or desk brief is no build", kind("Resume as Lead 15. Read STATE.") == "other")
+    ok("kind: a Lead start is lead, a desk or Enforcer brief is other: neither is a build", kind("Resume as Lead 15. Read STATE.") == "lead" and kind("run enforcer") == "other")
     code, why = run(b, five)
-    ok("5 build lanes running: a 6th build start is refused", code == 1 and "5 build lanes are running (cap 5" in why)
+    ok("5 build lanes running: a 6th build start is refused", code == 3 and "5 build lanes are running (cap 5" in why)
     ok("4 build lanes running: the 5th build start is allowed", run(b, four) == (0, ""))
     ok("5 running: a brief tagged P-214 is allowed", run("/next runtime main red\nTag: P-214", five) == (0, ""))
     ok("5 running: review, qa and evidence briefs are allowed", all(run(x, five) == (0, "") for x in ("Kind: review\nPR 7012", "/qa after-merge", "/next evidence E3")))
     ok("5 running: a Lead brief is allowed", run("Resume as Lead 15", five) == (0, ""))
     stale = live(["a"], fetched=d.datetime.fromtimestamp(now - 1500, IST).strftime("%Y-%m-%dT%H:%M:%S IST"))
     code, why = run(b, stale)
-    ok("a file 25 min old: a build start is refused with refresh first", code == 1 and "refresh first" in why and "25 min old" in why)
+    ok("a file 25 min old: a build start is refused with refresh first", code == 3 and "refresh first" in why and "25 min old" in why)
     code, why = run(b, os.path.join(tmp, "missing.json"))
-    ok("no file: refused with refresh first (never 0 lanes)", code == 1 and "refresh first" in why and "not found" in why)
+    ok("no file: refused with refresh first (never 0 lanes)", code == 3 and "refresh first" in why and "not found" in why)
     bad = os.path.join(tmp, "bad.json"); open(bad, "w").write("{")
-    ok("an unreadable file: refused", run(b, bad)[0] == 1)
+    ok("an unreadable file: refused", run(b, bad)[0] == 3)
+    miss = os.path.join(tmp, "missing.json")
+    code, why = run("/next runtime fix main red: api/src/x.ts (P-214)", miss)
+    ok("no file: a brief naming P-214 (even in passing) is allowed with a WARNING line (fail open, Lead 15)", code == 0 and why.startswith("WARNING") and "not found" in why)
+    code, why = run("/next runtime fix main red (P-214)", stale)
+    ok("a stale file: a P-214 brief is allowed with a WARNING", code == 0 and "WARNING" in why and "25 min old" in why)
+    ok("no file: a Lead start that names /next screens is no build: allowed silently", run("Resume as Lead 15.\nStart /next screens lanes.", miss) == (0, "")
+       and kind("/lead\n/next runtime") == "lead" and kind("Kind: lead\n/next forms x") == "lead")
+    ok("with a fresh file, P-214 in passing still counts (the strict exemption is unchanged)", run("/next runtime x (P-214)", five)[0] == 3)
+    os.environ["BUILD_CRASH"] = "1"
+    try:
+        c1, w1 = run("/next runtime main red\nTag: P-214", five); c2, w2 = run("Resume as Lead 15", five); c3, w3 = run(b, five)
+    finally:
+        os.environ.pop("BUILD_CRASH")
+    ok("a crash: a P-214 start and a Lead start are allowed with a WARNING; a plain build start is refused",
+       c1 == 0 and "WARNING" in w1 and "crashed" in w1 and c2 == 0 and "WARNING" in w2 and c3 == 3 and "crashed" in w3)
     ok("a stale file never refuses an exempt brief", run("/qa after-merge", stale) == (0, ""))
     idle = live(["screens a", "forms b", "runtime c", "x d", "y e"], status="idle", updated_at=now - 3600)
     ok("idle 60 min, not running: not counted (5th... allowed)", run(b, idle) == (0, ""))

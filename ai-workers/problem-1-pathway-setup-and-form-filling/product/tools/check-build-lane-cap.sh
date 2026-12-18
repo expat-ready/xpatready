@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Test of the build-lane start cap (P-1093, P-1090) where lanes start: lane-preflight.sh --hook on a create_session call
 # refuses a 6th build start (5 build lanes in sessions-live.json), and "refresh first" on a stale or missing file; it
-# lets a 5th build start, a P-214 fix and a qa or review start through this rule. Then build-lane-cap.py --self-test.
+# lets a 5th build start, a P-214 fix and a qa or review start through this rule; when it cannot count (file missing)
+# or crashes, a Lead or P-214 start goes on with a WARNING and any other build start is refused (Lead 15's read). Then build-lane-cap.py --self-test.
 # Throwaway files, no network, US$0.   bash product/tools/check-build-lane-cap.sh
 set -u
 . "$(dirname "$0")/guard-test-lib.sh"
@@ -29,9 +30,19 @@ Tag: P-214"
 ok "5 build lanes: a fix tagged P-214 passes this rule" "$(! grep -q "P-1093" <<<"$out" && echo 1)" "$out"
 hook "$T/five.json" "/next runtime PF-9: its route registers in its own feature file (P-214)"
 ok "5 build lanes: P-214 cited in passing does not exempt a build start (review I1)" "$(denied "5 build lanes are running" && echo 1)" "$out"
-out=$(jq -n --arg p "$(brief "Resume as Lead 15")" '{tool_name:"mcp__claude-code-remote__create_session",tool_input:{prompt:$p}}' \
-  | BUILD_CAP=abc BUILD_LIVE="$T/four.json" bash "$TOOLS/lane-preflight.sh" --hook 2>&1)
-ok "the cap's script crashes (BUILD_CAP=abc): the start is denied, fail closed, even a non-build one (review N2)" "$(denied "ValueError" && echo 1)" "$out"
+crash() {  # BUILD_CAP=abc: build-lane-cap.py crashes at import, before it can judge; $1 brief first line
+  out=$(jq -n --arg p "$(brief "$1")" '{tool_name:"mcp__claude-code-remote__create_session",tool_input:{prompt:$p}}' \
+    | BUILD_CAP=abc BUILD_LIVE="$T/four.json" bash "$TOOLS/lane-preflight.sh" --hook 2>&1); }
+crash "/next runtime R9"
+ok "the cap's script crashes: a plain build start is denied (fail closed)" "$(denied "could not run" && denied "ValueError" && echo 1)" "$out"
+crash "Resume as Lead 15"
+ok "the cap's script crashes: a Lead start goes on with a WARNING line (fail open, Lead 15)" "$(! denied "P-1093" && grep -q "WARNING (P-1093" <<<"$out" && echo 1)" "$out"
+crash "/next runtime fix main red (P-214)"
+ok "the cap's script crashes: a P-214 start goes on with a WARNING line (fail open, Lead 15)" "$(! denied "P-1093" && grep -q "WARNING (P-1093" <<<"$out" && grep -q "could not run" <<<"$out" && echo 1)" "$out"
+hook "$T/missing.json" "/next runtime fix main red: api/src/x.ts (P-214)"
+ok "no sessions-live.json: a P-214 start goes on with a WARNING line (fail open, Lead 15)" "$(! denied "P-1093" && grep -q "WARNING (P-1093" <<<"$out" && grep -q "not found" <<<"$out" && echo 1)" "$out"
+hook "$T/missing.json" "Resume as Lead 15. Then start /next screens lanes."
+ok "no sessions-live.json: a Lead start goes on (a Lead start is never a build)" "$(! grep -q "P-1093" <<<"$out" && echo 1)" "$out"
 hook "$T/five.json" "/qa after-merge"
 ok "5 build lanes: a qa start passes this rule" "$(! grep -q "P-1093" <<<"$out" && echo 1)" "$out"
 hook "$T/old.json" "Kind: review
