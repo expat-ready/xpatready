@@ -24,12 +24,27 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   { id: "account", label: "My account", home: "/account", first: "account" },
 ];
 
+/** UI-2 (UI-SHELL-POLISH concept §2.1, §7: data, no rule): each entry's 16 px icon, named here and drawn by the frame from
+ *  lucide-react (already a dependency), so this file stays readable by a Node check. An address with no icon draws none. */
+export type NavIconName = "home" | "tasks" | "leads" | "prospects" | "bookings" | "reports" | "complaints" | "clients" | "cases" | "unmatched"
+  | "employers" | "settings" | "web-form" | "profile" | "licence" | "availability" | "video" | "calendar" | "email" | "notifications" | "help";
+export const NAV_ICONS: Readonly<Record<string, NavIconName>> = {
+  "/home": "home", "/tasks": "tasks", "/front-office/leads": "leads", "/front-office/pipeline": "prospects", "/front-office/bookings": "bookings",
+  "/platform/reports": "reports", "/platform/complaints": "complaints", "/clients": "clients", "/cases": "cases", "/platform/unmatched": "unmatched",
+  "/corporate/employers": "employers", [SETTINGS_PATH]: "settings", "/front-office/settings/web-form": "web-form",
+  "/account": "profile", "/account/licence": "licence", "/account/availability": "availability", "/account/video": "video", "/account/calendar": "calendar",
+  "/account/email": "email", "/account/notifications": "notifications", "/platform/support": "help",
+};
+
 /** One menu entry: from My account's list (`account`, drawn with data-account-section and its count) or the Work list (`work`). */
-export type NavEntry = { label: string; to: string; group: NavGroupId; source: "account" | "work"; count?: AccountSection["count"]; hint?: string };
+/** UI-2: the selected tint of the side menu's and the settings hub's current entry: UI-1a's --color-selected (styles/shell.css:
+ *  primary-50, a 12 % primary mix in the dark sheet). */
+export const SELECTED_BG = "bg-selected";
+export type NavEntry = { label: string; to: string; group: NavGroupId; source: "account" | "work"; count?: AccountSection["count"]; hint?: string; icon?: NavIconName };
 export type NavSection = { group: NavGroup; entries: NavEntry[] };
 
-const fromAccount = (s: AccountSection): NavEntry => ({ label: s.label, to: s.path, group: s.group, source: "account", count: s.count });
-const fromWork = (l: WorkLink): NavEntry => ({ label: l.label, to: l.to, group: l.group, source: "work", hint: l.hint });
+const fromAccount = (s: AccountSection): NavEntry => ({ label: s.label, to: s.path, group: s.group, source: "account", count: s.count, icon: NAV_ICONS[s.path] });
+const fromWork = (l: WorkLink): NavEntry => ({ label: l.label, to: l.to, group: l.group, source: "work", hint: l.hint, icon: NAV_ICONS[l.to] });
 
 /** The groups this person sees, in order: My account's entries filtered by visibleSections (BR-2, unchanged), the Work
  *  list's entries for every signed-in staff member but one that names a key the person lacks (BASICS-SWEEP-ROLES R-1; each
