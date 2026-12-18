@@ -154,7 +154,6 @@ export const ALLOW = {
   "web/src/runtime/clients.tsx|sample": 2,
   "web/src/runtime/documents-drawer.tsx|sample": 1,
   "web/src/runtime/earlier-facts.tsx|sample": 1,
-  "web/src/runtime/eligibility-scores.tsx|sample": 1,
   "web/src/runtime/employer.tsx|sample": 2,
   "web/src/runtime/filing-changes.tsx|sample": 1,
   "web/src/runtime/findings.tsx|sample": 2,
