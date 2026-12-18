@@ -146,6 +146,10 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
 ## CI `types` on 426a1309: fixed
 * `tests/check_tab_row.ts(370)` TS2322: the wait returned `string | false`. It is now `!!(...)`, a boolean. Locally `node product/tools/typecheck.mjs`: PASS, no new type errors (15 known, 0 fixed).
 
+## Review round 7 (fresh reviewer, diff since 426a1309, head 3acdc237): **Approve**, 0 Important, 0 Nit, 0 Pre-existing
+* Record: `product/qa/reviews/claude-ui-shell-c-ui10-tab-row.review-r7.md`; posted on the PR as `Reviewer: Approve 3acdc237c2c546495aecfde59fdd9ee7e9a9d34d`.
+* `wip-cap`: the tech lead answered that no change is needed here; a slot comes as merges land.
+
 ## Question for the tech lead
 Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?
 
