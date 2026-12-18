@@ -11,6 +11,8 @@ const TasksPage = lazyPage(() => import("./tasks/tasks-page").then((m) => m.Task
 const EmployersPage = lazyPage(() => import("@/runtime/employer-page").then((m) => m.EmployersPage));
 const EmployerPage = lazyPage(() => import("@/runtime/employer-page").then((m) => m.EmployerPage));
 const CallbackPage = lazyPage(() => import("./callback-page").then((m) => m.CallbackPage));
+const ForgotPage = lazyPage(() => import("./recover-pages").then((m) => m.ForgotPage));   // AG1-RECOVER
+const ResetPage = lazyPage(() => import("./recover-pages").then((m) => m.ResetPage));   // AG1-RECOVER
 const TeamPage = lazyPage(() => import("./staff/team-page").then((m) => m.TeamPage));
 const LicencePage = lazyPage(() => import("./account/licence-page").then((m) => m.LicencePage));
 const SecurityPage = lazyPage(() => import("./account/security-page").then((m) => m.SecurityPage));
@@ -58,6 +60,8 @@ const SettingsHubPage = lazyPage(() => import("./settings/hub-page").then((m) =>
 
 export const routes: ModuleRoute[] = [
   { path: "/sign-in/callback", element: <CallbackPage /> },
+  { path: "/sign-in/forgot", element: <ForgotPage /> },   // AG1-RECOVER (public): Forgot your password? The email, the same words for every email
+  { path: "/sign-in/reset", element: <ResetPage /> },   // AG1-RECOVER (public): the emailed code and a new password
   { path: "/home", element: <HomePage /> },   // PF-18h: the staff Home (sign-in lands here)
   { path: "/tasks", element: <TasksPage /> },   // PF-29f p4 (R1.75): My Tasks, Unassigned tasks, Unassigned cases
   { path: "/corporate/employers", element: <EmployersPage /> },   // CORP-NAV: Corporate › Employers
