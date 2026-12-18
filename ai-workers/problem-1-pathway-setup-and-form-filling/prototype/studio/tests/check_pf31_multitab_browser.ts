@@ -1,15 +1,18 @@
 // PF-31 (EXPERIENCE §2.13; the founder's choice of 23 Nov: tabs drawn inside the app, the console pattern): work in many tabs,
 // walked in a browser on an isolated copy (never :4400), with the API and the database read underneath. Lines:
-//   T1 a menu link Ctrl-clicked opens an app tab in the background with the right address; the page stays where it was;
-//   T2 the same record never opens twice: a second open of the office focuses the tab that has it;
+//   (UI-10, P-1063: only records — a case, a client, a lead — open as tabs; the multi-tab lines walk leads, the office lines an
+//   office shown in the view)
+//   T1 a record's link Ctrl-clicked opens an app tab in the background with the right address; the page stays where it was;
+//      a menu item Ctrl-clicked opens no in-app tab;
+//   T2 the same record never opens twice: a second open of the lead focuses the tab that has it;
 //   T3 two different records in two tabs keep their own typed state (and an unsaved dot each);
 //   T4 a second view of the same record (another window) mirrors what is typed, both ways; Save writes once, with If-Match and
 //      the last value; the other view reads it again (tests/lib/multi-view.ts walkSharedRecord);
 //   T5 a stale save is 409, nothing written, the conflict state shows both values; Keep mine saves (walkStaleSave);
 //   T6 a reload restores the open tabs, the active one and the drafts; T7 a dirty tab asks before it closes; the 12-tab cap
-//      says so; T5b "keep mine" keeps only what I changed; T8 the second screen, a lead's phone: mirrored, one save, stale
+//      closes the least recently used tab with Undo; T5b "keep mine" keeps only what I changed; T8 the second screen, a lead's phone: mirrored, one save, stale
 //      409 → conflict; T9 the API: version in reads' bodies, ETag on save answers,
-//      If-Match on a route that takes no version 422, a malformed tag 422; T10 axe clean on the strip; 375 px: "Open items".
+//      If-Match on a route that takes no version 422, a malformed tag 422; T10 axe clean on the strip; 375 px: the row.
 // Sample firm only, fresh copy. US$0, no model call; live AI off. Arguments: the isolated copy's port and database, both
 // required (run-suites.sh passes its own copy's; Lead 22: the old line did not match its pattern, so the suite ran with no copy):
 //   zsh studio/tools/isolated.sh screens_pf31 4794 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf31_multitab_browser.ts 4794 xr_studio_screens_pf31
@@ -24,7 +27,7 @@ import { shown, tabs, until, walkSharedRecord, walkStaleSave } from "./lib/multi
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { autoConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { signOutViaUserMenu, staffMenuLink } = shell;
+const { signOutViaUserMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2]), process.argv[3] ?? ""];
@@ -54,7 +57,9 @@ const list = (await offices()).offices;
 const [O1, O2] = list;
 const lead = await api(T, "POST", "/front-office/leads", { requestId: randomUUID(), source: "Phone call", givenNames: `Tabs${run}`, familyName: "Sample", email: `tabs${run}@pf31.example`, phone: "+1 416 555 0100", confirmedNew: true });
 const LEAD = lead.body?.id as string, PERSON = sql(`select person_id from fo_lead where id = '${LEAD}'`);
-ok("setup: the Owner signed in; two offices; one lead with a phone", list.length >= 2 && !!LEAD && !!PERSON, { offices: list.length, lead: lead.status });
+const lead2 = await api(T, "POST", "/front-office/leads", { requestId: randomUUID(), source: "Phone call", givenNames: `Second${run}`, familyName: "Sample", email: `second${run}@pf31.example`, phone: "+1 416 555 0109", confirmedNew: true });
+const LEAD2 = lead2.body?.id as string, PERSON2 = sql(`select person_id from fo_lead where id = '${LEAD2}'`);
+ok("setup: the Owner signed in; two offices; two leads with a phone", list.length >= 2 && !!LEAD && !!PERSON && !!LEAD2 && !!PERSON2, { offices: list.length, lead: lead.status });
 const officeName = (id: string) => sql(`select name from platform_office where id = '${id}'`);
 const phone = () => sql(`select coalesce(phone, '') from fo_person where id = '${PERSON}'`);
 
@@ -72,171 +77,113 @@ const nameField = (p: Page) => p.locator('[role="dialog"] [data-office-name]');
 const officeRows = (p: Page) => shown(p).locator("[data-office-row]").first().waitFor({ timeout: 60_000 });
 const officePath = (id: string) => `/platform/offices/${id}`;
 const urlPath = (p: Page) => new URL(p.url()).pathname;
+const phoneField = (p: Page) => shown(p).locator("[data-phone-input]");
 
 let failed = 0;
 try {
+  // UI-10 (P-1063): only records (a case, a client, a lead) open as tabs; every other page shows in the one view, which the
+  // row never draws. The multi-tab lines below therefore walk leads; the office lines (T4, T5, T5b, T5c, T7 Close) walk an
+  // office shown in the view, as a settings page is now.
   const ctx = await context(), p1 = await page(ctx);
-  await p1.goto(`${BASE}/platform/offices`); await officeRows(p1);
-  // Lead 13: with one item open there is no strip (the page looks as before PF-31); the second item brings it (T1 below).
-  ok("strip: none while only one item is open", (await p1.locator("[data-workspace-strip]").count()) === 0 && (await p1.locator("main").count()) === 1, await tabs(p1));
+  const leadLink = (p: Page, id: string) => shown(p).locator(`main a[href="/front-office/leads/${id}"]`).first();
+  const leadPath = (id: string) => `/front-office/leads/${id}`;
+  const leadTab = (p: Page, id: string) => p.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="${leadPath(id)}"]`);
+  const toList = async (p: Page) => { await p.goto(`${BASE}/front-office/leads?view=all`); await leadLink(p, LEAD).waitFor({ timeout: 60_000 }); };
+  await toList(p1);
+  // Lead 13: with no record open there is no strip (the page looks as before PF-31); a record brings it (T1 below).
+  ok("strip: none while no record is open (the list in the view)", (await p1.locator("[data-workspace-strip]").count()) === 0 && (await p1.locator("main").count()) === 1, await tabs(p1));
 
-  // T1: Ctrl-click a menu link and a record link → background tabs; the page stays
-  const rowTop = async () => (await shown(p1).locator(`[data-office-row="${O1.name}"] [data-office-edit]`).boundingBox())?.y ?? -1;
+  // T1: Ctrl-click a record link → a background tab; a menu link Ctrl-clicked keeps the browser's own way (UI-10)
+  const rowTop = async () => (await leadLink(p1, LEAD).boundingBox())?.y ?? -1;
   const topBefore = await rowTop();
-  // ADOPT-13: Team moved into the settings hub; Reports stays in the side menu (challenge M3).
-  await staffMenuLink(shown(p1), "/platform/reports").click({ modifiers: ["Control"] });
+  await leadLink(p1, LEAD).click({ modifiers: ["Control"] });
   await until(async () => (await p1.locator("[data-workspace-strip]").count()) > 0);
   ok("T1 the strip appearing does not move the list under the pointer (breaker M3 on 2fd5352aa)", Math.abs((await rowTop()) - topBefore) <= 2, { before: topBefore, after: await rowTop() });
-  await shown(p1).locator(`[data-office-row="${O1.name}"] [data-office-edit]`).click({ modifiers: ["Control"] });
-  await until(async () => (await tabs(p1)).length === 3);
   let t = await tabs(p1);
-  ok("T1 Ctrl-click on a menu item opens an app tab in the background with the right address", t.some((x) => x.path === "/platform/reports" && !x.selected), t);
-  ok("T1 Ctrl-click on a record's Edit opens its own address in a background tab; the address bar stays on the list", t.some((x) => x.path === officePath(O1.id) && !x.selected) && urlPath(p1) === "/platform/offices" && t[0].selected, { t, url: p1.url() });
-  ok("T1 no browser tab was opened", ctx.pages().length === 1, ctx.pages().length);
+  ok("T1 Ctrl-click on a record (a lead) opens its own address in a background tab; the address bar stays on the list", t.length === 1 && t[0].path === leadPath(LEAD) && !t[0].selected && urlPath(p1) === "/front-office/leads", { t, url: p1.url() });
+  ok("T1 no browser tab was opened for the record", ctx.pages().length === 1, ctx.pages().length);
+  await p1.evaluate(() => { const a = document.createElement("a"); a.href = "/account/calendar"; a.textContent = "Calendar"; document.querySelector("[data-ws-panel]:not([hidden]) main")!.appendChild(a); a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true })); a.remove(); }); await p1.waitForTimeout(800);
+  ok("T1 (UI-10) Ctrl-click on a link to a menu page (Calendar, not a record) opens no in-app tab: the browser's own way", !(await tabs(p1)).some((x) => x.path === "/account/calendar") && urlPath(p1) === "/front-office/leads", { tabs: await tabs(p1), url: p1.url() });
+  for (const x of ctx.pages()) if (x !== p1) await x.close();
 
   // T2: the same record never opens twice
-  await shown(p1).locator(`[data-office-row="${O1.name}"] [data-office-edit]`).click();
-  await until(async () => urlPath(p1) === officePath(O1.id));
+  await leadLink(p1, LEAD).click();
+  await until(async () => urlPath(p1) === leadPath(LEAD));
   t = await tabs(p1);
-  ok("T2 a second open of the same office focuses the tab that has it (no new tab)", t.length === 3 && t.find((x) => x.path === officePath(O1.id))?.selected === true && urlPath(p1) === officePath(O1.id), { t, url: p1.url() });
-  await nameField(p1).waitFor();
-  ok("T2 the tab names its record", (await tabs(p1)).find((x) => x.selected)?.title === `Office: ${O1.name}`, await tabs(p1));
+  ok("T2 a second open of the same lead focuses the tab that has it (no new tab)", t.length === 1 && t[0].selected && urlPath(p1) === leadPath(LEAD), { t, url: p1.url() });
+  ok("T2 the tab names its record (\"Lead · <name>\")", await until(async () => (await tabs(p1)).find((x) => x.selected)?.title === `Lead · Tabs${run} Sample`), await tabs(p1));
 
-  // T3: two records, two tabs, each keeps its own state
-  const A3 = `${O1.name} draft ${run}`, B3 = `${O2.name} draft ${run}`;
-  await nameField(p1).fill(A3);
-  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/offices"]`).click();
-  await shown(p1).locator(`[data-office-row="${O2.name}"] [data-office-edit]`).click();
-  await nameField(p1).waitFor();
-  await nameField(p1).fill(B3);
-  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="${officePath(O1.id)}"]`).click();
-  await nameField(p1).waitFor();
-  const backA = await nameField(p1).inputValue();
-  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="${officePath(O2.id)}"]`).click();
-  await nameField(p1).waitFor();
-  const backB = await nameField(p1).inputValue();
+  // T3: two records, two tabs, each keeps its own state (the lead's phone, PF-31's shared draft)
+  const A3 = "+14165550111", B3 = "+14165550122";
+  await shown(p1).locator("[data-phone-edit-open]").click(); await phoneField(p1).fill(A3);
+  await toList(p1); await leadLink(p1, LEAD2).waitFor({ timeout: 60_000 });
+  await leadLink(p1, LEAD2).click(); await until(async () => urlPath(p1) === leadPath(LEAD2));
+  await shown(p1).locator("[data-phone-edit-open]").click(); await phoneField(p1).fill(B3);
+  await leadTab(p1, LEAD).click(); await phoneField(p1).waitFor();
+  const backA = await phoneField(p1).inputValue();
+  await leadTab(p1, LEAD2).click(); await phoneField(p1).waitFor();
+  const backB = await phoneField(p1).inputValue();
   t = await tabs(p1);
   ok("T3 two different records in two tabs keep their own typed values", backA === A3 && backB === B3, { backA, backB });
-  ok("T3 each tab with unsaved changes shows the dot; the address bar shows the active tab", t.filter((x) => x.dirty).length === 2 && urlPath(p1) === officePath(O2.id), { t, url: p1.url() });
+  ok("T3 each tab with unsaved changes shows the dot; the address bar shows the active tab", t.filter((x) => x.dirty).length === 2 && urlPath(p1) === leadPath(LEAD2), { t, url: p1.url() });
 
   // T6: reload restores the tabs, the active one and the drafts
-  await p1.reload(); await nameField(p1).waitFor({ timeout: 60_000 });
+  await p1.reload(); await phoneField(p1).waitFor({ timeout: 60_000 });
   const t6 = await tabs(p1);
-  ok("T6 a reload restores the open tabs and the active one", t6.length === 4 && t6.find((x) => x.selected)?.path === officePath(O2.id), t6);
-  ok("T6 the active tab's draft survives the reload", (await nameField(p1).inputValue()) === B3, await nameField(p1).inputValue());
-  ok("T6 a tab not mounted since the reload still shows its dot (break M2)", !!t6.find((x) => x.path === officePath(O1.id))?.dirty, t6);
+  ok("T6 a reload restores the open tabs and the active one", t6.length === 2 && t6.find((x) => x.selected)?.path === leadPath(LEAD2), t6);
+  ok("T6 the active tab's draft survives the reload", (await phoneField(p1).inputValue()) === B3, await phoneField(p1).inputValue());
+  ok("T6 a tab not mounted since the reload still shows its dot (break M2)", !!t6.find((x) => x.path === leadPath(LEAD))?.dirty, t6);
   closeAnswer = false;
-  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="${officePath(O1.id)}"] [data-ws-close]`).click();
+  await leadTab(p1, LEAD).locator("[data-ws-close]").click();
   await p1.waitForTimeout(300);
-  ok("T6 closing that tab asks first; No keeps it (break M2, review round 3)", (await tabs(p1)).some((x) => x.path === officePath(O1.id)), await tabs(p1));
-  closeAnswer = true;
+  ok("T6 closing that tab asks first; No keeps it (break M2, review round 3)", (await tabs(p1)).some((x) => x.path === leadPath(LEAD)), await tabs(p1));
 
-  // T4: a second view (another window of the same browser) mirrors, one save, the other view refreshes
-  const p2 = await page(ctx);
-  await p2.goto(`${BASE}${officePath(O1.id)}`); await nameField(p2).waitFor({ timeout: 60_000 });
-  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="${officePath(O1.id)}"]`).click(); await nameField(p1).waitFor();
-  ok("T4 the second window opens with the first window's draft", await until(async () => (await nameField(p2).inputValue()) === A3), await nameField(p2).inputValue());
-  ok("T4 the draft line says the record is also open in another window", await until(async () => /also open in 1 other window/.test(await p1.locator('[role="dialog"] [data-draft-line]').innerText().catch(() => ""))), await p1.locator('[role="dialog"] [data-draft-line]').innerText().catch(() => "none"));
-  const S4 = `${O1.name} saved ${run}`;
-  await walkSharedRecord({ label: "T4 office", a: p1, b: p2, field: nameField, saves: (m, u) => m === "PATCH" && u.includes(`/api/platform/offices/${O1.id}`),
-    save: (p) => p.locator('[role="dialog"] [data-office-save]').click(), stored: async () => officeName(O1.id), otherSaves: async () => {},
-    values: { mirrored: `${O1.name} mirrored ${run}`, last: S4, stale: "", other: "" } }, ok);
-  await p2.close();
-
-  // T5: a stale save → 409 and the conflict state (the second office's draft began before someone else saved it)
-  const O2v = (await offices()).offices.find((o) => o.id === O2.id)!;
-  await walkStaleSave({ label: "T5 office", a: p1, field: nameField, saves: (m, u) => m === "PATCH" && u.includes(`/api/platform/offices/${O2.id}`),
-    open: async () => { await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="${officePath(O2.id)}"]`).click(); await nameField(p1).waitFor(); },
-    save: (p) => p.locator('[role="dialog"] [data-office-save]').click(), stored: async () => officeName(O2.id),
-    otherSaves: async (v) => { const r = await api(T, "PATCH", `/platform/offices/${O2.id}`, { name: v }, { "if-match": `"${O2v.version}"` }); if (r.status !== 200) throw new Error(`other save ${r.status}`); },
-    values: { mirrored: "", last: "", stale: `${O2.name} mine ${run}`, other: `${O2.name} theirs ${run}` } }, ok);
-
-  ok("T5 after a save the office's tab closes and the list's tab comes forward (review M2)", await until(async () => urlPath(p1) === "/platform/offices" && !(await tabs(p1)).some((x) => x.path === officePath(O2.id))), { url: p1.url(), tabs: await tabs(p1) });
-  const editFromList = async (o: { id: string }) => { await p1.locator('[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/offices"]').click(); await shown(p1).locator(`[data-office-edit][href="${officePath(o.id)}"]`).click(); await nameField(p1).waitFor(); };
-
-  // T5b (review M1): someone changes a detail I did not touch; "Keep mine" keeps only what I changed
-  await editFromList(O1);
-  const O1v = (await offices()).offices.find((o) => o.id === O1.id)!, mineName = `${O1.name} only name ${run}`;
-  await nameField(p1).fill(mineName);
-  // A zone other than the current one, so the save really changes the record (a second run on the same copy starts on Halifax).
-  const theirZone = O1v.timeZone === "America/Halifax" ? "America/Toronto" : "America/Halifax";
-  const zoneSave = await api(T, "PATCH", `/platform/offices/${O1.id}`, { timeZone: theirZone }, { "if-match": `"${O1v.version}"` });
-  await p1.locator('[role="dialog"] [data-office-save]').click();
-  const box = p1.locator("[data-conflict]");
-  await box.waitFor({ timeout: 10_000 });
-  ok("T5b the conflict lists only the detail I changed (no time zone I never touched)", zoneSave.status === 200 && (await box.locator("[data-conflict-row]").count()) === 1 && (await box.locator('[data-conflict-row="Office name"]').count()) === 1, await box.innerText());
-  ok("T5b the conflict notice takes focus and is announced (role alert)", await box.evaluate((el) => el === document.activeElement && el.getAttribute("role") === "alert"));
-  await box.locator("[data-conflict-keep-mine]").click();
-  await p1.locator('[role="dialog"] [data-office-save]').click();
-  ok("T5b Keep mine then Save: my name is written and their time zone stays", await until(async () => officeName(O1.id) === mineName && sql(`select time_zone from platform_office where id = '${O1.id}'`) === theirZone, 5000), { name: officeName(O1.id), zone: sql(`select time_zone from platform_office where id = '${O1.id}'`) });
-
-  // T5c (break M1): I change the province while someone moves the office abroad; "Keep mine" keeps my whole "where"
-  await editFromList(O1);
-  const O1w = (await offices()).offices.find((o) => o.id === O1.id)!;
-  const myProvince = sql(`select coalesce(province, '') from platform_office where id = '${O1.id}'`) === "BC" ? "MB" : "BC";
-  await p1.locator('[role="dialog"] [data-office-in-canada]').check();
-  await p1.locator('[role="dialog"] [data-office-province]').selectOption(myProvince);
-  const abroad = await api(T, "PATCH", `/platform/offices/${O1.id}`, { country: "GB", province: null }, { "if-match": `"${O1w.version}"` });
-  await p1.locator('[role="dialog"] [data-office-save]').click();
-  await box.waitFor({ timeout: 10_000 });
-  await box.locator("[data-conflict-keep-mine]").click();
-  await p1.locator('[role="dialog"] [data-office-save]').click();
-  const whereNow = () => sql(`select country_code || ' ' || coalesce(province, '') from platform_office where id = '${O1.id}'`);
-  ok("T5c Keep mine then Save keeps my province in Canada, not their country (break M1)", abroad.status === 200 && await until(async () => whereNow() === `CA ${myProvince}`, 5000), { abroad: abroad.status, where: whereNow() });
-
-  // T7: Close; a dirty tab asks before closing; the cap
-  await editFromList(O2);
-  await p1.locator('[role="dialog"] [data-office-close]').click();
-  ok("T7 Close on an unchanged office closes its tab and shows the list (review M2)", await until(async () => urlPath(p1) === "/platform/offices" && !(await tabs(p1)).some((x) => x.path === officePath(O2.id))), await tabs(p1));
-  ok("T7 after Close, focus is on the tab that comes forward, not lost (round 2 Should 1)", await until(async () => p1.evaluate(() => !!document.activeElement?.hasAttribute("data-ws-tab") && document.activeElement?.getAttribute("aria-current") === "page")), await p1.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
-  await editFromList(O2);
-  await p1.locator('[role="dialog"] [data-office-name]').fill(`${O2.name} again ${run}`);
-  closeAnswer = false;
+  // T7: a dirty tab asks before closing
   const before = (await tabs(p1)).length;
-  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="${officePath(O2.id)}"]`).click({ button: "middle" });
+  await leadTab(p1, LEAD2).click({ button: "middle" });
   await p1.waitForTimeout(300);
   ok("T7 closing a tab with unsaved changes asks; No keeps it", (await tabs(p1)).length === before, await tabs(p1));
   closeAnswer = true;
-  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="${officePath(O2.id)}"] [data-ws-close]`).click();
-  ok("T7 Yes closes it, drops its draft and shows the next tab", await until(async () => (await tabs(p1)).length === before - 1) && !(await p1.evaluate(() => Object.keys(sessionStorage).some((k) => k.startsWith("xr.draft.platform-office:")))), await tabs(p1));
+  await leadTab(p1, LEAD2).locator("[data-ws-close]").click();
+  ok("T7 Yes closes it, drops its draft and shows the next tab", await until(async () => (await tabs(p1)).length === before - 1 && urlPath(p1) === leadPath(LEAD)) && !(await p1.evaluate((k) => Object.keys(sessionStorage).some((x) => x === `xr.draft.fo-person:${k}:phone`), PERSON2)), await tabs(p1));
   ok("T7 focus goes to the tab that comes forward (review S4)", await until(async () => p1.evaluate(() => !!document.activeElement?.hasAttribute("data-ws-tab") && document.activeElement?.getAttribute("aria-current") === "page")));
-  await p1.evaluate(() => { const k = Object.keys(sessionStorage).find((x) => x.startsWith("xr.workspace.v1:"))!, s = JSON.parse(sessionStorage.getItem(k)!); for (let i = s.tabs.length; i < 12; i++) s.tabs.push({ id: `cap${i}`, path: `/platform/x${i}`, title: `Item ${i}` }); sessionStorage.setItem(k, JSON.stringify(s)); });
-  await p1.reload(); await p1.locator('[data-workspace]:visible [data-ws-strip]').waitFor({ timeout: 60_000 });
-  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/offices"]`).click(); await officeRows(p1);
-  // ADOPT-13 (review I1): Security is in the settings hub; Ctrl-click its item in the hub's menu beside Offices (1440 px).
-  await shown(p1).locator('[data-settings-menu] [data-settings-section="/platform/security"]').click({ modifiers: ["Control"] });
-  ok("T7 at 12 open items a 13th is refused with a clear message", (await tabs(p1)).length === 12 && /12 items are open/.test(await p1.locator("[data-workspace]:visible [data-ws-notice]").innerText().catch(() => "")), await tabs(p1));
+  await leadTab(p1, LEAD).locator("[data-ws-close]").click(); await until(async () => (await tabs(p1)).length === 0);   // its draft goes too (asked, Yes)
+
+  // The cap (UI-10: 12 record tabs; a 13th closes the least recently used unpinned one, with Undo; check_tab_row R6 walks it)
+  await p1.evaluate((ids) => { const k = Object.keys(sessionStorage).find((x) => x.startsWith("xr.workspace.v1:"))!, s = JSON.parse(sessionStorage.getItem(k)!); for (let i = 0; i < 12; i++) s.tabs.push({ id: `cap${i}`, path: `/front-office/leads/cap${i}`, title: `Lead · Item ${i}` }); void ids; sessionStorage.setItem(k, JSON.stringify(s)); }, []);
+  await toList(p1); await p1.locator('[data-workspace]:visible [data-ws-strip]').waitFor({ timeout: 60_000 });
+  await leadLink(p1, LEAD).click({ modifiers: ["Control"] });
+  ok("T7 at 12 open records a 13th closes the least recently used one, said with Undo", await until(async () => (await p1.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("xr.workspace.v1:")).flatMap((k) => JSON.parse(sessionStorage.getItem(k)!).tabs).filter((x: { path: string }) => x.path.startsWith("/front-office/leads/")).length)) === 12) && /closed/.test(await p1.locator("[data-workspace]:visible [data-ws-notice]").innerText().catch(() => "")) && await p1.locator("[data-workspace]:visible [data-ws-undo]").count() === 1, await tabs(p1));
   await p1.setViewportSize({ width: 1024, height: 900 });
-  ok("T7 at 1024 px a full strip scrolls inside itself; the page never scrolls sideways (break M3)", await until(async () => p1.evaluate(() => document.documentElement.scrollWidth <= 1024)), await p1.evaluate(() => document.documentElement.scrollWidth));
+  ok("T7 at 1024 px a full strip folds into \"+N\"; the page never scrolls sideways (break M3)", await until(async () => p1.evaluate(() => document.documentElement.scrollWidth <= 1024)) && await p1.locator("[data-workspace]:visible [data-ws-more]").count() === 1, await p1.evaluate(() => document.documentElement.scrollWidth));
   await p1.setViewportSize({ width: 1440, height: 900 });
-  await p1.locator('[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/x11"] [data-ws-close]').click();
-  ok("T7 closing a background tab keeps focus on the strip's active tab (round 2 Should 2)", await until(async () => p1.evaluate(() => !!document.activeElement?.hasAttribute("data-ws-tab") && document.activeElement?.getAttribute("aria-current") === "page")) && (await tabs(p1)).length === 11, await p1.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
-  // Review on 2fd5352aa: My account's own pages (/account, /home, …) are staff pages too, so they open in the workspace.
-  const pagesBefore = ctx.pages().length;
-  await staffMenuLink(shown(p1), "/account").click({ modifiers: ["Control"] });
+  await leadTab(p1, LEAD).click().catch(async () => { await leadLink(p1, LEAD).click(); }); await until(async () => urlPath(p1) === leadPath(LEAD));
+  const shownCap = (await tabs(p1)).find((x) => x.path.includes("/cap") && !x.selected)!;
+  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="${shownCap.path}"] [data-ws-close]`).click();
+  ok("T7 closing a background tab keeps focus on the strip's active tab (round 2 Should 2)", await until(async () => p1.evaluate(() => !!document.activeElement?.hasAttribute("data-ws-tab") && document.activeElement?.getAttribute("aria-current") === "page")) && (await tabs(p1)).every((x) => x.path !== shownCap.path), await p1.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
   // Breaker N1 on 30ab3cde2: a public page (pricing, a firm's booking page) is never an in-app tab of the staff workspace.
   const publicOpened = ctx.waitForEvent("page", { timeout: 15_000 }).catch(() => null);
-  // A link as Home shows it (Home's own Pricing link), clicked with Ctrl the moment it is in the frame.
   await p1.evaluate(() => { const f = document.querySelector("[data-ws-panel] [data-workspace]")!, a = document.createElement("a"); a.href = "/pricing"; a.textContent = "Pricing"; f.appendChild(a); a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true })); });
   const pub = await publicOpened;
   ok("T7 Ctrl-click on a public page (pricing) opens a browser tab, never an in-app one", !!pub && !(await tabs(p1)).some((x) => x.path === "/pricing"), { browserTab: !!pub, tabs: (await tabs(p1)).map((x) => x.path) });
   await pub?.close();
-  ok("T7 Ctrl-click on My account's Profile opens an app tab in the background, never a browser tab", await until(async () => (await tabs(p1)).some((x) => x.path === "/account" && !x.selected)) && ctx.pages().length === pagesBefore, { tabs: (await tabs(p1)).map((x) => x.path), pages: ctx.pages().length });
-  // Breaker F1 on 13621c493: My account and Licence open together; a switch after the 2 s staleTime re-reads both (each its
-  // own query key now) and nothing breaks: no page error, a page is drawn.
-  const errsBefore = errs.length;
-  await p1.locator('[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/x10"] [data-ws-close]').click();   // room under the cap
-  await staffMenuLink(shown(p1), "/account/licence").click({ modifiers: ["Control"] });
-  await until(async () => (await tabs(p1)).some((x) => x.path === "/account/licence"));
-  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account"]`).click(); await p1.waitForTimeout(2_600);
-  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account/licence"]`).click(); await p1.waitForTimeout(2_600);
-  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account"]`).click(); await p1.waitForTimeout(1_000);
-  ok("T7 with My account and Licence both open, switching between them after 2 s keeps the app drawn (breaker F1)", errs.length === errsBefore && (await p1.locator("main").count()) === 1 && (await p1.locator("[data-ws-failed]").count()) === 0, errs.slice(errsBefore));
-  // Review on 91cb4a742: each open tab has its own notification bell; a new count is said once, by the shown tab's bell,
-  // even when the shown tab is not the first one open (a hidden bell used to take the announcement).
+  // UI-10: My account's Profile is not a record: a Ctrl-click opens no in-app tab (before UI-10 it opened one).
+  await p1.evaluate(() => { const f = document.querySelector("[data-ws-panel] [data-workspace]")!, a = document.createElement("a"); a.href = "/account"; a.textContent = "Profile"; f.appendChild(a); a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true })); a.remove(); });
+  await p1.waitForTimeout(600); for (const x of ctx.pages()) if (x !== p1) await x.close();
+  ok("T7 (UI-10) Ctrl-click on My account's Profile opens no in-app tab", !(await tabs(p1)).some((x) => x.path === "/account"), (await tabs(p1)).map((x) => x.path));
+  // Breaker F1 on 13621c493: two records open; a switch after the 2 s staleTime re-reads both and nothing breaks.
+  await leadTab(p1, LEAD).click({ button: "right" }); await p1.locator('[data-ws-menu-item="close-others"]').click();   // the seeded tabs go (the tab menu's Close others)
+  await until(async () => (await tabs(p1)).length === 1);
+  await toList(p1); await leadLink(p1, LEAD2).click({ modifiers: ["Control"] }); await until(async () => (await tabs(p1)).some((x) => x.path === leadPath(LEAD2)));
+  const errsBefore = errs.length, other = { path: leadPath(LEAD2) };
+  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="${other.path}"]`).click(); await p1.waitForTimeout(2_600);
+  await leadTab(p1, LEAD).click(); await p1.waitForTimeout(2_600);
+  await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="${other.path}"]`).click(); await p1.waitForTimeout(1_000);
+  ok("T7 with two records open, switching between them after 2 s keeps the app drawn (breaker F1)", errs.length === errsBefore && (await p1.locator("main").count()) === 1 && (await p1.locator("[data-ws-failed]").count()) === 0, errs.slice(errsBefore));
+  // Review on 91cb4a742: each open tab has its own notification bell; a new count is said once, by the shown tab's bell.
   const rStaff = sql("select id from platform_staff where actor_id = 'user-R' limit 1"), rFirm = sql(`select firm_id from platform_staff where id = '${rStaff}'`);
   sql(`insert into msg_notification (id, firm_id, staff_id, kind, "group", item_kind, item_id) select gen_random_uuid(), '${rFirm}', '${rStaff}', 'lead-assigned', 'WORK_HANDED_TO_ME', 'lead', gen_random_uuid() from generate_series(1, 2)`);
-  await p1.locator('[data-workspace]:visible [data-ws-tab][data-ws-path="/account/licence"]').click();
+  await leadTab(p1, LEAD).click();
   ok("T7 two new notifications are said once by the shown tab's bell, not by a hidden tab's (review on 91cb4a742)", await until(async () => /^\d+ unread notifications?$/.test((await p1.locator("[data-notifications-live]").innerText().catch(() => "")).trim()), 8_000) && (await p1.locator("[data-notifications-live]").count()) === 1, await p1.locator("[data-notifications-live]").allInnerTexts());
   sql(`delete from msg_notification where staff_id = '${rStaff}' and kind = 'lead-assigned' and item_id not in (select id from fo_lead)`);
 
@@ -247,9 +194,7 @@ try {
   ok("B1 a draft broadcast by another person's window is ignored", !(await p1.evaluate((k) => sessionStorage.getItem(`xr.draft.${k}`), forgedKey)));
 
   // T10: axe on the strip; keyboard; 375 px
-  // Lead 13 on #3193: hidden tabs are out of the document and the strip is navigation, so a page with several items open still
-  // has one main, one heading and only its own tabs (page checks read `main`, `main h1` and `getByRole("tab")`).
-  ok("T10 with several items open the page has one main and one h1, and the strip is nav \"Open items\", not a tab list", (await tabs(p1)).length > 1 && await p1.locator("main").count() === 1 && await p1.locator("main h1").count() <= 1 && await p1.locator('[data-workspace-strip] [role="tablist"], [data-workspace-strip] [role="tab"], [role="tabpanel"][data-ws-panel]').count() === 0 && await p1.getByRole("navigation", { name: "Open items" }).count() === 1, { tabs: (await tabs(p1)).length, main: await p1.locator("main").count(), h1: await p1.locator("main h1").count() });
+  ok("T10 with several items open the page has one main and one h1, and the strip is nav \"Open items\", not a tab list", (await tabs(p1)).length > 1 && await p1.locator("main").count() === 1 && await p1.locator("main h1").count() <= 1 && await p1.locator('[data-workspace-strip] [role="tablist"], [data-workspace-strip] [role="tab"]').count() === 0 && await p1.locator('[data-workspace-strip] nav[aria-label="Open items"]').count() === 1);
   const ax = (await new AxeBuilder({ page: p1 }).include("[data-workspace]:not([hidden] *) [data-workspace-strip]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
   ok("T10 axe (WCAG 2.2 A/AA) clean on the strip", ax.length === 0, ax.map((v) => `${v.id}: ${v.nodes[0]?.target}`));
   await p1.locator('[data-workspace]:visible [data-ws-tab][aria-current="page"]').focus();
@@ -261,14 +206,77 @@ try {
   await ctx.close();
   const small = await context(375), ps = await page(small);
   await ps.goto(`${BASE}/platform/offices`); await officeRows(ps);
-  ok("T10 at 375 px with one item open: no strip and no Open items row", (await ps.locator("[data-workspace-strip]").count()) === 0);
-  await shown(ps).locator("[data-office-row] [data-office-edit]").first().click(); await nameField(ps).waitFor();   // a second item
-  ok("T10 at 375 px the strip folds into an Open items menu; no sideways scroll", await ps.locator("[data-workspace]:visible [data-ws-menu]").isVisible() && await ps.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  ok("T10 at 375 px with no record open: no strip", (await ps.locator("[data-workspace-strip]").count()) === 0);
+  await toList(ps); await leadLink(ps, LEAD).click(); await until(async () => urlPath(ps) === leadPath(LEAD));
+  ok("T10 at 375 px a record's tab shows in the row (UI-10: the row at every width); no sideways scroll", await until(async () => (await tabs(ps)).length === 1) && await ps.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), await tabs(ps));
   await small.close();
+
+  // The office lines: an office shown in the view (UI-10: a settings page, never a tab of its own).
+  const octx = await context(), po = await page(octx);
+  const editFromList = async (o: { id: string }) => { await po.goto(`${BASE}/platform/offices`); await officeRows(po); await shown(po).locator(`[data-office-edit][href="${officePath(o.id)}"]`).click(); await nameField(po).waitFor(); };
+  await editFromList(O1);
+  const A4 = `${O1.name} draft ${run}`;
+  await nameField(po).fill(A4);
+  ok("T3 (UI-10) an office opens in the view, never a tab of its own", (await tabs(po)).length === 0 && urlPath(po) === officePath(O1.id), await tabs(po));
+
+  // T4: a second view (another window of the same browser) mirrors, one save, the other view refreshes
+  const p2 = await page(octx);
+  await p2.goto(`${BASE}${officePath(O1.id)}`); await nameField(p2).waitFor({ timeout: 60_000 });
+  ok("T4 the second window opens with the first window's draft", await until(async () => (await nameField(p2).inputValue()) === A4), await nameField(p2).inputValue());
+  ok("T4 the draft line says the record is also open in another window", await until(async () => /also open in 1 other window/.test(await po.locator('[role="dialog"] [data-draft-line]').innerText().catch(() => ""))), await po.locator('[role="dialog"] [data-draft-line]').innerText().catch(() => "none"));
+  const S4 = `${O1.name} saved ${run}`;
+  await walkSharedRecord({ label: "T4 office", a: po, b: p2, field: nameField, saves: (m, u) => m === "PATCH" && u.includes(`/api/platform/offices/${O1.id}`),
+    save: (p) => p.locator('[role="dialog"] [data-office-save]').click(), stored: async () => officeName(O1.id), otherSaves: async () => {},
+    values: { mirrored: `${O1.name} mirrored ${run}`, last: S4, stale: "", other: "" } }, ok);
+  await p2.close();
+
+  // T5: a stale save → 409 and the conflict state (the second office's draft began before someone else saved it)
+  const O2v = (await offices()).offices.find((o) => o.id === O2.id)!;
+  await walkStaleSave({ label: "T5 office", a: po, field: nameField, saves: (m, u) => m === "PATCH" && u.includes(`/api/platform/offices/${O2.id}`),
+    open: async () => { await editFromList(O2); },
+    save: (p) => p.locator('[role="dialog"] [data-office-save]').click(), stored: async () => officeName(O2.id),
+    otherSaves: async (v) => { const r = await api(T, "PATCH", `/platform/offices/${O2.id}`, { name: v }, { "if-match": `"${O2v.version}"` }); if (r.status !== 200) throw new Error(`other save ${r.status}`); },
+    values: { mirrored: "", last: "", stale: `${O2.name} mine ${run}`, other: `${O2.name} theirs ${run}` } }, ok);
+  ok("T5 after a save the office's panel closes and the list shows in the view (review M2; UI-10: no tab)", await until(async () => urlPath(po) === "/platform/offices" && (await tabs(po)).length === 0), { url: po.url(), tabs: await tabs(po) });
+
+  // T5b (review M1): someone changes a detail I did not touch; "Keep mine" keeps only what I changed
+  await editFromList(O1);
+  const O1v = (await offices()).offices.find((o) => o.id === O1.id)!, mineName = `${O1.name} only name ${run}`;
+  await nameField(po).fill(mineName);
+  const theirZone = O1v.timeZone === "America/Halifax" ? "America/Toronto" : "America/Halifax";
+  const zoneSave = await api(T, "PATCH", `/platform/offices/${O1.id}`, { timeZone: theirZone }, { "if-match": `"${O1v.version}"` });
+  await po.locator('[role="dialog"] [data-office-save]').click();
+  const box = po.locator("[data-conflict]");
+  await box.waitFor({ timeout: 10_000 });
+  ok("T5b the conflict lists only the detail I changed (no time zone I never touched)", zoneSave.status === 200 && (await box.locator("[data-conflict-row]").count()) === 1 && (await box.locator('[data-conflict-row="Office name"]').count()) === 1, await box.innerText());
+  ok("T5b the conflict notice takes focus and is announced (role alert)", await box.evaluate((el) => el === document.activeElement && el.getAttribute("role") === "alert"));
+  await box.locator("[data-conflict-keep-mine]").click();
+  await po.locator('[role="dialog"] [data-office-save]').click();
+  ok("T5b Keep mine then Save: my name is written and their time zone stays", await until(async () => officeName(O1.id) === mineName && sql(`select time_zone from platform_office where id = '${O1.id}'`) === theirZone, 5000), { name: officeName(O1.id), zone: sql(`select time_zone from platform_office where id = '${O1.id}'`) });
+
+  // T5c (break M1): I change the province while someone moves the office abroad; "Keep mine" keeps my whole "where"
+  await editFromList(O1);
+  const O1w = (await offices()).offices.find((o) => o.id === O1.id)!;
+  const myProvince = sql(`select coalesce(province, '') from platform_office where id = '${O1.id}'`) === "BC" ? "MB" : "BC";
+  await po.locator('[role="dialog"] [data-office-in-canada]').check();
+  await po.locator('[role="dialog"] [data-office-province]').selectOption(myProvince);
+  const abroad = await api(T, "PATCH", `/platform/offices/${O1.id}`, { country: "GB", province: null }, { "if-match": `"${O1w.version}"` });
+  await po.locator('[role="dialog"] [data-office-save]').click();
+  await box.waitFor({ timeout: 10_000 });
+  await box.locator("[data-conflict-keep-mine]").click();
+  await po.locator('[role="dialog"] [data-office-save]').click();
+  const whereNow = () => sql(`select country_code || ' ' || coalesce(province, '') from platform_office where id = '${O1.id}'`);
+  ok("T5c Keep mine then Save keeps my province in Canada, not their country (break M1)", abroad.status === 200 && await until(async () => whereNow() === `CA ${myProvince}`, 5000), { abroad: abroad.status, where: whereNow() });
+
+  // T7: Close on an office shows the list
+  await editFromList(O2);
+  await po.locator('[role="dialog"] [data-office-close]').click();
+  ok("T7 Close on an unchanged office closes its panel and shows the list in the view (review M2)", await until(async () => urlPath(po) === "/platform/offices" && (await po.locator('[role="dialog"] [data-office-name]').count()) === 0), urlPath(po));
+  ok("T7 after Close, focus is not lost to the page's body (round 2 Should 1)", await until(async () => po.evaluate(() => !!document.activeElement && document.activeElement !== document.body)), await po.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
+  await octx.close();
 
   // T8: the lead's phone (front office): mirrored, one save, stale 409
   const lctx = await context(), l1 = await page(lctx), l2 = await page(lctx);
-  const phoneField = (p: Page) => shown(p).locator("[data-phone-input]");
   for (const p of [l1, l2]) { await p.goto(`${BASE}/front-office/leads/${LEAD}`); await shown(p).locator("[data-phone-edit-open]").waitFor({ timeout: 60_000 }); }
   await shown(l1).locator("[data-phone-edit-open]").click();
   await phoneField(l1).fill("+14165550101");
@@ -307,13 +315,15 @@ try {
   // anchoring and the workspace's correction together move it by nothing).
   // Any second Studio page will do; Rules, not Releases, so this check is not chosen for every change to the releases page
   // (select-suites maps a suite to the pages it names; check-select-suites keeps that page under 30 suites, Lead 19).
-  const studioLink = shown(st).locator('a[href="/library/rules"]').first();
-  await st.waitForTimeout(1000); await st.evaluate(() => window.scrollTo(0, 150)); await studioLink.scrollIntoViewIfNeeded(); await st.waitForTimeout(300);
+  // UI-10: only a record opens a tab, so the link Ctrl-clicked here is a lead's (put in the page, as a list would show it).
+  await st.evaluate((h) => { const a = document.createElement("a"); a.href = h; a.textContent = "A lead"; a.setAttribute("data-pf31-lead", ""); a.style.cssText = "position:fixed;left:400px;top:200px;z-index:5"; document.querySelector("[data-workspace] main")!.appendChild(a); }, `/front-office/leads/${LEAD}`);
+  const studioLink = shown(st).locator("a[data-pf31-lead]").first();
+  await st.waitForTimeout(1000); await st.evaluate(() => window.scrollTo(0, 150)); await st.waitForTimeout(300);   // the link is fixed in the window, so it is in view however far the page scrolled
   const mainTop = () => st.evaluate(() => Math.round(document.querySelector("main")?.getBoundingClientRect().top ?? -999));
   const scrolledBefore = await mainTop(), scrolledY = await st.evaluate(() => scrollY);
   ok("the scrolled-page line starts from a scrolled page (review on 91cb4a742)", scrolledY > 0, scrolledY);
   await studioLink.click({ modifiers: ["Control"] });
-  await until(async () => (await tabs(st)).length > 1);
+  await until(async () => (await tabs(st)).length >= 1);
   await st.waitForTimeout(200);
   ok("from a scrolled page the strip appearing leaves the content still (review on 30ab3cde2)", Math.abs((await mainTop()) - scrolledBefore) <= 2, { before: scrolledBefore, after: await mainTop(), scrollYBefore: scrolledY, scrollY: await st.evaluate(() => scrollY) });
   await shown(st).getByRole("button", { name: /^Demo/ }).click(); await st.getByRole("menu").waitFor();
@@ -335,7 +345,7 @@ try {
   await pb.goto(`${BASE}/platform/offices`); await shown(pb).locator(`[data-office-edit][href="${officePath(O2.id)}"]`).click(); await nameField(pb).waitFor({ timeout: 60_000 });
   await nameField(pb).fill(typed);
   await until(kept);
-  await pb.locator('[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/offices"]').click();   // the list again: the header is not behind the panel
+  await pb.goto(`${BASE}/platform/offices`); await officeRows(pb);   // the list again: the header is not behind the panel (UI-10: an office is no tab of its own; the draft stays kept by its address)
   // The session ends by itself: R signs in elsewhere, so the next call here is refused (401, "signed in elsewhere").
   await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: "user-R", secondStep: true }) });
   await pb.reload();   // the first call with the old token is refused, so the session ends here (the typing was kept over the reload)
@@ -343,8 +353,8 @@ try {
   ok("round 3: a session ended by the server hides the typing but keeps it for the same person", await kept() && (await pb.getByText(typed).count()) === 0);
   await pb.getByRole("button", { name: "Sign in again here" }).click();
   await formSignIn(sql("select email from platform_staff where actor_id = 'user-R' limit 1"));
-  await pb.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="${officePath(O2.id)}"]`).click();
-  ok("round 3: the same person signing in again gets the tab and the typing back", await until(async () => (await nameField(pb).inputValue().catch(() => "")) === typed), await nameField(pb).inputValue().catch(() => "(no panel)"));
+  await shown(pb).locator(`[data-office-edit][href="${officePath(O2.id)}"]`).click();   // UI-10: the office again from the list (no tab of its own)
+  ok("round 3: the same person signing in again gets the typing back (UI-10: by the office's address, not a tab)", await until(async () => (await nameField(pb).inputValue().catch(() => "")) === typed), await nameField(pb).inputValue().catch(() => "(no panel)"));
   // Round 5 (breaker round 4 m2): a second window of the same person holds the same draft.
   const cur = await pb.evaluate(() => sessionStorage.getItem("xr-staff-session"));
   const pb2 = await page(ctxB);
@@ -352,7 +362,7 @@ try {
   await pb2.goto(`${BASE}${officePath(O2.id)}`);
   const kept2 = () => pb2.evaluate((v) => Object.values(sessionStorage).some((x) => x.includes(v)), typed);
   ok("round 5: a second window of the same person shows the draft", await until(async () => (await nameField(pb2).inputValue().catch(() => "")) === typed, 20_000), await nameField(pb2).inputValue().catch(() => "(no panel)"));
-  await pb.locator('[data-workspace]:visible [data-ws-tab]').first().click();
+  await pb.evaluate(() => { history.pushState(null, "", "/platform/offices"); dispatchEvent(new PopStateEvent("popstate")); }); await officeRows(pb);   // the list again, in the app (a page load here would read the ended session's mark)
   // Round 5 (review round 4 Should 2): the server has already ended this session (R signed in elsewhere), so Sign out's own
   // call answers 401; nothing of the person may stay all the same.
   await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: "user-R", secondStep: true }) });
@@ -380,11 +390,12 @@ try {
   // Break round 3 M2: an area with no staff session (the case area, simulated people) keeps its tabs over a reload too.
   const ctxS = await browser.newContext({ viewport: { width: 1440, height: 900 } }), pc = await page(ctxS);
   await pc.goto(`${BASE}/cases`); await pc.locator('[data-workspace]:visible').first().waitFor({ timeout: 60_000 });
-  await pc.locator('[data-workspace]:visible nav a[href^="/"]').nth(1).click({ modifiers: ["Control"] });
-  await until(async () => (await tabs(pc)).length > 1);
+  // UI-10: only a record opens a tab; a case's address Ctrl-clicked from the case list (put in the page).
+  await pc.evaluate(() => { const a = document.createElement("a"); a.href = "/cases/pf31-round3"; a.textContent = "A case"; document.querySelector("[data-workspace] main")!.appendChild(a); a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true })); });
+  await until(async () => (await tabs(pc)).length >= 1);
   const beforeS = (await tabs(pc)).length;
   await pc.reload(); await pc.locator('[data-workspace]:visible [data-ws-strip]').waitFor({ timeout: 60_000 });
-  ok("round 3: with no staff session (the case area) the tabs still come back after a reload (break M2)", beforeS > 1 && await until(async () => (await tabs(pc)).length === beforeS), { beforeS, after: await tabs(pc) });
+  ok("round 3: with no staff session (the case area) the tabs still come back after a reload (break M2)", beforeS >= 1 && await until(async () => (await tabs(pc)).length === beforeS), { beforeS, after: await tabs(pc) });
   await ctxS.close();
   ok("no page errors", errs.length === 0, errs.slice(0, 5));
 } catch (e) { failed = 1; console.error("FAIL  the walk stopped:", e); } finally { await browser.close(); }

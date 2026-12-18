@@ -1,0 +1,183 @@
+Title: screens: UI-10 (R1.80, F11) — the tab row opens records only (clients, cases and leads)
+
+## What and why
+**UI-10 (R1.80; brief `design/briefs/switch-2026-12-18/lead17-speed-brief-UI-10.md` on `lead/2026-12-18-l20-handover`; concept `screens/UI-SHELL-POLISH/concept.md` §11.4, §11.5 F11, §13 item 6; mockups `design/mockups/tabs-1440.png`, `tabs-390.png`; P-1063).** Film 1 path (P-1107). SETTINGS-NO-TAB (#7572) did the first part: settings and My account pages stopped making tabs. This PR does the rest. Only a case, a client or a lead opens as a tab. Every other page shows in one view, and the row never draws that view.
+
+**The rules, each held by `tests/check_tab_row.ts`:**
+* **Menu clicks replace the page.** A click in the side menu shows its page in the view. The view gets a fresh router, so the old page never stays hidden in the DOM while the new page's code loads (ADOPT-03, QA-860). Unsaved changes on the page being replaced are asked about first.
+* **Only records are tabs.** A case and its own pages (`/cases/<id>/**`), a client (`/cases/clients/<login>`, `/clients/<id>`) and a lead (`/front-office/leads/<id>`) each get one tab. Labels read "<client> · <case number>" (the client's name comes from the case already read, never a sign-in id) and "Lead · <name>". The same record never opens twice. A Ctrl-click or middle-click on a record opens its tab in the background. On any other page it keeps the browser's own behaviour.
+* **Close.** Each tab has a 24 × 24 px ×. A middle-click or Alt+Shift+W closes the tab. A tab with unsaved changes shows a dot and asks before it closes (one question covers all such tabs).
+* **Right-click menu** (`workspace-tab-menu.tsx`, new): Close, Close others, Close to the right, Close all, Pin tab, Copy link. Shift+F10 and the ContextMenu key also open it; it stays inside the window; Escape gives focus back to the tab.
+* **"Close all"**, a 28 px button, from 3 open tabs. It keeps a pinned tab.
+* **At most 12.** A 13th record closes the least recently used tab that is unpinned, not shown and has nothing unsaved. A message says so, with "Undo". Undo brings that tab back and closes the 13th. After two review rounds and one break round, the same rule holds on a link, Back or Forward, Undo, a typed address and a reload. A record opened by its typed address counts as just used (review r2 I1). The Undo message stays until it is dismissed (×) or replaced. Its Undo is live only while the tab that made room is still open. Closing that tab, one by one or by Close all, withdraws the message (review r2 I2). A sign-out or a change of person clears it too, so the next person never sees the last person's record (review r3 I1). A tab closed to make room on Back also comes with Undo; on a typed address or a reload the message has no Undo (the page was loaded fresh). When every tab is pinned or unsaved, nothing closes. A link then opens nothing; a typed address shows the record's list in the view. Either way the message says why.
+* **"+N".** Tabs that do not fit fold into "+N", measured against the row's width. The list opens on its first item.
+* **Pinned tabs** stay first, with a pin icon (an svg, never an emoji).
+* The row shows at every width, the phone's included (concept §11.4). The old phone "Open items" menu is gone.
+
+**Files.** App: `web/src/components/workspace.tsx`, `workspace-tabs.ts` (the rules with no React: `recordOf`, `isRecord`, `sameItem`, `rowOf`, `roomFrom`, `recordTitle`, `fitCount`, `oneView`), `workspace-tab-menu.tsx` (new). Checks: `tests/check_tab_row.ts` (rewritten). Module rows: `MODULE.rows/UI-10.md` (new), `MODULE.rows/PF-31.md` (its entry-point words follow the new rule). `frame.tsx`, `runtime/cases.tsx`, `case-index.tsx`, `modules/platform/*` and `controls.tsx` are untouched.
+
+**Not following the brief silently.** These suites are outside the brief's file list. I edited them because each one asserted the rule UI-10 replaces (a page as a tab), and they failed on this head:
+* `check_pf31_multitab_browser.ts`: the multi-tab lines (T1–T3, T6, T7, the cap, 375 px) now walk two leads. The office lines (T4, T5, T5b, T5c, Close) walk an office shown in the view. The B1 and round 3/5 lines reach the office by its address rather than its tab.
+* `check_basics_nav_page_crumb_browser.ts` R3, `check_basics_nav_record_name_browser.ts` N9 R2/R3 ("Lead · name"), `check_basics_nav_tab_title_browser.ts` R2 (the menu's Home in place of Home's tab), `check_qa860_find_slash_tabs.ts` T3s (a lead's tab; the check makes its own lead).
+* `check_ir12_front_door_browser.ts` BR-7: a list kept from before UI-10 with two pages loads as one view. The reviewer found the first version of this edit weaker than before (I3). It now holds the original claim on a record's tab: a lead's tab keeps its typed phone, the same element, while the view fails at `/_throw`.
+* `check_adopt13_settings_hub_browser.ts` DW4 and `check_qa1078_typed_address_tabs_browser.ts`: the background tabs are leads.
+
+The fresh reviewer read each edit for intent. Its verdict: all keep their intent except IR-12 BR-7, which is fixed as described above.
+
+Card unchanged: `web/src/components/MODULE.md`. No entry point, invariant, table or test on the card changes; the row items are in `MODULE.rows/UI-10.md`.
+
+## Done when, with evidence
+Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400). Live AI off, US$0, no model call.
+* **`check_tab_row.ts`, 63 lines.** It had 59 at e9a4a243. Review round 2 added R6b's 3 lines and made the M2 line stricter; round 3 added R6b's sign-out line. Results are under "Runs" below.
+* **It fails on main for the new rules.** Run as it is against main's code, it stops at load: main's `workspace-tabs.ts` exports none of `fitCount`, `recordOf` and the rest. Run with the rules file taken from head (so the browser lines can run) against main's app, see "Runs".
+* **Its breaker lines fail on c2f59a7 and pass now.** On the head before the fix round, 54/59: S0 LMIA, R6 M2 (Undo makes a 13th), R6 M1 (Back makes a 13th), R6 M3 (a typed address closes a pinned tab) and R7 failed. On e9a4a243: 59/59.
+* **Shots.** `check_tab_row.ts` writes `ui10-tabs@1440.png`, `ui10-tabs@390.png` and `ui10-cap-undo@1440.png` to `SHOTS_DIR`. They are not committed: screenshots under `product/screens` stay on the copy that made them (`.gitignore`, P-674).
+  * From the second fresh run, each was put beside its mockup (`design/mockups/tabs-1440.png`, `tabs-390.png`) and looked at. Both widths show what the mockups show: a pinned first tab with a pin icon, the 24 px ×, "+N", "Close all" at the right end and the six-item tab menu.
+  * At 390 the menu is shown open, so it covers part of the row.
+  * Any run of the check makes the shots again.
+
+### Runs
+* **On ca840d90 (after review round 2), `run-suites.sh --only`, each on a fresh copy:** all 8 passed.
+
+  | Suite | Result |
+  |---|---|
+  | check_tab_row.ts | 62/62 |
+  | check_pf31_multitab_browser.ts | 77/77 |
+  | check_ir12_front_door_browser.ts | 57/57 |
+  | check_adopt03_error_boundary_browser.ts | 88/88 |
+  | check_qa1078_typed_address_tabs_browser.ts | 10/10 |
+  | check_qa1078_join_kept.ts | 10/10 |
+  | check_qa860_find_slash_tabs.ts | 7 passed |
+  | check_x1_tabs_focus_browser.cjs | 48/48 |
+
+  `check_tab_row.ts` also passed 62/62 on a second fresh copy (r2a) with the same code: two passes on fresh copies.
+* The other six suites in the table below (basics_nav ×3, adopt13, pf6a, signin_landing) passed on e9a4a243. Round 2 changed nothing they walk.
+* **`run-suites.sh --only` on e9a4a243 (cloud session, 18 Dec):** each of these 14 suites ran on its own fresh copy and passed.
+
+  | Suite | Result |
+  |---|---|
+  | check_tab_row.ts | 59/59 |
+  | check_pf31_multitab_browser.ts | 77/77 |
+  | check_adopt03_error_boundary_browser.ts | 88/88 |
+  | check_adopt13_settings_hub_browser.ts | 45/45 |
+  | check_basics_nav_page_crumb_browser.ts | 20/20 |
+  | check_basics_nav_record_name_browser.ts | 7/7 |
+  | check_basics_nav_tab_title_browser.ts | 26/26 |
+  | check_ir12_front_door_browser.ts | 57/57 |
+  | check_qa1078_typed_address_tabs_browser.ts | 10/10 |
+  | check_qa1078_join_kept.ts | 10/10 |
+  | check_qa860_find_slash_tabs.ts | 7 passed |
+  | check_pf6a_frame_browser.ts | 52/52 |
+  | check_signin_landing_browser.ts | 22/22 |
+  | check_x1_tabs_focus_browser.cjs | 48/48 |
+* **`check_tab_row.ts` twice on two fresh copies** (tr1 and tr2), on the final code (e9a4a243 plus the m3 change): 59/59 both times.
+* **On main** (main's `workspace.tsx` and `workspace-tabs.ts` in place, no tab menu; 69cecc30d2):
+  * As it is, the check stops at load with `SyntaxError: … does not provide an export named 'fitCount'`.
+  * With the rules file taken from head, 17/26, and then it stops. The FAIL lines:
+    * R1: a menu entry and a reload of Email make tabs.
+    * R2: there is no "Lead · name" label; Home does not replace the page; a lead opens a second time; Ctrl-click on Calendar makes an in-app tab.
+    * R4: Alt+Shift+W.
+    * R5: there is no "Close all" button, and the check stops there.
+
+## Review round 1 (fresh reviewer, head c2f59a7): Changes, 3 Important, 3 Nit, 1 Pre-existing
+`screens/UI-SHELL-POLISH/review-ui10.md`; journey 8/10.
+* I1 two LMIA files shared one tab: an LMIA file (`/clients/lmia-files/**`) is no longer a client record. It shows in the view, like the LMIA list. S0 holds this.
+* I2 the cap was checked only on a link: fixed on Back, Undo and a typed address or reload (see the rules above). R6 holds each case.
+* I3 IR-12 BR-7 weakened: rewritten on a lead's tab (above).
+* N1 `MODULE.rows/PF-31.md` words updated; `MODULE.rows/UI-10.md` lists `check_tab_row.ts`.
+* N2 "+N" opens on its first item.
+* N3 a tab opened in the background counted as least recently used: it now counts as just used.
+* P1 (pre-existing): see the question below.
+
+## Break round 1 (screen-breaker, head c2f59a7): 3 Must, 4 Should, 4 Minor
+`screens/UI-SHELL-POLISH/break-report-ui10.md`.
+* M1 Back, M2 Undo and M3 a typed address at the cap: fixed (review I2).
+* S1 background tab used first: fixed (N3). S2 a reload forgot the used order: the order is now kept with the tabs. S3 LMIA: fixed (I1).
+* S4 is pre-existing and needs the tech lead's ruling; see below.
+* m1: a kept list from before UI-10 shows old labels until each tab is opened. m2: the same client can open under two addresses (`/cases/clients/<login>` and `/clients/<id>`). m4: a sign-in can count the shown page against the 12 (`joinKept`, read in code only). All three are left as they are, named here; they belong to a later row.
+* m3: the Undo message no longer goes away by itself (WCAG 2.2.1); review round 2 added its dismiss × (I2).
+
+## Review round 2 (fresh reviewer, whole head 027cbeb): Changes, 2 Important, 3 Nit; all fixed in ca840d90
+`screens/UI-SHELL-POLISH/review-ui10-r2.md`; journey 7.5/10. Every round 1 and break finding was confirmed fixed at the root, except S2 (only partly fixed, now I1) and m3 (whose change made I2).
+* I1: after a typed address, the wrong tab closed at the cap. `load()` now marks the tab it shows as the most recent. R6b holds this.
+* I2: the Undo message never went away, and came back stale after Close all. Fixes: a dismiss ×; withdrawn when its new tab is closed; R6b holds "no old Undo after Close all".
+* N1: the M2 line pressed Undo only if it was there. It now asserts that Undo is offered while the 13th is open and withdrawn once it is closed.
+* N2: Back that closes a tab now offers Undo. N3: the "every path" claim is reworded and the hand-over is filled in.
+* Proof: on 027cbeb's `workspace.tsx` the check gives 58/62. The 4 FAIL lines are the M2 line and the three R6b lines. With the fix: 62/62.
+
+## Review round 3 (fresh reviewer, whole head e14184d): Changes, 1 Important, 1 Nit
+`screens/UI-SHELL-POLISH/review-ui10-r3.md`; journey 9/10. Round 2's fixes were confirmed at the root.
+* I1: the Undo message outlived a sign-out. The next person saw the last person's lead, and Undo put it in their row. Two fixes:
+  * The message is cleared on a sign-out and on every change of person.
+  * Undo is live only while its new tab is open, both when the message is drawn and in `undo()`. This also covers a tab removed without `closeMany`.
+
+  R6b holds it: sign out with Undo showing, sign in as another person, open a lead. Expected: no Undo, no earlier title, one tab.
+  * On e14184d's `workspace.tsx` (put back for the run, isolated copy r3c, cloud session) this line fails: 62/63.
+  * With the fix: 63/63 (copy r3b).
+* N1: dismissing the message now puts focus on the shown tab (or the row's first tab), and the button is named "Dismiss message".
+
+## Review round 4 (fresh reviewer, whole head 11c2dbca): **Approve**, 0 Important, 2 Nit
+`screens/UI-SHELL-POLISH/review-ui10-r4.md`; journey 10/10. A fresh reviewer also approved the records-only head e55335e (`qa/reviews/claude-ui-shell-c-ui10-tab-row.review-r5.md`). Both round 3 findings were confirmed fixed at the root, and no new bug was found.
+* Nit N1, left for a later row: when 13 leads are opened at machine speed, the Undo message can name a tab by its placeholder ("Lead · Work"), because the closed tab never finished loading its own name. At 150 ms a page the names were right.
+* Nit N2: the hand-over below is brought up to date.
+
+### Runs on 11c2dbca: the builder's own run (`run-suites.sh --only`, each suite on a fresh copy), not the reviewer's
+
+| Suite | Result |
+|---|---|
+| check_tab_row.ts | 63/63 (also 63/63 on copy r3b: two fresh passes) |
+| check_pf31_multitab_browser.ts | 77/77 |
+| check_ir12_front_door_browser.ts | 57/57 |
+| check_qa1078_typed_address_tabs_browser.ts | 10/10 |
+| check_x1_tabs_focus_browser.cjs | 48/48 |
+| check_signin_landing_browser.ts | 22/22 |
+
+## CI `fast` on a0fad06c (3 sweeps that pass on main): fixed
+* BK-2: the "+N" button has `aria-expanded` and no fold arrow. It is a menu button that opens the list of folded tabs, and concept §11.4 draws it as "+N", so it is now listed in `tests/check_bk2_fold_outs.ts` beside the other menu buttons. That file is outside the brief's list; this is the reason.
+* BK-3: the row's `<nav ref aria-label="Open items">` matched the "nav with no name" trail pattern because of the attribute order. The name now comes first: `<nav aria-label="Open items" ref>`.
+* PL-22c: "Close all" used `rounded-md`, which is not a token radius; it now uses `rounded`.
+* Locally: check_bk2 16/16, check_bk3 159/159, check_pl22_tokens_guard 28/28; `tsc` and `eslint` clean.
+
+## Review round 6 (fresh reviewer, diff since 11c2dbca, head 426a1309): **Approve**, 0 Important, 1 Nit, 1 Pre-existing
+* Record: `product/qa/reviews/claude-ui-shell-c-ui10-tab-row.review-r6.md`.
+* N1 (taken): Close all now uses `rounded-lg` (8 px), as the mockup's `.closeall` draws it (`shell.html:142`, `--r`). That is still a token radius: check_pl22_tokens_guard 28/28.
+* P1 (for a later row): the check_bk3 "nav with no name" pattern depends on the order of the attributes.
+
+## CI `types` on 426a1309: fixed
+* `tests/check_tab_row.ts(370)` TS2322: the wait returned `string | false`. It is now `!!(...)`, a boolean. Locally `node product/tools/typecheck.mjs`: PASS, no new type errors (15 known, 0 fixed).
+
+## Review round 7 (fresh reviewer, diff since 426a1309, head 3acdc237): **Approve**, 0 Important, 0 Nit, 0 Pre-existing
+* Record: `product/qa/reviews/claude-ui-shell-c-ui10-tab-row.review-r7.md`; posted on the PR as `Reviewer: Approve 3acdc237c2c546495aecfde59fdd9ee7e9a9d34d`.
+* `wip-cap`: the tech lead answered that no change is needed here; a slot comes as merges land.
+
+## CI `parts (2)` on a71e16d4: spacing ratchet, fixed
+* `check_pl10_tokens.ts` (UI-BAR-ENFORCE): spacing off the 4 px grid in web/src was 616, above SPACE_BASELINE 613. This branch's row files had 7 (main 4), so +3 were ours.
+* All 7 are now on the grid: `pt-2`, `gap-2` (×2), `-mr-2`, `px-3` (×3: "+N", Close all, the tab menu items). web/src now counts 609. I left SPACE_BASELINE as it is (`tools/type-scale.mjs` is outside the brief).
+* Locally: check_pl10_tokens 81/81, `tsc` and `eslint` clean; on a fresh copy check_tab_row 63/63 and check_pf31_multitab 77/77.
+
+## Review round 8 (fresh reviewer, diff since 3acdc237, head ad9e32de): **Approve**, 0 Important, 0 Nit, 0 Pre-existing
+* Record: `product/qa/reviews/claude-ui-shell-c-ui10-tab-row.review-r8.md`; posted on the PR as `Reviewer: Approve ad9e32de997e657ebe4f6b136ad4ccd1abea36a8`.
+* Against the mockup, every change is 2 px: the tab gap is now the mockup's 8 px; "+N" and Close all have 12 px side padding (mockup 10); the row is 44 px (mockup 40). SPACE_BASELINE could drop to 609: the ratchet owner's call.
+
+## Question for the tech lead
+Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?
+
+## Risk
+The tab list's stored form gains `used` (the order). A list kept before UI-10 loads as its records plus one view (S0 "one view", QA-1078 join). Rollback is reverting this PR.
+
+## Hand-over
+* **State:** the code and checks are done at ad9e32de. The only commit after it (3d1a2fab) adds the round-8 record (`qa/reviews`).
+* **Review:** a fresh reviewer gave a full Approve in round 4 (11c2dbca), after three rounds of Changes, all fixed. Each push since had a diff-only fresh review (REVIEW.md §6): r5 e55335e, r6 426a1309, r7 3acdc237, r8 `Reviewer: Approve ad9e32de997e657ebe4f6b136ad4ccd1abea36a8`. Each verdict is posted on the PR. `reviewer-gate` passes on 3d1a2fab.
+* **Breaker:** no open Must. M1–M3 are fixed and held by R6; S1–S3 are fixed.
+* **`check_tab_row.ts`:** 63/63 on two fresh copies (and again after the spacing fix), and it fails on main.
+* **Shots:** compared with the mockups at 1440 and 390, before the 2 px spacing fix (round 8 lists what moved).
+* **Film 1 walk:** not walked separately. Its tab steps are `check_tab_row.ts` R1–R10: menu pages make no tab, and a lead or case makes a tab with its label.
+* **CI on 3d1a2fab:** every check is green except `wip-cap` (19 open product PRs, cap 8). The tech lead answered on the PR that no change is needed here; a slot comes as merges land.
+* **Open for the tech lead:**
+  * The question above (breaker S4).
+  * For a later row: m1, m2, m4, round 4 Nit N1, round 6 P1 (the check_bk3 nav pattern depends on attribute order), and SPACE_BASELINE could drop from 613 to 609.
+* **No deploy, no merge, no label from this session.**
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiU4feAcvbqYqMNDVTS

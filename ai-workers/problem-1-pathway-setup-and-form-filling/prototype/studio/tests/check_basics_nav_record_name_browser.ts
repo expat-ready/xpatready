@@ -3,7 +3,7 @@
 // was, so the workspace tab of every lead read "Lead": two leads open were two tabs of one name, and the trail never
 // matched the heading (the person's name). With a pass and a fail per rule:
 //   R1 (Owner) a lead added with the Add a lead panel opens on its page; the place line ends with its heading, the name;
-//   R2 (Owner) a second lead ends its trail with its own name; Back to the first: its workspace tab reads its name, not "Lead";
+//   R2 (Owner) a second lead ends its trail with its own name; Back to the first: its workspace tab reads its name ("Lead · <name>" since UI-10), not "Lead";
 //   R3 (Owner) Engage on the second lead opens its prospect; the place line ends with the prospect's heading;
 //   R4 fail guard: an address of a lead that does not exist keeps "Lead" at the end of its trail (its page says "Lead not found").
 // Sample firm and Sample staff only; the leads are made through the product's own panel. US$0, no model call; live AI off.
@@ -68,12 +68,14 @@ try {
   ok("BASICS-NAV N9 R2: the second lead's place line ends \"Blake Sample…\"", b.drawn && b.trail.at(-1) === `Blake ${FAMILY}`, b);
   await p.goBack(); await p.goBack(); await placeWhen(p, new RegExp(`^Avery ${FAMILY}$`));   // Back to the first lead, so both have been shown
   const t = await tabs();
-  ok("BASICS-NAV N9 R2: the workspace tab of the lead shown reads its name", t.includes(`Avery ${FAMILY}`), t);
+  ok("BASICS-NAV N9 R2: the workspace tab of the lead shown reads its name (UI-10, P-1063: \"Lead · <name>\")", t.includes(`Lead · Avery ${FAMILY}`), t);
   ok("BASICS-NAV N9 R2 fail: no workspace tab reads only \"Lead\"", !t.includes("Lead"), t);
   await p.screenshot({ path: join(SHOTS, "owner-lead@1440.png") });
   // R3: Engage the lead shown, Individual, and land on its prospect.
   await p.getByRole("button", { name: "Engage", exact: true }).first().click();
   await p.getByRole("dialog").getByRole("button", { name: /^Engage/ }).last().click();
+  await p.waitForURL(/\/front-office\/prospects\//, { timeout: 20_000 }).catch(() => undefined);   // UI-10: the prospect shows in the view (the lead's page, with the same heading, is left first)
+  await p.locator('nav[aria-label="Path"] a[href^="/front-office/pipeline"]').first().waitFor({ timeout: 20_000 }).catch(() => undefined);
   const pr = await placeWhen(p, new RegExp(`^Avery ${FAMILY}$`));
   const onProspect = /\/front-office\/prospects\//.test(p.url());
   ok("BASICS-NAV N9 R3: Engage opens the prospect, whose place line ends with its heading \"Avery Sample\"", onProspect && pr.drawn && pr.trail.at(-1) === pr.h1 && pr.trail.includes("Pipeline"), { url: p.url().replace(BASE, ""), ...pr });

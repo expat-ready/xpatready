@@ -5,7 +5,7 @@
 //   T1 signed in on the sign-in card (/account), "/" focuses the find box; Escape
 //   T2 Home from the menu (no reload), click the page, "/" focuses Home's find box (FAILS without the hidden-tab cleanup)
 //   T3 back to the Account tab by the menu, "/" focuses that tab's box again (its listener is back when it is shown)
-//   T3s Home's tab chosen in the workspace tab strip, "/" focuses its box
+//   T3s (UI-10: only records are tabs) Leads from the menu, a lead opened from the list in its own tab, "/" focuses its box
 //   T4 "/" typed in another text field stays in that field (BR-1's fail side still holds)
 // US$0, no model call, never :4400. Usage, from prototype/:
 //   zsh studio/tools/isolated.sh screens_qa860 4475 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa860_find_slash_tabs.ts 4475 xr_studio_screens_qa860
@@ -57,11 +57,22 @@ try {
   const t3 = await slash(p); await p.keyboard.press("Escape");
   ok("QA-860 T3 (R1.102 BR-1): back on the Account tab by the menu, \"/\" focuses its find box again", t3.inBox, t3);
 
-  // The workspace tab strip (shown from 768 px with two tabs open): Home's tab, then "/" there.
-  await p.locator("[data-ws-strip] [data-ws-path='/home']").first().click();
-  await p.waitForURL(/\/home$/, { timeout: 20_000 }); await p.locator("[data-find-input]").waitFor({ state: "visible", timeout: 30_000 });
+  // UI-10 (P-1063): only a record opens a tab, so the hidden tab is the view: Leads from the menu, a lead opened from the
+  // list (its own tab; the list stays mounted, hidden), then the list again from the row's way back, "/" in each.
+  // A fresh copy has no lead: one is made through the API with this page's own session (the Owner's), so the list shows it.
+  const made = await p.evaluate(async () => { const t = (JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}") as { token?: string }).token;
+    const r = await fetch("/api/front-office/leads", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${t}` }, body: JSON.stringify({ requestId: crypto.randomUUID(), source: "Phone call", givenNames: "Slash", familyName: "Sample", email: `slash${Date.now()}@qa860.example`, confirmedNew: true }) });
+    return r.status; });
+  ok("QA-860 set-up: a lead made for T3s", made === 201 || made === 200, made);
+  await p.locator('a[data-work-link="/front-office/leads"]:visible').first().click();
+  await p.waitForURL(/\/front-office\/leads$/, { timeout: 20_000 });
+  await p.locator('[data-chip="all"]').click().catch(() => undefined);   // every lead, not only the Owner's own
+  const lead = p.locator('main a[href^="/front-office/leads/"]').first(); await lead.waitFor({ timeout: 30_000 });
+  const leadAt = (await lead.getAttribute("href")) ?? ""; await lead.click();
+  await p.waitForURL((u) => u.pathname === leadAt, { timeout: 20_000 }); await p.locator("[data-ws-strip] [data-ws-tab]").first().waitFor({ timeout: 20_000 });
+  await p.locator("[data-find-input]").waitFor({ state: "visible", timeout: 30_000 });
   const t3s = await slash(p); await p.keyboard.press("Escape");
-  ok("QA-860 T3s (R1.102 BR-1): Home's tab chosen in the tab strip, \"/\" focuses its find box", t3s.inBox, t3s);
+  ok("QA-860 T3s (R1.102 BR-1): on a lead's own tab (the list hidden behind it), \"/\" focuses its find box", t3s.inBox, t3s);
 
   // The other field lives in a fixed box on <body>, outside anything React renders: since routes load lazily (ADOPT-04,
   // #6866) the route can remount <main> after T3s, and a field put inside <main> was dropped (TimeoutError at #qa860-other).

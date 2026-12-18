@@ -3,7 +3,8 @@
 // Trust named itself), so two browser tabs of the firm could not be told apart. With a pass and a fail per rule:
 //   R1 (Owner, Case officer) a signed-in firm page names the browser tab after its place line's last item: "<page> ·
 //      ExpatReady" (Home, Tasks, Clients, Team, Profile, Trust, and Leads in the Sales frame); fail: never "ExpatReady" alone;
-//   R2 (Owner) the title follows the shown workspace tab: Tasks, then a click on the Home tab, reads "Home · ExpatReady";
+//   R2 (Owner) the title follows the shown page: Tasks, then the menu's Home, reads "Home · ExpatReady" (UI-10, P-1063: a menu
+//      click replaces the page; before it, Home was a tab of its own);
 //   R3 fail guard: an address no route matches still reads "Page not found · ExpatReady".
 // Sample firm and Sample staff only; US$0, no model call; live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh basicstitle 4477 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_basics_nav_tab_title_browser.ts 4477 xr_studio_basicstitle
@@ -70,9 +71,9 @@ try {
   await staffMenu(p).getByRole("link", { name: "Tasks", exact: true }).click(); await p.waitForURL(/\/tasks$/);
   const onTasks = await read(p);
   ok("BASICS-NAV N2 R2: Tasks from the menu reads \"Tasks · ExpatReady\"", onTasks.title === "Tasks · ExpatReady", onTasks);
-  await p.locator("[data-ws-tab]").filter({ hasText: /^Home$/ }).first().click(); await p.waitForURL(/\/home$/);
+  await p.locator('[data-staff-menu] a[href="/home"]:visible').first().click(); await p.waitForURL(/\/home$/);
   const back = await read(p);
-  ok("BASICS-NAV N2 R2: a click on the Home tab gives the browser tab \"Home · ExpatReady\" again", back.title === "Home · ExpatReady", back);
+  ok("BASICS-NAV N2 R2: the menu's Home gives the browser tab \"Home · ExpatReady\" again", back.title === "Home · ExpatReady", back);
 
   // R3: a page not found keeps its own words.
   await p.goto(`${BASE}/platform/no-such-page`);
