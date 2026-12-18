@@ -6,7 +6,7 @@ Brief SNAPSHOT-1218 (Lead 13; the founder's ask of 18 Dec via Desk 5: "are the r
 
 * Snapshot `sources/drive-snapshot-2026-12-18-0650/` on the Mac (80 files + `manifest.json` + `manifest.md`: Drive id, modifiedTime, size, SHA-256, "since 11 Dec" column). Not copied: the 13.2 MB Product Guide HTML (over the connector's 10 MB limit; the team's note says the guide is older than the requirements anyway).
 * Name-free copy `domain/requirements-2026-12-18/` (81 files; push-guard name pattern: 0 hits), made by `tools/sync-requirements.sh`.
-* `python3 product/tools/trace-requirements.py --refresh domain/requirements-2026-12-08 domain/requirements-2026-12-18`: **ids 2,390 → 2,395; 683 changed, 5 added (AG-1-79, AG-2-100, AG-7-127, AG-16-79, AG-16-80), 0 removed, 0 renumbered.** Its full output (changed ids with old→new hashes, and the BACKLOG rows each hits) is reproduced by the same command.
+* `python3 product/tools/trace-requirements.py --refresh domain/requirements-2026-12-08 domain/requirements-2026-12-18`: **ids 2,390 → 2,395; 683 changed, 5 added (AG-1-79, AG-2-100, AG-7-127, AG-16-79, AG-16-80), 0 removed, 0 renumbered** (agent and super-admin ids only; the tool does not read CP ids). **With the client portal included (§6, by script): ids 2,512 → 2,532; 805 changed, 20 added, 0 removed, 0 renumbered.** Its full output (changed ids with old→new hashes, and the BACKLOG rows each hits) is reproduced by the same command.
 * Sources quoted below: `00-er-v2-root/00-READ-FIRST_note_2026-12-15.md` (§ numbers "RF §n"), `00-er-v2-root/BUILD-PLAN_v1.8_2026-12-15.md` ("BP §n"), `agent/99-Phasing-and-Glossary_v1.32_2026-12-15.md` (Release 1 row), and each module's document-control line.
 
 ## 1. What is new in the set
@@ -107,6 +107,92 @@ The trace names 111 BACKLOG rows whose cited cards changed text: FO-1a/2/3/4 (le
 ## 5. Not verified
 
 * The Product Guide HTML (13.2 MB) was not downloaded (connector limit).
-* "Changed" counts are text hashes; no card-by-card reading of all 683 was done. Section 4 reads the rulings the team itself lists as the ones that change the most screens (RF §2).
+* "Changed" counts are text hashes; no card-by-card reading of all 683 (805 with the client portal) was done; §6 lists every one by script. Section 4 reads the rulings the team itself lists as the ones that change the most screens (RF §2).
 * The team's sheet "Full Build in Two Sprints" changed on Drive on 17 Dec 23:00 UTC; it is outside this brief and was not captured.
 * The completion register itself was not edited; its row mapping above is proposed for the Lead.
+* §6 "proven" is capability-level: the id is linked to a capability qa scored Works, not tested rule by rule. A per-rule check (each card's rules against a qa check) is not done here; it needs its own lane.
+* §6 links come from what our files already say (backlog Source lines, the 10 Dec cut list, the 9 Dec re-sort, the register). A wrong link in those files carries into the matrix; links were not re-judged by reading each card.
+
+## 6. Every id, by script: list, diff against 19 Nov, traceability matrix and coverage
+
+Added 18 Dec on the founder's ask (via Desk 5): every id extracted by script, nothing read by eye alone; unmatched ids listed, not dropped.
+
+**How it was made.** `requirements-2026-12-18/matrix.py` (in this folder) runs our own parser `tools/trace-requirements.py` on every module file of `domain/requirements-2026-12-18/` and `domain/requirements-2026-12-08/` (the 19 Nov set), with the id pattern widened to the client portal (CP-1-n). It reads files only. Re-run from the problem-1 folder: `python3 -I product/evidence/requirements-2026-12-18/matrix.py . product/evidence/requirements-2026-12-18`.
+
+**Files (all in `requirements-2026-12-18/`):**
+
+* `ids.csv`: **2,532 ids** defined in the new set: id, module, file, line, kind (heading, bullet or table row), text hash, change since 19 Nov, and whether the card is marked withdrawn or retired (233 are).
+* `diff-vs-19-nov.csv`: **20 added, 805 changed, 0 removed, 0 renumbered** (2,512 → 2,532). Added: AG-1-79, AG-2-100, AG-7-127, AG-16-79, AG-16-80 and CP-1-123 to CP-1-137. "Changed" means the card's text hash differs; each row gives the old and new hash.
+* `ids-mentioned-not-defined.csv`: **78 ids** that the new files mention but no file defines (none was defined on 19 Nov either: cross-references to numbers the team never wrote as cards).
+* `traceability-matrix.csv`: each id → our backlog rows, cut-list row, re-sort row, register rows, capabilities (R1.n, Cn.n) with qa's status → one status → the evidence file.
+* `coverage-by-module.md`: the table below.
+
+**Status rule (first that applies):**
+
+1. **cut**: the 10 Dec cut list puts every row holding the id at Later (R2) or Won't; or, with no cut-list row, the 9 Dec re-sort puts it Out (retired, AI, founder row); or every register row naming it is Dropped. Where a capability already covers the Release 1 part, the evidence column says so.
+2. **proven**: linked (by backlog row, a Keep row of the cut list or a register row) to a capability qa scored **Works** in `qa/CAPABILITIES.md`. Capability-level evidence, not a rule-by-rule test.
+3. **partly built**: a linked capability is Partial or a linked register row is In flight.
+4. **built, not proven**: a linked register row is Done with no Works capability.
+5. **not built**: linked, with none of the above.
+6. **unmatched**: no backlog Source, cut-list, re-sort or register row names it.
+
+**Coverage per module:**
+
+| Module | ids | proven | built, not proven | partly built | not built | cut | unmatched |
+|---|---|---|---|---|---|---|---|
+| AG-1 | 80 | 50 | 0 | 0 | 12 | 17 | 1 |
+| AG-2 | 115 | 44 | 0 | 0 | 13 | 53 | 5 |
+| AG-3 | 43 | 10 | 0 | 0 | 2 | 31 | 0 |
+| AG-4 | 67 | 53 | 0 | 0 | 8 | 6 | 0 |
+| AG-5 | 69 | 54 | 0 | 0 | 3 | 12 | 0 |
+| AG-6 | 84 | 49 | 0 | 0 | 12 | 21 | 2 |
+| AG-7 | 128 | 75 | 0 | 0 | 28 | 17 | 8 |
+| AG-9 | 77 | 35 | 0 | 0 | 19 | 22 | 1 |
+| AG-10 | 90 | 38 | 0 | 0 | 10 | 39 | 3 |
+| AG-11 | 128 | 35 | 0 | 0 | 12 | 78 | 3 |
+| AG-12 | 129 | 31 | 0 | 0 | 25 | 73 | 0 |
+| AG-13 | 49 | 19 | 0 | 0 | 20 | 8 | 2 |
+| AG-14 | 39 | 17 | 0 | 0 | 18 | 4 | 0 |
+| AG-15 | 59 | 38 | 0 | 0 | 10 | 11 | 0 |
+| AG-16 | 80 | 34 | 0 | 0 | 13 | 31 | 2 |
+| AG-17 | 96 | 42 | 0 | 0 | 48 | 6 | 0 |
+| AG-18 | 103 | 78 | 0 | 0 | 11 | 14 | 0 |
+| AG-19 | 20 | 0 | 0 | 0 | 0 | 20 | 0 |
+| AG-20 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| CP-1 | 137 | 58 | 0 | 0 | 17 | 46 | 16 |
+| SA-1 | 76 | 17 | 0 | 0 | 8 | 48 | 3 |
+| SA-1B | 224 | 84 | 0 | 0 | 49 | 70 | 21 |
+| SA-2 | 48 | 36 | 0 | 0 | 3 | 9 | 0 |
+| SA-3 | 70 | 25 | 0 | 0 | 3 | 40 | 2 |
+| SA-4 | 91 | 63 | 0 | 0 | 10 | 18 | 0 |
+| SA-5 | 104 | 39 | 0 | 0 | 17 | 45 | 3 |
+| SA-6 | 57 | 31 | 0 | 0 | 10 | 16 | 0 |
+| SA-7 | 50 | 21 | 0 | 0 | 18 | 11 | 0 |
+| SA-8 | 76 | 27 | 0 | 0 | 19 | 30 | 0 |
+| SA-9 | 33 | 0 | 0 | 0 | 14 | 19 | 0 |
+| SA-10 | 30 | 9 | 0 | 0 | 0 | 19 | 2 |
+| SA-11 | 41 | 31 | 0 | 0 | 3 | 7 | 0 |
+| SA-12 | 34 | 0 | 0 | 0 | 19 | 15 | 0 |
+| **All** | **2532** | **1148** | **0** | **0** | **454** | **856** | **74** |
+
+"Built, not proven" and "partly built" are 0 because every Done register row in our files cites a Works capability, and no capability is scored Partial today; built but unproven work appears as "not built" until qa scores it.
+
+**Unmatched ids (74), listed in full:**
+
+* AG-1 (1): AG-1-79
+* AG-2 (5): AG-2-1, AG-2-37, AG-2-85, AG-2-86, AG-2-100
+* AG-6 (2): AG-6-40, AG-6-50
+* AG-7 (8): AG-7-22, AG-7-27, AG-7-29, AG-7-43, AG-7-45, AG-7-50, AG-7-75, AG-7-127
+* AG-9 (1): AG-9-60
+* AG-10 (3): AG-10-39, AG-10-71, AG-10-74
+* AG-11 (3): AG-11-9, AG-11-12, AG-11-23
+* AG-13 (2): AG-13-4, AG-13-30
+* AG-16 (2): AG-16-79, AG-16-80
+* CP-1 (16): CP-1-91, CP-1-123, CP-1-124, CP-1-125, CP-1-126, CP-1-127, CP-1-128, CP-1-129, CP-1-130, CP-1-131, CP-1-132, CP-1-133, CP-1-134, CP-1-135, CP-1-136, CP-1-137
+* SA-1 (3): SA-1-28, SA-1-71, SA-1-72
+* SA-1B (21): SA-1B-19, SA-1B-20, SA-1B-30, SA-1B-61, SA-1B-67, SA-1B-68, SA-1B-90, SA-1B-102, SA-1B-130, SA-1B-134, SA-1B-151, SA-1B-177, SA-1B-181, SA-1B-193, SA-1B-199, SA-1B-212, SA-1B-214, SA-1B-219, SA-1B-221, SA-1B-290, SA-1B-296
+* SA-3 (2): SA-3-4, SA-3-62
+* SA-5 (3): SA-5-94, SA-5-111, SA-5-114
+* SA-10 (2): SA-10-6, SA-10-10
+
+The 15 CP-1 ids 123 to 137 and AG-1-79, AG-2-100, AG-16-79, AG-16-80 are new since 19 Nov; AG-7-127 is new and already withdrawn. The others existed on 19 Nov and no row of ours names them.
