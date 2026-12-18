@@ -6,11 +6,15 @@ type StaffMenu = { count: number; groups: { id: string | null; label: string | n
 type Crumbs = { count: number; area: string | null; crumbs: string[]; links: { label: string; href: string | null }[]; places: string[];
   back: string | null; backTo: string | null; other: string | null; text: string };
 declare const lib: {
-  SEL: { readonly staffMenu: string; readonly staffMenuSmall: string; readonly menuButton: string; readonly where: string; readonly whereBack: string; readonly whereArea: string; readonly crumbPath: string };
+  SEL: { readonly staffMenu: string; readonly staffMenuSmall: string; readonly menuButton: string; readonly userMenuButton: string; readonly userMenu: string; readonly where: string; readonly whereBack: string; readonly whereArea: string; readonly crumbPath: string };
   signOutControl(page: Page): Locator;
   signOutViaUserMenu(page: Page, opts?: ClickOpts): Promise<void>;
   signOutCount(page: Page, opts?: { exact?: boolean }): Promise<number>;
   signOutShown(page: Page): Promise<boolean>;
+  /** UI-3a: opens the header's user menu (no-op when open). */
+  openUserMenu(page: Page, timeout?: number): Promise<void>;
+  /** UI-3a: closes the user menu with Escape, if open. */
+  closeUserMenu(page: Page): Promise<void>;
   accountSection(page: Page, path: string): Locator;
   visibleAccountSection(page: Page, path: string): Locator;
   accountSections(page: Page): Locator;

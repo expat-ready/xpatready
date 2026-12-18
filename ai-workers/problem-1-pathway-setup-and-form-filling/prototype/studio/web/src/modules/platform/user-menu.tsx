@@ -2,7 +2,7 @@
 // letters, the person's name and role; it opens the person's own pages in groups (user-menu-groups.ts), then Sign out set
 // apart. Radix's dropdown menu (already used by the case header's More actions) gives the keyboard rules: Enter or Space
 // opens it and moves to the first entry, the arrow keys move, Escape closes it and focus returns to the button. MenuRoot
-// closes it when its workspace tab is hidden. Below 640 px only the avatar shows; its name is the button's label.
+// closes it when its workspace tab is hidden. Below 1024 px only the avatar shows; the name and role stay in the button's words for screen readers.
 import * as React from "react";
 import { Link } from "react-router-dom";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -19,9 +19,12 @@ export function UserMenu({ name, role, keys, onSignOut, leaving = false }: { nam
   return (
     <MenuRoot modal={false}>
       <DropdownMenu.Trigger asChild>
-        <button type="button" aria-label={`Your menu: ${name}, ${role}`} title={`${name} · ${role}`} data-user-menu-button
+        <button type="button" title={`${name} · ${role}`} data-user-menu-button
           className="flex min-h-11 min-w-11 shrink-0 items-center gap-2 rounded-lg px-1 text-left outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:pr-2">
           <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-text-link" data-user-avatar>{letters || "?"}</span>
+          {/* The button's name is its words (WCAG 2.5.3, label in name): the visible name and role from 1024 px, the same
+              words for screen readers only below. */}
+          <span className="sr-only lg:hidden" data-user-menu-words>{name}, {role}</span>
           <span className="hidden min-w-0 max-w-44 leading-tight lg:block">
             <span className="block truncate text-sm font-semibold" data-staff-name>{name}</span>
             <span className="block truncate text-xs text-text-muted" data-staff-role>{role}</span>

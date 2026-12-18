@@ -321,7 +321,7 @@ try {
   const out9 = signOutControl(p7);
   await out9.waitFor({ timeout: 20_000 });
   await p7.clock.fastForward(61 * 60_000);   // the token runs out, unused
-  await out9.click();
+  await signOutViaUserMenu(p7);
   await signedOut(p7);
   await p7.waitForTimeout(800);
   const s9 = await storage(p7);

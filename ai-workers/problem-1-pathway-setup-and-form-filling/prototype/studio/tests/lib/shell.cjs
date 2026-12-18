@@ -17,33 +17,62 @@ const MENU_BUTTON = "header [data-menu-button]";   // UI-4b: the phone menu draw
 /** The selectors themselves, for the few reads that need a string: an axe `include`, a query run inside the page
  *  (page.evaluate, waitForFunction) or a check's own helper that takes a box. Prefer the functions below. */
 const SEL = Object.freeze({
-  staffMenu: WIDE, staffMenuSmall: NARROW, menuButton: MENU_BUTTON,
+  staffMenu: WIDE, staffMenuSmall: NARROW, menuButton: "header [data-menu-button]", userMenuButton: "header [data-user-menu-button]", userMenu: "[data-user-menu]",
   where: "[data-where]", whereBack: "[data-where-back]", whereArea: "[data-where-area]", crumbPath: 'nav[aria-label="Path"]',
 });
 
 // ------------------------------------------------------------------------------------------------------------ Sign out
-/** The staff shell's Sign out control (the header's, exact name, so "Sign out everywhere" never counts). */
-const signOutControl = (page) => page.locator("header").getByRole("button", { name: "Sign out", exact: true });
-/** Signs out as a person does. Strict: exactly one Sign out in the header (the click fails on none or two). */
-async function signOutViaUserMenu(page, opts = {}) { await signOutControl(page).click(opts); }
-/** How many Sign out controls the page offers, anywhere on the page (a 0 means none at all). `{ exact: false }` counts
- *  every button whose name holds "Sign out" ("Sign out everywhere" too), as a plain getByRole does. */
-const signOutCount = (page, opts = {}) => page.getByRole("button", { name: "Sign out", exact: opts.exact !== false }).count();
-/** Whether the shell's Sign out is shown to the person. */
+// UI-3a: Sign out and the My account entries live in the user menu: the header's avatar button ([data-user-menu-button])
+// opens a menu ([data-user-menu]) holding the account groups ([data-account-section] links) and Sign out ([data-sign-out]).
+// The menu's content exists only while it is open.
+const USER_MENU_BUTTON = "header [data-user-menu-button]";
+const USER_MENU = "[data-user-menu]";
+/** The control that offers Sign out: the header's user-menu button (one per signed-in page). Its click opens the menu;
+ *  signOutViaUserMenu signs out. */
+const signOutControl = (page) => page.locator(USER_MENU_BUTTON);
+/** Opens the user menu as a person does, unless it is open; resolves once its content is drawn. */
+async function openUserMenu(page, timeout = 30_000) {
+  const btn = page.locator(USER_MENU_BUTTON);
+  await btn.waitFor({ timeout });
+  if ((await btn.getAttribute("aria-expanded")) !== "true") await btn.click();
+  await page.locator(USER_MENU).waitFor({ timeout });
+}
+/** Closes the user menu with Escape, if it is open. */
+async function closeUserMenu(page) {
+  if (await page.locator(USER_MENU).count()) { await page.keyboard.press("Escape"); await page.locator(USER_MENU).waitFor({ state: "detached", timeout: 5_000 }).catch(() => {}); }
+}
+/** Signs out as a person does: opens the user menu, chooses Sign out. Strict: exactly one user menu in the header. */
+async function signOutViaUserMenu(page, opts = {}) {
+  await openUserMenu(page, opts.timeout);
+  await page.locator(`${USER_MENU} [data-sign-out]`).click(opts);
+}
+/** How many Sign out controls the page offers: the user menu (it holds one Sign out) plus any button named Sign out
+ *  elsewhere (a 0 means none at all). `{ exact: false }` also counts buttons whose name holds "Sign out". */
+async function signOutCount(page, opts = {}) {
+  return (await page.locator(USER_MENU_BUTTON).count()) + (await page.getByRole("button", { name: "Sign out", exact: opts.exact !== false }).count());
+}
+/** Whether the shell's Sign out is offered to the person (the user menu's button is shown). */
 const signOutShown = (page) => signOutControl(page).first().isVisible();
 
 // ------------------------------------------------------------------------------------------------------ My account
-/** A My account entry (data-account-section) in the wide side menu: strict, one per address. */
-const accountSection = (page, path) => page.locator(`${WIDE} [data-account-section="${path}"]`);
-/** The entry as shown at any width (the wide column or the narrow rows), first of those shown. */
+/** A menu entry (data-account-section) by address: in the wide side menu, or in the user menu while it is open. */
+const accountSection = (page, path) => page.locator(`${WIDE} [data-account-section="${path}"], ${USER_MENU} [data-account-section="${path}"]`);
+/** The entry as shown at any width (the side menu, the drawer or the open user menu), first of those shown. */
 const visibleAccountSection = (page, path) => page.locator(`[data-account-section="${path}"]:visible`).first();
-/** Opens a My account entry as a person does: the wide menu's entry when that menu is shown (strict), else the narrow
- *  rows' entry. `opts` go to the click (timeout, modifiers). */
+/** Whether the entry sits in the user menu (it opens the menu to look; leaves it open when it is there). */
+async function inUserMenu(page, path, timeout) {
+  if (!(await page.locator(USER_MENU_BUTTON).count())) return false;
+  await openUserMenu(page, timeout);
+  if (await page.locator(`${USER_MENU} [data-account-section="${path}"]`).count()) return true;
+  await closeUserMenu(page);
+  return false;
+}
+/** Opens a menu entry as a person does: from the user menu when it is a My account entry, else the side menu's entry
+ *  (strict), else, below 768 px, the drawer's. `opts` go to the click (timeout, modifiers). */
 async function openAccountSection(page, path, opts = {}) {
-  // Wait until one of the two menus (or, UI-4b, the phone menu's button) is drawn, so the choice below never falls back only
-  // because the page is still loading.
-  await page.locator(`${WIDE}:visible, ${NARROW}:visible, ${MENU_BUTTON}:visible`).first().waitFor({ timeout: opts.timeout ?? 30_000 });
-  if (await page.locator(WIDE).isVisible()) await accountSection(page, path).click(opts);
+  await page.locator(`${WIDE}:visible, ${NARROW}:visible, ${MENU_BUTTON}:visible, ${USER_MENU_BUTTON}:visible`).first().waitFor({ timeout: opts.timeout ?? 30_000 });
+  if (await inUserMenu(page, path, opts.timeout)) { await page.locator(`${USER_MENU} [data-account-section="${path}"]`).click(opts); return; }
+  if (await page.locator(WIDE).isVisible()) await page.locator(`${WIDE} [data-account-section="${path}"]`).click(opts);
   else { await openPhoneMenu(page, opts.timeout); await page.locator(`${NARROW} [data-account-section="${path}"]`).first().click(opts); }
 }
 /** UI-4b: below 768 px, opens the menu drawer as a person does (the header's "Open menu"), unless it is open; resolves once
@@ -61,19 +90,29 @@ async function closePhoneMenu(page) {
   const btn = page.locator(MENU_BUTTON);
   if ((await btn.count()) && (await btn.getAttribute("aria-expanded")) === "true") await btn.click();
 }
-/** Waits until the My account entry is there to open (the menu has loaded for the signed-in person). */
+/** Waits until the entry is there to open (the menu has loaded for the signed-in person). A My account entry: the user
+ *  menu is left open; below 768 px a side-menu entry: the drawer is left open, for the click that follows. */
 async function waitForAccountSection(page, path, timeout = 60_000) {
-  // UI-4b: below 768 px the entry is in the menu drawer: it opens it (and leaves it open for the click that follows).
-  await page.locator(`${WIDE}:visible, ${MENU_BUTTON}:visible`).first().waitFor({ timeout });
+  await page.locator(`${WIDE}:visible, ${MENU_BUTTON}:visible, ${USER_MENU_BUTTON}:visible`).first().waitFor({ timeout });
+  if (await inUserMenu(page, path, timeout)) return;
   if (!(await page.locator(WIDE).isVisible())) await openPhoneMenu(page, timeout);
   await visibleAccountSection(page, path).waitFor({ timeout });
 }
-/** Every My account entry of the wide side menu, in order (for its addresses, or the nth entry). */
+/** Every entry of the wide side menu, in order (for its addresses, or the nth entry). My account's are in the user menu. */
 const accountSections = (page) => page.locator(`${WIDE} [data-account-section]`);
-/** Every My account entry shown at this width (either menu). */
+/** Every entry shown at this width (side menu, drawer, open user menu). */
 const visibleAccountSections = (page) => page.locator("[data-account-section]:visible");
-/** How many entries for this address the wide menu holds (0 or 1). */
-const accountSectionCount = (page, path) => accountSection(page, path).count();
+/** How many entries for this address the person is offered (0 or 1): the side menu's, else the user menu's (opened to
+ *  count, closed again). */
+async function accountSectionCount(page, path) {
+  const side = await page.locator(`${WIDE} [data-account-section="${path}"]`).count();
+  if (side || !(await page.locator(USER_MENU_BUTTON).count())) return side;
+  const wasOpen = await page.locator(USER_MENU).count();
+  await openUserMenu(page);
+  const n = await page.locator(`${USER_MENU} [data-account-section="${path}"]`).count();
+  if (!wasOpen) await closeUserMenu(page);
+  return n;
+}
 
 // ------------------------------------------------------------------------------------------------------ Staff menu
 /** The staff side menu's box: the wide column, or `{ narrow: true }` the menu drawn in the phone drawer below 768 px (UI-4b:
@@ -154,7 +193,7 @@ const otherAreaLink = (page) => page.locator("[data-where-area]");
 
 module.exports = {
   SEL,
-  signOutControl, signOutViaUserMenu, signOutCount, signOutShown,
+  signOutControl, signOutViaUserMenu, signOutCount, signOutShown, openUserMenu, closeUserMenu,
   accountSection, visibleAccountSection, accountSections, visibleAccountSections, openAccountSection, waitForAccountSection, accountSectionCount,
   staffMenu, shownStaffMenu, staffMenuLink, waitForStaffMenu, readStaffMenu, staffMenuGroups, openPhoneMenu, closePhoneMenu,
   whereLine, crumbTrail, waitForCrumbs, readCrumbs, whereText, backLink, goBack, otherAreaLink,
