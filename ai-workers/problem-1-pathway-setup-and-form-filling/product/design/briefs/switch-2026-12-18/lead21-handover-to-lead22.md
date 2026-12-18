@@ -167,3 +167,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Film 1 PRs that need it:** #7736, #7741, #7748, #7749, #7751, #7753. The Lead's command to add the label was refused: "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Undermining Oversight]." Nothing was changed. Asked through the desk; do not retry it another way.
 * **Lanes to archive (work merged):** QA-1343 (https://github.com/expat-ready/xpatready/pull/7627, 19:04 IST) and UI-6 (https://github.com/expat-ready/xpatready/pull/7634). Not yet: UI-1a (#7631 open), QA-AFTER-MERGE (testing #7750, #7634, #7766, #7627).
 * #7680: the desk put it to the founder at 19:05; the Lead does nothing on it.
+
+## 19:13 IST check
+* https://github.com/expat-ready/xpatready/pull/7631 passed every part and is in batch 7776; https://github.com/expat-ready/xpatready/pull/7774 merged (19:07). **When #7631 merges: wake UI-7, archive UI-1a.** Its slot then goes to the oldest waiting PR (#7715), not to Film 1, unless the founder answers on `finish-list`.
+* https://github.com/expat-ready/xpatready/pull/7736 and https://github.com/expat-ready/xpatready/pull/7741: every test green, only the slot is missing.
+* https://github.com/expat-ready/xpatready/pull/7742: green; the founder's merge.
+* UI-9 (https://github.com/expat-ready/xpatready/pull/7732): 18 of 27 older suites pass on its draft, 8 run again; it measures the Overview's 1.0 s budget against main (1.18-1.41 s on its machine, cause not known). Waits for #7679.
+* App view: the first line no longer says UNREADABLE when the sidebar was in fact read; LR-154's sign-in push is for a signed-out browser.
