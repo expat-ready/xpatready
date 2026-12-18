@@ -37,6 +37,8 @@ import { client, recorder } from "./runtime/api.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
 import { actionsFor, badgeWords, dueWords, KEYS, tabsFor } from "../web/src/modules/platform/tasks/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { accountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4801), process.argv[3] ?? "xr_studio_tk6"];
@@ -228,7 +230,7 @@ try {
   await task(tR, `Badge count ${randomUUID().slice(0, 4)}`);
   await pt.goto(`${BASE}/home`); await pt.locator("[data-tasks-badge]").first().waitFor({ timeout: 60_000 });
   const words = await pt.locator("[data-tasks-badge]").first().getAttribute("data-tasks-badge");
-  await po.goto(`${BASE}/home`); await po.locator('[data-account-section="/tasks"]').first().waitFor(); await po.waitForTimeout(800);
+  await po.goto(`${BASE}/home`); await accountSection(po, "/tasks").waitFor(); await po.waitForTimeout(800);
   ok("TK6-8 BR-12: the Case Manager's Tasks entry names unassigned tasks and cases in words; fail: the Case Officer (no :assign) has no count",
     /^\d+\+? unassigned tasks?( · \d+ unassigned cases?)?$/.test(words ?? "") && (await po.locator("[data-tasks-badge]").count()) === 0, { words });
 

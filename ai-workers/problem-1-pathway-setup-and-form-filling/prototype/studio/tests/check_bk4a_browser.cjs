@@ -12,6 +12,7 @@ const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
 const { openCaseDetails } = require("./lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
+const { whereLine, backLink, otherAreaLink } = require("./lib/shell.cjs"); // UI-SHELL-TESTS: the shell's moving parts, read in one place
 const PORT = Number(process.argv[2] ?? 4442);
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -29,7 +30,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message)); return p;
   };
   const stored = (p) => p.evaluate(() => localStorage.getItem("xr-actor"));
-  const where = (p) => p.locator("[data-where]").first().waitFor({ timeout: 30000 });
+  const where = (p) => whereLine(p).first().waitFor({ timeout: 30000 });
   const said = async (p, re) => { try { await p.locator("[data-toaster]").getByText(re).first().waitFor({ timeout: 8000 }); return true; } catch { return false; } };
   const picker = (p) => p.locator('header select[aria-label="Simulated person"]');
   const axe = async (p, name) => { const r = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze(); step(`axe: ${name} has no WCAG 2.2 AA violation`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`).join(" | ")); };
@@ -49,7 +50,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.goto(`${BASE}/sign-in`); await where(p);
   const cards = await p.locator("[data-sign-in] > div.grid [data-sign-in-as]").evaluateAll((xs) => xs.map((x) => x.getAttribute("data-sign-in-as")));
   step("sign-in: four cards, the first person of each stage (author, Approver, Case officer, Representative)", JSON.stringify(cards) === JSON.stringify(["user-A", "user-B", "user-O", "user-R"]), cards);
-  step("sign-in: the heading asks who you are; the line is the page's own (no Back)", await p.getByRole("heading", { level: 1, name: "Who are you today?" }).isVisible() && await p.locator("[data-where-back]").count() === 0);
+  step("sign-in: the heading asks who you are; the line is the page's own (no Back)", await p.getByRole("heading", { level: 1, name: "Who are you today?" }).isVisible() && await backLink(p).count() === 0);
   step("sign-in: the other six are under More people (closed; SE-2 added the front office person)", /More people \(6\)/.test(await p.locator("[data-sign-in-more] summary").innerText()) && !(await p.locator('[data-sign-in-as="user-C"]').isVisible()));
   step("sign-in: no person picker and no Studio menu on the sign-in page", await picker(p).count() === 0 && await p.locator("[data-menu-column]").count() === 0);
   await axe(p, "the sign-in page");
@@ -112,13 +113,13 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const pill = p.locator("[data-case-release]");
   step("review M2: the release pill shows \"(as Configuration author)\" on screen, and its name starts with its words", /\(as Configuration author\)/.test(await pill.innerText()) && (await pill.getAttribute("aria-label")).startsWith((await pill.innerText()).replace(/\s+/g, " ").trim().replace(/ ?→$/, "")), { text: await pill.innerText(), name: await pill.getAttribute("aria-label") });
   // QA-1303: the firm's pages never link the case officer to Content; the release pill names who it acts as; Back afterwards changes nobody.
-  step("frame (QA-1303): the case area has no link to Content for the case officer", await p.locator("[data-where-area]").count() === 0, await p.locator("[data-where-area]").count());
+  step("frame (QA-1303): the case area has no link to Content for the case officer", await otherAreaLink(p).count() === 0, await otherAreaLink(p).count());
   await pill.click(); await p.waitForURL((u) => u.pathname.startsWith("/c/"), { timeout: 15000 }).catch(() => {});
   step("frame: the release pill opens the Studio as the Configuration author, said once", new URL(p.url()).pathname.startsWith("/c/") && await stored(p) === "user-A" && await said(p, /Now: Configuration author \(simulated\)/));
   await p.goBack(); await p.locator("[data-not-case-person]").waitFor({ timeout: 15000 }).catch(() => {});
   step("BR-8: browser Back to the case changes nobody (the notice, not a silent switch)", await stored(p) === "user-A" && await p.locator("[data-not-case-person]").isVisible(), await stored(p));
   await p.goto(`${BASE}/`); await where(p);
-  const toCases = p.locator("[data-where-area]");
+  const toCases = otherAreaLink(p);
   step("frame: the Studio's link to the cases names who it acts as", (await toCases.innerText()).trim() === "Cases (as Case officer)", await toCases.innerText());
   const [tab] = await Promise.all([p.context().waitForEvent("page"), toCases.click({ modifiers: [process.platform === "darwin" ? "Meta" : "Control"] })]);
   await tab.waitForLoadState("domcontentloaded"); await p.waitForTimeout(500);
@@ -137,7 +138,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // 4b. The breaker's findings (break-report-4a.md), each with its fail side.
   p = await fresh("user-B");
   await p.goto(`${BASE}/cases/${caseId}`); await p.locator("[data-not-case-person]").waitFor({ timeout: 15000 }).catch(() => {});
-  const plain = p.locator("[data-where-area]");
+  const plain = otherAreaLink(p);
   step("break M1: for the Approver the case area's link reads only \"Content\" (it changes nobody)", (await plain.innerText()).trim() === "Content", await plain.innerText());
   await plain.click(); await p.waitForURL((u) => u.pathname === "/content", { timeout: 15000 }).catch(() => {});
   step("break M1 fail side: the Approver stays the Approver in the Studio (not silently the Configuration author)", new URL(p.url()).pathname === "/content" && await stored(p) === "user-B", await stored(p));

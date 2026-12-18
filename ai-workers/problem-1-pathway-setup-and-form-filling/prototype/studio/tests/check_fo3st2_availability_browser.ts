@@ -18,6 +18,8 @@ import { ACCOUNT_SECTIONS } from "../web/src/modules/platform/account-sections.t
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { accountSectionCount } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4571), DBNAME = process.argv[3] ?? "xr_studio_screens_fo3st2";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -103,7 +105,7 @@ try {
   const weekend = [await day(pf, "Saturday").innerText(), await day(pf, "Sunday").innerText()];
   ok("FO-3st2 J-A1 pass: a new staff member sees one set \"Normal hours\", marked Default, Mon-Fri 09:00-17:00", listed.length === 1 && /Normal hours/.test(listed[0]) && /Default/.test(listed[0]) && weekdays.every((w) => w === "09:00,17:00") && weekend.every((w) => w.includes("Unavailable")), { listed, weekdays, weekend });
   ok("FO-3st2 J-A1 pass: in the office zone (\"Times in America/Toronto\")", (await pf.locator("[data-zone-line]").innerText()) === `Times in ${TZ}`);
-  ok("FO-3st2 J-A1 pass: the menu lists Availability once (one ACCOUNT_SECTIONS entry)", ACCOUNT_SECTIONS.filter((s) => s.path === "/account/availability").length === 1 && (await pf.locator('[data-staff-menu] [data-account-section="/account/availability"]').count()) === 1);
+  ok("FO-3st2 J-A1 pass: the menu lists Availability once (one ACCOUNT_SECTIONS entry)", ACCOUNT_SECTIONS.filter((s) => s.path === "/account/availability").length === 1 && (await accountSectionCount(pf, "/account/availability")) === 1);
   const delDefault = await call(fTok, "DELETE", `/front-office/me/availability-sets/${(await setsOf(fTok))[0].id}`);
   ok("FO-3st2 J-A1 fail: the default set has no Delete set, and the server refuses its delete (\"You cannot delete your default set.\")", (await pf.getByRole("button", { name: "Delete set" }).count()) === 0 && delDefault.status === 409 && delDefault.body.detail === "You cannot delete your default set.", delDefault);
   ok("FO-3st2 J-A1 fail: no \"Viewing\" picker for a Case Officer", (await pf.locator("[data-viewing]").count()) === 0);

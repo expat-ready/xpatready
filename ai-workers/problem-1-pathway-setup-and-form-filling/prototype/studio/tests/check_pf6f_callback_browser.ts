@@ -15,6 +15,8 @@ import { chromium, type Browser, type Page, type Request } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutViaUserMenu, openAccountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4562), DBNAME = process.argv[3] ?? "xr_studio_screens_pf6f";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -58,7 +60,7 @@ const posts = (p: Page) => seen.filter((s) => s.page === p && s.method === "POST
 const profileShown = (p: Page, email: string) => p.locator("[data-account]", { hasText: email }).waitFor({ timeout: 20_000 });
 /** Whether "Signing you in…" is still showing after the page has had time to decide (3 s). */
 /** PF-18h: a callback that signs in lands on Home; My account then shows who it is. */
-const landed = async (p: Page, email: string) => { await p.waitForURL(`${BASE}/home`, { timeout: 20_000 }); await p.locator('[data-staff-menu] [data-account-section="/account"]').click(); await profileShown(p, email); };
+const landed = async (p: Page, email: string) => { await p.waitForURL(`${BASE}/home`, { timeout: 20_000 }); await openAccountSection(p, "/account"); await profileShown(p, email); };
 const stuck = async (p: Page) => { await p.waitForTimeout(3000); return (await p.locator("[data-loading]").count()) > 0; };
 
 // One invitee: the run lends the Sample firm's plan seats and gives them back in the finally, whatever fails.
@@ -94,7 +96,7 @@ try {
   // The same path signed out: Back lands on the callback page with no session → the refusal and the sign-in card.
   await p.goto(`${BASE}${link}`); await p.locator("[data-callback-refused]").waitFor({ timeout: 15_000 });
   await p.getByRole("link", { name: "Open My account" }).click(); await profileShown(p, T);
-  await p.locator("header").getByRole("button", { name: "Sign out" }).click(); await p.locator("[data-door-sign-in]").first().waitFor({ timeout: 15_000 });   // SIGNIN-LANDING (R1.80): the front door in My account's place
+  await signOutViaUserMenu(p); await p.locator("[data-door-sign-in]").first().waitFor({ timeout: 15_000 });   // SIGNIN-LANDING (R1.80): the front door in My account's place
   await p.goBack();
   const outStuck = await stuck(p);
   ok("PF-6f DW1 fail: the same path signed out → the refusal and the sign-in card, never left on \"Signing you in…\"",

@@ -31,6 +31,8 @@ import { aesGcmSecretBox } from "../api/src/platform/secret-box/aes-gcm.ts";
 import { Secret } from "../api/src/platform/config/secret.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutControl, signOutViaUserMenu, accountSections } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4583), DBNAME = process.argv[3] ?? "xr_studio_runtime_pf4br2";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -193,7 +195,7 @@ try {
     (await next3) === 200 && refreshes(p).length === before3b + 1);
   // a move inside the app checks the session again (frame.tsx): its request shows which token is sent
   const me3 = p.waitForRequest((r) => r.url().endsWith("/api/platform/me"), { timeout: 10_000 });
-  await p.locator("[data-account-section]").nth(1).click();
+  await accountSections(p).nth(1).click();
   await me3;
   const tok3 = bearers(p).at(-1) ?? "";
   ok("PF-4br 2 W3: the next request carries the refreshed token, not the first one", !!tok3 && tok3 !== token3 && tok3 !== first.token && (await p.locator("[data-staff-name]").waitFor({ timeout: 5_000 }).then(() => true, () => false)), { same3: tok3 === token3, first: tok3 === first.token, n: bearers(p).length });
@@ -225,7 +227,7 @@ try {
 
   // ------------------------------------------------------------------- W5: Sign out
   const old5 = (await cookieOf(ctx))!.value;
-  await t5.getByRole("button", { name: "Sign out", exact: true }).click();
+  await signOutViaUserMenu(t5);
   await signedOut(t5);
   ok("PF-4br 2 W5 pass: Sign out clears the refresh cookie and the mark", (await cookieOf(ctx)) === null && !(await storage(t5)).includes("xr-staff-signed-in"));
   const t6 = watch(await ctx.newPage()); await t6.goto(`${BASE}/account`);
@@ -253,7 +255,7 @@ try {
   const n6 = bearers(a6).length;
   await a6.clock.fastForward(61 * 60_000);   // the token runs out, unused; then a click on a page link (break r2 m4)
   const n6all = seen.length;
-  await a6.locator("[data-account-section]").nth(1).click();
+  await accountSections(a6).nth(1).click();
   await a6.waitForResponse((r) => r.url().endsWith("/api/platform/session/refresh"), { timeout: 10_000 }).catch(() => null);
   await a6.waitForTimeout(1_200);
   const later6 = bearers(a6).slice(n6), y6 = (await a6.locator("[data-staff-name]").allInnerTexts()).join(" ");
@@ -298,7 +300,7 @@ try {
   await p7.route("**/api/platform/session/refresh", (r) => r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ status: 503, title: "Try again", code: "SIGN_IN_PROVIDER_BUSY" }) }));
   await p7.clock.fastForward(61 * 60_000);
   const n8 = seen.length;
-  await p7.locator("[data-account-section]").nth(1).click(); await p7.waitForTimeout(1_200);
+  await accountSections(p7).nth(1).click(); await p7.waitForTimeout(1_200);
   const bare8 = seen.slice(n8).filter((x) => x.page === p7 && !x.auth && !x.path.startsWith("/api/platform/session/"));
   ok("PF-4br 2 W8 fail (break r1 M2): with the refresh answering 503, no staff call is sent without a token and the session is not ended here (no sign-in card, the mark kept)",
     bare8.length === 0 && (await p7.locator("[data-sign-in-card]").count()) === 0 && isMark(await markOf(p7)), { bare: bare8.map((x) => x.path), card: await p7.locator("[data-sign-in-card]").count() });
@@ -316,7 +318,7 @@ try {
   // Sales has its own header and Sign out. On a tab whose token ran out unused, it must still sign out (the cookie cleared,
   // the mark cleared, the sign-in card), never refresh the session back.
   await p7.goto(`${BASE}/front-office/leads`);   // a reload: restored through the cookie (as W2)
-  const out9 = p7.locator("header").getByRole("button", { name: "Sign out", exact: true });
+  const out9 = signOutControl(p7);
   await out9.waitFor({ timeout: 20_000 });
   await p7.clock.fastForward(61 * 60_000);   // the token runs out, unused
   await out9.click();
@@ -364,7 +366,7 @@ try {
   ok("PF-4br 2 W10 pass (fresh break m3): a tab already on the sign-in card takes up C's sign-in made in another tab, with no password",
     await signedInAs(w10.d!, third, 10_000), { card: await w10.d!.locator("[data-sign-in-card]").count(), refresh: refreshes(w10.d!).length });
   await w10.a.clock.fastForward(61 * 60_000);
-  await w10.a.getByRole("button", { name: "Sign out", exact: true }).click();
+  await signOutViaUserMenu(w10.a);
   await signedOut(w10.a); await w10.a.waitForTimeout(800);
   ok("PF-4br 2 W10 fail (fresh break M1): A's Sign out on a dormant tab sends no cookie sign-out (POST /session/end) and leaves C's cookie and mark",
     (await w10.a.locator(OUT).count()) >= 1 && ends(w10.a).length === 0 && (await cookieOf(w10.c)) !== null && (await markOf(w10.b)) === w10.mC, { ends: ends(w10.a).length, cookie: !!(await cookieOf(w10.c)), mark: await markOf(w10.b) });
@@ -373,7 +375,7 @@ try {
 
   // W11 (fresh break m1): A signs out while A's token is live
   const w11 = await twoPeople();
-  await w11.a.getByRole("button", { name: "Sign out", exact: true }).click();
+  await signOutViaUserMenu(w11.a);
   await card(w11.a); await w11.a.waitForTimeout(800);
   ok("PF-4br 2 W11 fail (fresh break m1): A's Sign out with a live token ends A but does not clear C's cookie or C's mark",
     (await w11.a.locator("[data-sign-in-card]").count()) >= 1 && (await cookieOf(w11.c)) !== null && (await markOf(w11.b)) === w11.mC, { cookie: !!(await cookieOf(w11.c)), mark: await markOf(w11.b) });
@@ -384,7 +386,7 @@ try {
   const w12 = await twoPeople();
   const aId = (await db.platformStaff.findFirstOrThrow({ where: { email: who } })).id;
   const soe = await fetch(`${BASE}/api/platform/staff/${aId}/sign-out-everywhere`, { method: "POST", headers: { authorization: `Bearer ${await apiSignIn(R)}` } });
-  await w12.a.locator("[data-account-section]").nth(1).click();
+  await accountSections(w12.a).nth(1).click();
   await w12.a.locator("[data-sign-in-card]").waitFor({ timeout: 10_000 }).catch(() => {});
   await w12.a.waitForTimeout(800);
   ok("PF-4br 2 W12 fail (fresh break m2): A's revoked tab ends at its 401, and C's mark stays",

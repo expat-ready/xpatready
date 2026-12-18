@@ -6,6 +6,7 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { whereLine, backLink, otherAreaLink } = require("./lib/shell.cjs"); // UI-SHELL-TESTS: the shell's moving parts, read in one place
 const PORT = Number(process.argv[2] ?? 4462), DB = process.argv[3] ?? "xr_studio_screens_c1303";
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -29,7 +30,7 @@ const step = (name, ok, detail) => { if (ok) pass++; else fail++; console.log(`$
   step("setup: a Visitor visa combination and a case to open", !!vv && !!caseId, { vv, caseId });
   /** Every word the page shows: the tab, the text, and hover tips and names (title, aria-label). */
   const words = () => p.evaluate(() => `${document.title}\n${document.body.innerText}\n${[...document.querySelectorAll("[title], [aria-label]")].map((e) => `${e.getAttribute("title") ?? ""} ${e.getAttribute("aria-label") ?? ""}`).join("\n")}`);
-  const settle = async () => { await p.locator("[data-where]").first().waitFor({ timeout: 30000 }); await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && (document.querySelector("main")?.innerText.trim().length ?? 0) > 20, null, { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(300); };
+  const settle = async () => { await whereLine(p).first().waitFor({ timeout: 30000 }); await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && (document.querySelector("main")?.innerText.trim().length ?? 0) > 20, null, { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(300); };
   const PAGES = ["/content", `/c/${vv}/overview`, `/c/${vv}/forms`, "/structure", "/review", "/ai", "/release", "/releases", "/library/forms", "/library/no-such-page"];
 
   for (const width of [1440, 390]) {
@@ -53,11 +54,11 @@ const step = (name, ok, detail) => { if (ok) pass++; else fail++; console.log(`$
 
     // ------------------------------------------------------------ a combination page: tab, place line, Back
     await p.goto(`${BASE}/c/${vv}/overview`); await settle();
-    await p.locator('[data-where] [data-place="Pathway type"]').waitFor({ timeout: 15000 }).catch(() => {});   // the line has the page's own path once its data is in
+    await whereLine(p).locator('[data-place="Pathway type"]').waitFor({ timeout: 15000 }).catch(() => {});   // the line has the page's own path once its data is in
     step(`${width} px: a combination page's tab reads "ExpatReady · Content" (not "Immigration programs · …")`, await p.title() === "ExpatReady · Content", await p.title());
     const crumbs = await p.getByRole("navigation", { name: "Path" }).locator("a, span[data-place], span[aria-current]").allInnerTexts();
     step(`${width} px: the combination's place line starts "Content › Retail"`, crumbs[0]?.trim() === "Content" && crumbs[1]?.trim() === "Retail", crumbs);
-    step(`${width} px: Back names Content`, await p.locator("[data-where-back]").getAttribute("aria-label") === "Back: Content", await p.locator("[data-where-back]").getAttribute("aria-label"));
+    step(`${width} px: Back names Content`, await backLink(p).getAttribute("aria-label") === "Back: Content", await backLink(p).getAttribute("aria-label"));
     await p.screenshot({ path: path.join(SHOTS, `combination-${width}.png`) });
 
     // ------------------------------------------------------------ no page of the area uses the old name
@@ -67,11 +68,11 @@ const step = (name, ok, detail) => { if (ok) pass++; else fail++; console.log(`$
 
     // ------------------------------------------------------------ the firm's case page: no link to Content for firm staff
     await as("user-O"); await p.goto(`${BASE}/cases/${caseId}`); await settle();
-    const officerLink = await p.locator("[data-where-area]").count();
-    step(`${width} px: the case officer's case page has no "Content →" on its place line`, officerLink === 0 && !/Content →|Content \(as /.test(await p.locator("[data-where]").innerText()), officerLink);
+    const officerLink = await otherAreaLink(p).count();
+    step(`${width} px: the case officer's case page has no "Content →" on its place line`, officerLink === 0 && !/Content →|Content \(as /.test(await whereLine(p).innerText()), officerLink);
     await p.screenshot({ path: path.join(SHOTS, `case-officer-${width}.png`) });
     await as("user-B"); await p.goto(`${BASE}/cases/${caseId}`); await settle();
-    const studio = p.locator("[data-where-area]");
+    const studio = otherAreaLink(p);
     step(`${width} px: a Studio person (the Approver) still has "Content" on the case page's line, and it opens /content as the same person`, await studio.count() === 1 && (await studio.innerText()).trim() === "Content" && await studio.getAttribute("href") === "/content", await studio.count() ? await studio.innerText() : "none");
     if (width === 390) {
       await studio.click(); await p.waitForURL((u) => u.pathname === "/content", { timeout: 15000 }).catch(() => {});

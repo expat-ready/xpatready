@@ -26,6 +26,8 @@ import { ClientOfferView } from "../contracts/runtime.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import caseDetails from "./lib/case-details.cjs"; // PL-22-K5: the client line is in the case page's Details
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { staffMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4643), process.argv[3] ?? "xr_studio_csk1s_clients"];
@@ -139,8 +141,8 @@ try {
     noneMenu === 0 && (await none.getByRole("heading", { name: "Clients" }).count()) === 1 && /Clients are for staff who can see cases/.test(await none.locator("main").innerText()) && noneApi.status === 403, [noneMenu, noneApi.status]);
   await shot(none, "dw1-no-access"); await axe(none, "DW1 the no-access page");
   // QA-1302: signed in, the case area is in the firm's frame, whose menu (ADOPT-05's one nav config) holds Clients beside Cases.
-  await page.goto(`${BASE}/cases`); await page.locator('[data-staff-menu] [data-work-link="/clients"]').waitFor({ timeout: 60_000 });
-  ok("CS-K1s DW1 fail (stand-in): a staff member with the key has the Clients entry beside Cases", (await page.locator('[data-staff-menu] [data-work-link="/cases"]').count()) === 1);
+  await page.goto(`${BASE}/cases`); await staffMenu(page).locator('[data-work-link="/clients"]').waitFor({ timeout: 60_000 });
+  ok("CS-K1s DW1 fail (stand-in): a staff member with the key has the Clients entry beside Cases", (await staffMenu(page).locator('[data-work-link="/cases"]').count()) === 1);
   await none.context().close();
 
   // ------------------------------------------------------------------------------------------- the won clients

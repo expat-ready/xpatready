@@ -12,6 +12,8 @@ import { client, recorder } from "./runtime/api.ts";
 import { COPY, doneWords, importWords, runBlocked, stateWords, stepOf, templateCsv, usedElsewhere, type Batch } from "../web/src/modules/platform/import/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { hubHas } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { accountSections } = shell;
 
 const { ok, summary } = recorder();
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -136,7 +138,7 @@ try {
 
   // BR-5: the Case Officer.
   const o = await signIn("user-O");
-  await o.goto(`${BASE}/account`); await seen(o, "[data-account-section]");
+  await o.goto(`${BASE}/account`); await accountSections(o).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
   const entry = await hubHas(o, "/platform/import");   // ADOPT-13: the hub lists the officer's sections
   await o.goto(`${BASE}/platform/import`);
   ok("PF-10s BR-5 fail: the Case Officer sees no Import entry and /platform/import says no access", entry === 0 && await seen(o, "[data-no-access]"), { entry });
