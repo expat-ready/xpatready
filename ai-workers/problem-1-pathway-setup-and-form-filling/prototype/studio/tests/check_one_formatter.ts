@@ -38,17 +38,18 @@ const MOVED = [
   "modules/front-office/compliance/conflict/conflict-panel.tsx", "modules/front-office/compliance/conflict/confirm-page.tsx",
   "modules/front-office/person-export/export-menu.tsx", "modules/front-office/retainers/retainer-page.tsx",
   "modules/front-office/retainers/declined.tsx", "modules/front-office/retainers/templates-page.tsx", "modules/front-office/retainers/firm-sign.tsx",
-  "modules/front-office/sales/leads-page.tsx",
+  "modules/front-office/sales/leads-page.tsx", "modules/front-office/sales/prospect-activity.tsx", "modules/front-office/automation/follow-ups.tsx",
 ];
 // identity-panel's EXPIRY is a stored calendar date (YYYY-MM-DD) written in UTC on purpose (challenge m4): its own line.
-const ALLOWED = [/const EXPIRY = new Intl\.DateTimeFormat\("en-CA", \{ dateStyle: "medium", timeZone: "UTC" \}\);/];
+const ALLOWED = [/const EXPIRY = new Intl\.DateTimeFormat\("en-CA", \{ dateStyle: "medium", timeZone: "UTC" \}\);/,
+  /len\(text\)\.toLocaleString\("en-GB"\)/];   // prospect-activity: a character count, not a date
 const own = MOVED.flatMap((f) => readFileSync(join(WEB, f), "utf8").split("\n").map((l, i) => [f, i + 1, l] as const)
   .filter(([, , l]) => /toLocale(Date|Time)?String\(|new Intl\.DateTimeFormat\(/.test(l) && !ALLOWED.some((a) => a.test(l))).map(([f, n]) => `${f}:${n}`));
-ok("G1 pass (QA-613): the moved files (13) write dates and times only through lib/format.ts", own.length === 0, own);
+ok("G1 pass (QA-613): the moved files (15) write dates and times only through lib/format.ts", own.length === 0, own);
 const zoned = MOVED.filter((f) => f.includes("/front-office/")).filter((f) => { const s = readFileSync(join(WEB, f), "utf8"); return !/useFirmZone\(\)/.test(s); });
 ok("G3 (QA-613): each moved front-office screen reads the firm's zone (useFirmZone) for its times", zoned.length === 0, zoned);
-// G4 (review r1 N1): arrivedLabel(iso) without a zone still compiles (the Leads list, held by #6796, uses it), so every
-// call in the moved files must pass the zone, and every day(...) helper call in the retainer files too.
+// G4 (review r1 N1): every arrivedLabel(...) call in the moved files passes the zone (a missing one no longer compiles; this
+// line also catches a zone-less wrapper), and every day(...) helper call in the retainer files too.
 const noZone = MOVED.flatMap((f) => readFileSync(join(WEB, f), "utf8").split("\n").map((l, i) => [f, i + 1, l] as const)
   .filter(([, , l]) => [...l.matchAll(/(?<![\w.])(arrivedLabel|day)\(([^()]*(?:\([^()]*\))?[^()]*)\)/g)].some((m) => !m[2].startsWith("iso") && !m[2].startsWith("d:") && !/^["']/.test(m[2])   /* leads-page's day("from") reads a URL parameter, not a date */ && !/,\s*zone\s*$/.test(m[2])))
   .map(([f, n, l]) => `${f}:${n}: ${l.trim().slice(0, 120)}`));

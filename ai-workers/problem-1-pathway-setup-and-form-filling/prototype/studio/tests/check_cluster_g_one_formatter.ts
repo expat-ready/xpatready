@@ -2,11 +2,13 @@
 // time zone, never the browser's. One line per row, in a real browser at 1440 and 390 px set to Tokyo (the Sample firm is in
 // Toronto), plus axe-core (WCAG 2.2 AA) and no sideways scroll on every page it opens. Each row passes and fails:
 //   QA-613  the lead page's Arrived reads the firm's Toronto day and time (main: the browser's Tokyo day)
+//   QA-407  (its prospect-page instance, 5 Dec note; review r1 I1) a prospect's Engaged, its timeline line for the same
+//           moment and its follow-ups read one time in the firm's zone (main: the browser's)
 //   QA-1129 the case page writes the representative's phone in groups, "416 555 0100" (main: "4165550100")
 //   QA-1310 every "Times in …" caption names a zone one way (main: Tasks wrote "Etc/UTC" as "UTC time", Team "UTC")
 //   QA-330  Ready to file's out-of-date line names Prepare's own button, "Generate a new copy" (main: "Make a new copy")
 //   QA-922, QA-1365, QA-311 (fixed on main by #7449, here through the one formatter): the same words as before
-//   QA-407 (fixed on main by #7693) is not in this PR: the qa retest closes it.
+//   QA-407's Ready to file and Representative's review instances were fixed on main by #7693 (left to the qa retest).
 // Seeds the Sample firms and loads the configured checkpoint itself. Sample data, US$0, no model call.
 //   zsh studio/tools/isolated.sh clg 4481 start PLATFORM_IDENTITY=local && tsx studio/tests/check_cluster_g_one_formatter.ts 4481 xr_studio_clg
 import "reflect-metadata";
@@ -62,6 +64,9 @@ ok("QA-1129 pass: a 10-digit number reads \"416 555 0100\"; with its country cod
   phoneWords("4165550100") === "416 555 0100" && phoneWords({ country_code: "1", number: "4165550100" }) === "+1 416 555 0100" && phoneWords({ number: "4165550100", extension: "12" }) === "416 555 0100 ext. 12",
   [phoneWords("4165550100"), phoneWords({ country_code: "1", number: "4165550100" })]);
 ok("QA-1129 fail: a number whose grouping is not known is left as typed, never regrouped", phoneWords("020 7946 0958") === "020 7946 0958" && phoneWords("") === "" && phoneWords(null) === "");
+ok("QA-1129 fail (review r1 N1): a number that already carries its country code never reads \"+1 +1\", and another country's number is never grouped 3-3-4",
+  phoneWords({ country_code: "1", number: "14165550100" }) === "+1 416 555 0100" && phoneWords({ country_code: "+1", number: "+1 416 555 0100" }) === "+1 416 555 0100" && phoneWords({ country_code: "44", number: "2079460958" }) === "+44 2079460958",
+  [phoneWords({ country_code: "1", number: "14165550100" }), phoneWords({ country_code: "44", number: "2079460958" })]);
 
 // ----------------------------------------------------------------------------------------------- seed
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
@@ -82,6 +87,14 @@ async function signIn(e: string): Promise<string> {
   console.error(`STOP  local sign-in refused for ${e} (start the copy with PLATFORM_IDENTITY=local): ${b.detail}`); process.exit(2);
 }
 const tokO = await signIn(O.email), tokOwner = await signIn(OWNER.email);
+// QA-407's prospect-page instance: a second lead, engaged now through the app's own route, so Engaged and the timeline's
+// engage line are one moment.
+const PID2 = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Client H${run}', 'Sample', 'clg2-${run}@example.com', 'test', now()) returning id`);
+const LID2 = sql(`insert into fo_lead (id, firm_id, person_id, door, source, owner_staff_id, arrived_at, created_by, updated_at) values (gen_random_uuid(), '${A}', '${PID2}', 'MANUAL', 'WEBSITE', '${O.id}', now(), 'test', now()) returning id`);
+const engaged = await fetch(`${BASE}/api/front-office/leads/${LID2}/engage`, { method: "POST", headers: { authorization: `Bearer ${tokOwner}` } });
+const prospect = await engaged.json() as { id?: string; engagedAt?: string };
+if (!prospect.id || !prospect.engagedAt) { console.error("STOP  the lead could not be engaged", engaged.status, prospect); process.exit(2); }
+const engagedWords = dateTimeWords(prospect.engagedAt, "America/Toronto"), tokyoWords = dateTimeWords(prospect.engagedAt, "Asia/Tokyo");
 // A Visitor visa family case on the configured checkpoint, with the representative of record (IMM 5476's firm phone).
 const combo = () => sql(`select c.id from combination c where c.combination_key='vv.single' and exists (select 1 from config_release r where r.combination_id=c.id)`);
 if (!combo()) { const l = await call("POST", "/demo/load", { sample: "configured" }, "user-A"); if (l.status >= 300) { console.error("STOP  the configured checkpoint did not load", l.status); process.exit(2); } }
@@ -120,6 +133,19 @@ try {
     ok(`QA-613 fail at ${width} px: it never reads the browser's day or time (2 Dec, 12:30 in Tokyo)`, !/\b2 Dec|Dec 2\b|12:30/.test(arrived), arrived);
     await sound(p, "the lead page", width);
 
+    // -------------------------------------------------------------------------------------------- QA-407 the prospect page
+    const pr = await staffPage(tokOwner, width);
+    await pr.goto(`${BASE}/front-office/prospects/${prospect.id}`);
+    const eng = pr.locator("dt", { hasText: /^Engaged$/ }).locator("xpath=following-sibling::dd[1]");
+    await eng.waitFor(T);
+    const tline = pr.locator("time").filter({ hasText: /\d{4}, \d{2}:\d{2}$/ }).first();
+    await tline.waitFor(T);
+    await pr.waitForFunction(() => ![...document.querySelectorAll("dd, time")].some((e) => e.textContent?.trim() === "…"), null, T);
+    const [e1, t1] = [(await eng.innerText()).trim(), (await tline.innerText()).trim()];
+    ok(`QA-407 pass at ${width} px: a prospect's Engaged and its timeline line for the same moment read one time, the firm's ("${engagedWords}")`, e1 === engagedWords && t1 === engagedWords, { engaged: e1, timeline: t1 });
+    ok(`QA-407 fail at ${width} px: neither reads the browser's Tokyo time ("${tokyoWords}")`, e1 !== tokyoWords && t1 !== tokyoWords, { engaged: e1, timeline: t1 });
+    await sound(pr, "the prospect page", width);
+
     // -------------------------------------------------------------------------------------------- QA-1310 the Team page
     const team = await staffPage(tokOwner, width);
     await team.goto(`${BASE}/platform/team`);
@@ -145,5 +171,5 @@ try {
   await writeSetting(db, { firmId: A, key: TIME_ZONE.key, value: zone0, by: "seed:cluster-g-test", workspaceId: ws, reason: "cluster G test: back" }).catch(() => undefined);
   await browser.close(); await db.$disconnect();
 }
-console.log("Bug cluster G: one formatter (QA-613, QA-1129, QA-1310, QA-330; QA-922, QA-1365, QA-311 kept)");
+console.log("Bug cluster G: one formatter (QA-613, QA-407 prospect page, QA-1129, QA-1310, QA-330; QA-922, QA-1365, QA-311 kept)");
 process.exit(summary() ? 1 : 0);

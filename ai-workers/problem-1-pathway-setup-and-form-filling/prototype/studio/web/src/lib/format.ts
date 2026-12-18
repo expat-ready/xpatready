@@ -48,7 +48,12 @@ export function phoneWords(phone: unknown): string {
   const number = String(p.number ?? "").trim();
   if (!number) return "";
   const cc = String(p.country_code ?? "").replace(/^\+/, "").trim(), ext = String(p.extension ?? "").trim();
-  return `${cc ? `+${cc} ` : ""}${chunk(number)}${ext ? ` ext. ${ext}` : ""}`;
+  const tail = ext ? ` ext. ${ext}` : "";
+  // Only a North American number (country code 1, or none given) is grouped 3-3-4; another country's number keeps the
+  // grouping it was typed with. Review r1 N1: a number that already carries its "+1" never reads "+1 +1 …".
+  if (cc && cc !== "1") return `+${cc} ${number}${tail}`;
+  const grouped = chunk(number);
+  return `${cc && !grouped.startsWith("+1 ") ? "+1 " : ""}${grouped}${tail}`;
 }
 function chunk(text: string): string {
   const t = text.trim(), m = /^(\+?1)?(\d{3})(\d{3})(\d{4})$/.exec(t.replace(/[\s().-]/g, ""));
