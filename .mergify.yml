@@ -513,6 +513,15 @@ priority_rules:
       - label = urgent
     priority: high
     allow_checks_interruption: false
+  # P-1093 ("Yes, finish-first", 18 Dec; P-1090 enforced by a tool): a PR on the finish list (label finish-list, set
+  # only by finish-list.yml from product/finish-list.txt) goes ahead of the others in its queue. 2500: above the default
+  # medium (2000), below urgent's high (3000), so a main-red fix still goes first; never interrupts a running batch.
+  # Undo: delete this rule.
+  - name: finish-list
+    conditions:
+      - label = finish-list
+    priority: 2500
+    allow_checks_interruption: false
 queue_rules:
   - name: urgent
     batch_size: 1
