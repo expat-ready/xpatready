@@ -64,6 +64,13 @@ Earlier, on fresh isolated copies, each by its usage line (`run-suites.sh --only
 * N3, at 768-780 px the person's name in the header shrinks to "E…" (whole in its tip), a side effect of B1's 144 px floor: left to UI-3a, which replaces the header's name and Sign out with the user menu (lane F, #7789).
 * Its question: at 1440 a name over about 165 characters is cut after 2 lines (the API allows 200, sign-up 120); the concept line from B2 covers up to 1024. Question for the tech lead: recommendation, taken (can be undone): the same rule at every width (2 lines, then "…", whole in its tip and drawer); no code change.
 
+## Full CI on 5fba15b0a1 (after the Approve), fixed
+* `walk j_87` at 400 px: `tests/lib/settings-hub.ts` openHub clicked the side menu's Settings entry, which is in the phone drawer below 768 px now; it opens the drawer first (`openAccountSection`), b93aeba928. J-87 13/0 locally; the other journeys that open the hub below 768 px pass too (j_20 66/0, j_21 18/0, j_35 21/0, j_46 22/0, j_92 24/0).
+* `fast`, BK-2: the phone menu button has `aria-expanded` and no fold arrow; listed in `NOT_FOLD_OUTS` as a menu button (it opens the drawer, not a fold-out section), 5bd2e22af1. 16/16.
+* `fast`, PL-22c: `header-monogram.ts` wrote hex colours; they come from `styles/tokens.tokens.json` now (5bd2e22af1, its import with `type: "json"` for the api project's NodeNext check, faae3fb780). The dark letter colour is now the token's `--erv2-neutral-900` #2d2d2d (it said that token and wrote #111827). PL-22c 28/0, PL-22b 20/0, rules 24/24; `typecheck.mjs` no new errors (15 known, web 0); `vite build` exit 0.
+* At 5bd2e22af1 on a fresh copy: `check_ui4b_header_browser.ts` 30/30, `check_pl11_a11y.ts` 250/250.
+* `wip-cap`: not this lane's (asked on the PR).
+
 ## On the demo
 After merge: http://localhost:4400/home signed in as the Sample firm's Owner, at 1440 and at 390 (open the menu).
 
