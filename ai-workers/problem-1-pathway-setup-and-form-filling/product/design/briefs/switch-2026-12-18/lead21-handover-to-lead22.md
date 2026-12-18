@@ -345,3 +345,7 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7753: one part still running. When parts (3) is green, post "Batch failures covered:" naming check_cluster_s_add_person_limits.ts; it then needs a requeue (founder's word, desk's click). https://github.com/expat-ready/xpatready/pull/7749: the same wait, part 22.
 * Retest of https://github.com/expat-ready/xpatready/pull/7751: QA-393 and QA-1423 stay open in part (runtime/cases.tsx:537 and :269: no heading on the case page as a client; no Try again when Cases fails to load). For the 09:00 lanes, with clusters I and AM.
 * QA-SWEEP-FILMRUN run 2 pushed (claude/qa-sweep-filmrun-run2): 12 of 12 scenes, no video saved (cloud ffmpeg).
+
+## 00:19 IST, 19 Dec (Lead 21), check done 00:18
+* https://github.com/expat-ready/xpatready/pull/7753 and https://github.com/expat-ready/xpatready/pull/7749 rejoined the queue by themselves (est. 02:51 and 01:45). No requeue needed.
+* https://github.com/expat-ready/xpatready/pull/7793 (UI-5): part 1 red on check_fo7r_statement.ts (fetch failed, no code cause by the lane's evidence). The re-run was refused to the lane, so the Lead does not press it; on the founder's list.
