@@ -226,6 +226,24 @@ try {
       hang.status === 503 && hang.body.code === "PASSWORD_CHANGE_UNCONFIRMED" && fake.passwordOf(H.email) === N2 && ended(H.id, "password-unconfirmed") === 1 && lines("platform.staff.password_change_unconfirmed", H.id) === 1, hang.body);
     const hangSelf = await run(H.id, hu.token, { currentPassword: N2, newPassword: N3 });
     ok("QA-1420 fail→safe (Cognito, review r1 I1): after an unknown outcome this session is ended too → 401 SESSION_REVOKED; nothing more written", hangSelf.status === 401 && hangSelf.body.code === "SESSION_REVOKED" && fake.passwordOf(H.email) === N2 && ended(H.id) === 0, hangSelf.body);
+    const G = person("cog-garbled"), gu = fake.add(G.email, N1);
+    clock.t += 1000;
+    fake.applyThenBadBody();
+    const garbled = await run(G.id, gu.token, { currentPassword: N1, newPassword: N2 });
+    ok("QA-1420 fail→safe (review r2 Nit 6): changed at Cognito, then a 200 the SDK cannot read → 503 PASSWORD_CHANGE_UNCONFIRMED; every session ended",
+      garbled.status === 503 && garbled.body.code === "PASSWORD_CHANGE_UNCONFIRMED" && fake.passwordOf(G.email) === N2 && ended(G.id, "password-unconfirmed") === 1 && lines("platform.staff.password_change_unconfirmed", G.id) === 1, garbled.body);
+    const S = person("cog-held"), su = fake.add(S.email, N1);
+    clock.t += 1000;
+    let held: Promise<unknown> = Promise.resolve();
+    fake.applyThenFail("InternalErrorException", async () => {   // a sign-in elsewhere queues for the row now and holds it 7 s, past Prisma's 5 s default
+      const p = spawn(join(BIN, "psql"), [urlOf(DB), "-v", "ON_ERROR_STOP=1", "-q", "-c", `begin; select id from platform_staff where id = '${S.id}' for update; select pg_sleep(7); commit;`], { stdio: "ignore" });
+      held = new Promise((r) => p.on("exit", r));
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    const heldR = await run(S.id, su.token, { currentPassword: N1, newPassword: N2 });
+    await held;
+    ok("QA-1420 fail→safe (breaker r2 N2): the fail-safe waits out a sign-in holding the row for 7 s → 503 PASSWORD_CHANGE_UNCONFIRMED; every session ended; one line",
+      heldR.status === 503 && heldR.body.code === "PASSWORD_CHANGE_UNCONFIRMED" && ended(S.id, "password-unconfirmed") === 1 && lines("platform.staff.password_change_unconfirmed", S.id) === 1, heldR.body);
     const T = person("cog-busy"), tu = fake.add(T.email, N1);
     clock.t += 1000;
     fake.failOnce("TooManyRequestsException");

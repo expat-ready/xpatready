@@ -1,49 +1,85 @@
-# QA-1420 review: staff change their own password (PR #7741)
+# QA-1420 review, round 2: staff change their own password (PR #7741)
 
-Reviewed commit `c1fb6319a7eb027c01f25536099ac601f122bf2f` (branch `claude/runtime-qa1420-change-password`, base origin/main), round 1, fresh context (screen-reviewer). Risky class: permissions and sign-in (REVIEW.md §5).
+Reviewed `git diff c1fb6319a7eb027c01f25536099ac601f122bf2f..0ed4e3b16a9016707b385daf93203eada9494203` only (REVIEW.md §6, round 2 is diff only). Branch `claude/runtime-qa1420-change-password`. Same reviewer as round 1. Risky class: permissions and sign-in (REVIEW.md §5).
 
-**1 Important, 2 Nit, 1 Pre-existing**
+**1 Important, 1 Nit, 0 Pre-existing** (new in this round; round-1 findings are below by number)
 
-Verdict: **Ship after fixes** (Reviewer: Changes). Fix type: root cause (there was no staff change route; now there is one, with a screen).
+Verdict: **Block**. Under REVIEW.md §6, an Important still open after round 2 is a Block, and the tech lead decides. The fix is small: see finding 5.
 
 ## What I ran
-- `tsx studio/tests/check_qa1420_change_password.ts`: 30 passed, 0 failed (local over HTTP plus the Cognito recorded fake).
-- Isolated copy `rev_qa1420` :4433 (PLATFORM_IDENTITY=local), `check_qa1420_change_password_browser.ts 4433 xr_studio_rev_qa1420`: 19/19. Copy stopped.
-- My own walk (scratch Playwright, same copy): keyboard only at 1024 px, Tab reaches Change password, Enter opens it, focus is on Current password, Tab order current › Show › new › Show › Save › Cancel; typed and Enter submits; the live region reads the success words and focus returns to Change password; one `platform.staff.password_changed` line (actor the person, detail `via local`, no password, email or token). 512 px wide (1024 at 200 % zoom): no sideways scroll. Six wrong current passwords: the sixth shows "Not changed · Too many tries. Wait 15 minutes and try again."
-- `graph.mjs --check`: exit 0.
+- `tsx studio/tests/check_qa1420_change_password.ts`: 36 passed, 0 failed.
+- Mutation in a throwaway worktree (scratchpad, since removed; the clone is untouched):
+  - With `lockPerson` removed, the B1 check fails: `{"changed":true,...}`.
+  - With the `PASSWORD_CHANGE_UNCONFIRMED` branch disabled, the three fail-safe checks fail.
+  - So both fixes are proved by tests that fail without them.
+- Isolated copy `rev_qa1420` on :4433 (PLATFORM_IDENTITY=local), `check_qa1420_change_password_browser.ts 4433 xr_studio_rev_qa1420`: 19/19. The copy is stopped.
+- My own walk of the new warning state, on the same copy at 1440 and 1024 px (scratch Playwright):
+  - The local port cannot produce the state, so I routed POST /me/password to the server's 503 PASSWORD_CHANGE_UNCONFIRMED body and wrote the `password-unconfirmed` revocation row.
+  - The result is under finding 5. Screenshot: scratchpad `walk/unconfirmed-1024.png`.
 
-## Brief and claims, checked
-| Claim | Result |
-|---|---|
-| Needs the current password; same rule as sign-up (`passwordBreaksRule`, `PASSWORD_RULE_WORDS`) | Met (code and tests: six rule breaks, each 422 PASSWORD_RULE) |
-| Local stand-in and Cognito; Cognito uses ChangePassword with the session's own access token, never Admin | Met. The bearer the guard checks is the Cognito access token (as `cognito-passkey.ts` uses it); the fake refuses any other operation and the check asserts no Admin op |
-| Other sessions end (AG-1-67), this one goes on | Met on success (revocation at authTime − 1 ms; guard, refresh and `inFirm` all refuse at or before it; test: older 401, this 200). Not met on an unknown provider outcome: Important 1 |
-| One trail line; refusal line on wrong current password | Met (one line each, no secrets; checked in the DB) |
-| Plain-word refusals: wrong current, rule, too many tries | Met, each on its field; 429 in a notice |
-| Screen: My account › Profile, rule first, Show password on both, focus handling | Met (1440, 1024, 390, keyboard); axe 0 serious/critical at 1440 and 390 |
-| Fails on main | Accepted: the API check cannot import `change-password.ts` on main; the browser check stops at the Password row |
+## Round-1 findings, checked
+| # | Round 1 | Now |
+|---|---|---|
+| 1 | **Important**: an unknown Cognito outcome failed open | **Fixed, root cause** (`change-password.ts:134`, `:188-199`). An AbortError, TimeoutError, no status or a 5xx now gives 503 PASSWORD_CHANGE_UNCONFIRMED. In its own transaction, under the person's row lock, it writes a `password-unconfirmed` revocation at max(now, last sign-in, this session's sign-in time). That ends every session, this one included, and writes one `platform.staff.password_change_unconfirmed` line with no secrets. A 4xx refusal (ForbiddenException, a throttle) still ends nothing. This is proved by the 500, the abort past the deadline, this session's later 401, and the throttle cases. |
+| 2 | Nit: the rule was read 2–3 times | Fixed. The form's `aria-describedby` was dropped, so a screen reader hears the rule once, as the field hint. It still shows twice on screen, which is the brief's "rule first" plus the hint, and is acceptable. |
+| 3 | Nit: `aria-expanded` was static | Fixed: the attribute and `aria-controls` are removed, and the browser check no longer asserts them. |
+| 4 | Pre-existing: the stand-in still accepts the Sample password | Unchanged. It is the builder's Question 2, local only. |
+| B1 | Breaker: the change raced a sign-in elsewhere | Fixed (`:155-159`, `:173`). The change now takes the person's row `FOR UPDATE` and reads the newest revocation again under that lock. A session ended meanwhile gets 401 SESSION_REVOKED and nothing changes. The check replays `recordSignIn` in psql, and it fails without the lock. |
+| B3 | Breaker: an impossible current password got the new-password rule | Fixed (`:174`). A current password over 256 characters, or with a space at either end, is now a counted wrong current password, and Cognito is never asked. The check covers it. |
 
-## Findings
-1. **Important** · `api/src/platform/identity/session/change-password.ts:123` (with :149 and :154) · bug class "fail-open on unknown outcome". The provider call is last inside the transaction, so any provider error rolls back the session ending and the trail line. For Cognito that is right when Cognito says no, but not when the outcome is unknown: the 3 s deadline (`COGNITO_DEADLINE_MS`) aborts after Cognito has applied the change, or a 5xx/InternalError arrives after it. Then `mapProviderError` answers 503 "The sign-in service could not be reached. Try again in a minute." Scenario: a person who suspects a stolen session changes their password; Cognito is slow; the password is changed at Cognito, the other (attacker's) sessions stay live, no `password_changed` line is written, and the screen tells them nothing changed. Their retry with the old password is then refused as "That isn't your current password" and counted as a try. This breaks AG-1-67 / SA7-D67 (5) and the brief's "signs out the other sessions or says why not". Fix: when the outcome is unknown (AbortError or TimeoutError, no HTTP status, or a 5xx), fail closed: still write the `password-changed` revocation (ending other sessions is always safe) and one trail line saying the outcome was unknown, and answer in plain words, for example "We could not confirm that your password was changed. Your other sessions were ended to be safe. Sign in next time with your new password; if it does not work, use your old one and change it again." Add a failing test first: `fakeCognitoChangePassword` applies the change, then answers a timeout or 500. Expect the other sessions ended, one line written and the new words shown.
-2. **Nit** · `web/src/modules/platform/account/change-password.tsx:73` · bug class "duplicate text". The rule is shown first (the brief's ask) and again as the New password hint, and the form is also `aria-describedby` the rule. A screen reader hears it two or three times (visible in my 1024 px shot). Fix: drop the hint, or drop the form's `aria-describedby` and keep the hint for the field.
-3. **Nit** · `web/src/modules/platform/account/change-password.tsx:66` · bug class "static ARIA state". `aria-expanded={false}` is constant, and the opener is removed while the form is open, so it never reads expanded and its `aria-controls` points to an id that does not exist yet. Fix: keep the button rendered with `aria-expanded={open}`, or drop both attributes, since focus moves into the form.
-4. **Pre-existing** · `api/src/platform/identity/session/sign-in.ts:99` (AG1-RECOVER's file, not touched here) · bug class "stand-in accepts a shared password". On the local stand-in the Sample password still signs in after a person changes theirs. A change made after an AG1-RECOVER `resetTo` would also not be read. This is local only (Cognito has no stand-in) and is the builder's Question 2. Log it for a follow-up after #7700 merges.
+## Concurrency: what the fixes could have broken
+- **Lock order, change path.** It takes the firm row `FOR NO KEY UPDATE` (`inFirm`), then the person's row `FOR UPDATE`, then the inserts. The inserts take `KEY SHARE` on the firm and person rows.
+- **Lock order, `recordSignIn`** (`service.ts:211`). It takes the person's row `FOR UPDATE`, does a plain read of the firm, then the inserts take `KEY SHARE` on the firm. `KEY SHARE` never conflicts with `NO KEY UPDATE`.
+- **Result: no deadlock.** The two paths meet only on the person's row. The order is the one `PlatformSession.endSessions` (`session/service.ts:77-81`) already uses.
+- **Unconfirmed path.** It takes the person's row, then `KEY SHARE`, which is the same shape as `recordSignIn`.
+- **Lock waits.** The person's lock inherits `lock_timeout` 1.5 s from `lockFirm`, so a long sign-in gives FIRM_BUSY, never a hang. A sign-in for the same person now waits behind the Cognito call (3 s or less), within its transaction limit.
+- **Revocation time on the unconfirmed path.** It is the same formula as `endSessions`, so a later local sign-in is dated after it and lives. A Cognito re-sign-in within the same second could be refused, but that is the existing `endSessions` behaviour, and a real re-sign-in takes longer than that.
+
+## New findings (in this diff)
+5. **Important** · `web/src/modules/platform/account/change-password.tsx:59` and `:76` · Bug class: "state contradicts screen; claim the tests do not prove".
+   - On PASSWORD_CHANGE_UNCONFIRMED, the page shows "Not confirmed … we signed you out everywhere, this device too … Sign in again". The server has ended this session.
+   - The page still shows the whole signed-in app, with its header and Sign out. The form stays open with both typed passwords still in the fields (14 and 18 characters) and Save enabled.
+   - The notice has no sign-in action, and focus stays on Save. Only a reload or the next call (a 401) brings the sign-in card.
+   - The PR body says "The screen shows it as a 'Not confirmed' warning", but no browser check covers the state: the browser diff only drops the `aria-expanded` assertion.
+   - This is a fix PR. The API fixes the root cause; the screen handles only the symptom.
+   - Fix: on that code, clear both fields and end the session here (`session.ts:124 endSession`, with a reason whose words the sign-in card shows), so the sign-in card opens. Or at least close the form and give the Notice an `action` "Sign in again" that does this.
+   - Add a browser check: route the 503 as I did and expect the fields cleared and the sign-in card (or the action).
+6. **Nit** · `api/src/platform/identity/session/change-password.ts:134` · Bug class: "fail-open on a 2xx".
+   - A 2xx whose body the SDK cannot read (a deserialization error carries `httpStatusCode` 200) falls through to `mapProviderError`. That means a 502 with nothing ended, although Cognito changed the password.
+   - It is unlikely, since the body is `{}`.
+   - Fix: `status >= 500 || status < 300` joins the unknown-outcome branch.
 
 ## Questions (left-out work, P-582)
-- The builder's Q3 is fair. Cognito's NotAuthorizedException is read as a wrong current password, so a token Cognito refuses would count as a try. Confirm it in the staging walk with a real pool.
-- The Cognito branch of `features/platform-change-password.ts` `passwordChangeFrom` is not exercised by a check (the check builds `CognitoPasswordChange` directly). Low risk, reading only.
+- The builder's Question 4 is accepted with its reason. A sign-in that Cognito authenticated before the change but that we record after it keeps its session (and ends this one). Following it up with GlobalSignOut after a change is a fair register row for the Lead.
+- If the unconfirmed transaction itself fails (the database is down), its error replaces the 503 and nothing is revoked. That is a double fault, so no finding, but worth one line in the follow-up.
 
-## D1–D20 (one line each; D17 and D20 simulated only)
-D1 job fit 9 (does what the row asks) · D2 concept fit 9 (row's Expected met) · D3 words 9 (plain, field-level) · D4 layout 8 (in-place row; rule repeated, Nit 2) · D5 states 7 (empty, error, busy, done, 429; unknown-outcome state wrong, Important 1) · D6 keyboard 9 (walked) · D7 a11y 8 (axe 0; Nit 3) · D8 responsive 9 (390, 512, 1024, 1440) · D9 errors 8 · D10 authz 9 (@AnyStaff, own account only, current password needed, unknown field refused) · D11 data 9 (one revocation, one line) · D12 concurrency 8 (firm lock, `inFirm` re-check; Important 1) · D13 secrets 9 (none in lines or output; the check scans its own output) · D14 audit 9 · D15 tests 9 (each rule pass and fail; mutation stated) · D16 perf 9 · D17 user walk simulated only · D18 team look 9 · D19 docs/cards 9 · D20 founder walk simulated only.
+## D1–D20 (changes from round 1 only; D17 and D20 simulated only)
+- D5 states: 7, unchanged. The unknown outcome is now safe on the server but contradicted on screen (5).
+- D9 errors: 9 (B3).
+- D12 concurrency: 9 (B1 lock and fail-safe; lock order checked above).
+- D15 tests: 9 (mutations fail).
+- The others are as in round 1.
+- BIC-01–20: N/A (My account is not case-side).
 
-BIC-01–20 (`EXPERIENCE.md` §6): N/A. My account is not a case-side screen.
+## Journey score: 8.5 / 10
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | Change, wrong current, rule, Cancel, and the new password signs in (19/19) |
+| Next step obvious | ½ | Unconfirmed state: "Sign in again" with no way to do it (5) |
+| Plain words | 1 | The new 503 words are plain and say what to try first |
+| Feedback and state | ½ | The warning shows (role status, tone warn), but the page still looks signed in, with the passwords kept (5) |
+| Correct data | 1 | One revocation and one line per outcome; no secrets (API check) |
+| Error recovery | 1 | A reload gives the sign-in card; the race gives 401 |
+| Accessibility and sizes | 1 | axe 0 at 1440 and 390 (builder) and on my unconfirmed state at 1440 and 1024 |
+| Speed | 1 | No step over 1 s locally, except the deliberate race wait |
+| Visual quality | 1 | Team look (screenshot) |
+| Trust and sources | 1 | Sample banner; no AI |
 
-## Journey score: 8 / 10
-The person journeys pass: open, wrong current, rule, too many tries, Cancel, change, still signed in, new password signs in. They pass at 1440, 1024 and 390 px and keyboard only. Marked down for the unknown-outcome path (Important 1). No criterion is at 0.
+No criterion is at 0. Pass on the score, but finding 5 is open.
 
 ## Could not check
-- A live Cognito pool (US$0; recorded fake only).
-- CI status on the head: GitHub GraphQL is not reachable from this session.
-- Breaker findings: not mine to give.
+- A live Cognito pool. The recorded fake only, at US$0.
+- CI on this head.
+- A real screen reader.
 
-Reviewer: Changes c1fb6319a7eb027c01f25536099ac601f122bf2f
+Reviewer: Block 0ed4e3b16a9016707b385daf93203eada9494203

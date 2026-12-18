@@ -40,6 +40,7 @@ const R = sql(`select email from platform_staff where actor_id = 'user-R'`);
 const WORDS = {
   currentWrong: "That isn't your current password.",
   changed: "Your password was changed. You've been signed out on your other devices; this one stays signed in.",
+  unconfirmed: "We couldn't confirm the change with the sign-in service, so we signed you out everywhere, this device too, to be safe. Sign in again: try your new password first; if it is refused, use your current one.",
 };
 const SAMPLE = "Sample-pass-01", N1 = "Harbour-light-2026", BAD_PW = "Not-mine-at-all-42";
 function totp(secret: Buffer, at: number): string {
@@ -178,6 +179,20 @@ try {
   const toggleBox = await m.p.locator("[data-password-toggle]").first().boundingBox();
   ok("QA-1420: Show password is at least 24 px tall at 390 (WCAG 2.5.8)", !!toggleBox && toggleBox.height >= 24, toggleBox);
   await m.p.screenshot({ path: join(SHOTS, "change-password-390.png"), fullPage: true });
+  // Review r2 Important 5: the unknown outcome (Cognito only; the local stand-in cannot give it, so its 503 is played here).
+  await m.p.route("**/api/platform/me/password", (r) => r.fulfill({ status: 503, contentType: "application/problem+json",
+    body: JSON.stringify({ type: "https://expatready.local/problems/password-change-unconfirmed", title: "Not confirmed", status: 503, detail: WORDS.unconfirmed, code: "PASSWORD_CHANGE_UNCONFIRMED" }) }));
+  await m.p.getByLabel("Current password", { exact: true }).fill(SAMPLE); await m.p.getByLabel("New password", { exact: true }).fill(N1);
+  await m.p.getByRole("button", { name: "Save new password" }).click();
+  const warn = m.p.locator("[data-change-password-unconfirmed]");
+  await warn.waitFor({ timeout: 10_000 }).catch(() => {});
+  ok("QA-1420 fail→safe (review r2 I5): an unconfirmed change closes the form (nothing typed kept), says the server's words as a warning and offers Sign in again",
+    (await warn.count()) === 1 && (await warn.innerText()).trim() === WORDS.unconfirmed && (await m.p.locator("[data-change-password-form]").count()) === 0
+      && (await m.p.locator("input[data-current-password], input[data-new-password]").count()) === 0 && (await m.p.getByRole("button", { name: "Sign in again" }).count()) === 1);
+  const a3 = await axe(m.p); ok("QA-1420: axe clean at 390 with the unconfirmed warning", a3.length === 0, a3.join(" | ") || undefined);
+  await m.p.screenshot({ path: join(SHOTS, "change-password-unconfirmed-390.png"), fullPage: true });
+  await m.p.getByRole("button", { name: "Sign in again" }).click();
+  ok("QA-1420 fail→safe (review r2 I5): Sign in again ends the session here and opens the sign-in card", await m.p.locator("[data-sign-in-again]").waitFor({ timeout: 10_000 }).then(() => true, () => false));
   await m.ctx.close();
   ok("QA-1420: no page error in any browser", errors.length === 0, errors);
 } finally {

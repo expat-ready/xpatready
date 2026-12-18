@@ -7,7 +7,7 @@
 import * as React from "react";
 import { Button, Field, Notice } from "@/components/ui/controls";
 import { PasswordInput } from "@/components/ui/password-input";
-import { StaffApiError } from "../session";
+import { endSession, StaffApiError } from "../session";
 import { staffChange } from "../staff/step-up";
 
 /** The rule as the server words it (provider.ts PASSWORD_RULE_WORDS; the web cannot import the API, so
@@ -26,6 +26,8 @@ export const CHANGE_PAGE_WORDS = {
   same: "Choose a password that is different from your current one.",
   changed: "Your password was changed. You've been signed out on your other devices; this one stays signed in.",
   failed: "Your password was not changed. Please try again.",
+  notConfirmed: "Not confirmed",
+  signInAgain: "Sign in again",
 } as const;
 /** The rule as the server checks it (provider.ts passwordBreaksRule): said here before sending, the server decides. */
 const breaksRule = (p: string) => p.length < 12 || p.length > 256 || !/[A-Z]/.test(p) || !/[a-z]/.test(p) || !/[0-9]/.test(p) || p.trim() !== p;
@@ -34,8 +36,9 @@ export function ChangePassword() {
   const [open, setOpen] = React.useState(false);
   const [current, setCurrent] = React.useState(""), [next, setNext] = React.useState("");
   const [errors, setErrors] = React.useState<{ current?: string | null; next?: string | null }>({});
-  const [error, setError] = React.useState<{ words: string; unconfirmed?: boolean } | null>(null), [done, setDone] = React.useState(false), [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<{ words: string } | null>(null), [done, setDone] = React.useState(false), [busy, setBusy] = React.useState(false);
   const opener = React.useRef<HTMLButtonElement>(null), currentField = React.useRef<HTMLInputElement>(null), nextField = React.useRef<HTMLInputElement>(null);
+  const [unconfirmed, setUnconfirmed] = React.useState<string | null>(null);
   const formId = React.useId();
   const close = (changed: boolean) => {
     setOpen(false); setCurrent(""); setNext(""); setErrors({}); setError(null); setDone(changed);
@@ -56,9 +59,20 @@ export function ChangePassword() {
     } catch (x) {
       if (x instanceof StaffApiError && x.field("currentPassword")) { setCurrent(""); setErrors({ current: x.field("currentPassword") }); requestAnimationFrame(() => currentField.current?.focus()); }
       else if (x instanceof StaffApiError && x.field("newPassword")) { setErrors({ next: x.field("newPassword") }); requestAnimationFrame(() => nextField.current?.focus()); }
-      else setError({ words: x instanceof StaffApiError ? x.message : CHANGE_PAGE_WORDS.failed, unconfirmed: x instanceof StaffApiError && x.problem.code === "PASSWORD_CHANGE_UNCONFIRMED" });
+      else if (x instanceof StaffApiError && x.problem.code === "PASSWORD_CHANGE_UNCONFIRMED") {
+        // Review r2 Important 5: the server ended every session, this one too, so the page does as it says: the form closes,
+        // nothing typed is kept, and the warning keeps the server's words (which password to try) with "Sign in again".
+        setOpen(false); setCurrent(""); setNext(""); setErrors({}); setError(null); setDone(false); setUnconfirmed(x.message);
+      }
+      else setError({ words: x instanceof StaffApiError ? x.message : CHANGE_PAGE_WORDS.failed });
     } finally { setBusy(false); }
   };
+  if (unconfirmed) return (
+    <div data-change-password>
+      <Notice tone="warn" title={CHANGE_PAGE_WORDS.notConfirmed}><span data-change-password-unconfirmed>{unconfirmed}</span></Notice>
+      <Button type="button" size="sm" className="mt-2" onClick={() => endSession("SIGN_IN_AGAIN")} data-change-password-sign-in-again>{CHANGE_PAGE_WORDS.signInAgain}</Button>
+    </div>
+  );
   return (
     <div data-change-password>
       {!open ? <>
@@ -73,7 +87,7 @@ export function ChangePassword() {
           <Field label={CHANGE_PAGE_WORDS.next} hint={errors.next ? undefined : PASSWORD_RULE_WORDS} error={errors.next}>
             <PasswordInput ref={nextField} value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" maxLength={1000} readOnly={busy} data-new-password />
           </Field>
-          {error ? <Notice tone={error.unconfirmed ? "warn" : "danger"} title={error.unconfirmed ? "Not confirmed" : "Not changed"}><span data-change-password-error>{error.words}</span></Notice> : null}
+          {error ? <Notice tone="danger" title="Not changed"><span data-change-password-error>{error.words}</span></Notice> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" busy={busy} data-change-password-save>{CHANGE_PAGE_WORDS.save}</Button>
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => close(false)} data-change-password-cancel>{CHANGE_PAGE_WORDS.cancel}</Button>

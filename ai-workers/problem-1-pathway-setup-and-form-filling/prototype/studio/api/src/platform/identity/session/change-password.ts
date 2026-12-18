@@ -131,7 +131,7 @@ export class CognitoPasswordChange implements PasswordChangePort {
       if (name === "InvalidPasswordException" || name === "InvalidParameterException") return ruleBroken();
       if (name === "PasswordHistoryPolicyViolationException") return fieldError("newPassword", CHANGE_WORDS.used, "PASSWORD_USED_BEFORE");
       if (name === "LimitExceededException" || name === "TooManyRequestsException") return tooMany();
-      if (name === "AbortError" || name === "TimeoutError" || !status || status >= 500) {
+      if (name === "AbortError" || name === "TimeoutError" || !status || status < 300 || status >= 500) {   // review r2 Nit 6: a 2xx the SDK could not read changed it too
         console.warn(`password-change: Cognito ChangePassword outcome unknown (${name}${status ? ` ${status}` : ""})`);
         return unconfirmed();
       }
@@ -187,15 +187,17 @@ export class StaffPasswordChange {
           detail: { staffId: actor.staffId, why: "wrong current password" }, before: null, after: null })));
       } else if (code === "PASSWORD_CHANGE_UNCONFIRMED") {
         // Fail safe (review r1 I1): the password may have changed, so the other sessions end all the same, with one line.
-        await withFirm(actor.firmId, () => this.db.$transaction(async (tx) => {
+        // Breaker r2 N2: its own longer waits (Prisma's 5 s default lost it to a sign-in holding the row), the try given back either way.
+        try { await withFirm(actor.firmId, () => this.db.$transaction(async (tx) => {
+          await tx.$executeRaw`set local lock_timeout = '15s'`;
           await tx.$queryRaw`select id from platform_staff where id = ${actor.staffId}::uuid and firm_id = ${firmScope(actor.firmId).firmId}::uuid for update`;
           const last = (await tx.platformStaff.findFirst({ where: firmScope(actor.firmId, { id: actor.staffId }), select: { lastSignInAt: true } }))?.lastSignInAt?.getTime() ?? 0;
           await tx.platformSessionRevocation.create({ data: { firmId: actor.firmId, staffId: actor.staffId, revokedAt: new Date(Math.max(this.clock.now(), last, Math.round(actor.authTime * 1000))), reason: "password-unconfirmed" } });
           await auditStaff(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), action: "platform.staff.password_change_unconfirmed", entityKey: actor.staffId,
             summary: "a staff member's password change could not be confirmed by the sign-in service; every session of theirs was ended to be safe", detail: { staffId: actor.staffId, via: this.port.via },
             before: null, after: { sessionsEnded: "password-unconfirmed" } });
-        }));
-        this.tries.give(actor.staffId);
+        }, { maxWait: 10_000, timeout: 20_000 })); }
+        finally { this.tries.give(actor.staffId); }
       } else this.tries.give(actor.staffId);   // not a wrong password (busy, a rule, the session ended): the try is given back
       throw e;
     }

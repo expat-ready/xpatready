@@ -28,7 +28,7 @@ const policyOk = (p: string) => p.length >= 12 && /[A-Z]/.test(p) && /[a-z]/.tes
 export function fakeCognitoChangePassword(o: { limit?: number; history?: number } = {}) {
   const limit = o.limit ?? 5, history = o.history ?? 3;
   const users = new Map<string, User>(), byToken = new Map<string, User>(), seen: { op: string; body: Body; target: string }[] = [];
-  let failNext: string | null = null, afterApply: string | null = null, hangMs = 0;
+  let failNext: string | null = null, afterApply: string | null = null, beforeFail: (() => Promise<void>) | null = null, hangMs = 0, badBody = false;
   async function answer(req: HttpRequest, signal?: AbortSignal) {
     const raw = typeof req.body === "string" ? req.body : req.body ? new TextDecoder().decode(req.body as Uint8Array) : "";
     const target = String(req.headers["x-amz-target"] ?? req.headers["X-Amz-Target"] ?? ""), op = target.split(".")[1] ?? "", body: Body = raw ? JSON.parse(raw) : {};
@@ -43,7 +43,7 @@ export function fakeCognitoChangePassword(o: { limit?: number; history?: number 
     if (!policyOk(next)) return error(400, "InvalidPasswordException", "Password does not conform to policy.");
     if (u.passwords.slice(0, history).includes(next)) return error(400, "PasswordHistoryPolicyViolationException", "Password has previously been used.");
     u.passwords.unshift(next); u.wrong = 0;
-    if (afterApply) { const t = afterApply; afterApply = null; return error(t === "InternalErrorException" ? 500 : 400, t, "Refused."); }
+    if (afterApply) { const t = afterApply; afterApply = null; if (beforeFail) { const f = beforeFail; beforeFail = null; await f(); } return error(t === "InternalErrorException" ? 500 : 400, t, "Refused."); }
     if (hangMs) {   // as a real handler: the SDK's abortSignal ends the wait with an AbortError (the change already made)
       const ms = hangMs; hangMs = 0;
       await new Promise<void>((resolve, reject) => {
@@ -51,6 +51,7 @@ export function fakeCognitoChangePassword(o: { limit?: number; history?: number 
         signal?.addEventListener("abort", () => { clearTimeout(t); reject(Object.assign(new Error("Request aborted"), { name: "AbortError" })); }, { once: true });
       });
     }
+    if (badBody) { badBody = false; return { response: { statusCode: 200, headers: { "content-type": "application/x-amz-json-1.1", "x-amzn-requestid": "qa1420-recorded-0002" }, body: Readable.from([Buffer.from("{not json")]) } }; }
     return json(200, {});
   }
   return {
@@ -59,8 +60,11 @@ export function fakeCognitoChangePassword(o: { limit?: number; history?: number 
     add(email: string, password: string) { const u: User = { email, token: `access.${randomBytes(24).toString("base64url")}`, passwords: [password], wrong: 0 }; users.set(email, u); byToken.set(u.token, u); return u; },
     passwordOf(email: string) { return users.get(email)?.passwords[0]; },
     failOnce(type: string) { failNext = type; },
-    applyThenFail(type: string) { afterApply = type; },
+    /** Changes the password, then fails with `type`; `before` runs first (a test starts a competing lock there). */
+    applyThenFail(type: string, before?: () => Promise<void>) { afterApply = type; beforeFail = before ?? null; },
     applyThenHang(ms: number) { hangMs = ms; },
+    /** Changes the password, then answers 200 with a body the SDK cannot read (review r2 Nit 6). */
+    applyThenBadBody() { badBody = true; },
     requestHandler: { async handle(req: HttpRequest, o?: { abortSignal?: AbortSignal }) { return answer(req, o?.abortSignal); }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
   };
 }
