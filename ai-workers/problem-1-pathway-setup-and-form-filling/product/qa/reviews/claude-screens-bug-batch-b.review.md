@@ -112,3 +112,24 @@ Nit (new, not blocking): the W1 concept's BR-1 line still begins with "unknown t
 Verdict: Approve. The suite that went red on round 1 is updated to the new rule and checks it for real; the builder's run-suites figures (s5 52/52, bug-batch-b 26/26) match the diff, and the pure one reruns 26/26 here.
 
 Reviewer: Approve c8ca19ab7d9a08090cb1aa8a83e2c986732c4ae1
+
+## Round 4
+Fresh reviewer, diff only: `git diff c25d3bb0e7 6e160e53c4` (head 6e160e53c4e3ab9e6cfb727cf2ee1484ffb62a6e): the sweep's NO_ID rule, the `/review/edition/:id` row and the PR body section. 0 Important, 2 Nit, 0 Pre-existing that this diff makes worse.
+
+1. **Does the rule hide a real access fault?** No.
+   * The rows whose address holds `NO_ID` without a Sample row (read from `route-access.ts` on the head) are `/review/merge/:id`, `/review/held/:id`, `/review/edition/:id`, `/review/form-fields/:id`, `/c/:id/jobs/:jobId`, `/ai/:batchId` and `/cases/:id/sheet/:itemId`. All seven are plane `studio`, key null. `allowed()` returns true for every role on `studio`, so no permission is being judged on them; a firm, system or portal row is not touched (their `NO_ID` addresses are fallbacks, already in `notes`).
+   * At a made-up id there is no real page to see, so before this change the sweep could only ever check "past sign-in, something drawn". On main it passed only because each page's own error state (`ErrorState` without `data-route-error`) was read as "page".
+   * The lenient branch is the existing fallback rule, unchanged: not-found or not-allowed, and no 401/403 call but the two side calls. A data call refused for an allowed role still fails it. A real Sample address still has to be "page".
+   * `noSample` is keyed by route, and each route has one address, so the widening cannot spread to another address.
+   * `page-error:` findings (error state, blank) are separate and unchanged.
+2. **`/review/edition/:id` row:** right. `EditionImpactPage` (`web/src/pages/review-items.tsx:375-376`) reads `/intake/held/${id}/impact`. `impact.ts:270-273` looks the id up in `intakeItem` (404 when missing, 409 when it is not a held new edition). The app's own links (`review-queue.ts:258`, `runs.ts:116`) pass a held intake item id. A `form_edition` id is never an `intakeItem` id, so main's sweep always got the 404 drawn as "The impact could not be shown" and counted it as "page". It never saw the real impact page. `NO_ID`, like `/review/held/:id`, is honest about that.
+3. **Other checks:** `NO_ID` is now exported and imported; `node --check` parses the sweep, and importing `route-access.ts` lists the seven rows above. `known-findings.json` is unchanged. No personal names.
+
+Nit 1: the new comment says the allowed role "gets past sign-in and not-allowed", but the branch it points to also accepts `not-allowed` (the older comment above it has the same mismatch). On these seven studio rows no page draws `[data-no-access]` (no studio page uses `NoAccess`), so nothing is hidden today. Narrowing the `NO_ID` part to `not-found` only, or rewording the comment, would make the rule match its words.
+Nit 2: `/review/edition/:id` could get a Sample row (`select '/review/edition/' || id from intake_item where status = 'HELD' and outcome = 'new_edition_held' limit 1`) with `NO_ID` as its fallback. Then the sweep would see the real impact page whenever the data holds a held new edition. The seeded data probably holds none, so this is optional.
+
+Not rerun here: the browser sweep (the builder reports 10/10 through `run-suites.sh --only`, 162 routes × 5 roles). I had no concrete doubt that needed a browser.
+
+Verdict: Approve. The rule covers only no-permission studio rows opened at a made-up id, keeps the "no refused call" guard, and the edition row's old Sample was itself a wrong id.
+
+Reviewer: Approve 6e160e53c4e3ab9e6cfb727cf2ee1484ffb62a6e
