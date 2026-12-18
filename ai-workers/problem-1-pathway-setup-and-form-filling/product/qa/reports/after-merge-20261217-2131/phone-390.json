@@ -1,0 +1,134 @@
+{
+  "results": [
+    {
+      "moment": "M1a client link: first screen (code request)",
+      "completes": true,
+      "hscroll": 0,
+      "clipped": [],
+      "small": [],
+      "overlaps": [],
+      "focus": "visible on 6 Tab stops",
+      "axe": [],
+      "shot": "m1a-390-link-open.png",
+      "note": "link sent 201; token read"
+    },
+    {
+      "moment": "M1b client link: consent screen",
+      "completes": true,
+      "hscroll": 0,
+      "clipped": [],
+      "small": [],
+      "overlaps": [],
+      "focus": "visible on 6 Tab stops",
+      "axe": [],
+      "shot": "m1b-390-consent.png",
+      "note": "consent shown"
+    },
+    {
+      "moment": "M1 client link: the questions show after consent",
+      "completes": true,
+      "hscroll": 0,
+      "clipped": [],
+      "small": [],
+      "overlaps": [],
+      "focus": "visible on 8 Tab stops",
+      "axe": [],
+      "shot": "m1-390-questions.png",
+      "note": "session ok; consent clicked"
+    },
+    {
+      "moment": "M2a questionnaire: a part opened",
+      "completes": true,
+      "hscroll": 0,
+      "clipped": [],
+      "small": [],
+      "overlaps": [],
+      "focus": "visible on 8 Tab stops",
+      "axe": [],
+      "shot": "m2a-390-part.png",
+      "note": "/link?part=1"
+    },
+    {
+      "moment": "M2b questionnaire: after Save and continue",
+      "completes": true,
+      "hscroll": 0,
+      "clipped": [],
+      "small": [],
+      "overlaps": [],
+      "focus": "visible on 8 Tab stops",
+      "axe": [],
+      "shot": "m2b-390-after-save.png",
+      "note": "moved to part 2: true"
+    },
+    {
+      "moment": "M2 questionnaire filled and saved",
+      "completes": true,
+      "hscroll": 0,
+      "clipped": [],
+      "small": [],
+      "overlaps": [],
+      "focus": "visible on 8 Tab stops",
+      "axe": [],
+      "shot": "m2-390-saved.png",
+      "note": "chose \"Single\" and No; save answered 200; after reload: \"Single\", No checked; alerts []"
+    },
+    {
+      "moment": "M3 document upload",
+      "completes": true,
+      "hscroll": 0,
+      "clipped": [],
+      "small": [],
+      "overlaps": [],
+      "focus": "visible on 7 Tab stops",
+      "axe": [],
+      "shot": "m3-390-upload.png",
+      "note": "file chooser opened; status words shown"
+    },
+    {
+      "moment": "M4a signing: the signing page opens",
+      "completes": true,
+      "hscroll": 0,
+      "clipped": [],
+      "small": [],
+      "overlaps": [],
+      "focus": "visible on 6 Tab stops",
+      "axe": [],
+      "shot": "m4a-390-sign-open.png",
+      "note": "request 201; link read"
+    },
+    {
+      "moment": "M4 signing: signed",
+      "completes": true,
+      "hscroll": 0,
+      "clipped": [],
+      "small": [],
+      "overlaps": [],
+      "focus": "no control on the page",
+      "axe": [],
+      "shot": "m4-390-signed.png",
+      "note": "signed state shown; stand-in signing page (P-561, no vendor)"
+    },
+    {
+      "moment": "M5 staff Home on a phone (case officer)",
+      "completes": true,
+      "hscroll": 0,
+      "clipped": [
+        "p \"Sample immigration firm\"",
+        "span \"Jordan Reyes\"",
+        "off-screen a \"Reports\"",
+        "off-screen a \"Complaints\"",
+        "off-screen a \"Video\"",
+        "off-screen a \"Calendar\"",
+        "off-screen a \"Email\"",
+        "off-screen a \"Notifications\""
+      ],
+      "small": [],
+      "overlaps": [],
+      "focus": "visible on 8 Tab stops",
+      "axe": [],
+      "shot": "m5-390-home.png",
+      "note": "h1 \"Home\""
+    }
+  ],
+  "pageErrors": []
+}
