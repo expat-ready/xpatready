@@ -17,6 +17,8 @@ import { navSections } from "../web/src/modules/platform/nav-config.ts";   // AD
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { hubPaths } from "../web/src/modules/platform/settings/hub-sections.ts";   // ADOPT-13
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutViaUserMenu, signOutShown, visibleAccountSections, openAccountSection, staffMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4561), DBNAME = process.argv[3] ?? "xr_studio_screens_pf6a";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -73,7 +75,7 @@ async function signInByCard(p: Page, email: string) {
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 const profileShown = (p: Page, name: string) => p.locator("[data-account]", { hasText: name }).waitFor({ timeout: 20_000 });
-const clickProfile = (p: Page) => p.locator('[data-staff-menu] [data-account-section="/account"]').click();
+const clickProfile = (p: Page) => openAccountSection(p, "/account");
 
 // ------------------------------------------------------------------------------------------------------------- DW1
 const p1 = await newPage();
@@ -92,7 +94,7 @@ await shot(p1, "my-account-1440");
 const meR = await (await staffCall((await p1.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session")!).token)) as string, "GET", "/platform/me")).json() as { keys: string[] };
 // NAV-HOME-FIX (R1.80, the tech lead on #7525): the Work group's Home entry is drawn as the "Work" heading, so the entries
 // are compared by their address (data-account-section), not by their words.
-const items = await p1.locator('[data-staff-menu] [data-account-section]').evaluateAll((es) => es.map((e) => e.getAttribute("data-account-section") ?? ""));
+const items = await staffMenu(p1).locator('[data-account-section]').evaluateAll((es) => es.map((e) => e.getAttribute("data-account-section") ?? ""));
 // ADOPT-05 (the tech lead on #6626, Q1 (A)): the entries now sit in four groups, so the menu's items are every visible
 // ACCOUNT_SECTIONS entry, none dropped or added (same set), in the nav config's group order (same order as it draws).
 // ADOPT-13 (the tech lead's Q1 (A)): the firm entries the settings hub holds are not in the side menu (one Settings entry).
@@ -180,7 +182,7 @@ await full.addInitScript(() => { Storage.prototype.setItem = () => { throw new D
 await full.goto(`${BASE}${link3}`); await homeShown(full); await clickProfile(full); await profileShown(full, `pf6a-c-${run}@example.com`);
 ok("PF-6a DW3 (break M3): with storage writes refused, the new person's account shows, never the older stored person", !(await full.locator("main").innerText()).includes(T.email));
 const meCalls = () => seen.filter((s) => s.page === full && s.path === "/api/platform/me").length, m0 = meCalls();
-await full.locator("header").getByRole("button", { name: "Sign out" }).click(); await full.locator("[data-door-sign-in]").first().waitFor({ timeout: 15_000 }); await full.waitForTimeout(1500);   // SIGNIN-LANDING (R1.80): the front door
+await signOutViaUserMenu(full); await full.locator("[data-door-sign-in]").first().waitFor({ timeout: 15_000 }); await full.waitForTimeout(1500);   // SIGNIN-LANDING (R1.80): the front door
 ok("PF-6a DW5 (break M3): with storage writes refused, Sign out ends the session with no call loop", meCalls() - m0 < 5 && (await full.locator("[data-staff-name]").count()) === 0, meCalls() - m0);
 // Break m2: a late 401 for a session already replaced leaves the newer session alone.
 const late = await newPage(1440, await apiSignIn(T.email)); await late.goto(`${BASE}/account`); await profileShown(late, T.email);
@@ -197,7 +199,7 @@ ok("PF-6a DW2 (break m2): a late 401 for a replaced session leaves the newer ses
 // DW3 fail side: the holder's drop is what keeps it out: an answer kept under ["pf"] for R would have shown (checked above by
 // the observer); here the reverse: signing back in as R shows R, never the new person.
 // SIGNIN-LANDING (R1.80): Sign out opens the front door; its Sign in opens the card on /home, and Profile is reached by the menu.
-await sw.locator("header").getByRole("button", { name: "Sign out" }).click(); await sw.locator("[data-door-sign-in]").first().click(); await signInByCard(sw, R.email); await homeShown(sw); await clickProfile(sw); await profileShown(sw, R.email);
+await signOutViaUserMenu(sw); await sw.locator("[data-door-sign-in]").first().click(); await signInByCard(sw, R.email); await homeShown(sw); await clickProfile(sw); await profileShown(sw, R.email);
 ok("PF-6a DW3 pass: signing out and in as another person shows only that person's account", !(await sw.locator("main").innerText()).includes(newEmail));
 
 // ------------------------------------------------------------------------------------------------------------- DW5
@@ -222,8 +224,8 @@ ok("PF-6a DW5: the server refuses the old token after Sign out", (await staffCal
 // ------------------------------------------------------------------------------------------------------- DW8, DW6
 for (const w of [375, 1024, 1440]) {
   const p = await newPage(w, await apiSignIn(O.email)); await p.goto(`${BASE}/account`); await profileShown(p, O.email);
-  ok(`PF-6a DW8 My account (${w} px): the person's name and Sign out are in the header`, (await p.locator("[data-staff-name]").innerText()) === O.name && (await p.locator("header").getByRole("button", { name: "Sign out" }).isVisible()));
-  ok(`PF-6a DW8 My account (${w} px): the My account menu is reachable at this width`, (await p.locator("[data-account-section]:visible").count()) >= 1);
+  ok(`PF-6a DW8 My account (${w} px): the person's name and Sign out are in the header`, (await p.locator("[data-staff-name]").innerText()) === O.name && (await signOutShown(p)));
+  ok(`PF-6a DW8 My account (${w} px): the My account menu is reachable at this width`, (await visibleAccountSections(p).count()) >= 1);
   await axe(`PF-6a DW8 My account (${w} px)`, p); await noSideways(`PF-6a DW8 My account (${w} px)`, p); await shot(p, `my-account-${w}`);
   const e = await newPage(w, await apiSignIn(T.email)); await e.goto(`${BASE}/account`); await profileShown(e, T.email);
   await apiSignIn(T.email); await e.reload(); await e.locator("[data-signed-in-elsewhere]").waitFor({ timeout: 15_000 });

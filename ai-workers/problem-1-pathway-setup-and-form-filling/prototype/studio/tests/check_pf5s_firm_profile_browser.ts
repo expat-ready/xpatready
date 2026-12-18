@@ -25,6 +25,8 @@ import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/a
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { hubItem, openHub } from "./lib/settings-hub.ts";   // ADOPT-13: the firm entries sit in the settings hub
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { staffMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4747), process.argv[3] ?? "xr_studio_pf5sfp"];
@@ -91,7 +93,7 @@ const axeAll: string[] = [];
 let failed = 0;
 try {
   // ---------------------------------------------------------------------------------------------- FP1
-  const po = await tab(TOWNER); await po.goto(`${BASE}/account`); await po.locator('[data-staff-menu]').waitFor({ timeout: 60_000 });
+  const po = await tab(TOWNER); await po.goto(`${BASE}/account`); await staffMenu(po).waitFor({ timeout: 60_000 });
   await openHub(po);   // ADOPT-13: Firm profile is in the settings hub (Settings in the side menu)
   const entry = hubItem(po, "/platform/firm-profile");
   ok("PF-5s S5 FP1 pass: My account offers \"Firm profile\" to the Owner, and it opens the page", (await entry.innerText()).trim() === "Firm profile" && (await entry.click(), await po.locator("[data-profile-section=details]").waitFor({ timeout: 20_000 }).then(() => true, () => false)));

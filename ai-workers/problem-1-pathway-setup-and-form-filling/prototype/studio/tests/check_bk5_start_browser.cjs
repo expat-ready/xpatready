@@ -17,6 +17,7 @@
 const path = require("node:path"); const fs = require("node:fs"); const { execFileSync } = require("node:child_process");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { whereLine } = require("./lib/shell.cjs"); // UI-SHELL-TESTS: the shell's moving parts, read in one place
 const PORT = Number(process.argv[2] ?? 4451), DB = process.argv[3] ?? "xr_studio_screens_bk5", NAME = DB.replace(/^xr_studio_/, "");
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -61,7 +62,7 @@ const LONG = 400000;
   await p.keyboard.press("Enter");
   await p.waitForURL(`${BASE}/start`, { timeout: 10000 });
   const ll0 = await lastLoaded();
-  const line = (await p.locator("[data-where]").first().innerText()).replace(/\s+/g, " ");
+  const line = (await whereLine(p).first().innerText()).replace(/\s+/g, " ");
   step("BK-5: one name: the line says Demo › Starting points, the tab and the heading say Starting points, with a Demo pill", /Demo › Starting points/.test(line) && (await p.title()) === "Starting points · ExpatReady · Content" && (await p.getByRole("heading", { level: 1 }).innerText()).replace(/\s+/g, " ") === "Starting points Demo", { line, title: await p.title() });
   step("BR-4: an empty demo reads \"Last loaded: Nothing set up\" and that card says Last loaded", /Last loaded: Nothing set up/.test(ll0) && await door("blank").getByText("Last loaded").count() === 1, ll0);
   const filledButtons = await p.locator("[data-start-doors] .bg-primary").count();
