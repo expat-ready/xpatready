@@ -11,3 +11,10 @@ Founder decisions (typed to Founder desk 6, 16:1x IST, AskUserQuestion, all "Rec
 **Do:** one PR, branch `claude/bug-cluster-c-shell-frame`. Fix the root cause once (shared code), then each row through it. New check `tests/check_cluster_c_shell_frame.ts` (browser, both widths) with one line per row.
 **Rules (every PR):** one cluster = one PR (P-1114). Never `gh pr create`: push the branch with `qa/reviews/<branch>.pr-body.md` and the qa PR opener App opens the draft. A fresh Opus reviewer gives "Reviewer: Approve <full head sha>"; breaker no. Merge main only on conflict (P-270). Live AI off. US$0. Push after every step (P-557). Questions as "Question for the tech lead" PR comments. The PR body lists "Fixes QA-…" for every row it closes, so the qa retest lane retests them. Start only while fewer than 8 PRs are approved and unmerged (P-1113), or when the desk starts you.
 **Done when:** CI is green on the head; a reviewer Approve is on the head; each row's steps pass on a fresh isolated copy at 1440 and 390 px, axe 0; the new check passes twice and fails on main; standard time 6 h (P-1111). Stop after 3 tries on any step and report the refused text word for word on the PR.
+
+## Added by Lead 20, 18 Dec 16:5x IST (new account)
+Item: R1.80
+
+Model: Opus 5.5, effort: medium (P-608, P-788).
+
+**Do it yourself:** use your own tools: git (fetch, commit, push to this lane's branch only), the studio's test scripts on an isolated copy, `product/tools/` scripts, and the visible browser for shots. Start with `bash product/tools/cloud-setup.sh`. Before any write, `git fetch` and check that no commit on the branch is under 30 minutes old; if one is, another session may own it: stop and report. If a permission is refused, report the text word for word and stop that step.

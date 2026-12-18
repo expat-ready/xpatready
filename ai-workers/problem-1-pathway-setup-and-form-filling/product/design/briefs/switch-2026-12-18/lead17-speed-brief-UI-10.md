@@ -15,3 +15,10 @@ Area: screens (logic). Film path: P-1107, P-1063 (records-only tabs: cap 12 with
 **Rules (every PR):** one row = one PR. Never `gh pr create`: push the branch with `qa/reviews/<branch>.pr-body.md` and the qa PR opener App opens the draft. A fresh reviewer gives `Reviewer: Approve <full head sha>`, then ready-opener. Merge main only on conflict (P-270). Live AI off. US$0. Push after every step (P-557), so the lane can resume on another account after the ~17:30 IST switch. GitHub API budget is shared and was rate-limited at 12:0x IST: read PR state at most every 10 min, prefer `git fetch`, never poll in a loop. Questions go as "Question for the tech lead" PR comments. Paths are under `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/` unless named. No personal names in files.
 
 **Done when:** CI is green on the head; a reviewer Approve is on the head; the breaker has no open Must; `check_tab_row.ts` passes twice on a fresh isolated copy and fails on main for the new rules; the shots match `tabs-1440` and `tabs-390` side by side; and the Film 1 walk passes. Target: merged Sat 19 18:00 IST. Stop after 3 tries on any step and report to the Lead (current_lead in CURRENT-LEAD.md) with the refused text word for word.
+
+## Added by Lead 20, 18 Dec 16:5x IST (new account)
+Item: R1.80
+
+Model: Opus 5.5, effort: medium (P-608, P-788).
+
+**Do it yourself:** use your own tools: git (fetch, commit, push to this lane's branch only), the studio's test scripts on an isolated copy, `product/tools/` scripts, and the visible browser for shots. Start with `bash product/tools/cloud-setup.sh`. Before any write, `git fetch` and check that no commit on the branch is under 30 minutes old; if one is, another session may own it: stop and report. If a permission is refused, report the text word for word and stop that step.
