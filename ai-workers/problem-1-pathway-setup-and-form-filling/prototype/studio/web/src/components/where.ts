@@ -84,12 +84,16 @@ export const AREA_WORDS: ReadonlySet<string> = new Set(["Sales"]);
  *  only. The title names the current page, so the last crumb goes when it is the page itself (it links nowhere); a menu
  *  group (`groups`: "Work", "Clients and cases"; and any crumb that links nowhere, "Shared library", "History") is not a
  *  page, and a crumb linking to this very address adds nothing, so neither is drawn. A top-level page is left with none.
- *  A combination's levels all link: each is a parent and stays. */
-export function parentsOf(crumbs: Crumb[], pathname: string, groups: ReadonlySet<string> = MENU_GROUPS): Crumb[] {
+ *  A combination's levels all link: each is a parent and stays, but the last when it has the title's words (`title`). */
+export function parentsOf(crumbs: Crumb[], pathname: string, groups: ReadonlySet<string> = MENU_GROUPS, title?: string): Crumb[] {
   const above = crumbs.length && !crumbs[crumbs.length - 1].to ? crumbs.slice(0, -1) : crumbs;
   const bare = (x: string) => x.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
   const here = bare(pathname);
   const kept = above.filter((c) => !!c.to && c.to !== pathname && !(bare(c.to) === here && !/[?#]/.test(c.to)) && !groups.has(c.label) && !AREA_WORDS.has(c.label));
   // Two crumbs that open the same page show once, by the nearer one's words ("Sales › Leads" both open Leads: "Leads").
-  return kept.filter((c, i) => kept[i + 1]?.to !== c.to);
+  const once = kept.filter((c, i) => kept[i + 1]?.to !== c.to);
+  // The title names the page: a last crumb with the title's own words is the page, even when it links (a combination's last
+  // level opens the list filtered to it), so it goes (review round 1, I3; Carbon: "should not include the current page").
+  const named = title?.trim();
+  return named && once.length && once[once.length - 1].label.trim() === named ? once.slice(0, -1) : once;
 }

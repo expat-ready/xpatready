@@ -8,6 +8,8 @@
 //   C3 "crumbs and Back sit above the title": on a case page "Back" and "Cases" sit above the title, 12 px over it, and the
 //      trail never ends with the title's own words; on a client page "Clients"; on a settings section ("Team", the
 //      scaffold) "Settings", 12 px above the title, the page's actions level with the title (mockup case-1440);
+//      Plan and billing (not on the scaffold yet) "Settings" 12 px over its title, below the phone's menu rows (review I2); a
+//      combination page's trail never ends with its title's words (review I3);
 //   C4 "none on top-level pages": Home, Leads, Cases and Clients (the firm's Owner) and a Studio top page draw no trail;
 //   C5 Back goes one level up (the case page's Back opens Cases);
 //   C6 axe-core (WCAG 2.2 A and AA): 0 serious or critical on the case page and Team at each width.
@@ -44,6 +46,8 @@ ok("UI-1b C1 pass: a lead's trail (Sales › Leads › the lead, Sales and Leads
   && parentsOf([{ label: "Sales", to: "/front-office/leads" }, { label: "Pipeline" }], "/front-office/pipeline").length === 0);
 const levels = [{ label: "Content", to: "/content" }, { label: "Temporary residence", to: "/content?p=1" }, { label: "Visitor visa", to: "/content?p=2" }];
 ok("UI-1b C1 pass: a combination's levels all link, so each is a parent and stays", parentsOf(levels, "/c/1").length === 3);
+ok("UI-1b C1 pass (review I3): the last level with the title's own words is the page, so it goes; fail: another title keeps it",
+  JSON.stringify(parentsOf(levels, "/c/1", undefined, "Visitor visa").map((c) => c.label)) === '["Content","Temporary residence"]' && parentsOf(levels, "/c/1", undefined, "Transit visa").length === 3);
 // The fail side: the old trail (everything, the page itself last) is exactly what the rule must not give.
 ok("UI-1b C1 fail: the old trail, which ended with the page itself, is not what the rule gives", JSON.stringify(parentsOf(caseTrail, "/cases/x")) !== JSON.stringify(caseTrail));
 
@@ -109,6 +113,16 @@ try {
       ok(`UI-1b C6 ${W} case: axe finds 0 serious or critical`, bad.length === 0, bad.map((v) => `${v.id}: ${v.nodes.length}`));
       await goBack(p); await p.waitForURL(/\/cases$/, { timeout: 15_000 }).catch(() => {});
       ok(`UI-1b C5 ${W}: the case page's Back opens Cases`, new URL(p.url()).pathname === "/cases", p.url());
+      // A combination page (the configuration author): its levels above the title, never the title's own words (review I3).
+      await p.evaluate(() => localStorage.setItem("xr-actor", "user-A"));
+      const cat = await (await p.request.get(`${BASE}/api/catalogue`, { headers: { "x-actor": "user-A" } })).json().catch(() => null) as { rows?: { combinationId?: string }[] } | null;
+      const combo = cat?.rows?.find((r) => r.combinationId)?.combinationId ?? null;
+      if (combo) {
+        await open(p, `/c/${combo}`);
+        await p.locator('main nav[aria-label="Path"] [data-place]').first().waitFor({ timeout: 15_000 }).catch(() => {});
+        const k = await readCrumbs(p), t = (k.title ?? "").split("\n")[0].trim();
+        ok(`UI-1b C3 ${W} combination: its levels above the title, the trail never ends with the title's words`, k.crumbs[0] === "Content" && k.crumbs.length >= 2 && k.crumbs.at(-1) !== t && !!t, { crumbs: k.crumbs, t });
+      } else ok(`UI-1b setup ${W}: a combination to open`, false, combo);
       // A Studio top page (the configuration author): Back to Content, no trail.
       await p.evaluate(() => localStorage.setItem("xr-actor", "user-A"));
       await open(p, "/structure");
@@ -135,6 +149,14 @@ try {
         ok(`UI-1b C3 ${W} client: "Clients" above the title, never the client's own name`, JSON.stringify(k.crumbs) === '["Clients"]' && !k.crumbs.includes(t), { crumbs: k.crumbs, t });
         if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/ui1b-client-${W}.png` });
       }
+      // Plan and billing, not on the scaffold yet: "Settings" sits 12 px over its title at every width, below the phone's menu rows
+      // (review I2), never above them.
+      await open(p, "/settings/billing");
+      { const g = await geometry(p), k = await readCrumbs(p);
+        const menuFoot = await p.locator("[data-staff-menu-small]").first().evaluate((e) => e.getClientRects().length ? e.getBoundingClientRect().bottom : null).catch(() => null);
+        ok(`UI-1b C3 ${W} Plan and billing: "Settings" 12 px above the title${width < 768 ? ", below the menu rows" : ""}`, JSON.stringify(k.crumbs) === '["Settings"]' && !!g.row && Math.abs(g.h1.top - g.row.bottom - 12) <= 1
+          && Math.abs(g.row.left - g.h1.left) <= 1 && (menuFoot === null || g.row.top >= menuFoot), { k: k.crumbs, row: g.row, h1: g.h1.top, menuFoot });
+        if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/ui1b-billing-${W}.png` }); }
       await open(p, "/platform/team");
       const g = await geometry(p), k = await readCrumbs(p);
       ok(`UI-1b C3 ${W} Team: "Settings" in the page header, 12 px above the title`, JSON.stringify(k.crumbs) === '["Settings"]' && !!g.row && Math.abs(g.h1.top - g.row.bottom - 12) <= 1

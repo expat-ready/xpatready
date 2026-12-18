@@ -6,6 +6,7 @@
 // (PageScaffold), not in a band of its own (qa baseline 11 Nov, dead ends 2 and 3: the Studio
 // reached the cases only through the Demo menu, and the case area's way back to the Studio was hidden below 768 px).
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03
@@ -67,7 +68,7 @@ const ClaimCtx = React.createContext<React.Dispatch<React.SetStateAction<number>
 /** UI-1b: the crumbs above a page's title, 12 px over it: Back (one level up), the page's parents, and for staff the other
  *  area. The separate "where am I" band and its 37 px are gone (concept §2.3, §3 "Chrome above title", Q3). Nothing is drawn
  *  when there is nothing to show (an area's first page, a top-level page with no Back). */
-function PageCrumbs() {
+function PageCrumbs({ title }: { title?: string }) {
   const place = React.useContext(PlaceCtx);
   const loc = useLocation();
   // BK-4a (concept §5): the link names who it acts as when it changes the person (P-484 (4): it counts as the picker).
@@ -76,7 +77,7 @@ function PageCrumbs() {
   if (!place) return null;
   const { area, where, staff } = place;
   const back = backOf(where);
-  const parents = parentsOf(where.crumbs, loc.pathname);
+  const parents = parentsOf(where.crumbs, loc.pathname, undefined, title);
   const other = !staff ? null : area === "studio" ? { to: "/cases", label: isFirmStaff(me) || recording ? "Cases" : `Cases (as ${personOf(CASE_OFFICER)!.name})`, title: "The firm's cases: open one on a released combination" }
     // QA-1303: the firm's pages never link to Content (our own staff's area); only a Studio person sees the way back.
     : area === "cases" && isStudioPerson(me) ? { to: "/content", label: "Content", title: "Set up and release the combinations firms open cases on" } : null;
@@ -102,31 +103,46 @@ function PageCrumbs() {
   );
 }
 
-/** UI-1b: the crumbs the frame draws for a page not on PageScaffold yet. Many such pages centre their body in a box of their
- *  own (the case page, max-w-7xl), so the row takes the title's inset from the column's edges, as the mockups draw it
- *  (concept §2.3, case-1440: "Cases" over the title's first letter). It follows the title as the page loads and resizes. */
+/** UI-1b: the crumbs the frame draws for a page not on PageScaffold yet, as close above the title as the frame can put them
+ *  (concept §2.3: 12 px over it).
+ *  * Many such pages centre their body in a box of their own (the case page, max-w-7xl), so the row takes the title's inset
+ *    from its container's edges, as the mockups draw it (case-1440: "Cases" over the title's first letter).
+ *  * Below 768 px a staff page draws its menu as rows above the page ([data-staff-menu-small], modules/platform/frame.tsx).
+ *    The row then goes just after those rows (a portal into a slot the frame places there), so it stays over the title,
+ *    never over the menu (review round 1, I2: Plan and billing at 390 px).
+ *  * It reads the title's first line too, so the trail never repeats it (review round 1, I3: a combination's last level).
+ *  It follows the page as it loads and resizes; the first place is measured before the first paint. */
 function FrameCrumbs() {
   const ref = React.useRef<HTMLDivElement>(null);
-  const [inset, setInset] = React.useState(0);
+  const [at, setAt] = React.useState<{ left: number; right: number; title: string; slot: HTMLElement | null }>({ left: 0, right: 0, title: "", slot: null });
   const loc = useLocation();
   React.useLayoutEffect(() => {
-    const box = ref.current, main = box?.closest("main");
-    if (!box || !main) return;
-    let frame = 0;
-    const measure = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const h1 = main.querySelector("h1"), pad = parseFloat(getComputedStyle(main).paddingLeft) || 0;
-        const left = h1 ? h1.getBoundingClientRect().left - main.getBoundingClientRect().left - pad : 0;
-        setInset(left > 1 ? Math.round(left) : 0);
-      });
+    const main = ref.current?.closest("main");
+    if (!main) return;
+    let frame = 0, slot: HTMLDivElement | null = null;
+    const place = () => {
+      const h1 = main.querySelector("h1");
+      const rows = [...main.querySelectorAll<HTMLElement>("[data-staff-menu-small]")].find((e) => e.getClientRects().length > 0 && !!h1 && !!(e.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING));
+      if (rows) {
+        if (!slot) { slot = document.createElement("div"); slot.setAttribute("data-crumb-slot", ""); }
+        if (rows.nextSibling !== slot) rows.after(slot);
+      } else if (slot) { slot.remove(); slot = null; }
+      const box = (slot?.parentElement ?? main) as HTMLElement, cs = getComputedStyle(box), r = box.getBoundingClientRect();
+      const t = h1?.getBoundingClientRect(), tBox = h1?.parentElement?.getBoundingClientRect();
+      const left = t ? Math.round(t.left - r.left - (parseFloat(cs.paddingLeft) || 0)) : 0;
+      const right = tBox ? Math.round(r.right - (parseFloat(cs.paddingRight) || 0) - tBox.right) : 0;
+      const title = ((h1 as HTMLElement | null)?.innerText ?? "").split("\n")[0].trim();
+      const next = { left: left > 1 ? left : 0, right: right > 1 ? right : 0, title, slot };
+      setAt((x) => (x.left === next.left && x.right === next.right && x.title === next.title && x.slot === next.slot ? x : next));
     };
-    measure();
-    const size = new ResizeObserver(measure), tree = new MutationObserver(measure);
+    const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(place); };
+    place();
+    const size = new ResizeObserver(later), tree = new MutationObserver(later);
     size.observe(main); tree.observe(main, { childList: true, subtree: true });
-    return () => { cancelAnimationFrame(frame); size.disconnect(); tree.disconnect(); };
+    return () => { cancelAnimationFrame(frame); size.disconnect(); tree.disconnect(); slot?.remove(); };
   }, [loc.pathname]);
-  return <div ref={ref} style={inset ? { marginInline: inset } : undefined}><PageCrumbs /></div>;
+  const row = <div style={at.left || at.right ? { marginLeft: at.left, marginRight: at.right } : undefined}><PageCrumbs title={at.title} /></div>;
+  return <div ref={ref}>{at.slot ? createPortal(row, at.slot) : row}</div>;
 }
 
 /** The frame: header (brand, the area's name, the area's controls), an optional band under it, an optional menu column,
@@ -225,7 +241,7 @@ export function PageScaffold({ title, intro, actions, headingRef, focusable = fa
   }, [claim]);
   return (
     <header data-page-scaffold>
-      <PageCrumbs />
+      <PageCrumbs title={title} />
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
       <div className="min-w-0">
         <h1 ref={headingRef} tabIndex={focusable || headingRef ? -1 : undefined} className="font-heading text-2xl leading-8 font-semibold tracking-[-0.01em] outline-none [overflow-wrap:anywhere]">{title}</h1>
