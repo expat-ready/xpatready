@@ -48,7 +48,7 @@ const view = async () => (await prepare(c.id, officer)).p as View | null;
 let v = await view();
 const fid = v?.filings[0]?.id ?? "";
 const fig = () => v?.figures?.find((g) => g.filing === fid);
-const label = v?.filings.find((x) => x.id === fid)?.label ?? "";
+const label = (v?.filings.find((x) => x.id === fid) as { label?: string } | undefined)?.label ?? "";
 ok("S3 the API keeps its fields: each figure still carries score, done and countable; the case figure its score (no contract breaks)",
   !!fig() && typeof fig()!.score === "number" && typeof fig()!.done === "number" && typeof fig()!.countable === "number" && typeof v?.case_figure?.score === "number", fig());
 
@@ -76,7 +76,7 @@ async function look(state: Figure["state"], width: number, exact?: string) {
     const reason = exact ?? (state === "ready" ? REASON.ready : `${REASON[state]}${first}`);
     ok(`S2 ${WORDS[state]} at ${width} px: Ready to file's row and the chip say "${WORDS[state]}" with "${reason.slice(0, 80)}", as the server (${g.state}); the chip names the filing`,
       g.state === state && (await p.locator(`[data-figure="${fid}"]`).getAttribute("data-figure-state")) === state && row.startsWith(WORDS[state]) && !!first === (state !== "ready") && row.includes(reason) && (!exact || (!row.includes(`${exact};`) && !row.includes(`${exact} and`))) && row.includes(`${g.done} of ${g.countable} done`)
-        && pill.startsWith(`${WORDS[state]} (`) && pill.includes(reason) && pill.includes(label), { row, pill, server: { state: g.state, first } });
+        && pill.startsWith(`${WORDS[state]} (`) && pill.includes(reason) && !!label && pill.includes(`(${label})`), { row, pill, server: { state: g.state, first } });
     if (SHOTS) { await p.locator("#overview").scrollIntoViewIfNeeded(); await p.screenshot({ path: join(SHOTS, `${state}-${width}-overview.png`) }); await p.locator(`[data-figure="${fid}"]`).scrollIntoViewIfNeeded(); await p.screenshot({ path: join(SHOTS, `${state}-${width}-ready-to-file.png`) }); }
   } catch (e) { ok(`S1/S2 ${WORDS[state]} at ${width} px: the case page`, false, String(e).split("\n")[0]); }
   await ctx.close();
