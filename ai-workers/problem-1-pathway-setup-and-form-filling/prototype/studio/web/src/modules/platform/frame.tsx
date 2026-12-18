@@ -31,7 +31,10 @@ import { SUPPORT_CREATE_KEY } from "./settings/support-contract";
 import { HoldBanner, TrialBanner } from "./trial-banner";   // PF-5s-p3: the hold banner for every staff member
 import { PlatformBanner } from "./platform-banner";   // PF-114 part 2
 import { TasksCount } from "./tasks/badge";   // PF-29f p4: the Tasks entry's count (BR-12)
-import { firmWords, logoPath, personWords } from "./header-identity";   // IR-3: names, never the key or an email prefix
+import { firmWords, logoPath, personWords } from "./header-identity";
+import { roleLabel } from "./staff/contract";
+import { UserMenu } from "./user-menu";   // UI-3a: My account and Sign out under the person's name
+import { NavGroupToggle, useNavOpen } from "./nav-group-toggle";   // UI-3a: collapsible groups, kept per browser   // IR-3: names, never the key or an email prefix
 import { useHeaderFirm } from "./header-firm";   // IR-3: the firm's name and logo read
 import { FirmMark } from "./firm-mark";   // UI-4b: the firm's logo or monogram in its colour
 import { MenuButton, MenuDrawer, useMenuDrawer } from "./menu-drawer";   // UI-4b: the phone menu drawer
@@ -164,7 +167,8 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
     : e.source === "account"
     ? <NavLink key={e.to} to={e.to} end className={cls} data-account-section={e.to}>{icon(e)}{e.label}{e.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>
     : <NavLink key={e.to} to={e.to} end title={e.hint} className={cls} data-work-link={e.to}>{icon(e)}{e.label}</NavLink>;
-  const sections = navSections(me.keys, undefined, workMenu(useCorporateOn()));   // CORP-NAV (P-1040): Corporate only when the plan includes it
+  // UI-3a (concept §2.1 "Fewer entries", §2.2): My account's entries are in the user menu only, never in the side menu or the drawer.
+  const sections = navSections(me.keys, undefined, workMenu(useCorporateOn())).filter((s) => s.group.id !== "account");   // CORP-NAV (P-1040): Corporate only when the plan includes it
   const demo = DEMO_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to} data-demo-link>{l.label}</NavLink>);
   // UI-2 (concept §2.1, §3 --nav-group): a group's name is a section header, 14 px / 600 in the heading font and the text colour;
   // the group that holds the current page shows it in the link colour (primary-700) with a 6 px primary dot before it.
@@ -182,6 +186,18 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
         here === s.group.id ? "text-text-link before:size-1.5 before:shrink-0 before:rounded-full before:bg-primary before:content-['']" : "text-text", isActive && SELECTED_BG)}
     data-nav-group-head={here === s.group.id ? "current" : ""}>{s.group.label}</NavLink>;
   const body = (s: NavSection) => { const h = homeOf(s); return h ? s.entries.filter((e) => e !== h) : s.entries; };
+  // UI-3a (concept §2.1 "Collapsible groups", §8 row UI-3): each group's header opens and closes it (aria-expanded), the choice
+  // kept in this browser; the current page's group stays open. Work's header stays the link to Home (NAV-HOME-FIX) with its
+  // own chevron button beside it.
+  const nav = useNavOpen(here), idBase = React.useId().replace(/:/g, "");
+  const group = (s: NavSection, i: number, label: string) => {
+    const open = nav.isOpen(s.group.id), listId = `${idBase}-${small ? "d" : "w"}-${s.group.id}`, current = here === s.group.id, home = homeOf(s);
+    const head = home
+      ? <div className="flex items-center gap-1">{headLink(s, home)}<NavGroupToggle label={s.group.label} open={open} current={current} controls={listId} onToggle={(o) => nav.set(s.group.id, o)} chevronOnly /></div>
+      : <NavGroupToggle label={s.group.label} open={open} current={current} controls={listId} onToggle={(o) => nav.set(s.group.id, o)} />;
+    return <nav aria-label={label} key={s.group.id} className={i ? "mt-3" : undefined} data-nav-group={s.group.id} data-nav-group-open={open ? "open" : "closed"}>{head}
+      <div id={listId} hidden={!open} className="mt-1 flex flex-col gap-1">{body(s).map(link)}</div></nav>;
+  };
   const demoBox = "rounded-lg border border-dashed border-border";
   // DEMO-MENU: off a local copy /api/demo is a 404 and the Sample firm's pages are not there: no Demo group.
   const local = useDemoOn(), recording = useRecording();
@@ -191,14 +207,17 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   // above the page (PF-19ms), so the page's heading is the first thing under the header.
   return small
     ? <div className="flex flex-col" data-staff-menu-small>
-        {sections.map((s, i) => <nav aria-label={`${s.group.label} sections`} key={s.group.id} className={i ? "mt-3" : undefined} data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!) : groupHead(s.group.label, here === s.group.id)}<div className="mt-1 flex flex-col gap-1">{body(s).map(link)}</div></nav>)}
+        {sections.map((s, i) => group(s, i, `${s.group.label} sections`))}
         {demoOn ? <nav aria-label="Demo sections" className={cn("mt-3 p-1", demoBox)}>{groupHead("Demo · public pages", false)}{demo}</nav> : null}</div>
     // UI-2 (concept §2.1, §3; F2): a 248 px white column (--side-w) with a 1 px border, 12 px inside, 12 px between groups;
     // it stays in view while the page scrolls (sticky below the header and the open-items strip, --ws-top) and scrolls itself.
     : <div className="hidden w-62 shrink-0 self-start border-r border-border bg-surface-raised px-3 pt-4 pb-6 md:sticky md:top-[var(--ws-top,3.5rem)] md:block md:h-[calc(100dvh-var(--ws-top,3.5rem))] md:overflow-y-auto" data-staff-menu>
-        {sections.map((s, i) => <nav aria-label={s.group.label} key={s.group.id} className={i ? "mt-3" : undefined} data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!) : groupHead(s.group.label, here === s.group.id)}<div className="mt-1 flex flex-col gap-1">{body(s).map(link)}</div></nav>)}
+        {sections.map((s, i) => group(s, i, s.group.label))}
         {demoOn ? <nav aria-label="Demo" className={cn("mt-3 p-1", demoBox)}>{groupHead("Demo · public pages", false)}{demo}</nav> : null}</div>;
 }
+
+/** UI-3a: the user menu's role line, every role the person holds in plain words, Owner first ("Owner · Representative"). */
+const roleWords = (roles: readonly string[]) => [...roles].sort((a, b) => (a === "OWNER" ? -1 : b === "OWNER" ? 1 : 0)).map(roleLabel).join(" · ");
 
 /** ADOPT-13 (concept Q2): a hub section's own page with the hub's menu beside it from 1280 px; the 18 pages are not edited. */
 function HubSection({ keys, children }: { keys: readonly string[]; children: React.ReactNode }) {
@@ -301,10 +320,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
       // leave the header for the drawer (Find's box still opens across the header); the bell, the name and Sign out stay.
       controls={pageWho ? <>{findOn ? <div className="contents max-md:[&_[data-find-open]]:hidden max-md:[&>[data-find]]:-mr-2" data-find-slot><FindBox /></div> : null}{findOn ? <NotificationBell /> : null}{helpOn ? <div className="contents max-md:[&>[data-help-button]]:hidden"><HelpButton /></div> : null}{/* QA-1331: below 640 px the name sits above Sign out (it was squeezed to one letter beside it), cut at Sign out's width
           with the whole name in its tip; from 640 px the wrapper is display: contents, so the row is as before. */}
-        <div className="grid shrink-0 justify-items-end sm:contents" data-staff-who>
-          <span className="w-0 min-w-full truncate text-right text-xs font-medium leading-4 max-[359px]:hidden sm:w-auto sm:min-w-0 sm:text-left sm:text-sm sm:leading-5" title={personWords(pageWho)} data-staff-name>{personWords(pageWho)}</span>
-          <Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button>
-        </div></> : null}
+        <UserMenu name={personWords(pageWho)} role={roleWords(pageWho.roles)} keys={pageWho.keys} onSignOut={() => void signOut()} leaving={leaving} /></> : null}
       menu={pageWho ? (area ? area.menu(pageWho) : <AccountMenu me={pageWho} />) : null}>
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}
       <Place crumbs={crumbs} back={back} area={area} />

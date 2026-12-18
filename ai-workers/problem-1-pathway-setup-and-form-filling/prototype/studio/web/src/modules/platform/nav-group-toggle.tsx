@@ -27,8 +27,16 @@ export function useNavOpen(current: string | null) {
 
 /** The group's header: its name (14 px / 600 in the heading font; blue with a dot when it holds the current page) and a
  *  chevron; `controls` is the id of the group's list. The current page's group cannot close (its button says so). */
-export function NavGroupToggle({ label, open, current, controls, onToggle }: { label: string; open: boolean; current: boolean; controls: string; onToggle: (open: boolean) => void }) {
+export function NavGroupToggle({ label, open, current, controls, onToggle, chevronOnly = false }: { label: string; open: boolean; current: boolean; controls: string; onToggle: (open: boolean) => void;
+  /** The group's name is drawn beside it (Work's link to Home): the button is the chevron alone, named "<group> entries". */ chevronOnly?: boolean }) {
   const Icon = open ? ChevronDown : ChevronRight;
+  if (chevronOnly) return (
+    <button type="button" aria-expanded={open} aria-controls={controls} aria-label={`${label} entries`} aria-disabled={current && open ? true : undefined}
+      onClick={() => { if (!(current && open)) onToggle(!open); }} data-nav-group-toggle={open ? "open" : "closed"}
+      className="ml-auto inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-text-muted outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+      <Icon aria-hidden className="size-4" />
+    </button>
+  );
   return (
     <button type="button" aria-expanded={open} aria-controls={controls} aria-disabled={current && open ? true : undefined}
       title={current && open ? `${label}: the page you are on is in this group` : undefined}
