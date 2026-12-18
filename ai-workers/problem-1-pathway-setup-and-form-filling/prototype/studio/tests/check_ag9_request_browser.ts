@@ -52,7 +52,7 @@ try {
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, c.officer);
   const page = await ctx.newPage();
   const panel = page.locator("[data-documents-panel]"), row = page.locator(`[data-line="${first!.id}"]`), dialog = page.getByRole("dialog");
-  const open = async () => { await page.goto(`/cases/${c.id}`); await row.waitFor({ timeout: 30_000 }); await page.waitForFunction(() => !document.querySelector('main [data-slot="skeleton"]'), undefined, { timeout: 30_000 }); };
+  const open = async () => { await page.goto(`/cases/${c.id}/documents`); await row.waitFor({ timeout: 30_000 }); await page.waitForFunction(() => !document.querySelector('main [data-slot="skeleton"]'), undefined, { timeout: 30_000 }); };
   const focused = (p: Page, sel: string) => p.evaluate((s) => !!document.activeElement?.matches(s), sel);
   /** Keyboard only: the line's ⋯ (focused as Tab reaches it), Enter, the arrow keys to "Request…", Enter. */
   const requestByKeys = async () => {
@@ -138,7 +138,7 @@ try {
   const missing2 = async () => ((await call("GET", `/runtime/cases/${c2.id}/checklist`, undefined, OFFICER)).body?.people as { lines: Line[] }[]).flatMap((x) => x.lines).filter((l) => !l.kept && ["not_requested", "requested", "rejected"].includes(l.state));
   const before4 = (await missing2()).length;
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/cases/${c2.id}`);
+  await page.goto(`/cases/${c2.id}/documents`);
   const caseBtn = page.locator("[data-request-case]");
   await caseBtn.waitFor({ timeout: 30_000 });
   const axe4 = await new AxeBuilder({ page }).include("[data-documents-panel]").withTags(TAGS).analyze();

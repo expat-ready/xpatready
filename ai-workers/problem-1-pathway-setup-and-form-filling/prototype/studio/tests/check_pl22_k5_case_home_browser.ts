@@ -41,7 +41,8 @@ const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.addInitScript(() => { localStorage.setItem("xr-actor", "user-O"); });
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });
-const settle = async (pg: Page) => { await pg.locator("#overview").waitFor({ timeout: 60_000 }); await pg.locator("#overview [data-slot=skeleton]").first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => {}); await pg.locator("#forms-h").waitFor({ timeout: 60_000 }); await pg.waitForTimeout(1200); };
+// UI-9: Forms is its own tab, so the case home settles on the Overview alone.
+const settle = async (pg: Page) => { await pg.locator("#overview").waitFor({ timeout: 60_000 }); await pg.locator("#overview [data-slot=skeleton]").first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => {}); await pg.waitForTimeout(1200); };
 const axe = async (pg: Page, name: string) => { const v = (await new AxeBuilder({ page: pg }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.filter((x) => x.impact === "serious" || x.impact === "critical");
   ok(`K5 axe: ${name}: no serious or critical WCAG 2.2 A/AA violation on the case page`, v.length === 0, v.map((x) => `${x.id} (${x.nodes.length}): ${x.nodes[0]?.target}`)); };
 // The PL-22a method's count (audit method.md, shoot.cjs): words of visible text inside main whose box meets the first viewport.

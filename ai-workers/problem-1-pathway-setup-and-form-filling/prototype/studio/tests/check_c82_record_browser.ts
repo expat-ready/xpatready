@@ -44,7 +44,7 @@ p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.t
 await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a), officer);
 const panel = () => p.locator("[data-submission]");
 const settle = async () => { await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !document.querySelector(".animate-spin"), null, { timeout: 30_000 }); await p.waitForTimeout(300); };
-const open = async () => { await p.goto(`${BASE}/cases/${c.id}`); await panel().waitFor({ timeout: 30_000 }); await p.locator("[data-submission-group]").first().waitFor({ timeout: 30_000 }); await settle(); };
+const open = async () => { await p.goto(`${BASE}/cases/${c.id}/submission`); /* UI-9: Submission is its own tab */ await panel().waitFor({ timeout: 30_000 }); await p.locator("[data-submission-group]").first().waitFor({ timeout: 30_000 }); await settle(); };
 let n = 0;
 async function state(name: string, scope = "[data-submission]") {
   n++; const base = `${String(n).padStart(2, "0")}-${name}`;
@@ -117,7 +117,12 @@ try {
   ok("C8.2-6 (screen): recorded: the group reads Recorded · read-only, each filing Submitted with its own number", /Recorded · read-only/.test(text) && (await panel().locator('[data-status="submitted"]').count()) === 2 && /V300000201/.test(text) && /V300000202/.test(text), text);
   // BK-18 (QA-448, P-510 (4), P-154): the case officer did the work and the representative reviewed it, so both records
   // name two people (never Self-reviewed), and the readiness line says the same as the submission's record.
-  const lines = await p.locator("[data-reviewed]").evaluateAll((e) => e.map((x) => [x.getAttribute("data-record"), (x as HTMLElement).innerText]));
+  // UI-9: the submission's record is on Submission and fees, the readiness line on Forms: read each on its own tab.
+  const reviewedHere = () => p.locator("[data-reviewed]:visible").evaluateAll((e) => e.map((x) => [x.getAttribute("data-record"), (x as HTMLElement).innerText]));
+  const onSubmission = await reviewedHere();
+  await p.locator("[data-case-tab=forms]").click(); await p.waitForURL(/\/forms$/); await p.locator("[data-reviewed]:visible").first().waitFor({ timeout: 30_000 }).catch(() => {});
+  const lines = [...onSubmission, ...(await reviewedHere())];
+  await p.locator("[data-case-tab=submission]").click(); await p.waitForURL(/\/submission$/);
   ok("C8.2-7 (screen): the record reads Prepared by · Reviewed by, the fee receipt and the UCI", /Prepared by · Reviewed by\s*Case officer · Representative/.test(text) && /SAMPLE-RECEIPT-E/.test(text) && /Sample Client E: 1111-2222/.test(text)
     && lines.length === 2 && lines.every(([k, t]) => k === "two-people" && /^Prepared by · Reviewed by: Jordan Reyes · reviewed by Elena Marchetti \(licence R000000\), /.test(t ?? "")), { text, lines });
   // QA-294 (MINOR-BATCH-R2): with two recorded filings, each correction button's accessible name names its filing (and

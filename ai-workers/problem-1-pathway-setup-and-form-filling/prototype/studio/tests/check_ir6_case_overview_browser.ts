@@ -1,6 +1,8 @@
 // IR-6 (concept product/screens/IR-6/concept.md, BR-1 to BR-8, walk S1-S6): the case page opens on its Overview (the title
 // in words, the readiness ring from the server's lowest figure with the filings counted by state, one next step with one
 // button, the nearest deadline, the people and notes line), then a sticky in-page index, then the panels in its order.
+// UI-9 (UI-SHELL-POLISH §11.3, P-1060) replaced the index with tabs that each have an address: the index's checks read the
+// tabs now (a tab by its address, Back between tabs, IR-6's old addresses opening their tab); the Overview's rules are kept.
 // First the Overview's rules as pure functions (a pass and a fail each), then the walk on an isolated copy at 1440 px as
 // the case officer on the configured checkpoint's family case: a jump by the index (address, focus, current mark, never
 // under the bars), a section's address on load and Back, a government step due yesterday moving the Next step and the
@@ -86,10 +88,14 @@ const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.addInitScript(() => { localStorage.setItem("xr-actor", "user-O"); });
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });
-const settle = async (pg: Page) => { await pg.locator("#overview").waitFor({ timeout: 60_000 }); await pg.locator("#overview [data-slot=skeleton]").first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => {}); await pg.locator("#forms-h").waitFor({ timeout: 60_000 }); await pg.waitForTimeout(1200); };
-const barsBottom = (pg: Page) => pg.evaluate(() => document.querySelector("[data-case-index]")!.getBoundingClientRect().bottom);
+// UI-9 (UI-SHELL-POLISH §11.3): the sections are tabs with their own addresses; the Overview tab no longer holds Forms.
+const settle = async (pg: Page) => { await pg.locator("[data-case-tabs]").waitFor({ timeout: 60_000 }); await pg.locator("[data-case-tabs] [aria-current=page]").waitFor({ timeout: 10_000 }); if (await pg.locator("[data-case-tabs] [aria-current=page][data-case-tab=overview]").count()) { await pg.locator("#overview").waitFor({ timeout: 60_000 }); await pg.locator("#overview [data-slot=skeleton]").first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => {}); } await pg.waitForTimeout(1200); };
+const tabNow = (pg: Page) => pg.locator("[data-case-tabs] [aria-current=page]").getAttribute("data-case-tab");
+const tabTo = async (pg: Page, k: string) => { await pg.locator(`[data-case-tab=${k}]`).click(); await pg.waitForTimeout(800); };
+// UI-9: only the frame's 56 px bar is sticky now (the tab row scrolls with the page, §11.5 F3).
+const barsBottom = (_pg: Page) => Promise.resolve(56);
 const topOf = (pg: Page, sel: string) => pg.evaluate((s) => document.querySelector(s)!.getBoundingClientRect().top, sel);
-const axe = async (pg: Page, name: string) => { const v = (await new AxeBuilder({ page: pg }).include("#overview").include("[data-case-index]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations; ok(`IR-6 axe: ${name}: no WCAG 2.2 A/AA violation in the Overview and the index`, v.length === 0, v.map((x) => `${x.id} (${x.nodes.length}): ${x.nodes[0]?.target}`)); };
+const axe = async (pg: Page, name: string) => { const v = (await new AxeBuilder({ page: pg }).include("#overview").include("[data-case-tabs]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations; ok(`IR-6 axe: ${name}: no WCAG 2.2 A/AA violation in the Overview and the tab row`, v.length === 0, v.map((x) => `${x.id} (${x.nodes.length}): ${x.nodes[0]?.target}`)); };
 
 // S1: the Overview first.
 await p.goto(`${BASE}/cases/${id}`); await settle(p);
@@ -98,10 +104,10 @@ ok("IR-6 S1 BR-1: the title reads the client and the program (\"Priya Raman fami
   title === "Priya Raman family · Visitor visa" && (await p.locator("[data-case-details-body] [data-case-number-h]").textContent() ?? "").trim() === c.case_number && (await p.locator("[data-case-details-body] [data-case-own-reference]").textContent() ?? "").trim() === "SAMPLE-VV-FAMILY-1", title);
 // One evaluate per element (tsx names inner functions with a helper the page does not have).
 const at = (sel: string) => p.evaluate((x) => { const e = document.querySelector(x); return e ? [...document.querySelectorAll("*")].indexOf(e) : -1; }, sel);
-const order = { ov: await at("#overview"), idx: await at("[data-case-index]"), people: await at("[data-case-section=people]"), notes: await at("[data-case-notes]"), docs: await at("[data-documents-panel]") };
+const order = { ov: await at("#overview"), idx: await at("[data-case-tabs]"), people: await at("[data-overview-person]") };
 // UI-6 (UI-SHELL-POLISH §2.3, §8): the record tabs (the index) sit directly under the case header, before the Overview.
 const hdr = await at("[data-case-header]");
-ok("IR-6 S1, S5 (UI-6 order): the header, then the index, then the Overview, then People; the notes box is no longer first (it follows Documents)", hdr > 0 && hdr < order.idx && order.idx < order.ov && order.ov < order.people && order.docs < order.notes, { hdr, ...order });
+ok("IR-6 S1, S5 (UI-6 order; UI-9): the header, then the tab row, then the Overview with its people cards", hdr > 0 && hdr < order.idx && order.idx < order.ov && order.ov < order.people, { hdr, ...order });
 ok("IR-6 S1: the Overview is in the first screen at 1440 px", (await topOf(p, "#overview")) < 900);
 const fig = prep?.case_figure;
 const ring = await p.locator("[data-overview-ring]").getAttribute("data-overview-ring");
@@ -112,51 +118,44 @@ ok("IR-6 BR-3: the client still owes answers: the Next step says so, with no but
   (await p.locator("[data-overview-next]").getAttribute("data-overview-next")) === "client-answers" && /Client A answers on their phone/.test(next0) && (await p.locator("[data-overview-next-go]").count()) === 0 && (await p.getByText(/^Next:/).count()) === 0, next0);
 ok("IR-6 BR-4 fail: no stage deadline and no government step: \"No deadline set\"", (await p.locator("[data-overview-deadline]").getAttribute("data-overview-deadline")) === "none" && /No deadline set/.test(await p.locator("[data-overview-deadline]").innerText()));
 // PL-22-K5: the one people line became the people cards (one per person, name and role); the rows stay in People and filings.
-ok("IR-6 BR-8 (PL-22-K5): the people cards, the principal first (\"Priya Raman · Principal applicant\"); the person rows stay in People and filings", /^Priya Raman/.test(await p.locator("[data-overview-person]").first().innerText()) && (await p.locator("[data-overview-person]").count()) === 4 && (await p.locator("[data-people-filings]").count()) === 1, await p.locator("[data-overview-people]").innerText());
+ok("IR-6 BR-8 (PL-22-K5): the people cards, the principal first (\"Priya Raman · Principal applicant\"); the person rows stay in People and filings (UI-9: on the People tab, drawn once it is opened: counted in BR-5 below)", /^Priya Raman/.test(await p.locator("[data-overview-person]").first().innerText()) && (await p.locator("[data-overview-person]").count()) === 4, await p.locator("[data-overview-people]").innerText());
 ok("IR-6 BR-7 fail: without the staff sign-in the notes line (PL-22-K5: in Details) says \"Sign in to see notes\", never \"No notes yet\"", (await p.locator("[data-overview-notes]").textContent() ?? "").trim() === "Sign in to see notes");
 const hooks = ["[data-case-number-h]", "[data-case-client-line]", "[data-client-card]", "[data-people-filings]", "[data-documents-panel]", "#forms-h", "#readiness-h", "[data-findings]", "[data-submission]", "#gov-steps-h", "[data-case-notes]", "#agent-view", "[data-agent-view-h]"];
+for (const k of ["people", "documents", "forms", "review", "submission", "notes", "overview"]) { await tabTo(p, k); if (k === "forms") await p.locator("#forms-h").waitFor({ timeout: 60_000 }); }
+await p.locator("[data-case-notes]").waitFor({ state: "attached", timeout: 30_000 }).catch(() => {}); await p.locator("[data-agent-view-h]").waitFor({ state: "attached", timeout: 30_000 }).catch(() => {});
 const counts = await Promise.all(hooks.map((h) => p.locator(h).count()));
-ok("IR-6 BR-5: every panel is still on the page with its ids and hooks (each once)", counts.every((n) => n === 1), Object.fromEntries(hooks.map((h, i) => [h, counts[i]])));
+ok("IR-6 BR-5 (UI-9): every panel is still drawn with its ids and hooks (each once), each on its tab", counts.every((n) => n === 1), Object.fromEntries(hooks.map((h, i) => [h, counts[i]])));
 await axe(p, "1440 px");
 
-// S2: a jump by the index.
-await p.locator("[data-case-index-link=documents]").click(); await p.waitForTimeout(900);
-const docsTop = await topOf(p, "#documents"), bottom = await barsBottom(p);
-ok("IR-6 S2 BR-6: Documents in the index: the address gains #documents, the index marks it current, the focus is on the section, and it is never under the bars",
-  new URL(p.url()).hash === "#documents" && (await p.locator("[data-case-index] [aria-current=location]").innerText()).trim() === "Documents" && (await p.evaluate(() => document.activeElement?.id)) === "documents" && docsTop >= bottom - 1 && docsTop < bottom + 60, { url: p.url(), docsTop, bottom });
-ok("IR-6 S2: the index stays in view under the frame's bar after the jump (sticky)", Math.round(await topOf(p, "[data-case-index]")) === 56);
-// Review round 1, I3 (break I2): every link marks its own section current after its jump (Notes was marked "Steps").
+// S2 (UI-9): a tab by its address; IR-6's index is gone.
+ok("UI-9: IR-6's index is gone; one tab row", (await p.locator("[data-case-index]").count()) === 0 && (await p.locator("[data-case-tabs]").count()) === 1);
+await tabTo(p, "documents");
+ok("IR-6 S2 (UI-9): Documents opens its tab: its own address, marked current, its panel shown and the Overview's not",
+  new URL(p.url()).pathname === `/cases/${id}/documents` && (await tabNow(p)) === "documents" && await p.locator("[data-documents-panel]").isVisible() && !(await p.locator("#overview").isVisible()), p.url());
+// Review round 1, I3 (kept as UI-9's): every tab marks itself current.
 const marks: Record<string, string> = {};
-for (const k of ["overview", "people", "documents", "forms", "review", "submission", "steps", "notes"]) {
-  await p.locator(`[data-case-index-link=${k}]`).click(); await p.waitForTimeout(500);
-  marks[k] = (await p.locator("[data-case-index] [aria-current=location]").getAttribute("data-case-index-link")) ?? "";
-}
-ok("IR-6 S2 BR-6 (review I3): each of the 8 links marks its own section current after its jump", Object.entries(marks).every(([k, v]) => k === v), marks);
-const mark = async () => (await p.locator("[data-case-index] [aria-current=location]").getAttribute("data-case-index-link")) ?? "";
-// Review round 2, I-5: a clicked mark never outlives the jump: a button that moves the page, and Back, re-read the position.
-await p.locator("[data-case-index-link=overview]").click(); await p.waitForTimeout(500);
-await p.locator("#overview [data-overview-how]").click(); await p.waitForTimeout(800);
-const afterButton = { hash: new URL(p.url()).hash, mark: await mark() };
-await p.locator("[data-case-index-link=documents]").click(); await p.waitForTimeout(500);
-await p.locator("[data-case-index-link=notes]").click(); await p.waitForTimeout(500);
+for (const k of ["overview", "people", "documents", "forms", "review", "submission", "notes"]) { await tabTo(p, k); marks[k] = (await tabNow(p)) ?? ""; }
+ok("IR-6 S2 (UI-9): each of the 7 tabs marks itself current", Object.entries(marks).every(([k, v]) => k === v), marks);
+// Review round 2, I-5 (UI-9): an Overview link to a place on another tab opens that tab there; Back returns.
+await tabTo(p, "overview");
+await p.locator("#overview [data-overview-how]").click(); await p.waitForTimeout(1200);
+const afterButton = { path: new URL(p.url()).pathname, hash: new URL(p.url()).hash, tab: await tabNow(p) };
 await p.goBack(); await p.waitForTimeout(900);
-const afterBack = { hash: new URL(p.url()).hash, mark: await mark() };
-ok("IR-6 S2 BR-6 (review round 2, I-5): after an index click, an Overview link (How this is worked out) and Back move the mark with the page",
-  afterButton.hash === "#readiness-h" && afterButton.mark !== "overview" && afterBack.hash === "#documents" && afterBack.mark === "documents", { afterButton, afterBack });
-// Review round 2, N-4: opened at #notes directly (no click), the index marks Notes.
-await p.goto(`${BASE}/cases/${id}#notes`); await settle(p); await p.waitForTimeout(1500);
-ok("IR-6 S3 BR-6 (review round 2, N-4): opened at #notes, the index marks Notes", (await mark()) === "notes", await mark());
+const afterBack = { path: new URL(p.url()).pathname, tab: await tabNow(p) };
+ok("IR-6 S2 BR-6 (UI-9): \"How this is worked out\" opens Forms at Ready to file; Back returns to Overview",
+  afterButton.path === `/cases/${id}/forms` && afterButton.hash === "#readiness-h" && afterButton.tab === "forms" && afterBack.path === `/cases/${id}` && afterBack.tab === "overview", { afterButton, afterBack });
+// Review round 2, N-4 (UI-9): an old #notes address opens the Notes tab.
+await p.goto(`${BASE}/cases/${id}#notes`); await settle(p); await p.waitForTimeout(800);
+ok("IR-6 S3 BR-6 (UI-9): an old address #notes opens the Notes tab", (await tabNow(p)) === "notes" && new URL(p.url()).pathname === `/cases/${id}/notes`, p.url());
 
-// S3: a section's address on load; Back.
-await p.goto(`${BASE}/cases/${id}#forms`); await settle(p); await p.waitForTimeout(1500);
-const formsTop = await topOf(p, "#forms"), b2 = await barsBottom(p);
-ok("IR-6 S3 BR-6: opened with #forms, the page lands on Forms once the panels above have drawn (not under the bars)", formsTop >= b2 - 1 && formsTop < b2 + 80, { formsTop, b2 });
-await p.locator("[data-case-index-link=notes]").click(); await p.waitForTimeout(600);
-await p.goBack(); await p.waitForTimeout(900);
-ok("IR-6 S3: Back returns to the previous section's address (#forms)", new URL(p.url()).hash === "#forms", p.url());
-await p.goto(`${BASE}/cases/${id}#agent-view`); await settle(p); await p.waitForTimeout(1500);
+// S3 (UI-9): an old section address on load opens its tab; Back between tabs.
+await p.goto(`${BASE}/cases/${id}#forms`); await settle(p); await p.locator("#forms-h").waitFor({ timeout: 60_000 });
+ok("IR-6 S3 BR-6 (UI-9): opened with #forms, the page opens the Forms tab (/forms)", new URL(p.url()).pathname === `/cases/${id}/forms` && (await tabNow(p)) === "forms" && await p.locator("#forms-h").isVisible(), p.url());
+await tabTo(p, "notes"); await p.goBack(); await p.waitForTimeout(900);
+ok("IR-6 S3 (UI-9): Back returns to the previous tab (Forms)", new URL(p.url()).pathname === `/cases/${id}/forms` && (await tabNow(p)) === "forms", p.url());
+await p.goto(`${BASE}/cases/${id}#agent-view`); await settle(p); await p.locator("#agent-view").waitFor({ timeout: 60_000 }); await p.waitForTimeout(2000);
 const av = await topOf(p, "#agent-view");
-ok("IR-6 S3 (K13 kept): #agent-view still lands on the Agent view", av >= 0 && av < 300, av);
+ok("IR-6 S3 (K13 kept; UI-9): #agent-view opens People and lands on the Agent view", new URL(p.url()).pathname === `/cases/${id}/people` && av >= 0 && av < 300, { url: p.url(), av });
 
 // S4 with BR-3 and BR-4: a government step due yesterday takes the Next step and the deadline.
 // QA-IR6-TZ: "yesterday" is the firm's yesterday, counted as the API counts it (case-stages.ts deadlineDay: today =
@@ -175,7 +174,9 @@ ok("IR-6 BR-4 pass: the deadline is the step's date, \"Overdue\" in words (never
   (await p.locator("[data-overview-deadline]").getAttribute("data-overview-deadline")) === "overdue" && /Overdue/.test(await p.locator("[data-overview-deadline]").innerText()) && /Biometrics instruction letter/.test(await p.locator("[data-overview-deadline]").innerText()));
 await p.locator("[data-overview-next-go]").click(); await p.waitForTimeout(900);
 const gov = await topOf(p, "#gov-steps-h");
-ok("IR-6 S4: the Next step's button lands on its section (Government steps), below the bars", gov >= (await barsBottom(p)) - 1 && gov < 400, gov);
+// UI-9: Government steps is the Overview tab's last section, so on a short tab the page's end can hold it lower than the top.
+const vh = await p.evaluate(() => window.innerHeight), atEnd = await p.evaluate(() => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2);
+ok("IR-6 S4 (UI-9): the Next step's button lands on its section (Government steps), below the bars and in view (near the top, or at the tab's end)", gov >= (await barsBottom(p)) - 1 && (gov < 400 || (atEnd && gov < vh - 40)), { gov, atEnd, vh });
 
 // S5 with BR-7: notes signed in.
 const note = await staff("POST", `/runtime/cases/${id}/notes`, { text: `IR-6 check note ${randomUUID().slice(0, 6)}`, idempotencyKey: randomUUID() });
@@ -190,20 +191,20 @@ ok("IR-6 BR-7 pass: signed in, the notes line (PL-22-K5: in Details) counts the 
 
 // S6: 1024 px, 375 px, keyboard.
 await p.setViewportSize({ width: 1024, height: 800 }); await p.goto(`${BASE}/cases/${id}`); await settle(p);
-ok("IR-6 S6: 1024 px: no sideways page scroll; the index is one row", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1) && (await p.evaluate(() => { const l = [...document.querySelectorAll("[data-case-index-link]")].map((a) => Math.round(a.getBoundingClientRect().top)); return new Set(l).size; })) === 1);
+ok("IR-6 S6 (UI-9): 1024 px: no sideways page scroll; the tabs are one row", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1) && (await p.evaluate(() => { const l = [...document.querySelectorAll("[data-case-tab]")].map((a) => Math.round(a.getBoundingClientRect().top)); return new Set(l).size; })) === 1);
 await axe(p, "1024 px");
 // UI-6: the case header's last stop (its last action, else the Details line) is the last stop before the index.
 await p.evaluate(() => { const all = [...document.querySelectorAll<HTMLElement>("[data-case-header] a[href], [data-case-header] button, [data-case-header] summary")].filter((e) => e.offsetParent !== null); all.at(-1)!.focus(); });
 await p.keyboard.press("Tab");
-ok("IR-6 S6 (UI-6 order): keyboard: Tab from the case header's last stop reaches the index's first link", (await p.evaluate(() => document.activeElement?.getAttribute("data-case-index-link"))) === "overview", await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
+ok("IR-6 S6 (UI-6 order; UI-9): keyboard: Tab from the case header's last stop reaches the first tab", (await p.evaluate(() => document.activeElement?.getAttribute("data-case-tab"))) === "overview", await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
 await p.keyboard.press("Tab"); await p.keyboard.press("Enter"); await p.waitForTimeout(800);
-ok("IR-6 S6: Enter on an index link jumps (People)", new URL(p.url()).hash === "#people", p.url());
+ok("IR-6 S6 (UI-9): Enter on a tab opens it (People)", new URL(p.url()).pathname === `/cases/${id}/people`, p.url());
 await p.setViewportSize({ width: 375, height: 800 }); await p.goto(`${BASE}/cases/${id}`); await settle(p);
 // The Forms panel's "Validated in Adobe…" tag (forms.tsx, not this row's) is wider than 375 px on main already: reported as
 // Pre-existing on the PR, so this checks what IR-6 draws: the Overview's cards stack inside the screen, the index scrolls.
-const fits = await p.evaluate(() => { const W = window.innerWidth; const ov = document.querySelector("#overview")!.getBoundingClientRect(), nav = document.querySelector("[data-case-index]")!.getBoundingClientRect(), ul = document.querySelector("[data-case-index] ul")!;
+const fits = await p.evaluate(() => { const W = window.innerWidth; const ov = document.querySelector("#overview")!.getBoundingClientRect(), nav = document.querySelector("[data-case-tabs]")!.getBoundingClientRect(), ul = document.querySelector("[data-case-tabs] ul")!;
   const cards = [...document.querySelectorAll("#overview section")].map((x) => Math.round(x.getBoundingClientRect().left)); return { ov: ov.right <= W + 1, nav: nav.right <= W + 1, scrolls: ul.scrollWidth > ul.clientWidth, stacked: new Set(cards).size === 1 }; });
-ok("IR-6 S6: 375 px: the Overview's cards stack inside the screen and the index scrolls on its own row", fits.ov && fits.nav && fits.scrolls && fits.stacked, fits);
+ok("IR-6 S6 (UI-9): 375 px: the Overview's cards stack inside the screen and the tab row scrolls on its own", fits.ov && fits.nav && fits.scrolls && fits.stacked, fits);
 await axe(p, "375 px");
 // Review round 1, I4 (break I4): 200 % zoom at 1440 px is a 720 px wide window: the title keeps a reading width.
 await p.setViewportSize({ width: 720, height: 450 }); await p.goto(`${BASE}/cases/${id}`); await settle(p);

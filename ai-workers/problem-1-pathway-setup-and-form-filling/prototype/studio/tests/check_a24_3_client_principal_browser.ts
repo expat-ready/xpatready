@@ -65,7 +65,7 @@ await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a),
 
 /** What the screen says: the header's client name and link, and per person row the Principal applicant cell. */
 async function screenOf(page: Page, id: string, people: Person[], shot: string) {
-  await page.goto(`${BASE}/cases/${id}`); await caseDetails.openCaseDetails(page, 30_000);
+  await page.goto(`${BASE}/cases/${id}/people`); await caseDetails.openCaseDetails(page, 30_000);   // UI-9: the person rows are on the People tab
   const name = page.locator("[data-case-client-name]");
   const shown = await name.waitFor({ timeout: 30_000 }).then(() => true, () => false);
   // The table reads GET …/prepare after the case: wait until every row's cell is there, failing loudly below on a timeout.
@@ -160,7 +160,7 @@ ok("A24-3 375 px: the page does not scroll sideways (the table scrolls inside it
 
 // 8 · Review m3: the Principal applicant tip shows its words on keyboard focus, not only on hover.
 await p.setViewportSize({ width: 1440, height: 900 });
-await p.goto(`${BASE}/cases/${s2.id}`);
+await p.goto(`${BASE}/cases/${s2.id}/people`);   // UI-9: People and filings is the People tab
 const tip = p.locator("[data-applicant-tip]"); await tip.waitFor({ timeout: 30_000 });
 await tip.focus();
 const shownTip = await p.getByRole("tooltip").first().waitFor({ timeout: 5_000 }).then(() => true, () => false);

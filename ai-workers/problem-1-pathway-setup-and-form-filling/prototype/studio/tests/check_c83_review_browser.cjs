@@ -47,7 +47,7 @@ const tsx = (f) => spawnSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), [
   const axe = async (name) => { const r = await new AxeBuilder({ page: p }).include("main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze(); ok(`axe (WCAG 2.2 AA): ${name}`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`)); };
   try {
     // 1 The officer: Ready to file with "Send for review" and each filing's review
-    await p.goto(`${BASE}/cases/${d.caseId}`);
+    await p.goto(`${BASE}/cases/${d.caseId}/forms`);
     const panel = p.locator("section[data-readiness]");
     await panel.locator("[data-send-for-review]").waitFor(T);
     await panel.evaluate((el) => el.scrollIntoView({ block: "start" }));
@@ -171,7 +171,7 @@ const tsx = (f) => spawnSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), [
 
     // 7b Break M2 and review m7: two open filings; "Open the review" selects its own filing; a box ticks the filing it sits under
     await call("POST", `/runtime/cases/${d.caseId}/reviews`, { filings: [d.fP, d.fS] }, d.officer);
-    await p.goto(`${BASE}/cases/${d.caseId}`);
+    await p.goto(`${BASE}/cases/${d.caseId}/forms`);
     await p.locator(`[data-readiness-filing="${d.fS}"] a`, { hasText: "Open the review" }).click();
     await p.locator(`[data-review-filing="${d.fS}"][data-status=under_review]`).waitFor(T);
     const rN = new URL(p.url()).pathname.split("/").pop();

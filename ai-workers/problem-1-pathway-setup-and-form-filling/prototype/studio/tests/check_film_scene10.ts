@@ -95,7 +95,7 @@ try {
   await p.unroute(`**/runtime/cases/${family}/prepare`);
 
   // S3b: "Not ready" with no percentage (the figure's number taken out of the frame).
-  await casePage(p); await p.locator("[data-figure]").first().waitFor({ timeout: 30_000 });
+  await p.goto(`${BASE}/cases/${family}/forms`); await p.locator("[data-figure]").first().waitFor({ timeout: 30_000 });   // UI-9: the figure is on Forms
   await p.evaluate(() => document.querySelectorAll("[data-figure] .tabular-nums").forEach((e) => e.remove()));
   const bare = await scene10();
   check("S3b", bare.verdict === "FAIL" && /^Error: scene 10: the case's readiness "Not ready" with a percentage is not in the window/.test(bare.failed) && /"Not ready/.test(bare.failed),

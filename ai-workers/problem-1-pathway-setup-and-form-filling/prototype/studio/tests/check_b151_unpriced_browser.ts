@@ -64,7 +64,7 @@ const serve = (rewrite: (real: View) => unknown) => async (rt: Route) => {
 };
 // Remove the /prepare route only after any handler still in flight has finished (page.unroute takes no behavior option).
 const unserve = () => p.unrouteAll({ behavior: "wait" });
-const open = async (id: string) => { await p.goto(`${BASE}/cases/${id}`); await p.locator("[data-fees]").first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(300); };
+const open = async (id: string) => { await p.goto(`${BASE}/cases/${id}/submission`); await p.locator("[data-fees]").first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(300); };
 async function state(name: string) {
   await panel().scrollIntoViewIfNeeded(); await panel().screenshot({ path: join(SHOTS, `B151-${name}-1440.png`) });
   const x = (await new AxeBuilder({ page: p }).include("[data-submission]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;

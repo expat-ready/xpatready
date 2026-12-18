@@ -42,53 +42,64 @@ const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.addInitScript(() => { localStorage.setItem("xr-actor", "user-O"); });
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });
-// The page is whole once the readiness lines (Ready to file) and the filings' fee basis (Submission to IRCC) are drawn.
-const settle = async (pg: Page) => {
+// UI-9: the case page is one tab at a time (/cases/:id/<tab>). A tab is whole once its panel is shown and its skeletons are gone;
+// the readiness lines (Ready to file) sit on Forms and the filings' fee basis (Submission to IRCC) on Submission and fees.
+const TABS = [["overview", ""], ["people", "/people"], ["documents", "/documents"], ["forms", "/forms"], ["review", "/findings"], ["submission", "/submission"], ["notes", "/notes"]] as const;
+const settle = async (pg: Page, tab = "overview") => {
   await pg.locator("[data-case-details]").waitFor({ timeout: 60_000 });
-  await pg.locator("#forms-h").waitFor({ timeout: 60_000 }).catch(() => {});
-  await pg.getByText(/missing or not confirmed/).first().waitFor({ timeout: 60_000 });
-  await pg.getByText(/Paying is not built/).first().waitFor({ timeout: 60_000 });
+  await pg.locator(`[data-case-tab-panel=${tab}]:not([hidden])`).waitFor({ timeout: 60_000 });
+  if (tab === "forms") await pg.getByText(/missing or not confirmed/).first().waitFor({ timeout: 60_000 });
+  if (tab === "submission") await pg.getByText(/Paying is not built/).first().waitFor({ timeout: 60_000 });
+  await pg.waitForTimeout(400);
   await pg.locator("main [data-slot=skeleton]").first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => {});
 };
 const axe = async (pg: Page, name: string) => { const v = (await new AxeBuilder({ page: pg }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
-  ok(`K5-PLAIN axe: ${name}: 0 WCAG 2.2 A/AA violations on the case home`, v.length === 0, v.map((x) => `${x.id} ${x.impact} (${x.nodes.length}): ${x.nodes[0]?.target}`)); };
+  ok(`K5-PLAIN axe: ${name}: 0 WCAG 2.2 A/AA violations on the case page`, v.length === 0, v.map((x) => `${x.id} ${x.impact} (${x.nodes.length}): ${x.nodes[0]?.target}`)); };
 
-await p.goto(`${BASE}/cases/${id}`); await settle(p);
-
-// (1) No decision code in the visible text of main (QA-1120).
-const codes = await p.evaluate(() => { const out: string[] = []; const tw = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+// (1) No decision code in the visible text of main (QA-1120), on every tab.
+const codesNow = () => p.evaluate(() => { const out: string[] = []; const tw = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
   while (tw.nextNode()) { const t = tw.currentNode.textContent ?? "", e = tw.currentNode.parentElement; if (e && e.getClientRects().length && /\bP-\d{2,4}\b/.test(t)) out.push(t.trim().slice(0, 160)); } return out; });
-const lines = await p.getByText(/missing or not confirmed/).count();
-ok("K5-PLAIN setup: Ready to file's missing-facts lines and Submission to IRCC's fee basis are on the page (the words checked are there)", lines >= 10 && (await p.getByText(/Paying is not built/).count()) >= 1, lines);
-ok("K5-PLAIN fail-guard (QA-1120): 0 decision codes (P-nnn) in the visible text of the case home (main 00ed1d811: 25 lines)", codes.length === 0, codes);
-ok("K5-PLAIN pass: the missing-facts line keeps its plain meaning (fills the form at once; confirmed before filing)", (await p.getByText(/An answer fills the form as soon as it is given; each is confirmed before filing\./).count()) >= 1);
-ok("K5-PLAIN pass: the fee basis still says it is Sample until the immigration expert confirms", (await p.getByText(/Sample until the immigration expert confirms\./).count()) >= 1);
-
 // (2) and (3) Every visible icon-only control a person can reach by Tab (a button, a link, or any element with tabindex 0,
 // such as the Role ⓘ, review I-1): its own tooltip on hover and on focus; a target of at least 24×24 px (QA-1121).
 // Details opened first, so the controls inside it are measured too (break report M1: its ⓘ was 14×14).
-if ((await p.locator("[data-case-details]").getAttribute("data-case-details")) !== "open") { await p.locator("[data-case-details] > summary").click(); await p.waitForTimeout(300); }
-ok("K5-PLAIN setup: Details is open for the icon pass", (await p.locator("[data-case-details]").getAttribute("data-case-details")) === "open");
-const icons = p.locator("main :is(button, a[href], [tabindex='0']):visible").filter({ hasNotText: /[\p{L}\p{N}]/u });
-const n = await icons.count();
-ok("K5-PLAIN setup: the page has its icon-only controls (18 Actions menus, the help ?s, What a release is, the Role and Principal applicant ⓘ)", n >= 18, n);
-const noHover: string[] = [], noFocus: string[] = [], small: string[] = [];
 // Review N-2: the tip must be this control's own: Radix names the open content in the trigger's aria-describedby.
 const tipOf = async (el: Locator) => { for (let t = 0; t < 25; t++) { const words = await el.evaluate((e) => { const id = e.getAttribute("aria-describedby"); const d = id ? document.getElementById(id) : null; return d?.closest("[role=tooltip]") || d?.getAttribute("role") === "tooltip" ? (d.textContent ?? "").trim() : ""; }); if (words) return words; await p.waitForTimeout(100); } return ""; };
 const tipShows = async (el: Locator) => (await tipOf(el)).length > 0;
 const away = async () => { await p.keyboard.press("Escape"); await p.mouse.move(2, 2); await p.locator("[role=tooltip]").first().waitFor({ state: "detached", timeout: 2_500 }).catch(() => {}); };
-for (let i = 0; i < n; i++) {
-  const el = icons.nth(i); const name = (await el.getAttribute("aria-label")) ?? `(button ${i})`;
-  await el.scrollIntoViewIfNeeded(); const box = await el.boundingBox();
-  if (!box || box.width < 24 || box.height < 24) small.push(`${name} ${box ? `${Math.round(box.width)}×${Math.round(box.height)}` : "no box"}`);
-  await away(); await el.hover(); if (!(await tipShows(el))) noHover.push(name);
-  await away(); await p.locator("h1").focus().catch(() => {}); await el.focus(); if (!(await tipShows(el))) noFocus.push(name);
-  await away(); await el.blur().catch(() => {});
+const codes: string[] = [], noHover: string[] = [], noFocus: string[] = [], small: string[] = [];
+let lines = 0, paying = 0, n = 0;
+for (const [tab, slug] of TABS) {
+  await p.goto(`${BASE}/cases/${id}${slug}`); await settle(p, tab);
+  codes.push(...(await codesNow()).map((t) => `${tab}: ${t}`));
+  if (tab === "forms") lines = await p.getByText(/missing or not confirmed/).count();
+  if (tab === "submission") paying = await p.getByText(/Paying is not built/).count();
+  if ((await p.locator("[data-case-details]").getAttribute("data-case-details")) !== "open") { await p.locator("[data-case-details] > summary").click(); await p.waitForTimeout(300); }
+  ok(`K5-PLAIN setup (${tab}): Details is open for the icon pass`, (await p.locator("[data-case-details]").getAttribute("data-case-details")) === "open");
+  const icons = p.locator("main :is(button, a[href], [tabindex='0']):visible").filter({ hasNotText: /[\p{L}\p{N}]/u });
+  const k = await icons.count(); n += k;
+  for (let i = 0; i < k; i++) {
+    const el = icons.nth(i); const name = `${tab}: ${(await el.getAttribute("aria-label")) ?? `(button ${i})`}`;
+    await el.scrollIntoViewIfNeeded(); const box = await el.boundingBox();
+    if (!box || box.width < 24 || box.height < 24) small.push(`${name} ${box ? `${Math.round(box.width)}×${Math.round(box.height)}` : "no box"}`);
+    await away(); await el.hover(); if (!(await tipShows(el))) noHover.push(name);
+    await away(); await p.locator("h1").focus().catch(() => {}); await el.focus(); if (!(await tipShows(el))) noFocus.push(name);
+    await away(); await el.blur().catch(() => {});
+  }
+  await axe(p, `1440 px, ${tab} tab`);
 }
+ok("K5-PLAIN setup: Ready to file's missing-facts lines (Forms tab) and Submission to IRCC's fee basis (Submission and fees tab) are there (the words checked are there)", lines >= 10 && paying >= 1, { lines, paying });
+ok("K5-PLAIN fail-guard (QA-1120): 0 decision codes (P-nnn) in the visible text of any case tab (main 00ed1d811: 25 lines)", codes.length === 0, codes);
+await p.goto(`${BASE}/cases/${id}/forms`); await settle(p, "forms");
+ok("K5-PLAIN pass: the missing-facts line keeps its plain meaning (fills the form at once; confirmed before filing)", (await p.getByText(/An answer fills the form as soon as it is given; each is confirmed before filing\./).count()) >= 1);
+await p.goto(`${BASE}/cases/${id}/submission`); await settle(p, "submission");
+ok("K5-PLAIN pass: the fee basis still says it is Sample until the immigration expert confirms", (await p.getByText(/Sample until the immigration expert confirms\./).count()) >= 1);
+ok("K5-PLAIN setup: the case tabs have their icon-only controls (18 Actions menus, the help ?s, What a release is, the Role and Principal applicant ⓘ)", n >= 18, n);
 ok(`K5-PLAIN fail-guard (QA-1121): each of the ${n} icon-only controls shows its own tooltip on hover`, n > 0 && noHover.length === 0, noHover);
 ok(`K5-PLAIN fail-guard (QA-1121, BIC-14): each of the ${n} icon-only controls shows its own tooltip on keyboard focus (a bare title fails here)`, n > 0 && noFocus.length === 0, noFocus);
 ok("K5-PLAIN fail-guard (QA-1121): each icon-only control is at least 24×24 px (What a release is was 14×14, the Role ⓘ 12×12)", small.length === 0, small);
 
+// The person menus are on the People tab (UI-9).
+await p.goto(`${BASE}/cases/${id}/people`); await settle(p, "people");
 // A menu still opens from its button with the tip on it, and the tip names the menu.
 const menu = p.locator("[data-person-menu]").first();
 await menu.focus(); const tip = await tipOf(menu);
@@ -112,13 +123,12 @@ ok("K5-PLAIN setup (review R2-I1): with person 1's menu open, person 3's hover t
 ok("K5-PLAIN fail-guard (break m5): where they overlap, the open menu is on top (the tip never covers it)", over.overlap && over.hits.length === 0, over.hits);
 await p.keyboard.press("Escape"); await away();
 
-await axe(p, "1440 px");
-for (const [w, h] of [[1024, 800], [375, 800]] as const) {
-  await p.setViewportSize({ width: w, height: h }); await p.goto(`${BASE}/cases/${id}`); await settle(p); await axe(p, `${w} px`);
+for (const [w, h, tab, slug] of [[1024, 800, "overview", ""], [1024, 800, "people", "/people"], [375, 800, "overview", ""], [375, 800, "people", "/people"], [375, 800, "forms", "/forms"]] as const) {
+  await p.setViewportSize({ width: w, height: h }); await p.goto(`${BASE}/cases/${id}${slug}`); await settle(p, tab); await axe(p, `${w} px, ${tab} tab`);
   // Review R2-I2: a size-6 icon in a wrapping flex header shrank to 14 px wide at 375; every icon-only control, every width.
   if ((await p.locator("[data-case-details]").getAttribute("data-case-details")) !== "open") { await p.locator("[data-case-details] > summary").click(); await p.waitForTimeout(300); }
   const tiny = await p.locator("main :is(button, a[href], [tabindex='0']):visible").filter({ hasNotText: /[\p{L}\p{N}]/u }).evaluateAll((xs) => xs.map((e) => { const r = e.getBoundingClientRect(); return { n: e.getAttribute("aria-label") ?? e.tagName, w: r.width, h: r.height }; }).filter((x) => x.w < 23.5 || x.h < 23.5).map((x) => `${x.n.slice(0, 50)} ${Math.round(x.w)}×${Math.round(x.h)}`));
-  ok(`K5-PLAIN fail-guard (review R2-I2): ${w} px: each icon-only control is at least 24×24 px`, tiny.length === 0, tiny);
+  ok(`K5-PLAIN fail-guard (review R2-I2): ${w} px, ${tab} tab: each icon-only control is at least 24×24 px`, tiny.length === 0, tiny);
 }
 ok("K5-PLAIN: no page error or console error during the walk", errs.length === 0, errs.slice(0, 3));
 await b.close();

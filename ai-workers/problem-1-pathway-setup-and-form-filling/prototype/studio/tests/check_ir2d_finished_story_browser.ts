@@ -44,9 +44,8 @@ const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, colorSc
 const p = await ctx.newPage();
 const errors: string[] = []; p.on("pageerror", (e) => errors.push(String(e)));
 await p.goto(BASE); await p.evaluate(() => localStorage.setItem("xr-actor", "user-O"));
-await p.goto(`${BASE}/cases/${caseId}`);
+await p.goto(`${BASE}/cases/${caseId}/documents`);   // UI-9: Documents is its own tab (/cases/:id/documents)
 await p.locator("li[data-line][data-state]").first().waitFor({ timeout: 60_000 });
-await p.locator("[data-submission] [data-submission-group]").first().waitFor({ timeout: 60_000 });   // the groups, not the loading skeleton
 await p.waitForTimeout(500);
 
 // 3. Documents: lines received, none Not requested, the open ones only the types the sample leaves requested.
@@ -63,6 +62,9 @@ await p.locator("li[data-line][data-state]").first().scrollIntoViewIfNeeded();
 await p.screenshot({ path: join(SHOTS, "ir2d-documents-1440.png"), fullPage: false });
 
 // 4. Submission to IRCC: every recorded filing shows its Transaction Approved page, none says none was uploaded.
+await p.locator("[data-case-tab=submission]").click(); await p.waitForURL(/\/submission$/);   // UI-9: its own tab
+await p.locator("[data-submission] [data-submission-group]").first().waitFor({ timeout: 60_000 });   // the groups, not the loading skeleton
+await p.waitForTimeout(500);
 const sub = p.locator("[data-submission]");
 await sub.scrollIntoViewIfNeeded();
 const recordedGroups = sub.locator("[data-submission-group]").filter({ hasText: "Recorded · read-only" });
