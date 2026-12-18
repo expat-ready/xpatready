@@ -109,3 +109,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 ## 17:57 IST (Lead 21): records PR opened
 * The l21 records PR opens from this commit. **Push nothing more to `lead/2026-12-18-l21`:** once it is queued, a push throws the batch out (B193). Later records go to `lead/2026-12-18-l21b`.
 * After-merge qa: the QA-AFTER-MERGE lane had neither #7659 nor #7750; both were sent to it as its next round. Check that it started.
+
+## 18:1x IST
+* https://github.com/expat-ready/xpatready/pull/7770 (records) is approved, not queued yet. Records after it go to `lead/2026-12-18-l21b`.
+* https://github.com/expat-ready/xpatready/pull/7747: FILM-2-FIRM is the local golden build only and starts after Film 1's final take; the Saturday deadline is withdrawn. Asked the desk whether Film 1's firm may show the Corporate menu (every plan on sale allows corporate cases).
+* https://github.com/expat-ready/xpatready/pull/7679 (UI-8): approval lines are on 50aae575; held by QA-123 in part 21. The lane has QA123-FOCUS-FLAKE next, then merges main once https://github.com/expat-ready/xpatready/pull/7634 is in.
+* https://github.com/expat-ready/xpatready/pull/7635: read in full, both lines already on 6fe20d9e; night brief 14 merges main in, then a new read is owed.
+* Reads owed, one at a time: 7752, 7742, 7723, 7747 (whole diff, reviewer-gate), the question on 7669.
