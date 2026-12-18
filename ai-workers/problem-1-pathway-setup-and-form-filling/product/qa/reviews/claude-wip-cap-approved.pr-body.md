@@ -19,7 +19,7 @@ Run in this cloud lane's copy, branch from origin/main `f850a0fe`:
 * Mutations (each → self-test exit 1): unapproved PRs counted → 4 FAIL; fix-own-red removed → 3 FAIL; another PR's run accepted for fix-own-red → 1 FAIL; the label ignored → 4 FAIL + crash; no reservation → 4 FAIL; the walk not skipping the head → 3 FAIL.
 * `bash product/tools/check-main-green.sh` → exit 0 (12 passed). `check-workflow-security.sh` → exit 0 (24); `check-write-token.sh` → exit 0 (44); `write-token.py --dir .github/workflows` → 37 workflows, 0 findings; `check-docs.sh` → docs OK. pr-rules: `pr-body-check.py` on this body → exit 0.
 
-### Live data at this head (`wip-cap.py post --dry`, 18 Dec ~11:4x UTC, read-only, re-read after review round 1)
+### Live data at this head (`wip-cap.py post --dry`, 18 Dec ~10:3x UTC (16:0x IST), read-only, re-read after review round 1)
 32 checked PRs (open drafts get no check: #6527 and #7039 are drafts now), **16 approved product PRs**, 8 over the cap:
 
 | PR | wip-cap | why | title |
