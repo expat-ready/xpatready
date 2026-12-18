@@ -91,11 +91,14 @@ const keptTab = (t: unknown): t is { id: string; path: string; title: string } =
   const x = t as { id?: unknown; path?: unknown; title?: unknown } | null;
   return !!x && typeof x.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(x.id) && typeof x.path === "string" && x.path.startsWith("/") && !x.path.startsWith("//") && x.path.length <= 2000 && typeof x.title === "string";
 };
+/** A kept tab's flags, each only when true: `view` (the hidden view tab) and `asked` (review N2 on #7572: a tab the person
+ *  opened with Ctrl/Cmd- or middle-click, which a menu's settings link never takes over as the view tab). */
+const keptFlags = (t: unknown) => { const x = t as { view?: unknown; asked?: unknown }; return { ...(x.view === true ? { view: true } : {}), ...(x.asked === true ? { asked: true } : {}) }; };
 /** One owner's kept tabs (well formed only, each id once). */
 function keptTabsOf(owner: string): Tab[] {
   try {
     const s = JSON.parse(sessionStorage.getItem(storeOf(owner)) ?? "null") as { tabs?: unknown } | null;
-    return Array.isArray(s?.tabs) ? onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0, ...((t as { view?: unknown }).view === true ? { view: true } : {}) })) : [];
+    return Array.isArray(s?.tabs) ? onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0, ...keptFlags(t) })) : [];
   } catch { return []; }
 }
 /** The tabs kept in this browser tab, only when they are this session's (break B1: never the last person's). */
@@ -105,7 +108,7 @@ function load(): { tabs: Tab[]; active: string; dropped: boolean } {
     const s = JSON.parse(sessionStorage.getItem(storeOf(ownerNow())) ?? "null") as { tabs?: unknown } | null;
     keptActive = (s as { active?: unknown } | null)?.active ?? null;
     if (s && Array.isArray(s.tabs))
-      tabs = onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0, ...((t as { view?: unknown }).view === true ? { view: true } : {}) }));
+      tabs = onceEach(s.tabs.filter(keptTab)).slice(0, TAB_CAP).map((t) => ({ id: t.id, path: t.path, title: t.title.slice(0, 200), nav: 0, type: NavigationType.Pop, scroll: 0, ...keptFlags(t) }));
   } catch { /* none kept */ }
   const cur = here(), same = tabs.find((t) => itemOf(t.path) === itemOf(cur)), usr = (window.history.state as { usr?: unknown } | null)?.usr ?? null;   // a reload keeps the entry's router state
   if (same) { same.path = cur; same.state = usr; return { tabs, active: same.id, dropped: false }; }
@@ -144,7 +147,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     // FO-6cs (review I1): the client's signing page is never kept in any list: its address holds the link's token.
     const kept = (shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs).filter((t) => !SIGN_LINK.test(itemOf(t.path)) && !isFrontDoor(itemOf(t.path)));   // IR-12 (break m4): the front door is never a kept tab
     // PF-4bs3b (d): a public page's "#…" is a link's secret (/sign-in/callback#code=, /invitation#t=): kept without it.
-    if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title, view }) => ({ id, path: PUBLIC.test(itemOf(path)) ? path.split("#")[0] : path, title, ...(view ? { view } : {}) })), active })); } catch { /* not kept */ }
+    if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title, view, asked }) => ({ id, path: PUBLIC.test(itemOf(path)) ? path.split("#")[0] : path, title, ...(view ? { view } : {}), ...(asked ? { asked } : {}) })), active })); } catch { /* not kept */ }
   }, [tabs, active]);
   React.useEffect(() => { setMounted((m) => (m.has(active) ? m : new Set(m).add(active))); }, [active]);
   // A tab coming forward reads its stale answers again, as a page did when it mounted before PF-31 (the app's staleTime,
@@ -179,10 +182,11 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     if (has) { if (focus) show(has.id, path); return; }
     // SETTINGS-NO-TAB (F11; P-1063): a menu's settings or My account link replaces the view and makes no tab. It shows in the
     // one view tab, which the row never draws on such a page: the view tab while it shows one, else the shown tab when it is on a
-    // settings page with nothing unsaved, else a new one. A record's own link (an office's Edit) and Ctrl-click keep their tab.
+    // settings page with nothing unsaved and not opened by the person's own Ctrl-click (review N2), else a new one. A record's
+    // own link (an office's Edit) and Ctrl-click keep their tab.
     if (focus && menu && isSettingsPage(path)) {
       const a = ts.find((t) => t.id === now.current.active);
-      const view = ts.find(offRow) ?? (a && isSettingsPage(a.path) && !draftsAt(itemOf(a.path)).length && !dirtyOwners.current.get(a.id)?.size ? a : undefined);
+      const view = ts.find(offRow) ?? (a && !a.asked && isSettingsPage(a.path) && !draftsAt(itemOf(a.path)).length && !dirtyOwners.current.get(a.id)?.size ? a : undefined);
       if (view) {
         if (view.view && !mayDiscard(view, "This page has unsaved changes. Leave it and discard them?")) return;   // review N1
         if (!view.view) { const vs = ts.map((t) => (t.id === view.id ? { ...t, view: true } : t)); now.current = { ...now.current, tabs: vs }; setWs((s) => ({ ...s, tabs: s.tabs.map((t) => (t.id === view.id ? { ...t, view: true } : t)) })); }
@@ -195,7 +199,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
       now.current = { ...now.current, tabs: [...ts, v] }; show(v.id); return;
     }
     if (ts.length >= TAB_CAP) { setNotice(`${TAB_CAP} items are open, the most at once. Close one to open another.`); return; }
-    const t: Tab = { id: newId(), path, title: guess(path), nav: 0, type: NavigationType.Push, scroll: 0 };
+    const t: Tab = { id: newId(), path, title: guess(path), nav: 0, type: NavigationType.Push, scroll: 0, ...(focus ? {} : { asked: true }) };
     setWs((s) => ({ ...s, tabs: [...s.tabs, t] }));
     setMounted((m) => new Set(m).add(t.id));
     if (focus) { now.current = { ...now.current, tabs: [...ts, t] }; show(t.id); }
@@ -206,7 +210,9 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     const tab = ts.find((t) => t.id === id);
     if (tab && !mayDiscard(tab, "This tab has unsaved changes. Close it and discard them?")) return;
     const i = ts.findIndex((t) => t.id === id), rest = ts.filter((t) => t.id !== id);
-    if (id === a) { const n = rest[Math.min(i, rest.length - 1)]; now.current = { tabs: rest, active: n.id }; setWs({ tabs: rest, active: n.id }); window.history.pushState({ ws: n.id, usr: n.state ?? null }, "", n.path); requestAnimationFrame(() => window.scrollTo(0, n.scroll)); focusTab(n.id); }
+    // Review N1: the tab that comes forward is the nearest one the row draws (right, then left); the hidden view tab only when
+    // no other is left, so closing a record never brings back a settings page out of sight.
+    if (id === a) { const n = rest.slice(i).find((t) => !offRow(t)) ?? rest.slice(0, i).reverse().find((t) => !offRow(t)) ?? rest[Math.min(i, rest.length - 1)]; now.current = { tabs: rest, active: n.id }; setWs({ tabs: rest, active: n.id }); window.history.pushState({ ws: n.id, usr: n.state ?? null }, "", n.path); requestAnimationFrame(() => window.scrollTo(0, n.scroll)); focusTab(n.id); }
     else { setWs((s) => ({ ...s, tabs: s.tabs.filter((t) => t.id !== id) })); focusTab(a); }   // round 2 Should 2: focus stays on the strip
     setMounted((m) => { const c = new Set(m); c.delete(id); return c; });
   }, [mayDiscard]);
@@ -243,7 +249,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     const pop = () => {
       const cur = here(), { tabs: ts, active: a } = now.current, made = (window.history.state as { ws?: unknown } | null)?.ws;
       const t = ts.find((x) => itemOf(x.path) === itemOf(cur)) ?? ts.find((x) => x.id === made) ?? ts.find((x) => x.id === a)!;
-      setWs((s) => ({ active: t.id, tabs: s.tabs.map((x) => (x.id === t.id ? { ...x, path: cur, state: (window.history.state as { usr?: unknown } | null)?.usr ?? null, nav: x.nav + 1, type: NavigationType.Pop } : x)) }));
+      setWs((s) => ({ active: t.id, tabs: s.tabs.map((x) => (x.id === t.id ? { ...x, path: cur, state: (window.history.state as { usr?: unknown } | null)?.usr ?? null, nav: x.nav + 1, type: NavigationType.Pop, view: !!x.view && isSettingsPage(cur) } : x)) }));
     };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);

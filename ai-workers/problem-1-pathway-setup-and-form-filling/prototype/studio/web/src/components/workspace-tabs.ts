@@ -5,7 +5,8 @@ import { parsePath, type NavigationType } from "react-router-dom";
 export const TAB_CAP = 12;
 /** `view` (SETTINGS-NO-TAB, UI-SHELL-POLISH F11, P-1063): the one tab a menu's settings or My account link shows its page in;
  *  the tab row never draws it while it shows such a page, so those pages replace the view and make no tab. */
-export type Tab = { id: string; path: string; title: string; nav: number; type: NavigationType; scroll: number; state?: unknown; view?: boolean };
+export type Tab = { id: string; path: string; title: string; nav: number; type: NavigationType; scroll: number; state?: unknown; view?: boolean;
+  /** Review N2 on #7572: opened by the person's own Ctrl/Cmd- or middle-click; never taken over as the view tab. */ asked?: boolean };
 /** The item a tab shows: its address without query or hash ("/platform/offices/abc"). Two tabs never share one. */
 export const itemOf = (path: string) => { const p = parsePath(path).pathname || "/"; return p.length > 1 ? p.replace(/\/+$/, "") : p; };
 /** Each id once, the first kept (QA-1078: a list saved with one id twice is read as the first of them). */
