@@ -39,6 +39,14 @@ On fresh isolated copies, each by its usage line (`run-suites.sh --only`, head 3
 * `graph.mjs --check` exit 0 (G1 0 · G2 0 · G4 0 · G5 0); `count-any.mjs --against origin/main`: 413, as at the base.
 * Shots (Sample-seeded copy, recording on, the film's view), in `design/built/`: `ui4b-home-1440-after.png` beside `mockups/home-1440.png` (firm tile, full name, "Home" under it, Find, the blue dot, Help; the user menu and the groups' chevrons are UI-3a, the page body UI-5/UI-7); `ui4b-menu-open-390-after.png` beside `mockups/menu-open-390.png` (the firm on top, Search, the menu; Help in the drawer as decided; the name and Sign out stay until UI-3a); `ui4b-home-390-after.png` is the film firm's name at 390, on 2 lines, whole (Lead 21's ask). `-before` shots are origin/main.
 
+## Review round 1 (fresh reviewer, Changes on 020246329330d4ab1e77b44f8e6f6ef94f8735dc; `screens/UI-SHELL-POLISH/review-ui4b.md`)
+* I1, phones lost Find and Help on area pages (Money: no drawer there): fixed in 2b1ed7b836; Find and Help are hidden in the header only where the drawer exists (`modules/platform/frame.tsx`, `drawerOn`). Fail case H5 (390, `/money/invoices?recording=on`).
+* I2, a long firm name made the page scroll sideways from 1280: fixed in 2b1ed7b836; the firm block shrinks at every width and the name keeps 2 lines with its full text in the tip (`components/frame.tsx`). Fail case H1 (a 110-character name at 1280 and 1440).
+* N1, a mid-grey brand colour got the worse letter colour: fixed in 2b1ed7b836; white unless the dark letter reads better (`header-monogram.ts`); rules T2 grey #7a7a7a case.
+* N2, the PF-18s DW6 title: fixed in 2b1ed7b836.
+* The new fail cases fail on round 1's head 0202463293 (23/26, exit 1: H5 and both H1 lines) and pass on 2b1ed7b836.
+* Re-run on fresh copies at 2b1ed7b836: `check_ui4b_header_browser.ts` 26/26, `check_ui4b_header_rules.ts` 24/24, pf18s help 30/30, pf30s 101/101.
+
 ## On the demo
 After merge: http://localhost:4400/home signed in as the Sample firm's Owner, at 1440 and at 390 (open the menu).
 
