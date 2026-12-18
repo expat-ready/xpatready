@@ -160,7 +160,7 @@ function webmSize(file: string): { width: number; height: number } | null {
 // ------------------------------------------------------------------ U: the arguments (nothing opened)
 {
   const a = await walk(["http://127.0.0.1:9", "--bogus"], {}), b = await walk(["--film"], {}), c = await walk(["http://127.0.0.1:9", "--film", "more"], {});
-  ok("U1 an unknown option, --film without a URL, or a third argument: the usage line and exit 2", [a, b, c].every((r) => r.code === 2 && /usage: check_r15_staging_walk\.ts <url> \[--film\]/.test(r.out)), [a, b, c].map((r) => r.code).join(", "));
+  ok("U1 an unknown option, --film without a URL, or a third argument: the usage line and exit 2", [a, b, c].every((r) => r.code === 2 && /usage: check_r15_staging_walk\.ts <url> \[--film( \| --phone)?\]/.test(r.out)), [a, b, c].map((r) => r.code).join(", "));
 }
 
 // ------------------------------------------------------------------ F10: no film, never green (nothing opened)
