@@ -1,12 +1,6 @@
 
 
-## 21:28 IST, 18 Dec (Lead 21)
-* **https://github.com/expat-ready/xpatready/pull/7680:** still estimated 00:12 for the 01:53 nightly. The Lead tried the `urgent` label and was refused (morning page); nobody repeats it. Batch 7797 ends red on one sign-in suite, not https://github.com/expat-ready/xpatready/pull/7730's fault; 7802 carries 7730 and https://github.com/expat-ready/xpatready/pull/7736 and can merge both.
-* **https://github.com/expat-ready/xpatready/pull/7677 (UI-2):** approval of 155202f3 posted; the draft needs Ready.
-* **https://github.com/expat-ready/xpatready/pull/7785 (UI-1b):** round 2 approves b6186be3 in its lane; suites running, then it stages the approval.
-* **https://github.com/expat-ready/xpatready/pull/7792 (CL-A):** breaker 0 Must; S1 and S3 are row CL-A2; round 2 is reading; then the Lead line (a session change).
-* **UI-4b** waits for https://github.com/expat-ready/xpatready/pull/7785, https://github.com/expat-ready/xpatready/pull/7677 and https://github.com/expat-ready/xpatready/pull/7730 on main. The ready-opener app opens those drafts by itself once approved.
-
-## 21:30 IST, 18 Dec (Lead 21), correction
-* **Drafts:** earlier blocks say the founder must mark the shell drafts ready. Wrong: `ready-opener` does it on the reviewer's approval of the head, plus a "Lead read the diff" line where `tools/lead-read-paths.txt` matches. https://github.com/expat-ready/xpatready/pull/7677 and https://github.com/expat-ready/xpatready/pull/7793 were opened that way at 21:27. https://github.com/expat-ready/xpatready/pull/7800 waited for the Lead's line (billing files): read and posted.
-* Still the founder's: https://github.com/expat-ready/xpatready/pull/7794 (gate files) and https://github.com/expat-ready/xpatready/pull/7779 (its approval was refused).
+## 21:32 IST, 18 Dec (Lead 21), queue
+* Batch 7797 ended red; https://github.com/expat-ready/xpatready/pull/7730 left the queue at 21:29. Requeue is the founder's click: `@mergifyio requeue` was refused to this Lead earlier today, and the `urgent` label to Lead 18 and to this Lead. Nobody tries either again.
+* Running: batch 7803 (https://github.com/expat-ready/xpatready/pull/7736, estimate 22:30) and 7804 (https://github.com/expat-ready/xpatready/pull/7790, https://github.com/expat-ready/xpatready/pull/7784, https://github.com/expat-ready/xpatready/pull/7798). **https://github.com/expat-ready/xpatready/pull/7680** is estimated for 23:59, limit 01:53.
+* **Slots (wip-cap, 8):** https://github.com/expat-ready/xpatready/pull/7677 and https://github.com/expat-ready/xpatready/pull/7793 are ready but have none. A freed slot goes to the finish list first (https://github.com/expat-ready/xpatready/pull/7749, https://github.com/expat-ready/xpatready/pull/7751, https://github.com/expat-ready/xpatready/pull/7753), then to the oldest (https://github.com/expat-ready/xpatready/pull/7677 next).
