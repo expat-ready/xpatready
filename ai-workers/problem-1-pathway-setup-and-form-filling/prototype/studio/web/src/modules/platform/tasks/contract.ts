@@ -1,6 +1,7 @@
 // PF-29f part p4 (concept screens/tk-tasks/concept.md r2.1, shape p4; R1.75): what the task routes answer (PF-29b/c, PF-29e,
 // CS-T1), read at the edge with zod, and the page's words (concept §5). No imports but zod, so a test reads it in Node.
 import { z } from "zod";
+import { ymdIn, zoneWords } from "../../../lib/format.ts";   // the one formatter (cluster G); pure, so Node tests still read this file
 
 export const KEYS = { own: "agent/task:view.own", all: "agent/task:view.all", create: "agent/task:create", edit: "agent/task:edit", assign: "agent/task:assign", bulk: "agent/task:bulk",
   caseShow: "agent/case:show", caseEdit: "agent/case:edit", caseAssign: "agent/case:assign" } as const;
@@ -72,7 +73,7 @@ export function badgeWords(b: Badge | undefined): { count: number; words: string
   const parts = [b.tasks ? `${b.tasks}${b.tasksCapped ? "+" : ""} unassigned ${b.tasks === 1 ? "task" : "tasks"}` : null, b.cases ? `${b.cases} unassigned ${b.cases === 1 ? "case" : "cases"}` : null];
   return { count: n, words: parts.filter(Boolean).join(" · ") };
 }
-export const zoneName = (zone: string) => (zone === "UTC" ? "UTC" : `${(zone.split("/").pop() ?? zone).replace(/_/g, " ")} time`);
+export const zoneName = (zone: string) => zoneWords(zone);
 /** BR-2: a due time in my zone; the task's own zone named only when it differs ("15:30 Vancouver time"). */
 export function dueWords(dueAt: string | null, dueZone: string | null, mine: string): string {
   if (!dueAt) return "No due date";
@@ -134,7 +135,7 @@ export function parseDay(text: string, today: string): string | null {
 /** A day as people read it: "Sun 22 Nov 2026". */
 export const dayWords = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 /** Today's date in a zone, "YYYY-MM-DD". */
-export const todayIn = (zone: string, now = new Date()) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: zone }).format(now);
+export const todayIn = (zone: string, now = new Date()) => ymdIn(zone, now);
 /** The record panel's order (BR-9): open first (as the server sends), then done and cancelled, folded. */
 export const splitOpen = (items: readonly Task[]) => ({ open: items.filter((t) => t.status === "OPEN" || t.status === "IN_PROGRESS"), closed: items.filter((t) => t.status !== "OPEN" && t.status !== "IN_PROGRESS") });
 

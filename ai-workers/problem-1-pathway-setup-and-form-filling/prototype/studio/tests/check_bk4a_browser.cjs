@@ -12,7 +12,7 @@ const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
 const { openCaseDetails } = require("./lib/case-details.cjs"); // PL-22-K5: the header's IDs and links are in Details
-const { whereLine, backLink, otherAreaLink } = require("./lib/shell.cjs"); // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { backLink, otherAreaLink } = require("./lib/shell.cjs"); // UI-SHELL-TESTS: the shell's moving parts, read in one place
 const PORT = Number(process.argv[2] ?? 4442);
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -30,7 +30,8 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message)); return p;
   };
   const stored = (p) => p.evaluate(() => localStorage.getItem("xr-actor"));
-  const where = (p) => whereLine(p).first().waitFor({ timeout: 30000 });
+  // UI-1b: a page with no Back, no parents and no other area draws no crumb row; wait for the frame's page instead.
+  const where = (p) => p.locator("main[data-place-name]").first().waitFor({ timeout: 30000 });
   const said = async (p, re) => { try { await p.locator("[data-toaster]").getByText(re).first().waitFor({ timeout: 8000 }); return true; } catch { return false; } };
   const picker = (p) => p.locator('header select[aria-label="Simulated person"]');
   const axe = async (p, name) => { const r = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze(); step(`axe: ${name} has no WCAG 2.2 AA violation`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`).join(" | ")); };

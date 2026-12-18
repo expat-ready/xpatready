@@ -25,7 +25,7 @@ import { CORPORATE_MENU, WORK_MENU } from "../web/src/modules/platform/home/rele
 import { groupOf, navSections, placeCrumb } from "../web/src/modules/platform/nav-config.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { SEL, staffMenu, crumbTrail, readCrumbs } = shell;
+const { SEL, staffMenu, readCrumbs } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4441), process.argv[3] ?? "xr_studio_adopt05"];
@@ -142,16 +142,22 @@ try {
     await p.goto(`${BASE}${path}`); await p.locator("main [data-page-scaffold] h1").waitFor({ timeout: 60_000 }); await p.waitForTimeout(200);
     const h1s = await p.locator("main h1").allInnerTexts();
     const trail = await readCrumbs(p).then((w) => w.crumbs);
-    ok(`ADOPT-05 BR-5 pass (${title}): on the page scaffold, one h1, and the crumb trail ends at it: "${trail.join(" › ")}"`,
-      (await p.locator("main [data-page-scaffold]").count()) === 1 && h1s.length === 1 && h1s[0].trim() === title && trail[trail.length - 1]?.trim() === title, { h1s, trail });
+    // UI-1b (concept §2.3, §13 G8): the trail lists the parents only, in the scaffold's header above the title; the title names
+    // the page, so the trail never ends with it (it ended at it before UI-1b).
+    ok(`ADOPT-05 BR-5 pass (${title}): on the page scaffold, one h1, and the crumb trail (parents only, in the scaffold) stops above it: "${trail.join(" › ")}"`,
+      (await p.locator("main [data-page-scaffold]").count()) === 1 && h1s.length === 1 && h1s[0].trim() === title && trail.length > 0 && !trail.includes(title)
+        && (await p.locator('main [data-page-scaffold] nav[aria-label="Path"]').count()) === 1, { h1s, trail });
     ok(`ADOPT-05 Q2 pass (${title}): the trail's first crumb names the group, "Settings" (ADOPT-13)`, trail[0]?.trim() === "Settings", trail);
   }
-  await p.goto(`${BASE}/account/availability`); await crumbTrail(p).waitFor({ timeout: 60_000 }); await p.waitForTimeout(200);
-  const own = await readCrumbs(p).then((w) => w.crumbs);
-  ok("ADOPT-05 Q2 pass (Availability): a My account page's trail still starts \"My account\"", own[0]?.trim() === "My account", own);
+  // UI-1b (§13 G8): "My account" is a menu group, not a page, so a My account page draws no trail; the place still starts
+  // "My account" (the tab and placeCrumb, Q2 above), and the title names the page.
+  await p.goto(`${BASE}/account/availability`); await p.locator("main h1").first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
+  const own = await readCrumbs(p);
+  ok("ADOPT-05 Q2 pass (Availability): a My account page shows no menu group as a crumb (UI-1b), its title names it", own.crumbs.length === 0 && !!own.title, own);
   await p.goto(`${BASE}/front-office/leads`); await p.locator("main").waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
-  const other = await crumbTrail(p).innerText();
-  ok("ADOPT-05 Q2 fail: a page with its own area (Leads, the Sales area) keeps its own first crumb, not a menu group", !/^(Work|Settings|Clients and cases)\b/.test(other.trim()), other);
+  // UI-1b: Leads is a top-level page (its area's own first page), so it draws no trail at all, and never a menu group.
+  const other = await readCrumbs(p);
+  ok("ADOPT-05 Q2 fail: a page with its own area (Leads, the Sales area) shows no menu group as a crumb (UI-1b: none at all on a top-level page)", other.crumbs.length === 0 && !/\b(Work|Settings|Clients and cases)\b/.test(other.text), other);
 
   // ---------------------------------------------------------------------------------------------- keyboard only
   await p.goto(`${BASE}/home`); await staffMenu(p).locator('a').first().waitFor({ timeout: 60_000 });

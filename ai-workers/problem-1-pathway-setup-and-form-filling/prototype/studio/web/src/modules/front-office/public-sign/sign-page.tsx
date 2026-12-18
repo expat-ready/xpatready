@@ -21,7 +21,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Textarea } from "@/components/ui/controls";
 import { Loading } from "../sales/loading";
-import { portalBack, CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, NOT_WORK_NEXT, NOT_WORK_WHY, nextStep, REASON_MAX, reasonCount, Session, State, Verified, type Brand, type Offline, type Problem, type Summary, type ToPay, type Waiting } from "./contract";
+import { signTitle, portalBack, CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, NOT_WORK_NEXT, NOT_WORK_WHY, nextStep, REASON_MAX, reasonCount, Session, State, Verified, type Brand, type Offline, type Problem, type Summary, type ToPay, type Waiting } from "./contract";
 import { SignFrame } from "./frame";
 import { NewTabLink } from "@/components/new-tab-link";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
@@ -102,7 +102,7 @@ export function SignPage() {
   }
   return (
     <BackContext.Provider value={back}>
-      <SignFrame firm={firm} brand={brand} title={`Sign your ${view.w.document}`}>
+      <SignFrame firm={firm} brand={brand} title={signTitle(view.w)} back={back /* QA-1431: from the portal, the foot leads back there */}>
         <WaitingView token={token} view={view} setView={setView} reload={load} />
       </SignFrame>
     </BackContext.Provider>
@@ -162,6 +162,7 @@ function WaitingView({ token, view, setView, reload }: { token: string; view: Ex
     <div className="flex flex-col gap-6" data-sign-state="waiting">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]"><Said text={w.message} firm={w.firm} /></h1>
+        {w.title ? <p className="text-base font-medium [overflow-wrap:anywhere]" data-sign-title><bdi>{w.title}</bdi></p> : null}{/* QA-1431: which agreement */}
         <p className="text-sm text-text-muted" data-sign-dates>Version {w.version} · {w.summary ? <>Sent {when(w.summary.sentAt)} · Open until {when(w.summary.expiresAt)}</> : "Sent for your signature"}</p>
       </div>
       {w.summary ? <WhatYouSign token={token} summary={w.summary} live={w.codeRequired ? step === "consent" || step === "frame" : step === "frame"} codeRequired={w.codeRequired} /> : null}

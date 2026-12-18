@@ -53,7 +53,7 @@ const route = async (method, p, actor, body) => {
     const vvOption = dlg.locator("select option", { hasText: "Visitor visa" }).first();
     await vvOption.waitFor({ state: "attached", ...T });
     await dlg.locator("select").first().selectOption(await vvOption.getAttribute("value"));
-    await dlg.getByLabel("Your own reference (optional)").fill(ref);
+    await dlg.getByLabel("Your reference (optional)").fill(ref);
     await dlg.getByLabel("Principal applicant's name").fill("Client A");
     // [2.2] The case officer (unlicensed) is not offered as the representative of record.
     const offered = await dlg.getByLabel("Representative of record").locator("option").allTextContents();
@@ -62,7 +62,7 @@ const route = async (method, p, actor, body) => {
     ok("J-A2 [2.1]: the case officer picks the representative of record (user-R) and stays the case officer", (await dlg.getByLabel("Representative of record").inputValue()) === "user-R" && (await dlg.getByLabel("Case officer").inputValue()) === "user-O");
     await shot("open-case-team");
     await axe("Open a case with its team");
-    await dlg.getByRole("button", { name: "Open case" }).click();
+    await dlg.getByRole("button", { name: "Open the case" }).click();
     await r.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
     const caseId = r.url().split("/").pop();
     ok("J-A2 [2.1]: the case opens with the representative of record in its header", /CICC R000000/.test(await r.getByTestId("case-team").textContent() ?? ""));

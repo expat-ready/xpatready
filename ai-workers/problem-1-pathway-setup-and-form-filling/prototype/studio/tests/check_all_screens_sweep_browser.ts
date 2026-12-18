@@ -27,7 +27,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { cp1Family } from "./runtime/cp1-family.ts";
-import { ACCESS, type Access, type Role } from "./sweep/route-access.ts";
+import { ACCESS, NO_ID, type Access, type Role } from "./sweep/route-access.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -221,7 +221,9 @@ ok("every Sample query of tests/sweep/route-access.ts runs (a broken one would h
 // ------------------------------------------------------------------------------------------------ 5. findings
 type Finding = { id: string; kind: string; detail: unknown };
 const findings: Finding[] = [];
-const noSample = new Set(notes.map((n) => n.split(": ")[0]));
+// BUG-BATCH-B (QA-1344): an address that is a wrong id on purpose (route-access.ts NO_ID) is judged like a fallback
+// address: the role the rules allow gets past sign-in and not-allowed, and the page may say "Page not found".
+const noSample = new Set([...notes.map((n) => n.split(": ")[0]), ...seen.filter((s) => s.url.includes(NO_ID)).map((s) => s.route)]);
 for (const s of seen) {
   if (!s.may && s.got === "page") findings.push({ id: `access:open-to-wrong-role:${s.route}:${s.role}`, kind: "a role the rules refuse opens the page", detail: s });
   else if (!s.may && s.got === "silent-refusal") findings.push({ id: `access:no-not-allowed-state:${s.route}:${s.role}`, kind: "a refused role sees the page drawn with its data call refused, no not-allowed state", detail: s });

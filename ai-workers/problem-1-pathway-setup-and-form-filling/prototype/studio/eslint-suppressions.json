@@ -6313,9 +6313,6 @@
     }
   },
   "web/src/modules/platform/frame.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 2
     },

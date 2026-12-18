@@ -1,9 +1,9 @@
 // B148 (P-236, P-316 (1), P-408; C6.9): the case check says P-236's words. No file in web/src shows the page's words
 // from before P-236 ("Eligibility (staff only)", "Likely / Possibly / Not eligible"), comments included, and the words
-// a person reads come from one place (contracts/case-check-words.ts): the page, the A4 dialog, the answer-key editor,
+// a person reads come from one place (contracts/case-check-words.ts): the A4 dialog, the answer-key editor,
 // the API's history lines and the engine's change summary. Pure: reads files and calls pure functions; no server.
 //   tsx studio/tests/check_b148_words.ts
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { CASE_CHECK, OUTCOME_WORDS, outcomeWord } from "../contracts/case-check-words.ts";
 import { eligibilityChanges, snapshotEligibility } from "../engine/eligibility-gates.ts";
@@ -41,8 +41,9 @@ ok("fail: an unknown code is shown as it is, never guessed (and never an object'
 
 // The page and the dialogs read the words from the one file.
 const read = (f: string) => readFileSync(join(ROOT, f), "utf8");
-const page = read("web/src/runtime/eligibility.tsx");
-ok("pass: the page's title, card and trail read CASE_CHECK; its outcomes read OUTCOME_WORDS", /\{CASE_CHECK\} · \{c\.case_number\b/.test(page) /* F-10 (QA-1305): the case by its number */ && /\{CASE_CHECK\} \(staff only\)/.test(page) && /OUTCOME_WORDS\.LIKELY_ELIGIBLE\}\$\{restingWords\(n\)\}/.test(page) && /OUTCOME_WORDS\.NOT_ELIGIBLE\} on this application's rules as written/.test(page));
+// ELIG-OFF-CASE (P-1095 (3), AG07-D49): the case check page and card are switched off on the case, so no web file shows
+// them any more; the words stay in contracts/case-check-words.ts for the API's history lines, the A4 dialog and answer keys.
+ok("pass (ELIG-OFF-CASE): the case page imports no case check card or page, and the page file is gone", !existsSync(join(ROOT, "web/src/runtime/eligibility.tsx")) && !/from "\.\/eligibility"/.test(read("web/src/runtime/cases.tsx")));
 ok("pass: the A4 dialog's \"If not met\" choices read Does not qualify and Can't tell yet", /not_eligible: OUTCOME_WORDS\.NOT_ELIGIBLE, needs_review: `The representative reviews it \(\$\{OUTCOME_WORDS\.POSSIBLY_ELIGIBLE\}\)`/.test(read("web/src/components/eligibility-gates-editor.tsx")));
 ok("pass: the answer-key editor's outcome choices are the page's words", /OUTCOME_WORDS: Record<Outcome, string> = CASE_CHECK_WORDS/.test(read("web/src/components/answer-key-editors.tsx")) && Object.values(OUTCOME_WORDS).includes("Qualifies"));
 

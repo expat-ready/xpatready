@@ -18,6 +18,9 @@ import { BookingAgreement } from "./agreement";
 import { noAccessLine } from "@/components/ui/no-access";
 
 /** "Attended" / "No-show": one click, by a person; it can be changed later (AG-4-39 rules 3-5). */
+/** QA-1346 (d): the words of a booking address that names no booking the reader may see. */
+export const BOOKING_NOT_FOUND = { title: "Booking not found", body: "There is no such booking in your firm, or it is not one you may see. It may also have moved to another host." } as const;
+
 export function AttendanceButtons({ booking }: { booking: FeedItem }) {
   const qc = useQueryClient();
   const [busy, setBusy] = React.useState<string | null>(null), [error, setError] = React.useState<string | null>(null);
@@ -70,7 +73,10 @@ export function BookingPanel({ id, onClose, onSaved, returnFocus }: { id: string
           </span>
         ) : null}</>}>
       {q.isPending ? <Loading label="Loading the booking" rows={3} />
-        : q.isError ? <Notice tone="danger" title={q.error instanceof StaffApiError && q.error.status === 404 ? "This booking is not available." : "Could not load the booking."}>{q.error instanceof StaffApiError && q.error.status === 404 ? "It may have been moved to someone else, or you may not see it." : q.error.message}</Notice>
+        // QA-1346 (d): a wrong id reads as the firm's other pages do, "<Thing> not found", in the panel whose Close goes back to the calendar.
+        : q.isError ? (q.error instanceof StaffApiError && q.error.status === 404
+          ? <Notice tone="info" title={BOOKING_NOT_FOUND.title}><span data-booking-not-found>{BOOKING_NOT_FOUND.body}</span></Notice>
+          : <Notice tone="danger" title="Could not load the booking.">{q.error.message}</Notice>)
           : b ? (
             <div className="flex flex-col gap-4 text-sm [overflow-wrap:anywhere]" data-booking-detail={b.id}>
               {movedFrom && movedFrom.id !== b.host.id ? <Notice tone="warn" title="The host changed">{movedFrom.name} was not free then, so {b.host.name} now hosts this booking.</Notice> : null}

@@ -1,17 +1,28 @@
-Title: qa: after-merge 18 Dec (W1-1) round 5 — QA-1343 closed after #7627; #7634 and #7766 PASS
+Title: qa: after-merge 19 Dec rounds 9–10: #7677, #7730, #7703, #7763, #7764 PASS
 
-Records and qa paths only. Cloud qa lane, brief W1-1, rounds asked by Lead 21 and Desk 7. Live AI off, US$0. Rounds 1-4 merged as https://github.com/expat-ready/xpatready/pull/7761 and https://github.com/expat-ready/xpatready/pull/7774.
+Records and qa paths only. Cloud qa lane; round asked by Lead 21. Live AI off, US$0. Tested on main 904105d638, with the web rebuilt for it, on fresh isolated copies.
 
 ## What
-* `qa/reports/after-merge-2026-12-18-1941.md`, round 5:
-  * #7766 (c75 race, tests): PASS, 37/37 twice.
-  * #7634 (UI-6 case header): PASS. 7 suites exit 0, and the qa GJ14 checks 29/29 and 26/26.
-  * #7627: PASS, and **QA-1343 (Major, film path) closed**. Its check is 33/33. The 659-address replay counts 0 addresses for QA-1343, and COUNTED is 0, exit 0.
-* `qa/BUGS.md`: QA-1343 removed; the dated summary line extended.
-* `qa/BUGS-CLOSED.md`: QA-1343 added, with main's sha (bbc37be7b9), the commands and the date.
+* `qa/reports/after-merge-2026-12-19-0136.md`, round 9:
+  * The PRs' own checks, run twice, exit 0 each.
+    * #7677: ui2 menu look 43/43, pl11 axe journey 250/250, adopt05, adopt13, pf6a, pl22.
+    * #7730: ui4a contract 13/13.
+    * #7703: fo6v_bind 36/36, fo6_fake_page, fo6v_adapter, pf24w, fo6cs signing browser 86/86, fo6j.
+  * A person's walk at 1440 and 390 px, twice, 54/54 each: the side menu's look, the header colour read and the signing checks.
+* New `tests/qa/walk_after_merge_1219.ts`: the walk.
+
+* `qa/reports/after-merge-2026-12-19-0316.md`, round 10, main 2a93780d0b:
+  * The PRs' and the frame's checks, run twice, exit 0 each: ui_a2 tasks pill 7/7, ui7 billing 19/19, pf5s2 55/55, billing_no_customer 27/27, copy_c2 18/18, ui2, pf6a, pl11 250/250.
+  * A person's walk at 1440 and 390 px, twice, 38/38 each: the Tasks pill, Plan and billing as the copy is and with a card on file, and one screen per menu group.
+* New `tests/qa/walk_after_merge_1219_r10.ts`: the round 10 walk.
 
 ## Counts
-0 new bugs. 1 closed (QA-1343); with QA-1342 in round 2, both stray-address Majors the replay counts are now 0. No FILM-1-READY line changes colour: line 1 still has QA-1340, QA-1341 and QA-1363 open.
+0 new bugs, 0 closed.
+
+## Not proven
+#7703's "Done when (open after merge)": the desk's retainer signing on staging after the staging deploy.
+
+Seen and not logged: the picker's Representative opens /cases in the simulated shell. That is QA-1340, another lane's.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

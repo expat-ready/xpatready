@@ -18,7 +18,8 @@ export const TABS = [
 export type TabKey = (typeof TABS)[number]["key"];
 /** The old Configuration tab's parts, and the tab that now holds each. */
 const AREA_TAB: Record<string, TabKey> = { forms: "forms", documents: "documents", rules: "questionnaires", checks: "questionnaires", questions: "questionnaires" };
-/** BR-1 fail: an unknown tab is Overview. Old addresses open the tab that now holds their part (m5). */
+/** BR-1: no tab opens Overview; old addresses open the tab that now holds their part (m5). An unknown tab never reaches
+ *  this: the page shows "Page not found" first (QA-1344, web/src/pages/bug-batch-b.ts knownTab). */
 export const tabOf = (t: string | undefined, area?: string | null): TabKey =>
   t === "configuration" ? (AREA_TAB[area ?? ""] ?? "forms") : t === "sources" ? "forms" : TABS.some((x) => x.key === t) ? (t as TabKey) : "overview";
 
