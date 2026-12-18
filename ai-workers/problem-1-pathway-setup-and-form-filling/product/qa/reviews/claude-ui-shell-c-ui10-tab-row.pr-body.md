@@ -155,6 +155,10 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
 * All 7 are now on the grid: `pt-2`, `gap-2` (×2), `-mr-2`, `px-3` (×3: "+N", Close all, the tab menu items). web/src now counts 609. I left SPACE_BASELINE as it is (`tools/type-scale.mjs` is outside the brief).
 * Locally: check_pl10_tokens 81/81, `tsc` and `eslint` clean; on a fresh copy check_tab_row 63/63 and check_pf31_multitab 77/77.
 
+## Review round 8 (fresh reviewer, diff since 3acdc237, head ad9e32de): **Approve**, 0 Important, 0 Nit, 0 Pre-existing
+* Record: `product/qa/reviews/claude-ui-shell-c-ui10-tab-row.review-r8.md`; posted on the PR as `Reviewer: Approve ad9e32de997e657ebe4f6b136ad4ccd1abea36a8`.
+* Against the mockup, every change is 2 px: the tab gap is now the mockup's 8 px; "+N" and Close all have 12 px side padding (mockup 10); the row is 44 px (mockup 40). SPACE_BASELINE could drop to 609: the ratchet owner's call.
+
 ## Question for the tech lead
 Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?
 
