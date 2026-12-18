@@ -11,7 +11,7 @@ Lane UI-SHELL-A, PR 2 of 5 (UI-1a → **UI-2** → UI-4 → UI-1b → UI-3; conc
 * **Group headers:** 14 px / 600 in the heading font, the text colour, 32 px high, 12 px between groups. The group holding the current page is in the link colour (primary-700) with a 6 px primary dot before it, and only that one. The Work heading keeps its link to Home (NAV-HOME-FIX) and takes the selected tint while the page is Home.
 * **Entries:** 36 px, 12 px inside, a 16 px lucide icon 12 px before the words (muted; primary on the current entry). The current entry: the selected tint, the link colour at 600, and a 3 px primary bar on the column's left edge (6 px from top and bottom, rounded on the right).
 * **Selected tint:** UI-1a's `--color-selected` (primary-50; a 12 % mix in the dark sheet). Until #7631 is on main the class falls back to a 10 % primary mix on the surface, which reads in both themes: the axe journey caught the first fallback (primary-50 alone) failing contrast in the dark theme, and this is the fix.
-* **No Leads pill, no note under the menu** (Done-when): the column holds the groups only; Leads has its icon and words. The Tasks count keeps its look (`tasks/badge.tsx` is not this lane's file; the mockup's lighter pill can follow in that module's lane).
+* **No Leads pill, no note under the menu** (Done-when): the column holds the groups only; Leads has its icon and words. The Tasks count keeps its look: the mockup's lighter pill (`modules/platform/tasks/badge.tsx`) is the follow-up row UI-SHELL-A2, shaped after #7631 merges (Lead 15, 18 Dec: one item = one PR).
 * **G14:** the settings hub's menu beside a section (≥ 1280 px) draws its group labels 14 px / 600 in the text colour, and its current section in the same selected tint at 600.
 * **Below 768 px** the menu rows above the page keep their look (no icons): the phone menu is UI-4's drawer (QG-1) and UI-3's behaviour.
 
@@ -67,8 +67,8 @@ On the demo: http://localhost:4400/platform/team as the Owner at 1440 (Firm in b
 Cost: US$0 (no model call, live AI off).
 
 ## Questions for the tech lead
-1. **Order with #7631:** this branch is from main without UI-1a. It falls back on its own for `--color-selected` and `--font-heading`, so it merges cleanly before or after #7631. Per P-267 this lane asks for UI-2's reviewer only once #7631 has merged.
-2. **Tasks pill:** the mockup draws the menu's count light (primary-50 with primary-700 text, 12/600). The pill is drawn by `modules/platform/tasks/badge.tsx`, outside this lane's files. Recommended: a one-line follow-up in the tasks lane, or the Lead's word that this lane may touch it.
+1. **Order with #7631 (Lead 15, 18 Dec):** the reviewer starts once #7631 has merged and this branch has main in it. This branch falls back on its own for `--color-selected` and `--font-heading`, so the look holds before and after.
+2. **Tasks pill: answered** (Lead 15): not in this PR; follow-up row UI-SHELL-A2 after #7631 merges.
 
 Card unchanged: the frozen lines of `web/src/MODULE.md` are untouched; this PR's items are in `web/src/MODULE.rows/UI-2.md`.
 Docs read: none (lucide-react 1.60.0's icon names checked in `node_modules`; Tailwind 4.3.1 behaviour read from the built CSS).
