@@ -207,7 +207,10 @@ def selftest():
         for i in range(n_bad):
             open(os.path.join(r, "bad%d.md" % i), "w").write("hello\n")
         open(os.path.join(r, "notes.txt"), "w").write(good)   # not a .md: not a brief
-        run("add", "-A"); run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x")
+        run("add", "-A")
+        t0 = at("2026-12-18 08:00")   # a fixed date before every case's now: the real clock made the 14:40 case not due after 14:40 IST
+        subprocess.run(["git", "-C", g, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"], capture_output=True,
+                       env=dict(os.environ, GIT_COMMITTER_DATE="@%d +0530" % t0, GIT_AUTHOR_DATE="@%d +0530" % t0))
         return g
     def commit_at(g, when, text):   # rewrite CURRENT-LEAD.md in a commit dated `when` (epoch)
         open(os.path.join(g, REL, "CURRENT-LEAD.md"), "w").write(text)
