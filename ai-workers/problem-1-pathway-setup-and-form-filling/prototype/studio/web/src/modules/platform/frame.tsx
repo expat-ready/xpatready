@@ -163,7 +163,6 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
     : <NavLink key={e.to} to={e.to} end title={e.hint} className={cls} data-work-link={e.to}>{icon(e)}{e.label}</NavLink>;
   const sections = navSections(me.keys, undefined, workMenu(useCorporateOn()));   // CORP-NAV (P-1040): Corporate only when the plan includes it
   const demo = DEMO_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to} data-demo-link>{l.label}</NavLink>);
-  const head = (t: string) => <p className="px-3 pb-2 text-xs font-medium text-text-muted">{t}</p>;
   // UI-2 (concept §2.1, §3 --nav-group): a group's name is a section header, 14 px / 600 in the heading font and the text colour;
   // the group that holds the current page shows it in the link colour (primary-700) with a 6 px primary dot before it.
   const here = groupOf(normPath(pathname))?.id ?? (underSettings(pathname) ? "firm" : null);
@@ -193,8 +192,9 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
         {sections.map((s) => <nav aria-label={`${s.group.label} sections`} key={s.group.id} className="flex items-center gap-1 overflow-x-auto" data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!, true) : <span className="shrink-0 pr-1 text-xs font-medium text-text-muted">{s.group.label}</span>}{body(s).map(link)}</nav>)}
         {demoOn ? <nav aria-label="Demo sections" className={cn("flex items-center gap-1 overflow-x-auto p-1", demoBox)}><span className="shrink-0 px-1 text-xs font-medium text-text-muted">Demo</span>{demo}</nav> : null}</div>
     // UI-2 (concept §2.1, §3; F2): a 248 px white column (--side-w) with a 1 px border, 12 px inside, 12 px between groups;
-    // it stays in view while the page scrolls (sticky below the header and the open-items strip, --ws-top) and scrolls itself.
-    : <div className="hidden w-[var(--side-w)] shrink-0 self-start border-r border-border bg-surface-raised px-3 pt-4 pb-6 md:sticky md:top-[var(--ws-top,3.5rem)] md:block md:h-[calc(100dvh-var(--ws-top,3.5rem))] md:overflow-y-auto" data-staff-menu>
+    // it stays in view while the page scrolls (sticky below the header and the open-items strip, --ws-top) and scrolls itself;
+    // at most the window less the header, the strip and a Sample ribbon (--sample-ribbon-h), so its foot is never below the window (review Nit 2).
+    : <div className="hidden w-[var(--side-w)] shrink-0 self-start border-r border-border bg-surface-raised px-3 pt-4 pb-6 md:sticky md:top-[var(--ws-top,3.5rem)] md:block md:max-h-[calc(100dvh-var(--ws-top,3.5rem)-var(--sample-ribbon-h,0px))] md:overflow-y-auto" data-staff-menu>
         {sections.map((s, i) => <nav aria-label={s.group.label} key={s.group.id} className={i ? "mt-3" : undefined} data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!, false) : groupHead(s.group.label, here === s.group.id)}<div className="mt-1 flex flex-col gap-1">{body(s).map(link)}</div></nav>)}
         {demoOn ? <nav aria-label="Demo" className={cn("mt-3 p-1", demoBox)}>{groupHead("Demo · public pages", false)}{demo}</nav> : null}</div>;
 }

@@ -94,9 +94,15 @@ try {
       }
       if (path === "/platform/team") {
         await p.evaluate(() => window.scrollTo(0, 600)); await p.waitForTimeout(200);
-        const top = await p.evaluate(() => ({ menu: document.querySelector("[data-staff-menu]")!.getBoundingClientRect().top, y: scrollY,
-          ws: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ws-top")) || 56 }));
+        const top = await p.evaluate(() => { const el = document.querySelector<HTMLElement>("[data-staff-menu]")!, r = el.getBoundingClientRect();
+          return { menu: r.top, bottom: r.bottom, h: innerHeight, y: scrollY, overflow: getComputedStyle(el).overflowY,
+            ws: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ws-top")) || 56 }; });
         ok("UI-2 M5 (F2): Team scrolled: the menu stays under the header", top.y > 0 && Math.abs(top.menu - top.ws) <= 1, top);
+        // Review Nit 3: and it fits the window and scrolls itself.
+        ok("UI-2 M5 (F2): Team scrolled: the menu's foot is inside the window and it scrolls itself", top.bottom <= top.h + 1 && top.overflow === "auto", top);
+        await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(100);
+        const foot = await p.evaluate(() => ({ bottom: document.querySelector("[data-staff-menu]")!.getBoundingClientRect().bottom, h: innerHeight }));
+        ok("UI-2 M5 (F2): Team at the top: the menu's foot is inside the window", foot.bottom <= foot.h + 1, foot);
         await p.evaluate(() => window.scrollTo(0, 0));
         const hub = await p.evaluate(() => [...document.querySelectorAll("[data-settings-menu] [data-settings-group-head]")].map((h) => { const cs = getComputedStyle(h); return `${cs.fontSize}/${cs.fontWeight}`; }));
         ok("UI-2 M6 (G14): the hub's group labels are 14 px / 600", hub.length > 0 && hub.every((x) => x === "14px/600"), hub);

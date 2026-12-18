@@ -28,6 +28,8 @@ Two differences from the mockup, both on purpose:
 * `check_adopt05_nav_shell_browser.ts` **43/43**, `check_adopt13_settings_hub_browser.ts` **45/45**, `check_pf6a_frame_browser.ts` **52/52**, each exit 0 on its own fresh copy.
 * Shots refreshed from that run (below); against `design/mockups/home-1440.png`: icons, 14/600 headers, the blue dotted current group, the 3 px bar and the tint match. The mockup's collapsible groups and entry order are UI-3's.
 
+* **Fresh reviewer, whole head 9fb6f161e0:** Approve, 0 Important, 3 Nits (`screens/UI-SHELL-POLISH/review-ui-2.md`), all three fixed in the next commit: (1) the unused `head` helper removed and its eslint suppression pruned (`eslint-suppressions.json`, as ci.yml's eslint step says to shrink the baseline); (2) the column's height is now at most the window less `--ws-top` and the Sample ribbon (`--sample-ribbon-h`), so its foot is never below the window with recording off; (3) M5 also checks that the menu's foot is inside the window (scrolled and at the top) and that it scrolls itself. After the fixes: `check_ui2_menu_look_browser.ts` **42/42, exit 0, twice** (fresh `screens_ui2c` 4454); axe journey **250/250, exit 0**; eslint on frame.tsx and the test exit 0 with no suppression.
+
 Earlier run (before the merge):
 * `tests/check_ui2_menu_look_browser.ts` (new, isolated copy, the Sample firm's Owner, recording on): **40/40**.
   * At 1440, on Home, Team, Settings, Cases and Profile:
