@@ -50,9 +50,11 @@ async function openAccountSection(page, path, opts = {}) {
  *  the menu in it is drawn. Does nothing where the side column shows (no menu button). */
 async function openPhoneMenu(page, timeout = 30_000) {
   const btn = page.locator(MENU_BUTTON);
-  if (!(await btn.isVisible())) return;
-  if ((await btn.getAttribute("aria-expanded")) !== "true") await btn.click();
+  if (!(await btn.isVisible())) return false;
+  if ((await btn.getAttribute("aria-expanded")) === "true") return false;
+  await btn.click();
   await page.locator(NARROW).first().waitFor({ timeout });
+  return true;   // it was closed: a reader that only looks closes it again (closePhoneMenu)
 }
 /** UI-4b: closes the menu drawer with its own button ("Close menu"), if it is open. */
 async function closePhoneMenu(page) {
@@ -90,7 +92,10 @@ async function waitForStaffMenu(page, timeout = 60_000, opts = {}) {
  *  words, address and list (account: data-account-section, work: data-work-link, home: the group's heading link).
  *  `{ narrow: true }` reads the rows below 768 px; `{ visibleOnly: true }` keeps only the groups and links shown. */
 async function readStaffMenu(page, opts = {}) {
-  if (opts.narrow) await openPhoneMenu(page).catch(() => undefined);   // UI-4b: the narrow menu is drawn in the open drawer
+  const opened = opts.narrow ? await openPhoneMenu(page).catch(() => false) : false;   // UI-4b: the narrow menu is drawn in the open drawer
+  try { return await readStaffMenuNow(page, opts); } finally { if (opened) await closePhoneMenu(page); }
+}
+async function readStaffMenuNow(page, opts) {
   const box = staffMenu(page, opts);
   if (!(await box.count())) return { count: 0, groups: [], links: [] };
   const read = await box.first().evaluate((root, visibleOnly) => {
@@ -106,7 +111,10 @@ async function readStaffMenu(page, opts = {}) {
 }
 /** The groups (data-nav-group) the shown staff menu draws, in order, from either menu. */
 async function staffMenuGroups(page) {
-  if (!(await page.locator(WIDE).isVisible())) await openPhoneMenu(page).catch(() => undefined);   // UI-4b
+  const opened = !(await page.locator(WIDE).isVisible()) && await openPhoneMenu(page).catch(() => false);   // UI-4b: read in the drawer, then closed again
+  try { return await staffMenuGroupsNow(page); } finally { if (opened) await closePhoneMenu(page); }
+}
+async function staffMenuGroupsNow(page) {
   return page.locator(`${WIDE} [data-nav-group]:visible, ${NARROW} [data-nav-group]:visible`).evaluateAll((ns) => ns.map((n) => n.getAttribute("data-nav-group")));
 }
 

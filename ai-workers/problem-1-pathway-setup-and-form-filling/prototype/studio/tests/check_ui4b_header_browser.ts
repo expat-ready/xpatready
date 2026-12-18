@@ -44,7 +44,7 @@ const unread = (n: number) => {
 };
 
 const browser: Browser = await chromium.launch(launchLib.launchOptions());
-async function at(width: number): Promise<Page> {
+async function at(width: number, recording = true): Promise<Page> {
   const c = await browser.newContext({ viewport: { width, height: width > 500 ? 900 : 844 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
   await c.addInitScript({ content: "window.__name = (f) => f;" });   // tsx names the helpers inside page.evaluate with __name
   const p = await c.newPage();
@@ -52,7 +52,7 @@ async function at(width: number): Promise<Page> {
   await p.getByLabel("Firm key").fill(FIRM); await p.getByLabel("Work email").fill(OWNER);
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByLabel("Firm key").waitFor({ state: "detached", timeout: 20_000 });
-  await p.goto(`${BASE}/home?recording=on`, { waitUntil: "networkidle" });
+  await p.goto(`${BASE}/home${recording ? "?recording=on" : ""}`, { waitUntil: "networkidle" });
   await p.locator("main h1").first().waitFor({ timeout: 20_000 });
   await p.locator("header [data-notifications-bell]").waitFor({ timeout: 20_000 });
   return p;
@@ -146,6 +146,15 @@ unread(2);
   await p.keyboard.press("Escape"); await p.waitForTimeout(200);
   ok("UI-4b H5: the drawer's Search opens Find's box (focus in it); Escape gives focus back to the menu button", findFocused && (await drawer.count()) === 0 && await btn.evaluate((el) => el === document.activeElement), { findFocused });
   await p.context().close();
+  // With recording off the Sample band sits above the header: the drawer opens under the header, never over its Close menu.
+  const q = await at(390, false);
+  const qb = q.locator("header [data-menu-button]");
+  await qb.click(); await q.locator("[data-menu-drawer]").waitFor();
+  const under = await q.evaluate(() => Math.round(document.querySelector("[data-menu-drawer]")!.getBoundingClientRect().top) === Math.round(document.querySelector("header [data-menu-button]")!.closest("header")!.getBoundingClientRect().bottom));
+  await qb.click({ timeout: 5_000 }).catch(() => undefined);
+  await q.locator("[data-menu-drawer]").waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+  ok("UI-4b H5 fail case: with the Sample band shown (recording off), the drawer starts under the header and Close menu still closes it", under && (await q.locator("[data-menu-drawer]").count()) === 0, { under });
+  await q.context().close();
 }
 unread(0);
 await browser.close();

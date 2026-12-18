@@ -165,7 +165,7 @@ export function Frame({ area, title, logo, mark, menuButton, drawer, subtitle, h
         {nameOnPhone ? <p className="min-w-22 flex-1 basis-0 truncate text-sm font-semibold sm:hidden max-[375px]:hidden" title={title} data-area-name-phone>{title}</p> : null}
         </>}
         {badge}
-        <div className={cn("ml-auto flex min-w-0 items-center gap-2", mark && "shrink-0")}>{controls}</div>
+        <div className="ml-auto flex min-w-0 items-center gap-2">{controls}</div>
       </header>
       {drawer}
       {workspace ? <WorkspaceStrip /> : null}

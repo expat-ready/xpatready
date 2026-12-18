@@ -25,7 +25,7 @@ declare const lib: {
   readStaffMenu(page: Page, opts?: { narrow?: boolean; visibleOnly?: boolean }): Promise<StaffMenu>;
   staffMenuGroups(page: Page): Promise<(string | null)[]>;
   /** UI-4b: opens the phone menu drawer (no-op where the side column shows). */
-  openPhoneMenu(page: Page, timeout?: number): Promise<void>;
+  openPhoneMenu(page: Page, timeout?: number): Promise<boolean>;
   /** UI-4b: closes the phone menu drawer with "Close menu", if open. */
   closePhoneMenu(page: Page): Promise<void>;
   whereLine(page: Page, area?: string): Locator;
