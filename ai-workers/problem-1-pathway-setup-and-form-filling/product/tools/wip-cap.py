@@ -97,10 +97,16 @@ def post():
     bad = 0
     rows = decide(prs, repo=repo)
     for p, concl, summary in rows:
-        body = {"name": NAME, "head_sha": p["head"]["sha"], "status": "completed", "conclusion": concl,
-                "output": {"title": summary[:120], "summary": summary}}
-        try:
-            api("%s/repos/%s/check-runs" % (root, repo), token, body, "POST")
+        sha = p["head"]["sha"]
+        body = {"status": "completed", "conclusion": concl, "output": {"title": summary[:120], "summary": summary}}
+        try:   # one wip-cap run per head, updated in place (reviewer-gate.py's way); unchanged -> no write
+            have = api("%s/repos/%s/commits/%s/check-runs?check_name=%s&filter=latest" % (root, repo, sha, NAME), token).get("check_runs") or []
+            if have and have[0].get("conclusion") == concl and (have[0].get("output") or {}).get("summary") == summary:
+                print("#%s %s (unchanged)" % (p["number"], concl)); continue
+            if have:
+                api("%s/repos/%s/check-runs/%s" % (root, repo, have[0]["id"]), token, body, "PATCH")
+            else:
+                api("%s/repos/%s/check-runs" % (root, repo), token, dict(body, name=NAME, head_sha=sha), "POST")
             print("#%s %s %s" % (p["number"], concl, summary))
         except Exception as e:
             bad += 1; print("#%s: post failed (%s)" % (p["number"], e))

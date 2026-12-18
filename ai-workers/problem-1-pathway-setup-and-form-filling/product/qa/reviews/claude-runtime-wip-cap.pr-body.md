@@ -15,13 +15,14 @@ One small PR per item (brief ENFORCE-FINISH-FIRST): 1 wip-cap (this), 2 finish-l
 Run in this lane's copy (cloud), branch from origin/main `627327e553`:
 * `python3 -I product/tools/wip-cap.py --self-test` → **exit 0**, 9 PASS / 0 FAIL: 9 product PRs → the newest (#109) fails, the 8 older pass; 8 → all pass; finish-list newest passes and the newest other fails; 11 with 2 finish-list → #107-#109 fail; qa/records/pipeline/lab/P-214/Revert/draft/batch/dependabot/fork/other base not counted; WIP_CAP override; the failure text.
 * Mutation: the self-test with the finish-list branch removed → 2 FAIL (exit 1).
+* `post` against a local fake GitHub API (9 open product PRs, one head already carrying a stale wip-cap run) → **exit 0**: 8 POST, 1 PATCH (updated in place, never a second run), #9 failure, `wip-cap: 9 product PRs, 1 over the cap, 0 post failures`.
 * `bash product/tools/check-mergify-scopes.sh` → **exit 0** (queue rules 195 passed, 0 failed). Mutation: the same cases on main's `.mergify.yml` → 4 FAIL (app code, migration and R1 proof with wip-cap red still queued).
 * `bash product/tools/check-write-token.sh` → exit 0 (44 passed); `check-workflow-security.sh` → exit 0 (24 passed); `actionlint` on both files → exit 0; `ci-and-lists.mjs` → exit 0.
 * After the merge (founder's): the first schedule run posts `wip-cap` on every open product PR (the Lead reads the run's log lines `#<n> success|failure`).
 
 Mutation: see above (finish-list branch removed; main's .mergify.yml).
 Duplicate check: searched BACKLOG*.md, open PRs (cannot list: gh token invalid in this container), main's tools (lab-cap.py `wip` is a report line only since 16 Dec, no refusal; start-cap-guard.py is the per-turn start cap); none.
-Docs read: GitHub REST checks API "Create a check run" (docs.github.com/rest/checks/runs, from memory of the stable v2022-11-28 API used by reviewer-gate.py); Mergify `check-success` condition (the existing queue_conditions).
+Docs read: none (no new library API; docs.github.com is not reachable from this container). The check-runs calls (GET ?check_name&filter=latest, PATCH, POST) are the ones reviewer-gate.py already makes; `check-success =` is the existing Mergify condition form.
 Explainer: a ninth product PR that is approved and green waits in no queue until an older product PR merges or the Lead puts it on the finish list.
 
 ## Risk
