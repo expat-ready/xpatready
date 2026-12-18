@@ -142,3 +142,7 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **UI-9 is alive on the previous account** (session_018BSQJpn2bZR12nJtwNR8vb, not readable or messageable from here): last push 18:34 on `claude/ui-shell-c-ui9-wiring-draft`; PR https://github.com/expat-ready/xpatready/pull/7732. Reach it by comments on that PR. Standby brief: night 17.
 * **"Awaiting input" is often only the 400K autocompact notice** (the desk, 18:31): it does not block. Open or read the lane before asking the founder.
 * **QA-AFTER-MERGE, 18:40: rounds 2-4 exist only in its container** (session_01Ln6TiQ9yXNtiFRn4ouDLcJ, commit 7702e8c283). Ruling sent: push to `claude/qa-after-merge-20261218-n2`, no PR until https://github.com/expat-ready/xpatready/pull/7761 merges. The lane waits for the founder's own yes in that session; do not archive it. If 7761 merges first, it can push to its own branch instead. Results: 7659 and 7678 pass; QA-1342 closed; QA-1072 stays open (1 of 4 steps now on screen); no new bug.
+
+## 18:4x IST check (full, exit 66)
+* https://github.com/expat-ready/xpatready/pull/7631: the lane pushed one records file (0d9ad78d, 18:38), which began a new full run. **The founder's re-run click is no longer needed.** If part 3 is lost again, find the suite that starves the runner.
+* https://github.com/expat-ready/xpatready/pull/7679: part 21 was the test reading focus too early (measured), fixed in f5c376ea; read line posted. Owed: a fresh Approve, the lane's 20 runs (done about 19:50), green checks. Told not to merge main: no conflict.
