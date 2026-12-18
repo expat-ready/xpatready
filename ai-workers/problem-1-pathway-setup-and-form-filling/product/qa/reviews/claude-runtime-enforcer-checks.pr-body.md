@@ -21,6 +21,7 @@ Docs read: none (no new library API; GitHub search qualifiers `is:merged`, `labe
 Explainer: at 09:00 and 21:00 IST, and after a Lead hand-over, the Enforcer tells the Lead if fewer than 10 ready briefs wait in `product/briefs/ready/`; and it tells the Lead when a merged bug batch has had no qa retest for 2 hours.
 
 ## Review
+* Lead 15 read of `c4839613`, minor (1): `product/briefs/ready/` did not exist. Fixed: the folder lands with its own README.md, which is not counted as a brief (self-test case added; a mutation counting it → FAIL). Live at HEAD now: not due, exit 0, 0 ready briefs; at 21:05 IST: `FAIL C-briefs-ready: 0 ready briefs at 21:00 IST, under 10`, exit 1, until the Lead writes 10 briefs there. Minor (2), names split on whitespace: follow-up row (brief file names have no spaces today).
 * Round 1 (`989a091`): Changes. I1 (one 3-day `qa` search, 178 results, one page of 100) fixed: one search per batch for its 2-hour window, a cut-short search is exit 2. I2 (hand-over records land on main up to 3 h after the written time) fixed: the 30 min run from the later of the two. N3 window 20 min; N4 the FAIL line says a late record never clears it; N5 SKILL step says exit 1 is a result; temp repos removed. Found while fixing: run from the product folder (as in the Enforcer's clone), `git ls-tree` and `git log -- <path>` read paths relative to that folder, so no brief and no commit time was ever read; fixed (`--full-tree`, `:(top)`), and the self-test now runs from the product folder.
 
 ## Risk
