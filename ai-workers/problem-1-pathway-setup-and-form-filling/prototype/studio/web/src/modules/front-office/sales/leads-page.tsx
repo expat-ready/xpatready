@@ -126,7 +126,9 @@ function LeadsBody() {
           {can(me, KEY.create) ? <Button ref={addButton} data-add-lead-open onClick={() => panel(true)}><Plus aria-hidden />Add a lead</Button> : null}
         </> : undefined} />
       {/* UI-5 (§2.3, §13 G18; Polaris IndexTable in a card with its filters on top [P4]): one white surface holds the view
-          switch, search and Filters, then the 44 px rows or the empty state; no section heading or padding around the table. */}
+          switch, search and Filters, then the 44 px rows or the empty state; no section heading or padding around the table.
+          The table keeps 640 px and scrolls sideways inside its surface on a phone (its region takes focus), so a name is
+          never broken mid-word. */}
       <div className="overflow-hidden rounded-xl border border-border bg-surface-raised" data-leads-surface>
         <div className="flex flex-wrap items-center justify-between gap-3 p-4" data-leads-bar>
           <div role="group" aria-label="Which leads" className="inline-flex max-w-full flex-wrap overflow-hidden rounded-lg border border-border-strong" data-leads-views>
@@ -168,7 +170,7 @@ function LeadsBody() {
               : !rows.data.length ? <NoLeads text={empty} webForm={webForm} />
                 : !shown.length ? <Said role="status">No lead matches “{q.trim()}”{sources.length ? ` among ${sources.map(words).join(" or ")}` : ""}.</Said>
                   : (
-                    <Table className="rounded-none border-0 [&_td]:h-11 [&_td]:align-middle" label={`Leads: ${CHIPS.find((c) => c.view === view)!.label}`} head={["Lead", "Interested in", "Source", ...(owners.oneUser ? [] : ["Owner"]), view === "unassigned" ? "Waited" : "Arrived", ""]}>
+                    <Table className="rounded-none border-0 [&_table]:min-w-[40rem] [&_td]:h-11 [&_td]:align-middle" label={`Leads: ${CHIPS.find((c) => c.view === view)!.label}`} head={["Lead", "Interested in", "Source", ...(owners.oneUser ? [] : ["Owner"]), view === "unassigned" ? "Waited" : "Arrived", ""]}>
                     {shown.map((l) => (
                       <tr key={l.id} data-lead-row={l.number}>
                         <td>

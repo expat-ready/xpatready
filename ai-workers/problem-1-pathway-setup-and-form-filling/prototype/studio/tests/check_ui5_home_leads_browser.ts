@@ -179,6 +179,9 @@ try {
     const la = await actions(p);
     ok("UI-5 L1: Leads at 390: each action full width and 44 px, the primary \"Add a lead\" first", stackedPrimaryFirst(la) && topOf(la) === "Add a lead", la.acts);
     ok("UI-5 L1: Leads at 390: no sideways page scroll (the table scrolls inside its surface)", await reflow(p) === 390, await reflow(p));
+    const names = await p.locator("[data-leads-surface] tr[data-lead-row] td:first-child a").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+    ok("UI-5 L1: Leads at 390: each lead's name stays on one line (the table scrolls inside its surface, never breaks a word)", names.length >= 2 && names.every((h) => h <= 24), names);
+    ok("UI-5 L1 fail: the judge refuses a name broken onto two lines", !([...names, 40].every((h) => h <= 24)));
     ok("UI-5 P: Leads at 390: one filled button", (await filled(p)).length === 1, await filled(p));
     await axe(p, "Leads, filled, at 390"); await shot(p, "after-leads-390");
     await open(p, "/front-office/leads");
