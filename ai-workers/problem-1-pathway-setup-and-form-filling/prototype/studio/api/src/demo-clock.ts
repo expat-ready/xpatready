@@ -17,6 +17,7 @@
 import { Body, Controller, Get, Headers, HttpCode, HttpException, Post } from "@nestjs/common";
 import { FakeClock, type ClockPort } from "../../ports/clock.ts";
 import { actorOf, need } from "./core.ts";
+import { ymdToday } from "./case-delivery/corporate/checks.ts";
 
 type Env = Record<string, string | undefined>;
 const DEMO_PORT = 4400;
@@ -50,7 +51,8 @@ export function recruitmentClock(real: ClockPort, env: Env = process.env): Clock
 }
 
 const gone = (): never => { throw new HttpException("", 404); };
-const today = (c: ClockPort) => c.now().toISOString().slice(0, 10);
+/** The recruitment file's own day (CS-98c reads it with the same helper), so the clock's answer and the file agree (LR-138). */
+const today = (c: ClockPort) => ymdToday(c.now());
 
 @Controller("api/demo/clock")
 export class DemoClockController {
