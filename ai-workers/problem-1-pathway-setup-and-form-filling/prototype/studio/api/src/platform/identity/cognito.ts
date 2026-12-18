@@ -30,7 +30,10 @@ export class CognitoIdentity implements IdentityPort {
     if (!userPoolId || !clientId) this.notReady = "Staff sign-in is not set up on this server (no Cognito pool or app client is configured).";
     else if (!POOL_ID.test(userPoolId)) this.notReady = `Staff sign-in is not set up on this server: the Cognito pool must be in ${POOL_REGION}.`;
     else this.notReady = null;
-    const clients = config.passkeyClientId && config.passkeyClientId !== clientId ? [clientId!, config.passkeyClientId] : clientId!;
+    // SOCIAL-SIGN-IN: and the Social client's, whose tokens reach a browser only through our social door, after our own
+    // code step (session/social-door.ts); one Cognito sign-in there that our door did not finish is doorlessRefused.
+    const extra = [config.passkeyClientId, config.socialClientId].filter((x): x is string => !!x && x !== clientId);
+    const clients = extra.length ? [clientId!, ...new Set(extra)] : clientId!;
     this.verifier = this.notReady ? null : CognitoIdentity.make(userPoolId!, clients);
   }
 

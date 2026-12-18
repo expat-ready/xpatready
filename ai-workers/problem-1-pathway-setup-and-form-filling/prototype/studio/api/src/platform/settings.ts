@@ -262,6 +262,16 @@ export const DEFAULT_LEAD_REPRESENTATIVE = registerSetting({
   description: "Default lead representative for new cases: the staff id of a licensed active person, or none (the default).",
   schema: z.uuid().nullable(), default: null as string | null,
 });
+/** SOCIAL-SIGN-IN (concept product/screens/social-sign-in/concept.md §6): which providers the firm's invited staff may sign in
+ *  with beside email and password, and the one email domain a first link must be on (required for Microsoft: never linked
+ *  on an email alone). All off by default; set by the Owner or Admin with a fresh sign-in (identity/session/social-door.ts). */
+export const SIGN_IN_PROVIDERS = registerSetting({
+  key: "platform.sign_in_providers", ownerModule: "platform", changePermission: "agent/staff:manage",
+  description: "Sign-in with Google or Microsoft for the firm's invited staff (off by default), and the email domain a first link must be on (needed for Microsoft).",
+  schema: z.object({ google: z.boolean(), microsoft: z.boolean(), domain: z.string().regex(/^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/).nullable() }).strict()
+    .refine((v) => !v.microsoft || v.domain !== null, "Microsoft needs the firm's email domain"),
+  default: { google: false, microsoft: false, domain: null } as { google: boolean; microsoft: boolean; domain: string | null },
+});
 export const REQUIRE_TWO_STEP = registerSetting({
   key: "platform.require_two_step", ownerModule: "platform", changePermission: "agent/security-policy:manage",
   description: "Require two-step sign-in for all staff (AG-1-40, AG-16-24): fixed on, not offered as a choice (question 3, decided by Lead B under P-566 (3), confirmed by the founder P-567; contracts §7 §1.2). Enforced at every request by the platform guard (PF-4).",

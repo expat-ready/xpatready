@@ -174,7 +174,8 @@ const endedByCodes = () => unauthorized(SIGN_IN_WORDS.wrongCodes, "ATTEMPT_EXPIR
  *  the stand-in). Held beside the answer object, so it can never be serialized into the answer. */
 /** PF-4bp part 4 (concept M2): `client` "passkey" names the staff pool's Passkey client, whose refresh token refreshes only
  *  through that client with SECRET_HASH for `username` (the pool's); absent: the public App client, as before. */
-export type KeptSession = { staffId: string | null; refreshToken: string | null; client?: "passkey"; username?: string };
+/** SOCIAL-SIGN-IN: `client` "social", the Social client (refreshed at its token endpoint with its secret, social.ts). */
+export type KeptSession = { staffId: string | null; refreshToken: string | null; client?: "passkey" | "social"; username?: string };
 export const KEPT = new WeakMap<object, KeptSession>();
 const kept = <T extends object>(answer: T, k: KeptSession): T => { KEPT.set(answer, k); return answer; };
 

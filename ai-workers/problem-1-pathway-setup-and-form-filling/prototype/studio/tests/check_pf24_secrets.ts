@@ -33,6 +33,10 @@ const generated = () => ({
   PLATFORM_COGNITO_CLIENT_ID: rand(26),
   PLATFORM_COGNITO_PASSKEY_CLIENT_ID: rand(26),   // PF-4bp part 2: optional, the staff pool's Passkey client (never the App client's id)
   PLATFORM_COGNITO_PASSKEY_CLIENT_SECRET: rand(52),   // PF-4bp part 2: optional, a secret setting (redacted and scrubbed like the rest)
+  PLATFORM_COGNITO_SOCIAL_CLIENT_ID: rand(26),   // SOCIAL-SIGN-IN: optional, the staff pool's Social client
+  PLATFORM_COGNITO_SOCIAL_CLIENT_SECRET: rand(52),   // SOCIAL-SIGN-IN: optional, a secret setting (redacted and scrubbed like the rest)
+  PLATFORM_COGNITO_DOMAIN: "https://expatready-test-staff.auth.ca-central-1.amazoncognito.com", PLATFORM_SOCIAL_PROVIDERS: "google",
+  PLATFORM_SOCIAL_CODE_KEY: rand(48),   // SOCIAL-SIGN-IN: optional, a secret setting (redacted and scrubbed like the rest)
   PLATFORM_STRIPE_SECRET_KEY: ["sk", "test", rand(32)].join("_"),
   PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET: ["whsec", rand(32)].join("_"),   // FO-7c part 1: optional, a secret setting (redacted and scrubbed like the rest)
   PLATFORM_STRIPE_WEBHOOK_SECRET: ["whsec", rand(32)].join("_"),
