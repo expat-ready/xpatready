@@ -180,6 +180,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
     const next = path ?? to.path, scroll = window.scrollY;
     const used = ++usedNow.current;
     setWs((s) => ({ active: id, tabs: s.tabs.map((t) => (t.id === a && t.id !== id ? { ...t, scroll } : t.id === id ? { ...t, used, path: next, ...(path ? { state: state ?? null } : {}), nav: t.nav + (path ? 1 : 0), type: path ? NavigationType.Push : t.type } : t)) }));
+    now.current = { tabs: ts.map((t) => (t.id === id ? { ...t, path: next, used } : t)), active: id };   // UI-10: a close right after (a record's redirect) reads who is shown now
     if (next !== here() || path) window.history[how === "push" && next !== here() ? "pushState" : "replaceState"]({ ws: id, usr: (path ? state : to.state) ?? null }, "", next);
     if (id !== a) requestAnimationFrame(() => window.scrollTo(0, to.scroll));
   }, []);
