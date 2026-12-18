@@ -78,3 +78,22 @@ Scope: sessions and sign-in for the client portal (the PR body; no concept.md). 
   WCAG 1.4.10 asks for 320×256 only for content, so noted, not graded.
 - Not tested: typing in the questionnaire page (`questions-page.tsx`) across Stay — no questionnaire fixture; its read is not
   keyed on the token and `io` is used only by saves, so it should hold.
+
+## Recheck on 1f4faab285 (same copy qa1421br on :4438, fresh database, stopped after)
+- **M1 closed.** Chained (each stay from the newest token): 11 × 200, the 12th and 13th → 401 SESSION_MAX_AGE. 30 at once from one
+  token → exactly 11 × 200, 19 × SESSION_MAX_AGE; a second wave from those 11 tokens → all 401 (the count is per sign-in time, so
+  any token of that sign-in shares it). Sign-out racing 20 stays: the stays that won (11) give tokens that answer 401
+  SESSION_ENDED right after. A new sign-in racing a stay: both 200, the sign-in gets its own sign-in time and its own 11 (it needs
+  the password, as intended); the old session stays at its limit. 11 audit lines, no float drift in `auth_time` across chained
+  tokens (100,000 values tried). Browser: the 12th Stay lands on Sign in with "You've stayed signed in for as long as the portal
+  allows. Sign in again to carry on.", keeps the page, and signing in returns to it. A taken token now lasts at most ~12 hours.
+- **S1 mostly closed; one Should left (S1b, Minor).** Refused, now Home: `%2E%2E` (upper case), `.%2e`, `..%5C`, plain `\`,
+  `%2f`, `x/..`, `./account`, a tab, `?/../..` and `#/../..`. `%252e%252e` stays literal inside the firm (Not found, no traversal).
+  Still passing `returnable` (crafted sessionStorage only; a real pathname never carries them):
+  `/portal/sample-firm/Sign-In`, `/SIGN-IN?x` and `/sign-in#x` → signed in on a **blank page** (Sign in's `Navigate` points at
+  itself; only a reload recovers); `/Reset/abc` and `/Activate/abc` → the reset/activation page ("This link no longer works")
+  while signed in. Cause: the router matches case-insensitively and `#` is not a stop character, while the regex is
+  case-sensitive and stops only at `/`, `?` or the end (`web/src/modules/portal/session.ts:72`). Fix: test the lower-cased path
+  and add `#` to the stop set (or refuse `#` outright).
+- **S2 closed** (PR body and `service.ts` comment now say a pause refuses while it lasts). **S3 accepted** with its reason (the
+  replaced token ends at its own time, ≤ 60 min; the stay limit now bounds it). **Open: no Must; one Should (S1b).**
