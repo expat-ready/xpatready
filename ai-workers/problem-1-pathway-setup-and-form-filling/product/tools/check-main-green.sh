@@ -49,7 +49,7 @@ cat > "$T/gh" <<EOF
 echo "\$*" >> "$T/gh.log"
 case "\$1 \$2" in
   "run download") src="$A/\$3"; [ -d "\$src" ] || exit 1; d=""; while [ \$# -gt 0 ]; do [ "\$1" = -D ] && d=\$2; shift; done; mkdir -p "\$d"; cp -r "\$src"/. "\$d"/;;
-  "api repos/o/r/actions/runs/2") echo "2026-12-18T02:00:00Z";;
+  "api repos/o/r/actions/runs/2") q=""; while [ \$# -gt 0 ]; do [ "\$1" = --jq ] && q=\$2; shift; done; jq -r "\$q" "$T/run2.json";;
   "api repos/o/r/actions/workflows/pr-suites.yml/runs?event=push&branch=main&status=completed&per_page=30")
     echo '[{"id":1,"created_at":"2026-12-18T01:00:00Z","conclusion":"success","head_sha":"$c0"}]';;
   "api repos/o/r/actions/workflows/pr-suites.yml/runs?event=push&branch=main&per_page=30")   # after the grace (P-1116)
@@ -69,6 +69,8 @@ cat > "$T/pick" <<'EOF'
 git diff --name-only "$1" | grep -q '^b.txt$' && echo check_b.ts; echo check_smoke.ts
 EOF
 chmod +x "$T/pick"
+RUN2='{"id":2,"created_at":"2026-12-18T02:00:00Z","updated_at":"2026-12-18T02:00:00Z","status":"completed","conclusion":"failure","run_attempt":1}'
+echo "$RUN2" > "$T/run2.json"   # the red run itself, as it reads after the grace (a re-run keeps its id)
 echo '[]' > "$T/newer.json"   # main's push runs after the red one (none: still red after the grace)
 RED_END=$(date -u -d 2026-12-18T02:00:00Z +%s)   # the fake red run ends 02:00 UTC; MR_NOW is the clock, MR_SLEEP=true
 run() { RED_RUN=$1 RED_SHA=$2 REPO=o/r MR_GH="$T/gh" MR_PICK="$T/pick" MR_NO_PUSH_AUTH=1 MR_NOW="${NOW:-$RED_END}" MR_SLEEP=true GITHUB_STEP_SUMMARY=/dev/stdout bash "$TOOLS/main-revert.sh" 2>&1; }
@@ -97,7 +99,20 @@ o=$(run 2 "$m1"); r=$?
 ok "P-1116: a newer run still red on the same suite after 30 min -> the revert PR now" "$([ $r = 0 ] && [ "$(grep -c . "$T/pr.count" 2>/dev/null)" = 1 ] && grep -q 'still red on the same suite after the grace: newer run 4' <<<"$o" && echo 1)" "exit $r: $o"
 fresh; mkrows "$A/4" failure check_b.ts=PASS check_a.ts=FAIL check_c.ts=FAIL
 o=$(run 2 "$m1"); r=$?
-ok "P-1116: a newer red run on a different suite -> no PR here (its own run decides)" "$([ $r = 0 ] && [ ! -s "$T/pr.count" ] && grep -q 'newer red run 4 does not pick' <<<"$o" && echo 1)" "exit $r: $o"
+ok "P-1116: a newer red run showing our suite green (another suite red) -> no PR here (its own run decides)" "$([ $r = 0 ] && [ ! -s "$T/pr.count" ] && grep -q 'newer run 4 shows check_b.ts green again' <<<"$o" && echo 1)" "exit $r: $o"
+fresh; rm -rf "$A/4"
+o=$(run 2 "$m1"); r=$?
+ok "round 1 I2: a newer red run with no rows -> nothing new about check_b: the PR" "$([ $r = 0 ] && [ "$(grep -c . "$T/pr.count" 2>/dev/null)" = 1 ] && grep -q 'newer red run 4 has no rows' <<<"$o" && echo 1)" "exit $r: $o"
+fresh; mkrows "$A/4" failure
+o=$(run 2 "$m1"); r=$?
+ok "round 1 I2: a newer red run with no suite row (set-up fault) -> the PR" "$([ $r = 0 ] && [ "$(grep -c . "$T/pr.count" 2>/dev/null)" = 1 ] && grep -q 'does not show check_b.ts green' <<<"$o" && echo 1)" "exit $r: $o"
+fresh; echo '[]' > "$T/newer.json"; echo "$RUN2" | jq '.conclusion = "success" | .run_attempt = 2' > "$T/run2.json"
+o=$(run 2 "$m1"); r=$?
+ok "round 1 I1: the red run re-run and passed within the grace -> no revert PR" "$([ $r = 0 ] && [ ! -s "$T/pr.count" ] && grep -q 'was re-run and passed (attempt 2)' <<<"$o" && echo 1)" "exit $r: $o"
+fresh; echo "$RUN2" | jq '.status = "in_progress" | .conclusion = null | .run_attempt = 2' > "$T/run2.json"
+o=$(MR_POLL=600 run 2 "$m1"); r=$?
+ok "round 1 I1: the red run being re-run counts as still running (reads again, then the PR after 30 more min)" "$([ $r = 0 ] && [ "$(grep -c 'still running; reading again' <<<"$o")" = 3 ] && [ "$(grep -c . "$T/pr.count" 2>/dev/null)" = 1 ] && echo 1)" "exit $r: $o"
+echo "$RUN2" > "$T/run2.json"
 fresh; echo '[{"id":5,"head_branch":"main","created_at":"2026-12-18T02:20:00Z","status":"in_progress","conclusion":null,"head_sha":"'"$m1"'"}]' > "$T/newer.json"
 o=$(MR_POLL=600 run 2 "$m1"); r=$?
 ok "P-1116: a newer run still running -> reads again, at most 30 more min, then opens the PR" "$([ $r = 0 ] && [ "$(grep -c 'still running; reading again' <<<"$o")" = 3 ] && [ "$(grep -c . "$T/pr.count" 2>/dev/null)" = 1 ] && grep -q 'waited 60 min in all' <<<"$o" && echo 1)" "exit $r: $o"

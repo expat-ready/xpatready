@@ -85,24 +85,36 @@ while :; do
   newer=$(rd api "repos/$REPO/actions/workflows/pr-suites.yml/runs?event=push&branch=main&per_page=30" \
     --jq "[.workflow_runs[] | select(.head_branch == \"main\" and .id != $RED_RUN and .created_at > \"$red_at\")] | sort_by(.created_at)") \
     || die "main's push runs unreadable after the grace"
+  # review round 1, I1: a re-run of the red run keeps its id, so read the red run itself again too
+  self=$(rd api "repos/$REPO/actions/runs/$RED_RUN" --jq '"\(.status) \(.conclusion) \(.run_attempt)"') || die "run $RED_RUN unreadable after the grace"
+  if [ "$self" != "${self#completed success}" ]; then
+    say "main-revert: no revert PR: red run $RED_RUN was re-run and passed (attempt ${self##* }): the red was flaky"; exit 0
+  fi
   g=$(jq -r '[.[] | select(.status == "completed" and .conclusion == "success")] | last | select(. != null) | "\(.id) \(.head_sha[0:12])"' <<<"$newer")
   if [ -n "$g" ]; then
     say "main-revert: no revert PR: main went green again within the grace (pr-suites run ${g%% *} on ${g#* } passed after red run $RED_RUN; a fix merged or the red was flaky)"; exit 0
   fi
   busy=$(jq '[.[] | select(.status != "completed")] | length' <<<"$newer")
+  [ "${self%% *}" = completed ] || busy=$((busy + 1))   # the red run is being re-run
   [ "$busy" -gt 0 ] && [ "$(now)" -lt "$deadline" ] || break
   say "main-revert: grace: $busy newer pr-suites run(s) on main still running; reading again in $POLL s (at most to $(date -u -d "@$deadline" +%H:%M) UTC)"
   if [ -n "${MR_NOW:-}" ]; then MR_NOW=$(( $(now) + POLL )); else $SLEEP "$POLL"; fi
 done
 nr=$(jq -r '[.[] | select(.status == "completed" and .conclusion == "failure")] | last | select(. != null) | .id' <<<"$newer")
-if [ -n "$nr" ]; then   # still red: on the same suite (the newer run's rows pick the same merge) -> revert now
-  rm -rf "${W:?}/rows2"
-  rd run download "$nr" -R "$REPO" -p 'pr-suites-rows-*' -D "$W/rows2" >/dev/null 2>&1 || die "newer red run $nr's rows could not be read"
-  plan2=$(python3 -I "$TOOLS/main-green.py" revert-plan --rows "$W/rows2" --baseline "$W/base" --candidates "$W/cands.tsv") || die "revert-plan failed on run $nr"
-  if [ "$(sed -n 's/^revert=//p' <<<"$plan2")" != "$sha" ]; then
-    say "main-revert: no revert PR here: newer red run $nr does not pick ${sha:0:12} again ($(sed -n 's/^why=//p' <<<"$plan2")); its own main-revert run decides"; exit 0
+if [ -n "$nr" ]; then   # review round 1, I2: only proof that OUR red suites are green now cancels the revert
+  rm -rf "${W:?}/rows2"; mkdir -p "$W/rows2"
+  if ! rd run download "$nr" -R "$REPO" -p 'pr-suites-rows-*' -D "$W/rows2" >/dev/null 2>&1; then
+    say "main-revert: still red after the grace: newer red run $nr has no rows (set-up fault or lost runner), nothing new about ${reds:-the red suites}"
+  else
+    green=""; left=""
+    for s in $reds; do   # a row "| <suite> | PASS |" (or "passed on retry") in any part of the newer run
+      if cat "$W"/rows2/*/suites.md 2>/dev/null | grep -qE "^\| ${s//./\\.} \| (PASS|passed on retry) \|"; then green="$green $s"; else left="$left $s"; fi
+    done
+    if [ -n "$reds" ] && [ -z "$left" ]; then
+      say "main-revert: no revert PR here: newer run $nr shows${green} green again; its own red is its own main-revert run's to decide"; exit 0
+    fi
+    say "main-revert: still red on the same suite after the grace: newer run $nr does not show${left:- the red suites} green"
   fi
-  say "main-revert: still red on the same suite after the grace: newer run $nr picks ${sha:0:12} again"
 elif [ "$(jq length <<<"$newer")" -gt 0 ]; then
   say "main-revert: still red after the grace: $(jq length <<<"$newer") newer run(s), none green (running past $EXTRA_MIN extra min, or not a success)"
 else
@@ -123,7 +135,7 @@ git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bo
 if [ "${MR_NO_PUSH_AUTH:-0}" = 1 ]; then git push -q "$REMOTE" "$b" || die "push of $b refused"
 else git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)" push -q "$REMOTE" "$b" || die "push of $b refused"; fi
 title="Revert \"${subj:0:200}\""
-body=$(printf 'MAIN-GREEN-3 revert first (P-1099, P-214, PIPE-CLEAN-REVERT; MAIN-REVERT-AUTO, P-1116): pr-suites run %s on main %s turned red: %s. Still red %s min after that run (the grace).\n\nThis reverts commit %s.\n\nA plain `git revert`, opened by main-revert.yml and labelled `urgent` (the fast queue). It merges by itself when ci, pr-rules, pr-suites, gates and Claude Approvals are green; no reviewer line is needed (P-1116): pr-rules (revert-clean.sh) proves it is exactly the inverse of that one merge, and fails if this branch is edited by hand. Close it if a re-run shows the red was flaky.\n' "$RED_RUN" "${RED_SHA:0:12}" "$why" "$GRACE_MIN" "$sha")
+body=$(printf 'MAIN-GREEN-3 revert first (P-1099, P-214, PIPE-CLEAN-REVERT; MAIN-REVERT-AUTO, P-1116): pr-suites run %s on main %s turned red: %s. Still red %s min after that run (the grace).\n\nThis reverts commit %s.\n\nA plain `git revert`, opened by main-revert.yml and labelled `urgent` (the fast queue). It merges by itself when ci, pr-rules, pr-suites, gates and Claude Approvals are green; no reviewer line is needed (P-1116): pr-rules (revert-clean.sh) proves it is exactly the inverse of that one merge, and fails if this branch is edited by hand. The 30-min grace already let a re-run or a later green run on main stop it; if you know the red was flaky, close it before it merges.\n' "$RED_RUN" "${RED_SHA:0:12}" "$why" "$GRACE_MIN" "$sha")
 n=$($GH api "repos/$REPO/pulls" -f title="$title" -f head="$b" -f base=main -f body="$body" --jq .number) || die "the PR could not be opened (branch $b is pushed)"
 $GH api "repos/$REPO/issues/$n/labels" -f 'labels[]=urgent' >/dev/null || say "main-revert: PR #$n opened, the urgent label refused"
 say "main-revert: opened #$n ($b), labelled urgent: $title"
