@@ -379,6 +379,34 @@ try {
     await p.context().close();
   }
 
+  // ---------------------------------------------------------------------------------------------- R11: save, move, Back
+  // Lead 21 on #7779 (rq07b in the queue): a page that saves and then moves to a new record stays in its tab behind it, so
+  // its form must close first. Client page › New case › Open the case › Back: the client page is ready again (New case, no
+  // open panel, nothing busy), and one case was made.
+  {
+    const p = await page(1440);
+    const clientId = sql(`select client_id from runtime_case where id = '${CASE.id}'`);
+    const casesOf = () => Number(sql(`select count(*) from runtime_case where client_id = '${clientId}'`));
+    const before = casesOf(), CLIENT = `/clients/${clientId}`;
+    await p.goto(`${BASE}${CLIENT}`); await p.locator("[data-client-page]").waitFor({ timeout: 60_000 });
+    await p.locator("[data-new-case]").click({ timeout: 30_000 });
+    const prog = p.locator("[data-new-case-program]"); await prog.waitFor({ timeout: 60_000 });
+    const vv = comboId("vv.single"), values = await prog.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
+    await prog.selectOption(values.includes(vv) ? vv : values[0]);
+    if (await p.locator("[data-new-case-contact]").count()) { const c = await p.locator("[data-new-case-contact] option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean)); await p.locator("[data-new-case-contact]").selectOption(c[0]); }
+    if (await p.locator("[data-new-case-principal-input]").count()) await p.locator("[data-new-case-principal-input]").fill("Rhea Sample");
+    await p.locator("[data-new-case-open]").click();
+    const moved = await until(async () => /^\/cases\/[0-9a-f-]{36}$/.test(at(p)), 60_000), made = at(p);
+    ok("R11 New case › Open the case moves to the new case, in its own tab beside the client's", moved && (await rowPaths(p)).includes(made) && (await rowPaths(p)).includes(CLIENT), { at: made, row: await rowPaths(p) });
+    await p.goBack();
+    await p.locator("[data-client-page]").waitFor({ timeout: 60_000 });
+    const ready = await until(async () => (await p.locator("[data-workspace]:visible [data-new-case]").count()) === 1, 15_000);
+    ok("R11 Back shows the client page ready to use: New case is there, no panel is left open, nothing is busy, one case was made",
+      ready && at(p) === CLIENT && (await p.locator("[data-workspace]:visible [data-new-case-panel]").count()) === 0 && (await p.locator("[data-workspace]:visible [aria-busy='true']").count()) === 0 && casesOf() === before + 1,
+      { at: at(p), ready, panel: await p.locator("[data-new-case-panel]").count(), before, now: casesOf() });
+    await p.context().close();
+  }
+
   // ---------------------------------------------------------------------------------------------- P1-P3: 390
   {
     const p = await page(390);
