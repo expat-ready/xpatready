@@ -19,6 +19,7 @@ import { z } from "zod";
 import { Audit, CaseRead, Db } from "../../core.ts";
 import { caseScope, caseScopeWhere } from "../../case-access.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "../../platform/identity/keys.ts";
+import { fieldsOf, plainIssue } from "../../platform/http/input.ts";
 import type { ClockPort } from "../../../../ports/clock.ts";
 import type { DocumentRenderPort } from "../../../../ports/render.ts";
 import { ymdToday } from "./checks.ts";
@@ -35,8 +36,10 @@ export const RECRUITMENT_REMINDERS = "CS98C_RECRUITMENT_REMINDERS";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const notFound = (what = "LMIA file"): never => problem(404, "Not found", `No such ${what} in your firm.`, { code: "NOT_FOUND" });
 /** NIGHTLY-J10-IDS: a malformed id is the one not-found, before the body is read (R1.10, J-10 W5; as routes.ts): an unknown
- *  field on a well-formed id still answers 400 naming it. The service does the firm lookup, unchanged. */
-const idOf = (id: string, what?: string): string => (typeof id === "string" && UUID.test(id) ? id : notFound(what));
+ *  field on a well-formed id still answers 400 naming it. The service does the firm lookup, unchanged.
+ *  NIGHTLY-J10-IDS-MINORS (4): lower-cased, as the shared idParam (platform/http/input.ts), because the channel and candidate
+ *  lookups compare with the stored lower-case ids in memory: an existing id sent in upper case finds its record. */
+const idOf = (id: string, what?: string): string => (typeof id === "string" && UUID.test(id) ? id.toLowerCase() : notFound(what));
 const invalid = (field: string, detail: string, code = "INVALID"): never => problem(400, "Check the details", detail, { code, fields: { [field]: detail } });
 
 // ------------------------------------------------------------------------------------------------ bodies
@@ -57,7 +60,7 @@ const ChannelFields = {
 export const ChannelBody = z.strictObject(ChannelFields);
 export const ChannelPatch = z.strictObject(Object.fromEntries(Object.entries(ChannelFields).map(([k, v]) => [k, (v as z.ZodTypeAny).optional()])) as { [K in keyof typeof ChannelFields]: z.ZodOptional<(typeof ChannelFields)[K]> });
 const CandidateFields = {
-  name: text("Give the applicant's name.", 200), receivedOn: ymd("Give the date received as YYYY-MM-DD."), channelId: z.string().regex(UUID, "Choose one of this file's channels.").nullable().optional(),
+  name: text("Give the applicant's name.", 200), receivedOn: ymd("Give the date received as YYYY-MM-DD."), channelId: z.string().regex(UUID, "Choose one of this file's channels.").transform((s) => s.toLowerCase()).nullable().optional(),   // NIGHTLY-J10-IDS-MINORS (4): checkRefs compares in memory
   residenceStatusRef: code("Choose a residence status.").nullable().optional(), outcomeRef: code("Choose an outcome.").nullable().optional(),
   rejectionReasonRef: code("Choose a rejection reason.").nullable().optional(), note: z.string().trim().max(2000, "Keep it to 2000 characters.").nullable().optional(),
 };
@@ -68,11 +71,22 @@ export const CandidatesBody = z.strictObject({
 });
 export const CandidatePatch = z.strictObject({ ...(Object.fromEntries(Object.entries(CandidateFields).map(([k, v]) => [k, (v as z.ZodTypeAny).optional()])) as { [K in keyof typeof CandidateFields]: z.ZodOptional<(typeof CandidateFields)[K]> }), differentPerson: z.boolean().optional() });
 
+/** NIGHTLY-J10-IDS-MINORS (3; #7409 review Pre-existing 3): every problem of the body is named, not only the first, so an
+ *  unknown field is named even beside a missing one (R1.10: "an unknown field answers 400 naming it"). The names and an
+ *  unknown field's words are the shared rule's (fieldsOf, platform/http/input.ts); a field's own words here stay ours, and
+ *  a field without its own words gets the shared plain words (plainIssue), never zod's "Invalid input: …". The status stays 400 and the code INVALID (J-10 W5); one problem keeps its own words as the detail. */
 function parsed<S extends z.ZodType>(schema: S, b: unknown): z.infer<S> {
-  const r = schema.safeParse(b && typeof b === "object" && !Array.isArray(b) ? b : {});
+  const r = schema.safeParse(b && typeof b === "object" && !Array.isArray(b) ? b : {}, { error: plainIssue });
   if (r.success) return r.data;
-  const i = r.error.issues[0];
-  return invalid(i.path.map(String).join(".") || "body", i.message);
+  const fields = fieldsOf(r.error), own = new Set<string>(), unknown = new Set<string>();
+  for (const i of r.error.issues) {
+    if (i.code === "unrecognized_keys") { i.keys.forEach((k) => unknown.add([...i.path, k].map(String).join(".").slice(0, 64))); continue; }
+    const k = (i.path.map(String).join(".") || "body").slice(0, 64);
+    if (Object.hasOwn(fields, k) && !own.has(k) && !unknown.has(k)) { fields[k] = i.message; own.add(k); }
+  }
+  const all = Object.entries(fields), [k0, v0] = all[0];
+  const detail = all.length === 1 ? (unknown.has(k0) ? `${k0}: ${v0}` : v0) : `${all.length} fields need a change: ${all.map(([k, v]) => `${k}: ${v}`).join(" ")}`.slice(0, 600);
+  return problem(400, "Check the details", detail, { code: "INVALID", fields });
 }
 /** AG-17-26: names compared with case, punctuation and accents ignored. */
 export const sameName = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");

@@ -1,0 +1,48 @@
+Title: runtime: R1.80 NIGHTLY-J10-IDS-MINORS — the recruitment routes name an unknown field in the 400 and find a channel or candidate by an upper-case id
+
+No migration, no schema, no money, no shared contract changed. API answers only (the recruitment record of an LMIA file); the screen reads `fields` as before. Live AI off, US$0.
+
+## For the founder (three lines)
+1. When staff send a recruitment entry with several mistakes, the answer now lists every one, not only the first, and names a field it does not know.
+2. A channel or applicant entry can be reached by its id in capital letters too (it used to say "not found").
+3. Who may see or change what is unchanged: another firm still gets "not found".
+
+## Explainer
+What changed: `prototype/studio/api/src/case-delivery/corporate/recruitment.ts` only, plus its test.
+* (3) `parsed()` reported only the first zod issue, so an unknown field was never named (an unknown top-level key came out as `body`, or was hidden behind a missing field). It now names every issue: the names and an unknown field's words come from the shared rule (`fieldsOf`, `platform/http/input.ts`), a field's own words stay ours ("Give the applicant's name."), and a field without its own words gets the shared plain words (`plainIssue`: "This is required.", never zod's "Invalid input: expected string, received undefined"). Status stays 400 and code INVALID (J-10 W5 and NIGHTLY-J10-IDS unchanged); one problem keeps its own words as the detail; several read "N fields need a change: …".
+* (4) `idOf` lower-cases a well-formed id, as the shared `idParam` does, because `editChannel`/`editCandidate` and `checkRefs` compare ids with `===` in memory against the stored lower-case ids. A candidate body's `channelId` is lower-cased by its schema for the same reason.
+Why: #7409's review, Pre-existing 3 and 4 (`qa/reviews/claude-sweet-pasteur-m62ziy.review.md`), row NIGHTLY-J10-IDS-MINORS in BACKLOG.md.
+What could break: the screen `web/src/runtime/lmia/file-page.tsx` reads `fields` (now possibly more than one, each shown on its field) and `detail`; a single problem gives the same detail as before. Searched callers: `check_cs98c_recruitment.ts`, `check_cs98c_reminders.ts`, `check_csw3_firm_scope.ts`, `file-page.tsx`.
+
+## Plan
+1. `parsed()`: every issue named through `fieldsOf` + `plainIssue`; own words kept.
+2. `idOf` and the candidate `channelId` lower-cased.
+3. New lines in `tests/check_cs98c_recruitment.ts`, NIGHTLY-J10-IDS block: pass and fail for (3) and (4).
+
+## Done when
+* "a test sends an unknown field and reads its name in the 400": `NIGHTLY-J10-IDS-MINORS (3) pass` lines (alone on each of the 4 body routes; beside a missing name) plus the plain-words line and the `(3) fail` line (one known problem names only that field, with its own words).
+* "a test sends an upper-case id and gets the record": `NIGHTLY-J10-IDS-MINORS (4) pass` (channel PATCH, candidate PATCH, a body channelId in upper case) and `(4) fail` (an unknown upper-case id and another firm's upper-case ids → 404, nothing written).
+* Stop after 3 tries: passed on the first try (the plain-words line was added after the first green run).
+
+## Mutation
+* The test against main's `recruitment.ts` (the fix swapped out): **57/61, exit 1**, the four new pass lines FAIL. On the branch: **61/61, exit 0** (isolated copy runtime_recids :4431).
+
+## Checks
+CHECKS_PLACEHOLDER
+
+## Review
+REVIEW_PLACEHOLDER
+
+Duplicate check: searched BACKLOG.md (only NIGHTLY-J10-IDS-MINORS names it), history/BACKLOG-done-*.md, open and closed PRs ("NIGHTLY-J10-IDS-MINORS": none; open PRs touching `corporate/recruitment.ts` or `check_cs98c_recruitment.ts`: none), main's code (the first-issue `parsed()` and the case-sensitive `idOf` still there) and qa/BUGS.md; none.
+
+Docs read: none (no new library API: `safeParse` with a per-parse `error` map, `transform` and `unrecognized_keys` are already used in `platform/http/input.ts` and `api/src/case-documents.ts`, zod 4.6.7).
+
+Touches: `prototype/studio/api/src/case-delivery/corporate/recruitment.ts`, `prototype/studio/tests/check_cs98c_recruitment.ts`.
+
+On the demo: no visible change in the normal path; on :4400 a staff member saving a recruitment entry with two mistakes sees both fields marked.
+
+Cost: US$0.
+
+Questions: none.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
