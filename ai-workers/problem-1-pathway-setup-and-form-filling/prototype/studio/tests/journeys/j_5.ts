@@ -35,6 +35,8 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import shell from "../lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { openAccountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j5", Number(process.argv[3] ?? 4405)];
@@ -80,7 +82,7 @@ async function signInOnCard(p: Page, email: string) {
   await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(email); await p.keyboard.press("Enter");
 }
 /** The next request: a move inside the app (My account's Profile link) makes the frame check the session again. */
-async function nextClick(p: Page) { await p.locator('[data-staff-menu] [data-account-section="/account"]').click({ timeout: 15_000 }); }
+async function nextClick(p: Page) { await openAccountSection(p, "/account", { timeout: 15_000 }); }
 /** Opens a person's panel from Team (the Owner's page). */
 async function openPerson(p: Page, email: string, view: "active" | "inactive" = "active") {
   await p.goto(`${BASE}/platform/team${view === "active" ? "" : `?view=${view}`}`); await p.locator("[data-seat-line]").waitFor({ timeout: 30_000 });

@@ -30,6 +30,8 @@ import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { client } from "./runtime/api.ts";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutControl, signOutViaUserMenu, signOutCount } = shell;
 
 const NAME = process.argv[2] ?? "signinlanding", PORT = Number(process.argv[3] ?? 4442);
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -89,7 +91,7 @@ async function passwordSignIn(p: Page, who: Role) {
 }
 /** Waits until the page has settled after a sign-in: a staff page with its header name, or the front door. */
 async function settled(p: Page) {
-  const drawn = await p.locator("[data-staff-name], [data-door-sign-in], button:has-text('Sign out')").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  const drawn = await p.locator("[data-staff-name], [data-door-sign-in]").or(signOutControl(p)).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
   await p.waitForLoadState("networkidle").catch(() => undefined);
   await p.waitForTimeout(800);
   return drawn;
@@ -101,7 +103,7 @@ async function homeFirst(p: Page) {
   return { role: await first.getAttribute("data-home-role").catch(() => null), heading: (await first.locator("h2").first().innerText().catch(() => "")).trim() };
 }
 async function signOut(p: Page) {
-  await p.getByRole("button", { name: "Sign out", exact: true }).first().click();
+  await signOutViaUserMenu(p);
   await p.locator("[data-door-sign-in], [data-sign-in-card]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
   await p.waitForTimeout(1_500);
 }
@@ -203,11 +205,11 @@ try {
     await p1.goto(`${BASE}/front-office/leads`); await passwordSignIn(p1, "sales"); await settled(p1);
     const p2 = await ctx.newPage();
     await p2.goto(`${BASE}/front-office/pipeline`); await settled(p2);
-    const before = { p1: path(p1), p2: path(p2), p2Name: await p2.getByRole("button", { name: "Sign out", exact: true }).count() };
+    const before = { p1: path(p1), p2: path(p2), p2Name: await signOutCount(p2) };
     await signOut(p1);
     await p2.locator("[data-door-sign-in], [data-sign-in-card]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
     await p2.waitForTimeout(1_000);
-    const second = { path: path(p2), staffPage: await p2.getByRole("button", { name: "Sign out", exact: true }).count(), card: await p2.locator("[data-sign-in-card]").count() };
+    const second = { path: path(p2), staffPage: await signOutCount(p2), card: await p2.locator("[data-sign-in-card]").count() };
     ok("D Sales signed out in the first tab: the second tab (Pipeline) keeps no staff page either (the front door /)", before.p2 === "/front-office/pipeline" && before.p2Name >= 1 && second.path === "/" && second.staffPage === 0, { before, second });
     if (await p2.locator("[data-door-sign-in]").count()) await p2.locator("[data-door-sign-in]").first().click();   // main: the card in place on Pipeline
     await passwordSignIn(p2, "owner"); await settled(p2);

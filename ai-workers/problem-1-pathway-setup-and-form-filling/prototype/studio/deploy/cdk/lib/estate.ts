@@ -149,6 +149,8 @@ export class EstateStack extends Stack {
       // SES-SENDER (R1.1): xr:sesSender, the SES-verified From address, for staging and for any stage with no domain (each
       // needs it: lib/service.ts sesSenderOf); production on its domain always sends as no-reply@<domain>
       sesSender: noDomainHere || props.stage !== "production" ? this.node.tryGetContext("xr:sesSender") : undefined,
+      // SIGNUP-NO-EMAIL: xr:sesIdentity on the same stages (a staging with a domain refuses it in words: sesIdentityOf)
+      sesIdentity: noDomainHere || props.stage !== "production" ? this.node.tryGetContext("xr:sesIdentity") : undefined,
       files: this.buckets.documents, // PF-F1c: the cloud FilesPort's bucket (PLATFORM_FILES=s3)
       archive: this.archive, // AUD-2c, AUD-2s: both stages; staging capped
     });

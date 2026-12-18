@@ -9,7 +9,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03
 import { getActor, onActorChange, setActor, useActorId, useToast } from "@/lib/api";
-import { CASE_OFFICER, GROUP_WORDS, homeOf, isFirmStaff, isStudioPerson, PEOPLE, personOf, staffPagesOf, STUDIO_AUTHOR, type Group } from "@/lib/simulated-people";
+import { CASE_OFFICER, GROUP_WORDS, homeOf, isFirmStaff, isStudioPerson, PEOPLE, personOf, staffPagesOf, STUDIO_AUTHOR, worksCases, type Group } from "@/lib/simulated-people";
 import { signInSimulatedStaff, endPickerSession } from "@/modules/platform/session";   // SE-2
 import { cn } from "@/lib/utils";
 import { isRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
@@ -152,7 +152,7 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
       {workspace ? <WorkspaceStrip /> : null}
       {band}
       <div className="flex flex-1">
-        {menu && workspace ? <div className="contents" data-workspace-open>{menu}</div> : menu}
+        {menu && workspace ? <div className="contents" data-workspace-open="menu">{menu}</div> : menu}
         {/* UI-1a (concept §3): the page gutter, 16 px on a phone, 24 px from 768 px, 32 px from 1280 px (--gutter in shell.css). */}
         <main className="min-w-0 flex-1 px-4 py-5 md:px-6 xl:px-8">
           <WhereCtx.Provider value={setOwn}>
@@ -261,8 +261,10 @@ export function PersonPicker() {   // ADOPT-04 (4d87a436): the address, not the 
     const studioNext = isStudioPerson(next);
     // SE-2 (reviewer I3): a staff-pages person (the front office) is signed in as staff and goes to the staff Home.
     const staff = staffPagesOf(next);
-    if (staff) { void signInSimulatedStaff(staff.firmKey, staff.actorId).then(() => { if (getActor() === next) nav(homeOf(next)); }); return; }   // round 3 Nit 2: only while still that person
-    endPickerSession();   // SE-2 round 2 (reviewer I1): the picker's staff session never outlives its person
+    if (staff && !worksCases(next)) { void signInSimulatedStaff(staff.firmKey, staff.actorId).then(() => { if (getActor() === next) nav(homeOf(next)); }); return; }   // round 3 Nit 2: only while still that person
+    // QA-1342: a firm case person is signed in to their firm as well (one pick opens /clients, /home …), and moves as before.
+    if (staff) void signInSimulatedStaff(staff.firmKey, staff.actorId);
+    else endPickerSession();   // SE-2 round 2 (reviewer I1): the picker's staff session never outlives its person
     if (studioNow !== studioNext) nav(homeOf(next));
   };
   // IR-1: recording mode hides "Acting as" and Simulated; the hand-off buttons still move the film from person to person.

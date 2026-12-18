@@ -423,8 +423,9 @@ function domainlessFindings(t: Template): string[] {
 /** SES-SENDER (R1.1, Lead 46): the service's task sets PLATFORM_SES_SENDER (PF-24's loader refuses test or production
  *  without it, so no email would leave) to one bare address, once. A domain stack: an address of its own domain (the SES
  *  identity it verifies; mailFindings). No domain: the stack verifies nothing, so the task may send only as that address:
- *  exactly one SES statement, SES's two send actions on this account's ca-central-1 identity of that address, on the
- *  service's task role; no other SES action, identity or role. */
+ *  exactly one SES statement, SES's two send actions on this account's ca-central-1 identity of that address (and, with
+ *  xr:sesIdentity, of that address's own domain: SIGNUP-NO-EMAIL), on the service's task role; no other SES action,
+ *  identity or role. */
 export function senderFindings(t: Template, domain: string): string[] {
   const out: string[] = [];
   const { service } = taskDefinitions(t);
@@ -443,12 +444,14 @@ export function senderFindings(t: Template, domain: string): string[] {
     return out;
   }
   const role = refId(service[1].Properties?.TaskRoleArn) ?? "";
-  const identity = json({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, ":ses:ca-central-1:", { Ref: "AWS::AccountId" }, `:identity/${sender}`]] });
+  const arnOf = (name: string) => ({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, ":ses:ca-central-1:", { Ref: "AWS::AccountId" }, `:identity/${name}`]] });
+  // SIGNUP-NO-EMAIL: the address alone, or the address and its own domain's identity (xr:sesIdentity), never another
+  const identity = json(arnOf(sender)), withDomain = json([arnOf(sender), arnOf(sender.slice(sender.lastIndexOf("@") + 1))]);
   if (statements.length !== 1) out.push(`${statements.length} SES statements in no-domain mode, not one: the task's send grant on the sender's identity`);
   for (const [id, st, roles] of statements) {
     if (st.Effect !== "Allow" || st.Condition !== undefined || st.NotAction !== undefined || st.NotResource !== undefined) out.push(`${id}: an SES statement that is not a plain Allow`);
     if (json([...arr(Array.isArray(st.Action) ? st.Action : [st.Action])].sort()) !== json([...SES_SEND_ACTIONS].sort())) out.push(`${id}: allows ${json(st.Action)}, not exactly ${SES_SEND_ACTIONS.join(" and ")}`);
-    if (json(st.Resource) !== identity) out.push(`${id}: an SES grant on ${json(st.Resource)}, not only the sender's identity (PLATFORM_SES_SENDER) in ca-central-1`);
+    if (json(st.Resource) !== identity && json(st.Resource) !== withDomain) out.push(`${id}: an SES grant on ${json(st.Resource)}, not only the sender's identity (PLATFORM_SES_SENDER) in ca-central-1`);
     if (json(roles) !== json([role])) out.push(`${id}: the SES grant is on ${json(roles)}, not only the service's task role`);
   }
   return out;
