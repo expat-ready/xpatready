@@ -25,7 +25,8 @@ import { buildDocx } from "../api/src/front-office/retainers/docx.ts";
 import { Retainers } from "../api/src/front-office/retainers/service.ts";
 import { Leads } from "../api/src/front-office/sales/leads.ts";
 import { Prospects } from "../api/src/front-office/sales/prospects.ts";
-import { chooseSigning, signingChoiceOf } from "../api/src/front-office/signing/choose.ts";
+import { BOLDSIGN_SIGN_PAGE } from "../api/src/front-office/signing/adapters/boldsign.ts";
+import { chooseSigning, signingChoiceOf, signingFrameOrigin } from "../api/src/front-office/signing/choose.ts";
 import { signingPort, useSigningMail, useSigningPort } from "../api/src/front-office/signing/handlers.ts";
 import { SigningHooksController, signingRawBody } from "../api/src/front-office/signing/hooks.ts";
 import type { SigningHookCall } from "../api/src/front-office/signing/port.ts";
@@ -85,12 +86,32 @@ const refusal = (env: Record<string, string>) => { try { loadPlatformConfig(env)
   const o = { now: () => new Date(), linkBase: () => "http://127.0.0.1:1" };
   ok("FO-6v2 C1 pass: the API key and the webhook secret set → BoldSign, in local, test and production alike",
     ["local", "test", "production"].every((e) => { const ch = signingChoiceOf(e, both); return ch.adapter === "boldsign" && ch.note === null && chooseSigning(ch, both, o)?.provider === "BOLDSIGN"; }));
-  const kl = signingChoiceOf("local", keyOnly), kt = signingChoiceOf("test", keyOnly);
+  const kl = signingChoiceOf("local", keyOnly), kt = signingChoiceOf("test", keyOnly), kp = signingChoiceOf("production", keyOnly);
   ok("FO-6v2 C1 fail: the API key without the webhook secret → not BoldSign (the stand-in), with one note naming the missing setting and no value",
-    kl.adapter === "fake-page" && kt.adapter === "fake" && chooseSigning(kt, keyOnly, o) === null && chooseSigning(kl, keyOnly, o)?.provider === "FAKE"
-      && /PLATFORM_BOLDSIGN_WEBHOOK_SECRET is not set/.test(kl.note ?? "") && !(kl.note ?? "").includes(KEY), { kl, kt });
-  ok("FO-6v2 C1 pass: nothing set → the stand-in as before (local: the fake with its stand-in page; elsewhere: the process's default), no note",
-    signingChoiceOf("local", null).adapter === "fake-page" && signingChoiceOf("test", null).adapter === "fake" && signingChoiceOf(undefined, { apiKey: null, webhookSecret: null }).note === null);
+    kl.adapter === "fake-page" && kt.adapter === "fake-page" && kp.adapter === "fake" && chooseSigning(kp, keyOnly, o) === null
+      && chooseSigning(kl, keyOnly, o)?.provider === "FAKE" && chooseSigning(kt, keyOnly, o)?.provider === "FAKE"
+      && /PLATFORM_BOLDSIGN_WEBHOOK_SECRET is not set/.test(kl.note ?? "") && !(kl.note ?? "").includes(KEY) && !(kt.note ?? "").includes(KEY), { kl, kt, kp });
+  ok("FO-6v2 C1 pass: nothing set → the stand-in (local and test: the fake with its stand-in page; production or unset: the process's default), no note",
+    signingChoiceOf("local", null).adapter === "fake-page" && signingChoiceOf("test", null).adapter === "fake-page" && signingChoiceOf("production", null).adapter === "fake"
+      && signingChoiceOf(undefined, { apiKey: null, webhookSecret: null }).adapter === "fake" && signingChoiceOf(undefined, { apiKey: null, webhookSecret: null }).note === null);
+  // STAGING-STAND-IN-SIGNING (Lead 15, 18 Dec; P-1102): staging runs as `test` (deploy/cdk/lib/service.ts) with no BoldSign
+  // webhook secret, so it binds the stand-in page whose links open; production never does; BoldSign still wins when set.
+  // Mutation for Done when: `test` → "fake" in signingChoiceOf makes ST1 fail.
+  const none = { apiKey: null, webhookSecret: null };
+  ok("STAGING-STAND-IN-SIGNING ST1 pass: test (staging) → fake-page, and its port is the fake whose links open the server's stand-in page",
+    signingChoiceOf("test", null).adapter === "fake-page" && signingChoiceOf("test", none).adapter === "fake-page"
+      && /\/api\/public\/sign-fake\//.test(await (async () => { const port = chooseSigning(signingChoiceOf("test", none), none, { now: () => new Date(), linkBase: () => "https://staging.example.invalid" })!;
+        const f = randomUUID(), s = randomUUID();
+        const d = (await port.send({ firmId: f, requestId: randomUUID(), title: "Retainer (Sample)", document: { bytes: new Uint8Array([1]), contentType: "application/pdf" }, signers: [{ signerId: s, role: "CLIENT", name: "Client Sample" }] })).providerDocumentId;
+        return (await port.embeddedLink(f, d, s)).url; })()), signingChoiceOf("test", none));
+  ok("STAGING-STAND-IN-SIGNING ST2 pass: local (a lane copy) → fake-page, as before", signingChoiceOf("local", null).adapter === "fake-page" && signingChoiceOf("local", none).adapter === "fake-page");
+  ok("STAGING-STAND-IN-SIGNING ST3 fail: production → never fake-page (no secret, the key alone, or unset environment), and no frame origin for it",
+    [null, none, keyOnly].every((b) => signingChoiceOf("production", b).adapter === "fake" && signingChoiceOf(undefined, b).adapter === "fake")
+      && chooseSigning(signingChoiceOf("production", null), null, o) === null && signingFrameOrigin(signingChoiceOf("production", null)) === null);
+  ok("STAGING-STAND-IN-SIGNING ST4 pass: both BoldSign secrets → boldsign in test, local and production (the stand-in never wins over it)",
+    ["test", "local", "production"].every((e) => signingChoiceOf(e, both).adapter === "boldsign"));
+  ok("STAGING-STAND-IN-SIGNING ST5 pass (SEC-2c): the stand-in page is same-origin, so test adds no frame-src origin; BoldSign's page is the only one",
+    signingFrameOrigin(signingChoiceOf("test", null)) === null && signingFrameOrigin(signingChoiceOf("local", null)) === null && signingFrameOrigin(signingChoiceOf("test", both)) === BOLDSIGN_SIGN_PAGE);
   let thrown = "";
   try { chooseSigning({ adapter: "boldsign", note: null }, keyOnly, o); } catch (e) { thrown = String((e as Error).message); }
   ok("FO-6v2 C1 fail (review nit 2): a BoldSign choice with a secret missing throws, naming the settings, never a value",
@@ -105,6 +126,8 @@ const refusal = (env: Record<string, string>) => { try { loadPlatformConfig(env)
   const has = (f: { controllers: unknown[] }) => f.controllers.includes(FakeSigningPageController);
   ok("FO-6v2 C2 pass: on a lane copy with BoldSign bound the stand-in page is not registered; with the fake it is (FO-6 part 4c unchanged)",
     !has(signingFeatureFor("local", both)) && has(signingFeatureFor("local", keyOnly)) && has(signingFeatureFor("local")) && !has(signingFeatureFor("test", both)));
+  ok("STAGING-STAND-IN-SIGNING ST6 pass: on staging (test) without BoldSign the feature registers the stand-in page and starts; production does not register it",
+    has(signingFeatureFor("test")) && has(signingFeatureFor("test", keyOnly)) && !has(signingFeatureFor("production")) && !has(signingFeatureFor("production", keyOnly)));
   const f = signingFeatureFor("local", both) as unknown as { providers: { provide?: unknown; useFactory?: (...a: unknown[]) => unknown }[] };
   const was = useSigningPort(null);
   f.providers.find((p) => p.provide === Signing)!.useFactory!({}, {}, { now: () => Date.now() }, fakeMail(), undefined);
