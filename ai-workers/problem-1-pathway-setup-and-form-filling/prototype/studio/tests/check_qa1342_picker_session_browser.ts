@@ -48,7 +48,7 @@ async function firm(p: Page, address: string) {
   await p.waitForLoadState("networkidle");
   const text = await p.locator("body").innerText();
   const h1 = (await p.locator("main h1").allInnerTexts()).map((t) => t.trim());
-  return { h1: h1.slice(0, 2), card: await p.locator("[data-sign-in-card], #fo-sign-in").count(), again: /Sign in to your firm/.test(text), signOut: /Sign out/.test(text) };
+  return { h1: h1.slice(0, 2), card: await p.locator("[data-sign-in-card], #fo-sign-in").count(), again: /Sign in to your firm/.test(text), signOut: /Sign out/.test(text) || (await p.locator("header [data-user-menu-button]").count()) > 0 };   // UI-3a: Sign out is in the user menu
 }
 // A page the role may not use (the Case officer at /platform/team) is still signed in: its frame offers Sign out.
 const opened = (v: Awaited<ReturnType<typeof firm>>) => (v.h1.length > 0 || v.signOut) && v.card === 0 && !v.again;

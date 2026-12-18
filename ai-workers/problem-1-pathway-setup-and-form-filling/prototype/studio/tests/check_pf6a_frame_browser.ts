@@ -18,7 +18,7 @@ import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { hubPaths } from "../web/src/modules/platform/settings/hub-sections.ts";   // ADOPT-13
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { signOutViaUserMenu, signOutShown, visibleAccountSections, openAccountSection, staffMenu, openPhoneMenu, closePhoneMenu } = shell;
+const { signOutViaUserMenu, signOutShown, visibleAccountSections, openAccountSection, staffMenu, openUserMenu, closeUserMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4561), DBNAME = process.argv[3] ?? "xr_studio_screens_pf6a";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -94,13 +94,18 @@ await shot(p1, "my-account-1440");
 const meR = await (await staffCall((await p1.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session")!).token)) as string, "GET", "/platform/me")).json() as { keys: string[] };
 // NAV-HOME-FIX (R1.80, the tech lead on #7525): the Work group's Home entry is drawn as the "Work" heading, so the entries
 // are compared by their address (data-account-section), not by their words.
-const items = await staffMenu(p1).locator('[data-account-section]').evaluateAll((es) => es.map((e) => e.getAttribute("data-account-section") ?? ""));
+// UI-3a (R1.80): the My account group moved to the header's user menu; the side menu keeps the other groups. Both are read.
+const sideItems = await staffMenu(p1).locator('[data-account-section]').evaluateAll((es) => es.map((e) => e.getAttribute("data-account-section") ?? ""));
+await openUserMenu(p1);
+const menuItems = await p1.locator('[data-user-menu] [data-account-section]').evaluateAll((es) => es.map((e) => e.getAttribute("data-account-section") ?? ""));
+await closeUserMenu(p1);
+const items = [...sideItems, ...menuItems];
 // ADOPT-05 (the tech lead on #6626, Q1 (A)): the entries now sit in four groups, so the menu's items are every visible
 // ACCOUNT_SECTIONS entry, none dropped or added (same set), in the nav config's group order (same order as it draws).
 // ADOPT-13 (the tech lead's Q1 (A)): the firm entries the settings hub holds are not in the side menu (one Settings entry).
 const want = visibleSections(ACCOUNT_SECTIONS, meR.keys).filter((s) => !(s.group === "firm" && hubPaths().includes(s.path))).map((s) => s.path);
 const inOrder = navSections(meR.keys).flatMap((g) => g.entries.filter((e) => e.source === "account").map((e) => e.to));
-ok("PF-6a DW6: the frame renders one menu item per ACCOUNT_SECTIONS entry the person sees, in its group's order", JSON.stringify([...items].sort()) === JSON.stringify([...want].sort()) && JSON.stringify(items) === JSON.stringify(inOrder) && want.length >= 1, { items, want, inOrder });
+ok("PF-6a DW6: the frame renders one menu item per ACCOUNT_SECTIONS entry the person sees, in its group's order", JSON.stringify([...items].sort()) === JSON.stringify([...want].sort()) && JSON.stringify(sideItems) === JSON.stringify(inOrder.filter((p) => sideItems.includes(p))) && JSON.stringify(menuItems) === JSON.stringify(inOrder.filter((p) => menuItems.includes(p))) && want.length >= 1, { sideItems, menuItems, want, inOrder });
 const extra = [...ACCOUNT_SECTIONS, { label: "Test entry", path: "/account/test", key: null, group: "account" as const }, { label: "Needs a key", path: "/account/locked", key: "agent/test:not-held", group: "account" as const }];
 const shown = visibleSections(extra, meR.keys).map((s) => s.label);
 ok("PF-6a DW6: a test entry added to the list shows; one whose key the person lacks does not", shown.includes("Test entry") && !shown.includes("Needs a key") && shown.length === ACCOUNT_SECTIONS.length + 1, shown);
@@ -205,12 +210,18 @@ ok("PF-6a DW3 pass: signing out and in as another person shows only that person'
 // ------------------------------------------------------------------------------------------------------------- DW5
 const so = await newPage(); await so.goto(`${BASE}/account`); await signInByCard(so, T.email); await profileShown(so, T.email);
 const oldTok = await so.evaluate(() => JSON.parse(sessionStorage.getItem("xr-staff-session")!).token as string);
-// DW8 keyboard: Sign out is reached and named by Tab alone.
+// DW8 keyboard: Sign out is reached and named by the keyboard alone. UI-3a: Tab reaches the user menu's button, Enter
+// opens the menu, End moves to its last item, Sign out (Radix menu keys).
 await so.locator("body").click({ position: { x: 5, y: 300 } });
-let reached = false;
-// BK-384: the staff menu gained its Work and Demo groups (10 links before the page), so the walk allows 40 presses (was 25).
-for (let i = 0; i < 40 && !reached; i++) { await so.keyboard.press("Tab"); reached = await so.evaluate(() => document.activeElement?.textContent?.trim() === "Sign out"); }
-ok("PF-6a DW8 keyboard: Sign out is reachable by Tab and named", reached);
+let reached = false, presses = 0;
+for (; presses < 40 && !reached; presses++) { await so.keyboard.press("Tab"); reached = await so.evaluate(() => document.activeElement?.hasAttribute("data-user-menu-button") === true); }
+const onButton = reached;
+if (reached) { await so.keyboard.press("Enter"); await so.locator("[data-user-menu]").waitFor({ timeout: 5_000 });
+  // Radix moves focus to the first item a frame after the menu draws: wait for it, as a person sees the highlight first.
+  await so.waitForFunction(() => document.activeElement?.getAttribute("role") === "menuitem", null, { timeout: 5_000 }); await so.keyboard.press("End");
+  reached = await so.evaluate(() => document.activeElement?.getAttribute("role") === "menuitem" && document.activeElement?.textContent?.trim() === "Sign out"); }
+ok("PF-6a DW8 keyboard: Sign out is reachable by the keyboard (Tab to the user menu, Enter, End) and named", reached,
+  { onButton, presses, active: await so.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute("role")} ${document.activeElement?.textContent?.trim().slice(0, 40)}`) });
 const mark = seen.length;
 await so.keyboard.press("Enter"); await so.locator("[data-door-sign-in], [data-sign-in-card]").first().waitFor({ timeout: 15_000 });   // SIGNIN-LANDING (R1.80): the front door
 const out = seen.slice(mark).filter((s) => s.page === so && s.path === "/api/platform/session/sign-out");
@@ -224,10 +235,10 @@ ok("PF-6a DW5: the server refuses the old token after Sign out", (await staffCal
 // ------------------------------------------------------------------------------------------------------- DW8, DW6
 for (const w of [375, 1024, 1440]) {
   const p = await newPage(w, await apiSignIn(O.email)); await p.goto(`${BASE}/account`); await profileShown(p, O.email);
-  ok(`PF-6a DW8 My account (${w} px): the person's name and Sign out are in the header`, (await p.locator("[data-staff-name]").innerText()) === O.name && (await signOutShown(p)));
-  await openPhoneMenu(p);   // UI-4b: below 768 px the menu is in the drawer the header's menu button opens (a no-op from 768 px)
+  ok(`PF-6a DW8 My account (${w} px): the person's name and Sign out are in the header`, (await p.locator("header [data-user-menu-button]").textContent())?.includes(O.name) === true && (await signOutShown(p)));
+  await openUserMenu(p);   // UI-3a: My account is the header's user menu at every width
   ok(`PF-6a DW8 My account (${w} px): the My account menu is reachable at this width`, (await visibleAccountSections(p).count()) >= 1);
-  await closePhoneMenu(p);
+  await closeUserMenu(p);
   await axe(`PF-6a DW8 My account (${w} px)`, p); await noSideways(`PF-6a DW8 My account (${w} px)`, p); await shot(p, `my-account-${w}`);
   const e = await newPage(w, await apiSignIn(T.email)); await e.goto(`${BASE}/account`); await profileShown(e, T.email);
   await apiSignIn(T.email); await e.reload(); await e.locator("[data-signed-in-elsewhere]").waitFor({ timeout: 15_000 });

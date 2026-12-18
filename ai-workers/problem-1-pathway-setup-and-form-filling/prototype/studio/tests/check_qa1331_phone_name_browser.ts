@@ -18,6 +18,8 @@ import { chromium, type Page } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutViaUserMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4442), DBNAME = process.argv[3] ?? "xr_studio_screens_qa1331";
 if (PORT === 4400) { console.log("refused: never the demo (:4400)"); process.exit(2); }
@@ -42,25 +44,28 @@ async function at(width: number): Promise<Page> {
   await p.locator("header [data-staff-name]", { hasText: NAME }).waitFor({ state: "attached", timeout: 20_000 });
   return p;
 }
-/** What a person sees of the name and Sign out: boxes, the drawn width of the first word, the tip. */
+/** UI-3a: what a person sees of the user menu's button (the avatar, and from 1024 px the name beside it). */
 const measure = (p: Page) => p.evaluate(() => {
-  const n = document.querySelector<HTMLElement>("header [data-staff-name]")!, out = [...document.querySelectorAll<HTMLButtonElement>("header button")].find((b) => b.textContent?.trim() === "Sign out")!;
-  const s = getComputedStyle(n), c = document.createElement("canvas").getContext("2d")!; c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
-  const nb = n.getBoundingClientRect(), ob = out.getBoundingClientRect();
-  return { shown: s.display !== "none" && nb.width > 0, w: Math.round(nb.width), first: Math.ceil(c.measureText((n.textContent ?? "").trim().split(/\s+/)[0]).width),
-    whole: n.scrollWidth <= n.clientWidth + 1, right: Math.round(nb.right), tip: n.title, nameMid: Math.round(nb.top + nb.height / 2), nameBottom: Math.round(nb.bottom),
-    out: { left: Math.round(ob.left), right: Math.round(ob.right), top: Math.round(ob.top), h: Math.round(ob.height), w: Math.round(ob.width), mid: Math.round(ob.top + ob.height / 2), sw: out.scrollWidth, cw: out.clientWidth },
+  const b = document.querySelector<HTMLButtonElement>("header [data-user-menu-button]")!, n = b.querySelector<HTMLElement>("[data-staff-name]")!;
+  const bb = b.getBoundingClientRect(), nb = n.getBoundingClientRect(), s = getComputedStyle(n.parentElement!);
+  return { label: b.textContent ?? "", tip: b.title, left: Math.round(bb.left), right: Math.round(bb.right), h: Math.round(bb.height), w: Math.round(bb.width),
+    nameShown: s.display !== "none" && nb.width > 0, nameWhole: n.scrollWidth <= n.clientWidth + 1, nameMid: Math.round(nb.top + nb.height / 2), mid: Math.round(bb.top + bb.height / 2),
     vw: document.documentElement.clientWidth, page: document.documentElement.scrollWidth };
 });
+// UI-3a (R1.80) supersedes QA-1331's layout: the name and Sign out became the user menu (avatar; the name beside it from
+// 1024 px; Sign out inside the menu). The check now proves the same need, the person can see who is signed in and reach
+// Sign out at every width, on the user menu.
 
 try {
   for (const w of [360, 375, 390, 414, 600]) {
     const p = await at(w), m = await measure(p);
-    ok(`QA-1331 N1 @${w}: the name shows at least its first word (was 6 px, "E", at 390)`, m.shown && m.w >= m.first && m.w >= 40, m);
-    ok(`QA-1331 N1 @${w}: the name sits above Sign out, inside the viewport`, m.nameBottom <= m.out.top + 1 && m.right <= m.vw, m);
-    ok(`QA-1331 N1 @${w}: Sign out is whole, on screen and at least 24 px tall`, m.out.sw <= m.out.cw + 1 && m.out.right <= m.vw && m.out.left >= 0 && m.out.h >= 24, m.out);
-    ok(`QA-1331 N1 @${w}: the name's tip is the whole name; no sideways scroll`, m.tip === NAME && m.page <= m.vw, { tip: m.tip, page: m.page, vw: m.vw });
+    ok(`QA-1331 N1 @${w}: the user menu's button names the whole person (its words and tip)`, m.label.includes(NAME) && m.tip.startsWith(NAME), m);
+    ok(`QA-1331 N1 @${w}: the button is on screen and at least 44 px (a touch target)`, m.left >= 0 && m.right <= m.vw && m.h >= 44 && m.w >= 44, m);
+    ok(`QA-1331 N1 @${w}: no sideways scroll`, m.page <= m.vw, { page: m.page, vw: m.vw });
     if (w === 390) {
+      await signOutViaUserMenu(p, { trial: true });
+      ok("QA-1331 N1 @390: the open menu offers Sign out, whole and on screen", await p.locator("[data-user-menu] [data-sign-out]").evaluate((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth && e.scrollWidth <= e.clientWidth + 1; }));
+      await p.keyboard.press("Escape");
       const ax = await new AxeBuilder({ page: p }).include("header").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       ok("QA-1331 N4 @390: axe (WCAG 2.2 AA) on the header: no violation", ax.violations.length === 0, ax.violations.map((v) => `${v.id}: ${v.nodes.length}`));
     }
@@ -68,13 +73,13 @@ try {
   }
   {
     const p = await at(320), m = await measure(p);
-    ok("QA-1331 N2 @320: the name gives way (hidden, as before); Sign out stays whole and on screen", !m.shown && m.out.sw <= m.out.cw + 1 && m.out.right <= m.vw && m.page <= m.vw, m);
+    ok("QA-1331 N2 @320: the button stays on screen; no sideways scroll", m.left >= 0 && m.right <= m.vw && m.h >= 44 && m.page <= m.vw, m);
     await p.context().close();
   }
   for (const w of [640, 1024, 1440]) {
     const p = await at(w), m = await measure(p);
-    ok(`QA-1331 N3 @${w}: the name is on Sign out's row (unchanged from 640 px)`, m.shown && Math.abs(m.nameMid - m.out.mid) <= 4 && m.right <= m.out.left, m);
-    if (w >= 1024) ok(`QA-1331 N3 @${w}: the name is whole`, m.whole, m);
+    if (w < 1024) ok(`QA-1331 N3 @${w}: the avatar alone (the name is in its label)`, !m.nameShown && m.label.includes(NAME), m);
+    else ok(`QA-1331 N3 @${w}: the name shows whole beside the avatar, on the button's row`, m.nameShown && m.nameWhole && Math.abs(m.nameMid - m.mid) <= 12, m);
     if (w === 1440) {
       const ax = await new AxeBuilder({ page: p }).include("header").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       ok("QA-1331 N4 @1440: axe (WCAG 2.2 AA) on the header: no violation", ax.violations.length === 0, ax.violations.map((v) => `${v.id}: ${v.nodes.length}`));

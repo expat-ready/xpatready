@@ -345,8 +345,8 @@ try {
     } else {
       // Closed box: the input never covers the person's name (review M1: 640-719 px overlapped it).
       await box(p).press("Escape"); await box(p).press("Escape");
-      const cover = await p.evaluate(() => { const a = document.querySelector("[data-find-input]")!.getBoundingClientRect(), n = document.querySelector("[data-staff-name]")?.getBoundingClientRect(); return n ? Math.max(0, a.right - n.left) : 0; });
-      ok(`PF-30s F10 (review M1): at ${w} px the box does not cover the staff name`, cover === 0, cover);
+      const cover = await p.evaluate(() => { const a = document.querySelector("[data-find-input]")!.getBoundingClientRect(), n = document.querySelector("header [data-user-menu-button]")?.getBoundingClientRect(); return n ? Math.max(0, a.right - n.left) : 0; });   // UI-3a: the person is the user menu's button (the name shows from 1024 px)
+      ok(`PF-30s F10 (review M1): at ${w} px the box does not cover the staff name (UI-3a: the user menu's button)`, cover === 0, cover);
     }
     await p.context().close();
   }

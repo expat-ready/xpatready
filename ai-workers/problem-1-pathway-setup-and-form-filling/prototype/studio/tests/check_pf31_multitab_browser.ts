@@ -24,7 +24,7 @@ import { shown, tabs, until, walkSharedRecord, walkStaleSave } from "./lib/multi
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { autoConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { signOutViaUserMenu, staffMenuLink } = shell;
+const { signOutViaUserMenu, staffMenuLink, openUserMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2]), process.argv[3] ?? ""];
@@ -213,7 +213,8 @@ try {
   ok("T7 closing a background tab keeps focus on the strip's active tab (round 2 Should 2)", await until(async () => p1.evaluate(() => !!document.activeElement?.hasAttribute("data-ws-tab") && document.activeElement?.getAttribute("aria-current") === "page")) && (await tabs(p1)).length === 11, await p1.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
   // Review on 2fd5352aa: My account's own pages (/account, /home, …) are staff pages too, so they open in the workspace.
   const pagesBefore = ctx.pages().length;
-  await staffMenuLink(shown(p1), "/account").click({ modifiers: ["Control"] });
+  // UI-3a: My account (/account, Profile) is in the header's user menu: opened, then its entry Ctrl+clicked.
+  await openUserMenu(p1); await p1.locator('[data-user-menu] [data-account-section="/account"]').click({ modifiers: ["Control"] });
   // Breaker N1 on 30ab3cde2: a public page (pricing, a firm's booking page) is never an in-app tab of the staff workspace.
   const publicOpened = ctx.waitForEvent("page", { timeout: 15_000 }).catch(() => null);
   // A link as Home shows it (Home's own Pricing link), clicked with Ctrl the moment it is in the frame.
@@ -226,7 +227,7 @@ try {
   // own query key now) and nothing breaks: no page error, a page is drawn.
   const errsBefore = errs.length;
   await p1.locator('[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/x10"] [data-ws-close]').click();   // room under the cap
-  await staffMenuLink(shown(p1), "/account/licence").click({ modifiers: ["Control"] });
+  await openUserMenu(p1); await p1.locator('[data-user-menu] [data-account-section="/account/licence"]').click({ modifiers: ["Control"] });   // UI-3a: in the user menu
   await until(async () => (await tabs(p1)).some((x) => x.path === "/account/licence"));
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account"]`).click(); await p1.waitForTimeout(2_600);
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account/licence"]`).click(); await p1.waitForTimeout(2_600);

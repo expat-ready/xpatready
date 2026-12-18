@@ -157,7 +157,7 @@ try {
     await p.goto(`${BASE}/cases/${family}`, { waitUntil: "networkidle" }); await p.locator("[data-overview-next]").first().waitFor({ timeout: 60_000 });
     const out = signOutControl(p);
     ok("QA-1302 FF5 pass: the case page's header has Sign out for the signed-in person", (await out.count()) === 1);
-    if (await out.count()) await out.click();
+    if (await out.count()) await signOutViaUserMenu(p);
     for (const until = Date.now() + 30_000; Date.now() < until && (await p.locator("header").first().innerText()).includes(NAME);) await p.waitForTimeout(250);
     const f = await frameOf(p);
     ok("QA-1302 FF5 pass: Sign out on a case page ends the person there: their name leaves the header", !f.header.includes(NAME), f.header);
