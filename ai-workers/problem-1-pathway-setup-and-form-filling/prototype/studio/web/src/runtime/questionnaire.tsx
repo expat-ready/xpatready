@@ -28,6 +28,7 @@ import { TRAVEL_DOCUMENT_LINE } from "../../../engine/runtime/country-lists"; //
 import { personRank } from "../../../engine/runtime/person-rank"; // QA439-DECIDERS-FIRST: one order with the engine
 import { focusNewEntry, invalidBoxes } from "./minor-batch-b";   // MINOR-BATCH-B: QA-1320, QA-1141
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
+import { linkAnswerWords } from "./bug-batch-a";   // BUG-BATCH A (QA-358)
 
 /** PL-16 (review round 2 N2): a saved answer not on the pick list. A passport read's code ("ISR") is shown by its country's name; anything else is named as off the list, short enough for a phone. */
 function savedLabel(saved: string): string {
@@ -702,7 +703,7 @@ function SqrPart({ view, index, go, order }: { view: View; index: number; go: (i
   // PL-17: a list's entries are a part of their own, so with no entry its "None apply" is the part's only answer; its words
   // are said here as an answered question's are (whose answer it is and what it does).
   const groupWords = listed1 && part.group && part.group.rows === 0 ? part.group.none_apply?.why : undefined;
-  const confirmWords = [...new Set([...cells.map(({ q, row }) => cellAnswer(q, row)?.why), groupWords].filter(Boolean))];
+  const confirmWords = [...new Set([...cells.map(({ q, row }) => cellAnswer(q, row)?.why), groupWords].filter((w): w is string => !!w).map((w) => io.mode === "link" ? linkAnswerWords(w) : w))];   // QA-358: the person's own link speaks to them
 
   return (
     <div className="mx-auto max-w-xl">
