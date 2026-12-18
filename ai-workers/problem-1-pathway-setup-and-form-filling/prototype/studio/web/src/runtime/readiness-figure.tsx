@@ -12,7 +12,7 @@ import { noRetryOnRefusal } from "./questionnaire";
 import { FoldOut } from "@/components/fold-out";
 
 export type FigureState = "not_ready" | "attention" | "ready";
-export type FigureItem = { kind: "form" | "document" | "facts" | "review" | "check"; key: string; label: string; done: boolean; passed: boolean };
+export type FigureItem = { kind: "form" | "document" | "facts" | "review" | "check"; key: string; label: string; done: boolean; passed: boolean; blocking?: boolean };
 export type Figure = { filing: string; state: FigureState; score: number; done: number; countable: number; passed: number; items: FigureItem[]; rule: string; submitted?: boolean };
 export type CaseFigure = { state: FigureState; state_filing: string; score: number; score_filing: string };
 
@@ -25,13 +25,16 @@ export const FIGURE_STATE: Record<FigureState, { words: string; tone: string; ti
 };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** R1.82: what is blocking a filing, in the server's own item words: the items not done, the first two named, the rest
- *  counted ("Blocking: The representative's review and 2 more"). Ready → "Nothing stands before Ready to file". */
+/** R1.82: what holds a filing, in the server's own item words. Not ready: the items the server marks `blocking` (a block,
+ *  a CRITICAL warning or finding stands on them), two named, the rest counted ("Blocking: The representative's review");
+ *  the other items not done are in "n of m done" and "How this is worked out". Attention: the items not done. Ready → "Nothing stands
+ *  before Ready to file". */
 export function blockingOf(g: Pick<Figure, "state" | "items">): string {
   if (g.state === "ready") return "Nothing stands before Ready to file";
-  const open = g.items.filter((i) => !i.done).map((i) => i.label);
-  if (!open.length) return g.state === "attention" ? "A warning is open" : "A block is open";
-  const named = open.slice(0, 2), more = open.length - named.length;
+  const open = g.items.filter((i) => !i.done);
+  const hold = g.state === "not_ready" ? open.filter((i) => i.blocking) : open;
+  if (!hold.length) return g.state === "attention" ? "A warning is open" : "A block is open";
+  const named = hold.slice(0, 2).map((i) => i.label), more = hold.length - named.length;
   return `${g.state === "attention" ? "Needs attention" : "Blocking"}: ${named.join("; ")}${more ? ` and ${more} more` : ""}`;
 }
 

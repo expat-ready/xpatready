@@ -5,10 +5,13 @@
 //   S1  no "%" a person can see or hear in the case's readiness chip, the Overview's Readiness card or Ready to file
 //       (text, aria-label and title), and no drawn ring;
 //   S2  the chip and Ready to file's row say the server's state (GET /prepare `figures[]`, `case_figure`) with its reason:
-//       Not ready → "Blocking: <the first item not done>", Attention → "Needs attention: <the first item not done>",
-//       Ready → "Nothing stands before Ready to file"; the chip names the filing;
+//       Not ready → "Blocking: <the first item the server marks blocking>" (review round 1, I1: never an item with only
+//       a plain warning), Attention → "Needs attention: <the first item not done>", Ready → "Nothing stands before Ready
+//       to file"; the chip names the filing;
 //   S3  the API keeps its fields (`score`, `done`, `countable`): no contract breaks; the state rules are C7.10's.
-// Planted: Not ready (the facts answered, the representative's review missing: a CRITICAL warning); Attention (the
+// Planted: Not ready (the facts answered, the forms not yet validated or signed, the review missing); Not ready held only
+// by the review (forms validated and signed, the other CRITICAL warnings passed: "Blocking: The representative's review",
+// the forms' plain warnings not named); Attention (the
 // forms validated and signed, the review done, the CRITICAL warnings passed with a reason, a plain warning left open);
 // Ready (every warning passed with a reason). Fails on origin/main 05a5c7bc1 (the chip read "Not ready · 77%").
 // Synthetic Sample data; live AI off, US$0. SHOTS=<folder> saves each width's case page (deviceScaleFactor 2).
@@ -23,7 +26,7 @@ import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, ".."), SHOTS = process.env.SHOTS;
 if (PORT === 4400) { console.log("usage: tsx studio/tests/check_r182_readiness_state_browser.ts <port of an isolated copy, never 4400> <db>"); process.exit(2); }
-type Item = { kind: string; label: string; done: boolean };
+type Item = { kind: string; label: string; done: boolean; blocking?: boolean };
 type Figure = { filing: string; state: "not_ready" | "attention" | "ready"; score: number; done: number; countable: number; items: Item[] };
 type View = Prepare & { figures?: Figure[]; case_figure?: { state: string; state_filing: string; score: number } | null };
 type Line = { code: string; key: string; severity?: string };
@@ -56,8 +59,8 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 /** Everything a person sees or hears in the three places: text, plus aria-label and title on the element and inside it. */
 const heard = (p: Page, sel: string) => p.locator(sel).evaluateAll((els) => els.map((e) => [e.textContent ?? "", ...[e, ...e.querySelectorAll("*")].flatMap((x) => [x.getAttribute("aria-label") ?? "", x.getAttribute("title") ?? ""])].join(" ")).join(" | "));
 
-async function look(state: Figure["state"], width: number) {
-  const g = fig()!, first = g.items.find((i) => !i.done)?.label ?? "";
+async function look(state: Figure["state"], width: number, exact?: string) {
+  const g = fig()!, first = g.items.find((i) => !i.done && (state !== "not_ready" || i.blocking))?.label ?? "";
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1, baseURL: BASE, locale: "en-CA", reducedMotion: "reduce" });
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, officer);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(`${width}: ${String(e).slice(0, 200)}`));
@@ -68,11 +71,11 @@ async function look(state: Figure["state"], width: number) {
     const chip = await heard(p, "[data-case-figure]"), overview = await heard(p, "#overview [data-overview-readiness]"), ready = await heard(p, "[data-readiness]");
     const pct = [chip, overview, ready].filter((t) => /%/.test(t));
     ok(`S1 ${WORDS[state]} at ${width} px: no "%" in the chip, the Overview or Ready to file (text, aria-label, title), no drawn ring`,
-      !pct.length && (await p.locator("[data-overview-ring], #overview svg[role=img]").count()) === 0 && chip.length > 0 && ready.length > 0, pct.map((t) => t.slice(0, 200)));
+      !pct.length && (await p.locator("[data-overview-ring], #overview svg[role=img]").count()) === 0 && chip.length > 0 && overview.length > 0 && ready.length > 0, pct.map((t) => t.slice(0, 200)));
     const row = (await p.locator(`[data-figure="${fid}"]`).innerText()).replace(/\s+/g, " "), pill = (await p.locator("[data-case-figure]").innerText()).replace(/\s+/g, " ");
-    const reason = state === "ready" ? REASON.ready : `${REASON[state]}${first}`;
+    const reason = exact ?? (state === "ready" ? REASON.ready : `${REASON[state]}${first}`);
     ok(`S2 ${WORDS[state]} at ${width} px: Ready to file's row and the chip say "${WORDS[state]}" with "${reason.slice(0, 80)}", as the server (${g.state}); the chip names the filing`,
-      g.state === state && (await p.locator(`[data-figure="${fid}"]`).getAttribute("data-figure-state")) === state && row.startsWith(WORDS[state]) && row.includes(reason) && row.includes(`${g.done} of ${g.countable} done`)
+      g.state === state && (await p.locator(`[data-figure="${fid}"]`).getAttribute("data-figure-state")) === state && row.startsWith(WORDS[state]) && !!first === (state !== "ready") && row.includes(reason) && (!exact || (!row.includes(`${exact};`) && !row.includes(`${exact} and`))) && row.includes(`${g.done} of ${g.countable} done`)
         && pill.startsWith(`${WORDS[state]} (`) && pill.includes(reason) && pill.includes(label), { row, pill, server: { state: g.state, first } });
     if (SHOTS) { await p.locator("#overview").scrollIntoViewIfNeeded(); await p.screenshot({ path: join(SHOTS, `${state}-${width}-overview.png`) }); await p.locator(`[data-figure="${fid}"]`).scrollIntoViewIfNeeded(); await p.screenshot({ path: join(SHOTS, `${state}-${width}-ready-to-file.png`) }); }
   } catch (e) { ok(`S1/S2 ${WORDS[state]} at ${width} px: the case page`, false, String(e).split("\n")[0]); }
@@ -90,6 +93,14 @@ try {
     if (i.channel === "PDF_UPLOAD" && e?.forms.some((l) => l.form === i.form && l.barcode)) await validateRoundTrip(c.id, i.form!, i.subject);
     if (i.signature === "HAND_SCANNED") await signByHand(c.id, i.id, i.form!, i.subject);
   }
+  for (const l of (readinessOf(await view(), fid)?.warns ?? []) as Line[]) if (l.severity === "critical" && l.code !== "representative_review") await call("POST", `/runtime/filings/${fid}/warnings/${l.code}/pass`, { reason: "Passed for the check (Sample)", key: l.key }, officer);
+  v = await view();
+  // Review round 1, I1: Not ready held only by the review. Forms with plain warnings stay not done but are not blocking.
+  const only = readinessOf(v, fid), heldBy = (fig()?.items ?? []).filter((i) => i.blocking).map((i) => i.kind);
+  ok("plant Not ready held only by the review: no block, the review the one CRITICAL line, plain warnings on the forms; the server marks only the review blocking",
+    fig()?.state === "not_ready" && (only?.blocks ?? []).length === 0 && ((only?.warns ?? []) as Line[]).filter((l) => l.severity === "critical").map((l) => l.code).join() === "representative_review"
+      && heldBy.join() === "review" && (fig()?.items ?? []).some((i) => i.kind === "form" && !i.done), { heldBy, warns: ((only?.warns ?? []) as Line[]).map((l) => `${l.code}:${l.severity}`) });
+  for (const w of [1440, 390]) await look("not_ready", w, "Blocking: The representative's review");
   await call("POST", `/runtime/filings/${fid}/review`, { note: "Reviewed (Sample)", facts_hash: readinessOf(await view(), fid)?.facts_hash }, f.rep ?? "");
   for (const l of (readinessOf(await view(), fid)?.warns ?? []) as Line[]) if (l.severity === "critical") await call("POST", `/runtime/filings/${fid}/warnings/${l.code}/pass`, { reason: "Passed for the check (Sample)", key: l.key }, officer);
   v = await view();

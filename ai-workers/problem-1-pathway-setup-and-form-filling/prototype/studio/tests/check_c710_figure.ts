@@ -36,6 +36,17 @@ ok("C7.10 BR-1 (M1) fail: an open CRITICAL finding is Not ready, though C7.6 lis
 f = fig(done({ findings: [{ id: "g-m", severity: "MAJOR", words: "A spelling differs (Sample)" }] }));
 ok("C7.10 BR-1 (M1) pass: an open MAJOR finding alone is Attention", f.state === "attention", f);
 
+// R1.82 (review round 1, I1): `blocking` marks the items a block or a CRITICAL line stands on, never a plain warning's.
+{ const x = done({ reviewed: false, documents: [passport(false)] }), g = fig(x);
+  ok("R1.82 blocking pass: Not ready held only by the review: the review item alone is blocking; the missing passport (a plain warning) is not done but not blocking",
+    g.state === "not_ready" && g.items.filter((i) => i.blocking).map((i) => i.kind).join() === "review" && g.items.find((i) => i.kind === "document")?.done === false && g.items.find((i) => i.kind === "document")?.blocking === false, g.items);
+  const a = fig(done({ documents: [passport(false)] }));
+  ok("R1.82 blocking fail: Attention (only a plain warning open): no item is blocking", a.state === "attention" && a.items.every((i) => !i.blocking), a.items);
+  const b = fig(done({ forms: [formA({ validatedCurrent: false }), formB()] }));
+  ok("R1.82 blocking pass: a block (no validated copy) marks its own form blocking", b.items.filter((i) => i.blocking).map((i) => i.key).join() === "form|i-a", b.items);
+  const c = fig(done({ findings: [{ id: "g-c", severity: "CRITICAL", words: "x (Sample)" }] }));
+  ok("R1.82 blocking pass: an open CRITICAL finding (a plain warning in C7.6) marks its item blocking", c.state === "not_ready" && c.items.some((i) => i.kind === "check" && i.blocking), c.items); }
+
 // BR-2 Countable items.
 f = fig(done({ forms: [formA(), formB(), formB({ item: "i-c", form: "Form C (Sample)", channel: "NOT_NEEDED", signed: false })] }));
 ok("C7.10 BR-2 pass: a \"Not needed\" line is left out of both sides (still 5 items)", f.countable === 5 && !f.items.some((i) => i.label.startsWith("Form C")), f.items);
@@ -105,7 +116,7 @@ ok("C7.10 BR-4 pass: 3 of 5 = 60 exactly", f.score === 60, f);
 
 // BR-7 Rule shown; BR-8 C7.6 unchanged; a figure for the wrong filing is refused.
 f = fig(done());
-ok("C7.10 BR-7 pass (R1.82: the rule explains the states, never a percentage): the rule in words travels with every figure and names what is not counted here", f.rule === FIGURE_RULE && /^Not ready: a block, a CRITICAL warning or a CRITICAL finding is open\. Attention: only other warnings are open\. Ready: nothing is open/.test(f.rule) && /an item not done is what is blocking/.test(f.rule) && !/%|percent|rounded|figure|share/i.test(f.rule) && /passed with a reason, or a finding closed with a reason, counts as done/.test(f.rule) && /retainer/.test(f.rule) && f.items.every((i) => i.label.length > 3));
+ok("C7.10 BR-7 pass (R1.82: the rule explains the states, never a percentage): the rule in words travels with every figure and names what is not counted here", f.rule === FIGURE_RULE && /^Not ready: a block, a CRITICAL warning or a CRITICAL finding is open\. Attention: only other warnings are open\. Ready: nothing is open/.test(f.rule) && /What is blocking: the items a block, a CRITICAL warning or a CRITICAL finding stands on/.test(f.rule) && !/%|percent|rounded|figure|share/i.test(f.rule) && /passed with a reason, or a finding closed with a reason, counts as done/.test(f.rule) && /retainer/.test(f.rule) && f.items.every((i) => i.label.length > 3));
 { const x = done({ reviewed: false }), r = filingReadiness(x), before = JSON.stringify(r);
   readinessFigure(x, r);
   ok("C7.10 BR-8 pass: working out the figure leaves C7.6's result as it was (no field added, no \"%\")", JSON.stringify(r) === before && !/%/.test(before) && !("figure" in r)); }
@@ -136,5 +147,6 @@ const prop = (name: string, p: (x: FilingInput) => boolean) => {
 prop("C7.10 property: the figure is 100 exactly when C7.6 says Ready, and the state is Ready exactly then", (x) => { const r = filingReadiness(x), g = readinessFigure(x, r); return (g.score === 100) === r.ready && (g.state === "ready") === r.ready; });
 prop("C7.10 property: Not ready exactly when a block, an open CRITICAL warning or an open CRITICAL finding stands; Attention exactly when only plain warnings are open", (x) => { const r = filingReadiness(x), g = readinessFigure(x, r); const critF = new Set((x.findings ?? []).filter((g0) => g0.severity === "CRITICAL").map((g0) => `finding|${g0.id}`)); const crit = r.blocks.length > 0 || r.warns.some((w) => w.severity === "critical" || (w.code === "finding" && critF.has(w.item ?? ""))); return (g.state === "not_ready") === crit && (g.state === "attention") === (!crit && r.warns.length > 0); });
 prop("C7.10 property: the figure is done ÷ countable × 100 rounded down, 0 to 100, and every open line leaves at least one item not done", (x) => { const r = filingReadiness(x), g = readinessFigure(x, r); return g.countable >= 1 && g.done === g.items.filter((i) => i.done).length && g.countable === g.items.length && g.score === Math.floor((g.done * 100) / g.countable) && g.score >= 0 && g.score <= 100 && (r.blocks.length + r.warns.length === 0 || g.done < g.countable) && g.passed === g.items.filter((i) => i.passed && i.done).length && g.passed <= g.done; });
+prop("R1.82 property: Not ready exactly when some item is blocking; every blocking item is not done", (x) => { const g = readinessFigure(x, filingReadiness(x)); return (g.state === "not_ready") === g.items.some((i) => i.blocking) && g.items.every((i) => !i.blocking || !i.done); });
 prop("C7.10 property: C7.6's result is never changed by working out the figure", (x) => { const r = filingReadiness(x), s = JSON.stringify(r); readinessFigure(x, r); return JSON.stringify(r) === s; });
 process.exitCode = summary() ? 1 : 0;
