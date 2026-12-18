@@ -133,7 +133,9 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   await ctx.close();
 }
 
-// Review I3(b), BR-7: one tab failing keeps another tab's typing.
+// Review I3(b), BR-7: a failing page stays in its place. UI-10 (P-1063): only records are tabs, so Content and /_throw are no
+// longer two tabs: a list kept before UI-10 with both loads as one view (Content), and /_throw opened from Content shows the
+// error page there; Back gives Content again with its search (kept in the address) and no error page, without a reload.
 {
   const { ctx, p } = await open({ actor: "user-A" });
   await ctx.addInitScript((k) => { if (!sessionStorage.getItem("ir12-seeded")) { sessionStorage.setItem("ir12-seeded", "1"); sessionStorage.setItem(k, JSON.stringify({ tabs: [{ id: "irA", path: "/content", title: "Content" }, { id: "irT", path: "/_throw", title: "Fails" }], active: "irA" })); } }, KEPT);
@@ -141,18 +143,16 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   const box = p.getByPlaceholder("Search names, forms, documents");
   await box.waitFor({ timeout: 15_000 }); await box.fill("kept words ir12");
   await p.waitForURL((u) => u.searchParams.get("q") === "kept words ir12", { timeout: 15_000 }).catch(() => undefined);   // the list keeps its search in the address
+  await p.waitForTimeout(300);
+  const kept = await keptTabs(p);
+  ok("IR-12 BR-7 (UI-10): a list kept with Content and /_throw loads as one view, Content, with no error page", kept.length === 1 && kept[0].startsWith("/content") && await p.locator("[data-error-page]").count() === 0 && await p.locator("[data-ws-tab]").count() === 0, kept);
   await p.evaluate(() => { (window as unknown as { __ir12?: number }).__ir12 = 1; });
-  // Round 2 I1: the box draws from the address's q, so its words alone prove nothing; mark the element itself: a remounted
-  // tab would draw a new element without the mark.
-  await box.evaluate((el) => { (el as unknown as { __ir12kept?: number }).__ir12kept = 1; });
-  await p.locator('[data-ws-tab="irT"]').first().click();
+  await p.evaluate(() => { const a = document.createElement("a"); a.href = "/_throw"; a.textContent = "fail"; document.querySelector("main")!.appendChild(a); a.click(); });
   const failed = await p.locator("[data-error-page]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
-  // The error page replaces the frame and its strip (pre-existing, PF-31's one router per tab): Back is the way to the other tab.
   await p.goBack(); await p.waitForURL((u) => u.pathname === "/content", { timeout: 15_000 }).catch(() => undefined);
   const same = await p.evaluate(() => (window as unknown as { __ir12?: number }).__ir12 === 1);   // no reload on the way
-  await p.waitForTimeout(300);
-    const sameBox = await p.getByPlaceholder("Search names, forms, documents").evaluate((el) => (el as unknown as { __ir12kept?: number }).__ir12kept === 1).catch(() => false);
-  ok("IR-12 BR-7 pass: the error page in one tab, and the other tab keeps its typing (the same page, never remounted)", failed && same && sameBox && await p.getByPlaceholder("Search names, forms, documents").inputValue() === "kept words ir12" && await p.locator("[data-error-page]").count() === 0);
+  await p.getByPlaceholder("Search names, forms, documents").waitFor({ timeout: 15_000 }).catch(() => undefined); await p.waitForTimeout(300);
+  ok("IR-12 BR-7 pass: the error page in its place, then Back gives Content with its search and no error page, without a reload", failed && same && await p.getByPlaceholder("Search names, forms, documents").inputValue() === "kept words ir12" && await p.locator("[data-error-page]").count() === 0);
   await ctx.close();
 }
 

@@ -7,8 +7,9 @@
 //      named as its group;
 //   R2 (browser, Owner and Case officer) the place line of /clients and /cases ends with the page's heading, after the group
 //      crumb; fail guard: Home, Tasks, Unmatched, the Settings hub and Team keep their trails unchanged;
-//   R3 (browser, Owner) Clients then Cases from the side menu: the open-item tabs read "Clients" and "Cases", never two tabs of
-//      one name.
+//   R3 (browser, Owner) Clients then Cases from the side menu: each replaces the page and makes no open-item tab (UI-10,
+//      P-1063: only clients, cases and leads open as tabs; before it, two tabs read "Clients and cases"), and Cases' place
+//      line ends "Cases".
 // Sample firm and Sample staff only; US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1, git-ignored) in
 // studio/var/basics-nav/. Run from prototype/:
 //   zsh studio/tools/isolated.sh basicsnav 4476 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_basics_nav_page_crumb_browser.ts 4476 xr_studio_basicsnav
@@ -82,15 +83,15 @@ try {
     await p.context().close();
   }
 
-  // R3: Clients, then Cases, from the side menu: two tabs, each named after its page.
+  // R3: Clients, then Cases, from the side menu: each replaces the page (UI-10: no tab for a menu page).
   const p = await tab(OWNER);
   await p.goto(`${BASE}/home`); await place(p);
   const menu = (name: string) => p.locator("[data-staff-menu]").getByRole("link", { name, exact: true });
   await menu("Clients").click(); await p.waitForURL(/\/clients$/); await place(p);
-  await menu("Cases").click(); await p.waitForURL(/\/cases$/); await place(p);
+  await menu("Cases").click(); await p.waitForURL(/\/cases$/); const onCases = await place(p);
   const tabs = (await p.locator("[data-ws-tab]").allTextContents()).map((s) => s.trim());
-  ok("BASICS-NAV R3: after Clients and Cases from the menu, the open-item tabs read \"Clients\" and \"Cases\"", tabs.includes("Cases") && !tabs.includes("Clients and cases"), tabs);
-  ok("BASICS-NAV R3 fail: no two open-item tabs share one name", new Set(tabs).size === tabs.length, tabs);
+  ok("BASICS-NAV R3 (UI-10): after Clients and Cases from the menu, no open-item tab: each replaced the page", tabs.length === 0, tabs);
+  ok("BASICS-NAV R3: Cases' place line ends \"Cases\", never \"Clients and cases\"", onCases.trail.at(-1) === "Cases", onCases);
   await p.screenshot({ path: join(SHOTS, "owner-tabs-clients-cases@1440.png") });
   await p.context().close();
   ok("BASICS-NAV: no page error on the way", errs.length === 0, errs.slice(0, 3));

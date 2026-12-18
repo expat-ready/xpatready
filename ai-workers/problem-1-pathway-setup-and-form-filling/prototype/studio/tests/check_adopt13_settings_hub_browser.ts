@@ -208,10 +208,15 @@ try {
       backTeam === "/platform/team" && JSON.stringify(markTeam) === '["/platform/team=page"]' && path(q) === "/platform/settings", { backTeam, markTeam, last: path(q) });
     ok("ADOPT-13 DW4 (challenge M3): the hub's links move the one workspace tab; no second tab opened", tabsAfter === 0, { tabsAfter });
     await openAt(q, "/platform/team", "[data-settings-menu]");
-    await q.locator('[data-settings-menu] [data-settings-section="/platform/licences"]').click({ modifiers: ["Control"] });
-    await q.locator('[data-ws-tab][data-ws-path="/platform/licences"]').waitFor({ timeout: 15_000 });
-    ok("ADOPT-13 DW4 fail case (review I2): a Ctrl-click on a hub item opens a background tab, so the count above can see a second tab",
-      (await q.locator("[data-ws-tab]").count()) >= 2 && path(q) === "/platform/team", { tabs: await q.locator("[data-ws-tab]").count(), at: path(q) });
+    // UI-10 (P-1063): only records open as tabs: a Ctrl-click on a hub item keeps the browser's own way (no in-app tab), and the
+    // count can still see one: a record's link (a lead) Ctrl-clicked opens its tab in the background.
+    await q.locator('[data-settings-menu] [data-settings-section="/platform/licences"]').click({ modifiers: ["Control"] }); await q.waitForTimeout(600);
+    const hubTabs = await q.locator("[data-ws-tab]").count();
+    for (const x of q.context().pages()) if (x !== q) await x.close();
+    await q.evaluate(() => { const a = document.createElement("a"); a.href = "/front-office/leads/adopt13-count"; a.textContent = "lead"; document.querySelector("[data-workspace] main")!.appendChild(a); a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true })); a.remove(); });
+    await q.locator('[data-ws-tab][data-ws-path="/front-office/leads/adopt13-count"]').waitFor({ timeout: 15_000 }).catch(() => undefined);
+    ok("ADOPT-13 DW4 fail case (review I2; UI-10): a Ctrl-click on a hub item opens no in-app tab, and a lead's link Ctrl-clicked does, so the count above can see a tab",
+      hubTabs === 0 && (await q.locator("[data-ws-tab]").count()) === 1 && path(q) === "/platform/team", { hubTabs, tabs: await q.locator("[data-ws-tab]").count(), at: path(q) });
     await q.context().close();
   }
   ok("ADOPT-13: no page error in any tab", errs.length === 0, errs);
