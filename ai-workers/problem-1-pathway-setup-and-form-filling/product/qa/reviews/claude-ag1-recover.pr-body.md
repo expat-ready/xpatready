@@ -32,6 +32,8 @@ Mutation: in `recover.ts` make the forgot door answer an unknown email different
 
 Explainer: a staff member who forgot their password clicks "Forgot your password?" on the sign-in page, types their email and gets the same message whether or not the email is staff's; the emailed code and a new password that meets the policy change it, every open session ends, and they sign in again with the new password and their authenticator code. Someone who lost their authenticator asks an Owner or Admin, whose "Reset two-step" makes the next sign-in ask to set it up again; nobody can set another person's password.
 
+Flaky-reason: the waits in check_ag1_recover.ts (lines 126, 252) and check_ag1_recover_browser.ts (line 213) wait for the next 30-second authenticator step, because a TOTP code is accepted once per step (the fake, as Cognito, refuses a step already used): the cause is the code's design, not a race. The 300 ms in the browser check's axe helper (line 129) waits out the button's CSS opacity transition after a busy state; scanned mid-fade, axe reads a contrast it never shows at rest.
+
 ## Checks
 * `tests/check_ag1_recover.ts`: **47 passed, 0 failed** (the breaker's three findings and the walk's mail finding each have a fail check; the mail check FAILed before the fix).
 * Isolated copy + walk like a person at 1440 px (`isolated.sh rt_recover 4452`, PLATFORM_IDENTITY=local, started and stopped in the session): sign-in card → "Forgot your password?" → the email carried → "Send code" → the code in the demo inbox → code + new password → "Password changed" → the new password passes the password step (the Sample person's first sign-in: set-up). Walk exit 0 (first walk exit 1: no mail, fixed above).
