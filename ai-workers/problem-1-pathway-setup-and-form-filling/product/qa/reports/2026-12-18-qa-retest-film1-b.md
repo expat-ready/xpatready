@@ -103,7 +103,37 @@ Retest started at 01:04 IST. Main merged into the branch to test it; web rebuilt
 
 Question for the tech lead (recommendation first, taken since it can be undone): the replay lists 53 addresses under QA-1344, all as the firm's **Owner**, who now reads "Content is not one of your firm's pages" for any Content address. That is a no-access state with words and a way on, not the row's ten messages, so I closed QA-1344 on its own steps (as the Configuration author). **Recommended:** the replay's QA-1344 rule accepts that state for the Owner. Otherwise it needs a row of its own. The rule is in `tests/qa/check_stray_addresses_1216.cjs`; I have not changed it.
 
-## Prepared for the merges still to come
+## Round 5 (01:45 IST 19 Dec): #7753 merged, main 6694f31dad (merged 01:34 IST), branch `claude/qa-retest-film1-b-1218-n3`
+Retest started at 01:42 IST. Main merged into the branch (round 4's merge); web rebuilt.
+
+| # | Command (from `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/`) | Exit |
+|---|---|---|
+| 17 | `zsh studio/tools/isolated.sh qa_rbe1 4474 start --ttl 45 AI_LIVE=off && trap '… stop' EXIT && tsx studio/tests/check_cluster_s_add_person_limits.ts 4474` | **0**: 24/24 |
+| 18 | the same on a second fresh copy, `qa_rbe2` :4475 | **0**: 24/24 |
+| 19 | `cd studio && zsh tools/isolated.sh qa_rbf 4476 start --ttl 30 AI_LIVE=off && trap '… stop' EXIT && npx tsx tests/qa/check_qa_retest_film1b_1218.ts 4476 case <shots>` (round 1's closes, again on this main) | **0**: 12/12 |
+
+| Bug | Result | Evidence |
+|---|---|---|
+| QA-248 | **Closed.** Add spouse or partner and Add child each say "Biometrics waits for the date of birth" under the one Name field, and the box's description includes it; Add sponsor does not; 1440 and 390 px. A date of birth field is #7753's follow-up | cmd 17, 18 |
+| QA-433, QA-284, QA-313 | Still closed: cluster S's lines and round 1's walk pass on this main | cmd 17, 18, 19 |
+
+## Final result (all four PRs merged; 01:50 IST 19 Dec)
+| Bug | PR | Result | Main |
+|---|---|---|---|
+| QA-311, QA-922, QA-1365 | #7748 (fixed by #7449) | Closed (round 1) | 05a5c7bc13 |
+| QA-433, QA-284, QA-313 | #7753 (fixed by MINOR-BATCH-B) | Closed (round 1) | 05a5c7bc13 |
+| QA-330, QA-613, QA-1129 | #7748 | Closed (round 2) | d6d24e54d1 |
+| QA-407, QA-1310 | #7748 | Still open: the case page's Agent view writes the browser's time | d6d24e54d1 |
+| QA-813 | #7748 | Still open: not in its diff; trust ledger en-CA | d6d24e54d1 |
+| QA-393, QA-1423 | #7751 | Still open, part fixed: Client A's case page; Cases' failed read | a400eeae2f |
+| QA-1313, QA-1344, QA-1431 | #7749 | Closed (round 4) | 904105d638 |
+| QA-1346 | #7749 | Still open, part fixed: 2 booking addresses | 904105d638 |
+| QA-1347 | (none of the four) | Not retested: (b) waits on a tech-lead question | — |
+| QA-248 | #7753 | Closed (round 5) | 6694f31dad |
+
+**13 closed, 6 still open, 1 not retested.** No new bug. New checks in this branch: `tests/qa/check_qa_retest_film1b_1218.ts`, `check_qa393_qa1423_left_parts.ts` (fails today on the open parts), `check_qa1313_first_look.ts`.
+
+## Prepared at 20:10 IST, before the merges (kept as written)
 * #7751: run `tests/check_cluster_b_not_found_state.ts`, walk the review-round address, a Studio page as the Case officer, and Team with a failed read (QA-393 (a)(b), QA-1423 Team). The PR itself says QA-393 (b) case-not-found, (c) and QA-1423's Cases list stay open (in `runtime/cases.tsx`); QA-1344, 1346, 1347 are not in its diff (#7749 fixes QA-1344 and 1346; QA-1347 (a) was fixed on main by #7494, (b) waits on a tech-lead question).
 * #7748: `tests/check_cluster_g_one_formatter.ts`, `check_one_formatter.ts`; walk the lead's Arrived (QA-613), Ready to file's out-of-date line (QA-330), the case page's phone (QA-1129), a prospect's timeline (QA-407), the Times-in caption (QA-1310 part). QA-813 is not in its diff ("#7005 had it").
 * #7753: `tests/check_cluster_s_add_person_limits.ts` (QA-248's dialog line).
