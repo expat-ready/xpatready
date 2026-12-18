@@ -78,8 +78,8 @@ const run = Date.now().toString(36).slice(-5);
   const label = (await dlg.locator("select").first().locator("option").allInnerTexts()).find((x) => x.startsWith("Visitor visa"));
   const want = `Release ${sql(`select coalesce(pv.version, cr.version) from config_release cr left join pack_version pv on pv.id = cr.pack_version_id where cr.combination_id='${vv}' and cr.version=${latest}`)}`; // QA-140: the option names the pack number (releaseLabel), not the combination's own version
   step(`QA-38 C6.1: the combination list names the release the case will use (Visitor visa · ${want})`, label === `Visitor visa · ${want}` || label === `Visitor visa · ${want} · Demo release`, label);
-  await dlg.getByLabel("Your own reference (optional)").fill(`QA-EXP-${run}`); await dlg.getByLabel("Principal applicant's name").fill("Sample Applicant N");
-  await dlg.getByRole("button", { name: "Open case" }).click(); await o.waitForURL(/\/cases\/[0-9a-f-]{36}$/);
+  await dlg.getByLabel("Your reference (optional)").fill(`QA-EXP-${run}`); await dlg.getByLabel("Principal applicant's name").fill("Sample Applicant N");
+  await dlg.getByRole("button", { name: "Open the case" }).click(); await o.waitForURL(/\/cases\/[0-9a-f-]{36}$/);
   const caseId = o.url().split("/").pop();
   await o.getByRole("heading", { name: /IMM 5707 for Sample Applicant N/ }).waitFor();
   // B145 (#1252, C9.5; ruled D5): the case header names the release by its pack label ("Release <pack version>", as its

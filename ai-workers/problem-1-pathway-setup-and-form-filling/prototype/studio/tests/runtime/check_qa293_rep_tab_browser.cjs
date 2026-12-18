@@ -33,9 +33,9 @@ const T = { timeout: 20000 };
     const vv = dlg.locator("select option", { hasText: "Visitor visa" }).first();
     await vv.waitFor({ state: "attached", ...T });
     await dlg.locator("select").first().selectOption(await vv.getAttribute("value"));
-    await dlg.getByLabel("Your own reference (optional)").fill(`QA293-${Date.now().toString(36)}`);
+    await dlg.getByLabel("Your reference (optional)").fill(`QA293-${Date.now().toString(36)}`);
     await dlg.getByLabel("Principal applicant's name").fill("Client A");
-    await dlg.getByRole("button", { name: "Open case" }).click();
+    await dlg.getByRole("button", { name: "Open the case" }).click();
     await r.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
 
     await tab("The representative");

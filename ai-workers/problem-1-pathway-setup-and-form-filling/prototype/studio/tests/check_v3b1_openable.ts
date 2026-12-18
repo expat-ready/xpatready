@@ -36,7 +36,7 @@ async function openDialog(p: Page) {
   const d = p.getByRole("dialog", { name: "Open a case" });
   await d.waitFor({ timeout: 30_000 });
   // Loaded once the combination list or one of its notices shows (fails loudly on a timeout).
-  await d.getByLabel("Combination (released)").or(d.getByTestId("not-ready-for-cases")).or(d.getByText("Nothing is released yet")).first().waitFor({ timeout: 30_000 });
+  await d.getByLabel("Program", { exact: true }).or(d.getByTestId("not-ready-for-cases")).or(d.getByText("Nothing is released yet")).first().waitFor({ timeout: 30_000 });
   return d;
 }
 
@@ -73,27 +73,27 @@ async function openDialog(p: Page) {
     p.on("pageerror", (e) => errs.push(e.message));
     await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a), OFFICER);
     let d = await openDialog(p);
-    const options = await d.getByLabel("Combination (released)").locator("option").allTextContents();
-    ok("C6.1-B1-6 pass (browser): a Live release is offered by name and release, and Open case is enabled", options.some((o) => o.startsWith(`${row?.combination} · ${row?.label}`)) && await d.getByRole("button", { name: "Open case" }).isEnabled() && !(await d.getByTestId("not-ready-for-cases").count()), options);
+    const options = await d.getByLabel("Program", { exact: true }).locator("option").allTextContents();
+    ok("C6.1-B1-6 pass (browser): a Live release is offered by name and release, and Open case is enabled", options.some((o) => o.startsWith(`${row?.combination} · ${row?.label}`)) && await d.getByRole("button", { name: "Open the case" }).isEnabled() && !(await d.getByTestId("not-ready-for-cases").count()), options);
     await p.screenshot({ path: join(SHOTS, "01-live-offered-1440.png") });
 
     // Not ready: a library field the release reads is retired (as S4) while the dialog is open on it (break m1).
-    await d.getByLabel("Combination (released)").selectOption({ label: options.find((o) => o.startsWith(`${row?.combination} · ${row?.label}`))! });
-    await d.getByLabel("Your own reference (optional)").fill(`B1-${Date.now().toString(36)}-s`); await d.getByLabel(/Principal applicant/).fill("Sample Client B1");
+    await d.getByLabel("Program", { exact: true }).selectOption({ label: options.find((o) => o.startsWith(`${row?.combination} · ${row?.label}`))! });
+    await d.getByLabel("Your reference (optional)").fill(`B1-${Date.now().toString(36)}-s`); await d.getByLabel(/Principal applicant/).fill("Sample Client B1");
     sql(`update canonical_field set status='RETIRED' where canonical_field_key='${FIELD}'`); audited("retired");
     try {
       const refused = p.waitForResponse((q) => q.url().endsWith("/api/runtime/cases") && q.request().method() === "POST", { timeout: 30_000 });
-      await d.getByRole("button", { name: "Open case" }).click();
+      await d.getByRole("button", { name: "Open the case" }).click();
       const st = (await refused).status();
       await d.getByTestId("not-ready-for-cases").waitFor({ timeout: 30_000 });
-      const after = await d.getByLabel("Combination (released)").locator("option").allTextContents();
+      const after = await d.getByLabel("Program", { exact: true }).locator("option").allTextContents();
       ok("C6.1-B1-16 fail (break m1): a release that stops being ready while the dialog is open is refused (409), and the dialog then stops offering it and names it", st === 409 && !after.some((o) => o.startsWith(`${row?.combination} · Release`)) && ((await d.getByTestId("not-ready-for-cases").textContent()) ?? "").includes(`${row?.combination} · ${row?.label}`), { st, after });
       // Review M1 (d7b9b80f): what the select now shows is what a second Open case sends, and it opens (201).
-      const shownId = await d.getByLabel("Combination (released)").inputValue();
-      const shownLabel = (await d.getByLabel("Combination (released)").locator("option:checked").textContent()) ?? "";
+      const shownId = await d.getByLabel("Program", { exact: true }).inputValue();
+      const shownLabel = (await d.getByLabel("Program", { exact: true }).locator("option:checked").textContent()) ?? "";
       const sent = p.waitForRequest((q) => q.url().endsWith("/api/runtime/cases") && q.method() === "POST", { timeout: 30_000 });
       const second = p.waitForResponse((q) => q.url().endsWith("/api/runtime/cases") && q.request().method() === "POST", { timeout: 30_000 });
-      await d.getByRole("button", { name: "Open case" }).click();
+      await d.getByRole("button", { name: "Open the case" }).click();
       const body = JSON.parse((await sent).postData() ?? "{}") as { combinationId?: string };
       const st2 = (await second).status();
       const other = l.rows.find((x) => x.combination_id === shownId);
@@ -111,7 +111,7 @@ async function openDialog(p: Page) {
       d = await openDialog(p);
       const note = d.getByTestId("not-ready-for-cases");
       const text = (await note.textContent()) ?? "";
-      const offered = await d.getByLabel("Combination (released)").locator("option").allTextContents();
+      const offered = await d.getByLabel("Program", { exact: true }).locator("option").allTextContents();
       const others = l.rows.filter((x) => x.startable);
       ok("C6.1-B1-11 fail (browser): the not ready release is not offered; the Live ones still are", !offered.some((o) => o.startsWith(`${row?.combination} · Release`)) && others.every((x) => offered.some((o) => o.startsWith(`${x.combination} · ${x.label}`))) && offered.length === others.length, { offered, others: others.map((x) => x.combination) });
       ok("C6.1-B1-12 pass (browser): the dialog names it, its release and the plain reason, under \"Released, not ready for new cases\"", text.includes(`${row?.combination} · ${row?.label}`) && text.includes(row?.why ?? "~") && await d.getByText("Released, not ready for new cases").isVisible(), text);
@@ -122,9 +122,9 @@ async function openDialog(p: Page) {
       // server's own row for this combination; the server rule itself is B1-7 to B1-9).
       await p.route("**/api/runtime/openable", (q) => q.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(l.rows.map((x) => x.startable ? { ...x, startable: false, items: 1, why: `"${x.combination}" is not ready for new cases: 1 item to fix in Content, by the people who set it up. Cases already open are not affected.` } : x)) }));
       d = await openDialog(p);
-      ok("C6.1-B1-13 fail (browser): with no release ready there is no combination list and Open case is disabled, saying why", !(await d.getByLabel("Combination (released)").count()) && await d.getByRole("button", { name: "Open case" }).isDisabled() && (await d.getByRole("button", { name: "Open case" }).getAttribute("title")) === "No released combination is ready for new cases yet" && await d.getByText("No released combination is ready for new cases yet").isVisible());
+      ok("C6.1-B1-13 fail (browser): with no release ready there is no combination list and Open case is disabled, saying why", !(await d.getByLabel("Program", { exact: true }).count()) && await d.getByRole("button", { name: "Open the case" }).isDisabled() && (await d.getByRole("button", { name: "Open the case" }).getAttribute("title")) === "No released combination is ready for new cases yet" && await d.getByText("No released combination is ready for new cases yet").isVisible());
       const posts: string[] = []; p.on("request", (q) => { if (q.method() === "POST" && q.url().endsWith("/api/runtime/cases")) posts.push(q.url()); });
-      await d.getByLabel("Your own reference (optional)").fill("B1-ENTER"); await d.getByLabel("Your own reference (optional)").press("Enter"); await p.waitForTimeout(500);
+      await d.getByLabel("Your reference (optional)").fill("B1-ENTER"); await d.getByLabel("Your reference (optional)").press("Enter"); await p.waitForTimeout(500);
       ok("C6.1-B1-13a fail (browser): pressing Enter in the form sends nothing while no release is ready", posts.length === 0, posts.length);
       await axe(p, "the dialog with no release ready for cases (1440 px)");
       await p.screenshot({ path: join(SHOTS, "03-none-ready-1440.png") });
@@ -138,8 +138,8 @@ async function openDialog(p: Page) {
       const errsBefore = errs.length;
       await p.goto(`${BASE}/cases`); await p.waitForLoadState("networkidle"); await p.getByRole("button", { name: "Open a case" }).click();
       d = p.getByRole("dialog", { name: "Open a case" });
-      await d.getByText("Could not load the released combinations").waitFor({ timeout: 30_000 });
-      ok("C6.1-B1-17 fail (break m2): a 200 answer that is not a list shows \"Could not load\" with Open case disabled, and no page error", await d.getByRole("button", { name: "Open case" }).isDisabled() && errs.length === errsBefore, errs.slice(errsBefore));
+      await d.getByText("Could not load the programs").waitFor({ timeout: 30_000 });
+      ok("C6.1-B1-17 fail (break m2): a 200 answer that is not a list shows \"Could not load\" with Open case disabled, and no page error", await d.getByRole("button", { name: "Open the case" }).isDisabled() && errs.length === errsBefore, errs.slice(errsBefore));
       await p.keyboard.press("Escape"); await p.unroute("**/api/runtime/openable");
     } finally {
       sql(`update canonical_field set status='${was}' where canonical_field_key='${FIELD}'`); audited("restored");
@@ -149,7 +149,7 @@ async function openDialog(p: Page) {
     r = await open(`B1-${Date.now().toString(36)}-c`);
     ok("C6.1-B1-14 pass: once the cause is gone it is startable again and a case opens (201)", row?.startable === true && r.status === 201, { row, open: r.status });
     d = await openDialog(p);
-    ok("C6.1-B1-15 pass (browser): and the dialog offers it again", (await d.getByLabel("Combination (released)").locator("option").allTextContents()).some((o) => o.startsWith(`${row?.combination} · ${row?.label}`)));
+    ok("C6.1-B1-15 pass (browser): and the dialog offers it again", (await d.getByLabel("Program", { exact: true }).locator("option").allTextContents()).some((o) => o.startsWith(`${row?.combination} · ${row?.label}`)));
     ok("C6.1: no page error in the browser walk", errs.length === 0, errs);
   } finally { await browser.close(); }
   process.exitCode = summary() ? 1 : 0;

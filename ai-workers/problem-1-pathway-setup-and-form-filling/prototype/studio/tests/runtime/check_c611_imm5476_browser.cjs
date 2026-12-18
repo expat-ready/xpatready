@@ -42,10 +42,10 @@ const ago = (y) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() -
     await dlg.getByLabel("Representative of record").waitFor(T);
     const vvOption = dlg.locator("select option", { hasText: "Visitor visa" }).first();
     await vvOption.waitFor({ state: "attached", ...T });
-    await dlg.locator("select").first().selectOption(await vvOption.getAttribute("value"));  // the first select is "Combination (released)"
-    await dlg.getByLabel("Your own reference (optional)").fill(ref);
+    await dlg.locator("select").first().selectOption(await vvOption.getAttribute("value"));  // the first select is "Program"
+    await dlg.getByLabel("Your reference (optional)").fill(ref);
     await dlg.getByLabel("Principal applicant's name").fill("Client A");
-    await dlg.getByRole("button", { name: "Open case" }).click();
+    await dlg.getByRole("button", { name: "Open the case" }).click();
     await r.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
     ok("C6.11: the case opens with the representative of record in its header", /CICC R000000/.test(await r.getByTestId("case-team").textContent() ?? ""));
 
