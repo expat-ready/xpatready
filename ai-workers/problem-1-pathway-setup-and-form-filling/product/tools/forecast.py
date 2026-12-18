@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Forecast from capability and capacity (ESTIMATION.md; founder 18 Dec 2026; replaces P-1110 (4) by P-1111).
+"""Forecast from capability and capacity (ESTIMATION.md; founder 18 Dec 2026; replaces P-1110 (4) by P-1118).
 
 Never from the last 24 h of measured speed. Four established methods, each in one function below:
   1 reference-class forecasting  every row has a size class (S/M/L by countable facts, standard-times.size_class) and a

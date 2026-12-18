@@ -37,8 +37,8 @@ STANDARDS §1: the gap is a scheduler that computes a resource-constrained criti
 * `product/tools/forecast.py`, `product/tools/standard-times.py`, `product/tools/forecast-requirements.txt`.
 * `product/state/`: `standards.json` (approved standards, the fallback), `standards-measured.json`, `resources.json`, `plan.json`, `forecast.json`, `forecast.md`, `forecast-history.jsonl`, `forecast-baseline.json`.
 * `.github/workflows/ci.yml`: the check (jobs `ci` and `fast`).
-* `product/DECISIONS.md`: new row **P-1111**, "replaces P-1110 (4)"; P-1110 stays word for word. P-1106 to P-1109 came in with the merge of main; P-1110 is on lead/2026-12-17, not yet on main.
-* `product/RULES.md`: line 1 and a row point at P-1111; main's line 1 before it is kept word for word in `product/history/RULES-asof-chain-2026-12-18-estimate-std.md`.
+* `product/DECISIONS.md`: new row **P-1118**, "replaces P-1110 (4)"; P-1110 stays word for word. P-1106 to P-1117 came in with merges of main (P-1111 there is the founder's standard times, so this row is P-1118); P-1110 (4) stays word for word.
+* `product/RULES.md`: line 1 and a row point at P-1118; main's line 1 before it is kept word for word in `product/history/RULES-asof-chain-2026-12-18-estimate-std.md`.
 
 ## Done when; stop after 3 tries on any step
 * The PR is open with `ESTIMATION.md`, `forecast.py` and its output on today's data: yes (F-20261218T1025Z).
@@ -46,7 +46,7 @@ STANDARDS §1: the gap is a scheduler that computes a resource-constrained criti
 * Round 1 of review (fresh reviewer, 4 Important, all fixed): a date must match the forecast's own date in month, day, weekday and time, and the date of the bar written before it (wrong time, wrong month, swapped bars and swapped dates in a two-bar line all FAIL); "due", "target", "deadline", "finish", "ships", "ready by" are forecast words, and a line naming Film 1, R1, a release, a milestone or "by" with a later date is a forecast (a decision dated today is a record); a hand-computed case pins both bounds (Film 1 CPM 10.0 h, qa 1.0 h; R1 CPM 10.0 h, qa 4.0 h); `--verify` recomputes both bounds from the committed `plan.json`, so a hand-edited `forecast.json` FAILs; bounds take rows in topological order (a Lead's dependency on a later-ranked row counts; a cycle fails naming its rows); a finish exactly at its bound passes. Each was checked by a mutation in a scratch copy: `/60` to `/600` in either bound, no time, month or per-bar check, rank order instead of topological, no recompute of the CPM bound: each makes the self-test FAIL.
 * Round 2 (1 Important, 2 Nits, all fixed): each date is read on its own. A date before the day of the check (IST) is a record. A date written after a decision row that DECISIONS.md holds is the founder's decided target. Only the other dates are forecast dates, so "P-1107 (founder): … Film 1 by Sun 20 / Mon 21 Dec", "CR-735 was due 16 Nov; closed 17 Nov." and a P-row's own "due ~20 Dec" pass; a wrong forecast date beside a decided one, an unknown P-row and today's "P50" still FAIL. Years are read ("12 Mar 2026" is past). `verify()` takes its inputs, so the self-test runs it and catches the recompute call being removed. Swept over every line of main's STATE.md, release plan and reports as if added: 2 of 2,967 fail (an undated target in the release plan, and an old report quoting a forecast without its id), against 35 before.
 * `standard-times.py --self-test` PASS; `check-docs.sh` docs OK; `decision-impact.sh` exit 0; `forecast.py --verify --base origin/main` PASS.
-* The DECISIONS row is in: P-1111.
+* The DECISIONS row is in: P-1118.
 * `ci` green and a fresh reviewer's Approve on the head.
 
 ## Questions (also as "Question for the tech lead" comments)

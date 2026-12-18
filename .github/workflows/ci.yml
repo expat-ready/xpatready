@@ -373,7 +373,7 @@ jobs:
         run: |
           bash "$P/tools/check-docs.sh"
           bash "$P/tools/decision-impact.sh"
-          python3 -I "$P/tools/forecast.py" --verify --base HEAD^1   # ESTIMATE-STD (P-1111): founder-facing dates from the latest forecast.json
+          python3 -I "$P/tools/forecast.py" --verify --base HEAD^1   # ESTIMATE-STD (P-1118): founder-facing dates from the latest forecast.json
       - name: graph, official PDFs, explicit-any count, the tools' own checks, && lists
         run: |
           # One command per line: bash -e passes over a failed command before the last && of a list (P-376 (3), ci-and-lists.mjs).
@@ -432,9 +432,9 @@ jobs:
           python3 -I "$P/tools/start-cap-guard.py" --self-test   # caps review (#7358): the turn cap
           python3 -I "$P/tools/lab-cap.py" --self-test   # caps review (#7358): wip and lab are report lines
           python3 -I "$P/tools/wip-cap.py" --self-test   # P-1093: 9 product PRs -> the newest outside the finish list fails wip-cap
-          python3 -m venv "$RUNNER_TEMP/forecast-venv"   # ESTIMATE-STD (P-1111): the pinned engine, OR-Tools CP-SAT, in its own venv (python -I leaves out the user site pip falls back to)
+          python3 -m venv "$RUNNER_TEMP/forecast-venv"   # ESTIMATE-STD (P-1118): the pinned engine, OR-Tools CP-SAT, in its own venv (python -I leaves out the user site pip falls back to)
           "$RUNNER_TEMP/forecast-venv/bin/pip" install --quiet --disable-pip-version-check -r "$P/tools/forecast-requirements.txt"
-          "$RUNNER_TEMP/forecast-venv/bin/python" -I "$P/tools/forecast.py" --self-test   # ESTIMATE-STD (P-1111): engine >= both bounds; plan rows shaped; hand-typed or stale forecast lines fail
+          "$RUNNER_TEMP/forecast-venv/bin/python" -I "$P/tools/forecast.py" --self-test   # ESTIMATE-STD (P-1118): engine >= both bounds; plan rows shaped; hand-typed or stale forecast lines fail
           python3 -I "$P/tools/standard-times.py" --self-test   # ESTIMATE-STD: size classes and PR types by countable facts
           node "$S/tools/check-gate-b.mjs"
           node "$S/tools/check-works-set.mjs"
@@ -847,7 +847,7 @@ jobs:
       - name: notes check 2 of 2, decision impact (decision-impact.sh; pull requests only, ENF-746c)
         if: env.MODE != 'same' && (env.ROUTE == 'docs') && needs.kind.outputs.queue != 'true' && github.event_name != 'merge_group'
         run: bash "$P/tools/decision-impact.sh"
-      - name: founder-facing dates come from the latest forecast (forecast.py --verify; ESTIMATE-STD, P-1111; pull requests only)
+      - name: founder-facing dates come from the latest forecast (forecast.py --verify; ESTIMATE-STD, P-1118; pull requests only)
         # ESTIMATION.md: a forecast line added to STATE.md, design/release-1-plan.md, the completion register's ETA or a
         # report must quote forecast:<id> of state/forecast.json and only its dates, and forecast.json must be under 2 h
         # older than the test merge; every plan row past "to shape" has size, files and depends_on; the engine's finish is
