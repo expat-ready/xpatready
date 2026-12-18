@@ -53,6 +53,10 @@ Round 1 (fresh screen-reviewer, read-only) on 18525cbe546e2a878aa928c5ac27fcd004
 * Nit 3 (wiring note missed two pages with their own `<main>` and undercounted `where.ts`'s crumbs): fixed in the note.
 * Pre-existing (help-entries' "Set-up" vs the group "Content"): noted in wiring step 4 for the QA-1303 retest; `help-entries.ts` is outside this PR's files.
 
+Round 2 (same reviewer, the diff since 18525cbe546e) on a177ca4e80fae22b3a524cac135d6bf5713a18a2: **0 Important, 0 Nit. Approve.** All three Nits fixed; no condition weakened. The check on a177ca4e80: 19/19, exit 0, twice on fresh isolated copies.
+
+Reviewer: Approve a177ca4e80fae22b3a524cac135d6bf5713a18a2 (the next commit adds only this record and the reviewer's round 2 note in `product/screens/CL-C/review.md`)
+
 ## Questions
 1. Question for the tech lead: QA-1303 expects "Pathway Configurator" on screen, but PRODUCT §4 and P-926 (and P-984) say that name is internal only and the set-up area reads "Content" on screen. Recommendation: one on-screen name, "Content" (`AREA_NAMES.studio`), as built; the row closes on "one name, and no link from the firm's pages" (the link part is already on main: `frame.tsx`'s "Content" link shows only to a Studio person). Taken, since it can be undone in one line.
 2. Question for the tech lead: QA-1128 has three parts; this PR fixes only /help. Recommendation: the qa retest lane closes the /help part and keeps the row open for the staff-nav parts until UI-2 (#7677) and UI-4b (#7786) merge.

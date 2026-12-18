@@ -43,3 +43,15 @@ New exports are named in MODULE rows with their test; builder reports `graph.mjs
 A real screen reader; the skip link and helpers on screen (not wired by design); CI on GitHub; the main-branch failing run (taken from the PR body, consistent with the loader code).
 
 Reviewer: Approve 18525cbe546e2a878aa928c5ac27fcd004193b92
+
+## Round 2 (diff only): `git diff 18525cbe546e..a177ca4e80fa`, head a177ca4e80fae22b3a524cac135d6bf5713a18a2
+
+**0 Important, 0 Nit, 0 Pre-existing** (new). Round 1 had no Important; its three Nits were answered as below.
+* Nit 1 (labels over-claim): fixed. `tests/check_cluster_c_shell_frame.ts:43-58`: all eight helper lines (QA-1314 ×3, QA-1303, QA-1331, QA-426, QA-1427) now say "(helper; on screen after the frame wiring)". Only the labels changed; no condition was weakened.
+* Nit 2 (focus hidden under the sticky header): fixed. `web/src/components/skip-link.tsx:18` uses a plain `el.focus()`, so the browser scrolls only when needed. Wiring step 2 adds `scroll-mt-14` to `<main>`. Root cause handled: the forced scroll to the top is gone.
+* Nit 3 (incomplete note): fixed. Wiring step 2 now lists `pay-page.tsx` and `web-form-page.tsx`. Step 4 now names the four `where.ts` crumbs plus `HOME`.
+* Pre-existing 4: recorded in wiring step 4 for the QA-1303 retest. It stays outside this PR's files, which is correct.
+* Also in the diff: the PR body's "Review" block, which states round 1 accurately. Two review records were also committed: this file and `journey-test-reviewer-2026-12-18.md`. They are records, so not judged.
+* Rerun: the pure part, with no port, gave 9/9, exit 0. No copy was running, so I did not rerun the browser part. The builder reports 19/19 twice on fresh isolated copies of this head.
+
+Reviewer: Approve a177ca4e80fae22b3a524cac135d6bf5713a18a2
