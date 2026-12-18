@@ -18,6 +18,7 @@
 // Every value is Sample. Legal points (what a click on a test page proves): Unconfirmed: no counsel.
 import { Controller, Get, HttpCode, Inject, Param, Post, Res } from "@nestjs/common";
 import { OpenRead } from "../../core.ts";
+import { ConfigRefused, platformConfig } from "../../platform/config/settings.ts";
 import { problem } from "../../platform/identity/keys.ts";
 import { STAND_IN_ENVIRONMENTS } from "./choose.ts";
 import { signingPort } from "./handlers.ts";
@@ -32,7 +33,17 @@ type Fake = { pageTicket(d: string, s: string, n: string): FakePageTicket | null
   act(firmId: string, d: string, s: string, step: "signed"): Promise<SigningHookCall[]> };
 
 const allowedIn = (env: string | undefined) => env !== undefined && STAND_IN_ENVIRONMENTS.includes(env);
-const isAllowedHere = () => allowedIn(process.env.PLATFORM_ENVIRONMENT);
+/** PF-24w: PLATFORM_ENVIRONMENT comes from the one loader (config/settings.ts), read once per process, never from
+ *  process.env here (STAGING-STAND-IN-SIGNING: on staging this controller is now made, and PF-24w J-15 counts the reads).
+ *  Unset (an app of this feature alone, as the tests build) is not allowed. */
+let environmentNow = (): string | undefined => {
+  try { return platformConfig().environment; }
+  catch (e) { if (e instanceof ConfigRefused && e.environment === "unset") return undefined; throw e; }
+};
+/** Tests only: the environment the page's checks see (the loader keeps its first read for the process). Returns the
+ *  previous source so a test can put it back. */
+export function useStandInEnvironment(source: () => string | undefined): () => string | undefined { const was = environmentNow; environmentNow = source; return was; }
+const isAllowedHere = () => allowedIn(environmentNow());
 /** Start-up guard (Lead 29 on #3490: fail closed): the stand-in page signs without a signer, so outside a lane copy (`local`)
  *  and staging (`test`) it must never be registered: never in production, never unset. Throws, which stops the start. */
 export function assertStandInPageAllowed(controllers: readonly unknown[], env: string | undefined) {
@@ -102,7 +113,7 @@ const refused = (title: string) => page(title, `<p role="alert">This agreement c
 @Controller("api/public/sign-fake")   // STAND_IN_ROUTE, written out: QA-53 reads the path from the decorator
 export class FakeSigningPageController {
   /** 4c break m3: the start fails however the page is registered outside local and staging (Nest makes controllers at start). */
-  constructor() { assertStandInPageAllowed([FakeSigningPageController], process.env.PLATFORM_ENVIRONMENT); }
+  constructor() { assertStandInPageAllowed([FakeSigningPageController], environmentNow()); }
 
   @OpenRead("the copy's stand-in for the signing vendor's frame on the fake adapter, local only, its nonce the key, FO-6 part 4c") @Get(":doc/:signer/:nonce")   // QA-53 REVIEWED
   show(@Param("doc") doc: string, @Param("signer") signer: string, @Param("nonce") nonce: string, @Res({ passthrough: true }) res: Rs) {

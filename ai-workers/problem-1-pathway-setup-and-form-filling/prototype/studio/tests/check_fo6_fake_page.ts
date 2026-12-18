@@ -15,7 +15,7 @@ import { recorder } from "./runtime/api.ts";
 process.env.PLATFORM_ENVIRONMENT ??= "local";   // the feature imports the platform's mail feature, which reads the settings at load
 const { ok, summary } = recorder();
 const { signingFeatureFor } = await import("../api/src/features/front-office-signing.ts");
-const { assertStandInPageAllowed, FakeSigningPageController } = await import("../api/src/front-office/signing/fake-page.ts");
+const { assertStandInPageAllowed, FakeSigningPageController, useStandInEnvironment } = await import("../api/src/front-office/signing/fake-page.ts");
 const { fakeSigning } = await import("../api/src/front-office/signing/port.ts");
 const { useSigningPort } = await import("../api/src/front-office/signing/handlers.ts");
 
@@ -91,15 +91,19 @@ try {
     ok("FO-6 4c fake page (break m1): a 429 from the door shows Try again (409, plain words, no raw code); the page reopens on Try again; Try again delivers and signs; the fake signed once; the nonce is then used",
       r1.code === 409 && /Try again/.test(first) && !/\(X\)|429/.test(first) && /Try again/.test(shown) && /Signed\./.test(second) && r2.code === undefined && acts === 1 && /does not work/.test(third), { seen, acts, code1: r1.code, code2: r2.code });
   } finally { globalThis.fetch = realFetch; (q as { act: typeof q.act }).act = realAct; }
-  const env = process.env.PLATFORM_ENVIRONMENT; process.env.PLATFORM_ENVIRONMENT = "production";
+  // The page reads the environment from PF-24's loader (kept after its first read), so the test swaps the page's source.
+  const env = useStandInEnvironment(() => "production");
   ok("FO-6 4c fake page (break m3): the page's controller cannot be made outside local, however it is registered (the start fails)", !!refused(() => new FakeSigningPageController()));
   const outside = await statusOf(() => ctrl.show(l6.doc, l6.signer, l6.nonce, res()));
-  process.env.PLATFORM_ENVIRONMENT = env;
+  useStandInEnvironment(env);
   ok("FO-6 4c fake page (plan m6): at request time outside local the page is the one 404, even with a live nonce", outside === 404, outside);
-  process.env.PLATFORM_ENVIRONMENT = "test";
-  const onStaging = await statusOf(() => ctrl.show(l6.doc, l6.signer, l6.nonce, res()));
-  process.env.PLATFORM_ENVIRONMENT = env;
-  ok("FO-6 4c fake page (STAGING-STAND-IN-SIGNING): at request time on staging (test) a live nonce opens the page", onStaging === null, onStaging);
+  useStandInEnvironment(() => "test");
+  const onStaging = await statusOf(() => ctrl.show(l6.doc, l6.signer, l6.nonce, res())), madeOnStaging = refused(() => new FakeSigningPageController());
+  useStandInEnvironment(() => undefined);
+  const unsetMade = refused(() => new FakeSigningPageController()), unsetShow = await statusOf(() => ctrl.show(l6.doc, l6.signer, l6.nonce, res()));
+  useStandInEnvironment(env);
+  ok("FO-6 4c fake page (Lead 29): with no environment the controller cannot be made and the page is the one 404", !!unsetMade && unsetShow === 404, { unsetShow });
+  ok("FO-6 4c fake page (STAGING-STAND-IN-SIGNING): on staging (test) the controller is made and a live nonce opens the page", onStaging === null && madeOnStaging === null, { onStaging, madeOnStaging });
   useSigningPort({ ...q, provider: "BOLDSIGN" } as never);
   ok("FO-6 4c fake page (plan m6): with a port that is not the fake the page is the one 404", await statusOf(() => ctrl.show(l6.doc, l6.signer, l6.nonce, res())) === 404);
 } finally { useSigningPort(was); }
