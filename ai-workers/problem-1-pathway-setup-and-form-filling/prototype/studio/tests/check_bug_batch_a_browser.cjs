@@ -14,7 +14,8 @@ const call = async (method, p, body, actor = "user-O") => { const r = await fetc
 const yearsAgo = (y) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - y); return d.toISOString().slice(0, 10); };
 const T = { timeout: 20000 };
 const STAFF = /Confirm section|the officer's|is confirmed before filing/;
-const shot = async (p, name, at) => { for (const w of [1440, 390]) { await p.setViewportSize({ width: w, height: w === 390 ? 844 : 900 }); if (at) await at.scrollIntoViewIfNeeded(); await p.waitForTimeout(300);   // review round 1, finding 2: keep the row in view at each width await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: false }); } await p.setViewportSize({ width: 1440, height: 900 }); };
+// Review round 1, finding 2: `at` (a row) is scrolled back into view at each width, so the shot shows it.
+const shot = async (p, name, at) => { for (const w of [1440, 390]) { await p.setViewportSize({ width: w, height: w === 390 ? 844 : 900 }); if (at) await at.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: false }); } await p.setViewportSize({ width: 1440, height: 900 }); };
 
 (async () => {
   const vv = ((await call("GET", "/runtime/openable")).body ?? []).find((r) => /Visitor visa/.test(r.combination) && r.startable);
