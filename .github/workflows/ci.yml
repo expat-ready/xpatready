@@ -432,8 +432,9 @@ jobs:
           python3 -I "$P/tools/start-cap-guard.py" --self-test   # caps review (#7358): the turn cap
           python3 -I "$P/tools/lab-cap.py" --self-test   # caps review (#7358): wip and lab are report lines
           python3 -I "$P/tools/wip-cap.py" --self-test   # P-1093: 9 product PRs -> the newest outside the finish list fails wip-cap
-          python3 -m pip install --quiet -r "$P/tools/forecast-requirements.txt"   # ESTIMATE-STD (P-1111): the pinned engine, OR-Tools CP-SAT
-          python3 -I "$P/tools/forecast.py" --self-test   # ESTIMATE-STD (P-1111): engine >= both bounds; plan rows shaped; hand-typed or stale forecast lines fail
+          python3 -m venv "$RUNNER_TEMP/forecast-venv"   # ESTIMATE-STD (P-1111): the pinned engine, OR-Tools CP-SAT, in its own venv (python -I leaves out the user site pip falls back to)
+          "$RUNNER_TEMP/forecast-venv/bin/pip" install --quiet --disable-pip-version-check -r "$P/tools/forecast-requirements.txt"
+          "$RUNNER_TEMP/forecast-venv/bin/python" -I "$P/tools/forecast.py" --self-test   # ESTIMATE-STD (P-1111): engine >= both bounds; plan rows shaped; hand-typed or stale forecast lines fail
           python3 -I "$P/tools/standard-times.py" --self-test   # ESTIMATE-STD: size classes and PR types by countable facts
           node "$S/tools/check-gate-b.mjs"
           node "$S/tools/check-works-set.mjs"
@@ -853,8 +854,9 @@ jobs:
         # at or after both textbook bounds. Self-tests first (planted cases fail, fresh output passes).
         if: env.MODE != 'same' && (env.ROUTE == 'docs') && needs.kind.outputs.queue != 'true' && github.event_name != 'merge_group'
         run: |
-          python3 -m pip install --quiet -r "$P/tools/forecast-requirements.txt"   # the pinned engine (STANDARDS §1 gate in ESTIMATION.md)
-          python3 -I "$P/tools/forecast.py" --self-test
+          python3 -m venv "$RUNNER_TEMP/forecast-venv"   # the pinned engine (STANDARDS §1 gate in ESTIMATION.md), its own venv
+          "$RUNNER_TEMP/forecast-venv/bin/pip" install --quiet --disable-pip-version-check -r "$P/tools/forecast-requirements.txt"
+          "$RUNNER_TEMP/forecast-venv/bin/python" -I "$P/tools/forecast.py" --self-test
           python3 -I "$P/tools/standard-times.py" --self-test
           python3 -I "$P/tools/forecast.py" --verify --base HEAD^1
       # ---- route full: the type check's result (P-291); docs and tooling: skipped on purpose (fast route, P-847)
