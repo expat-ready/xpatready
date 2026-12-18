@@ -59,3 +59,6 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * #7751: its own red; round 3 allowed at 17:2x.
 * #7631 can reach the queue without a review on its new head: make sure the fresh Approve is there first.
 * Founder merges or clicks: #7691, #7692, #7696, #7752, #7755 (a Lead read is asked for and missing on each), #7635, #7715, #7039. #7182 to close.
+* Lead reads owed, in this order: #7691, #7692, #7696, #7752, #7755, then #7742 (4711ff90). Post the line only after reading the whole diff.
+* #7754: all four of its points answered; its next step is the round 3 review.
+* The local branch tracks `origin/lead/2026-12-17`, so the Stop hook counts "unpushed" commits that are in fact on `origin/lead/2026-12-18-l21`: always push with `HEAD:refs/heads/lead/2026-12-18-l21`.
