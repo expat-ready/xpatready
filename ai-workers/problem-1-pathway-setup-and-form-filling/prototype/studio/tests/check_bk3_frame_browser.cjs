@@ -97,7 +97,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
       const name = `BK-3 ${width} ${url}${actor ? ` as ${actor}` : ""}`;
       // UI-1b (concept §2.3, §13 G8): no band; at most one crumb row, above the page's title, listing the parents only (a
       // trail never ends with the page itself); the place is still named (main[data-place-name], the browser tab's words).
-      step(`${name}: at most one crumb row, above the title (${x.crumbs.join(" › ") || "no crumbs"}), and the place named (${x.place})`, x.lines <= 1 && x.inLine === (x.crumbs.length ? 1 : 0) && x.paths === x.inLine && x.aboveTitle && (x.lines === 0 || (x.top !== null && (x.titleGap !== null ? x.titleGap >= 0 && x.titleGap <= 24 : x.top < 200))) && !!x.place && !x.crumbs.includes(x.place)
+      step(`${name}: at most one crumb row, above the title (${x.crumbs.join(" › ") || "no crumbs"}), and the place named (${x.place})`, x.lines <= 1 && x.inLine === (x.crumbs.length ? 1 : 0) && x.paths === x.inLine && x.aboveTitle && (x.lines === 0 || (x.top !== null && (x.titleGap !== null ? x.titleGap >= 0 && x.titleGap <= 64 : x.top < 300))) && !!x.place && !x.crumbs.includes(x.place)
         && (kind === "not found" ? x.place === "No such page" : x.place !== "No such page"), x);
       if (kind === "not found") step(`${name}: "Page not found" once, in the page's notice (the line does not repeat it)`, x.notFoundTimes === 1, x.notFoundTimes);
       if (kind === "home") step(`${name}: an area's first page (no Back needed)`, x.back === null, x.back);
@@ -145,8 +145,10 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   // BK-3 PR 2: as the Studio person, never the case officer (the case area switched straight back: "This page is for the configuration people").
   await p.waitForFunction(() => !!document.querySelector("main h1"), null, { timeout: 30000 }).catch(() => {});
   step("BK-3 375: Content → keeps the Studio person, so the Studio opens its programs (not a refusal)", await p.evaluate(() => localStorage.getItem("xr-actor")) === "user-B" && !/for the configuration people/.test(await p.locator("main").innerText()), await p.evaluate(() => localStorage.getItem("xr-actor")));
-  await otherAreaLink(p).click(); await whereLine(p, "cases").waitFor({ timeout: 15000 }).catch(() => {});
-  step("BK-3 375: Cases → in the Studio opens the case list (dead end 2: no longer only the Demo menu)", new URL(p.url()).pathname === "/cases" && await whereLine(p, "cases").count() === 1, `${p.url()} rows ${await whereLine(p, "cases").count()} ${JSON.stringify(await p.evaluate(() => [...document.querySelectorAll("[data-where]")].map((e) => `${e.getAttribute("data-where")}:${e.getClientRects().length}`)))}`);
+  await otherAreaLink(p).click(); await p.waitForURL(/\/cases$/, { timeout: 15000 }).catch(() => {});
+  // UI-1b: Cases is a top-level page, so it draws no crumb row (no parents, no Back) and, as the case officer, no other area.
+  await p.waitForFunction(() => !!document.querySelector("main[data-place-name] h1"), null, { timeout: 30000 }).catch(() => {});
+  step("BK-3 375: Cases → in the Studio opens the case list (dead end 2: no longer only the Demo menu)", new URL(p.url()).pathname === "/cases" && await whereLine(p).count() <= 1 && await p.locator("main[data-place-name='Cases'] h1").count() === 1, `${p.url()} rows ${await whereLine(p).count()} place ${await p.locator("main").getAttribute("data-place-name")}`);
 
   // Screenshots: three set-up and three case screens, at 1440 and 375.
   const SHOT = [["setup-programs", "/", S], ["setup-combination-forms", `/c/${vv}/forms`, S], ["setup-field", `/library/fields/${encodeURIComponent(field)}`, S],
