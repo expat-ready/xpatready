@@ -4,13 +4,14 @@
 // Until someone is signed in it shows the sign-in card; a session ended by a newer sign-in shows "Signed in elsewhere".
 import * as React from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { BadgeCheck, Building2, Calendar, CalendarDays, ChartColumn, Clock, FileText, Filter, Flag, Folder, House, Inbox, LifeBuoy, ListChecks, Mail, MessageSquare, Bell, Settings, UserRound, Users, Video, type LucideIcon } from "lucide-react";   // UI-2: the menu's icons
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
 import { DEMO_MENU, workMenu } from "./home/release-one-menu";   // the Demo group (BK-384, review I2)
-import { navSections, placeCrumb, type NavEntry, type NavSection } from "./nav-config";   // ADOPT-05: the one nav config
+import { groupOf, navSections, SELECTED_BG, placeCrumb, type NavEntry, type NavIconName, type NavSection } from "./nav-config";   // ADOPT-05: the one nav config
 import { hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings/hub-sections";   // ADOPT-13: the settings hub
 import { SettingsMenu } from "./settings/settings-menu";
 import { actAsSession, useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served; QA-1302: the session is the person
@@ -133,6 +134,17 @@ export function useCorporateOn(): boolean {
   return q.data === true;
 }
 
+/** UI-2: the lucide icon for each name nav-config.ts gives an entry. */
+const ICONS: Record<NavIconName, LucideIcon> = { home: House, tasks: ListChecks, leads: MessageSquare, prospects: Filter, bookings: Calendar, reports: ChartColumn,
+  complaints: Flag, clients: Users, cases: Folder, unmatched: Inbox, employers: Building2, settings: Settings, "web-form": FileText, profile: UserRound,
+  licence: BadgeCheck, availability: Clock, video: Video, calendar: CalendarDays, email: Mail, notifications: Bell, help: LifeBuoy };
+/** UI-2 (UI-SHELL-POLISH concept §2.1, §3; W1 VS-6; P-1059 level 4): an entry of the wide menu: 36 px, 12 px between the 16 px
+ *  icon and its words; the current entry takes the selected tint, the link colour at 600 and a 3 px primary bar at the
+ *  column's left edge, in the selected tint (SELECTED_BG, nav-config.ts). */
+export const menuItemClass = (current: boolean) => cn("relative flex h-9 items-center gap-3 rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>svg]:size-4 [&>svg]:shrink-0",
+  current ? `${SELECTED_BG} font-semibold text-text-link before:absolute before:inset-y-1.5 before:-left-3 before:w-[3px] before:rounded-r-sm before:bg-primary before:content-[''] [&>svg]:text-primary`
+    : "text-text hover:bg-text/5 [&>svg]:text-text-muted");
+
 function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const item = ({ isActive }: { isActive: boolean }) => cn("flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
   // ADOPT-05 (CR-870): the groups and their entries from the one nav config (nav-config.ts), the same in both menus; an
@@ -141,22 +153,33 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   // hub page itself, its own address, keeps NavLink's "page").
   const { pathname } = useLocation();
   const inSettings = normPath(pathname) !== SETTINGS_PATH && underSettings(pathname);
+  // UI-2: the wide column draws each entry with its icon (menuItemClass); the narrow rows keep their look (UI-4's drawer).
+  const cls = small ? item : ({ isActive }: { isActive: boolean }) => menuItemClass(isActive);
+  const icon = (e: NavEntry) => { const I = !small && e.icon ? ICONS[e.icon] : null; return I ? <I aria-hidden data-nav-icon={e.icon} /> : null; };
   const link = (e: NavEntry) => e.to === SETTINGS_PATH && inSettings
-    ? <Link key={e.to} to={e.to} aria-current="true" className={item({ isActive: true })} data-account-section={e.to}>{e.label}</Link>
+    ? <Link key={e.to} to={e.to} aria-current="true" className={cls({ isActive: true })} data-account-section={e.to}>{icon(e)}{e.label}</Link>
     : e.source === "account"
-    ? <NavLink key={e.to} to={e.to} end className={item} data-account-section={e.to}>{e.label}{e.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>
-    : <NavLink key={e.to} to={e.to} end title={e.hint} className={item} data-work-link={e.to}>{e.label}</NavLink>;
+    ? <NavLink key={e.to} to={e.to} end className={cls} data-account-section={e.to}>{icon(e)}{e.label}{e.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>
+    : <NavLink key={e.to} to={e.to} end title={e.hint} className={cls} data-work-link={e.to}>{icon(e)}{e.label}</NavLink>;
   const sections = navSections(me.keys, undefined, workMenu(useCorporateOn()));   // CORP-NAV (P-1040): Corporate only when the plan includes it
   const demo = DEMO_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to} data-demo-link>{l.label}</NavLink>);
   const head = (t: string) => <p className="px-3 pb-2 text-xs font-medium text-text-muted">{t}</p>;
+  // UI-2 (concept §2.1, §3 --nav-group): a group's name is a section header, 14 px / 600 in the heading font and the text colour;
+  // the group that holds the current page shows it in the link colour (primary-700) with a 6 px primary dot before it.
+  const here = groupOf(normPath(pathname))?.id ?? (underSettings(pathname) ? "firm" : null);
+  const groupHead = (t: string, current: boolean) => <p className={cn("flex h-8 items-center gap-2 px-2 font-heading text-sm font-semibold", current ? "text-text-link before:size-1.5 before:shrink-0 before:rounded-full before:bg-primary before:content-['']" : "text-text")} data-nav-group-head={current ? "current" : ""}>{t}</p>;
   // NAV-HOME-FIX (R1.80; the tech lead on #7525: the founder, "Work should be header and then it should be highlighted"): the
   // Work group's own home entry (Home, /home, nav-config.ts) is drawn as the group's heading: the word "Work" is the link
   // to /home, highlighted on /home, and keeps its entry's attribute; it is not listed again under the heading.
   const homeOf = (s: NavSection) => s.group.id === "work" ? s.entries.find((e) => e.to === s.group.home) ?? null : null;
   const headLink = (s: NavSection, e: NavEntry, small: boolean) => <NavLink key={`${e.to}-head`} to={e.to} end data-nav-group-home
     {...(e.source === "account" ? { "data-account-section": e.to } : { "data-work-link": e.to })}
-    className={({ isActive }) => cn("rounded-lg text-xs font-medium outline-none hover:text-text-link hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50",
-      small ? "flex min-h-9 shrink-0 items-center px-2" : "flex min-h-8 items-center px-3 mb-1", isActive ? "bg-primary/10 text-text-link" : "text-text-muted")}>{s.group.label}</NavLink>;
+    className={({ isActive }) => small ? cn("rounded-lg text-xs font-medium outline-none hover:text-text-link hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 flex min-h-9 shrink-0 items-center px-2", isActive ? "bg-primary/10 text-text-link" : "text-text-muted")
+      // UI-2: in the wide column the Work heading (a link to Home, NAV-HOME-FIX) is drawn as a section header: blue with its dot while
+      // the current page is in Work, and the selected tint while the page is Home itself.
+      : cn("flex h-8 items-center gap-2 rounded-lg px-2 font-heading text-sm font-semibold outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        here === s.group.id ? "text-text-link before:size-1.5 before:shrink-0 before:rounded-full before:bg-primary before:content-['']" : "text-text", isActive && SELECTED_BG)}
+    data-nav-group-head={!small && here === s.group.id ? "current" : ""}>{s.group.label}</NavLink>;
   const body = (s: NavSection) => { const h = homeOf(s); return h ? s.entries.filter((e) => e !== h) : s.entries; };
   const demoBox = "rounded-lg border border-dashed border-border";
   // DEMO-MENU: off a local copy /api/demo is a 404 and the Sample firm's pages are not there: no Demo group.
@@ -169,9 +192,11 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
     ? <div className="-mt-2 mb-4 flex flex-col gap-2 md:hidden" data-staff-menu-small>
         {sections.map((s) => <nav aria-label={`${s.group.label} sections`} key={s.group.id} className="flex items-center gap-1 overflow-x-auto" data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!, true) : <span className="shrink-0 pr-1 text-xs font-medium text-text-muted">{s.group.label}</span>}{body(s).map(link)}</nav>)}
         {demoOn ? <nav aria-label="Demo sections" className={cn("flex items-center gap-1 overflow-x-auto p-1", demoBox)}><span className="shrink-0 px-1 text-xs font-medium text-text-muted">Demo</span>{demo}</nav> : null}</div>
-    : <div className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block" data-staff-menu>
-        {sections.map((s, i) => <nav aria-label={s.group.label} key={s.group.id} className={i ? "mt-4" : undefined} data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!, false) : head(s.group.label)}{body(s).map(link)}</nav>)}
-        {demoOn ? <nav aria-label="Demo" className={cn("mt-4 pt-2", demoBox)}>{head("Demo · public pages")}{demo}</nav> : null}</div>;
+    // UI-2 (concept §2.1, §3; F2): a 248 px white column (--side-w) with a 1 px border, 12 px inside, 12 px between groups;
+    // it stays in view while the page scrolls (sticky below the header and the open-items strip, --ws-top) and scrolls itself.
+    : <div className="hidden w-62 shrink-0 self-start border-r border-border bg-surface-raised px-3 pt-4 pb-6 md:sticky md:top-[var(--ws-top,3.5rem)] md:block md:h-[calc(100dvh-var(--ws-top,3.5rem))] md:overflow-y-auto" data-staff-menu>
+        {sections.map((s, i) => <nav aria-label={s.group.label} key={s.group.id} className={i ? "mt-3" : undefined} data-nav-group={s.group.id}>{homeOf(s) ? headLink(s, homeOf(s)!, false) : groupHead(s.group.label, here === s.group.id)}<div className="mt-1 flex flex-col gap-1">{body(s).map(link)}</div></nav>)}
+        {demoOn ? <nav aria-label="Demo" className={cn("mt-3 p-1", demoBox)}>{groupHead("Demo · public pages", false)}{demo}</nav> : null}</div>;
 }
 
 /** ADOPT-13 (concept Q2): a hub section's own page with the hub's menu beside it from 1280 px; the 18 pages are not edited. */
