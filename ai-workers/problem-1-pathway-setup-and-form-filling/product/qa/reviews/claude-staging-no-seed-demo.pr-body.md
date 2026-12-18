@@ -14,7 +14,7 @@ What changed:
 * `tools/staging-reset.ts` step a (`seedSampleFirms`, lines 210-217 in the brief): loads the seeded firms as before, then marks them. Its line says which firms it marked.
 * `api/src/platform/identity/demo-reset.ts`: the settings step (`resetSampleFirmSettings`, the reset's step c) keeps the mark. The mark is not a seed value, so the step does not set it back to false.
 * `api/src/platform/system-console/firms.ts`: the console's firm list (`GET /api/system/firms`) leaves a check-only firm out. That list feeds the Firms page and the two privacy firm pickers (`?q=`). One firm asked for by its id still opens.
-* `api/src/platform/system-console/support.ts`: the support queue (`GET /api/system/support/tickets`) leaves a check-only firm's tickets out. Its firm filter is built from those rows. One ticket asked for by its id still opens.
+* `api/src/platform/system-console/support.ts`: the support queue (`GET /api/system/support/tickets`) leaves a check-only firm's tickets out, and so does its count ("Page x of y · N tickets"; review r1 I1). Its firm filter is built from those rows. One ticket asked for by its id still opens.
 
 The paths in the brief, as they stand on main (an Explore pass over web/src and api/src):
 * **Firm pickers**: our console's Firms list, the two privacy pickers and the support queue's firm filter. Filtered here (P1, P2).
@@ -33,14 +33,14 @@ What could break:
 * Files: `api/src/platform/check-only.ts` (new), `api/src/platform/settings.ts`, `api/src/platform/identity/demo-reset.ts`, `api/src/platform/system-console/firms.ts`, `api/src/platform/system-console/support.ts`, `tools/staging-reset.ts`, `tests/check_staging_no_seed_demo.ts` (new), `api/src/platform/MODULE.rows/STAGING-NO-SEED-DEMO.md` (row file, P-712).
 
 ## Done when
-* One test per path, each failing when a check-only firm shows: `tests/check_staging_no_seed_demo.ts` **19/19, exit 0** (scratch database, small Nest app):
+* One test per path: `tests/check_staging_no_seed_demo.ts` **20/20, exit 0** (scratch database, small Nest app). R1-R2, P1, P2 fail when a check-only firm shows. P3 and P4 are guards: those paths hold no seeded firm on main, so they pass without this change and fail if one is ever added:
   * R1: the reset's firms step marks the three seeded firms, with one audit line each, and does not mark the qa test firm.
   * R2: the settings step keeps the marks.
   * R3: a second run marks nothing again.
   * P1: the console's firm list and the privacy picker search have no check-only firm. The list is checked through the service and through the route as our Platform Owner, and one firm by id still opens.
-  * P2: the support queue has no check-only firm's ticket, and one by id still opens.
-  * P3: the front door, the footer and the Try route name no seeded firm, and the one seeded demo link is Local-only.
-  * P4: a qa test firm member meets no firm list.
+  * P2: the support queue has no check-only firm's ticket, its count counts only the tickets it lists, and one ticket by id still opens.
+  * P3 (guard): the front door, the footer and the Try route name no seeded firm, and the one seeded demo link is Local-only.
+  * P4 (guard): a qa test firm member meets no firm list.
   * S1: the automated sign-in to a check-only firm still works (sample-firm's Owner and sample-solo's representative get a session, and `/api/platform/me` answers 200).
   * L1: on a Local copy, the start-up seed and the demo reset's settings step mark nothing, and the console still lists every seeded firm.
 * After the staging deploy (not this PR; the Lead or desk dispatches `staging-reset.yml` with dry_run false from main): a staging walk signed in as a qa test firm (not Maple) sees no seeded firm anywhere, and the automated checks still sign in to the seeded firms. Run ids to be quoted on this PR.
@@ -49,14 +49,15 @@ What could break:
 ## Mutation
 Each mutation was run against the same check, and each turned it red:
 * Drop `AND NOT ${checkOnlyFirmSql("f")}` from `system-console/firms.ts`: **P1 FAILS** (the list and the route), 17/19.
-* Drop the clause from `system-console/support.ts`: **P2 FAILS**, 18/19.
+* Drop the clause from `system-console/support.ts`'s list: **P2 FAILS**, 18/19 (at the first head).
+* Drop it from the queue's count: **P2's count line FAILS**, 19/20.
 * Drop the `CHECK_ONLY` skip from `identity/demo-reset.ts`: **R2 FAILS** (and R3), 17/19.
 * Drop `markCheckOnly` from the reset's firms step: **R1, R2, R3, P1, P2 FAIL**, 12/19.
-* With the change: 19/19.
+* With the change: 20/20.
 
 ## Checks
 * `run-suites.sh --changed origin/main..HEAD` chose 1,092 suites (settings.ts is shared), which is the ALL case. As /next §4 says, I ran the touched files' own suites and the PR's GitHub check runs the rest:
-  * check_staging_no_seed_demo 19/19
+  * check_staging_no_seed_demo 20/20
   * check_pf17_console 50/50
   * check_pf17_support 34/34
   * check_staging_reset_refusals 31/31
@@ -71,6 +72,7 @@ Each mutation was run against the same check, and each turned it red:
 * `graph.mjs --check`: exit 0.
 * `count-any.mjs --against origin/main`: 413, the same as the base.
 * `module-cards.py tree` is red on main already (`MODULE.cases.md` has 41 lines, and IR-6 and CP1-PORTAL-SWITCH-UI rows name missing files). This PR adds only its own row file.
+* Staging's database role (the reset runs as the database owner without superuser or BYPASSRLS on RDS): the check connects as a superuser, so it does not cover this. The reviewer verified it by hand in round 1: on a scratch database whose owner has no superuser and no BYPASSRLS, the firms step marked the three firms with one audit line each, the settings step kept the marks, and a second run marked nothing.
 * Breaker: not run. There is no schema, migration, money or permission change; the flag is a firm setting whose definition row is synced from code. Paths on the Lead-read list are touched (`prototype/studio/tools/`, `api/src/platform/identity/`), so the ready opener waits for "Lead read the diff: <head>".
 
 Duplicate check: searched BACKLOG.md (main and Lead 15's records branch, #7686), open PRs for `seedSampleFirms`, `staging-reset.ts` and "check-only" (#7522 and #7703 touch other files), main's code, and the STAGING-NO-PICKER (#7638, merged; `web/src/pages/sign-in.tsx`, not touched here) and STRAY-SIGNIN-GATE lanes (sign-in files, not touched here); none.

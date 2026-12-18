@@ -9,18 +9,19 @@
 //   R3  a second firms step marks nothing again (no second audit line);
 //   P1  firm pickers: our console's Firms page list, GET /api/system/firms (also the two privacy firm pickers' search,
 //       ?q=), has no check-only firm and still has the qa test firm; one firm by its id still opens;
-//   P2  the support queue (GET /api/system/support/tickets, its firm filter built from these rows) has no check-only
+//   P2  the support queue (GET /api/system/support/tickets, its firm filter built from these rows, and its ticket count) has no check-only
 //       firm's ticket and still has the qa test firm's; one such ticket by its id still opens;
-//   P3  the front door, its footer and the Try page: no link names a seeded firm and no Try page lists firms on main;
+//   P3  (guards: these paths hold no seeded firm on main) the front door, its footer and the Try page: no link names a
+//       seeded firm and no Try page lists firms on main;
 //       the one seeded-firm demo link (DEMO_MENU's /book/sample-firm) is drawn only on a Local copy;
-//   P4  a signed-in firm member (the qa test firm's Owner) meets no firm list: the console's firm list refuses a firm
+//   P4  (a guard) a signed-in firm member (the qa test firm's Owner) meets no firm list: the console's firm list refuses a firm
 //       session (403), and the firm's own session reads only its own firm;
 //   S1  the automated sign-in to a check-only firm still works: sample-firm's Owner (user-R) and sample-solo's
 //       representative (user-S) each get a session, and it reads its own firm (GET /api/platform/me 200);
 //   L1  a Local copy is unchanged: the start-up seed and the Local demo reset's settings step mark nothing, and the
 //       console lists the seeded firms as before.
 // Mutation (named in the PR): drop `AND NOT ${checkOnlyFirmSql("f")}` from system-console/firms.ts → P1 fails; drop the
-// clause from support.ts → P2 fails; drop the CHECK_ONLY skip in identity/demo-reset.ts → R2 fails; drop markCheckOnly
+// clause from support.ts's list or its count → P2 fails; drop the CHECK_ONLY skip in identity/demo-reset.ts → R2 fails; drop markCheckOnly
 // from the reset's firms step → R1 fails.
 // One process, a scratch database (dropped at the end), a small Nest app. No model call, no AWS, US$0.
 //   tsx --tsconfig api/tsconfig.json tests/check_staging_no_seed_demo.ts   (from studio/)
@@ -109,8 +110,10 @@ try {
     const page = await inRequest({ method: "GET", path: "/api/system/firms" }, () => firms.list(firmCaller, q ? { q } : {}));
     return page.firms.map((f: { id: string }) => sql(`select key from platform_firm where id = '${f.id}'`)).sort();
   };
+  let queueTotal = 0;
   const queueKeys = async () => {
     const page = await inRequest({ method: "GET", path: "/api/system/support/tickets" }, () => support.list(supportCaller, {}));
+    queueTotal = page.total === page.tickets.length ? page.total : -1;   // -1: "N tickets" would count tickets the queue does not list
     return [...new Set(page.tickets.map((t) => t.firm.key))].sort();
   };
   // Tickets as PF-18b raises one (the ticket and its first message): one for a seeded firm, one for the qa test firm.
@@ -127,7 +130,7 @@ try {
   const localList = await listKeys(), localQueue = await queueKeys();
   ok("L1 pass: on a Local copy (start-up seed and the demo reset's settings step) nothing is marked check-only", marks() === "" && markLines() === 0, { marks: marks(), lines: markLines() });
   ok("L1 fail-guard: the Local copy's console lists every seeded firm and the qa test firm, and its support queue both firms' tickets, as before",
-    localList.join(",") === [...SEEDED, QA_FIRM.key].sort().join(",") && localQueue.join(",") === ["qa-walk-firm", "sample-firm"].join(","), { localList, localQueue });
+    localList.join(",") === [...SEEDED, QA_FIRM.key].sort().join(",") && localQueue.join(",") === ["qa-walk-firm", "sample-firm"].join(",") && queueTotal === 2, { localList, localQueue, queueTotal });
 
   // ------------------------------------------------------------------------- R1-R3: the staging reset's own steps
   const steps = realSteps(owner, urlOf(DB), "no content staff sessions in this check");
@@ -150,6 +153,7 @@ try {
   // ------------------------------------------------------------------------------------------- P2: support queue
   const stagingQueue = await queueKeys();
   ok("P2 pass/fail: the support queue (and its firm filter, built from these rows) has the qa test firm's ticket and no check-only firm's", stagingQueue.join(",") === QA_FIRM.key, stagingQueue);
+  ok("P2 pass/fail: the queue's count (\"Page x of y · N tickets\") counts only the tickets it lists: 1", queueTotal === 1, queueTotal);
   const oneTicket = await inRequest({ method: "GET", path: `/api/system/support/tickets/${seededTicket}` }, () => support.one(supportCaller, seededTicket));
   ok("P2 pass: a check-only firm's ticket asked for by its id still opens", oneTicket.id === seededTicket && qaTicket !== seededTicket, oneTicket.id);
 

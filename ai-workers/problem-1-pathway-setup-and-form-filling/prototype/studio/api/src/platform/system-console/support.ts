@@ -81,8 +81,9 @@ export class SystemSupport {
     return asBypass(SUPPORT_QUEUE, () => this.d.db.$transaction(async (tx) => {
       await touchPlatform(tx);   // the queue's one firm-less line (it spans firms)
       const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM platform_support_ticket t
-         WHERE (${status}::text IS NULL OR t.status::text = ${status}) AND (${firm}::uuid IS NULL OR t.firm_id = ${firm}::uuid)`;
+        SELECT count(*)::int AS n FROM platform_support_ticket t JOIN platform_firm f ON f.id = t.firm_id
+         WHERE (${status}::text IS NULL OR t.status::text = ${status}) AND (${firm}::uuid IS NULL OR t.firm_id = ${firm}::uuid)
+           AND NOT ${checkOnlyFirmSql("f")}`;   // STAGING-NO-SEED-DEMO: counted as rows() lists them
       const rows = await this.rows(tx, { status, firm, id: null, offset: (page - 1) * QUEUE_PAGE_SIZE });
       const plans = await this.plans(tx, rows);
       return { tickets: rows.map((r) => item(r, plans.get(r.firmId) ?? null)), page, pageSize: QUEUE_PAGE_SIZE, total: n };
