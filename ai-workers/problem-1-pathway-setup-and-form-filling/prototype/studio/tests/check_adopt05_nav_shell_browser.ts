@@ -25,7 +25,7 @@ import { CORPORATE_MENU, WORK_MENU } from "../web/src/modules/platform/home/rele
 import { groupOf, navSections, placeCrumb } from "../web/src/modules/platform/nav-config.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { SEL, staffMenu, crumbTrail, readCrumbs } = shell;
+const { SEL, staffMenu, readCrumbs } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4441), process.argv[3] ?? "xr_studio_adopt05"];
