@@ -139,3 +139,5 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7749: read line on e394bcb8; waits on checks and a merge slot.
 * https://github.com/expat-ready/xpatready/pull/7634 merged 18:28: READINESS-STATE can start; ELIG-OFF-CASE waits only for https://github.com/expat-ready/xpatready/pull/7679.
 * Owner owed for the retry of `check_pf19r_case_links.ts` (31 suites in all have passed only on a retry with no fix PR).
+* **UI-9 is alive on the previous account** (session_018BSQJpn2bZR12nJtwNR8vb, not readable or messageable from here): last push 18:34 on `claude/ui-shell-c-ui9-wiring-draft`; PR https://github.com/expat-ready/xpatready/pull/7732. Reach it by comments on that PR. Standby brief: night 17.
+* **"Awaiting input" is often only the 400K autocompact notice** (the desk, 18:31): it does not block. Open or read the lane before asking the founder.

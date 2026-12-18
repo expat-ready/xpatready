@@ -20,6 +20,8 @@ Go given:
 | 15 | fix | /next screens READINESS-STATE | briefs/2026-12-18-15.md |  |
 | 16 | fix | /next screens ELIG-OFF-CASE | briefs/2026-12-18-16.md |  |
 
+**Film 1 order (Lead 21):** row 15 first, it can start now and Film 1 needs it. Row 16 once #7679 merges; Film 1 needs it (P-1095 (3)). Row 17 is a standby, NOT to be started while UI-9's lane is alive: `briefs/2026-12-18-17.md`.
+
 **qa rows for the same go.** `night-list.py` has no kind for a qa run that polls no PR, so they are listed here and not in its table: its `started` check does not count them, and the desk records each session by its number. Each brief passes `brief-check.sh --brief`.
 
 6. QA-SWEEP-ROLES: `briefs/2026-12-18-6.md`
