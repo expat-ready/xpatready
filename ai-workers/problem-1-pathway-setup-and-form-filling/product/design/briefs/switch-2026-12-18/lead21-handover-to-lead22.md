@@ -198,3 +198,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Shell chain (serial, the long pole for Film 1):** UI-2 and UI-1b, then UI-4b, then UI-3a and cluster C. #7679, then UI-9, then clusters K and L's last files.
 * The nightly's cron is 01:53 IST; GitHub started it at 05:11 on 18 Dec and later on the five days before. Treat 01:53 as the deadline for #7680 and #7682.
 * The 12-hour plan and the tracker figures: `night/plan-2026-12-18-night.md`.
+
+## 20:18 IST: the check, the new lanes, two reads
+* **The desk started ten lanes:** rows 1, 6, 12, 15, 16, 18, 19, 20, 21, 23. Seen running in the sidebar. **Not seen started:** row 22 (UI-5, needed for Film 1), then 5, 4, 14. ENFORCER-UPGRADE still waits for "Start the batch".
+* New drafts: https://github.com/expat-ready/xpatready/pull/7779 (UI-10), https://github.com/expat-ready/xpatready/pull/7785 (UI-1b), https://github.com/expat-ready/xpatready/pull/7786 (UI-4b), https://github.com/expat-ready/xpatready/pull/7787 (READINESS-STATE), https://github.com/expat-ready/xpatready/pull/7788 (ELIG-OFF-CASE), https://github.com/expat-ready/xpatready/pull/7789 (UI-3a).
+* **UI-7's two are read in full by the Lead (pictures not):** https://github.com/expat-ready/xpatready/pull/7763 at 4227d0ce and https://github.com/expat-ready/xpatready/pull/7764 at cb3fc0f0. Both wait for one thing: the reviewer's Approve line, which auto mode refused the lane. The Lead does not post it for them; the founder can allow it in the UI-7 session.
+* QA round 6: 5 bugs closed (QA-1111, 1122, 394, 292, 1130), QA-334 narrowed; https://github.com/expat-ready/xpatready/pull/7784. On main the count is still 232.
