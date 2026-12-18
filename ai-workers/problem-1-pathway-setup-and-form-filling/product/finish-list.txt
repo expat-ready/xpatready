@@ -6,3 +6,10 @@
 # title naming a listed row id as a whole word); Mergify's priority rule "finish-list" puts those PRs ahead in their
 # queue, and wip-cap lets them through the 8-PR cap first. Check: python3 -I product/tools/finish-list.py check --list
 # product/finish-list.txt. Empty until the Lead lists the first entries.
+#7682 # nightly
+#7736 # QA-1421
+#7741 # QA-1420
+#7748 # cluster G
+#7749 # batch B
+#7751 # cluster B
+#7753 # cluster S
