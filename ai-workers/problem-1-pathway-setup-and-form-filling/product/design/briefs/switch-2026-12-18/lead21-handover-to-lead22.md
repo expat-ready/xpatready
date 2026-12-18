@@ -413,3 +413,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Merged 03:17:** https://github.com/expat-ready/xpatready/pull/7785 (UI-1b), https://github.com/expat-ready/xpatready/pull/7800 (UI-8b). UI-4b (https://github.com/expat-ready/xpatready/pull/7786) is on it: checks running, review after.
 * **https://github.com/expat-ready/xpatready/pull/7788 left the queue 03:20 on a real conflict** (check_c69_page_browser.cjs: deleted there, reworded by UI-1b). Answer posted: keep it deleted, merge main, re-run two checks, fresh review of the merge, then my read.
 * Queue: https://github.com/expat-ready/xpatready/pull/7822 ~03:39, https://github.com/expat-ready/xpatready/pull/7779 ~04:18, https://github.com/expat-ready/xpatready/pull/7787 ~04:43, https://github.com/expat-ready/xpatready/pull/7808 ~05:19. https://github.com/expat-ready/xpatready/pull/7826 (UI-3b): tests done, only the slot is missing; no conflict with main.
+
+## 03:46 IST, 19 Dec (Lead 21), check done 03:43
+* **Merged 03:40:** https://github.com/expat-ready/xpatready/pull/7822 (lane B retests).
+* **https://github.com/expat-ready/xpatready/pull/7779 (UI-10) has a real product fault**, found by queue test 7837, shard 45 (check_case_rq07b_links_page_browser.ts): after Open the case, Back shows the New case panel still open and busy. Cause read in the code, not reproduced: the new case opens in its own tab, the client page stays alive, `clients.tsx` never closes the panel. Lane is on it (fix, sweep, one new step; also case-links.tsx:114). It leaves the queue; 7787 and 7808 behind it will restart.
+* https://github.com/expat-ready/xpatready/pull/7788: main merged in (25fe8d05), I redid the merge and compared; Approve, round 4 and my read posted. Queues by itself when green; its lane still owes the browser results.
+* https://github.com/expat-ready/xpatready/pull/7756: bug lists conflicted after 7822; merged and pushed (792b75a4), fresh checks, so the founder's re-run is no longer needed. https://github.com/expat-ready/xpatready/pull/7830 went into the queue by itself (~05:06).
+* Unsteady test: check_qa1420_change_password_browser.ts passed only on retry, once (7785's run). A fix row if it happens again.
+* https://github.com/expat-ready/xpatready/pull/7793 (UI-5) has a slot now; its red part 1 still needs the founder's one re-run.
