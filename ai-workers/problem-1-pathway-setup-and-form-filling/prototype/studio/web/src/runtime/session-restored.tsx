@@ -28,13 +28,20 @@ export function useFirmFrame(): boolean {
   const [seen, setSeen] = React.useState(false);   // state set in render
   const [left, setLeft] = React.useState<string | null>(null);   // the session handle an explicit Sign out left (it may still be in place)
   const [simulatedAt, setSimulatedAt] = React.useState<string | null>(null);   // the address the simulated area was drawn on
-  React.useEffect(() => onForget(() => { setSeen(false); setLeft(staffHandle()); }), []);   // the handle, as useStaffToken gives (fresh review r1 Nit 1)
+  // CL-A (QA-1330, bug cluster A): the address an explicit Sign out was made on. Sign out opens the front door `/` in this
+  // tab (workspace.tsx startAlone, SIGNIN-LANDING) once the session has ended; until then the area keeps the firm's frame
+  // here (its page as it was: PlatformFrame keepsPage), so it never draws the local copy's simulated area, whose first
+  // render chose the Case officer for a browser with no person (runtime/cases.tsx SimulatedCaseArea) and so made `/` hand
+  // the signed-out person on to /cases, to a case page reading "Your sign-in is no longer valid" with no Sign in.
+  const [leftAt, setLeftAt] = React.useState<string | null>(null);
+  React.useEffect(() => onForget(() => { setSeen(false); setLeft(staffHandle()); setLeftAt(window.location.pathname); }), []);   // the handle, as useStaffToken gives (fresh review r1 Nit 1)
   // SE-2 (CI part 19 on #7272): a session the person picker made for a simulated staff-pages person is the local copy's
   // scaffolding, not a firm sign-in: the area keeps the simulated frame, its picker and hand-off buttons (SE-2 P2, P5).
   const fresh = !!token && token !== left && !pickerMade(token);
   if (fresh && !seen) setSeen(true);
   const firm = fresh || seen;
-  if (!firm && !restoring && simulatedAt !== pathname) setSimulatedAt(pathname);
+  const leaving = leftAt === pathname;   // CL-A: signed out here; the front door replaces this page
+  if (!firm && !leaving && !restoring && simulatedAt !== pathname) setSimulatedAt(pathname);
   if (firm && simulatedAt !== null && simulatedAt !== pathname) setSimulatedAt(null);
-  return firm && simulatedAt !== pathname;
+  return leaving || (firm && simulatedAt !== pathname);
 }
