@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ListFilter, MessageSquare, Plus, Search } from "lucide-react";
 import { Button, Field, Input, Pill, Select, Table } from "@/components/ui/controls";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FoldArrow } from "@/components/fold-out";
 import { PageScaffold } from "@/components/frame";   // UI-1a: the page header (title, purpose line, actions)
 import { cn } from "@/lib/utils";
 import { can, KEY, LeadRows, READ_ONLY_REASON, seesUnassigned, words, type LeadRow } from "./contract";
@@ -151,7 +152,7 @@ function LeadsBody() {
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
               <Input type="search" className="pl-9" placeholder="Search by name or number" value={q} onChange={(e) => setQ(e.target.value)} />
             </label>
-            <Button variant="outline" aria-expanded={filtersShown} aria-controls={filtersShown ? "lead-filters" : undefined} aria-describedby={!filtersShown && filtersOn ? "lead-filters-on" : undefined} data-lead-filters-toggle onClick={() => setToggled(!filtersShown)}><ListFilter aria-hidden />Filters</Button>
+            <Button variant="outline" aria-expanded={filtersShown} aria-controls={filtersShown ? "lead-filters" : undefined} aria-describedby={!filtersShown && filtersOn ? "lead-filters-on" : undefined} data-lead-filters-toggle onClick={() => setToggled(!filtersShown)}><ListFilter aria-hidden />Filters<FoldArrow open={filtersShown} /></Button>
           </div>
         </div>
         {filtersShown ? (

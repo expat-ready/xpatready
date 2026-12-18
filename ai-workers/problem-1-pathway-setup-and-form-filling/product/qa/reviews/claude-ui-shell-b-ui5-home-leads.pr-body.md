@@ -85,6 +85,11 @@ Run on the head before this body commit (601790e2, the same app and test code), 
 
 * Home is untouched since round 1.
 
+## After the Approve (CI `fast`, sweep `check_bk2_fold_outs`)
+* Filters has `aria-expanded`, so the house fold-out rule (BK-2, P-447 (2)) asks for the shared `FoldArrow`. The arrow now follows "Filters": it points right while Filters is shut and down while open.
+* The sweep failed on 00d3b15a. With the arrow, `check_bk2_fold_outs` passes 16/16 and `check_ui5_home_leads_browser` 46/46 on a fresh copy. The Leads after shots were retaken with the arrow; nothing else in them changed.
+* tsc and eslint are clean.
+
 ## Before and after (1440 and 390, the Sample firm's Owner, recording on)
 Files: `design/before/ui-5/` and `design/after/ui-5/` (`<page>-<1440|390>.png`). The Sample firm's Owner, recording on, the same seeded data on both copies (two leads added by screens for the filled Leads). The concept's own before shots in `design/before/` are untouched. Mockups: `design/mockups/`.
 
