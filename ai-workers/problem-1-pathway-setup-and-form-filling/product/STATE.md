@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_234553b7-d877-4532-a177-afb5230cd7c8 Lead 14 · 18 Dec 06:4x IST (took over from Lead 13 local_3fb1bac3 at 80% context, P-1043/P-973, on the founder's typed go relayed by Desk 5; hand-over: side-session notes lead13-handover-2026-12-18.md; check e28f44d9 at :13/:43)
+current_lead: local_b5bba1b0-5c75-4d55-a3db-17c6ecdd904b Lead 15 · 18 Dec 07:4x IST (took over from Lead 14 local_234553b7 at ~72% context, P-446/P-973; hand-over: side-session notes lead14-handover-2026-12-18.md, section HAND-OVER TO LEAD 15; check f9bef3bd at :17/:47)
 
 updated: 2026-12-18 07:48 IST (records PR #7683: current_desk Desk 6, P-1085..P-1095; before, 06:4x IST: current_lead = Lead 14 local_234553b7; P-1086 UI-SHELL re-shot mockups look-OK; P-1085 narration voice, FILM1-NARRATION; current_lead = Lead 13 local_3fb1bac3; the earlier chain of this line word for word in `history/STATE-2026-12-18-0620-lead13-moved-lines.md`)
 
@@ -27,9 +27,10 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 
 ## Start here (next Lead)
 
-🆕 **Lead 9 15:4x IST 17 Dec (FULL POWER, P-1069: 16:00-21:45 IST, weekly plan from 49%, quality never traded; switch at 98%, P-1068):** plan and lanes F1-F8 in Lead 8's side notes, file lead8-full-power-1545 (markdown) (F1 REVIEW-7552-HEAD, F2 REVIEW-7572, F3 REVIEW-7577, F4 FINISH-7492, F5 FINISH-MINOR-I-K, F6 DEPS-7319; SOCIAL-SIGN-IN and GMAIL-FILING-PROOF running). Finish today: #7007, #7570, #7525, #7562, #7534, #7540, #7552, #7522 (founder's Ready), #7572, #7577, #7492. Founder's 🟠 pipeline batch (his merges): #7373 first, #7371, #7182, #7064, #7000, #6999, #6677. One tracker (P-1070): https://claude.ai/artifact/Mzs2ggmCGdyAtiDuUzkxPy (slug aa0affe4-7d40-40d3-956b-b330598bcb18), section "The 12-month plan" = design/completion-register.csv rebuilt by its run.sh at 15:51 IST on 00f07e28a8 (1,334 rows: 444 Works, 36 Partial, 792 Not started, 62 Dropped; 669 open rows' dates passed: re-dating owed). P-993 cause (Lead 8): (a) proxies judged instead of the screen, (b) P-1002 (4) delegated look (withdrawn for looks by P-1052), (c) isolated copies, (d) no shell-hierarchy row. 21:00 IST: F8 qa after-merge round = today's only Works evidence.
+🆕 **Lead 15 07:4x IST 18 Dec (took over from Lead 14 at ~72%, P-446):** hand-over in the desk's side notes lead14-handover-2026-12-18.md (section HAND-OVER TO LEAD 15): main red for product PRs (NIGHTLY-RED-1218 critical path), finish-first P-1093 (≤5 build lanes, ≤8 open product PRs), bug exception P-1094 to 19 Dec 07:4x IST (BB-A running, BB-B next). **P-1096 (founder, "Yes, industry way"):** demo firm Maple is set up through the product's own screens on staging (sign-up, email confirm, authenticator by QR, Team invites with plus-addresses), never by scripts or seeding; HOLD all other staging-account work; rows DEMO-FIRM-MAPLE (desk drives), TEAM-INVITE-MAIL-PROOF (qa, after #7667), TRY-PAGE-WHOS-WHO (desk, artifact page).
 
-🆕 **Lead 5 06:0x IST 17 Dec (P-1043, founder "Yes, fresh daily", typed to the desk 06:0x IST):** a fresh desk and a fresh Lead start every morning at his "morning go", 09:00 IST as the fallback; no standby Leads (night-list rows 6-7 of 17 Dec are void). Took over from Lead 4 (hand-over: side notes lead4-handover-2026-12-17.md). Today: shard 1 of the 17 Dec night list (rows 1-5) at the founder's next typed turn; bulk retests AB/C/E write TSVs for qa's round on #7471; waves J and K shaped after H and I start; #7355 and #7358 Ready are his. Lead 2 13:3x and 12:05 IST lines: word for word in `history/STATE-2026-12-17-0600-lead5-moved-lines.md`.
+Lead 9 15:4x and Lead 5 06:0x IST Start-here lines (17 Dec) word for word in `history/STATE-2026-12-18-0749-lead15-moved-lines.md`; still in force as written.
+
 
 
 
@@ -53,5 +54,5 @@ Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lea
 15 Dec: Lead 2 (local_f17147ee, to 06:55), Lead 3 (local_793820dd, 06:55-22:12), Lead 4 (local_539ef04d, from 22:12).
 16 Dec: Lead 1 (local_9dd890c1, to 11:39), Lead 2 (local_23df2571, 11:39-16:4x), Lead 3 (local_8b37cac3, 16:4x-23:0x), Lead 4 (local_66262045, from 23:0x; to 06:0x 17 Dec).
 17 Dec: Lead 5 (local_35d5b091, 06:0x-06:19; fresh daily), Lead 6 (local_ca558900, 06:19-07:37), Lead 7 (local_caccb5ea, 07:37-08:24; fresh Lead at Lead 6's 66% context), Lead 8 (local_cab88261, 08:24-15:4x), Lead 9 (local_42cb388e, from 15:4x; FULL POWER).
-18 Dec: Lead 13 (local_3fb1bac3, 06:1x-06:4x), Lead 14 (local_234553b7, from 06:4x).
+18 Dec: Lead 13 (local_3fb1bac3, 06:1x-06:4x), Lead 14 (local_234553b7, 06:4x-07:4x), Lead 15 (local_b5bba1b0, from 07:4x).
 
