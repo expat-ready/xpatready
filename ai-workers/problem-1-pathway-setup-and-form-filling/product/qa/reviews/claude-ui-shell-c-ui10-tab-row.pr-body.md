@@ -117,11 +117,11 @@ Each suite ran on its own fresh isolated copy (`tools/isolated.sh`, never :4400)
 * N1: dismissing the message now puts focus on the shown tab (or the row's first tab), and the button is named "Dismiss message".
 
 ## Review round 4 (fresh reviewer, whole head 11c2dbca): **Approve**, 0 Important, 2 Nit
-`screens/UI-SHELL-POLISH/review-ui10-r4.md`; journey 10/10. Both round 3 findings were confirmed fixed at the root, and no new bug was found.
+`screens/UI-SHELL-POLISH/review-ui10-r4.md`; journey 10/10. A fresh reviewer also approved the records-only head e55335e (`qa/reviews/claude-ui-shell-c-ui10-tab-row.review-r5.md`). Both round 3 findings were confirmed fixed at the root, and no new bug was found.
 * Nit N1, left for a later row: when 13 leads are opened at machine speed, the Undo message can name a tab by its placeholder ("Lead · Work"), because the closed tab never finished loading its own name. At 150 ms a page the names were right.
 * Nit N2: the hand-over below is brought up to date.
 
-### Runs on 11c2dbca (`run-suites.sh --only`, each on a fresh copy)
+### Runs on 11c2dbca: the builder's own run (`run-suites.sh --only`, each suite on a fresh copy), not the reviewer's
 
 | Suite | Result |
 |---|---|
