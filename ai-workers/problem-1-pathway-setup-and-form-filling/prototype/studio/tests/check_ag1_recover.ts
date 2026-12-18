@@ -79,7 +79,10 @@ const { currentFirm } = await import("../api/src/platform/firm-scope.ts");
 const sentAs: { to: string; firm: string | undefined }[] = [];
 { const send = mail.send.bind(mail); mail.send = async (m) => { sentAs.push({ to: String(m.to), firm: currentFirm() }); return send(m); }; }
 
-type Res = { status: number; body: any; ms: number };
+/** The doors' JSON answers, as these checks read them (a text answer lands in detail). */
+type Body = { code?: string; step?: string; key?: string; detail?: string; words?: string; attempt?: string; token?: string; twoStep?: { method?: string | null };
+  staffId?: string; sent?: boolean; reset?: boolean };
+type Res = { status: number; body: Body; ms: number };
 const appOf = async (o: { identity: unknown; admin: unknown; signIn: unknown }) => {
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: o.identity }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
     { provide: IDENTITY_ADMIN_PORT, useValue: o.admin }, { provide: MAIL_PORT, useValue: mail }, PlatformSession,
@@ -92,7 +95,7 @@ const appOf = async (o: { identity: unknown; admin: unknown; signIn: unknown }) 
     if (o2.token) headers.authorization = `Bearer ${o2.token}`;
     headers["x-forwarded-for"] = o2.from ?? `203.0.113.${1 + Math.floor(Math.random() * 250)}`;
     const t = performance.now(), r = await fetch(`${base}${path}`, { method, headers, body: o2.body === undefined ? undefined : JSON.stringify(o2.body) });
-    const text = await r.text(), ms = performance.now() - t; let body: any = text; try { body = JSON.parse(text); } catch { /* text */ }
+    const text = await r.text(), ms = performance.now() - t; let body: Body = { detail: text }; try { body = JSON.parse(text) as Body; } catch { /* text */ }
     return { status: r.status, body, ms };
   };
   return { nest, call, door: nest.get(RC.RecoverDoor) };
@@ -338,7 +341,7 @@ try {
   const L_PW = strong(), lDone = await L.call("POST", "/api/platform/session/reset", { body: { email: Q.email, code: lCode, password: L_PW } });
   const lIn = await L.call("POST", "/api/platform/session/sign-in", { body: { email: Q.email, password: L_PW } });
   ok("AG1-RECOVER stand-in fail: a wrong code → 401 RESET_CODE_REFUSED", lWrong.status === 401 && lWrong.body.code === "RESET_CODE_REFUSED", lWrong.body);
-  ok("AG1-RECOVER stand-in pass: the right code sets the new password, which then passes the password step", lDone.status === 200 && lIn.status === 200 && ["code", "set-up"].includes(lIn.body.step), [lDone.body, lIn.body]);
+  ok("AG1-RECOVER stand-in pass: the right code sets the new password, which then passes the password step", lDone.status === 200 && lIn.status === 200 && ["code", "set-up"].includes(lIn.body.step ?? ""), [lDone.body, lIn.body]);
 
   // the doors with no provider set up: 503 before the body (as every sign-in door, check_forms_qa53)
   const N = await appOf({ identity: cogId, admin, signIn: new SI.NotSetUpSignIn() }); apps.push(N.nest);
