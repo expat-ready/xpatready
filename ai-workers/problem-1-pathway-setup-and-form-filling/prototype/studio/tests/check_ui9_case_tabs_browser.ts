@@ -114,8 +114,9 @@ ok("UI-9: an old link /cases/:id#documents lands on the Documents tab", path(p) 
 await p.goBack(); await p.waitForTimeout(600);
 ok("UI-9: the old address was replaced (Back does not bounce to it)", !path(p).endsWith("#documents"), path(p));
 await p.goto(`${CASE}#forms-h`); await tabRow(p); await waitFor(p, "#forms-h"); await p.waitForTimeout(2000);
-const formsTop = await p.evaluate(() => document.getElementById("forms-h")?.getBoundingClientRect().top ?? -1);
-ok("UI-9: an old link to a place (#forms-h) lands on Forms with the place kept and in view", path(p) === `${here}/forms#forms-h` && formsTop >= 0 && formsTop < 300, { at: path(p), formsTop });
+// In view: near the top, or as near as the page allows (a short tab cannot scroll its heading higher than its end).
+const placed = await p.evaluate(() => ({ top: document.getElementById("forms-h")?.getBoundingClientRect().top ?? -1, atEnd: Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2, h: innerHeight }));
+ok("UI-9: an old link to a place (#forms-h) lands on Forms with the place kept and in view", path(p) === `${here}/forms#forms-h` && placed.top >= 0 && placed.top < placed.h - 100 && (placed.top < 300 || placed.atEnd), { at: path(p), ...placed });
 await p.goto(`${CASE}#agent-view`); await tabRow(p); await p.waitForTimeout(800);
 ok("UI-9: #agent-view lands on People", path(p) === `${here}/people#agent-view`, path(p));
 await p.goto(`${CASE}#%E0%A4%A`); await tabRow(p);
