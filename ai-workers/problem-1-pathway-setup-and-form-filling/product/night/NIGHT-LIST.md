@@ -32,6 +32,7 @@ Go given:
 11. GJ-RESCORE-SCREENS part 2: `briefs/2026-12-18-11.md`
 12. QA-SWEEP-FILMRUN: `briefs/2026-12-18-12.md`
 14. PR-TIDY-1218 (merge main into #7756 and #7635, after #7761 merges): `briefs/2026-12-18-14.md`
+18. QA-RETEST-FILM1-B (Film 1 needs it; can start now, before rows 6 to 12): `briefs/2026-12-18-18.md`
 
 <!-- One row per session to start. Kind is one of:
   fix           a builder lane; Target is its command, e.g. "/next runtime PIPE-247b"
