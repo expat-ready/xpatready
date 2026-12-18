@@ -102,9 +102,9 @@ export function standInUrl(raw: string, origin: string = globalThis.location?.or
 }
 /** An invoice's hosted link: Stripe's own https page, or the stand-in's page on this app's own address. */
 export const invoiceUrl = (raw: string | null) => raw ? stripeUrl(raw) ?? standInUrl(raw) : null;
-/** R1.21: the tax cell's words, e.g. "$6.37 CAD (HST 13 %, ON)"; "Not worked out yet" when the provider has not said. */
+/** R1.21: the tax cell's words, e.g. "$6.37 CAD (HST 13 %, ON)"; "Not calculated yet" when the provider has not said. */
 export function taxWords(i: { taxCents: number | null; currency: string; taxLines: { name: string; jurisdiction: string | null; ratePpm: number | null }[] }): string {
-  if (i.taxCents === null) return "Not worked out yet";
+  if (i.taxCents === null) return "Not calculated yet";
   const named = i.taxLines.map((t) => [t.name, t.ratePpm === null ? "" : `${(t.ratePpm / 10_000).toLocaleString("en-CA", { maximumFractionDigits: 4 })} %`].filter(Boolean).join(" ") + (t.jurisdiction ? `, ${t.jurisdiction}` : "")).join("; ");
   return `${money(i.taxCents, i.currency)}${named ? ` (${named})` : ""}`;
 }
@@ -134,7 +134,7 @@ export const WORDS = {
 export const SetTaxNumbersAnswer = z.object({ saved: z.literal(true), changed: z.boolean(), next: z.string().optional(), taxNumbers: Billing.shape.taxNumbers });
 export const TAX_WORDS = {
   why: "Your GST/HST number (and QST number for a Quebec address) goes on every invoice we send you. Needed before your first invoice.",
-  gstHint: "9 digits, RT and 4 digits, like 123456789 RT 0001 (the CRA's format). We check the format only.",
+  gstHint: "9 digits, RT and 4 digits, like 123456789 RT 0001 (Canada Revenue Agency format). We check the format only.",
   qstHint: "10 digits, TQ and 4 digits, like 1234567890 TQ 0001 (Sample format). We check the format only.",
   notRegistered: "My firm is not registered for GST/HST or QST",
   ownerOnly: "Only your firm's Owner can change these.",

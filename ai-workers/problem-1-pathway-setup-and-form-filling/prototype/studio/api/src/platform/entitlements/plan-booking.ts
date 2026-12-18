@@ -81,7 +81,7 @@ export class PlanBookings {
           SELECT b.id::text AS id, b.booked_at AS "bookedAt", b.effective_at AS "effectiveAt", b.applied_at AS "appliedAt", f.code AS from, t.code AS to
           FROM b JOIN platform_plan f ON f.id = b.from_plan_id JOIN platform_plan t ON t.id = b.to_plan_id`)[0];
       } catch (e) { return refusedBy(e); }
-      if (!row) problem(409, "NO_LIVE_SUBSCRIPTION", "No live subscription", "Your firm has no live subscription, so its plan cannot change.");
+      if (!row) problem(409, "NO_LIVE_SUBSCRIPTION", "No active plan", "Your firm has no active plan to change. Ask us through Help.");
       const atOnce = row.appliedAt !== null, when = row.effectiveAt.toISOString();
       await this.audit.record(tx, { firmId: id, actor: by, action: atOnce ? "plan.change.applied" : "plan.change.booked", entity: "platform_subscription_change", entityKey: row.id,
         summary: atOnce ? `The plan changed from ${row.from} to ${row.to} at once (trial: nothing charged, the trial end unchanged).` : `A move from ${row.from} to ${row.to} is booked for the renewal on ${when.slice(0, 10)}; until then every limit is the lower of the two plans'.`,
@@ -189,7 +189,7 @@ function refusedBy(e: unknown): never {
   if (/already on that plan/.test(m)) problem(409, "SAME_PLAN", "Already on that plan", "Your firm is already on that plan.");
   if (/payment hold/.test(m)) problem(409, "BILLING_NOT_ACTIVE", "Pay first", "Your firm is on payment hold: pay the open invoice before changing the plan.");
   if (/a raise applies at once/.test(m)) problem(409, "PLAN_RAISE_NOT_BOOKED", "A raise applies at once", "A move to a larger or more expensive plan applies at once, charged through billing; it is never booked for the renewal.");
-  if (/no live subscription/.test(m)) problem(409, "NO_LIVE_SUBSCRIPTION", "No live subscription", "Your firm has no live subscription, so its plan cannot change.");
+  if (/no live subscription/.test(m)) problem(409, "NO_LIVE_SUBSCRIPTION", "No active plan", "Your firm has no active plan to change. Ask us through Help.");
   if (/platform_subscription_change_one_open/.test(m)) problem(409, "PLAN_CHANGE_BOOKED", "A plan change is already booked", "A plan change is already booked. Withdraw it first.");
   throw e;
 }
