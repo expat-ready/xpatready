@@ -150,7 +150,7 @@ export const ALLOW = {
   "web/src/pages/workspace/questionnaires.tsx|sample": 7,
   "web/src/runtime/case-decision.tsx|sample": 2,
   "web/src/runtime/case-overview.tsx|sample": 1,
-  "web/src/runtime/cases.tsx|sample": 3,
+  "web/src/runtime/cases.tsx|sample": 1,
   "web/src/runtime/clients.tsx|sample": 2,
   "web/src/runtime/documents-drawer.tsx|sample": 1,
   "web/src/runtime/earlier-facts.tsx|sample": 1,

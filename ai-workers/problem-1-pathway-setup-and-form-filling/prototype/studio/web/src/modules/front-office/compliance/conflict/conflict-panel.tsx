@@ -18,6 +18,7 @@ import { useLock, useReturnFocus } from "../../sales/prospect-actions";
 import { useStaff } from "../../sales/sales-frame";
 import { Loading } from "../../sales/loading";
 import { arrivedLabel } from "../../sales/time";
+import { useFirmZone } from "@/lib/firm-zone";
 import { COMPANY_TERMS, CONFLICT_KEY, conflictKey, ConflictList, conflictPath, CHOOSE_RESULT, clearanceWords, FIXED_BY_A_CHECK, MATCHED_ON, POTENTIAL_STATUS, Preview, RESULT_TIP, RESULTS, resultLabel, RUN_REASON, type ConflictCheck, type ConflictMatch } from "./contract";
 import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
@@ -30,10 +31,11 @@ export function useConflictList(prospectId: string, fresh = false) {
 /** The status line (BR-5): the gate's refusal in the firm's words (CLEARANCE_WORDS by its code, else the gate's detail;
  *  QA-1363), else worded by the latest check. */
 export function ConflictStatus({ list }: { list: ConflictList }) {
+  const zone = useFirmZone();   // QA-613: times in the firm's zone, never the browser's
   const latest = list.checks[0];
   if (!list.clearance.ok) return <div data-conflict-status={list.clearance.code}><Notice tone={list.clearance.code === "CONFLICT_CANNOT_ACT" ? "danger" : "warn"} title={clearanceWords(list.clearance)} /></div>;
   if (latest?.result === "POTENTIAL_CONFLICT") return <div data-conflict-status="POTENTIAL"><Notice tone="warn" title={POTENTIAL_STATUS} /></div>;
-  return <div data-conflict-status="CLEARED"><Notice tone="ok" title={`Cleared: no conflict found · ${latest?.checkedByName ?? "a colleague"}, ${latest ? arrivedLabel(latest.checkedAt) : ""}`} /></div>;
+  return <div data-conflict-status="CLEARED"><Notice tone="ok" title={`Cleared: no conflict found · ${latest?.checkedByName ?? "a colleague"}, ${latest ? arrivedLabel(latest.checkedAt, zone) : ""}`} /></div>;
 }
 
 const why = (m: ConflictMatch) => m.matchedOn.map((k) => MATCHED_ON[k] ?? k).join(", ");
@@ -66,6 +68,7 @@ function WaitingLink({ id }: { id: string }) {
 }
 
 function CheckRow({ c, latest }: { c: ConflictCheck; latest: boolean }) {   // only the latest check offers the confirm link (break m4)
+  const zone = useFirmZone();   // QA-613: times in the firm's zone, never the browser's
   const tone = c.result === "NO_CONFLICT" ? "ok" : c.result === "CONFLICT_CANNOT_ACT" ? "danger" : "warn";
   return (
     <li data-conflict-check={c.id} className="rounded-lg border border-border p-3 text-sm">
@@ -73,10 +76,10 @@ function CheckRow({ c, latest }: { c: ConflictCheck; latest: boolean }) {   // o
         <Tooltip><TooltipTrigger asChild>
           <span tabIndex={0} className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Pill tone={tone}><span data-result>{resultLabel(c.result)}</span></Pill></span>
         </TooltipTrigger><TooltipContent data-result-tip>{RESULT_TIP[c.result ?? "WAITING"]}</TooltipContent></Tooltip>
-        <p className="text-xs text-text-muted">{arrivedLabel(c.checkedAt)} by <span data-checked-by>{c.checkedByName ?? "a colleague"}</span></p>
+        <p className="text-xs text-text-muted">{arrivedLabel(c.checkedAt, zone)} by <span data-checked-by>{c.checkedByName ?? "a colleague"}</span></p>
       </div>
       <p className="mt-1 text-xs text-text-muted" data-counts>{c.matches.length} match{c.matches.length === 1 ? "" : "es"} named{c.hiddenCount ? `, ${c.hiddenCount} hidden` : ""}
-        {c.confirmedAt ? ` · confirmed by ${c.confirmedByName ?? "a colleague"}, ${arrivedLabel(c.confirmedAt)}` : c.needsConfirmation ? " · waiting for a manager's confirmation" : ""}</p>
+        {c.confirmedAt ? ` · confirmed by ${c.confirmedByName ?? "a colleague"}, ${arrivedLabel(c.confirmedAt, zone)}` : c.needsConfirmation ? " · waiting for a manager's confirmation" : ""}</p>
       {c.disclosureText ? <p className="mt-1 whitespace-pre-line [overflow-wrap:anywhere]" data-disclosure>{c.disclosureText}</p> : null}
       {c.needsConfirmation && latest ? <WaitingLink id={c.id} /> : null}
       {c.matches.length || c.hiddenCount ? (

@@ -21,6 +21,7 @@ import { SalesFrame, useStaff } from "./sales-frame";
 import { staffApi, StaffApiError } from "./session";
 import { useTakeIt } from "./take-it";
 import { arrivedLabel, waitedLabel } from "./time";
+import { useFirmZone } from "@/lib/firm-zone";
 import { keepViewWords, useSavedList, ViewsMenu } from "@/modules/platform/saved-views";
 import { MessageManyDialog } from "../automation/message-many-dialog";
 import { KEYS as AUTOMATION_KEYS } from "../automation/contract";
@@ -53,7 +54,7 @@ export function useLeads(view: View, sources: string[] = [], enabled = true, mor
   return useQuery({ enabled, queryKey: ["fo", "leads", view, ...(sources.length || more ? [sources, more] : [])], queryFn: async () => LeadRows.parse(await staffApi(`/front-office/leads?view=${view}${q}`)) });
 }
 function LeadsBody() {
-  const me = useStaff();
+  const me = useStaff(), zone = useFirmZone();
   const [params, setParams] = useSearchParams();
   // R1.32 (X-4, BR-10): a one-user firm sees no Unassigned leads, owner column, owner filter or Take it.
   const owners = useOwners(), solo = owners.settled && owners.oneUser;
@@ -193,7 +194,7 @@ function LeadsBody() {
                         <td>{l.interestedIn ?? <span className="text-text-muted">Not given</span>}</td>
                         <td>{words(l.source)}</td>
                         {owners.oneUser ? null : <td data-owner>{l.owner ?? <span className="text-text-muted">Nobody</span>}</td>}
-                        <td title={view === "unassigned" ? "Time since the enquiry arrived." : undefined}>{view === "unassigned" ? waitedLabel(l.arrivedAt) : arrivedLabel(l.arrivedAt)}</td>
+                        <td title={view === "unassigned" ? "Time since the enquiry arrived." : undefined}>{view === "unassigned" ? waitedLabel(l.arrivedAt) : arrivedLabel(l.arrivedAt, zone)}</td>
                         <td className="text-right">
                           {canTake && unowned(l) ? <Button size="sm" variant="outline" busy={take.isPending && take.variables?.id === l.id} aria-label={`Take it: ${l.name}, ${l.number}`} onClick={() => take.mutate(l)}>Take it</Button> : null}
                         </td>

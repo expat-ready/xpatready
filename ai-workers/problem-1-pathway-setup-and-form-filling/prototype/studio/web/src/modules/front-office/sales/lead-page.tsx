@@ -35,6 +35,7 @@ import { AssessmentPanel } from "../assessment/assessment-panel";
 import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 import { PersonAgreements } from "../booking/calendar/agreement";
 import { arrivedLabel, sinceLabel } from "./time";
+import { useFirmZone } from "@/lib/firm-zone";
 import { FollowUpsSection } from "../automation/follow-ups";
 import { useTabDirty } from "@/components/workspace";
 import { ConflictNotice } from "@/lib/sync/conflict";
@@ -113,6 +114,7 @@ function PhoneRow({ person, mayEdit, leadId }: { person: Lead["person"]; mayEdit
   );
 }
 function LeadBody({ id }: { id: string }) {
+  const zone = useFirmZone();   // QA-613: times in the firm's zone, never the browser's
   const me = useStaff();
   const take = useTakeIt();
   const go = useNavigate(), toast = useToast(), qc = useQueryClient();
@@ -203,7 +205,7 @@ function LeadBody({ id }: { id: string }) {
             <dl className="mt-2">
               <Row label="Interested in">{l.interestedIn ?? <span className="text-text-muted">Not given</span>}</Row>
               <Row label="Source">{words(l.source)}{l.sourceDetail ? <span className="text-text-muted"> · {l.sourceDetail}</span> : null}</Row>
-              <Row label="Arrived"><span title={`${sinceLabel(l.arrivedAt)} ago`}>{arrivedLabel(l.arrivedAt)}</span></Row>
+              <Row label="Arrived"><span title={`${sinceLabel(l.arrivedAt)} ago`}>{arrivedLabel(l.arrivedAt, zone)}</span></Row>
               {attribution.map(([k, v]) => <Row key={k} label={ATTRIBUTION[k]}>{String(v)}</Row>)}
             </dl>
           </section>

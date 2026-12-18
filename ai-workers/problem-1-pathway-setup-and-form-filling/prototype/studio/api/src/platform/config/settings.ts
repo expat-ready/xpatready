@@ -97,6 +97,9 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   opt("identity", "PLATFORM_IDENTITY", false, z.enum(["local", "cognito"]), "local or cognito (unset: no staff sign-in on this server)"),
   opt("identity", "PLATFORM_POOL_MFA_REQUIRED", false, z.enum(["true", "false"]), "true or false (unset: true)"),
   opt("identity", "PLATFORM_LOCAL_SECRET", true, z.string().min(32), "at least 32 characters (unset: a random key per start)"),
+  // QA-1421: a test copy's short client session, so a check can see the warning and the run-out without waiting an hour.
+  // Refused unless PLATFORM_ENVIRONMENT=local and PLATFORM_IDENTITY=local (never in the test environment or production).
+  opt("identity", "PLATFORM_CLIENT_TEST_SESSION_SECONDS", false, z.string().regex(/^[1-9][0-9]{1,3}$/), "whole seconds from 10 to 9999, on a local copy with PLATFORM_IDENTITY=local only (unset: a client's session lasts 60 minutes)"),
   // PF-4s (SA-7-1, SA-7-2): our own staff's sign-in, a second pool apart from every firm's staff (system-identity/). Unset
   // identity = no sign-in for our staff on this server (every /api/system route answers 401).
   opt("system-identity", "PLATFORM_SYSTEM_IDENTITY", false, z.enum(["local", "cognito"]), "local or cognito (unset: no sign-in for our own staff on this server)"),
@@ -145,7 +148,7 @@ export type PlatformConfig = Readonly<{
   /** null when this server holds no secret-box key (local only): sealing or opening then says so. */
   secretBox: SecretBoxKeys | null;
   /** PF-4's sign-in: which adapter, the pool's two-step rule, the local stand-in's signing key (local only). */
-  identity: Readonly<{ via: "local" | "cognito" | "none"; poolMfaRequired: boolean; localSecret: Secret | null }>;
+  identity: Readonly<{ via: "local" | "cognito" | "none"; poolMfaRequired: boolean; localSecret: Secret | null; /** QA-1421: a local test copy's client session length (null: 60 minutes). */ clientTestSessionSeconds?: number | null }>;
   /** PF-4s: our own staff's sign-in: which adapter, its own pool and client, the local stand-in's own signing key. */
   systemIdentity: Readonly<{ via: "local" | "cognito" | "none"; userPoolId: string | null; clientId: string | null; localSecret: Secret | null }>;
   /** PF-4 (P-571 (2)): PLATFORM_SAMPLE_SEED=on (production never seeds; sample-seed.ts says so). */
@@ -219,6 +222,8 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
   if (stripeKey && /^(sk|rk)_live_/.test(stripeKey) && environment !== "production") invalid.push({ name: "PLATFORM_STRIPE_SECRET_KEY", expects: `a test-mode key (sk_test_… or rk_test_…): a live key is refused when PLATFORM_ENVIRONMENT=${environment}` });
   // PF-4's rule, here since PF-24w: the local stand-in never runs in the test environment or production.
   if (got.get("PLATFORM_IDENTITY") === "local" && environment !== "local") invalid.push({ name: "PLATFORM_IDENTITY", expects: `cognito, or unset: PLATFORM_IDENTITY=local is refused when PLATFORM_ENVIRONMENT=${environment} (the local stand-in never runs in the test environment or production)` });
+  // QA-1421: the short client session is a test copy's only (the local stand-in's own token length).
+  if (got.has("PLATFORM_CLIENT_TEST_SESSION_SECONDS") && (environment !== "local" || got.get("PLATFORM_IDENTITY") !== "local")) invalid.push({ name: "PLATFORM_CLIENT_TEST_SESSION_SECONDS", expects: `unset: a short client session is refused unless PLATFORM_ENVIRONMENT=local and PLATFORM_IDENTITY=local (it is ${environment}, ${got.get("PLATFORM_IDENTITY") ?? "unset"})` });
   // PF-4s: the same rule for our own staff's stand-in; and the two sign-in groups never share a pool or a signing key
   // (SA-7-1: a firm's token must never verify as our staff's, nor ours as a firm's).
   if (got.get("PLATFORM_SYSTEM_IDENTITY") === "local" && environment !== "local") invalid.push({ name: "PLATFORM_SYSTEM_IDENTITY", expects: `cognito, or unset: PLATFORM_SYSTEM_IDENTITY=local is refused when PLATFORM_ENVIRONMENT=${environment} (the local stand-in never runs in the test environment or production)` });
@@ -284,7 +289,8 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     google: Object.freeze({ clientId: plain("PLATFORM_GOOGLE_CLIENT_ID"), clientSecret: secret("PLATFORM_GOOGLE_CLIENT_SECRET") }),
     meta: Object.freeze({ appId: plain("PLATFORM_META_APP_ID"), appSecret: secret("PLATFORM_META_APP_SECRET") }),
     secretBox,
-    identity: Object.freeze({ via: (plain("PLATFORM_IDENTITY") ?? "none") as "local" | "cognito" | "none", poolMfaRequired: plain("PLATFORM_POOL_MFA_REQUIRED") !== "false", localSecret: secret("PLATFORM_LOCAL_SECRET") }),
+    identity: Object.freeze({ via: (plain("PLATFORM_IDENTITY") ?? "none") as "local" | "cognito" | "none", poolMfaRequired: plain("PLATFORM_POOL_MFA_REQUIRED") !== "false", localSecret: secret("PLATFORM_LOCAL_SECRET"),
+      clientTestSessionSeconds: got.has("PLATFORM_CLIENT_TEST_SESSION_SECONDS") ? Number(got.get("PLATFORM_CLIENT_TEST_SESSION_SECONDS")) : null }),
     systemIdentity: Object.freeze({ via: (plain("PLATFORM_SYSTEM_IDENTITY") ?? "none") as "local" | "cognito" | "none", userPoolId: plain("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID"), clientId: plain("PLATFORM_SYSTEM_COGNITO_CLIENT_ID"), localSecret: secret("PLATFORM_SYSTEM_LOCAL_SECRET") }),
     sampleSeed: plain("PLATFORM_SAMPLE_SEED") === "on",
     addressSuffix: plain("PLATFORM_ADDRESS_SUFFIX") ?? DEFAULT_ADDRESS_SUFFIX,
