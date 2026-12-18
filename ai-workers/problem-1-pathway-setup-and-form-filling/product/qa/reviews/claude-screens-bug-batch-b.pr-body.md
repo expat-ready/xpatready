@@ -1,0 +1,55 @@
+Title: screens: BUG-BATCH-B — film-path Minor batch B: QA-1313, QA-1344, QA-1346, QA-1431 fixed, each with its own check; five rows moved to HOLD, three already fixed on main
+
+Touches: prototype/studio/web/src/pages/bug-batch-b.ts prototype/studio/web/src/pages/combination.tsx prototype/studio/web/src/pages/job.tsx prototype/studio/web/src/pages/ai.tsx prototype/studio/web/src/pages/library.tsx prototype/studio/web/src/pages/proposals.tsx prototype/studio/web/src/pages/review-items.tsx prototype/studio/web/src/pages/library-forms.tsx prototype/studio/web/src/modules/platform/settings/offices-page.tsx prototype/studio/web/src/modules/front-office/compliance/conflict/confirm-page.tsx prototype/studio/web/src/modules/front-office/booking/calendar/detail-panel.tsx prototype/studio/web/src/modules/front-office/public-sign/contract.ts prototype/studio/web/src/modules/front-office/public-sign/sign-page.tsx prototype/studio/web/src/modules/front-office/public-sign/frame.tsx prototype/studio/api/src/front-office/signing/door.ts prototype/studio/api/src/front-office/signing/portal.ts prototype/studio/api/src/section-names.ts prototype/studio/api/src/features/checkpoint/060-sections-from-forms.ts prototype/studio/tests/check_bug_batch_b.ts prototype/studio/tests/check_bug_batch_b_browser.ts prototype/studio/tests/check_fo3st1_calendar_browser.ts prototype/studio/tests/journeys/j_39.ts prototype/studio/tests/check_b83_own_question_screen_browser.cjs (and five MODULE.rows/BUG-BATCH-B.md fragments)
+
+Brief BB-B (Lead 17 speed plan, 18 Dec; P-1109 bugs in batches by file area, P-1102 BB-A and BB-B keep film-path bugs, P-1019, P-1041 FILM-1-READY line 9). One PR for the batch (the brief's own rule for this lane). No migration, no schema, no money or permission change. The one API change (QA-1431) adds a read-only field to the signing door's answer, read as the token's own firm: no breaker needed (see "What could break"). Builders never edit `qa/BUGS.md` (P-314): qa closes the rows on its retest. Live AI off, US$0.
+
+## Explainer
+What changed:
+1. **QA-1344** (a wrong id under Content, ten different messages): each Content page that asks the server for its own item (combination, its step, AI work, a library change, a batch decision, a merge, a new edition's impact, a held file, an edition's form fields, a shared field) answers a 404 with the one not-found body (IR-12 BR-6, `components/not-found-page.tsx`) and its area's way back ("Back to Content", "Back to AI work", "Back to To review", "Back to fields"); a made-up tab on a combination (`/c/<id>/zz-tab`) is Page not found, not a silent move to Overview. No page shows "removed by a reset" or "the demo may have been reset" any more. Any other refusal keeps the page's own error state. Rules in `web/src/pages/bug-batch-b.ts`.
+2. **QA-1346** (four firm pages treat a wrong id their own way): (a) Offices: an address that names no office says "Office not found · There is no such office in your firm." with "Back to Offices", not the list; (c) a conflict check: "Conflict check not found" with "Back to Pipeline" and no address printed; a real check its own checker opens (the server's other sentence, "No such check waiting for your confirmation") keeps the confirm page and its hint to send the address to a manager (FO-13s2 m7, unchanged); (d) a booking: "Booking not found" in the panel, whose Close goes back to the calendar. (b) Templates was already fixed on main.
+3. **QA-1313** (the Configurator's first look): Forms library's basis tag reads "Founder's answer · Sample" (was "Founder P-171 · Sample"; its tip no longer names P-171); a section's naming reason reads "Named from the words the form prints, …" / "Named in a person's words built from …" / "Named from the heading the form prints over it, …" (was "Named by the sample loader through the person's naming step, …"), still marked (Sample). The tab's name "Smart questionnaire (SQR)" stays: it is PRODUCT §4's module name. The cards' paths were already whole on main.
+4. **QA-1431** (the signing page from the portal): the door's waiting answer carries the agreement's own name (an uploaded document's title, a retainer's "Retainer agreement"; none for a consultation agreement, whose kind names it), read as the token's firm. The page shows it under its heading and names the tab "Sign <title>"; opened from the portal (`?back=`), its foot is "Back to your portal", never "Reply to <firm>'s email". The emailed link keeps its reply line.
+
+Why: open film-path Minor rows of this lane's file area (P-1102, P-1109); the film sweeps the investor-eyes path (P-1041).
+
+What could break: (1) a Content page reached with a 404 now shows Page not found where it showed an error card; `check_b83_own_question_screen_browser.cjs`'s wrong-edition line is updated with it (a 500 keeps the error state, as the same check proves). (2) `/c/<id>/<word>` with a word that is no tab (and not the two old names it moves on from) is Page not found; no link in web/src builds such an address. (3) The booking panel's 404 words changed; `check_fo3st1_calendar_browser.ts` and `journeys/j_39.ts` wait for the new words. (4) The signing door's answer gains `title` (nullable); the page's contract reads a door with or without it. It is the same firm's document the signer was sent, read inside `withFirm` by the request's own `documentId`: it tells nothing about another firm or another record. (5) Only newly loaded copies get the new naming reasons (the configured checkpoint writes them); a stored copy keeps its old words until it is loaded again.
+
+## Rows
+
+| Row | Outcome | Check (fails on main, passes on the head) |
+|---|---|---|
+| QA-1344 | Fixed | `tests/check_bug_batch_b.ts` QA-1344 lines; `tests/check_bug_batch_b_browser.ts` 14 Content addresses as the Configuration author |
+| QA-1346 | Fixed: (a), (c), (d); (b) already on main | `check_bug_batch_b.ts` QA-1346 lines; `check_bug_batch_b_browser.ts` 5 addresses as the Owner |
+| QA-1313 | Fixed: the two quoted words that were still in the code | `check_bug_batch_b.ts` QA-1313 lines |
+| QA-1431 | Fixed | `check_bug_batch_b.ts` QA-1431 lines; `check_bug_batch_b_browser.ts` at 1440 and 390 px |
+| QA-1305 | **moved to HOLD: needs `components/frame.tsx`** (the case area's tab title is set there, `frame.tsx:122`, and the case page's place line in `runtime/cases.tsx:479`); the qa close sweep's open part is the family case's tab title | none (not changed) |
+| QA-1309 | **moved to HOLD: needs `samples/*` or `tools/demo-golden.sh`**: the open part is Account manager "None" on all three firms; the row's Expected is "filled Sample values", which is golden data, not a screen word. The console's film words were already fixed (FILM-CONSOLE) | none |
+| QA-1306 | **moved to HOLD: needs a firm contact no file of this lane holds**: the open part is the portal's "Questions? Contact <firm>." with no way to contact. Neither the portal's reads nor the golden firm carry a client-facing contact (no branding footer is set; `contact_email` is the firm's own account address with ExpatReady). Question for the tech lead below | none |
+| QA-1347 | **Left out: part (a) fixed on main by MINOR-BATCH-K (#7494); part (b) waits on the tech lead's open question there** (may an open read tell "no firm has this key" from "this firm is not public now"): answering it is a permission ruling, not a Minor fix | none |
+| QA-847 | **Already fixed on main** by BULK-MINOR-E (#7457): `tests/check_bulk_minor_e.ts` QA-847 lines pass on main f423401701 (38/38) | none new |
+| QA-1163 | **Already fixed on main** by WORDING-RUNTIME-FORMS (#7007): `tests/check_wording_runtime_forms.ts` WRF-4 passes on main (9/9) | none new |
+| QA-1290 | **Already fixed on main** by #7492 (the check measured the padding twice): `check_pf30s_find_box_browser.ts` 101/101 on main, F12 at 768/850/1024 px all 0 | none new |
+
+## What and why
+Duplicate check (origin/main f423401701, 18 Dec): the 52 open PRs' titles and bodies (REST) and the 2,771 origin branch names: none names any of the eleven rows. File overlap: every file of this PR against the 52 open PRs' files (REST, 827 lines, `touch-overlap.py`'s input shape): one shared file, `tests/journeys/j_39.ts` with #7731 (UI-SHELL-TESTS), on other lines (its lines 34-109, this PR's line 209): either merges cleanly after the other. No forbidden file of the brief is changed.
+
+## Checks
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_bug_batch_b.ts`: head 29/29, exit 0. On main it stops at its first import (`web/src/pages/bug-batch-b.ts` is not there), exit 1. Mutation: with main's 14 screen and API files put back and this branch's rule files kept, 13/29, exit 1: the 16 WIRED lines of all four rows fail.
+* `tests/check_bug_batch_b_browser.ts` on a fresh isolated golden copy each (usage line in the file): **head 29/29, exit 0; main f423401701 (its own worktree and web build) 4/29, exit 1**: the 14 QA-1344 addresses, the 5 QA-1346 addresses and the QA-1431 lines fail; the 4 that pass are the setup and fail-side lines. Screenshots (git-ignored) at 1440 and 390 px: `qa1344-review-merge-*`, `qa1346-*`, `qa1431-sign-from-portal-*`.
+* `npm run typecheck`: no new type errors (15 known, 0 fixed). eslint on the changed files: clean.
+* `run-suites.sh --only` on the suites nearest the changed screens: see the results line below.
+* `module-cards.py pr`: the five touched modules have their `MODULE.rows/BUG-BATCH-B.md`; its one FAIL, `api/src/MODULE.cases.md: 41 lines, over 40`, is the same on main (a card this PR does not touch).
+
+## qa's retest
+```
+cd ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+zsh tools/isolated.sh qa_bbb 4483 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local PLATFORM_SAMPLE_SEED=on PLATFORM_ENVIRONMENT=local && trap 'zsh tools/isolated.sh qa_bbb 4483 stop' EXIT && bash tools/demo-golden.sh 4483 && npx tsx tests/check_bug_batch_b_browser.ts 4483 xr_studio_qa_bbb && npx tsx --tsconfig api/tsconfig.json tests/check_bug_batch_b.ts
+```
+Then, on the same copy, the rows' own qa checks: `STRAY_ONLY="/platform/offices /front-office/conflict-checks /front-office/bookings" node tests/qa/check_stray_addresses_1216.cjs 4483` (QA-1346), and `tests/qa/check_qa_gj10_portal_screens.ts` c9 (QA-1431). Rows to close: QA-1313, QA-1344, QA-1346, QA-1431; and, already fixed on main, QA-847, QA-1163, QA-1290.
+
+## Questions for the tech lead
+* QA-1306: which contact should the client portal show under "Questions? Contact <firm>."? Options: the firm's email footer (AG-16-2: "address, phone and licence text", already in every client email), read through the portal's signed-in `/me`; or the case's own officer. Either needs a value on the golden firm (sample data), which this lane may not change.
+* QA-1309: may the golden script assign an account manager to the three Sample firms (`demo-golden.sh` or `samples/*`, CORP-GOLDEN's files)?
+
+Card unchanged: the frozen lines of each touched card are unchanged; the batch's tests are in `MODULE.rows/BUG-BATCH-B.md` beside each (P-712).
