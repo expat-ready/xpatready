@@ -580,6 +580,10 @@ queue_rules:
       # Lead 72, 8 Dec: gates (L-PIPE9 P7) is checked inside ci only on heads pushed after P7 (about 11:35 IST); 17 older
       # heads queued with no PR-level lint and failed it inside batches (batch run 48081066024). Never docs route here.
       - check-success = gates
+      # P-1093 (founder "Yes, finish-first", 18 Dec; P-1090 enforced by a tool): at most 8 open product PRs. wip-cap.yml
+      # posts wip-cap on every open product PR's head: failure on the newest beyond 8 not on the finish list
+      # (product/tools/wip-cap.py). Undo: delete this line and product-alone's twin.
+      - check-success = wip-cap
       # P-717 (a), P-861: a PR whose every file is pipeline work or a record goes to the queues below, never a product
       # batch: this clause (at least one file outside those paths) keeps it out.
       - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
@@ -626,6 +630,8 @@ queue_rules:
       # Lead 72, 8 Dec: gates (L-PIPE9 P7) is checked inside ci only on heads pushed after P7 (about 11:35 IST); 17 older
       # heads queued with no PR-level lint and failed it inside batches (batch run 48081066024). Never docs route here.
       - check-success = gates
+      # P-1093: the WIP cap, as in the queue product (a risky or R1 product PR counts against the same 8).
+      - check-success = wip-cap
       # A risky path (L-PIPE8 P2), or (PIPE-247d) an R1 proof PR's title with at least one product file (the product
       # queue's own pattern: a pipeline or records PR titled R1 keeps its own queue). The risky pattern stays one string
       # here; full-suites-when.py, check-mergify-scopes.sh and check-queue-rules.py read it inside this "or".
