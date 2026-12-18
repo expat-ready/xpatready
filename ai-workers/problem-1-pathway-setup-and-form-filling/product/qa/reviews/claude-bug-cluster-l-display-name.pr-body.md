@@ -38,10 +38,16 @@ When the case page is wired, add to `tests/check_cluster_l_display_name.ts`: on 
 `studio/tests/check_cluster_l_display_name.ts` exits 0 twice on a fresh isolated copy built from the branch (configured checkpoint), at 1440 and 390 px, with axe 0 on Prepare application and Submission to IRCC; it fails on main (the helper does not exist there: the import stops the run, exit 1, and the WIRED lines fail on main's sources). One line per row: QA-412 (FIX, main, WIRED, QA-412a and QA-412b at both widths), QA-1114 (FIX, main, the forms and submission parts at both widths).
 US$0, live AI off. Stop after 3 tries on the same failing test, then "Question for the tech lead" here.
 
-Mutation: run on main's code: exit 1 (results below).
+Mutation: the check run on main's code fails: main's forms and submission fail the two WIRED lines (exit 1), and without the helper the import stops the run (exit 1).
 
 ## Checks and results
-* Pending: filled in as each step runs.
+* `tests/check_cluster_l_display_name.ts` on head 984037fee1 (fresh isolated copy cll_b, configured checkpoint, rebuilt web): 34/34 exit 0, then 34/34 exit 0 again; at 1440 and 390 px, axe 0 on Prepare application and Submission to IRCC at both widths (round 1 head 455a655b3: 33/33 twice on copy cll_a).
+* On main's code: with main's `forms.tsx` and `submission.tsx` the WIRED lines fail (exit 1); without the helper the run stops at the import (`ERR_MODULE_NOT_FOUND`, exit 1).
+* `tests/qa/check_qa412_cofiled_sponsor_name.cjs`: 6/6 on main and on the branch (QA-412's words were already right).
+* `tests/check_minor_batch_b.ts`: 42/42 (its WIRED line now names the helper). Web `tsc --noEmit` exit 0. `graph.mjs --check` exit 0. `count-any.mjs --against origin/main` exit 0 (413 = base).
+* `run-suites.sh --changed` chose 450 suites (the new `lib/` file counts as shared by every page), so the suites of the touched files were run with `--only`: result in a later line; the PR's own check runs the rest.
+* Review round 1 (455a655b3): Changes, I-1 (the case-page patch note lost the null sentinel) and N2-N4 (check labels, WhoOf wiring untested, broad selector); all fixed in 984037fee1. Round 2 (984037fee1, diff only): Approve, 0 Important, 0 Nit; Pre-existing: two 403 console errors on `/api/demo/status` for the case officer, and `submission.tsx:142, 148, 155, 268` read raw labels. Journey 9/10. Review: `product/screens/CL-L/review.md`.
+* Gate lines for the Lead: `product/qa/reviews/claude-bug-cluster-l-display-name.pr-comments.md` (P-911).
 
 Fixes QA-412 (the words were already right on main since MINOR-BATCH-B; this PR removes the fallbacks behind it).
 Part of QA-1114: the forms and submission parts; the case page's lines wait for UI-9 (patch above), so QA-1114 stays Open.

@@ -64,3 +64,32 @@ I could not open the Record dialog, the correction dialog or the receipt toast i
 **Verdict: Block** until I1 (the PR body's patch note) is fixed. Nits 2-4 are optional.
 
 Reviewer: Changes 455a655b30fa2c4c0c7d11f68171fb9bf09b8450
+
+# Round 2 (diff only: `git diff 455a655b30..984037fee1`)
+
+Head 984037fee173a69cf8c050d12163e8018096a8a8. Under root `REVIEW.md`, round 2 reads only the diff. Apart from this review and the round-1 journey report, the diff changes two files: the PR body (`product/qa/reviews/claude-bug-cluster-l-display-name.pr-body.md`) and the check (`studio/tests/check_cluster_l_display_name.ts`). No app code changed. The pages and the round-1 journey score are unchanged.
+
+**0 Important, 0 Nit, 2 Pre-existing** (P5 and P6 from round 1, still open and unchanged, for a later row)
+
+## Round-1 findings
+1. **I1 (case-page patch note): fixed.** This was a root-cause fix to the note: the null sentinel is kept. I checked the new note against `runtime/cases.tsx:551-618` and `runtime/case-overview-rules.ts`.
+   - `:551`: `named === NO_NAME ? null : named` gives back the `null` that `caseTitle` (`case-overview-rules.ts:12`, "Client not named yet") and `nextStepOf` (`:76`, "The client") need. `clientDisplayName` (`lib/display-name.ts:20-25`) handles COMPANY first, as main's line does, so a company case keeps its name.
+   - `:558` `client: clientName` keeps the QA-1114 fix.
+   - `:582` (the Details line) is added and now uses one chain (`clientName ?? "not named yet"`). It no longer has its own fallback.
+   - `:613-618`: sentences that start with the name use `clientName ?? "The client"`, and the name inside a sentence uses `?? "the client"`. So no sentence starts with a lower-case "the unnamed person".
+   - `:583` is left as is, with a reason that holds: it links to `/cases/clients/<persona>`, the simulated client's own list. It is added to the tech lead question.
+   - The test line now also covers the Details line and the title for a case with no person.
+2. **N2: fixed.** Both "main" lines are now labelled "evidence, always true". They no longer claim to fail on main.
+3. **N3: fixed.** A new WIRED line covers the legend, the toast, the missed-receipt line, the dialog and the `WhoOf = … atStart(` definition. I ran its five regexes against `submission.tsx`: all match. With `{WhoOf(f)}` changed back to `{whoOf(f)}` in the legend, the legend regex fails, so the line guards the wiring.
+4. **N4: fixed.** `part()` now uses `section[aria-labelledby=forms-h]` and `section[aria-labelledby=submission-h]`. Each selector matches exactly one element (`forms.tsx:44`, `submission.tsx:90`). These are the elements I found in round 1.
+5. **P5, P6 (Pre-existing): not changed, as expected.** The `filingWho` removal is now a tech lead question in the body. That is the right place for it, and this PR does not need to do it.
+
+## What I ran
+I ran only static checks: the WIRED regexes, the mutation probe and the selector search. I did not start an app copy this round, because no page code changed. The builder's run (34/34, exit 0, twice, on a fresh isolated copy) is the run evidence. Round 1 had already shown that the section selectors resolve to these elements.
+
+## Journey score
+Still **9/10, pass**, from round 1 (`journey-test-reviewer-2026-12-18.md`). This diff changes no screen.
+
+**Verdict: Approve.** No Important is open. This is not a risky PR under LR-133 (the risky-PR rule): it has no money, permission, schema or CI change.
+
+Reviewer: Approve 984037fee173a69cf8c050d12163e8018096a8a8
