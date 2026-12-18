@@ -133,3 +133,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7679 **ruling corrected:** part 21 may be the test reading focus too early, not the page. UI-8 tells the two apart first, then fixes the right one, on its own branch.
 * https://github.com/expat-ready/xpatready/pull/7741: read line on c21785ef and round 4 allowed (test file only); needs a fresh Approve and a merge slot.
 * https://github.com/expat-ready/xpatready/pull/7747: new head 89096934, a draft, after Film 1. Its whole-diff read is still owed and is not urgent.
+
+## 18:3x IST check (full, exit 70)
+* https://github.com/expat-ready/xpatready/pull/7631 (UI-1a, Film 1) **is held by one lost machine, not by its code:** pr-suites part 3 ended at 18:30 with "The hosted runner lost communication with the server" after 60 min. Run 50290222948, job 155118657475. Auto mode refused my re-run of that one part ("[Undermining Oversight]"): it is the founder's click, not to be asked of a lane. If part 3 is lost again, look for a suite that starves the runner; no second re-run.
+* https://github.com/expat-ready/xpatready/pull/7749: read line on e394bcb8; waits on checks and a merge slot.
+* https://github.com/expat-ready/xpatready/pull/7634 merged 18:28: READINESS-STATE can start; ELIG-OFF-CASE waits only for https://github.com/expat-ready/xpatready/pull/7679.
+* Owner owed for the retry of `check_pf19r_case_links.ts` (31 suites in all have passed only on a retry with no fix PR).
