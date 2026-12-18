@@ -97,6 +97,38 @@ test("SES-SENDER fail: the service checks catch a missing or twice-set sender, a
   assert.ok(senderFindings(otherRole, NO_DOMAIN).some((l) => l.startsWith(`${pid}: the SES grant is on ["SomeOtherRole"]`)));
 });
 
+// SIGNUP-NO-EMAIL (Lead 13, #7667): no-domain staging sent as the founder's own hand-verified address, so the sign-up
+// email reached his own mailbox From himself through SES and never showed. xr:sesIdentity names the domain identity
+// verified outside the stack, the sender is an address of it, and the grant covers that address and its own domain only.
+const DOMAIN_ID = "staging.lab.sample.example", ALIGNED = `no-reply@${DOMAIN_ID}`;
+const F3D = { ...F3, "xr:sesSender": ALIGNED, "xr:sesIdentity": DOMAIN_ID };
+const f3d = allStacks(buildApp({ context: F3D }).app);
+
+test("SIGNUP-NO-EMAIL pass (no domain, xr:sesIdentity): staging sends as an address of the verified domain identity, granted on that address and that domain only", () => {
+  const t = tpl(f3d, "xr-staging");
+  assert.equal(senderOf(t), ALIGNED);
+  assert.deepEqual(sesStatements(t).map((st) => ({ a: st.Action, r: st.Resource })), [{ a: ["ses:SendEmail", "ses:SendRawEmail"], r: [identity(ALIGNED), identity(DOMAIN_ID)] }]);
+  assert.deepEqual([...senderFindings(t, NO_DOMAIN), ...noDomainFindings(t), ...taskSettingFindings(t, SETTINGS, "staging"), ...bypassFindings(f3d)], []);
+  assert.equal(senderOf(tpl(f3d, "xr-production")), `no-reply@${DEFAULT_DOMAIN}`, "production on its domain is untouched");
+  // edge mode takes it the same way
+  const e = allStacks(buildApp({ context: { ...EDGE, "xr:sesSender": ALIGNED, "xr:sesIdentity": DOMAIN_ID } }).app);
+  for (const name of ["xr-staging", "xr-production"]) assert.deepEqual(senderFindings(tpl(e, name), NO_DOMAIN), [], name);
+  assert.deepEqual(bypassFindings(e), []);
+});
+
+test("SIGNUP-NO-EMAIL fail: xr:sesIdentity with a domain, off-shape, or not the sender's domain stops synth in words; the checks catch a grant on another domain", () => {
+  assert.throws(() => buildApp({ context: { "xr:sesIdentity": `staging.${DEFAULT_DOMAIN}` } }), /xr:sesIdentity is only for xr:domain=none/);
+  for (const bad of ["Staging.Sample.Example", "*.sample.example", "sample", 7])
+    assert.throws(() => buildApp({ context: { ...F3D, "xr:sesIdentity": bad } }), /xr:sesIdentity must be one lower-case domain name/, String(bad));
+  assert.throws(() => buildApp({ context: { ...F3, "xr:sesIdentity": DOMAIN_ID } }), /xr:sesSender must be an address @staging\.lab\.sample\.example when xr:sesIdentity/);
+  const nd = tpl(f3d, "xr-staging");
+  const other = clone(nd); sesStatements(other)[0].Resource = [identity(ALIGNED), identity("elsewhere.example")];
+  assert.ok(senderFindings(other, NO_DOMAIN).some((l) => l.includes("not only the sender's identity")));
+  assert.ok(bypassFindings([{ name: "xr-staging", region: "ca-central-1", template: other }]).some((l) => l.includes("not a resource this stack defines")));
+  const parent = clone(nd); sesStatements(parent)[0].Resource = [identity(ALIGNED), identity("sample.example")];
+  assert.ok(senderFindings(parent, NO_DOMAIN).some((l) => l.includes("not only the sender's identity")), "a parent domain is another identity");
+});
+
 test("SES-SENDER: synth's sender rule is the app loader's (review n2: the two copies of the pattern never drift)", () => {
   const src = readFileSync(join(HERE, "..", "..", "..", "api", "src", "platform", "config", "settings.ts"), "utf8");
   const m = /export const SES_SENDER_PATTERN = (\/.*\/);\n/.exec(src);
