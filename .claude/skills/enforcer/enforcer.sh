@@ -934,6 +934,10 @@ c16 "$LIVE" "$NOW" "$prev_msg"
 c17 "$NOW" "$prev_msg"
 c18 "$T/outside-deps-watch.py" "" "$NOW" "$prev_msg"
 c19 "$MAIN/$P/STATE.md" "$T/cockpit-data.py" "$NOW"
+# P-1117 FOUNDER-CLICK: a PR only the founder merges (label founder-click), green 10+ min, joins C19's founder list (no new
+# check: A529's cap of 21). Unreadable is said on the list, never left out. Undo: delete these three lines.
+if [ -f "$T/founder-click-list.py" ]; then fc=$(GITHUB_REPOSITORY="$REPO" GITHUB_TOKEN="$TOKEN" python3 -I "$T/founder-click-list.py" list 2>&1) \
+  || fc="founder-click: unreadable ($(tail -1 <<<"$fc" | cut -c1-80)) -> Lead: check the founder-click PRs by hand"; [ -n "$fc" ] && PENDING="$fc${PENDING:+$'\n'}$PENDING"; fi
 c20 "$free" "$SESS" "$NOW"
 c21 "$CANARY" "$NOW" "$SESS" "$LIVE"   # the live file always: missing or unreadable is a FAIL, never a silent PASS (Copilot, #5506)
 
