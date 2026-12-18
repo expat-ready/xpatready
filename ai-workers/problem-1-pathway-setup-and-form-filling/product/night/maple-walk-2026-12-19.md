@@ -1,6 +1,6 @@
 # Maple & Harbour set-up on staging: Sat 19 Dec, 10:00 to 12:00 IST (P-1120)
 
-Written by Lead 21, 18 Dec 21:10 IST; updated for the 08:00 page. The desk drives the browser. Row: DEMO-FIRM-MAPLE in `BACKLOG.md`. No password, code, key or mailbox address is written here or in the walk note (P-1097: they live only in AWS Secrets Manager).
+Written by Lead 21, 18 Dec 21:04 IST; updated for the 08:00 page. The desk drives the browser. Row: DEMO-FIRM-MAPLE in `BACKLOG.md`. No password, code, key or mailbox address is written here or in the walk note (P-1097: they live only in AWS Secrets Manager).
 
 ## Before 10:00
 1. **Version.** Staging deploys itself on each app merge. Now: main 62d5e9288f, deployed 18 Dec 20:41 IST (run 50323549188, green). At 09:50 the Lead names the version in the 08:00 page's last line. Expected: tonight's merges on top of this one.

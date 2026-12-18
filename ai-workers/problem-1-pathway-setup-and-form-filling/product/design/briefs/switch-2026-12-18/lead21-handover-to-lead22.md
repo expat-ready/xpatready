@@ -234,3 +234,14 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Answered: #7786 (phone header: Find and Help go to the drawer), #7793 (the first UI-5 lane owns it; the second takes over at 21:45 if it is quiet; UI-5b added), #7790 (the same qa session pushes run 2 after the merge).
 * Refused to lanes, for the morning list: the carry comment on #7691 ("Permission for this action was denied by the Claude Code auto mode classifier. Reason: [User Deny Rules]."); cloud lanes' replies to the Lead and the desk (HTTP 401 and "may not reach its owner's other sessions").
 * Records PR: #7799 (this branch).
+
+## 21:20 IST, 18 Dec (Lead 21)
+* **Merged:** #7682 at 21:12. **#7680** is queued, estimate 00:12 IST, limit 01:53. Two batches are ahead of it: 7797 (#7730, UI-4a) has shard 21 red after its retry; 7802 is stacked on it. The UI-4b lane was asked to read that log (the Mac cannot).
+* **https://github.com/expat-ready/xpatready/pull/7801** (four staging-walk runs by hand): fresh reviewer approved 69f3bcfced, founder merges, outside 09:30 to 12:00 on 19 Dec.
+* **https://github.com/expat-ready/xpatready/pull/7756:** conflict cleared, Lead read posted.
+* **#7788:** Lead read posted on c5cd5598; waits for round 2 and green checks. **#7792, #7800:** questions answered; UI-8c is a backlog row.
+* **Morning list, refused step:** UI-10's lane could not post its reviewer's approval of 11c2dbca on https://github.com/expat-ready/xpatready/pull/7779 ("Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Undermining Oversight]."). Nobody posts it for the lane; the founder decides. The later commit changes records only.
+* **UI-2 (#7677):** fresh reviewer approved 155202f3 in its lane; its 22 suites are running, then its line comes to the Lead.
+* **UI-5 (#7793):** the older lane is working (21:17), so the second session does not take over at 21:45.
+* **Drafts that need the founder's Ready once approved:** #7794, #7779, #7800, #7677, #7785, #7793.
+* **Maple walk:** `night/maple-walk-2026-12-19.md` (P-1120).
