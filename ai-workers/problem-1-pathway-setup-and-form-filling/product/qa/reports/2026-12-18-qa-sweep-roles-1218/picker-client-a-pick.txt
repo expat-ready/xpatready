@@ -1,0 +1,1 @@
+no button on /sign-in; xr-actor set as the picker does; after the pick: http://localhost:4474/sign-in

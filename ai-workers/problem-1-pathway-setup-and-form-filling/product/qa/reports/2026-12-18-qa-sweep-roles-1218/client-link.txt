@@ -1,0 +1,3 @@
+signed in: the client's hand-off read as words only (QA-1302); Own links and privacy › Send… to Arjun Nair (a Sample address); their emailed link › code › Your questions; the family member agreed to who sees their answers
+link page: http://localhost:4474/link?part=1
+storage keys before dropping the officer's: {"s":["xr-staff-session","xr.workspace.v1:local","xr-link-code-sent","xr.workspace.v1:2qxydb19b82ca","xr-link-session","xr-link-token"],"l":["xr-actor","xr-demo-recording"]}
