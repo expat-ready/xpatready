@@ -26,9 +26,9 @@ export function useUnassignedCount(me: Me | null) {
 }
 
 /** UI-3b (R1.80, UI-SHELL-POLISH concept §2 "Leads stays in the one shell", F1): Sales' own pages that the staff menu does
- *  not list (Leads and Prospects are its Work entries, Web form its Firm entry), beside the page as the settings hub's menu
- *  is, a row of links on a phone. Until UI-5 makes People to merge and Message many actions on the Leads page and the hub
- *  takes the settings (concept §2), this keeps every Sales page one click away. Null for a person with none of them. */
+ *  not list (Leads and Prospects are its Work entries, Web form its Firm entry), beside the page from 1280 px as the settings hub's menu
+ *  is, a row of links above the page below that (break M1). Until UI-5 makes People to merge and Message many actions on the Leads page and the hub
+ *  takes the settings (concept §2), this keeps every Sales page one click away. Nothing is drawn for a person with none of them. */
 function SalesMenu({ me }: { me: Me }) {
   const pairs = useQuery({ ...reviewQuery("OPEN"), enabled: can(me, REVIEW_KEY), retry: false }), toReview = pairs.data?.openCount ?? pairs.data?.items.length ?? 0;
   const pages = [
@@ -46,14 +46,14 @@ function SalesMenu({ me }: { me: Me }) {
   const item = ({ isActive }: { isActive: boolean }) => cn(itemClass(isActive), "justify-between gap-2");
   const head = (t: string) => <p className="flex h-8 items-center px-3 font-heading text-sm font-semibold text-text">{t}</p>;
   return (
-    <nav aria-label="Sales" className="mb-4 flex flex-wrap items-center gap-x-1 gap-y-1 md:mb-0 md:block md:w-52 md:shrink-0" data-sales-menu>
-      {unassigned || pages.length ? <div className="contents md:block">{head("Sales")}
+    <nav aria-label="Sales" className="mb-4 flex flex-wrap items-center gap-x-1 gap-y-1 xl:mb-0 xl:block xl:w-52 xl:shrink-0" data-sales-menu>
+      {unassigned || pages.length ? <div className="contents xl:block">{head("Sales")}
         {unassigned ? <Link to="/front-office/leads?view=unassigned" className={item({ isActive: false })} data-sales-link="unassigned">
           <span>Unassigned leads</span>{/* Orange is kept for "needs you" (P-473): unassigned leads wait for someone to take them. */}
           <span data-unassigned-badge className="rounded-lg bg-warn/15 px-1.5 py-0.5 text-xs font-medium text-text-warn">{unassigned} unassigned</span></Link> : null}
         {pages.map((l) => <NavLink key={l.to} to={l.to} className={item} data-sales-link={l.to}>
         <span>{l.label}</span>{l.count ? <span data-dup-count className="rounded-lg bg-text/5 px-1.5 py-0.5 text-xs font-medium text-text" aria-label={`${l.count} to review`}>{l.count}</span> : null}</NavLink>)}</div> : null}
-      {settings.length ? <div className="contents md:mt-4 md:block">{head("Sales settings")}{settings.map((l) => <NavLink key={l.to} to={l.to} className={item} data-sales-link={l.to}>{l.label}</NavLink>)}</div> : null}
+      {settings.length ? <div className="contents xl:mt-4 xl:block">{head("Sales settings")}{settings.map((l) => <NavLink key={l.to} to={l.to} className={item} data-sales-link={l.to}>{l.label}</NavLink>)}</div> : null}
     </nav>
   );
 }
