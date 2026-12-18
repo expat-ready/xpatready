@@ -16,7 +16,9 @@ Which of them are OUTSIDE the cap (never counted, always pass, summary starts "o
     and is not counted, so an idle or unfinished PR never TAKES a slot (#6527, #7039 at 16:1x IST). Exception
     (review I1): a PR that already holds a slot (its head, or an earlier head of its own within FIXRED_DEPTH) keeps it
     while unapproved, "reserved": a comment Approve names one head, so every push or a Changes line would otherwise
-    free the slot, hand it on, and on re-approval overflow the cap or dequeue a queued PR. The label `review: approved`
+    free the slot, hand it on, and on re-approval overflow the cap or dequeue a queued PR. The reservation lapses
+    after WIP_RESERVE_HOURS (4) unapproved, counted from the later of the head's commit and the last Reviewer line
+    naming the head (review round 2: an abandoned PR must not hold a slot again). The label `review: approved`
     counts as approved until removed (the label guard takes it off a push with no Approve line, P-318 (1)).
 A PR whose files or comments cannot be read fails closed (exit 1, nothing posted).
 The decision for approved product PRs (cap 8, WIP_CAP overrides):
@@ -45,6 +47,7 @@ Undo (P-1115): git revert of the PR that added "approved" here (back to every op
 import importlib.util, json, os, re, sys, urllib.request
 
 CAP = int(os.environ.get("WIP_CAP", "8"))
+RESERVE_H = float(os.environ.get("WIP_RESERVE_HOURS", "4"))   # review round 2: a reserved slot lapses after this
 FIXRED_DEPTH = 6   # fix-own-red: how many commits before the head are searched for this PR's earlier slot
 LABEL = "finish-list"
 APPROVED = "review: approved"
@@ -106,7 +109,31 @@ def approved(pr):
 
 def own_slot(pr):
     """This PR already holds a slot: its head's run gave one (prior), or an earlier head of its own did (kept)."""
+    if pr.get("reserve_expired") and not approved(pr):
+        return False   # round 2: unapproved for over RESERVE_H hours -> the reservation lapses, the slot is freed
     return pr.get("prior") == "success" or bool(pr.get("kept"))
+
+
+def _t(iso):
+    import datetime
+    return datetime.datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
+
+
+def unapproved_hours(commits, comments, head, now=None):
+    """Hours since the later of the head commit's committer date and the newest writer "Reviewer:" line naming the head
+    (a Changes after an Approve), i.e. how long this head has stood unapproved. Unreadable dates -> 0 (kept)."""
+    import time
+    try:
+        t = _t(((commits[0].get("commit") or {}).get("committer") or {}).get("date"))
+    except Exception:
+        return 0.0
+    for c in comments or []:
+        if re.search(r"^\s*reviewer:.*\b" + head[:7], re.sub(r"[*_`]", "", c.get("body") or ""), re.I | re.M):
+            try:
+                t = max(t, _t(c.get("created_at")))
+            except Exception:
+                pass
+    return ((now or time.time()) - t) / 3600.0
 
 
 def kept_from(number, commits, runs_of, depth=None):
@@ -140,13 +167,14 @@ def decide(prs, cap=CAP, repo=None):
     prs = sorted((p for p in prs if checked(p, repo)), key=lambda p: int(p["number"]))
     prod = [p for p in prs if outside(p) is None]
     n, f = len(prod), sum(1 for p in prod if LABEL in labels(p))
+    r = sum(1 for p in prod if not approved(p))
     held = [p for p in prod if p.get("prior") == "success"]
     kept = [p for p in prod if p not in held and p.get("kept")]
     fin = [p for p in prod if p not in held and p not in kept and LABEL in labels(p)]
     rest = [p for p in prod if p not in held and p not in kept and p not in fin]
     order = held + kept + fin + rest
     slot = {int(p["number"]): i for i, p in enumerate(order)}
-    head = "%d approved product PRs, %d on the finish list (cap %d; finish-list PRs count; P-1115: unapproved PRs are not counted unless they already hold a slot)" % (n, f, cap)
+    head = "%d counted product PRs (%d approved, %d reserved), %d on the finish list (cap %d; finish-list PRs count; P-1115: unapproved PRs are not counted; a slot is reserved %g h at most)" % (n, n - r, r, f, cap, RESERVE_H)
     out = []
     for p in prs:
         why = outside(p)
@@ -228,6 +256,7 @@ def post(dry=False):
             p["prior"] = "success" if given(runs) else None
             if not app_files(p) or "urgent" in labels(p) or p["head"]["ref"].startswith("dependabot/"):
                 continue   # approval and fix-own-red matter only for a product PR
+            comments = []
             if APPROVED in labels(p):
                 p["approved"] = True
             else:
@@ -238,11 +267,15 @@ def post(dry=False):
                     if len(got) < 100:
                         break
                 p["approved"] = RG.comment_approve(comments, p["head"]["sha"]) is not None
+            if p["prior"] and p["approved"]:
+                continue   # its head holds a slot and is approved (rule 1)
+            back = api("%s/repos/%s/commits?sha=%s&per_page=%d" % (root, repo, p["head"]["sha"], FIXRED_DEPTH + 1), token)
+            if not p["approved"]:   # round 2: how long unapproved (since the head's commit or the last Reviewer line on it)
+                p["reserve_expired"] = unapproved_hours(back, comments, p["head"]["sha"]) > RESERVE_H
             if p["prior"]:
-                continue   # its head already holds a slot (rule 1), approved or not: reserved
+                continue
             # fix-own-red / reserve: an earlier head of this PR's own branch held a slot for this PR (approved or not:
             # a push awaiting its new Approve keeps the slot, so it is never given away and re-taken: review I1)
-            back = api("%s/repos/%s/commits?sha=%s&per_page=%d" % (root, repo, p["head"]["sha"], FIXRED_DEPTH + 1), token)
             p["kept"] = kept_from(p["number"], back, wip_runs)
     except Exception as e:   # fail closed: no partial count is posted
         print("wip-cap: cannot read a PR's files, comments or checks (%s); nothing was posted" % e); return 1
@@ -317,6 +350,21 @@ def selftest():
     ok("I1-A: a push awaiting its new Approve keeps the slot (reserved); #609 still fails", g[608] == "success" and g[609] == "failure")
     g = got(eight[:7] + [pr(608, kept="e" * 40), pr(609)])
     ok("I1-A: re-approved, still exactly 8 pass (no 9th)", g[609] == "failure" and sum(1 for v in g.values() if v == "success") == 8)
+    # review round 2: a reservation lapses after RESERVE_H hours unapproved
+    g = got([pr(601, lab=(), prior="success", ) | {"reserve_expired": True}] + eight[1:] + [pr(609)])
+    ok("round 2: unapproved past the limit -> outside, the slot goes to the waiting #609", g[601] == "success" and g[609] == "success"
+       and outside(pr(601, lab=(), prior="success") | {"reserve_expired": True}) is not None)
+    g = got(eight[:7] + [pr(608, lab=(), kept="e" * 40) | {"reserve_expired": True}, pr(609)])
+    ok("round 2: a push left unapproved past the limit frees the slot too", g[609] == "success")
+    ok("round 2: an approved PR never lapses (the flag reads only while unapproved)", outside(pr(610, prior="success") | {"reserve_expired": True}) is None)
+    hh = "%040x" % 0xbeef
+    T0 = _t("2026-12-18T00:00:00Z")
+    cm = [{"commit": {"committer": {"date": "2026-12-18T00:00:00Z"}}}]
+    ok("unapproved_hours: from the head commit", abs(unapproved_hours(cm, [], hh, T0 + 5 * 3600) - 5) < 0.01)
+    ok("unapproved_hours: from a later Reviewer line on the head (a Changes)", abs(unapproved_hours(cm, [{"body": "Reviewer: Changes " + hh, "created_at": "2026-12-18T03:00:00Z"}], hh, T0 + 5 * 3600) - 2) < 0.01)
+    ok("unapproved_hours: an unreadable date keeps the slot (0 h)", unapproved_hours([{}], [], hh, T0) == 0.0)
+    rs2 = [x for p, c, x in decide([pr(601, lab=(), prior="success")] + eight[1:], 8, "o/r") if p["number"] == 601][0]
+    ok("round 2 nit: the summary says counted, approved and reserved", "8 counted product PRs (7 approved, 1 reserved)" in rs2)
     # the commit walk (review N1): newest first, head skipped, depth, a merged-in commit of another PR
     rr = {"c1": [{"conclusion": "success", "external_id": "pr-7", "output": {"summary": "within the WIP cap"}}],
           "m0": [{"conclusion": "success", "external_id": "pr-9", "output": {"summary": "within the WIP cap"}}],
@@ -355,13 +403,13 @@ def selftest():
     g = got(nine, cap=5)
     ok("WIP_CAP 5: #106-#109 fail", [g[n] for n in range(101, 110)] == ["success"] * 5 + ["failure"] * 4)
     over = [s for p, c, s in decide(nine, 8, "o/r") if c == "failure"][0]
-    ok("the failure says the count, the cap and the fix", "9 approved product PRs" in over and "cap 8" in over and "finish-list.txt" in over)
+    ok("the failure says the count, the cap and the fix", "9 counted product PRs (9 approved" in over and "cap 8" in over and "finish-list.txt" in over)
     # P-1115: only approved product PRs count
     twenty = [pr(n, lab=() if n not in (803, 811, 819) else (APPROVED,)) for n in range(801, 821)]
     g = got(twenty)
     ok("20 open product PRs, 3 approved: all 20 pass, 3 counted", set(g.values()) == {"success"} and len(g) == 20 and prod(twenty) == {803, 811, 819})
     s20 = [x for p, c, x in decide(twenty, 8, "o/r") if p["number"] == 801][0]
-    ok("an unapproved PR's summary starts \"outside\" (no slot given) and says why", s20.startswith("outside") and "not approved yet" in s20 and "3 approved product PRs" in s20)
+    ok("an unapproved PR's summary starts \"outside\" (no slot given) and says why", s20.startswith("outside") and "not approved yet" in s20 and "3 counted product PRs" in s20)
     g = got(nine + [pr(n, lab=()) for n in range(150, 160)])
     ok("9 approved among 19 open: only the 9th approved (#109) fails; the 10 unapproved pass", g[109] == "failure" and all(g[n] == "success" for n in range(150, 160)))
     h = "%040x" % (0xabc0000 + 901)
@@ -380,7 +428,7 @@ def selftest():
     ok("fix-own-red: #608's new head keeps its slot over a finish-list PR (#609) and a newer one (#610)", g[608] == "success" and g[609] == g[610] == "failure")
     ks = [x for p, c, x in decide(full, 8, "o/r") if p["number"] == 608][0]
     ok("the fix-own-red summary names the earlier head", "fix-own-red" in ks and "ffffffffffff" in ks)
-    ok("fix-own-red counts in the 8 (it keeps, not adds, a slot)", "10 approved product PRs" in ks)
+    ok("fix-own-red counts in the 8 (it keeps, not adds, a slot)", "10 counted product PRs" in ks)
     g = got([pr(n, prior="success") for n in range(601, 609)] + [pr(609, kept="f" * 40)])
     ok("fix-own-red always passes, even with 8 heads already holding slots", g[609] == "success")
     ok("given(): only this PR's own earlier slot counts (external_id pr-<N>), never an outside pass or another PR's run",
