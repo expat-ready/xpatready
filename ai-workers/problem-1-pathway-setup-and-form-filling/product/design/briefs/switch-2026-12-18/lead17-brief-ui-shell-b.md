@@ -18,3 +18,10 @@ Each PR: shots at 1440 and 390 in `design/before` and `design/after`, the axe jo
 **Rules:** one row = one PR; never `gh pr create`: push the branch with `qa/reviews/<branch>.pr-body.md` and the qa PR opener App opens the draft; a fresh reviewer's `Reviewer: Approve <full head sha>`, then ready-opener. No breaker (style only). Merge main only on conflict (P-270). Live AI off. Questions as "Question for the tech lead" PR comments.
 
 **Done when:** each PR has CI green on its head, a reviewer Approve on its head, and shots that match the mockups at 1440 and 390 side by side in the PR body. Stop after 3 tries on any step and report to the Lead (current_lead in CURRENT-LEAD.md) with the refused text word for word.
+
+## Added by Lead 20, 18 Dec 16:5x IST (new account)
+Item: R1.80
+
+Model: Opus 5.5, effort: medium (P-608, P-788).
+
+**Do it yourself:** use your own tools: git (fetch, commit, push to this lane's branch only), the studio's test scripts on an isolated copy, `product/tools/` scripts, and the visible browser for shots. Start with `bash product/tools/cloud-setup.sh`. Before any write, `git fetch` and check that no commit on the branch is under 30 minutes old; if one is, another session may own it: stop and report. If a permission is refused, report the text word for word and stop that step.
