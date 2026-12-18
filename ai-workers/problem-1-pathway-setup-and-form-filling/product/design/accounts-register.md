@@ -20,3 +20,12 @@ The tech lead keeps this list. **No secrets, no names, no email addresses, no ac
 **Secret names:** `expatready/<env>/<PF-24 setting name>` in Secrets Manager ca-central-1 (for example `expatready/staging/PLATFORM_STRIPE_SECRET_KEY`); never in a file, chat or the repository.
 
 **Rule (A94):** every new outside account gets a row here the day it is created, before anything depends on it; the outside-dependency register (`design/outside-dependencies.md`, P-618) tracks when each is needed.
+
+## Manual console settings (P-1105 follow-up, Lead 15, 18 Dec; checked by CONSOLE-SETTINGS-CHECK once built)
+
+Every setting made by hand in an outside console gets a row here the day it is made, so nothing lives only in someone's memory. Values that are secrets never go here; a DNS verification token is public, but only its kind is written.
+
+| # | Where | Setting | Why | Made by · date | How a check reads it | Don't remove |
+|---|---|---|---|---|---|---|
+| M1 | Cloudflare DNS · expatready.com (apex @) | TXT `google-site-verification=…` for the Google Search Console **Domain property** | proves ownership of the product domain to Google (Google sign-in verification, CR-735; GOOGLE-VERIFY-PREP pack §5) | the founder with Desk 6 · 18 Dec 2026 | public DNS TXT lookup of the apex | **yes**: removing it drops Google's ownership proof |
+| M2 | Cloudflare DNS · expatready.com (apex @) | an older TXT `google-site-verification=…` | unknown origin (existed before 18 Dec) | unknown · before 18 Dec 2026 | public DNS TXT lookup of the apex | keep until its origin is known (ask in GOOGLE-ORG-SETUP) |
