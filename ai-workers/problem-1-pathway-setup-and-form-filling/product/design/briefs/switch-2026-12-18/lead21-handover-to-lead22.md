@@ -121,3 +121,7 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7752: read line posted on d533af12. Stays a draft until 7754 merges; follow-up: create the App token after the wait.
 * https://github.com/expat-ready/xpatready/pull/7742: change needed, no read line. 12 merged bugs waiting for a retest are missing from the dates (Film 1 about 2.5 h, R1 about 4 h too early). Its dates are not to be quoted until a fresh run.
 * Next reads: 7723, 7747 (whole diff), the question on 7669.
+
+* https://github.com/expat-ready/xpatready/pull/7723: read line posted on 59cce987; a draft until after Sunday (P-1102).
+* https://github.com/expat-ready/xpatready/pull/7679 ruling: part 21 is a real focus bug in the questionnaire page, not this PR's change; UI-8 fixes it on its own branch `claude/ui8-open-case-panel` (replaces the separate branch asked for at 18:10). A fresh reviewer then gives its own line on the new head.
+* Next: 7747 whole diff, the question on 7669.
