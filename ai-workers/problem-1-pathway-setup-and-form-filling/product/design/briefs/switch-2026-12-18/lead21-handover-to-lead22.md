@@ -173,4 +173,4 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7736 and https://github.com/expat-ready/xpatready/pull/7741: every test green, only the slot is missing.
 * https://github.com/expat-ready/xpatready/pull/7742: green; the founder's merge.
 * UI-9 (https://github.com/expat-ready/xpatready/pull/7732): 18 of 27 older suites pass on its draft, 8 run again; it measures the Overview's 1.0 s budget against main (1.18-1.41 s on its machine, cause not known). Waits for #7679.
-* App view: the first line no longer says UNREADABLE when the sidebar was in fact read; LR-154's sign-in push is for a signed-out browser.
+* App view: `app-view-read` takes only app-view.js's own wording, so the first line must say UNREADABLE although the sidebar was read and the browser is signed in. LR-154 then asks for a sign-in push each time; one went out at 19:05. The fix is a pipeline change (a third state, "read by hand"), after Sunday.
