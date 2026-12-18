@@ -11,7 +11,7 @@ Read before writing (18 Dec, `gh api .../rulesets`): ruleset 27251848 requires `
 
 Mutation: none (a records file; no code).
 Duplicate check: searched `product/design/` (a9-gate-actionlint.md covers actionlint, LR-057's runner settings), open PRs (gh), `.mergify.yml` (no merge_protections rule); none.
-Docs read: none reachable (docs.mergify.com and docs.github.com are not on this container's network); the proposal marks the one condition to verify (`queue-position >= 0` in `success_conditions`) with a fallback.
+Docs read: none reachable (docs.mergify.com and docs.github.com are not on this container's network); the proposal marks the open question (does a merge protection with `queue-position >= 0` block queue entry under `auto_merge_conditions: true`?) and lands part 1 first as a `ruleset-trial`-label trial so a wrong answer holds one PR, not all.
 Explainer: once applied, a product PR can merge into main only from Mergify's queue, so the 8-PR cap and the finish-list order cannot be skipped by a hand merge.
 
 ## Risk

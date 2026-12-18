@@ -1,7 +1,7 @@
 # Proposal: main accepts a product merge only through the merge queue (ENFORCE-FINISH-FIRST item 5; P-1090, P-1093)
 
 Status: **proposal, not applied.** Rulesets are repository settings: the founder clicks them (or runs the one command
-below from his login). The lane changed nothing on GitHub. Pipeline files and this proposal are the founder's merge.
+below from the founder's login). The lane changed nothing on GitHub. Pipeline files and this proposal are the founder's merge.
 
 ## Why
 P-1090: rules enforced by tools, not text. Items 1-2 (wip-cap, finish-list) live in Mergify's queues; a product PR
@@ -12,7 +12,7 @@ only when Mergify's merge protections pass, and the protection for product files
 ## What exists now (read 18 Dec 2026 ~08:0x IST, `gh api repos/expat-ready/xpatready/rulesets`)
 * Ruleset 27251848 "main: PR + ci required" (active, `~DEFAULT_BRANCH`): rule `pull_request` (0 approvals, merge/squash/rebase allowed) and rule `required_status_checks`: `ci` (integration 15368, GitHub Actions), not strict. `bypass_actors: []`.
 * Ruleset 27251101 "main: no force push or delete (A)": `deletion`, `non_fast_forward`. Unchanged by this proposal.
-* Mergify (app id 10562) already posts two check runs on every PR head: **`Mergify Merge Protections`** and `Mergify Merge Queue` (seen on PR 7657's head, both `neutral` after its merge). `.mergify.yml` has `merge_protections_settings: auto_merge_conditions: true` and no `merge_protections` rule.
+* Mergify (app id 10562) already posts two check runs on every PR head: **`Mergify Merge Protections`** and `Mergify Merge Queue` (seen on PR 7657's head, both `neutral` after its merge). `.mergify.yml` has `merge_protections_settings: auto_merge_conditions: true` and no `merge_protections` rule; with that setting Mergify's check text on open PRs (7691) says "When all merge protections are satisfied, this pull request will be queued automatically", so merge protections may also gate **entry** to the queue, not only the merge.
 
 ## The change (two parts, applied together)
 
@@ -30,10 +30,16 @@ merge_protections:
     success_conditions:
       - queue-position >= 0
 ```
-To verify before merging (the lane could not reach docs.mergify.com from its container): that `queue-position >= 0`
-is accepted in `success_conditions` and holds for a PR while Mergify merges it from the queue (Mergify's own
-"Configuration" check on that PR validates the syntax; one product PR through the queue proves the rest).
-Fallback if it is not: `check-success = Mergify Merge Queue`.
+**Deadlock risk, to settle before this lands unscoped (reviewer round 1, I1).** If protections gate queue entry
+(`auto_merge_conditions: true`), `queue-position >= 0` cannot hold before a PR is queued, so no product PR would
+ever queue; `check-success = Mergify Merge Queue` has the same loop (and that check ended `neutral` on product PR
+7657, so it is no reliable signal). The lane could not reach docs.mergify.com from its container. So part 1 lands
+first **as a trial**, with one more `if` line, `- label = ruleset-trial`: only a PR carrying that label is touched.
+The trial passes when a product PR labelled `ruleset-trial` enters the queue and merges with `Mergify Merge
+Protections` success on its head; it fails when it sits unqueued with the protection pending (remove the label: the
+PR is back to today's route). Only after a pass does a second pipeline PR drop the label line. If the trial fails,
+the alternative is a condition that holds outside the queue too (to be chosen from Mergify's docs by someone who
+can read them), or no part 1 and only the Enforcer's after-the-fact C09.
 
 ### Part 2: ruleset 27251848, one more required check
 `Mergify Merge Protections` (integration 10562) joins `ci`. GitHub counts `success`, `neutral` and `skipped` as
@@ -68,13 +74,18 @@ another: a bypass actor (the Mergify app, or the founder's login that `merged_by
 **every** merge it makes, product included, which would undo the rule. The path scope in part 1 gives the intended
 effect without a bypass: the pipeline and records queues' PRs match no protection, so their merges pass.
 Emergency route (as now, `.mergify.yml` header: "the founder merging by hand"): for a product PR this now needs the
-founder to set the ruleset to "Evaluate" (Settings, Rules, Rulesets, the ruleset, Enforcement status) for the
-minute of the merge, then back to "Active". The Enforcer's C09 keeps listing any merge around the queue.
+founder to set the ruleset's Enforcement status to "Disabled" (Settings, Rules, Rulesets, the ruleset) for the
+minute of the merge, then back to "Active" ("Evaluate" is, as far as the lane knows, a GitHub Enterprise status:
+check which choices the page shows). While disabled, `ci` is not required either. The Enforcer's C09 keeps listing
+any merge around the queue. A fork's product PR can never enter a queue (`head-repo-full-name`), so it too needs
+this route.
 
 ## Founder's steps (in this order)
-1. Merge item 1 (wip-cap) and item 2 (finish-list) first, then the PR that adds part 1 to `.mergify.yml` (the lane
-   opens it on the tech lead's yes to this proposal). Wait for one product PR to merge through the queue with
-   `Mergify Merge Protections` green on its head.
+1. Merge the PR that adds part 1 **with the `label = ruleset-trial` line** to `.mergify.yml` (the lane opens it on
+   the tech lead's yes to this proposal; it does not depend on items 1-2, so its order among them is free). Put the
+   label on one ready, approved product PR and watch it: queued and merged with `Mergify Merge Protections` green →
+   merge the second PR that removes the label line, and wait for one unlabelled product PR to merge the same way.
+   Stuck unqueued → remove the label, stop here, tell the tech lead.
 2. GitHub, repository **Settings → Rules → Rulesets → "main: PR + ci required"**.
 3. Under **Require status checks to pass**, **Add checks**, type `Mergify Merge Protections`, pick the one from
    **Mergify**. Keep `ci`. Leave "Require branches to be up to date" off (as now).
@@ -82,11 +93,12 @@ minute of the merge, then back to "Active". The Enforcer's C09 keeps listing any
    Same thing from the founder's login, one command: `gh api -X PUT repos/expat-ready/xpatready/rulesets/27251848 --input <the JSON above saved as a file>`.
 5. Check: open any product PR that is not queued; its merge box shows "Required: Mergify Merge Protections"; a
    pipeline or records PR shows it passing.
-Undo: remove the check from the ruleset (step 3 in reverse); then delete part 1.
+Undo: revert part 1 first (a pipeline PR; or remove the `ruleset-trial` label during the trial), then remove the
+check from the ruleset (step 3 in reverse) if step 4 was done.
 
 ## Risks
-* A product PR merged while the protection's condition is evaluated wrongly would be held: step 1's proof run
-  catches it before the ruleset changes.
+* The protection's condition evaluated wrongly (the queue-entry loop above) holds product PRs out of the queue
+  even before the ruleset changes: the `ruleset-trial` scope limits that to one labelled PR.
 * Mergify down → no product merges (as today: the queue does them all).
 * Records-only and pipeline-only PRs are unaffected; a mixed PR (pipeline + product files) counts as product, as
   in the queues.
