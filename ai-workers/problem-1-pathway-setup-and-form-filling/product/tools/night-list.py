@@ -112,13 +112,15 @@ def held_rows(src, rows):
             if not re.search(r"/next\s+(screens|forms|runtime)\b|^[ \t*>-]*Kind\**:\**[ \t*]*build\b", b, re.I | re.M):
                 continue
             first = next((l for l in b.splitlines() if l.strip()), "")
-            nb = r"[^A-Za-z0-9_]"   # build-lane-cap.py's open_ok (review round 2, I1, I2, N2), as in lane-preflight.sh
+            nb, ex = r"[^A-Za-z0-9_]", r"(review|qa|evidence|main-red|P-214)"   # build-lane-cap.py's rules, whole values
             if (re.search(r"(^|%s)P-214(%s|$)" % (nb, nb), first)
-                    or re.search(r"^[ \t*>-]*(Kind|Tags?)\**:\**.*(^|%s)(P-214|main-red)(%s|$)" % (nb, nb), b, re.I | re.M)
+                    or re.match(r"^[ \t*>#`-]*(/qa|/next\s+evidence)(%s|$)" % nb, first, re.I)
+                    or re.search(r"^[ \t*>-]*Kind\**:\**[ \t*`]*%s[ \t*`]*$" % ex, b, re.I | re.M)
+                    or re.search(r"^[ \t*>-]*Tags?\**:\**(.*[,;])?[ \t*`]*%s[ \t*`]*([,;].*)?$" % ex, b, re.I | re.M)
                     or (not re.search(r"/next\s+(screens|forms|runtime)(%s|$)" % nb, first, re.I)
                         and (re.match(r"^[ \t*>#`-]*(/lead|/desk|Resume as Lead)(%s|$)" % nb, first, re.I)
-                             or re.search(r"^[ \t*>-]*Kind\**:\**[ \t*]*lead(%s|$)" % nb, b, re.I | re.M)))):
-                print("WARNING (P-1093, Lead 15): row %s: build-lane cap NOT checked: %s; not held (Lead or P-214, fail open)" % (r["n"], why), file=sys.stderr)
+                             or re.search(r"^[ \t*>-]*Kind\**:\**[ \t*`]*lead[ \t*`]*$", b, re.I | re.M)))):
+                print("WARNING (P-1093): row %s: build-lane cap NOT checked: %s; not held (Lead, P-214, qa, review or evidence: fail open)" % (r["n"], why), file=sys.stderr)
             else:
                 held[r["n"]] = "Rule P-1093: build start refused: %s, so nothing was checked." % why
         return held

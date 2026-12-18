@@ -44,7 +44,7 @@ if [ "${1:-}" = --hook ]; then
         || printf '%s\n' "$brief" | grep -qiE "^[[:space:]*>-]*Tags?[*]*:[*]*(.*[,;])?[[:space:]\`*]*$ex[[:space:]\`*]*([,;].*)?\$" \
         || { ! printf '%s\n' "$first" | grep -qiE "/next[[:space:]]+(screens|forms|runtime)($nb|\$)" \
              && { printf '%s\n' "$first" | grep -qiE "^[[:space:]*>#\`-]*(/lead|/desk|Resume as Lead)($nb|\$)" \
-                  || printf '%s\n' "$brief" | grep -qiE "^[[:space:]*>-]*Kind[*]*:[*]*[[:space:]*]*lead($nb|\$)"; }; }; then
+                  || printf '%s\n' "$brief" | grep -qiE "^[[:space:]*>-]*Kind[*]*:[*]*[[:space:]\`*]*lead[[:space:]\`*]*\$"; }; }; then
         warn="WARNING (P-1093): build-lane cap NOT checked: build-lane-cap.py could not run (exit $bcx: $(printf '%s' "$bc" | tail -1 | cut -c1-120)). Allowed: not a build start, or a Lead, P-214, qa, review or evidence start (fail open)."
       else
         bdeny "Rule P-1093: build start refused: build-lane-cap.py could not run (exit $bcx: $(printf '%s' "$bc" | tail -1 | cut -c1-160)), so nothing was checked."

@@ -15,7 +15,7 @@ live "$T/old.json" 1500 "screens a"
 brief() { printf '%s\nModel: Opus 5.5, effort: medium\nDone when: check-x.sh exits 0; stop after 3 tries.\nDuplicate check: searched BACKLOG; none.\nDo it yourself: git, gh, Read/Edit.\n' "$1"; }
 hook() {  # $1 sessions-live file, $2 brief first line -> $out (the hook's JSON or nothing)
   out=$(jq -n --arg p "$(brief "$2")" '{tool_name:"mcp__claude-code-remote__create_session",tool_input:{prompt:$p}}' \
-    | BUILD_LIVE="$1" bash "$TOOLS/lane-preflight.sh" --hook 2>&1); code=$?; }
+    | BUILD_LIVE="$1" BUILD_STARTS="${STARTS:-$T/starts.$RANDOM.tsv}" bash "$TOOLS/lane-preflight.sh" --hook 2>&1); code=$?; }
 denied() { jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null 2>&1 <<<"$out" && grep -q "$1" <<<"$out"; }
 hook "$T/five.json" "/next screens PL-11b"
 ok "5 build lanes: a 6th build start is refused (P-1093)" "$([ $code = 0 ] && denied "5 build lanes are running (cap 5" && echo 1)" "$out"
@@ -65,6 +65,12 @@ ok "the cap's script crashes: 'Kind: build; review after' is a build, denied (wh
 hook "$T/five.json" "Kind: build; review after
 /next runtime R9"
 ok "5 build lanes: 'Kind: build; review after' is a build, refused (whole value, Lead 15)" "$(denied "5 build lanes are running" && echo 1)" "$out"
+STARTS="$T/shared.tsv"; hook "$T/four.json" "/next screens PL-11b"; first=$out; hook "$T/four.json" "/next forms F2"; STARTS=
+ok "4 build lanes: two build starts in a row: the second is refused, the first was recorded (fresh review I1)" "$(! grep -q "P-1093" <<<"$first" && denied "5 build lanes are running" && echo 1)" "$first $out"
+hook "$T/five.json" "Brief PF-9
+Kind: lead, build
+/next runtime PF-9"
+ok "5 build lanes: 'Kind: lead, build' is a build, refused (whole value, fresh review I2)" "$(denied "5 build lanes are running" && echo 1)" "$out"
 hook "$T/five.json" "/qa after-merge"
 ok "5 build lanes: a qa start passes this rule" "$(! grep -q "P-1093" <<<"$out" && echo 1)" "$out"
 hook "$T/old.json" "Kind: review

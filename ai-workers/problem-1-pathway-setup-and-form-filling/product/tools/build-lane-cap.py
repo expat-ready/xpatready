@@ -21,10 +21,14 @@ lane-preflight.sh (open_ok in shell) and night-list.py.
 File: BUILD_LIVE, else the newest of ~/Library/Application Support/Claude/side-session-notes/{,*/}sessions-live.json.
   python3 -I build-lane-cap.py hook         brief on stdin: exit 0 allowed (silent, or a WARNING line on stdout when it
                                             failed open), exit 3 refused (the reason on stdout); any other exit: it crashed
+  python3 -I build-lane-cap.py record       brief on stdin: records a build start now in BUILD_STARTS (the hook does it
+                                            itself for every build start it allows)
   python3 -I build-lane-cap.py room         prints "<free build slots> <running build lanes>"; exit 1 "refresh first" line
   python3 -I build-lane-cap.py kind         brief on stdin: prints build, exempt or other
   python3 -I build-lane-cap.py --self-test  planted briefs and files, both ways; exit 1 on any FAIL
-Env: BUILD_CAP (default 5), BUILD_LIVE, BUILD_NOW (epoch, tests). No network, no model, US$0."""
+Allowed build starts are recorded (time, brief hash) in BUILD_STARTS, else build-starts.tsv beside the sessions file,
+and added to the count until a snapshot newer than them shows the lanes (fresh review I1: two starts in one window).
+Env: BUILD_CAP (default 5), BUILD_LIVE, BUILD_STARTS, BUILD_NOW (epoch, tests). No network, no model, US$0."""
 import glob, json, os, re, sys, time, datetime as d
 
 CAP = int(os.environ.get("BUILD_CAP", "5"))
@@ -55,7 +59,7 @@ NOBUILD = re.compile(r"\breview|\bevidence\b|\bP-214\b", re.I)
 # when the first line names /next screens|forms|runtime. Main-red for fail-open (I2): P-214 on the FIRST line, or a
 # `Kind:`/`Tag:` line naming P-214 or main-red (those are exempt anyway). Word edges [A-Za-z0-9_] as in lane-preflight.sh.
 LEAD_FIRST = re.compile(r"^[ \t*>#`-]*(/lead|/desk|Resume as Lead)(?![A-Za-z0-9_])", re.I)
-LEAD_KIND = re.compile(r"^[ \t*>-]*Kind\**:\**[ \t*]*lead(?![A-Za-z0-9_])", re.I | re.M)
+LEAD_KIND = re.compile(r"^[ \t*>-]*Kind\**:\**[ \t*`]*lead[ \t*`]*$", re.I | re.M)   # whole value (fresh review I2)
 BUILD_FIRST = re.compile(r"/next\s+(screens|forms|runtime)(?![A-Za-z0-9_])", re.I)
 MAINRED = re.compile(r"(?<![A-Za-z0-9_])P-214(?![A-Za-z0-9_])")
 
@@ -125,7 +129,7 @@ def build_title(t):
     return not NOTLANE.search(rest) and not NOBUILD.search(rest)
 
 
-def running(path, now):
+def running(path, now, brief=None):
     """(running build lanes, None) or (None, reason to refresh)."""
     try:
         j = json.load(open(path, encoding="utf-8"))
@@ -138,10 +142,11 @@ def running(path, now):
         return None, "sessions-live.json holds no session list"
     fa = ts(j.get("fetched_at")) if isinstance(j, dict) else None
     mt = os.path.getmtime(path)
-    age = now - (min(fa, mt) if fa is not None else mt)
+    snap = min(fa, mt) if fa is not None else mt
+    age = now - snap
     if age > FRESH:
         return None, "sessions-live.json is %d min old (over 20 min)" % (age // 60)
-    n = 0
+    n = len(recent_starts(snap, now) - {bhash(brief)})   # build starts this hook allowed after the snapshot (fresh review I1)
     for r in rows:
         if not isinstance(r, dict):
             return None, "sessions-live.json has a row that is not an object"
@@ -154,11 +159,42 @@ def running(path, now):
     return n, None
 
 
-def room(now=None):
+def starts_file():
+    return os.environ.get("BUILD_STARTS") or os.path.join(os.path.dirname(live_file()), "build-starts.tsv")
+
+
+def recent_starts(snap, now):
+    """The distinct briefs (by hash) of build starts allowed after the snapshot and within 20 min: lanes the snapshot
+    cannot show yet. A start the later preflight checks refused counts until the next snapshot; a retry of the same
+    brief counts once."""
+    got = set()
+    try:
+        for line in open(starts_file(), encoding="utf-8"):
+            p = line.rstrip("\n").split("\t")
+            if len(p) == 2 and re.fullmatch(r"\d+(\.\d+)?", p[0]) and float(p[0]) > max(snap, now - FRESH):
+                got.add(p[1])
+    except FileNotFoundError:
+        pass
+    return got
+
+
+def bhash(brief):
+    import hashlib
+    return hashlib.sha256((brief or "").encode()).hexdigest()[:16]
+
+
+def record(brief, now):
+    path = starts_file()
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("%d\t%s\n" % (now, bhash(brief)))
+
+
+def room(now=None, brief=None):
     """(free build slots, running build lanes, None) or (None, None, refusal line)."""
     now = now if now is not None else float(os.environ.get("BUILD_NOW") or time.time())
     path = live_file()
-    n, why = running(path, now)
+    n, why = running(path, now, brief)
     if why:
         return None, None, ("Rule P-1093: build start refused: %s, so the build lanes cannot be counted. Fix: refresh first "
                             "(the Founder desk rewrites sessions-live.json from the sessions API), then start again." % why)
@@ -180,12 +216,17 @@ def judge(brief):
     k = kind(brief)
     if k != "build":
         return 0, ""
-    free, n, why = room()
+    free, n, why = room(brief=brief)
     if why:
         return (0, warn(why.split(": build start refused: ")[-1].split(", so ")[0])) if open_ok(brief) else (3, why)
     if free <= 0:
         return 3, ("Rule P-1093: build start refused: %d build lanes are running (cap %d; finish-first). Fix: finish or end a "
-                   "build lane first; a main-red fix (a brief naming P-214), a review, qa or evidence lane is exempt." % (n, CAP))
+                   "build lane first; a brief with a `Tag: P-214` or `Kind: review|qa|evidence|main-red` line, or P-214 on "
+                   "its first line, is exempt." % (n, CAP))
+    try:   # the lane counts from now, before the desk's next snapshot shows it (fresh review I1)
+        record(brief, float(os.environ.get("BUILD_NOW") or time.time()))
+    except OSError as e:
+        return 0, "WARNING (P-1093): this build start could not be recorded (%s); the next start may not count it." % e
     return 0, ""
 
 
@@ -203,8 +244,9 @@ def selftest():
         json.dump({"fetched_at": fetched if fetched is not None else d.datetime.fromtimestamp(now - 60, IST).strftime("%Y-%m-%dT%H:%M:%S IST"), "sessions": rows}, open(p, "w"))
         os.utime(p, (now - 60, now - 60))
         return p
-    def run(brief, path):
+    def run(brief, path, starts=None):
         os.environ["BUILD_LIVE"], os.environ["BUILD_NOW"] = path, str(now)
+        os.environ["BUILD_STARTS"] = starts or os.path.join(tmp, "starts-%d.tsv" % len(os.listdir(tmp)))
         return hook(brief)
     b = "Brief X: /next screens PL-11b. Done when: ... stop after 3 tries."
     corpus = sorted(glob.glob(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "design", "briefs", "**", "*.md"), recursive=True))
@@ -275,6 +317,17 @@ def selftest():
     ok("idle 60 min, not running: not counted (5th... allowed)", run(b, idle) == (0, ""))
     arch = live(["screens a", "forms b", "runtime c", "x d", "y e"], isArchived=True)
     ok("archived rows are not counted", run(b, arch) == (0, ""))
+    st = os.path.join(tmp, "shared-starts.tsv")
+    ok("4 running: two build starts in a row: the first passes, the second is refused (fresh review I1)",
+       run(b, four, st) == (0, "") and run(b.replace("PL-11b", "PL-12"), four, st)[0] == 3)
+    ok("a retry of the same brief counts once (4 running, the same brief twice: both pass)",
+       run(b, four, os.path.join(tmp, "retry.tsv")) == (0, "") and run(b, four, os.path.join(tmp, "retry.tsv")) == (0, ""))
+    old = os.path.join(tmp, "old-starts.tsv"); open(old, "w").write("%d\tabc\n" % (now - 120))
+    ok("a start older than the snapshot is not counted again (the snapshot shows it)", run(b, four, old) == (0, ""))
+    ok("'Kind: lead, build' and 'Kind: lead-in work' are builds, refused at 5 lanes (whole value, fresh review I2)",
+       kind("Brief PF-9\nKind: lead, build\n/next runtime PF-9") == "build" and run("Brief PF-9\nKind: lead, build\n/next runtime PF-9", five)[0] == 3
+       and kind("Kind: lead-in work\n/next forms x") == "build" and kind("**Kind:** lead\nnotes /next screens") == "lead")
+    os.environ["BUILD_STARTS"] = os.path.join(tmp, "room.tsv")
     ok("room(): 1 free slot with 4 build lanes running", (os.environ.update(BUILD_LIVE=four) or room(now)[:2]) == (1, 4))
     print("build-lane-cap self-test: %d failed" % fails)
     return 1 if fails else 0
@@ -289,6 +342,11 @@ if __name__ == "__main__":
         if why:
             print(why)
         sys.exit(code)
+    if a == ["record"]:   # tests and tools: record a build start now (hook records allowed ones itself)
+        b = sys.stdin.read()
+        if kind(b) == "build":
+            record(b, float(os.environ.get("BUILD_NOW") or time.time()))
+        sys.exit(0)
     if a == ["kind"]:
         print(kind(sys.stdin.read())); sys.exit(0)
     if a == ["room"]:
