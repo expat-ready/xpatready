@@ -27,6 +27,8 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 
 ## Start here (next Lead)
 
+🎯 **P-1102 (18 Dec, to Sun 20 Dec): only what is in a film or what an investor touches.** NOW: main green + https://github.com/expat-ready/xpatready/pull/7667 on staging; Maple by screens (trial + test-card subscription); golden case by screens; STAGING-RECORDING-CONFIG; starter Sat 19, Parts 1-3 Sun 20; SHOW-PASSWORD, UI shell, AG1-RECOVER, TEAM-INVITE-MAIL-PROOF; GJ-RESCORE-SCREENS; GOOGLE-VERIFY-PREP; STAGING-NO-SEED-DEMO. AFTER SUNDAY: HUMAN-ONBOARDING-JOURNEY (automated), NO-TRIGGER-OFF-SQL, PRICING-STRIPE-SETUP-GUIDE, J91-PORTAL, BB-C..BB-F; BB-A/BB-B film-path bugs only.
+
 🆕 **Lead 15 07:4x IST 18 Dec (took over from Lead 14 at ~72%, P-446):** hand-over in the desk's side notes lead14-handover-2026-12-18.md (section HAND-OVER TO LEAD 15): main red for product PRs (NIGHTLY-RED-1218 critical path), finish-first P-1093 (≤5 build lanes, ≤8 open product PRs), bug exception P-1094 to 19 Dec 07:4x IST (BB-A running, BB-B next). **P-1096 (founder, "Yes, industry way"):** demo firm Maple is set up through the product's own screens on staging (sign-up, email confirm, authenticator by QR, Team invites with plus-addresses), never by scripts or seeding; HOLD all other staging-account work; rows DEMO-FIRM-MAPLE (desk drives), TEAM-INVITE-MAIL-PROOF (qa, after #7667), TRY-PAGE-WHOS-WHO (desk, artifact page).
 
 Lead 9 15:4x and Lead 5 06:0x IST Start-here lines (17 Dec) word for word in `history/STATE-2026-12-18-0749-lead15-moved-lines.md`; still in force as written.
