@@ -10,10 +10,9 @@ The desk starts these, after its canary lane has pushed. Opus 5.5 medium, cloud,
 | 3 | QA-1343 unknown client address (Major, film path) | `claude/film-majors-qa1343-clients-notfound` / #7627 | 76b978d00dbfdc7e3f6d8ca7757313eb442601db | 17 Dec 23:10 | lead20-brief-W1-qa1343-clients.md |
 | 4 | UI-8 open-a-case panel | `claude/ui8-open-case-panel` / #7679 | a88d0f9d676777e8528d9957c979c3bd21b8a381 | 07:30 | lead20-brief-W1-ui8-open-case.md |
 
-## Wave 2 (3): ready, no predecessor
+## Wave 2 (2): ready, no predecessor
 1. UI-10 tab row, new branch from main: its start condition (#7572 merged) is met. `lead17-speed-brief-UI-10.md`.
 2. UI-2 menu look, #7677 `claude/ui-shell-a-ui2-menu-look` 2b6e3989cc167fef4f5656279534a7f54fe97ab3, 08:37: finish; its review waits for #7631.
-3. CS-98s1a LMIA (Film 2), #7659 `claude/screens-cs98s1a-lmia-recruitment` bf129f0508380a6c96ba92bec2132c35c4ca97be, 10:20: only if a check is red. df19769c is on GitHub inside this branch, and the desk's table records an Approve in round 3.
 
 ## Wave 3 (4): after #7631 merges, or when quiet
 1. UI-5 Home and Leads, `claude/ui-shell-b-ui5-hold` 221515416ecd4898efacbe89e7c459bb110fceab, 11:59: carries UI-1a's commits, so it has the same conflict until #7631 merges. `lead17-brief-ui-shell-b.md` (UI-5 only).
@@ -31,4 +30,4 @@ UI-4b (after UI-1b and #7677) · UI-3 (after #7677) · UI-8b (after #7679) · cl
 #7630 and #7731 have merge-queue batches (do not push to either) · approved by the desk's table, waiting on the wip-cap: #7700, #7678, #7703, #7682, #7715 · #7730 (UI-4a, Approve recorded on its branch) · #7723 (Approve staged on its branch).
 
 ## Not found
-P-1117 (records and pipeline PRs first, founder-click label): no branch. It is PR 3 of `lead19-brief-pipe-finish-first-3.md`, one PR at a time, and PRs 1 and 2 are still being pushed; so probably not started. Flaky quarantine gap (L4): no branch and no brief.
+P-1117 now has https://github.com/expat-ready/xpatready/pull/7755 (pushed 16:24, after this list was made). #7659 is queued at the right head and needs no lane. Flaky quarantine gap (L4): no branch and no brief.
