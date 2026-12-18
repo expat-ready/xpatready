@@ -734,32 +734,39 @@ def table(fc):
 
 
 # ---------- 4. the check ----------
-# A line is a forecast when it has a forecast word and a date, or names a bar (Film 1, R1, a release, a milestone) or
-# "by" with a date after the day it is checked (IST). Its every date must be one of the forecast's own dates: the same
-# month and day, the same weekday and time when it gives them, and a date of the bar it names when it names one.
+# Each date in an added line is read on its own (review rounds 1-2, #7742):
+#   * a date before the day the check runs (IST) is a record ("merged 17 Dec", "was due 16 Nov"): never a forecast;
+#   * a date written after a decision row that DECISIONS.md holds (P-1107 …, "target", "agreed", "decided" with a P-row
+#     in the line) is the founder's decided target: not a forecast (it is his date, not ours);
+#   * any other date is a forecast date when the line has a forecast word (P50, P90, forecast, ETA, due, target, …), or,
+#     for a date after today, names Film 1, R1, a release, a milestone or "by".
+# A line with a forecast date needs forecast:<latest id>, and every forecast date must be one of that forecast's own
+# dates: the same month and day, the same weekday and time when it gives them, the date of the bar written before it.
 FORECAST_WORDS = re.compile(r"\bP50\b|\bP90\b|forecast|\bETA\b|\best\.|plan date|\bexpected\b|\blands?\b|done by|\bclos(e|es) by"
                             r"|\bdue\b|\btargets?\b|\bdeadline\b|\bfinish(es)?\b|\bready by\b|\bships?\b", re.I)
 SOFT = re.compile(r"\bby\b|\bFilm ?\d\b|\bR1\b(?![.\d])|\brelease\b|\bmilestone\b", re.I)
+MARKS = re.compile(r"(?P<f>\bP50\b|\bP90\b|forecast|\bETA\b|\bexpected\b|\blands?\b)|(?P<d>\bP-\d{2,5}\b|\btarget\b|\bagreed\b|\bdecided\b)", re.I)
+PROW = re.compile(r"\bP-(\d{2,5})\b")
 BAR_NAMES = {"film1": re.compile(r"\bFilm ?1\b|\bfilm1\b", re.I), "r1": re.compile(r"\bR1\b(?![.\d])")}
 MON = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec"
 WD = "Mon|Tue|Wed|Thu|Fri|Sat|Sun"
-STAMP = re.compile(rf"(?:\b(?P<wd>{WD})\w*,? )?\b(?P<d>\d{{1,2}}) (?P<mon>{MON})\w*\b(?:,? (?P<t>\d{{1,2}}:\d\d))?"
+STAMP = re.compile(rf"(?:\b(?P<wd>{WD})\w*,? )?\b(?P<d>\d{{1,2}}) (?P<mon>{MON})\w*\b(?:,? (?P<y>20\d\d)\b)?(?:,? (?P<t>\d{{1,2}}:\d\d))?"
                    rf"|\b(?P<wd2>{WD})\w* (?P<d2>\d{{1,2}})\b(?:,? (?P<t2>\d{{1,2}}:\d\d))?"
-                   rf"|\b20\d\d-(?P<m3>\d\d)-(?P<d3>\d\d)(?:[T ](?P<t3>\d\d:\d\d))?")
+                   rf"|\b(?P<y3>20\d\d)-(?P<m3>\d\d)-(?P<d3>\d\d)(?:[T ](?P<t3>\d\d:\d\d))?")
 MONTHS = MON.split("|")
 
 
 def stamp_spans(s):
-    """Every date in s as ((month 1-12 or None, day, weekday or None, 'HH:MM' or None), its position)."""
+    """Every date in s as ((month 1-12 or None, day, weekday or None, 'HH:MM' or None, year or None), its position)."""
     out = []
     for m in STAMP.finditer(s):
         if m.group("d"):
-            c = (MONTHS.index(m.group("mon")) + 1, int(m.group("d")), m.group("wd"), m.group("t"))
+            c = (MONTHS.index(m.group("mon")) + 1, int(m.group("d")), m.group("wd"), m.group("t"), m.group("y"))
         elif m.group("d2"):
-            c = (None, int(m.group("d2")), m.group("wd2"), m.group("t2"))
+            c = (None, int(m.group("d2")), m.group("wd2"), m.group("t2"), None)
         else:
-            c = (int(m.group("m3")), int(m.group("d3")), None, m.group("t3"))
-        out.append(((c[0], c[1], c[2], c[3].zfill(5) if c[3] else None), m.start()))
+            c = (int(m.group("m3")), int(m.group("d3")), None, m.group("t3"), m.group("y3"))
+        out.append(((c[0], c[1], c[2], c[3].zfill(5) if c[3] else None, int(c[4]) if c[4] else None), m.start()))
     return out
 
 
@@ -772,42 +779,62 @@ def days_in(s):
 
 
 def matches(c, a):
-    """Date c as written agrees with forecast date a in every part it gives."""
-    return c[1] == a[1] and c[0] in (None, a[0]) and c[2] in (None, a[2]) and c[3] in (None, a[3])
+    """Date c as written agrees with forecast date a in every part it gives (a year only when both give one)."""
+    return (c[1] == a[1] and c[0] in (None, a[0]) and c[2] in (None, a[2]) and c[3] in (None, a[3])
+            and (None in (c[4], a[4]) or c[4] == a[4]))
 
 
-def after_day(c, ref):
-    """c falls on a later day than ref, read in IST (a decision or merge dated today is a record, not a forecast)."""
+def day_cmp(c, ref):
+    """-1, 0 or 1: date c is before, on or after ref's day, read in IST (a month left out is ref's month)."""
     ref = ref.astimezone(timezone(timedelta(hours=5, minutes=30)))
     mo = c[0] or ref.month
-    y = ref.year + (1 if mo < ref.month - 6 else 0) - (1 if mo > ref.month + 6 else 0)
+    y = c[4] if len(c) > 4 and c[4] else ref.year + (1 if mo < ref.month - 6 else 0) - (1 if mo > ref.month + 6 else 0)
+    a, b = (y, mo, c[1]), (ref.year, ref.month, ref.day)
+    return (a > b) - (a < b)
+
+
+def decision_ids():
+    """The row numbers DECISIONS.md holds (its "| P-NNNN |" rows)."""
     try:
-        return (y, mo, c[1]) > (ref.year, ref.month, ref.day)
-    except ValueError:
-        return False
+        with open(os.path.join(PH, "DECISIONS.md"), encoding="utf-8") as h:
+            return {m.group(1) for l in h for m in [re.match(r"\| P-(\d{2,5}) \|", l)] if m}
+    except OSError:
+        return set()
 
 
-def verify_lines(added, fc, ref_time):
+def verify_lines(added, fc, ref_time, decided=None):
+    decided = decision_ids() if decided is None else decided
     fails, any_fc = [], False
     allowed = {b: [s for k in ("p50_ist", "p90_ist") if d.get(k) for s in stamps(d[k])] for b, d in (fc.get("dates") or {}).items()}
     every = [s for v in allowed.values() for s in v] or [s for d in fc.get("date_list", []) for s in stamps(d)]
     ref = ref_time or datetime.now(timezone.utc)
     for path, line in added:
-        st = stamps(line)
-        if path.endswith("completion-register.csv"):
-            cells = next(csv.reader([line]), [])
-            if not (len(cells) > 9 and stamps(cells[9])):
-                continue
-            st = stamps(cells[9])
-        elif not st or not (FORECAST_WORDS.search(line) or (SOFT.search(line) and any(after_day(c, ref) for c in st))):
+        register = path.endswith("completion-register.csv")
+        text = (next(csv.reader([line]), []) + [""] * 10)[9] if register else line
+        spans = stamp_spans(text)
+        if not spans:
+            continue
+        strong = register or bool(FORECAST_WORDS.search(line))
+        soft = bool(SOFT.search(line))
+        known = any(n in decided for n in PROW.findall(line))
+        marks = [(m.start(), "f" if m.group("f") else "d") for m in MARKS.finditer(text)]
+        named = [b for b, rx in BAR_NAMES.items() if rx.search(text) and b in allowed]
+        bars = sorted((m.start(), b) for b in named for m in BAR_NAMES[b].finditer(text))
+        fdates = []
+        for c, at in spans:
+            kind = ([k for pos, k in marks if pos <= at][-1:] or [None])[0]
+            when = day_cmp(c, ref)
+            if (kind == "d" and known) or when < 0:
+                continue                                     # the founder's decided date, or a record of the past
+            if strong or (soft and when > 0):
+                fdates.append((c, at))
+        if not fdates:
             continue
         any_fc = True
         m, short = re.search(r"forecast:(F-\d{8}T\d{4}Z)", line), line.strip()[:110]
-        named = [b for b, rx in BAR_NAMES.items() if rx.search(line) and b in allowed]
-        marks = sorted((m.start(), b) for b in named for m in BAR_NAMES[b].finditer(line))
         wrong = []
-        for c, at in (stamp_spans(cells[9]) if path.endswith("completion-register.csv") else stamp_spans(line)):
-            near = [b for pos, b in marks if pos <= at][-1:] or named   # the bar named last before the date, else any named
+        for c, at in fdates:
+            near = [b for pos, b in bars if pos <= at][-1:] or named   # the bar named last before the date, else any named
             ok = [x for b in near for x in allowed[b]] if near else every
             if not any(matches(c, x) for x in ok):
                 wrong.append(c)
@@ -867,32 +894,42 @@ def founder_facing(path):
     return path in FOUNDER_FILES or (path.startswith(FOUNDER_DIRS) and path.endswith(".md"))
 
 
-def verify(base, now):
+def verify(base, now, added=None, fc=None, plan=None, T=None, res=None):
+    """Exit 1 on any FAIL. added/fc/plan are read from git and state/ unless given (the self-test gives them)."""
+    if added is None:
+        added = founder_lines(base)
+        if added is None:
+            return 1
+    fc = jload("forecast.json", {}) if fc is None else fc
+    plan = jload("plan.json", {"rows": []}) if plan is None else plan
+    head_t = git("log", "-1", "--format=%cI", "HEAD").stdout.strip()
+    fails, any_fc = verify_lines(added, fc, now or (iso(head_t) if head_t else datetime.now(timezone.utc)))
+    if any_fc and not fc:
+        fails.append("FAIL a founder-facing forecast line was added but state/forecast.json is missing")
+    fails += plan_problems(plan.get("rows", []))
+    fails += bound_problems(fc)
+    T = task_times(jload("standards.json"), jload("standards-measured.json")) if T is None else T
+    fails += recomputed_problems(fc, plan, T, jload("resources.json") if res is None else res)
+    for x in fails:
+        print(x)
+    print(f"forecast check: {len(added)} added founder-facing lines, {len(plan.get('rows', []))} plan rows read, "
+          f"{'FAIL' if fails else 'PASS'} (latest {fc.get('id', 'none')})")
+    return 1 if fails else 0
+
+
+def founder_lines(base):
     diff = git("diff", "-U0", "--no-color", f"{base}...HEAD", "--", *FOUNDER_FILES, *FOUNDER_DIRS)
     if diff.returncode != 0:
         diff = git("diff", "-U0", "--no-color", base, "HEAD", "--", *FOUNDER_FILES, *FOUNDER_DIRS)
         if diff.returncode != 0:
-            print(f"FAIL forecast check: git diff against {base} failed: {diff.stderr.strip()[:120]}"); return 1
+            print(f"FAIL forecast check: git diff against {base} failed: {diff.stderr.strip()[:120]}"); return None
     added, path = [], None
     for l in diff.stdout.splitlines():
         if l.startswith("+++ "):
             path = l[6:] if l.startswith("+++ b/") else None
         elif l.startswith("+") and path and founder_facing(path):
             added.append((path, l[1:]))
-    fc = jload("forecast.json", {})
-    head_t = git("log", "-1", "--format=%cI", "HEAD").stdout.strip()
-    fails, any_fc = verify_lines(added, fc, now or (iso(head_t) if head_t else datetime.now(timezone.utc)))
-    if any_fc and not fc:
-        fails.append("FAIL a founder-facing forecast line was added but state/forecast.json is missing")
-    plan = jload("plan.json", {"rows": []})
-    fails += plan_problems(plan.get("rows", []))
-    fails += bound_problems(fc)
-    fails += recomputed_problems(fc, plan, task_times(jload("standards.json"), jload("standards-measured.json")), jload("resources.json"))
-    for x in fails:
-        print(x)
-    print(f"forecast check: {len(added)} added founder-facing lines, {len(plan.get('rows', []))} plan rows read, "
-          f"{'FAIL' if fails else 'PASS'} (latest {fc.get('id', 'none')})")
-    return 1 if fails else 0
+    return added
 
 
 # ---------- self-test ----------
@@ -981,7 +1018,7 @@ def self_test():
         ck(f"FAIL on hand-typed '{typed}'", any("hand-typed" in x for x in r([typed], now)))
     ck("a decision dated today naming Film 1 is a record, not a forecast", r(["Film 1 scope decided 18 Dec 10:1x IST"], now) == [])
     Th = {k: {"p50": v, "p90": v} for k, v in (("build:S", 2.0), ("checks:S", 0.5), ("review:S", 1.0), ("batch:product", 1.0), ("retest_row", 1.0))}
-    mk = lambda i, q, dep: {"id": i, "type": "product", "stage": "ready", "size": "S", "bar": "film1", "qa_rows": q, "depends_on": [{"id": x, "why": "file"} for x in dep]}
+    mk = lambda i, q, dep: {"id": i, "type": "product", "stage": "ready", "size": "S", "bar": "film1", "qa_rows": q, "files": [i + ".tsx"], "depends_on": [{"id": x, "why": "file"} for x in dep]}
     hr = {"build_lanes": 10, "reviewer_lanes": 4, "qa_lanes": 1, "lead_lanes": 1, "check_places": 2, "batch_size": {"product": 4, "pipeline": 4, "records": 6}}
     hb = bounds([mk("A", [1, 2], []), mk("B", [3], ["A"]), mk("C", [4], [])], Th, hr, {"film1": ["B"], "r1": ["A", "B", "C"]})
     # by hand: A merges at 2+0.5+1+1 = 4.5 h; B then runs 4.5 h to merge and 1 h of retest: CPM 10.0 h. qa holds one lane:
@@ -1001,11 +1038,29 @@ def self_test():
     hp = {"generated_by": "F-X", "rows": [mk("A", [1, 2], []), mk("B", [3], ["A"]), mk("C", [4], [])]}
     hf = {"id": "F-X", "dates": {"film1": {"p50_h": 12.0, "bounds": {"cpm_h": 10.0, "resource_h": 4.0}}, "r1": {"p50_h": 12.0, "bounds": {"cpm_h": 10.0, "resource_h": 4.0}}}}   # all three rows are Film 1 rows here
     ck("forecast.json agreeing with plan.json passes the recompute", recomputed_problems(hf, hp, Th, hr) == [])
-    he = json.loads(json.dumps(hf)); he["dates"]["film1"]["bounds"]["cpm_h"] = 1.0; he["dates"]["film1"]["p50_h"] = 2.0
+    he = json.loads(json.dumps(hf)); he["dates"]["film1"]["bounds"]["cpm_h"] = 1.0; he["dates"]["film1"]["bounds"]["resource_h"] = 1.0; he["dates"]["film1"]["p50_h"] = 2.0; he1 = he
     ck("a hand-lowered bound and finish in forecast.json fail the recompute", any("not plan.json's" in x for x in recomputed_problems(he, hp, Th, hr)))
     he = json.loads(json.dumps(hf)); he["dates"]["r1"]["p50_h"] = 9.0
     ck("a hand-lowered finish alone fails", any("under plan.json's bound" in x for x in recomputed_problems(he, hp, Th, hr) + bound_problems(he)))
     ck("plan.json from another run fails", any("written by" in x for x in recomputed_problems(hf, dict(hp, generated_by="F-Y"), Th, hr)))
+    # review round 2 (#7742): past records and the founder's decided dates are not forecasts; verify() runs the recompute
+    r2 = lambda lines: verify_lines([("x/STATE.md", l) for l in lines], fc, now + timedelta(minutes=30), decided={"1107", "1105"})[0]
+    ck("a decided date after its P-row is the founder's, not a forecast", r2(["P-1107 (founder): the agreed timeline stays, Film 1 by Sun 20 / Mon 21 Dec."]) == [])
+    ck("the founder's date beside the quoted forecast: only the forecast's date is checked",
+       r2([f"P-1107 (founder): Film 1 by Sun 20 / Mon 21 Dec; forecast:{fc['id']} P50 {p50}"]) == [])
+    ck("a wrong forecast date beside a decided one still FAILs",
+       any("not in" in x for x in r2([f"P-1107 (founder): Film 1 by Mon 21 Dec; forecast:{fc['id']} P50 {p50.replace(hhmm, other)}"])))
+    ck("a past record with a forecast word is a record", r2(["CR-735 was due 16 Nov; closed 17 Nov."]) == [])
+    ck("a decision's own wording quoted with its row", r2(["P-1105: the finish list (CR-735, due ~20 Dec) stays."]) == [])
+    ck("a P-row DECISIONS.md does not hold exempts nothing", any("hand-typed" in x for x in r2(["P-9999: Film 1 target Mon 21 Dec"])))
+    ck("a forecast word with today's date still counts", any("hand-typed" in x for x in r2(["Film 1 P50 18 Dec 23:00 IST"])))
+    ck("a date with a past year is a record", r2(["the earlier edition was expected until 12 Mar 2026"]) == [])
+    ck("a date with a later year is read as a forecast", any("hand-typed" in x for x in r2(["expected 12 Mar 2027"])))
+    import contextlib, io
+    with contextlib.redirect_stdout(io.StringIO()):
+        vb = verify("HEAD", now, added=[], fc=he1, plan=hp, T=Th, res=hr)
+        vg = verify("HEAD", now, added=[], fc=hf, plan=hp, T=Th, res=hr)
+    ck("verify() itself FAILs a hand-edited forecast.json and PASSes the agreeing one", (vb, vg) == (1, 0))
     print(f"forecast self-test: {'PASS' if not bad else f'{bad} FAIL'}")
     return 1 if bad else 0
 
