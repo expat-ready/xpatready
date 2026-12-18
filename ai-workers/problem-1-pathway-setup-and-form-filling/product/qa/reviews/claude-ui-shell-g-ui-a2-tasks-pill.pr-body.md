@@ -15,7 +15,13 @@ What could break: nothing beyond the pill's look; its words (title and screen-re
 * The pill: `bg-tint-info` (primary-50) with `text-text-link` (primary-700): 7.28:1 (WCAG 1.4.3). 20 px high, at least 22 px wide, 12 px / 600, tabular figures, the number centred (`inline-grid place-items-center`), `shrink-0` so a long label never squeezes it.
 * Unchanged: the read (`/platform/tasks/badge`), when it shows, `title` and the `sr-only` words ("3 unassigned tasks", BR-12).
 
-## Checks and results
+## After #7631 merged (Lead 21: merge main once, although no conflict)
+Head 35ca533116 merges origin/main at d0aa6e7a1e (it holds #7631, b63db5fccb).
+* `tests/check_ui_a2_tasks_pill_browser.ts` on isolated copy `screens_a2` 4452: **7/7, exit 0**.
+* `bash product/tools/run-suites.sh --changed origin/main..HEAD --direct`: 8 chosen, **7 PASS**, 1 quarantined (`check_screen01_api.ts`, P-205), exit 0.
+* The after shots are retaken on this head.
+
+## Checks and results (before the merge)
 `tests/check_ui_a2_tasks_pill_browser.ts` (isolated copy `screens_a2` on 4452, Owner, recording on, the badge read answered 3 in the browser, no task written):
 
 | Where | Result |
@@ -30,7 +36,7 @@ US$0, live AI off, no model call. Sample firm and Sample staff only.
 Round 1 (fresh reviewer, 57ecd89f5b): Approve, 0 Important, 3 Nit; all three fixed in the next commit (transparent fill rejected; one main sha per row; the known red named). Record: `product/qa/reviews/ui-shell-g-ui-a2-review-r1.md`.
 
 ## Before and after (1440 and 390, Sample firm's Owner, recording on)
-`product/screens/UI-SHELL-POLISH/design/build/ui-a2/{before,after}-tasks-pill-{1440,390}.png`. Before: main. After: this head with #7631 merged in (scratch), i.e. what main shows once both merge. What changes: only the pill beside Tasks.
+`product/screens/UI-SHELL-POLISH/design/build/ui-a2/{before,after}-tasks-pill-{1440,390}.png`. Before: main. After: head 35ca533116 (main with #7631 merged in). What changes: only the pill beside Tasks.
 
 ## Known red until #7631 merges
 `pr-suites` runs this changed test (`select-suites.mjs`), so it stays red on this head until #7631 is on main: cause, `--color-tint-info` is undefined without UI-1a. That red also keeps this PR from merging before #7631.
