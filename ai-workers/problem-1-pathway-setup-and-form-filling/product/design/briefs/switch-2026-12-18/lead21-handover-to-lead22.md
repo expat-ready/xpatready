@@ -186,3 +186,6 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 ## 19:43 IST check
 * https://github.com/expat-ready/xpatready/pull/7679: fresh reviewer Approve on f5c376ea (19:37) beside the Lead's line; it holds a slot and queues by itself when its last check is green. **When it merges: ELIG-OFF-CASE (row 16) can start, and UI-9 can wire (#7627 and #7634 are on main): tell it on #7732.**
 * #7631 is still in batch 7776. Nothing else new; the six Film 1 PRs still lack only a slot.
+
+## 19:5x IST: the QA lane's next work
+* QA-AFTER-MERGE finished rounds 1 to 5 (3ace8083; https://github.com/expat-ready/xpatready/pull/7777 queued). **Round 6 given to it: QA-1111, 1122, then 394, 292, 334, 1130**, all claimed fixed by https://github.com/expat-ready/xpatready/pull/7485 and still open in BUGS.md. Taken out of brief 18. It pushes to its own n1 branch once #7777 has merged; it cannot message back, so read its transcript at each check.
