@@ -227,7 +227,7 @@ try {
   // own query key now) and nothing breaks: no page error, a page is drawn.
   const errsBefore = errs.length;
   await p1.locator('[data-workspace]:visible [data-ws-tab][data-ws-path="/platform/x10"] [data-ws-close]').click();   // room under the cap
-  await staffMenuLink(shown(p1), "/account/licence").click({ modifiers: ["Control"] });
+  await openUserMenu(p1); await p1.locator('[data-user-menu] [data-account-section="/account/licence"]').click({ modifiers: ["Control"] });   // UI-3a: in the user menu
   await until(async () => (await tabs(p1)).some((x) => x.path === "/account/licence"));
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account"]`).click(); await p1.waitForTimeout(2_600);
   await p1.locator(`[data-workspace]:visible [data-ws-tab][data-ws-path="/account/licence"]`).click(); await p1.waitForTimeout(2_600);
