@@ -220,7 +220,7 @@ try {
     if (w < 768) await openPhoneMenu(q);
     const hasHelp = (await q.locator("[data-help-button]:visible").count()) === 1;   // one "?" shown: the header's, or below 768 px the drawer's
     if (w < 768) await closePhoneMenu(q);
-    ok(`PF-18s DW6: at ${w} px the list and a ticket have no WCAG 2.2 A/AA violation, no sideways scroll, and the "?" stays in the header${w < 768 ? " (in its menu drawer)" : ""}`, !vList.length && !vTicket.length && wideList && wideTicket && hasHelp, { list: ids(vList), ticket: ids(vTicket), wideList, wideTicket, hasHelp });
+    ok(`PF-18s DW6: at ${w} px the list and a ticket have no WCAG 2.2 A/AA violation, no sideways scroll, and the "?" is offered ${w < 768 ? "once, in the menu drawer (UI-4b)" : "in the header"}`, !vList.length && !vTicket.length && wideList && wideTicket && hasHelp, { list: ids(vList), ticket: ids(vTicket), wideList, wideTicket, hasHelp });
     if (w !== 1440) await shot(q, `6-ticket-${w}`);
     if (w === 375) {
       await q.evaluate(() => { document.querySelector("main")!.appendChild(document.createElement("button")); });

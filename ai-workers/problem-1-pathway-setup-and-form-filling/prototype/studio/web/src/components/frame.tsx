@@ -207,10 +207,11 @@ export function Frame({ area, title, logo, mark, menuButton, drawer, subtitle, h
         <span className="hidden h-6 w-px bg-border sm:block" />
         {mark ? <>
           {/* UI-4b (concept §2.2; mockups home-1440, home-390): the firm's mark and its full name; the name takes the room the
-              controls leave, wraps to 2 lines rather than cut, and is whole in its tip; from 1280 px it is never cut. */}
+              controls leave, wraps to 2 lines rather than cut, and is whole in its tip; a firm's usual name is whole on one line at 1440, and a very
+              long one (up to 200 characters) wraps and never widens the page (review I2 on 0202463293). */}
           {mark}
-          <div className="min-w-0 flex-1 leading-tight xl:flex-none xl:shrink-0" data-firm-block>
-            <p className="line-clamp-2 font-heading text-base leading-5 font-semibold [overflow-wrap:anywhere] max-sm:text-sm max-sm:leading-[1.125rem] xl:line-clamp-none" title={title} data-area-name>{title}</p>
+          <div className="min-w-0 flex-1 leading-tight" data-firm-block>
+            <p className="line-clamp-2 font-heading text-base leading-5 font-semibold [overflow-wrap:anywhere] max-sm:text-sm max-sm:leading-[1.125rem]" title={title} data-area-name>{title}</p>
             {areaLine ? <p className="hidden text-xs text-text-muted sm:block" data-area-line>{areaLine}</p> : null}
           </div>
         </> : <>

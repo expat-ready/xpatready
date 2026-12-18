@@ -283,13 +283,14 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
   const landing = useSignInLanding(who);   // SIGNIN-LANDING: a new sign-in's page is decided before it is drawn
   const findOn = !!pageWho && pending.checked && !pending.terms, helpOn = findOn && !!pageWho && pageWho.keys.includes(SUPPORT_CREATE_KEY);
   const firmName = firmWords(pageWho ? firm.data?.name : null, pageWho?.firmKey ?? ""), firmLogo = pageWho ? logoPath(firm.data?.logo ?? null, window.location.origin) : null;
+  const drawerOn = !!pageWho && !area;   // UI-4b: the phone drawer holds the side menu; an area page keeps its own menu
   return (
     <Frame area="outside" workspace={!!pageWho} pageBoundary nameOnPhone={!!pageWho} title={firmName} logo={firmLogo} home="/home"
       // UI-4b (concept §2.2): the firm's logo, or its monogram in its brand colour (UI-4a's read), beside its full name; below
       // 768 px the menu button and its drawer (the firm on top, then the same menu); a Bookings-like area keeps its own menu.
       mark={pageWho ? <FirmMark name={firmName} logo={firmLogo} colour={firm.data?.colour} /> : null}
-      menuButton={pageWho && !area ? <MenuButton drawer={drawer} /> : null}
-      drawer={pageWho && !area ? <MenuDrawer drawer={drawer} label="Menu"
+      menuButton={drawerOn ? <MenuButton drawer={drawer} /> : null}
+      drawer={drawerOn ? <MenuDrawer drawer={drawer} label="Menu"
         top={<><div className="flex items-center gap-3"><FirmMark name={firmName} logo={firmLogo} colour={firm.data?.colour} /><p className="min-w-0 font-heading text-base leading-5 font-semibold [overflow-wrap:anywhere]" data-menu-drawer-firm>{firmName}</p></div>
           {findOn ? <div className="mt-3 flex items-center gap-2">
             {/* Search at the drawer's top (mockup menu-open-390): it closes the drawer and opens Find's box across the header. */}
@@ -300,8 +301,9 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
           </div> : null}</>}>
         <AccountMenu me={pageWho} small /></MenuDrawer> : null}
       // UI-4b (concept §2.2 Phone; the tech lead's question on #7786, recommendation taken): below 768 px Find's button and Help
-      // leave the header for the drawer (Find's box still opens across the header); the bell, the name and Sign out stay.
-      controls={pageWho ? <>{findOn ? <div className="contents max-md:[&_[data-find-open]]:hidden max-md:[&>[data-find]]:-mr-2" data-find-slot><FindBox /></div> : null}{findOn ? <NotificationBell /> : null}{helpOn ? <div className="contents max-md:[&>[data-help-button]]:hidden"><HelpButton /></div> : null}{/* QA-1331: below 640 px the name sits above Sign out (it was squeezed to one letter beside it), cut at Sign out's width
+      // leave the header for the drawer (Find's box still opens across the header); the bell, the name and Sign out stay. A page
+      // with its own area menu has no drawer, so there they stay in the header (review I1 on 0202463293: the Money pages).
+      controls={pageWho ? <>{findOn ? <div className={cn("contents", drawerOn && "max-md:[&_[data-find-open]]:hidden max-md:[&>[data-find]]:-mr-2")} data-find-slot><FindBox /></div> : null}{findOn ? <NotificationBell /> : null}{helpOn ? <div className={cn("contents", drawerOn && "max-md:[&>[data-help-button]]:hidden")}><HelpButton /></div> : null}{/* QA-1331: below 640 px the name sits above Sign out (it was squeezed to one letter beside it), cut at Sign out's width
           with the whole name in its tip; from 640 px the wrapper is display: contents, so the row is as before. */}
         <div className="grid shrink-0 justify-items-end sm:contents" data-staff-who>
           <span className="w-0 min-w-full truncate text-right text-xs font-medium leading-4 max-[359px]:hidden sm:w-auto sm:min-w-0 sm:text-left sm:text-sm sm:leading-5" title={personWords(pageWho)} data-staff-name>{personWords(pageWho)}</span>

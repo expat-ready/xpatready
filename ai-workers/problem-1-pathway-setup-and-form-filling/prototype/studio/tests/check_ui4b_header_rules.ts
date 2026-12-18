@@ -3,7 +3,7 @@
 //   T1 initials: the first letters of the first two words, capitals; a one-word name gives one letter; brackets,
 //      symbols and company suffixes are skipped; a name with no letters gives "";
 //   T2 colours: the firm's colour is the tile; no colour, or one that is not #rrggbb, gives the brand primary (the read's
-//      own fallback, UI-4a); white letters whenever they reach 4.5:1, else dark letters, which then reach 4.5:1 too;
+//      own fallback, UI-4a); white letters whenever they reach 4.5:1, else whichever of white and dark contrasts more (review N1);
 //   T3 the brand primary here is the read's fallback in images.ts (when that file has it) and tokens.css's primary-600.
 // Reads files only: no server, no model call (US$0).
 //   tsx studio/tests/check_ui4b_header_rules.ts
@@ -37,6 +37,8 @@ for (const bad of [null, undefined, "", "red", "#12345", "#1234567", "1f6f43"]) 
 ok("T2 the brand primary takes white letters", monogramColours(null).ink === "#ffffff" && contrast(BRAND_PRIMARY, "#ffffff") >= 4.5, contrast(BRAND_PRIMARY, "#ffffff"));
 const light = monogramColours("#ffe08a");
 ok("T2 fail case: a light colour would fail with white letters, so the letters are dark", contrast(light.tile, "#ffffff") < 4.5 && light.ink === DARK_INK && contrast(light.tile, light.ink) >= 4.5, { white: contrast(light.tile, "#ffffff"), dark: contrast(light.tile, light.ink) });
+const grey = monogramColours("#7a7a7a");   // review N1: neither reaches 4.5:1; the better one is drawn
+ok("T2 a mid grey that neither letter colour lifts to 4.5:1 takes the one that contrasts more", grey.ink === (contrast("#7a7a7a", "#ffffff") >= contrast("#7a7a7a", DARK_INK) ? "#ffffff" : DARK_INK), { white: contrast("#7a7a7a", "#ffffff"), dark: contrast("#7a7a7a", DARK_INK), ink: grey.ink });
 ok("T2 contrast is symmetric and black on white is 21", Math.abs(contrast("#000000", "#ffffff") - 21) < 1e-9 && contrast("#0862c5", "#ffffff") === contrast("#ffffff", "#0862c5"));
 
 // T3

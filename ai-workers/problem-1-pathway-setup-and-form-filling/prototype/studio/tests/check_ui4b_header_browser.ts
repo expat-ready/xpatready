@@ -13,6 +13,8 @@
 //      on the button; the scrim closes it too; a menu entry opens its page and closes it; Search and Help are in the drawer
 //      (the tech lead's question on #7786, recommendation taken), Search opens Find's box and Escape gives focus back to
 //      the menu button; at 1440 there is no menu button;
+//      (fail cases: a page with its own area menu keeps Find and Help in its header at 390; review I1)
+//   H1 fail case: a 112-character firm name takes at most 2 lines at 1280 and 1440 and never widens the page (review I2);
 //   H6 axe-core (WCAG 2.0/2.1/2.2 A and AA): 0 problems on Home at 1440 and at 390 with the drawer open.
 // Fail on origin/main: no [data-firm-monogram], the name is 14 px and cut, the badge is a numbered pill, no menu button.
 // Sample firm and Sample staff only; US$0, no model call, live AI off. Shots (deviceScaleFactor 1) to SHOTS if set.
@@ -159,6 +161,29 @@ unread(2);
   await q.locator("[data-menu-drawer]").waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
   ok("UI-4b H5 fail case: with the Sample band shown (recording off), the drawer starts under the header and Close menu still closes it", under && (await q.locator("[data-menu-drawer]").count()) === 0, { under });
   await q.context().close();
+}
+// H5 fail case (review I1 on 0202463293): a page with its own area menu (Money) has no drawer, so at 390 Find and Help stay
+// in the header there.
+{
+  const p = await at(390);
+  await p.goto(`${BASE}/money/invoices?recording=on`, { waitUntil: "networkidle" }); await p.locator("main h1").first().waitFor({ timeout: 20_000 });
+  const a = { menu: await p.locator("header [data-menu-button]").count(), find: await p.locator("header [data-find-open]").isVisible(), help: await p.locator("header [data-help-button]").isVisible() };
+  ok("UI-4b H5 fail case: at 390 an area page (Money) keeps Find and Help in its header (it has no drawer)", a.menu === 0 && a.find && a.help, a);
+  await p.context().close();
+}
+// H1 fail case (review I2 on 0202463293): a very long firm name (up to 200 characters) wraps to at most 2 lines and never
+// widens the page, at 1280 and 1440; its tip is the whole name. The Sample firm's name is put back after.
+{
+  const firmName = sql(`select operating_name from platform_firm where id = '${me.firmId}'`);
+  const long = "Northbridge Immigration and Visa Consultants of Greater Toronto and the Golden Horseshoe Incorporated (Sample)";
+  sql(`update platform_firm set operating_name = '${long}' where id = '${me.firmId}'`);
+  try {
+    for (const w of [1280, 1440]) {
+      const p = await at(w), m = await read(p), tip = await p.locator("header [data-area-name]").getAttribute("title");
+      ok(`UI-4b H1 fail case: at ${w} a ${long.length}-character name takes at most 2 lines, the page does not scroll sideways, its tip is whole`, !!m.name && m.name.lines <= 2 && m.sw <= m.vw && tip === long, { lines: m.name?.lines, sw: m.sw, vw: m.vw });
+      await p.context().close();
+    }
+  } finally { sql(`update platform_firm set operating_name = '${firmName.replace(/'/g, "''")}' where id = '${me.firmId}'`); }
 }
 unread(0);
 // H3's other half: with a logo the header draws it at 32 px and no monogram (only when this copy has a logo to put back).

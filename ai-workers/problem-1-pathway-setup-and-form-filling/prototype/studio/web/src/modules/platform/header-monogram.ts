@@ -37,8 +37,10 @@ const HEX = /^#[0-9a-f]{6}$/i;
 
 /** The monogram's tile and letters: the firm's colour (else the brand primary) and white letters on it when they reach
  *  4.5:1 (WCAG 1.4.3; Branding only keeps colours of at least 4.5:1 on white, so a saved colour always takes white);
- *  otherwise dark letters, so an odd stored colour can never draw unreadable initials. */
+ *  otherwise whichever of white and dark letters contrasts more (review N1: a mid grey such as #7a7a7a reaches 4.5:1 with
+ *  neither, so the better of the two is drawn). */
 export function monogramColours(colour: string | null | undefined): { tile: string; ink: string } {
   const tile = colour && HEX.test(colour) ? colour.toLowerCase() : BRAND_PRIMARY;
-  return { tile, ink: contrast(tile, "#ffffff") >= 4.5 ? "#ffffff" : DARK_INK };
+  const white = contrast(tile, "#ffffff");
+  return { tile, ink: white >= 4.5 || white >= contrast(tile, DARK_INK) ? "#ffffff" : DARK_INK };
 }
