@@ -65,26 +65,39 @@ Card unchanged: web-runtime (`web/src/runtime/MODULE.md`): no entry point, table
 **Fewer than 15:** after the rows in open PRs' files, the product questions and the rows already fixed on main, three C6 rows were free to fix.
 
 ## Done when
-* QA-358, QA-360 (1), QA-407: `tests/check_bug_batch_a.ts` 15/15, exit 0, twice; with main's four screen files put back it fails (Mutation line).
+* QA-358, QA-360 (1), QA-407: `tests/check_bug_batch_a.ts` 16/16, exit 0, twice; with main's four screen files put back it fails (Mutation line).
 * QA-358, QA-360 (1) on screen: `tests/check_bug_batch_a_browser.cjs 4471` 12/12, exit 0, twice, on a fresh isolated copy (configured checkpoint), with shots at 1440 and 390 px.
 * `run-suites.sh --changed origin/main..HEAD` exit 0, twice; `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` not above base; `pr-body-check.py` exit 0; the reviewer agent's Approve on the head. Stop after 3 tries per bug, then skip it with what was found.
 
-Mutation: `tests/check_bug_batch_a.ts` with main 627327e553's `privacy.tsx`, `questionnaire.tsx`, `readiness.tsx` and `representative-review.tsx` put back (this branch's rule file kept): 12/15, exit 1; the 3 failing lines are this PR's WIRED lines (QA-358, QA-360, QA-407). Restored: 15/15, exit 0.
+Mutation: `tests/check_bug_batch_a.ts` with main 627327e553's `privacy.tsx`, `questionnaire.tsx`, `readiness.tsx` and `representative-review.tsx` put back (this branch's rule file kept): 13/16, exit 1 (head 8ca2800e6b); the 3 failing lines are this PR's WIRED lines (QA-358, QA-360, QA-407). Restored: 16/16, exit 0.
 
 ## Checks and results
-On head 8e56b70f (this cloud lane's own copies, never :4400, live AI off):
-* `TZ=UTC tsx … tests/check_bug_batch_a.ts`: 15/15, exit 0; again 15/15, exit 0.
-* `node tests/check_bug_batch_a_browser.cjs 4471` on isolated copy scr_bba (fresh, configured checkpoint loaded by `POST /api/demo/load`): 12/12, exit 0; again 12/12, exit 0.
+On head 8ca2800e6b (code as reviewed at 9b0dfec704; the later commit adds only the review file) — this cloud lane's own copies, never :4400, live AI off:
+* `TZ=UTC tsx … tests/check_bug_batch_a.ts`: 16/16, exit 0; again 16/16, exit 0.
+* `node tests/check_bug_batch_a_browser.cjs 4472` on isolated copy scr_bba2 (fresh, configured checkpoint loaded by `POST /api/demo/load`, started and stopped in one command), head 9b0dfec704: 12/12, exit 0; again 12/12, exit 0 (also 12/12 twice on 8e56b70f, copy scr_bba).
 * `tests/check_minor_batch_b.ts` 42/42 exit 0, `tests/check_bulk_minor_e.ts` 38/38 exit 0 (the already-fixed rows' evidence).
 * `npx tsc --noEmit -p web`: no errors.
-* `run-suites.sh --changed origin/main..HEAD`: SUITES_RUN_1
-* `run-suites.sh --changed origin/main..HEAD` again: SUITES_RUN_2
+* `run-suites.sh --changed origin/main..HEAD` selects every suite (442: `bug-batch-a.ts` sits under the runtime shell), so per `/next` §4 the touched files' own suites ran by name, twice, on 8ca2800e6b:
+  `run-suites.sh --only "check_bug_batch_a.ts check_minor_batch_b.ts check_bulk_minor_e.ts check_c616_privacy.ts check_c616_privacy_browser.cjs check_c76_readiness.ts check_c76_ready_browser.ts check_c83_review_browser.cjs"`: run 1 exit 0 (16/16, 42/42, 38/38, 48/48, 52/52, 92/92, 53/53, 26/26); run 2 exit 0 (the same counts). The PR's GitHub check runs the rest.
+* `graph.mjs --check`: exit 0 (G1 0, G2 0). `count-any.mjs --against origin/main`: 413 = base. `pr-body-check.py`: exit 0.
 
 Screens changed (shots on this copy, git-ignored, kept for the reviewer): `qa358-partner-link-contact-1440.png`, `qa358-partner-link-contact-390.png` (Partner's own link, Contact information (2 of 6)), `qa360-officer-own-links-1440.png`, `qa360-officer-own-links-390.png` (the officer's Own links and privacy after a take back). Ready to file's line changes zone only (no layout change).
 
 On the demo: open a family case with an adult partner, send the partner their own link, open it from the demo inbox, go to Contact information (2 of 6); then, as the case officer, take the link back and read the partner's row under Own links and privacy.
 
-Cost: US$0 (no model call). Context share: about 40% of this session.
+Cost: US$0 (no model call). Context share: about 45% of this session.
+
+## Review round 1 (8e852dfb80c5cf80c45ff86af39b1cc6457a5a20): Reviewer Changes
+1 Important, 2 Nit, 1 Pre-existing (`product/screens/BUG-BATCH-A/review.md`).
+* Important (a not_adult link's words told staff to send a new link; that row has no Send): fixed in a88372d01e (`officerLinkWhy` maps it on its own; new FIX line).
+* Nit (the 390 px shot lost the row): fixed in a88372d01e, 9b0dfec704.
+* Nit (the row file named qa's check that stops on its locator): fixed in a88372d01e.
+* Pre-existing (case screens use Toronto, not a firm's own zone, `api/src/platform/settings.ts:220`): left for a later row.
+
+## Review round 2 (9b0dfec70488bc89584ad1fefd67d792b52f4e34, diff since 8e852dfb80): Reviewer Approve
+0 Important, 1 Nit: the not_adult words are in the present tense, so if staff later add a date of birth showing an adult, Send comes back beside them. Main's own `LINK_WORDS.notAdult` has the same gap; not changed here (a push would need another round), noted for qa.
+
+Seen on the walk, outside this PR (pre-existing): at 390 px the Own links and privacy table breaks names mid-word ("Sampl e Client A"), as QA-413 did for People and filings: for qa to log.
 
 ## Questions
 * Question for the tech lead (QA-434): hide "Relies on an employer case" when not offered (the row's ask) or keep it (C11.5's design, asserted by `check_c115_employer_browser.cjs`)? Recommendation: keep it on Open a case (it explains why no employer link is offered) and hide it on the case page; one screens row.
