@@ -37,8 +37,12 @@ const render = (kind: "LEAD" | "FO_PERSON" | "CASE_PARTY", messages: unknown[] =
 {
   const lead = render("LEAD"), person = render("FO_PERSON"), party = render("CASE_PARTY"), wa = render("LEAD", [WA]);
   ok("QA-1061 fail: the lead page's card no longer says it holds every email to the person", !/Every email to this person/.test(lead), lead);
-  ok("QA-1061 pass: it says it holds the messages this app sent, by email or WhatsApp, and that a connected mailbox's emails and replies are under Emails",
-    /Messages this app sent to this person, by email or WhatsApp/.test(lead) && /connected mailbox, and replies to them, are under Emails/.test(lead), lead);
+  ok("QA-1061 pass: it says it holds the messages this app sent, by email, and that a connected mailbox's emails and replies are under Emails",
+    /Messages this app sent to this person, by email, from any of their leads/.test(lead) && /connected mailbox, and replies to them, are under Emails/.test(lead), lead);
+  // NIGHTLY-RED-1218 (nightly 18 Dec, J-52 W5; P-987: WhatsApp is Release 2, no screen offers or names it): with no
+  // WhatsApp message listed, neither the lead's nor the person's card names WhatsApp (or SMS).
+  ok("NIGHTLY-RED-1218 fail (P-987): with no WhatsApp message listed, the card names neither WhatsApp nor SMS",
+    ![lead, person, party].some((t) => /whatsapp|\bsms\b/i.test(t)), { lead, person, party });
   ok("QA-1061 fail: with none, it says no message was sent from this app (not \"No messages yet.\", above an Emails card that has some)",
     /No messages sent from this app yet\./.test(lead) && !/No messages yet/.test(lead), lead);
   ok("QA-1061 pass: the person view says the same; the case page's card keeps no line about leads", /Messages this app sent/.test(person) && !/leads/.test(party) && /No messages sent from this app yet\./.test(party), { person, party });
