@@ -396,3 +396,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Nothing merged since 01:34; queue order unchanged, first batch ~03:11.
 * https://github.com/expat-ready/xpatready/pull/7826 (UI-3b): parts 2 and 3 red (old tests); its lane has both fixes and pushes once parts 5 and 7 end.
 * **Slots are the risk for the shell's 20:00 cut.** A freed slot goes to the oldest PR, and six older ones wait (https://github.com/expat-ready/xpatready/pull/7787, https://github.com/expat-ready/xpatready/pull/7788, https://github.com/expat-ready/xpatready/pull/7793, https://github.com/expat-ready/xpatready/pull/7808, https://github.com/expat-ready/xpatready/pull/7809, https://github.com/expat-ready/xpatready/pull/7810) before UI-3b; UI-4b and UI-3a will open even later. Asked of the founder: a finish-list place for UI-3b, UI-4b and UI-3a.
+
+## 03:00 IST, 19 Dec (Lead 21), check done 03:00
+* Merged 02:45: https://github.com/expat-ready/xpatready/pull/7764 (UI-7), https://github.com/expat-ready/xpatready/pull/7763 (UI-A2).
+* Queue: https://github.com/expat-ready/xpatready/pull/7800 ~03:42, https://github.com/expat-ready/xpatready/pull/7785 ~03:46, https://github.com/expat-ready/xpatready/pull/7822 ~04:07, https://github.com/expat-ready/xpatready/pull/7779 ~04:43, https://github.com/expat-ready/xpatready/pull/7787 ~05:12, https://github.com/expat-ready/xpatready/pull/7788 ~05:43.
+* QA-AFTER-MERGE (desk's ask): round 10 running now (7763, 7764), records on https://github.com/expat-ready/xpatready/pull/7830; round 11 once 7785 and 7779 are merged, by 06:00 at the latest (also 7800, 7787, 7788, and j_52 once); results by 07:15.
+* https://github.com/expat-ready/xpatready/pull/7826 (UI-3b): both old tests fixed, Approve ae3d086b posted, full run going; then only a slot.
+* The nightly had not started at 02:45 (planned 01:53; last night GitHub started it at 05:11).
