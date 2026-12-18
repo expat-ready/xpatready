@@ -11,6 +11,8 @@
 //   QA-1423   Team with the staff read failing (500 "Internal Server Error") reads "Your team could not be loaded" (h1),
 //             plain words, never "Not available", "500" or "Internal Server Error", and Try again loads the team once the
 //             api answers again (the seat line shows);
+//   QA-1423 w an answer of the wrong shape (no status) shows the plain words, never the parse error's text; a 403 (the case
+//             officer) shows the no-access state with the server's sentence, a way home and no Try again;
 //   K         axe-core 0 serious or critical (WCAG 2.2 A/AA) on each state, no sideways scroll, no page error.
 // QA-393's other parts (case not found, the case page as Client A, its words in (c)) and QA-1423's Cases list live in
 // runtime/cases.tsx, which this PR may not touch (the #7627 → #7634 → #7679 chain): asked on the PR, not checked here.
@@ -134,6 +136,27 @@ for (const W of [1440, 390]) {
     if (s.retry) await p.locator("[data-page-state-retry]").click();
     const back = s.retry > 0 && await p.locator("[data-seat-line]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
     ok(`CL-B QA-1423 Try again (${W}px): once the api answers, Try again loads the team (the seat line shows)`, back && (await p.locator('[data-page-state="error"]').count()) === 0);
+    await ctx.close();
+  }
+  // ---------------------------------------------------------------------------------------------- QA-1423 words: no raw error text
+  {
+    const { ctx, p } = await open(W, { staff: OWNER });
+    await p.route((u) => u.pathname === "/api/platform/staff", async (r) => r.request().method() === "GET"
+      ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ unexpected: true }) }) : r.continue());
+    await p.goto(`${BASE}/platform/team`);
+    const s = await state(p, "error");
+    ok(`CL-B QA-1423 words (${W}px): an answer of the wrong shape (no status) shows the plain words, never the parse error's text (review I1)`,
+      s.found && s.words === "Something went wrong on our side. Nothing was changed. Try again in a moment." && !/expected|invalid_type|"path"|\[\{/.test(s.text), { ...s, text: s.text.slice(0, 200) });
+    await ctx.close();
+  }
+  // ---------------------------------------------------------------------------------------------- QA-1423 403: never Try again
+  {
+    const { ctx, p } = await open(W, { staff: officer });
+    await p.goto(`${BASE}/platform/team`);
+    const s = await state(p, "no-access");
+    const refusal = (await p.locator("[data-team-refused]").count()) === 1 ? (await p.locator("[data-team-refused]").innerText()).trim() : "";
+    ok(`CL-B QA-1423 403 (${W}px): the case officer opening Team gets the no-access state with a heading, the server's sentence, a way home and no Try again`,
+      s.found && s.titleIsHeading && s.retry === 0 && refusal.length > 10 && s.way.length > 0, { ...s, refusal, text: undefined });
     await ctx.close();
   }
 }

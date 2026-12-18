@@ -28,11 +28,12 @@ export const statusOf = (e: unknown): number | null => {
   return typeof x?.status === "number" ? x.status : null;
 };
 
-/** The words to show for a failed read: the server's own sentence when it is one meant for a person (a 4xx detail),
- *  otherwise FAILED_WORDS. Never a raw title, a status code or a 5xx message. */
+/** The words to show for a failed read: the server's own sentence only when the answer was a 4xx with a sentence meant
+ *  for a person; otherwise FAILED_WORDS. Never a raw title, a status code, a 5xx message, or the message of an error with
+ *  no status (a parse error's JSON, a network error: review I1). */
 export function failedWords(e: unknown): string {
   const s = statusOf(e), m = e instanceof Error ? e.message.trim() : "";
-  if (s !== null && s >= 500) return FAILED_WORDS;
+  if (s === null || s < 400 || s >= 500) return FAILED_WORDS;
   if (!m || RAW_TITLE.test(m)) return FAILED_WORDS;
   return m;
 }

@@ -122,9 +122,9 @@ export function RepresentativeReviewPage() {
 
   if (q.isLoading) return <div className="mx-auto max-w-6xl space-y-3" data-review-loading><Skeleton className="h-8 w-80" /><div className="grid gap-4 lg:grid-cols-[340px_1fr]"><Skeleton className="h-96" /><Skeleton className="h-96" /></div><span className="sr-only" role="status">Loading the review…</span></div>;
   // CL-B (QA-393 a, b): an unknown round on a case that exists says the round was not found (the server's 404 words are
-  // "No such case.", the same for another firm's round, m2), with a heading and the way back to this case's reviews; a
-  // failed read has a heading and Try again (components/page-states.tsx).
-  if (q.isError || !v) return <PageFailed error={q.error ?? Object.assign(new Error(""), { status: 404 })} onRetry={() => q.refetch()} retrying={q.isFetching} data-review-failed
+  // "No such case.", the same for another firm's round, m2), with a heading and the way back to the case; a failed read,
+  // or no data without an error (a paused read; review n1), has a heading and Try again (components/page-states.tsx).
+  if (q.isError || !v) return <PageFailed error={q.error ?? new Error("")} onRetry={() => q.refetch()} retrying={q.isFetching} data-review-failed
     failedTitle="This review could not be loaded" back={{ to: `/cases/${id}`, label: "Back to the case" }}
     notFound={{ title: "This review round was not found", words: "There is no review round at this address on this case. The link may be old.", back: { to: `/cases/${id}`, label: "Back to the case" } }} />;
   const decidable = !!row && v.can_decide && row.status === "under_review";
