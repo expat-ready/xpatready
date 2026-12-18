@@ -40,6 +40,7 @@ STUDIO = "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio"
 STATE = os.path.join(PH, "state")
 IST = timezone(timedelta(hours=5, minutes=30))
 MAX_AGE_H = 2.0
+ROUND_TOL = 0.0051   # finish and bounds are each rounded to 0.01 h, so an exact tie may differ by one rounding step
 CLUSTERS_PATH = f"{REL}/reports/2026-12-18-bug-clusters.md"
 FOUNDER_FILES = (f"{REL}/STATE.md", f"{REL}/design/release-1-plan.md", f"{REL}/design/completion-register.csv")
 FOUNDER_DIRS = (f"{REL}/reports/",)
@@ -394,6 +395,17 @@ def capacity(kind, res):
             "founder": 4}.get(kind)
 
 
+def topo_order(rows, deps):
+    """Rows in rank order, each after every row it depends on (Kahn 1962); a cycle fails naming its rows."""
+    left, done, order = sorted(rows, key=rank), set(), []
+    while left:
+        nxt = next((r for r in left if all(d in done for d in deps.get(r["id"], []))), None)
+        if nxt is None:
+            raise ValueError("depends-on cycle among rows: " + ", ".join(r["id"] for r in left))
+        order.append(nxt["id"]); done.add(nxt["id"]); left.remove(nxt)
+    return order
+
+
 def bounds(rows, T, res, targets):
     """Two textbook lower bounds on each target's finish (hours): (a) the critical-path length of the dependency graph with
     unlimited resources (longest path, CPM); (b) the resource bound: for each resource, its standard work for the target's
@@ -402,9 +414,9 @@ def bounds(rows, T, res, targets):
     by = {}
     for t in tasks:
         by.setdefault(t["row"], []).append(t)
-    order = [r["id"] for r in sorted(rows, key=rank)]
+    order = topo_order(rows, deps)
     fin, merged = {}, {}
-    for rid in order:                                      # deps always point to earlier-ranked rows (a DAG)
+    for rid in order:                                      # predecessors first (topological order, Kahn 1962)
         start = max([merged.get(d, 0) for d in deps[rid]] or [0])   # a row starts when its predecessors have merged
         ts = by.get(rid, [])
         upto = next((k for k, t in enumerate(ts) if t["name"] == "merge"), len(ts) - 1)
@@ -559,7 +571,7 @@ def run_schedule(rows, T, res, now, targets, time_limit=None):
     for b, ids in targets.items():
         end, chain = explain_chain(tasks, deps, ids)
         buf = ssq_buffer(chain)
-        ok = end + 1e-6 >= max(bd[b]["cpm_h"], bd[b]["resource_h"])
+        ok = round(end, 2) + ROUND_TOL >= max(bd[b]["cpm_h"], bd[b]["resource_h"])   # both sides rounded to 0.01 h
         out[b] = {"p50_h": round(end, 2), "buffer_h": round(buf, 2), "chain": chain, "bounds": bd[b], "engine_status": status,
                   "bounds_ok": ok, "p50": (now + timedelta(hours=end)).isoformat(), "p90": (now + timedelta(hours=end + buf)).isoformat()}
     return tasks, out
@@ -722,35 +734,91 @@ def table(fc):
 
 
 # ---------- 4. the check ----------
-FORECAST_WORDS = re.compile(r"\bP50\b|\bP90\b|forecast|\bETA\b|\best\.|plan date|\bexpected\b|\blands?\b|done by|\bclos(e|es) by", re.I)
-DAY = re.compile(r"\b(\d{1,2}) (Dec|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov)\b|\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\w* (\d{1,2})\b|\b20\d\d-(\d\d)-(\d\d)\b")
+# A line is a forecast when it has a forecast word and a date, or names a bar (Film 1, R1, a release, a milestone) or
+# "by" with a date after the day it is checked (IST). Its every date must be one of the forecast's own dates: the same
+# month and day, the same weekday and time when it gives them, and a date of the bar it names when it names one.
+FORECAST_WORDS = re.compile(r"\bP50\b|\bP90\b|forecast|\bETA\b|\best\.|plan date|\bexpected\b|\blands?\b|done by|\bclos(e|es) by"
+                            r"|\bdue\b|\btargets?\b|\bdeadline\b|\bfinish(es)?\b|\bready by\b|\bships?\b", re.I)
+SOFT = re.compile(r"\bby\b|\bFilm ?\d\b|\bR1\b(?![.\d])|\brelease\b|\bmilestone\b", re.I)
+BAR_NAMES = {"film1": re.compile(r"\bFilm ?1\b|\bfilm1\b", re.I), "r1": re.compile(r"\bR1\b(?![.\d])")}
+MON = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec"
+WD = "Mon|Tue|Wed|Thu|Fri|Sat|Sun"
+STAMP = re.compile(rf"(?:\b(?P<wd>{WD})\w*,? )?\b(?P<d>\d{{1,2}}) (?P<mon>{MON})\w*\b(?:,? (?P<t>\d{{1,2}}:\d\d))?"
+                   rf"|\b(?P<wd2>{WD})\w* (?P<d2>\d{{1,2}})\b(?:,? (?P<t2>\d{{1,2}}:\d\d))?"
+                   rf"|\b20\d\d-(?P<m3>\d\d)-(?P<d3>\d\d)(?:[T ](?P<t3>\d\d:\d\d))?")
+MONTHS = MON.split("|")
+
+
+def stamp_spans(s):
+    """Every date in s as ((month 1-12 or None, day, weekday or None, 'HH:MM' or None), its position)."""
+    out = []
+    for m in STAMP.finditer(s):
+        if m.group("d"):
+            c = (MONTHS.index(m.group("mon")) + 1, int(m.group("d")), m.group("wd"), m.group("t"))
+        elif m.group("d2"):
+            c = (None, int(m.group("d2")), m.group("wd2"), m.group("t2"))
+        else:
+            c = (int(m.group("m3")), int(m.group("d3")), None, m.group("t3"))
+        out.append(((c[0], c[1], c[2], c[3].zfill(5) if c[3] else None), m.start()))
+    return out
+
+
+def stamps(s):
+    return [c for c, _ in stamp_spans(s)]
 
 
 def days_in(s):
-    return {int(m.group(1) or m.group(4) or m.group(6)) for m in DAY.finditer(s)}
+    return {x[1] for x in stamps(s)}
+
+
+def matches(c, a):
+    """Date c as written agrees with forecast date a in every part it gives."""
+    return c[1] == a[1] and c[0] in (None, a[0]) and c[2] in (None, a[2]) and c[3] in (None, a[3])
+
+
+def after_day(c, ref):
+    """c falls on a later day than ref, read in IST (a decision or merge dated today is a record, not a forecast)."""
+    ref = ref.astimezone(timezone(timedelta(hours=5, minutes=30)))
+    mo = c[0] or ref.month
+    y = ref.year + (1 if mo < ref.month - 6 else 0) - (1 if mo > ref.month + 6 else 0)
+    try:
+        return (y, mo, c[1]) > (ref.year, ref.month, ref.day)
+    except ValueError:
+        return False
 
 
 def verify_lines(added, fc, ref_time):
-    fails, any_fc, ok_days = [], False, set()
-    for d in fc.get("date_list", []):
-        ok_days |= days_in(d)
+    fails, any_fc = [], False
+    allowed = {b: [s for k in ("p50_ist", "p90_ist") if d.get(k) for s in stamps(d[k])] for b, d in (fc.get("dates") or {}).items()}
+    every = [s for v in allowed.values() for s in v] or [s for d in fc.get("date_list", []) for s in stamps(d)]
+    ref = ref_time or datetime.now(timezone.utc)
     for path, line in added:
+        st = stamps(line)
         if path.endswith("completion-register.csv"):
             cells = next(csv.reader([line]), [])
-            if not (len(cells) > 9 and days_in(cells[9])):
+            if not (len(cells) > 9 and stamps(cells[9])):
                 continue
-        elif not (FORECAST_WORDS.search(line) and days_in(line)):
+            st = stamps(cells[9])
+        elif not st or not (FORECAST_WORDS.search(line) or (SOFT.search(line) and any(after_day(c, ref) for c in st))):
             continue
         any_fc = True
         m, short = re.search(r"forecast:(F-\d{8}T\d{4}Z)", line), line.strip()[:110]
+        named = [b for b, rx in BAR_NAMES.items() if rx.search(line) and b in allowed]
+        marks = sorted((m.start(), b) for b in named for m in BAR_NAMES[b].finditer(line))
+        wrong = []
+        for c, at in (stamp_spans(cells[9]) if path.endswith("completion-register.csv") else stamp_spans(line)):
+            near = [b for pos, b in marks if pos <= at][-1:] or named   # the bar named last before the date, else any named
+            ok = [x for b in near for x in allowed[b]] if near else every
+            if not any(matches(c, x) for x in ok):
+                wrong.append(c)
         if not m:
             fails.append(f"FAIL hand-typed forecast (no forecast:<id>): {path}: {short}")
         elif m.group(1) != fc.get("id"):
             fails.append(f"FAIL cites {m.group(1)}, the latest is {fc.get('id')}: {path}: {short}")
-        elif days_in(line) - ok_days:
-            fails.append(f"FAIL date(s) {sorted(days_in(line) - ok_days)} not in {fc['id']}: {path}: {short}")
+        elif wrong:
+            fails.append(f"FAIL date(s) {wrong} not in {fc['id']}{' for ' + '/'.join(named) if named else ''}: {path}: {short}")
     if any_fc and fc.get("generated_at"):
-        age = (ref_time - iso(fc["generated_at"])).total_seconds() / 3600
+        age = (ref - iso(fc["generated_at"])).total_seconds() / 3600
         if age > MAX_AGE_H:
             fails.append(f"FAIL forecast.json {fc.get('id')} is {age:.1f} h old (over {MAX_AGE_H:.0f} h): run tools/forecast.py and commit it")
     return fails, any_fc
@@ -764,9 +832,34 @@ def bound_problems(fc):
         if not bd:
             continue
         floor = max(bd.get("cpm_h", 0), bd.get("resource_h", 0))
-        if d.get("p50_h", 0) + 1e-6 < floor:
+        if d.get("p50_h", 0) + ROUND_TOL < floor:
             bad.append(f"FAIL engine finish for {b} is {d['p50_h']} h, under its bound {floor} h (CPM {bd.get('cpm_h')} h, "
                        f"resource {bd.get('resource')} {bd.get('resource_h')} h): the schedule is wrong, do not quote it")
+    return bad
+
+
+def recomputed_problems(fc, plan, T, res):
+    """The bounds are recomputed from the committed plan.json and standards (no engine, no network), so a hand-edited
+    forecast.json (a lowered finish or bound) fails; plan.json must be the one this forecast wrote."""
+    rows = plan.get("rows", [])
+    if not fc.get("dates") or not rows:
+        return []
+    if plan.get("generated_by") != fc.get("id"):
+        return [f"FAIL plan.json was written by {plan.get('generated_by')}, forecast.json is {fc.get('id')}: commit both from one run"]
+    pick = lambda bars: [r["id"] for r in rows if r.get("bar") in bars]
+    try:
+        bd = bounds(rows, T, res, {"film1": pick(("film1",)), "r1": pick(("film1", "r1"))})
+    except (ValueError, KeyError) as e:
+        return [f"FAIL bounds cannot be recomputed from plan.json: {e}"]
+    bad = []
+    for b, x in bd.items():
+        d = fc["dates"].get(b, {})
+        got = d.get("bounds") or {}
+        if abs(got.get("cpm_h", -1) - x["cpm_h"]) > 0.011 or abs(got.get("resource_h", -1) - x["resource_h"]) > 0.011:
+            bad.append(f"FAIL forecast.json's bounds for {b} (CPM {got.get('cpm_h')} h, resource {got.get('resource_h')} h) are not "
+                       f"plan.json's (CPM {x['cpm_h']} h, resource {x['resource_h']} h): edited by hand? run tools/forecast.py")
+        elif d.get("p50_h", 0) + ROUND_TOL < max(x["cpm_h"], x["resource_h"]):
+            bad.append(f"FAIL forecast.json's finish for {b}, {d.get('p50_h')} h, is under plan.json's bound {max(x['cpm_h'], x['resource_h'])} h")
     return bad
 
 
@@ -794,6 +887,7 @@ def verify(base, now):
     plan = jload("plan.json", {"rows": []})
     fails += plan_problems(plan.get("rows", []))
     fails += bound_problems(fc)
+    fails += recomputed_problems(fc, plan, task_times(jload("standards.json"), jload("standards-measured.json")), jload("resources.json"))
     for x in fails:
         print(x)
     print(f"forecast check: {len(added)} added founder-facing lines, {len(plan.get('rows', []))} plan rows read, "
@@ -872,6 +966,46 @@ def self_test():
     ck("a record of the past is not a forecast", r(["merged 17 Dec 15:35 IST"], now) == [])
     ck("FAIL on a register ETA typed by hand", any("hand-typed" in x for x in verify_lines(
         [("p/design/completion-register.csv", 'CR-9,"x",R1.1,t,qa,Open,,,d,Sat 19 Dec,,,yes,')], fc, now)[0]))
+    # review round 1 (#7742): whole dates per bar, wider trigger words, hand-computed bounds, exact ties, cycles
+    p50 = d["p50_ist"]; hhmm = p50.split()[3]; other = "08:00" if hhmm != "08:00" else "09:00"
+    ck("FAIL on the right day at the wrong time", any("for film1" in x for x in r([f"Film 1 P50 {p50.replace(hhmm, other)} (forecast:{fc['id']})"], now)))
+    ck("FAIL on the right day in the wrong month", any("not in" in x for x in r([f"Film 1 lands {p50.split()[1]} Jan (forecast:{fc['id']})"], now)))
+    r1d = {fc["dates"]["r1"]["p50_ist"], fc["dates"]["r1"]["p90_ist"]}
+    ck("FAIL on Film 1's date quoted for R1", p50 not in r1d and any("for r1" in x for x in r([f"R1 P50 {p50} (forecast:{fc['id']})"], now)))
+    if p50 not in r1d:
+        both = f"Film 1 P50 {p50}; R1 P50 {fc['dates']['r1']['p50_ist']} (forecast:{fc['id']})"
+        swap = f"Film 1 P50 {fc['dates']['r1']['p50_ist']}; R1 P50 {p50} (forecast:{fc['id']})"
+        ck("a line naming both bars: right dates PASS, swapped dates FAIL", r([both], now + timedelta(minutes=30)) == [] and any("for film1" in x for x in r([swap], now)))
+    ck("PASS on the day alone when it is the bar's day", r([f"Film 1 P50 {' '.join(p50.split()[:3])} (forecast:{fc['id']})"], now + timedelta(minutes=30)) == [])
+    for typed in ("Film 1 due Sat 19 Dec 22:30 IST", "Film 1 by Sat 19 Dec", "R1 bar target: Tue 22 Dec", "the release ships 23 Dec"):
+        ck(f"FAIL on hand-typed '{typed}'", any("hand-typed" in x for x in r([typed], now)))
+    ck("a decision dated today naming Film 1 is a record, not a forecast", r(["Film 1 scope decided 18 Dec 10:1x IST"], now) == [])
+    Th = {k: {"p50": v, "p90": v} for k, v in (("build:S", 2.0), ("checks:S", 0.5), ("review:S", 1.0), ("batch:product", 1.0), ("retest_row", 1.0))}
+    mk = lambda i, q, dep: {"id": i, "type": "product", "stage": "ready", "size": "S", "bar": "film1", "qa_rows": q, "depends_on": [{"id": x, "why": "file"} for x in dep]}
+    hr = {"build_lanes": 10, "reviewer_lanes": 4, "qa_lanes": 1, "lead_lanes": 1, "check_places": 2, "batch_size": {"product": 4, "pipeline": 4, "records": 6}}
+    hb = bounds([mk("A", [1, 2], []), mk("B", [3], ["A"]), mk("C", [4], [])], Th, hr, {"film1": ["B"], "r1": ["A", "B", "C"]})
+    # by hand: A merges at 2+0.5+1+1 = 4.5 h; B then runs 4.5 h to merge and 1 h of retest: CPM 10.0 h. qa holds one lane:
+    # Film 1 needs B's 1 h of retest (A's retest is after its merge, not on B's path); R1 needs 2+1+1 = 4 h.
+    ck("hand-computed bounds: Film 1 CPM 10.0 h, qa 1.0 h; R1 CPM 10.0 h, qa 4.0 h",
+       (hb["film1"]["cpm_h"], hb["film1"]["resource"], hb["film1"]["resource_h"], hb["r1"]["cpm_h"], hb["r1"]["resource"], hb["r1"]["resource_h"])
+       == (10.0, "qa", 1.0, 10.0, "qa", 4.0))
+    hb2 = bounds([mk("A", [1], ["B"]), mk("B", [2], [])], Th, hr, {"film1": ["A"]})
+    ck("a dependency on a later-ranked row still counts in CPM (B 4.5 h to merge, then A 5.5 h)", hb2["film1"]["cpm_h"] == 10.0)
+    try:
+        bounds([mk("A", [1], ["B"]), mk("B", [2], ["A"])], Th, hr, {"film1": ["A"]}); cyc = ""
+    except ValueError as e:
+        cyc = str(e)
+    ck("a depends-on cycle fails naming its rows", "cycle" in cyc and "A" in cyc and "B" in cyc)
+    tie = json.loads(json.dumps(fc)); tb = tie["dates"]["film1"]["bounds"]; tie["dates"]["film1"]["p50_h"] = max(tb["cpm_h"], tb["resource_h"])
+    ck("a finish exactly at its bound passes", not any("for film1" in x for x in bound_problems(tie)))
+    hp = {"generated_by": "F-X", "rows": [mk("A", [1, 2], []), mk("B", [3], ["A"]), mk("C", [4], [])]}
+    hf = {"id": "F-X", "dates": {"film1": {"p50_h": 12.0, "bounds": {"cpm_h": 10.0, "resource_h": 4.0}}, "r1": {"p50_h": 12.0, "bounds": {"cpm_h": 10.0, "resource_h": 4.0}}}}   # all three rows are Film 1 rows here
+    ck("forecast.json agreeing with plan.json passes the recompute", recomputed_problems(hf, hp, Th, hr) == [])
+    he = json.loads(json.dumps(hf)); he["dates"]["film1"]["bounds"]["cpm_h"] = 1.0; he["dates"]["film1"]["p50_h"] = 2.0
+    ck("a hand-lowered bound and finish in forecast.json fail the recompute", any("not plan.json's" in x for x in recomputed_problems(he, hp, Th, hr)))
+    he = json.loads(json.dumps(hf)); he["dates"]["r1"]["p50_h"] = 9.0
+    ck("a hand-lowered finish alone fails", any("under plan.json's bound" in x for x in recomputed_problems(he, hp, Th, hr) + bound_problems(he)))
+    ck("plan.json from another run fails", any("written by" in x for x in recomputed_problems(hf, dict(hp, generated_by="F-Y"), Th, hr)))
     print(f"forecast self-test: {'PASS' if not bad else f'{bad} FAIL'}")
     return 1 if bad else 0
 

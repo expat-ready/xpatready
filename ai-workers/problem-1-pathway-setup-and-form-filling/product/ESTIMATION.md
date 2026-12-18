@@ -136,9 +136,10 @@ Non-product PRs share the 2 check places, the reviewer lanes and the founder, so
 `ci.yml` runs `forecast.py --self-test` and `forecast.py --verify`. The check fails when:
 - (1) a plan row past "to shape" lacks size, files or depends_on;
 - (2) the engine's finish is under either bound;
-- (3) a line added to STATE.md, `design/release-1-plan.md`, the completion register's ETA, or a report states a forecast without `forecast:<id>` of the latest `state/forecast.json`;
-- (4) such a line names a date not in that file;
-- (5) such a line is added while that file is over 2 h old.
+- (3) a line added to STATE.md, `design/release-1-plan.md`, the completion register's ETA, or a report states a forecast without `forecast:<id>` of the latest `state/forecast.json`. A line is a forecast when it has a forecast word (P50, P90, forecast, ETA, expected, lands, due, target, deadline, finish, ships, done by, ready by) and a date, or names Film 1, R1, a release, a milestone or "by" with a date after the day it is checked (IST); a merge or decision dated today is a record;
+- (4) such a line's date is not one of that file's own dates: the same month and day, and the same weekday and time when the line gives them; a date written after "Film 1" or "R1" must be that bar's date;
+- (5) such a line is added while that file is over 2 h old;
+- (6) `forecast.json`'s bounds differ from the bounds recomputed from the committed `state/plan.json` and standards, or its finish is under them (a hand-edited file); CI does not re-run the engine itself (20 s of solving, and the GitHub reads it needs).
 
 The desk and the Lead start lanes only from `lane_starts` in `forecast.json`. Every date is explained by its `critical_chain` steps, each saying what it waited for: its own previous step, a dependency's merge, or the limiting resource.
 

@@ -37,12 +37,13 @@ STANDARDS §1: the gap is a scheduler that computes a resource-constrained criti
 * `product/tools/forecast.py`, `product/tools/standard-times.py`, `product/tools/forecast-requirements.txt`.
 * `product/state/`: `standards.json` (approved standards, the fallback), `standards-measured.json`, `resources.json`, `plan.json`, `forecast.json`, `forecast.md`, `forecast-history.jsonl`, `forecast-baseline.json`.
 * `.github/workflows/ci.yml`: the check (jobs `ci` and `fast`).
-* `product/DECISIONS.md`: new row **P-1111**, "replaces P-1110 (4)"; P-1110 stays word for word. P-1106 to P-1110 are on lead/2026-12-17, not yet on main.
-* `product/RULES.md`: points at P-1111; the as-of chain moved word for word to `product/history/RULES-asof-chain-2026-12-18-estimate-std.md` to stay under 25 KB.
+* `product/DECISIONS.md`: new row **P-1111**, "replaces P-1110 (4)"; P-1110 stays word for word. P-1106 to P-1109 came in with the merge of main; P-1110 is on lead/2026-12-17, not yet on main.
+* `product/RULES.md`: line 1 and a row point at P-1111; main's line 1 before it is kept word for word in `product/history/RULES-asof-chain-2026-12-18-estimate-std.md`.
 
 ## Done when; stop after 3 tries on any step
 * The PR is open with `ESTIMATION.md`, `forecast.py` and its output on today's data: yes (F-20261218T1025Z).
 * The check fails on a stale or hand-typed number and passes on fresh output: `forecast.py --self-test` PASS, cases: fresh forecast line PASS; hand-typed date FAIL; forecast.json over 2 h old FAIL; an older forecast id FAIL; a date not in the forecast FAIL; a completion-register ETA not in the forecast FAIL; a past record is not a forecast PASS; a plan row without size, files or depends-on FAIL; a planted engine finish under its bound FAIL.
+* Round 1 of review (fresh reviewer, 4 Important, all fixed): a date must match the forecast's own date in month, day, weekday and time, and the date of the bar written before it (wrong time, wrong month, swapped bars and swapped dates in a two-bar line all FAIL); "due", "target", "deadline", "finish", "ships", "ready by" are forecast words, and a line naming Film 1, R1, a release, a milestone or "by" with a later date is a forecast (a decision dated today is a record); a hand-computed case pins both bounds (Film 1 CPM 10.0 h, qa 1.0 h; R1 CPM 10.0 h, qa 4.0 h); `--verify` recomputes both bounds from the committed `plan.json`, so a hand-edited `forecast.json` FAILs; bounds take rows in topological order (a Lead's dependency on a later-ranked row counts; a cycle fails naming its rows); a finish exactly at its bound passes. Each was checked by a mutation in a scratch copy: `/60` to `/600` in either bound, no time, month or per-bar check, rank order instead of topological, no recompute of the CPM bound: each makes the self-test FAIL.
 * `standard-times.py --self-test` PASS; `check-docs.sh` docs OK; `decision-impact.sh` exit 0; `forecast.py --verify --base origin/main` PASS.
 * The DECISIONS row is in: P-1111.
 * `ci` green and a fresh reviewer's Approve on the head.
