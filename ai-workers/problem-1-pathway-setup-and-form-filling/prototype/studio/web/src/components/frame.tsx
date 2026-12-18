@@ -15,7 +15,7 @@ import { signInSimulatedStaff, endPickerSession } from "@/modules/platform/sessi
 import { cn } from "@/lib/utils";
 import { isRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
 import { NAV_GROUPS } from "@/modules/platform/nav-config";   // UI-1b: a menu group is not a parent page
-import { backOf, whereFromAddress, type Area, type Crumb, type Where } from "./where";
+import { backOf, parentsOf, whereFromAddress, type Area, type Crumb, type Where } from "./where";
 import { useTabActive, useTabTitle, WorkspaceStrip } from "./workspace";
 
 export type { Area, Crumb, Where } from "./where";
@@ -59,16 +59,8 @@ export function useWhere(crumbs: Crumb[] | null, back?: { to: string; label: str
   }, [set, key]);
 }
 
-/** UI-1b (UI-SHELL-POLISH concept §2.3, §13 G8; P-1079; Carbon breadcrumb [C3]): the crumbs a page shows are its parents
- *  only. The title names the current page, so the last crumb goes when it is the page itself (it links nowhere); a menu
- *  group ("Work", "Clients and cases", "Shared library", "History") is not a page, and a crumb linking to this very address
- *  adds nothing, so neither is drawn. A top-level page is left with none. A combination's levels all link: each is a parent. */
-const GROUP_WORDS_SHOWN = new Set(NAV_GROUPS.map((g) => g.label));
-export function parentsOf(crumbs: Crumb[], pathname: string): Crumb[] {
-  const above = crumbs.length && !crumbs[crumbs.length - 1].to ? crumbs.slice(0, -1) : crumbs;
-  const here = pathname.replace(/\/+$/, "") || "/";
-  return above.filter((c) => !!c.to && c.to.replace(/\/+$/, "") !== here && !GROUP_WORDS_SHOWN.has(c.label));
-}
+/** UI-1b: a menu group is not a parent page (the rule itself is where.ts's parentsOf, so a check reads it without a browser). */
+const GROUP_LABELS: ReadonlySet<string> = new Set(NAV_GROUPS.map((g) => g.label));
 
 type Place = { area: Area; where: Where; staff: boolean };
 const PlaceCtx = React.createContext<Place | null>(null);
@@ -88,7 +80,7 @@ function PageCrumbs() {
   if (!place) return null;
   const { area, where, staff } = place;
   const back = backOf(where);
-  const parents = parentsOf(where.crumbs, loc.pathname);
+  const parents = parentsOf(where.crumbs, loc.pathname, GROUP_LABELS);
   const other = !staff ? null : area === "studio" ? { to: "/cases", label: isFirmStaff(me) || recording ? "Cases" : `Cases (as ${personOf(CASE_OFFICER)!.name})`, title: "The firm's cases: open one on a released combination" }
     // QA-1303: the firm's pages never link to Content (our own staff's area); only a Studio person sees the way back.
     : area === "cases" && isStudioPerson(me) ? { to: "/content", label: "Content", title: "Set up and release the combinations firms open cases on" } : null;
@@ -112,6 +104,33 @@ function PageCrumbs() {
       {other ? <Link to={other.to} title={other.title} data-where-area onClick={(e) => { if (area === "cases") leaveCasesAsStudio(e); else enterCasesAsStaff(e); }} className="inline-flex min-h-6 max-w-[45%] shrink-0 items-center justify-end gap-1 text-right text-text-link hover:underline sm:max-w-none sm:whitespace-nowrap">{other.label}<ArrowRight className="size-3.5" aria-hidden /></Link> : null}
     </div>
   );
+}
+
+/** UI-1b: the crumbs the frame draws for a page not on PageScaffold yet. Many such pages centre their body in a box of their
+ *  own (the case page, max-w-7xl), so the row takes the title's inset from the column's edges, as the mockups draw it
+ *  (concept §2.3, case-1440: "Cases" over the title's first letter). It follows the title as the page loads and resizes. */
+function FrameCrumbs() {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [inset, setInset] = React.useState(0);
+  const loc = useLocation();
+  React.useLayoutEffect(() => {
+    const box = ref.current, main = box?.closest("main");
+    if (!box || !main) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const h1 = main.querySelector("h1"), pad = parseFloat(getComputedStyle(main).paddingLeft) || 0;
+        const left = h1 ? h1.getBoundingClientRect().left - main.getBoundingClientRect().left - pad : 0;
+        setInset(left > 1 ? Math.round(left) : 0);
+      });
+    };
+    measure();
+    const size = new ResizeObserver(measure), tree = new MutationObserver(measure);
+    size.observe(main); tree.observe(main, { childList: true, subtree: true });
+    return () => { cancelAnimationFrame(frame); size.disconnect(); tree.disconnect(); };
+  }, [loc.pathname]);
+  return <div ref={ref} style={inset ? { marginInline: inset } : undefined}><PageCrumbs /></div>;
 }
 
 /** The frame: header (brand, the area's name, the area's controls), an optional band under it, an optional menu column,
@@ -180,7 +199,7 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
         {/* UI-1a (concept §3): the page gutter, 16 px on a phone, 24 px from 768 px, 32 px from 1280 px (--gutter in shell.css). */}
         <main className="min-w-0 flex-1 px-4 py-5 md:px-6 xl:px-8">
           <WhereCtx.Provider value={setOwn}><PlaceCtx.Provider value={place}><ClaimCtx.Provider value={setClaims}>
-            {claims ? null : <PageCrumbs />}
+            {claims ? null : <FrameCrumbs />}
             {/* ADOPT-03: a page that fails shows its error here, inside the frame; the menus stay usable. */}
             <RouteBoundary probe={!pageBoundary} home={home ? { to: home, label: staff || workspace ? "Go to your home" : "Go to the home page" } : null}>{children}</RouteBoundary>
           </ClaimCtx.Provider></PlaceCtx.Provider></WhereCtx.Provider>
@@ -208,13 +227,15 @@ export function PageScaffold({ title, intro, actions, headingRef, focusable = fa
     return () => claim((n) => n - 1);
   }, [claim]);
   return (
-    <header className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between" data-page-scaffold>
+    <header data-page-scaffold>
+      <PageCrumbs />
+      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
       <div className="min-w-0">
-        <PageCrumbs />
         <h1 ref={headingRef} tabIndex={focusable || headingRef ? -1 : undefined} className="font-heading text-2xl leading-8 font-semibold tracking-[-0.01em] outline-none [overflow-wrap:anywhere]">{title}</h1>
         {intro ? <div className="text-sm text-text-muted" data-page-purpose>{intro}</div> : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-col-reverse gap-2 max-md:[&>*]:min-h-11 max-md:[&>*]:w-full md:flex-row md:flex-wrap md:items-center md:justify-end" data-page-actions>{actions}</div> : null}
+      </div>
     </header>
   );
 }

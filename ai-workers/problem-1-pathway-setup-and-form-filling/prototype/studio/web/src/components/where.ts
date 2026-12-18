@@ -71,3 +71,15 @@ export function backOf(w: Where): { to: string; label: string } | null {
   const above = [...w.crumbs.slice(0, -1)].reverse().find((c) => c.to);
   return above ? { to: above.to!, label: above.label } : null;
 }
+
+/** UI-1b (UI-SHELL-POLISH concept §2.3, §13 G8; P-1079; Carbon breadcrumb [C3]): the crumbs a page shows are its parents
+ *  only. The title names the current page, so the last crumb goes when it is the page itself (it links nowhere); a menu
+ *  group (`groups`: "Work", "Clients and cases"; and any crumb that links nowhere, "Shared library", "History") is not a
+ *  page, and a crumb linking to this very address adds nothing, so neither is drawn. A top-level page is left with none.
+ *  A combination's levels all link: each is a parent and stays. */
+export function parentsOf(crumbs: Crumb[], pathname: string, groups: ReadonlySet<string> = new Set()): Crumb[] {
+  const above = crumbs.length && !crumbs[crumbs.length - 1].to ? crumbs.slice(0, -1) : crumbs;
+  const bare = (x: string) => x.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
+  const here = bare(pathname);
+  return above.filter((c) => !!c.to && c.to !== pathname && !(bare(c.to) === here && !/[?#]/.test(c.to)) && !groups.has(c.label));
+}
