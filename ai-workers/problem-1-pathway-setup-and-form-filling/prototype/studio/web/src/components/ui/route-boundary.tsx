@@ -71,7 +71,7 @@ class Boundary extends React.Component<Props, { failed: boolean; round: number; 
     return (
       <ErrorState data-route-error titleLevel={1} className="mx-auto my-8 max-w-[36rem] border-border bg-surface-raised"
         title="This page could not be shown"
-        description="Something went wrong on this page only. The menus still work: try again, or go to another page."
+        description="This page did not load. Try again, or choose another page from the menu."
         action={<div className="flex flex-col items-center gap-3">
           <div className="flex flex-col justify-center gap-3 sm:flex-row">
             <Button size="lg" onClick={this.again} data-route-error-retry>Try again</Button>

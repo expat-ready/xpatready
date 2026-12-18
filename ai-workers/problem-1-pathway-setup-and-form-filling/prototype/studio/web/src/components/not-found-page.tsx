@@ -28,8 +28,8 @@ export function NotFoundBody({ back }: { back?: { to: string; label: string } })
   );
 }
 
-// BK-3: the line names the place without repeating the notice's "Page not found" (as Content's own "No such page").
-function Place() { useWhere([{ label: "No such page" }], null); return null; }
+// BK-3: the line names the place; copy audit C-1 row 25: in the heading's own words, "Page not found".
+function Place() { useWhere([{ label: "Page not found" }], null); return null; }
 
 /** BR-6: the top route table's last route: an address no area knows, in the public frame with the site footer. */
 export function NotFoundPage() {

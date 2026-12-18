@@ -178,7 +178,7 @@ try {
   if (sawHelp) {
     await help.click();
     await ap.locator("[data-raise-body]").fill(words);
-    const noted = (await ap.locator("[data-raise-page]").innerText().catch(() => "")).trim();
+    const noted = ((await ap.locator("[data-raise-page]").getAttribute("data-raise-page").catch(() => "")) ?? "").trim();   // copy audit C-1 row 6: noted, not shown
     await ap.locator("[data-raise-send]").click();
     const sent = await ap.locator("[data-raise-sent]").waitFor({ timeout: 20_000 }).then(() => true, () => false);
     ticketId = sql(`select coalesce(string_agg(t.id::text, ','), '') from platform_support_ticket t join platform_support_message m on m.ticket_id = t.id where t.firm_id = '${A}' and m.body = '${words.replace(/'/g, "''")}'`);
@@ -197,7 +197,7 @@ try {
   // ---------------------------------------------------------------------------------------- W5 the next capability's first step (gate A, P-348c)
   // Added by qa 10 (25 Nov) after the R1.93 reader's Major: the walk must end where the next step begins. Our Platform
   // Owner opens the ticket from its subject, writes a reply and presses Send reply (PF-17 part 4 PR C, the ticket panel;
-  // POST /api/system/support/tickets/:id/replies); firm A's Owner then opens the ticket on Help & support
+  // POST /api/system/support/tickets/:id/replies); firm A's Owner then opens the ticket on Help and support
   // (/platform/support/:id, PF-18s part 2) and reads our reply: where the support thread's own capability continues.
   const reply = `Sample reply ${run}: the second seat is the Sample owner's own (J-93)`;
   const qrow = cp.getByRole("row").filter({ hasText: `Sample question ${run}` });
@@ -220,7 +220,7 @@ try {
     const msgs = ap.getByRole("list", { name: "Messages" });
     firmSees = await msgs.waitFor({ timeout: 15_000 }).then(async () => (await msgs.innerText()).includes(reply), () => false);
   }
-  ok("J-93 W5 (gate A's next step): firm A's Owner opens the ticket on Help & support and reads our reply in its messages, where the support thread continues",
+  ok("J-93 W5 (gate A's next step): firm A's Owner opens the ticket on Help and support and reads our reply in its messages, where the support thread continues",
     firmSees, { firmSees });
   ok("J-93: no page error during the walk", errors.length === 0, errors.slice(0, 5));
 } finally {
