@@ -48,6 +48,7 @@ Two differences from the mockup, both on purpose:
   * `check_pl22_tokens_guard.ts` 28/28;
   * `type-scale.mjs` sizes green, and `--space` 613 (at most 613);
   * `tsc -p web` and eslint on the changed files clean.
+* `module-cards.py pr` on this branch's files and body: its one FAIL is `api/src/MODULE.cases.md` at 41 lines. That card is the same on main (627327e553) and is QA-1400 kind (a), so it is not this PR's; `web/src/MODULE.rows/UI-2.md` resolves. `check-docs.sh` exit 0.
 * `run-suites.sh --changed origin/main..HEAD --direct`: 24 chosen, **23 PASS**, 1 quarantined (`check_screen01_api.ts`, P-205), exit 0. Among them: `check_ui2_menu_look_browser.ts` 40/40, `check_basics_nav_page_crumb_browser.ts` 20/20, `check_corp_nav_browser.ts` 44/44, `check_pf4br_web_refresh.ts` 40/40, `check_w1_structure.ts` 81/81.
 * **Film 1 walk:** `tests/demo/capture-demo.ts` (the recorder; golden copy reset by `demo-golden.sh`; recording on): **all 12 scenes PASS**. The run's last line is FAIL only because the video file could not be saved, as on #7631: this cloud image has ffmpeg-1011 where Playwright wants 1013. This PR does not touch the client link's pages (P-1080's 390 moments), and the staff menu below 768 px is unchanged.
 
