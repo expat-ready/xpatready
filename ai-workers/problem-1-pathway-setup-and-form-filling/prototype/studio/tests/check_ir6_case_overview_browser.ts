@@ -118,7 +118,7 @@ ok("IR-6 BR-3: the client still owes answers: the Next step says so, with no but
   (await p.locator("[data-overview-next]").getAttribute("data-overview-next")) === "client-answers" && /Client A answers on their phone/.test(next0) && (await p.locator("[data-overview-next-go]").count()) === 0 && (await p.getByText(/^Next:/).count()) === 0, next0);
 ok("IR-6 BR-4 fail: no stage deadline and no government step: \"No deadline set\"", (await p.locator("[data-overview-deadline]").getAttribute("data-overview-deadline")) === "none" && /No deadline set/.test(await p.locator("[data-overview-deadline]").innerText()));
 // PL-22-K5: the one people line became the people cards (one per person, name and role); the rows stay in People and filings.
-ok("IR-6 BR-8 (PL-22-K5): the people cards, the principal first (\"Priya Raman · Principal applicant\"); the person rows stay in People and filings", /^Priya Raman/.test(await p.locator("[data-overview-person]").first().innerText()) && (await p.locator("[data-overview-person]").count()) === 4 && (await p.locator("[data-people-filings]").count()) === 1, await p.locator("[data-overview-people]").innerText());
+ok("IR-6 BR-8 (PL-22-K5): the people cards, the principal first (\"Priya Raman · Principal applicant\"); the person rows stay in People and filings (UI-9: on the People tab, drawn once it is opened: counted in BR-5 below)", /^Priya Raman/.test(await p.locator("[data-overview-person]").first().innerText()) && (await p.locator("[data-overview-person]").count()) === 4, await p.locator("[data-overview-people]").innerText());
 ok("IR-6 BR-7 fail: without the staff sign-in the notes line (PL-22-K5: in Details) says \"Sign in to see notes\", never \"No notes yet\"", (await p.locator("[data-overview-notes]").textContent() ?? "").trim() === "Sign in to see notes");
 const hooks = ["[data-case-number-h]", "[data-case-client-line]", "[data-client-card]", "[data-people-filings]", "[data-documents-panel]", "#forms-h", "#readiness-h", "[data-findings]", "[data-submission]", "#gov-steps-h", "[data-case-notes]", "#agent-view", "[data-agent-view-h]"];
 for (const k of ["people", "documents", "forms", "review", "submission", "notes", "overview"]) { await tabTo(p, k); if (k === "forms") await p.locator("#forms-h").waitFor({ timeout: 60_000 }); }
@@ -174,7 +174,9 @@ ok("IR-6 BR-4 pass: the deadline is the step's date, \"Overdue\" in words (never
   (await p.locator("[data-overview-deadline]").getAttribute("data-overview-deadline")) === "overdue" && /Overdue/.test(await p.locator("[data-overview-deadline]").innerText()) && /Biometrics instruction letter/.test(await p.locator("[data-overview-deadline]").innerText()));
 await p.locator("[data-overview-next-go]").click(); await p.waitForTimeout(900);
 const gov = await topOf(p, "#gov-steps-h");
-ok("IR-6 S4: the Next step's button lands on its section (Government steps), below the bars", gov >= (await barsBottom(p)) - 1 && gov < 400, gov);
+// UI-9: Government steps is the Overview tab's last section, so on a short tab the page's end can hold it lower than the top.
+const vh = await p.evaluate(() => window.innerHeight), atEnd = await p.evaluate(() => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2);
+ok("IR-6 S4 (UI-9): the Next step's button lands on its section (Government steps), below the bars and in view (near the top, or at the tab's end)", gov >= (await barsBottom(p)) - 1 && (gov < 400 || (atEnd && gov < vh - 40)), { gov, atEnd, vh });
 
 // S5 with BR-7: notes signed in.
 const note = await staff("POST", `/runtime/cases/${id}/notes`, { text: `IR-6 check note ${randomUUID().slice(0, 6)}`, idempotencyKey: randomUUID() });
