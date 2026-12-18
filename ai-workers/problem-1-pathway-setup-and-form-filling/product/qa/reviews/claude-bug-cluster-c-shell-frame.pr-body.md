@@ -76,6 +76,12 @@ Journey score unchanged: 9.5/10, pass. The /help journeys are untouched apart fr
 
 Fresh reviewer: Approve 2adaa111d82bc22a7b696022f731be7250326e2d (posted on the PR, with the `Reviewer: Approve` line for the gates). The round 2 notes live here, not in `screens/CL-C/review-fresh.md`, so the approved head keeps its approval (a qa/reviews-only commit is a records tail).
 
+CI's `fast` job failed on 6f885dcad1: a comment in `web/src/lib/page-title.ts` named the set-up module's internal name, which the PL-15 plain-words scan bans anywhere in `web/src`. Fixed in 448e5c091e (comment reworded; `check_pl15_one_name.ts` 6/6, `check_ir9_plain_words.ts` 21/21).
+
+Second fresh reviewer (whole head, REVIEW.md §6, did not build or review this PR before) on 448e5c091ed67192cbb1691555325a543823aa7f: **0 Important, 0 Nit, 0 Pre-existing (new). Approve.** Check 22/22, exit 0, on a fresh isolated copy at 1440 and 390 px (skip link `{"hiddenBefore":true,"pos":"fixed","inView":true,"height":44,"mainFocused":true}` at both; axe 0; no sideways scroll; H1 > H2 > H3). Own walk of /help at 1440, 1024, 512 at 2x and 400 px: ready in 0.45 to 0.60 s, no console errors, tab "Help · ExpatReady", and leaving for /trust retitles the tab "Trust · ExpatReady". Journey score 9.5/10, pass (half a point for the "Set-up" wording of help-entries' release-pin, already noted for the QA-1303 retest). Posted on the PR as `Reviewer: Approve 448e5c091ed67192cbb1691555325a543823aa7f`.
+
+Lead 21 on the PR (18 Dec): yes to both questions below.
+
 ## Questions
 1. Question for the tech lead: QA-1303 expects "Pathway Configurator" on screen, but PRODUCT §4 and P-926 (and P-984) say that name is internal only and the set-up area reads "Content" on screen. Recommendation: one on-screen name, "Content" (`AREA_NAMES.studio`), as built; the row closes on "one name, and no link from the firm's pages" (the link part is already on main: `frame.tsx`'s "Content" link shows only to a Studio person). Taken, since it can be undone in one line.
 2. Question for the tech lead: QA-1128 has three parts; this PR fixes only /help. Recommendation: the qa retest lane closes the /help part and keeps the row open for the staff-nav parts until UI-2 (#7677) and UI-4b (#7786) merge.
