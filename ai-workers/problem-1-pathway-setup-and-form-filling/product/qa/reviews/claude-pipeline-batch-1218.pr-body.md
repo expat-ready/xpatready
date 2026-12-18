@@ -56,6 +56,8 @@ Duplicate check: searched branches `claude/pipeline-batch*` at the start; there 
 Explainer: this PR merges six waiting pipeline changes at once: the finish list, the 5-lane cap, the Enforcer's new checks, records-first priority with the founder-click label, and wip-cap counting approved PRs only. It also fixes four faults the Lead found while reading them.
 
 ## Review
+* **Round 1** (`2d394ff`, fresh reviewer): Changes, 1 Important. When the conflict was resolved, two of #7755's mutation cases in `check-queue-rules.py` were moved to swapped indexes: "records-first counts a product file" changed pipeline-first, and "pipeline-first loses its clause" changed records-first. Both still showed as "caught", so the suite stayed green while two breaks went untested. Fixed: records-first is `[2]`, pipeline-first is `[3]`, 207 passed. Nits left as they are: the recount step keeps `if: always()` as the brief asks, and "QA-12 fix" with no colon is not a lane (row titles carry the colon).
+* **Lead 21's Must** (on `2d394ff`): `product/finish-list.txt` was empty, so the merge would have taken the label off the seven PRs the founder approved tonight. It now lists #7682, #7736, #7741, #7748, #7749, #7751 and #7753, exactly the seven open PRs that carry the label. `check` exits 0. `plan` against the 63 open PRs prints no line, where the empty file printed `remove` for all seven.
 The six original diffs keep their own reviews. A fresh reviewer reads only the conflict resolutions and steps 2-5. The Reviewer line goes to `claude-pipeline-batch-1218.pr-comments.md` for the Lead to post (P-911).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
