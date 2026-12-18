@@ -25,6 +25,8 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { goBack } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4543), DBNAME = process.argv[3] ?? "xr_studio_screens_fo4c", BASE = `http://localhost:${PORT}`;
@@ -181,7 +183,7 @@ try {
   ok("C5b pass: applying the Corporate view keeps the Corporate board", p.url().includes("type=CORPORATE") && p.url().includes("source=Phone") && (await p.locator("[data-board]").getByText(CO1).count()) >= 1, p.url());
   await p.goto(`${BASE}/front-office/prospects/${P1}`);
   await p.locator("[data-company-contacts]").waitFor({ timeout: 15_000 });
-  await p.locator("[data-where-back]").click();
+  await goBack(p);
   await p.locator("[data-pipeline-switch]").waitFor({ timeout: 15_000 });
   ok("C5b pass: Back on a Corporate prospect opens the Corporate board", p.url().includes("type=CORPORATE"), p.url());
   const narrow = await page(375);

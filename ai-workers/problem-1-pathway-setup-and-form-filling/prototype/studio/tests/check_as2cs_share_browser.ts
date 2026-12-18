@@ -103,11 +103,18 @@ const axe = async (p: Page, where: string) => { const r = await new AxeBuilder({
 const blobText = async (p: Page, url: string) => { const bytes = await p.evaluate(async (u) => [...new Uint8Array(await (await fetch(u)).arrayBuffer())], url); return textPdfLines(new Uint8Array(bytes)).join(" ").replace(/\s+/g, ""); };
 const has = (flat: string, t: string) => flat.includes(asPrinted(t).replace(/\s+/g, ""));
 const WORDS = { LIKELY_ELIGIBLE: "Outcome: Likely eligible", NOT_ELIGIBLE: "Outcome: Not eligible" } as const;
+// NIGHTLY-RED-1218 (nightly 18 Dec, run 50185395768 part 24: AG02-D9(3) "sent":1): "no message was sent by any share" is
+// judged on this run's own people, never on the whole outbox. The copy's own Sample seed queues booking and signing emails
+// at start (booking.mail jobs run after the server answers; on a local run the newest booking's host email was still
+// unqueued when this suite counted), so a whole-table count moved without any share. A share can only message the person
+// it is for: a row to one of this run's people (by its address, or its subject: the person or their lead) is a message.
+const OURS = `(address like 'as2cs-%-${tag}-%@example.com' or subject_id in (select id from fo_person where email like 'as2cs-%-${tag}-%@example.com') or subject_id in (select l.id from fo_lead l join fo_person p on p.id = l.person_id where p.email like 'as2cs-%-${tag}-%@example.com'))`;
+const sentToOurs = () => Number(sql(`select count(*) from msg_outbox where ${OURS}`));
 const waitFor = async (f: () => boolean, ms = 10_000) => { for (const until = Date.now() + ms; !f() && Date.now() < until;) await new Promise((r) => setTimeout(r, 100)); return f(); };
 
 try {
   // ------------------------------------------------------------------------------------- S1: the neutral lead
-  const outboxBefore = Number(sql(`select count(*) from msg_outbox`));
+  const outboxBefore = sentToOurs();   // 0: nobody of this run exists yet; counted, not assumed
   const E = await assessed("eligible");
   const r = await pageAs(tok.R);
   await openLead(r, E.lid);
@@ -157,7 +164,7 @@ try {
   const doc = panel(r).locator("[data-share-document]");
   await doc.first().waitFor({ timeout: 15_000 }).catch(() => undefined);
   ok("AS-2cs S3 pass (W5 by screen, eligible): Share stores one copy, says \"Nothing was sent.\", and the copy is on the person's Documents list; one audit line",
-    copies(E.aid) === 1 && /Nothing was sent\./.test(toast) && (await doc.count()) === 1 && audits("assessment.shared", E.aid) === 1 && Number(sql(`select count(*) from msg_outbox`)) === outboxBefore, { copies: copies(E.aid), toast, docs: await doc.count() });
+    copies(E.aid) === 1 && /Nothing was sent\./.test(toast) && (await doc.count()) === 1 && audits("assessment.shared", E.aid) === 1 && sentToOurs() === outboxBefore, { copies: copies(E.aid), toast, docs: await doc.count() });
   const focusBack = await r.evaluate(() => document.activeElement?.hasAttribute("data-share-open") ?? false);
   ok("AS-2cs focus: after Share, focus returns to the card's Share with client button", focusBack);
   // Lead 40 (#5282): CI's browser is Playwright's Chrome Headless Shell, which has no PDF viewer: the tab Open opens gets
@@ -298,7 +305,13 @@ try {
   const anon = async (path: string) => (await fetch(`${BASE}/api${path}`)).status;
   const anonList = await anon(`/front-office/people/${E.pid}/assessment/shares`), anonFile = await anon(`/front-office/people/${E.pid}/assessment/shares/${eItem?.id}/file`), anonPreview = await anon(`/front-office/people/${E.pid}/assessment/${E.aid}/share/preview`);
   ok("AS-2cs AG02-D9(3) fail: the person never sees the result: no message was sent by any share, and without a staff sign-in the copies list, the stored file and the preview are refused (401)",
-    Number(sql(`select count(*) from msg_outbox`)) === outboxBefore && [anonList, anonFile, anonPreview].every((x) => x === 401), { sent: Number(sql(`select count(*) from msg_outbox`)) - outboxBefore, anonList, anonFile, anonPreview });
+    sentToOurs() === outboxBefore && [anonList, anonFile, anonPreview].every((x) => x === 401), { sent: sentToOurs() - outboxBefore, anonList, anonFile, anonPreview });
+  // The judge itself (NIGHTLY-RED-1218): a row to one of this run's people counts (by address, by the person, by the lead);
+  // a seed email to someone else does not. Rows given as values, so the outbox is never written by the check.
+  const judge = (address: string, subject: string | null) => Number(sql(`select count(*) from (values ('${address}', ${subject ? `'${subject}'::uuid` : "null::uuid"})) v(address, subject_id) where ${OURS}`));
+  ok("AS-2cs AG02-D9(3) judge: a message to this run's person counts (by address, by the person, by the lead); the copy's own seed email to anyone else does not",
+    judge(`as2cs-eligible-${tag}-0@example.com`, null) === 1 && judge("other@example.com", E.pid) === 1 && judge("other@example.com", E.lid) === 1 && judge("host@sample-firm.example", null) === 0 && judge("person@example.com", null) === 0,
+    [judge(`as2cs-eligible-${tag}-0@example.com`, null), judge("other@example.com", E.pid), judge("other@example.com", E.lid), judge("host@sample-firm.example", null), judge("person@example.com", null)]);
 
   // ------------------------------------------------------------------------------------- keyboard only, widths, axe
   for (const w of [1024, 1440]) {

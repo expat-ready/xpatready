@@ -11,6 +11,7 @@ import * as React from "react";
 import { Link, Navigate } from "react-router-dom";
 import { Frame } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
+import { PasswordInput } from "@/components/ui/password-input";
 import { problemOf } from "@/modules/front-office/sales/contract";
 import { SignInCard } from "./frame";
 import { PasswordSignIn, type Start } from "./password-sign-in";
@@ -107,7 +108,6 @@ export function CallbackPage() {
 function SetPassword({ email, codeRef, onRefused }: { email: string; codeRef: React.RefObject<string | null>; onRefused: (words?: string) => void }) {
   const [password, setPassword] = React.useState("");
   const [confirm, setConfirm] = React.useState("");
-  const [shown, setShown] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [errors, setErrors] = React.useState<{ password?: string; confirm?: string; form?: string }>({});
   const [next, setNext] = React.useState<({ who: string } & Start) | null>(null);
@@ -163,12 +163,11 @@ function SetPassword({ email, codeRef, onRefused }: { email: string; codeRef: Re
         <Field label="Email"><Input type="text" value={email} readOnly autoComplete="username" data-set-password-email /></Field>
         <Field label="New password" hint={errors.password ? undefined : PASSWORD_RULE_WORDS} error={errors.password}>
           {/* Break m3: no maxLength: a longer password is never cut silently; the server's rule refuses it in words. */}
-          <Input ref={passwordField} type={shown ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} readOnly={busy} autoComplete="new-password" required data-new-password />
+          <PasswordInput ref={passwordField} value={password} onChange={(e) => setPassword(e.target.value)} readOnly={busy} autoComplete="new-password" required data-new-password />
         </Field>
         <Field label="Type the password again" error={errors.confirm}>
-          <Input ref={confirmField} type={shown ? "text" : "password"} value={confirm} onChange={(e) => setConfirm(e.target.value)} readOnly={busy} autoComplete="new-password" required data-confirm-password />
+          <PasswordInput ref={confirmField} value={confirm} onChange={(e) => setConfirm(e.target.value)} readOnly={busy} autoComplete="new-password" required data-confirm-password />
         </Field>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} data-show-password />Show password</label>
         {errors.form ? <Notice tone="danger" title="Password not set"><span data-set-password-error>{errors.form}</span></Notice> : null}
         <Button type="submit" busy={busy} className="self-start">Set password</Button>
       </form>

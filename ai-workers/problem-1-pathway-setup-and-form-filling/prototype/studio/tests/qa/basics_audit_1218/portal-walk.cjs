@@ -5,7 +5,7 @@ const dump = async (p, name) => { for (const w of [1440, 390]) { await p.setView
   const t = await p.evaluate(() => ({ url: location.pathname, title: document.title, h1: [...document.querySelectorAll('h1')].map(h => h.innerText), text: document.body.innerText.replace(/\s+/g, ' ').slice(0, 900), btn: [...document.querySelectorAll('button,a')].map(b => b.innerText.trim()).filter(Boolean).slice(0, 40), pwd: document.querySelectorAll('input[type=password]').length, hs: document.documentElement.scrollWidth > innerWidth }));
   console.log('=== ' + name, JSON.stringify(t)); };
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+  const b = await chromium.launch(require(require('path').join(__dirname, '../../../acceptance/lib/launch-options.cjs')).launchOptions({ headless: true })); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
   await p.goto(link, { waitUntil: 'networkidle' }); await p.waitForTimeout(1200); await dump(p, 'activate');
   // too-short password first, to see rules and the error
   const pw = p.locator('input[type=password]'); await pw.first().fill('short'); if (await pw.count() > 1) await pw.nth(1).fill('short');

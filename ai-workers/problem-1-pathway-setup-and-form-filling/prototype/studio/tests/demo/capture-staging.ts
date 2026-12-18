@@ -69,6 +69,8 @@ import { fileURLToPath } from "node:url";
 import { chromium, type BrowserContext, type Page } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { askedOnce, caseTab, missingScreen, sceneVerdict, scenesOf } from "./scene-screens.ts";
+import shell from "../lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutViaUserMenu } = shell;
 
 // ------------------------------------------------------------------ the rules the check proves (exported, pure)
 /** Why this address may not be filmed, or null for an HTTPS address of a public host. */
@@ -557,7 +559,7 @@ async function run(): Promise<number> {
   }
   if (!saw) await seen(true);   // one last look before the recording ends
   watching = false; clearInterval(watch);
-  if (!saw) await p.getByRole("button", { name: "Sign out" }).click({ timeout: 5_000 }).catch(() => undefined);   // off the film's end: the session is not left open
+  if (!saw) await signOutViaUserMenu(p, { timeout: 5_000 }).catch(() => undefined);   // off the film's end: the session is not left open
   await ctx.close().catch(() => undefined);   // ends the recording
   if (video && !saw && !withheld && !signInFailed) await video.saveAs(join(TMP, "video.webm")).catch(() => undefined);
   if (video) await video.delete().catch(() => undefined);   // Playwright's own file, whatever its name

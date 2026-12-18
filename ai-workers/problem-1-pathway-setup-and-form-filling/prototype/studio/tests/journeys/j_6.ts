@@ -35,6 +35,8 @@ import { EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { freeSampleSeat } from "../lib/sample-seat.ts";   // SE-2: the Sample firm's fifth seat
+import shell from "../lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutCount, openAccountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j6", Number(process.argv[3] ?? 4436)];
@@ -242,7 +244,7 @@ await bfPage.locator("[data-accept-continue]").click(); await bfPage.locator("[d
 const BFs = { id: sql(`select coalesce((select id::text from platform_staff where email = '${BF}'), '')`).split("\n")[0] };
 if (BFs.id) leavers.push(BFs.id);
 ok("J-6 W1 step 3: the invitee accepts on the Accept invitation page, is signed in and lands on Home (the header names them, Sign out shown)",
-  !!BFs.id && new URL(bfPage.url()).pathname === "/home" && (await bfPage.locator("[data-staff-name]").count()) === 1 && (await bfPage.getByRole("button", { name: "Sign out" }).count()) === 1, bfPage.url());
+  !!BFs.id && new URL(bfPage.url()).pathname === "/home" && (await bfPage.locator("[data-staff-name]").count()) === 1 && (await signOutCount(bfPage, { exact: false })) === 1, bfPage.url());
 // DW1: PF-6m's money line is real, read back from the audit: one line, by the inviter, Billing and finance's 12 keys.
 const bfLines = JSON.parse(moneyFor(BFs.id)) as { actor: string; detail: { roles?: string[]; moneyKeys?: string[] } }[];
 ok("J-6 DW1 pass: the accepted invitation wrote PF-6m's money-keys line, read back from the audit: by the Owner, Billing and finance, 12 money keys", bfLines.length === 1 && bfLines[0].actor === `staff:${R.id}` && bfLines[0].detail.roles?.join() === "BILLING_FINANCE" && (bfLines[0].detail.moneyKeys ?? []).length === 12, bfLines);
@@ -270,7 +272,7 @@ const officerOwn = await leadsOn(officer, "all", L.O.given); await shot(officer,
 ok("J-6 W1 step 5: a Case Officer with \"own\" sees only their own leads (not the Owner's, not firm B's)", officerOwn.O && !officerOwn.R && !officerOwn.B && !officerOwn.U, officerOwn);
 officerViewAll(true);
 // W1 step 6: ends at the next capability's first step, My account (row 5).
-await bfPage.locator('[data-staff-menu] [data-account-section="/account"]').click(); await bfPage.locator("[data-account]", { hasText: BF }).waitFor({ timeout: 20_000 });
+await openAccountSection(bfPage, "/account"); await bfPage.locator("[data-account]", { hasText: BF }).waitFor({ timeout: 20_000 });
 ok("J-6 W1 step 6: the walk ends on My account (row 5's first step) for the new person", await bfPage.getByRole("heading", { name: "Profile" }).isVisible());
 await axeOf(bfPage, "W1 My account (Billing and finance)");
 } finally {

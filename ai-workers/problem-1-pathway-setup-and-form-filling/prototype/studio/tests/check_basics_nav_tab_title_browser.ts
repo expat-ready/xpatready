@@ -12,6 +12,8 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { staffMenu } = shell;
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4477), process.argv[3] ?? "xr_studio_basicstitle"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -65,7 +67,7 @@ try {
   // R2: the title follows the shown workspace tab.
   const p = await tab(OWNER);
   await p.goto(`${BASE}/home`); await read(p);
-  await p.locator("[data-staff-menu]").getByRole("link", { name: "Tasks", exact: true }).click(); await p.waitForURL(/\/tasks$/);
+  await staffMenu(p).getByRole("link", { name: "Tasks", exact: true }).click(); await p.waitForURL(/\/tasks$/);
   const onTasks = await read(p);
   ok("BASICS-NAV N2 R2: Tasks from the menu reads \"Tasks · ExpatReady\"", onTasks.title === "Tasks · ExpatReady", onTasks);
   await p.locator("[data-ws-tab]").filter({ hasText: /^Home$/ }).first().click(); await p.waitForURL(/\/home$/);
