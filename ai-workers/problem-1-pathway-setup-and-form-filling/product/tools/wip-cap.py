@@ -18,7 +18,7 @@ Which of them are OUTSIDE the cap (never counted, always pass, summary starts "o
     while unapproved, "reserved": a comment Approve names one head, so every push or a Changes line would otherwise
     free the slot, hand it on, and on re-approval overflow the cap or dequeue a queued PR. The reservation lapses
     after WIP_RESERVE_HOURS (4) unapproved, counted from the later of the head's commit and the last Reviewer line
-    naming the head (review round 2: an abandoned PR must not hold a slot again). The label `review: approved`
+    naming the head by a writer (owner, member or collaborator; never a bot: no one else restarts the 4 hours) (review round 2: an abandoned PR must not hold a slot again). The label `review: approved`
     counts as approved until removed (the label guard takes it off a push with no Approve line, P-318 (1)).
 A PR whose files or comments cannot be read fails closed (exit 1, nothing posted).
 The decision for approved product PRs (cap 8, WIP_CAP overrides):
@@ -69,6 +69,7 @@ def _rg():
 
 
 RG = _rg()
+WRITERS = getattr(RG, "WRITER", None) or ("OWNER", "MEMBER", "COLLABORATOR")   # who may restart the reserve clock
 
 
 def labels(pr):
@@ -127,7 +128,9 @@ def unapproved_hours(commits, comments, head, now=None):
         t = _t(((commits[0].get("commit") or {}).get("committer") or {}).get("date"))
     except Exception:
         return 0.0
-    for c in comments or []:
+    for c in comments or []:   # a writer's line only (reviewer-gate.py's WRITER, no bot): anyone else cannot restart the clock
+        if c.get("author_association") not in WRITERS or str((c.get("user") or {}).get("login") or "").endswith("[bot]"):
+            continue
         if re.search(r"^\s*reviewer:.*\b" + head[:7], re.sub(r"[*_`]", "", c.get("body") or ""), re.I | re.M):
             try:
                 t = max(t, _t(c.get("created_at")))
@@ -137,11 +140,16 @@ def unapproved_hours(commits, comments, head, now=None):
 
 
 def kept_from(number, commits, runs_of, depth=None):
-    """fix-own-red / reserve: the newest of the commits before the head (commits newest first, the head first, as GET
-    commits?sha=<head> lists them) whose latest wip-cap run gave a slot to THIS PR (external_id pr-<N>), else None."""
-    for c in commits[1:(depth or FIXRED_DEPTH) + 1]:
-        if given(runs_of(c["sha"]), number):
-            return c["sha"]
+    """fix-own-red / reserve: walking the head and the FIXRED_DEPTH commits before it (newest first, as GET
+    commits?sha=<head> lists them), THIS PR's newest own wip-cap run (external_id pr-<N>) decides: a slot -> that
+    commit's sha; "outside" or a failure -> None, the slot is gone. Commits with no run of this PR (a new push not yet
+    counted, or a commit merged in from main with another PR's run) are passed over. PIPE-BATCH-1218 (round 3 Important
+    on #7754): only the head's predecessors were read, so a slot that lapsed on the head (reservation over 4 h) came back
+    through an earlier head once the PR was re-approved or pushed, and 9 PRs held slots with a cap of 8."""
+    for c in commits[:(depth or FIXRED_DEPTH) + 1]:
+        runs = [r for r in runs_of(c["sha"]) or [] if r.get("external_id") == "pr-%s" % number]
+        if runs:
+            return c["sha"] if given(runs, number) else None
     return None
 
 
@@ -276,7 +284,7 @@ def post(dry=False):
                 continue
             # fix-own-red / reserve: an earlier head of this PR's own branch held a slot for this PR (approved or not:
             # a push awaiting its new Approve keeps the slot, so it is never given away and re-taken: review I1)
-            p["kept"] = kept_from(p["number"], back, wip_runs)
+            p["kept"] = kept_from(p["number"], back, lambda sha, h=p["head"]["sha"], r=runs: r if sha == h else wip_runs(sha))
     except Exception as e:   # fail closed: no partial count is posted
         print("wip-cap: cannot read a PR's files, comments or checks (%s); nothing was posted" % e); return 1
     bad = 0
@@ -361,7 +369,10 @@ def selftest():
     T0 = _t("2026-12-18T00:00:00Z")
     cm = [{"commit": {"committer": {"date": "2026-12-18T00:00:00Z"}}}]
     ok("unapproved_hours: from the head commit", abs(unapproved_hours(cm, [], hh, T0 + 5 * 3600) - 5) < 0.01)
-    ok("unapproved_hours: from a later Reviewer line on the head (a Changes)", abs(unapproved_hours(cm, [{"body": "Reviewer: Changes " + hh, "created_at": "2026-12-18T03:00:00Z"}], hh, T0 + 5 * 3600) - 2) < 0.01)
+    ok("unapproved_hours: from a later writer's Reviewer line on the head (a Changes)", abs(unapproved_hours(cm, [{"body": "Reviewer: Changes " + hh, "created_at": "2026-12-18T03:00:00Z", "author_association": "OWNER", "user": {"login": "o"}}], hh, T0 + 5 * 3600) - 2) < 0.01)
+    ok("unapproved_hours: a Reviewer line by a non-writer or a bot does not restart the clock (PIPE-BATCH-1218, round 3 nit)",
+       all(abs(unapproved_hours(cm, [{"body": "Reviewer: Changes " + hh, "created_at": "2026-12-18T03:00:00Z", "author_association": a, "user": {"login": u}}], hh, T0 + 5 * 3600) - 5) < 0.01
+           for a, u in (("NONE", "someone"), ("CONTRIBUTOR", "someone"), ("OWNER", "x[bot]"))))
     ok("unapproved_hours: an unreadable date keeps the slot (0 h)", unapproved_hours([{}], [], hh, T0) == 0.0)
     rs2 = [x for p, c, x in decide([pr(601, lab=(), prior="success")] + eight[1:], 8, "o/r") if p["number"] == 601][0]
     ok("round 2 nit: the summary says counted, approved and reserved", "8 counted product PRs (7 approved, 1 reserved)" in rs2)
@@ -371,9 +382,29 @@ def selftest():
           "h": [{"conclusion": "success", "external_id": "pr-7", "output": {"summary": "within"}}]}
     runs_of = lambda sha: rr.get(sha, [])
     cs = lambda *xs: [{"sha": x} for x in xs]
-    ok("walk: the head itself is skipped; the newest own earlier slot is found", kept_from(7, cs("h", "x", "c1"), runs_of) == "c1")
-    ok("walk: a commit merged in from main with another PR's run is not this PR's slot", kept_from(7, cs("h", "m0"), runs_of) is None and kept_from(9, cs("h", "m0"), runs_of) == "m0")
-    ok("walk: deeper than FIXRED_DEPTH is not searched", kept_from(7, cs("h", *["x"] * FIXRED_DEPTH, "c1"), runs_of) is None)
+    ok("walk: a head with no run yet is passed over; the newest own earlier slot is found", kept_from(7, cs("new", "x", "c1"), runs_of) == "c1")
+    ok("walk: the head's own run decides first (a slot there is that head)", kept_from(7, cs("h", "x", "c1"), runs_of) == "h")
+    # PIPE-BATCH-1218 (round 3 Important on #7754): the newest own run decides; a lapsed ("outside") head blocks the walk.
+    rr["B"] = [{"conclusion": "success", "external_id": "pr-7", "output": {"summary": "outside the WIP cap (not approved yet ...)"}}]
+    rr["F"] = [{"conclusion": "failure", "external_id": "pr-7", "output": {"summary": "over the WIP cap"}}]
+    ok("walk: the head's own run is outside (the reservation lapsed): no slot from an earlier head", kept_from(7, cs("B", "c1"), runs_of) is None)
+    ok("walk: a push after the lapse (new head, no run yet): the lapsed run still decides, no slot", kept_from(7, cs("new", "B", "c1"), runs_of) is None)
+    ok("walk: an own failure (over the cap) on a newer commit: no slot from an older one", kept_from(7, cs("new", "F", "c1"), runs_of) is None)
+    ok("walk: a commit merged in from main with another PR's run is not this PR's slot", kept_from(7, cs("new", "m0"), runs_of) is None and kept_from(9, cs("new", "m0"), runs_of) == "m0")
+    ok("walk: deeper than FIXRED_DEPTH is not searched", kept_from(7, cs("new", *["x"] * FIXRED_DEPTH, "c1"), runs_of) is None)
+    # The lapse end to end (round 3): #601 held a slot on head A, pushed B, B stood unapproved over 4 h ("outside"), #609
+    # took the slot; #601 is then re-approved on B, or pushes C. Its walk finds B's lapsed run first: no slot; never 9.
+    A1, B1, C1 = "%040x" % 0xa1, "%040x" % 0xb1, "%040x" % 0xc1
+    lap = {A1: [{"conclusion": "success", "external_id": "pr-601", "output": {"summary": "within the WIP cap"}}],
+           B1: [{"conclusion": "success", "external_id": "pr-601", "output": {"summary": "outside the WIP cap (not approved yet)"}}]}
+    lof = lambda sha: lap.get(sha, [])
+    others = [pr(n, prior="success") for n in range(602, 610)]   # 602-608 and the new holder 609
+    for what, walk in (("re-approved on B", [{"sha": B1}, {"sha": A1}]), ("pushed C", [{"sha": C1}, {"sha": B1}, {"sha": A1}])):
+        p601 = pr(601, kept=kept_from(601, walk, lof))
+        rows = decide([p601] + others, 8, "o/r")
+        slots = sum(1 for p, c, _ in rows if c == "success" and outside(p) is None)
+        ok("lapse, #609 takes the slot, #601 %s: #601 gets no slot back, %d slots held (never more than 8)" % (what, slots),
+           p601["kept"] is None and slots == 8 and [c for p, c, _ in rows if p["number"] == 601] == ["failure"])
     g = got(held + [pr(700, lab=FL)])
     ok("8 PRs already passing keep their slots; a new finish-list PR waits (no dequeue, minor (b))",
        all(g[n] == "success" for n in range(601, 609)) and g[700] == "failure")
