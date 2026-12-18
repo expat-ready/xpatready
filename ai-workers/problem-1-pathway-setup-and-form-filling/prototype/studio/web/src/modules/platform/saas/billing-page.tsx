@@ -298,9 +298,10 @@ function Body() {
 }
 
 export function BillingPage() {
-  // UI-7 (§13 G8): the trail names the parents only, "Settings"; the title names the page.
+  // UI-7: the trail is unchanged here ("Settings › Plan and billing"); §13 G8's parents-only trail ("Settings") is the
+  // frame's (UI-1b), since PlatformFrame adds the page's own crumb (nav-config pageCrumb) to every page.
   return (
-    <PlatformFrame crumbs={[]}>
+    <PlatformFrame crumbs={[{ label: "Plan and billing" }]}>
       <Body />
     </PlatformFrame>
   );

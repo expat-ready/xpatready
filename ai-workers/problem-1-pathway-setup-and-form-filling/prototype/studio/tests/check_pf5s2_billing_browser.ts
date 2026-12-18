@@ -72,7 +72,8 @@ const noSideways = async (name: string, p: Page) => ok(`${name}: no sideways pag
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
 const open = async (p: Page, query = "") => { await p.goto(`${BASE}/settings/billing${query}`); await p.locator("[data-billing-summary], [data-billing-refused], [data-billing-no-view]").first().waitFor({ timeout: 20_000 }); };
 const text = async (p: Page, sel: string) => (await p.locator(sel).count()) ? (await p.locator(sel).first().innerText()).trim() : null;
-const filled = (p: Page) => p.locator("[data-billing-summary] button").evaluateAll((els) => els.filter((e) => e.className.includes("text-primary-foreground")).map((e) => e.textContent?.trim()));
+// UI-7 (UI-SHELL-POLISH §2.3): the page's one filled button sits in the page header, the others in the plan card.
+const filled = (p: Page) => p.locator("[data-page-actions] button, [data-billing-summary] button").evaluateAll((els) => els.filter((e) => e.className.includes("text-primary-foreground")).map((e) => e.textContent?.trim()));
 const ends = () => day(sql(`select to_char(trial_ends_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from platform_subscription where id = '${SUB}'`));
 /** Rewrites GET /api/platform/billing: the server's own answer, with `patch` laid over it. */
 const rewriteBilling = (p: Page, patch: (n: number) => Record<string, unknown>) => { let n = 0; return p.route("**/api/platform/billing", async (rt) => { const res = await rt.fetch(); const body = await res.json(); return rt.fulfill({ response: res, json: { ...body, ...patch(++n) } }); }); };
