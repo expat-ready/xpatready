@@ -4,20 +4,19 @@
 // a real browser at 1440 and 390 px with axe (WCAG 2.2 AA) on both parts. The case page (runtime/cases.tsx) waits for
 // UI-9: its patch is in the PR body, so QA-1114's case-page lines ("Client A answers on their phone") are not read here.
 // Fails on main: the helper does not exist there (the import stops the run, exit 1). Sample data, no model call (US$0).
-//   zsh studio/tools/isolated.sh cll 4481 start && curl -sX POST -H 'content-type: application/json' -H 'x-actor: user-A' \
-//     -d '{"confirm":"RESET"}' localhost:4481/api/demo/reset && curl -sX POST -H 'content-type: application/json' \
-//     -H 'x-actor: user-A' -d '{"sample":"configured"}' localhost:4481/api/demo/load \
-//     && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_cluster_l_display_name.ts 4481
+// It loads the configured checkpoint itself when the copy has none (as check_a24_2_case_list_browser.ts does).
+//   zsh studio/tools/isolated.sh screens_cll 4446 start && tsx studio/tests/check_cluster_l_display_name.ts 4446 xr_studio_screens_cll
+//   (run-suites.sh adds --tsconfig studio/api/tsconfig.json; by hand, add it after tsx.)
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "playwright";
 import { NO_NAME, atStart, clientDisplayName, filingDisplayName, personDisplayName } from "../web/src/lib/display-name.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { PORT, call, sql } from "../acceptance/lib/m3.ts";
 
-const port = process.argv[2];
-if (!port || port === "4400") { console.log("usage: <port of an isolated copy with the configured checkpoint>, never 4400"); process.exit(2); }
-const BASE = `http://localhost:${port}`;
+if (!process.argv[2] || !process.argv[3] || String(PORT) === "4400") { console.log("usage: <port> <database> of an isolated copy, never 4400"); process.exit(2); }
+const BASE = `http://localhost:${PORT}`;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
@@ -56,7 +55,11 @@ const BAD = /\bClient A\b|\bA person\b|\bthis['’]s\b/;
     />\{WhoOf\(f\)\}’s filing<\/legend>/.test(s) && /text: `\$\{WhoOf\(f\)\}’s fee receipt/.test(s) && /missed\.push\(`\$\{WhoOf\(f\)\}’s Transaction/.test(s) && /description=\{<>\{WhoOf\(filing\)\}’s recorded/.test(s) && /const WhoOf = \(f: Filing\) => atStart\(/.test(s));
 }
 
-// ---- the screens, 1440 and 390 px
+// ---- the screens, 1440 and 390 px (the configured checkpoint: the family case C-2026-00001 and the Spouse release)
+if (!sql("select c.id from combination c where c.combination_key='vv.single' and exists (select 1 from config_release r where r.combination_id=c.id)")) {
+  const l = await call("POST", "/demo/load", { sample: "configured" }, "user-A");
+  if (l.status >= 300) { console.log(`STOP  the configured checkpoint did not load: ${l.status}`); process.exit(2); }
+}
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errs: string[] = [];
 const page = async (width: number) => {
