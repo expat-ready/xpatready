@@ -1,7 +1,7 @@
 // FO-6 part 4c (plan product/screens/FO-6-4/plan-4c.md rows 1-3; Lead 29 on #3490): the stand-in signing page's own rules,
 // without a running copy. Written before the build (red first):
-//   * the feature registers the stand-in page only with PLATFORM_ENVIRONMENT=local, and a start that registers it anywhere
-//     else fails (Lead 29: fail closed);
+//   * the feature registers the stand-in page only with PLATFORM_ENVIRONMENT=local or test (staging, STAGING-STAND-IN-SIGNING,
+//     Lead 15, 18 Dec), and a start that registers it anywhere else (production, unset) fails (Lead 29: fail closed);
 //   * the fake's embedded link is the copy's page only when a link base is given, else signing.fake.invalid (unchanged);
 //   * a nonce is the page's only key: once, 10 minutes, for its own document and signer; a signature ends every link that
 //     signer was given; a cancel ends the document's;
@@ -25,9 +25,11 @@ const statusOf = async (fn: () => unknown): Promise<number | null> => { try { aw
 // ---------------------------------------------------------------------------------------------- local only, failing closed
 const has = (env: string) => (signingFeatureFor(env).controllers as unknown[]).includes(FakeSigningPageController);
 ok("FO-6 4c fake page: the feature registers the stand-in page with PLATFORM_ENVIRONMENT=local", has("local"));
-ok("FO-6 4c fake page: the feature has no stand-in page in test or production", !has("test") && !has("production"));
-ok("FO-6 4c fake page (Lead 29): a start that registers the page outside local fails (production, test, unset)",
-  ["production", "test", undefined].every((env) => !!refused(() => assertStandInPageAllowed([FakeSigningPageController], env))) && refused(() => assertStandInPageAllowed([FakeSigningPageController], "local")) === null);
+ok("FO-6 4c fake page (STAGING-STAND-IN-SIGNING): the feature registers the stand-in page on staging (test)", has("test"));
+ok("FO-6 4c fake page: the feature has no stand-in page in production", !has("production"));
+ok("FO-6 4c fake page (Lead 29): a start that registers the page outside local and staging fails (production, unset, any other name)",
+  ["production", undefined, "", "staging", "Local"].every((env) => !!refused(() => assertStandInPageAllowed([FakeSigningPageController], env)))
+    && refused(() => assertStandInPageAllowed([FakeSigningPageController], "local")) === null && refused(() => assertStandInPageAllowed([FakeSigningPageController], "test")) === null);
 
 // ---------------------------------------------------------------------------------------------- the fake's links and nonces
 let clock = Date.parse("2026-11-24T10:00:00Z");
@@ -67,6 +69,8 @@ try {
   const r6 = res(), html = String(ctrl.show(l6.doc, l6.signer, l6.nonce, r6));
   ok("FO-6 4c fake page: the page shows the title escaped, the signer's side and one Sign button; no name, no script",
     html.includes("Retainer &lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;co&quot;") && !html.includes("<script") && /as the client/.test(html) && (html.match(/<button/g) ?? []).length === 1 && !html.includes("Sample-A") && !html.includes("Representative Sample"), html.slice(0, 300));
+  ok("FO-6 4c fake page (STAGING-STAND-IN-SIGNING): the page says on screen it is a stand-in signing page with no real signature; it names no vendor",
+    /stand-in signing page/.test(html) && /no real signature/.test(html) && !/boldsign|docusign|adobe sign|dropbox sign/i.test(html), html.slice(0, 600));
   ok("FO-6 4c fake page: its answers carry no-store, no-referrer and a CSP with default-src 'none' and form-action 'self'",
     r6.h["cache-control"] === "no-store" && r6.h["referrer-policy"] === "no-referrer" && /default-src 'none'/.test(r6.h["content-security-policy"] ?? "") && /form-action 'self'/.test(r6.h["content-security-policy"] ?? ""), r6.h);
   const rU: ReturnType<typeof res> & { code?: number } = Object.assign(res(), { status(c: number) { rU.code = c; } });
@@ -92,6 +96,10 @@ try {
   const outside = await statusOf(() => ctrl.show(l6.doc, l6.signer, l6.nonce, res()));
   process.env.PLATFORM_ENVIRONMENT = env;
   ok("FO-6 4c fake page (plan m6): at request time outside local the page is the one 404, even with a live nonce", outside === 404, outside);
+  process.env.PLATFORM_ENVIRONMENT = "test";
+  const onStaging = await statusOf(() => ctrl.show(l6.doc, l6.signer, l6.nonce, res()));
+  process.env.PLATFORM_ENVIRONMENT = env;
+  ok("FO-6 4c fake page (STAGING-STAND-IN-SIGNING): at request time on staging (test) a live nonce opens the page", onStaging === null, onStaging);
   useSigningPort({ ...q, provider: "BOLDSIGN" } as never);
   ok("FO-6 4c fake page (plan m6): with a port that is not the fake the page is the one 404", await statusOf(() => ctrl.show(l6.doc, l6.signer, l6.nonce, res())) === 404);
 } finally { useSigningPort(was); }

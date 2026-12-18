@@ -1,8 +1,13 @@
 // FO-6 part 4c (BACKLOG row FO-6; note product/screens/FO-6-4/note.md rule 11; plan plan-4c.md; Lead 29 on #3490): the
 // lane copy's stand-in for the signing vendor's frame, so a copy can be signed end to end on the fake adapter (P-561: no
 // vendor call). Not a product screen: the client's page is FO-5s, the vendor's frame FO-6v.
-//   * It exists only when PLATFORM_ENVIRONMENT is `local`: the feature registers it there only, the start fails if it is
-//     registered anywhere else (`assertStandInPageAllowed`, Lead 29), and every call checks again (local and the fake port).
+//   * It exists only when PLATFORM_ENVIRONMENT is `local` or `test` (staging: STAGING-STAND-IN-SIGNING, Lead 15, 18 Dec,
+//     so the walk can sign a retainer there; choose.ts STAND_IN_ENVIRONMENTS): the feature registers it there only, the
+//     start fails if it is registered anywhere else, production above all (`assertStandInPageAllowed`, Lead 29), and every
+//     call checks again (the environment and the fake port).
+//   * It says on screen that it is a stand-in signing page with no real signature; no vendor is named and it makes no legal
+//     claim (Unconfirmed: no counsel). Recording mode may hide the label in a film (P-1047): the film's one line that the
+//     firm and people are fictional covers it (P-1019).
 //   * The fake's embedded link names it: `/api/public/sign-fake/<document>/<signer>/<nonce>`. The nonce (in the fake's
 //     memory, 10 minutes, used once) is the only key, as a vendor's embedded link is (Lead 29, answer 3): the page opens in
 //     a browser that holds no door cookie. An unknown, used, expired or malformed one is one 404.
@@ -14,6 +19,7 @@
 import { Controller, Get, HttpCode, Inject, Param, Post, Res } from "@nestjs/common";
 import { OpenRead } from "../../core.ts";
 import { problem } from "../../platform/identity/keys.ts";
+import { STAND_IN_ENVIRONMENTS } from "./choose.ts";
 import { signingPort } from "./handlers.ts";
 import type { FakePageTicket, SigningHookCall } from "./port.ts";
 
@@ -25,16 +31,17 @@ type Rs = { setHeader(name: string, value: string): unknown; status(code: number
 type Fake = { pageTicket(d: string, s: string, n: string): FakePageTicket | null; claimTicket(d: string, s: string, n: string): FakePageTicket | null;
   act(firmId: string, d: string, s: string, step: "signed"): Promise<SigningHookCall[]> };
 
-const isLocal = () => process.env.PLATFORM_ENVIRONMENT === "local";
-/** Start-up guard (Lead 29 on #3490: fail closed): the stand-in page signs without a signer, so outside `local` it must
- *  never be registered. Throws, which stops the start. */
+const allowedIn = (env: string | undefined) => env !== undefined && STAND_IN_ENVIRONMENTS.includes(env);
+const isAllowedHere = () => allowedIn(process.env.PLATFORM_ENVIRONMENT);
+/** Start-up guard (Lead 29 on #3490: fail closed): the stand-in page signs without a signer, so outside a lane copy (`local`)
+ *  and staging (`test`) it must never be registered: never in production, never unset. Throws, which stops the start. */
 export function assertStandInPageAllowed(controllers: readonly unknown[], env: string | undefined) {
-  if (controllers.includes(FakeSigningPageController) && env !== "local") throw new Error(`FO-6 part 4c: the stand-in signing page is registered with PLATFORM_ENVIRONMENT=${env ?? "(unset)"}; it exists only in local`);
+  if (controllers.includes(FakeSigningPageController) && !allowedIn(env)) throw new Error(`FO-6 part 4c: the stand-in signing page is registered with PLATFORM_ENVIRONMENT=${env ?? "(unset)"}; it exists only in ${STAND_IN_ENVIRONMENTS.join(" and ")}`);
 }
-/** The fake port with its page tickets, only on a local copy; else the one 404 (a request-time check, plan m6). */
+/** The fake port with its page tickets, only on a local copy or staging; else the one 404 (a request-time check, plan m6). */
 function fake(): Fake {
   const p = signingPort() as unknown as Partial<Fake> & { provider: string };
-  if (!isLocal() || p.provider !== "FAKE" || typeof p.claimTicket !== "function" || typeof p.pageTicket !== "function") return notWork();
+  if (!isAllowedHere() || p.provider !== "FAKE" || typeof p.claimTicket !== "function" || typeof p.pageTicket !== "function") return notWork();
   return p as Fake;
 }
 const notWork = (): never => problem(404, "Not found", NOT_WORK, { code: "LINK_NOT_WORKING" });
@@ -53,10 +60,10 @@ function headers(res: Rs) {
   res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'self'; base-uri 'none'");
 }
 function page(title: string, body: string): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Test signing page</title>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Test signing page: a stand-in</title>`
     + `<style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;color:#1a1a1a;background:#fff}`
     + `.note{background:#fff4d6;border:1px solid #c99a00;padding:.5rem .75rem;border-radius:4px}button{font:inherit;padding:.5rem 1.5rem;border-radius:4px;border:1px solid #0b4f8a;background:#0b5fa5;color:#fff;cursor:pointer}</style></head>`
-    + `<body><main><h1>Test signing page (no real signature)</h1><p class="note">This page stands in for the signing provider on a test copy. It is not a real signature service.</p><h2>${esc(title)}</h2>${body}</main></body></html>`;
+    + `<body><main><h1>Test signing page (no real signature)</h1><p class="note" role="note">This is a stand-in signing page for a test copy or staging. It is not a real signature service.</p><h2>${esc(title)}</h2>${body}</main></body></html>`;
 }
 
 type Delivered = { ok: true } | { ok: false; final: boolean };
@@ -94,7 +101,7 @@ const refused = (title: string) => page(title, `<p role="alert">This agreement c
 
 @Controller("api/public/sign-fake")   // STAND_IN_ROUTE, written out: QA-53 reads the path from the decorator
 export class FakeSigningPageController {
-  /** 4c break m3: the start fails however the page is registered outside local (Nest makes controllers at start). */
+  /** 4c break m3: the start fails however the page is registered outside local and staging (Nest makes controllers at start). */
   constructor() { assertStandInPageAllowed([FakeSigningPageController], process.env.PLATFORM_ENVIRONMENT); }
 
   @OpenRead("the copy's stand-in for the signing vendor's frame on the fake adapter, local only, its nonce the key, FO-6 part 4c") @Get(":doc/:signer/:nonce")   // QA-53 REVIEWED

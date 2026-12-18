@@ -4,10 +4,13 @@
 // until its own row binds it (break m4). Rules:
 //  * PLATFORM_BOLDSIGN_API_KEY and PLATFORM_BOLDSIGN_WEBHOOK_SECRET both set → BoldSign (adapters/boldsign.ts), in every
 //    environment: the founder's Mac runs the sandbox with PLATFORM_ENVIRONMENT=local and the sandbox key.
-//  * otherwise on a lane copy (local) → the fake with the copy's own stand-in signing page (FO-6 part 4c);
-//  * otherwise (test or production without the webhook secret) → the process's default in-memory fake, as before this
-//    part, and one start-up line naming the missing setting (never a value). The deploy does not supply the webhook secret
-//    yet (deploy/cdk/lib/service.ts is a pipeline file, the founder's to merge): until it does, staging keeps starting.
+//  * otherwise on a lane copy (local) or on staging (test) → the fake with the server's own stand-in signing page (FO-6
+//    part 4c; STAGING-STAND-IN-SIGNING, Lead 15, 18 Dec: staging runs as `test`, deploy/cdk/lib/service.ts, and the
+//    in-memory fake's links were never opened, so a retainer could not be signed there);
+//  * otherwise (production, or no environment, without the webhook secret) → the process's default in-memory fake, as
+//    before, never the stand-in page. A half-set BoldSign gives one start-up line naming the missing setting (never a
+//    value). The deploy does not supply the webhook secret yet (deploy/cdk/lib/service.ts is a pipeline file, the
+//    founder's to merge): until it does, staging keeps starting, on the stand-in page.
 // The keys reach the adapter only as PF-24's `Secret` (prints "[secret NAME]"); nothing here logs or returns a value.
 // Test: tests/check_fo6v_bind.ts.
 import type { Secret } from "../../platform/config/secret.ts";
@@ -15,6 +18,8 @@ import { BOLDSIGN_SIGN_PAGE, boldSignSigning } from "./adapters/boldsign.ts";
 import { fakeSigning, type SigningPort } from "./port.ts";
 
 export type SigningAdapter = "boldsign" | "fake-page" | "fake";
+/** Where the stand-in signing page may exist: a lane copy and staging. Never production (fake-page.ts fails the start). */
+export const STAND_IN_ENVIRONMENTS: readonly string[] = ["local", "test"];
 export type BoldSignSettings = Readonly<{ apiKey: Secret | null; webhookSecret: Secret | null }>;
 export type SigningChoice = Readonly<{ adapter: SigningAdapter; note: string | null }>;
 
@@ -22,7 +27,7 @@ export type SigningChoice = Readonly<{ adapter: SigningAdapter; note: string | n
 export function signingChoiceOf(environment: string | undefined, boldsign: BoldSignSettings | null): SigningChoice {
   if (boldsign?.apiKey && boldsign.webhookSecret) return { adapter: "boldsign", note: null };
   const note = boldsign?.apiKey ? "e-signature: PLATFORM_BOLDSIGN_WEBHOOK_SECRET is not set, so BoldSign is not bound on this server; signing runs on the stand-in (FO-6v part 2)" : null;
-  return { adapter: environment === "local" ? "fake-page" : "fake", note };
+  return { adapter: STAND_IN_ENVIRONMENTS.includes(environment ?? "") ? "fake-page" : "fake", note };
 }
 
 /** SEC-2c: the signing page's origin our pages frame for a choice: BoldSign's page when it is bound, else none (the
