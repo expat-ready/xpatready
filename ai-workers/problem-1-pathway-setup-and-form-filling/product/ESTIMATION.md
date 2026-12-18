@@ -131,6 +131,7 @@ Non-product PRs share the 2 check places, the reviewer lanes and the founder, so
   - the lane counts in `state/resources.json` (asked on PR #7742).
 - **A batch can fail and a reviewer can ask for changes.** Those are losses, measured each check, never planned.
 - **Founder clicks:** n = 1.
+- **The date check reads day-month dates only** ("19 Dec", "Sat 19 Dec 23:42", "2026-12-19"), the house form. A month-first date ("Dec 19", "the 19th") is not read, so it passes unchecked.
 
 ## Enforcement
 `ci.yml` runs `forecast.py --self-test` and `forecast.py --verify`. The check fails when:
