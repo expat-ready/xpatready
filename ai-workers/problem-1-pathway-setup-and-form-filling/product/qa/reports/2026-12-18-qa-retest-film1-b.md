@@ -41,6 +41,29 @@ Command 2 and 3 are `tests/qa/check_qa_retest_film1b_1218.ts`, new in this branc
 
 Seen on the way, not new: QA-313's row writes its day "Dec 18", a shape QA-1310 already lists (open, #7748 part).
 
+## Round 2 (23:25 IST): #7748 merged, main d6d24e54d1 (merged 22:57 IST), branch `claude/qa-retest-film1-b-1218-n2`
+My watcher missed the merge (it looked for "(#7748)"; the merge commit reads "Merge pull request #7748"); fixed after Lead 21's message, so this retest started about 28 min after the merge. Web rebuilt for the commit (`zsh studio/tools/web-fresh.sh build`).
+
+| # | Command (from `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/`) | Exit |
+|---|---|---|
+| 5 | `studio/node_modules/.bin/tsx --tsconfig studio/web/tsconfig.json studio/tests/check_one_formatter.ts` | **0**: 14/14 |
+| 6 | `zsh studio/tools/isolated.sh qa_rg1 4474 start --ttl 45 AI_LIVE=off PLATFORM_IDENTITY=local && trap '… stop' EXIT && tsx studio/tests/check_cluster_g_one_formatter.ts 4474 xr_studio_qa_rg1` | **0**: 33/33 |
+| 7 | the same on a second fresh copy, `qa_rg2` :4475 | **0**: 33/33 |
+
+Command 6 and 7 walk by screens in a browser set to Tokyo (the Sample firm is in Toronto) at 1440 and 390 px: the lead page, a prospect, Team, the case page's Agent view; axe 0, no sideways scroll.
+
+| Bug | Result | Evidence |
+|---|---|---|
+| QA-330 | **Closed.** Ready to file reads "changed on 9 Nov 2026 … Generate a new copy under Prepare application.", never "Make a new copy". A barcode form's validated-copy words still say "Make a new copy …, validate it" (outside the row's walk; #7748 put it to the tech lead) | cmd 6, 7 |
+| QA-613 | **Closed.** The lead's Arrived reads the firm's "1 Dec 2026, 22:30", never Tokyo's 2 Dec. The retainer pages by code read only: `retainer-page.tsx:32`, `declined.tsx:18`, `templates-page.tsx:42` write through `lib/format.ts` | cmd 5, 6, 7 |
+| QA-1129 | **Closed.** The Agent view reads "416 555 0100" at both widths | cmd 6, 7 |
+| QA-407 | **Still open.** The prospect page is fixed (Engaged and timeline both "18 Dec 2026, 12:53"), but the case page's Agent view still writes the browser's time ("19 Dec, 02:55" in Tokyo for Toronto's 12:55) | cmd 6 output |
+| QA-1310 | **Still open.** Captions are one way now ("Toronto time", "UTC"); the case page's shapes stay ("19 Dec, 02:55"; the add-back row's "Dec 18"), outside #7748 by its brief | cmd 6 output |
+| QA-813 | **Still open.** Not in #7748's diff; `client-money/trust/party.tsx:39` still writes en-CA "Dec 1, 2026" beside the statement's "1 Dec 2026" | code read |
+| QA-311, QA-922, QA-1365 | Closed in round 1; still pass through the one formatter ("QA-311 pass (kept)", "QA-922 and QA-1365 pass (kept)") | cmd 6, 7 |
+
+No new bug: the Agent view's browser-zone time is QA-407's and QA-1310's own instance.
+
 ## Prepared for the merges still to come
 * #7751: run `tests/check_cluster_b_not_found_state.ts`, walk the review-round address, a Studio page as the Case officer, and Team with a failed read (QA-393 (a)(b), QA-1423 Team). The PR itself says QA-393 (b) case-not-found, (c) and QA-1423's Cases list stay open (in `runtime/cases.tsx`); QA-1344, 1346, 1347 are not in its diff (#7749 fixes QA-1344 and 1346; QA-1347 (a) was fixed on main by #7494, (b) waits on a tech-lead question).
 * #7748: `tests/check_cluster_g_one_formatter.ts`, `check_one_formatter.ts`; walk the lead's Arrived (QA-613), Ready to file's out-of-date line (QA-330), the case page's phone (QA-1129), a prospect's timeline (QA-407), the Times-in caption (QA-1310 part). QA-813 is not in its diff ("#7005 had it").
