@@ -6,7 +6,7 @@
 // After the confirmation the page says so and never links to the prospect, which a confirmer may not open (m7).
 // Code SOR/2022-128 s. 5, 15, 16 (our product rule). Unconfirmed: no counsel.
 import * as React from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Notice, Textarea } from "@/components/ui/controls";
 import { staffApi, StaffApiError } from "@/modules/platform/session";
@@ -21,10 +21,13 @@ import { z } from "zod";
 const ForConfirmation = ConflictCheck.extend({ confirmedByName: z.string().nullable().optional(), matchesNow: z.array(ConflictMatch), hiddenNow: z.number() });
 const path = (id: string) => `/front-office/conflict-checks/${encodeURIComponent(id)}`;
 
+/** QA-1346 (c): the check's one read, shared by the page's heading and its form (one request, React Query's cache). */
+const useCheck = (id: string) => useQuery({ queryKey: ["fo", "conflict-check", id], retry: false, queryFn: async () => ForConfirmation.parse(await staffApi(`${path(id)}/for-confirmation`)) });
+
 function ConfirmBody({ id }: { id: string }) {
   const zone = useFirmZone();   // QA-613: times in the firm's zone, never the browser's
-  const qc = useQueryClient(), key = ["fo", "conflict-check", id];
-  const one = useQuery({ queryKey: key, retry: false, queryFn: async () => ForConfirmation.parse(await staffApi(`${path(id)}/for-confirmation`)) });
+  const qc = useQueryClient();
+  const one = useCheck(id);
   const [result, setResult] = React.useState(""), [disclosure, setDisclosure] = React.useState(""), [errors, setErrors] = React.useState<Record<string, string>>({}), [general, setGeneral] = React.useState<string | null>(null);
   const [done, setDone] = React.useState<string | null>(null), [ended, setEnded] = React.useState<string | null>(null);
   const lock = useLock(), form = React.useRef<HTMLFormElement>(null), final = React.useRef<HTMLDivElement>(null), refusal = React.useRef<HTMLDivElement>(null);
@@ -104,9 +107,30 @@ export function ConflictConfirmPage() {
   return (
     <SalesFrame crumbs={[{ label: "Conflict check" }]} back={null}>
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
-        <h1 className="text-2xl font-semibold text-text">Confirm a conflict check</h1>
-        <ConfirmBody id={id} />
+        <CheckOrNotFound id={id} />
       </div>
     </SalesFrame>
   );
+}
+
+/** QA-1346 (c): an id that names no check of the firm ("No such check in your firm.") reads as the firm's other pages do,
+ *  "<Thing> not found" with the way back, and never prints the page's address. A real check the reader may not confirm
+ *  (its checker: "No such check waiting for your confirmation in your firm.") keeps the confirm page and its hint to send
+ *  the address to a manager (FO-13s2 m7, break r2-m4): the server's own two sentences tell them apart, nothing new is told. */
+export const CHECK_NOT_FOUND = {
+  title: "Conflict check not found",
+  body: "There is no such check in your firm, or it is not one you may see.",
+  back: "Back to Pipeline",
+} as const;
+export const isNoSuchCheck = (status: number | undefined, message: string) => status === 404 && !/waiting for your confirmation/.test(message);
+function CheckOrNotFound({ id }: { id: string }) {
+  const one = useCheck(id);
+  if (one.error instanceof StaffApiError && isNoSuchCheck(one.error.status, one.error.message)) return (
+    <section className="rounded-xl border border-border bg-surface-raised p-6" data-confirm-refused="NOT_FOUND">
+      <h1 className="text-lg font-semibold">{CHECK_NOT_FOUND.title}</h1>
+      <p className="mt-1 text-sm text-text-muted">{CHECK_NOT_FOUND.body}</p>
+      <Link to="/front-office/pipeline" className="mt-3 inline-block text-sm text-text-link hover:underline">{CHECK_NOT_FOUND.back}</Link>
+    </section>
+  );
+  return <><h1 className="text-2xl font-semibold text-text">Confirm a conflict check</h1><ConfirmBody id={id} /></>;
 }

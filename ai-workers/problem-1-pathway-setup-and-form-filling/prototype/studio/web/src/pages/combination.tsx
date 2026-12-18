@@ -1,4 +1,6 @@
 import * as React from "react";
+import { NotFoundBody } from "@/components/not-found-page";   // QA-1344
+import { CONTENT_BACK, isNotFound, knownTab } from "./bug-batch-b";   // QA-1344
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { type CatalogueLeaf, type CombinationSummary, type CombinationView, type NextAction } from "../../../contracts/programs";
 import { tabOf, TABS, type WorkspaceView } from "../../../contracts/workspace";
@@ -71,7 +73,8 @@ function placeOf(d: CombinationView): { crumbs: Crumb[]; back: { to: string; lab
 }
 
 export function CombinationPage() {
-  const { id, tab: asked = "overview" } = useParams();
+  const { id, tab: given } = useParams();
+  const asked = given ?? "overview";
   const [sp] = useSearchParams();
   const tab = tabOf(asked, sp.get("area"));
   // #143 review (Major): the server marks a field-map job COMPLETED a moment before its form becomes DRAFTED (two
@@ -81,8 +84,10 @@ export function CombinationPage() {
   const sum = useApi<CombinationSummary>(["combination-summary", id], `/combinations/${id}/summary`, { refetchInterval: (q) => (q.state.data?.row?.aiRunning ? 3000 : false) });
   const place = o.data ? placeOf(o.data) : null;
   useWhere(place?.crumbs ?? null, place?.back);
+  if (!knownTab(given)) return <NotFoundBody back={CONTENT_BACK.content} />;   // QA-1344: a made-up tab is Page not found
   if (asked !== tab) return <Navigate replace to={`/c/${id}/${tab}`} />;
   if (o.isLoading) return <Spinner label="Loading combination" />;
+  if (isNotFound(o.error)) return <NotFoundBody back={CONTENT_BACK.content} />;   // QA-1344
   if (o.isError || !o.data) return <ErrorState title="This combination could not be opened" description={(o.error as Error | null)?.message ?? "No answer from the studio."} action={<Link className="text-text-link underline" to="/content">Back to programs</Link>} />;
   const d = o.data;
   const c = d.combination;
