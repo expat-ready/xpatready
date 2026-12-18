@@ -51,6 +51,8 @@ const PAGES_WALKED = [
   "Client signs, the code (/sign/:token)",
   "Client signs, agree to sign electronically (/sign/:token)",
   "Case (/cases/:id)",
+  "Case, People tab (/cases/:id/people)", "Case, Documents tab (/cases/:id/documents)", "Case, Forms tab (/cases/:id/forms)",
+  "Case, Review tab (/cases/:id/findings)", "Case, Submission and fees tab (/cases/:id/submission)", "Case, Notes tab (/cases/:id/notes)",
   "Client questionnaire (/cases/:id/questionnaire)",
   "Combination, release pin (/c/:id)",
   "The client's link, before the code (/link)",
@@ -357,6 +359,12 @@ try {
   await team.getByRole("button", { name: "Close", exact: true }).last().click(); await team.waitFor({ state: "detached", timeout: 10_000 });
   const back2 = await cs.p.waitForFunction(() => document.activeElement?.hasAttribute("data-case-team-open") === true, undefined, { timeout: 5_000 }).then(() => true, () => false);
   ok("PL-11 A2: the Case team dialog, closed with its Close button, puts focus back on \"Case team\" (2.4.3)", back2, await cs.p.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
+  // UI-9 (review I2): the case page is tabs now, each its own address and only its own panels drawn: each tab is walked
+  // (axe light and dark, 2.4.11, at 1440 and 375) as main's one long page was.
+  for (const [slug, label] of [["people", "People"], ["documents", "Documents"], ["forms", "Forms"], ["findings", "Review"], ["submission", "Submission and fees"], ["notes", "Notes"]] as const) {
+    await cs.p.goto(`${BASE}/cases/${kase.id}/${slug}`);
+    await page(cs.p, `Case, ${label} tab (/cases/:id/${slug})`, (p) => p.locator("[data-case-tab-panel]:not([hidden]) h2").first().waitFor({ timeout: 60_000 }));
+  }
   const clientActor = one(`select client_actor_id from runtime_case where id = '${kase.id}'`);
   const cl = await context({ actor: clientActor });
   await cl.p.goto(`${BASE}/cases/${kase.id}/questionnaire`); await page(cl.p, "Client questionnaire (/cases/:id/questionnaire)", h1());

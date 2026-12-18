@@ -514,8 +514,10 @@ function CasePage() {
   // UI-9: the tab the address names (none: Overview); an unknown one is the not-found page (below, after the hooks).
   const tab = tabFromSegment(segment);
   // UI-9: each tab is drawn once first opened and then kept (hidden while another tab shows), so it keeps what was opened.
-  const [seen, setSeen] = React.useState<ReadonlySet<CaseTabKey>>(() => new Set(tab ? [tab] : []));
-  if (tab && !seen.has(tab)) setSeen(new Set([...seen, tab])); // adjusted while rendering (React: no effect, no extra paint)
+  // The tabs drawn so far, for this case only (review nit: another case opened in the same page starts with its own tab).
+  const [seen, setSeen] = React.useState<{ of: string; tabs: ReadonlySet<CaseTabKey> }>(() => ({ of: id!, tabs: new Set(tab ? [tab] : []) }));
+  if (seen.of !== id) setSeen({ of: id!, tabs: new Set(tab ? [tab] : []) }); // adjusted while rendering (React: no effect, no extra paint)
+  else if (tab && !seen.tabs.has(tab)) setSeen({ of: id!, tabs: new Set([...seen.tabs, tab]) });
   const actor = useActorId();
   const view = useCaseView(id!, "agent");
   const firm = useFirm();
@@ -612,7 +614,7 @@ function CasePage() {
           the row never follows the scroll. Each tab's panels are drawn once first opened and kept (hidden while another tab
           shows); IR-6's ids and hooks stay on the same panels (BR-5). */}
       <CaseTabRow caseId={c.id} current={tab} counts={counts} />
-      <CaseTab tab="overview" current={tab} seen={seen}>
+      <CaseTab tab="overview" current={tab} seen={seen.of === id ? seen.tabs : new Set(tab ? [tab] : [])}>
       <div ref={homeArea} className="flex flex-col gap-5" data-case-home-area>
       <CaseOverview caseId={c.id} step={step} onRetry={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}
         due={due} dueLoading={stages.isLoading} dueFailed={stages.isError} onDueRetry={() => void stages.refetch()} />
@@ -646,7 +648,7 @@ function CasePage() {
       </CaseTab>
       {/* C6.13 (B135): people with their filings, Make principal, Remove filing and Add filing back. C6.19: a returning
           client's confirmed facts from an earlier case, re-confirmed before use. */}
-      <CaseTab tab="people" current={tab} seen={seen}>
+      <CaseTab tab="people" current={tab} seen={seen.of === id ? seen.tabs : new Set(tab ? [tab] : [])}>
       <div className="space-y-5" data-case-section="people">
         <LazySection open={open} label="People and filings"><PeopleAndFilings caseId={c.id} people={c.people} canAdd={c.can_add ?? []} onAdd={setAdding} roleOf={roleOf} nameOf={nameOf} />
         <EarlierFactsCard caseId={c.id} /></LazySection>
@@ -658,7 +660,7 @@ function CasePage() {
       <LazySection open={open} label="Agent view" height="h-96"><Questionnaire caseId={c.id} mode="agent" /></LazySection></div>
         <NextTab caseId={c.id} from="people" />
       </CaseTab>
-      <CaseTab tab="documents" current={tab} seen={seen}>
+      <CaseTab tab="documents" current={tab} seen={seen.of === id ? seen.tabs : new Set(tab ? [tab] : [])}>
       <div id="documents" tabIndex={-1} className="space-y-5 outline-none" data-case-section="documents">
         <LazySection open={open} label="Documents"><DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
         <ItemChannels caseId={c.id} />
@@ -666,22 +668,22 @@ function CasePage() {
       </div>
         <NextTab caseId={c.id} from="documents" />
       </CaseTab>
-      <CaseTab tab="forms" current={tab} seen={seen}>
+      <CaseTab tab="forms" current={tab} seen={seen.of === id ? seen.tabs : new Set(tab ? [tab] : [])}>
       <div id="forms" tabIndex={-1} className="space-y-5 outline-none" data-case-section="forms"><LazySection open={open} label="Forms"><FormsPanel caseId={c.id} /></LazySection></div>
         <NextTab caseId={c.id} from="forms" />
       </CaseTab>
-      <CaseTab tab="review" current={tab} seen={seen}>
+      <CaseTab tab="review" current={tab} seen={seen.of === id ? seen.tabs : new Set(tab ? [tab] : [])}>
       <div id="review" tabIndex={-1} className="space-y-5 outline-none" data-case-section="review"><LazySection open={open} label="Review"><FindingsPanel caseId={c.id} people={c.people} openLink={`/cases/${c.id}/review`} /></LazySection></div>
         <NextTab caseId={c.id} from="review" />
       </CaseTab>
-      <CaseTab tab="submission" current={tab} seen={seen}>
+      <CaseTab tab="submission" current={tab} seen={seen.of === id ? seen.tabs : new Set(tab ? [tab] : [])}>
       <div id="submission" tabIndex={-1} className="space-y-5 outline-none" data-case-section="submission">
         <LazySection open={open} label="Submission"><SubmissionPanel caseId={c.id} />
         <TasksPanel record={{ type: "case", id: c.id }} />{/* PF-29f part p5 (BR-9) */}
         <CaseDecisionPanel caseId={c.id} /></LazySection>
       </div>
       </CaseTab>
-      <CaseTab tab="notes" current={tab} seen={seen}>
+      <CaseTab tab="notes" current={tab} seen={seen.of === id ? seen.tabs : new Set(tab ? [tab] : [])}>
       {/* CS-NT1 part 4 (R1.76): notes and the case timeline; IR-6 (BR-7): behind the index's Notes, summarised in Overview. */}
       <div data-case-section="notes"><LazySection open={open} label="Notes" height="h-24"><CaseNotesPanel caseId={c.id} /></LazySection></div>
       </CaseTab>

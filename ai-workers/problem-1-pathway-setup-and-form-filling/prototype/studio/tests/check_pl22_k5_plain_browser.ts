@@ -67,7 +67,7 @@ const tipOf = async (el: Locator) => { for (let t = 0; t < 25; t++) { const word
 const tipShows = async (el: Locator) => (await tipOf(el)).length > 0;
 const away = async () => { await p.keyboard.press("Escape"); await p.mouse.move(2, 2); await p.locator("[role=tooltip]").first().waitFor({ state: "detached", timeout: 2_500 }).catch(() => {}); };
 const codes: string[] = [], noHover: string[] = [], noFocus: string[] = [], small: string[] = [];
-let lines = 0, paying = 0, n = 0;
+let lines = 0, paying = 0, n = 0, unique = 0; // unique (review nit): the header's icons counted once, each tab's own once
 for (const [tab, slug] of TABS) {
   await p.goto(`${BASE}/cases/${id}${slug}`); await settle(p, tab);
   codes.push(...(await codesNow()).map((t) => `${tab}: ${t}`));
@@ -77,6 +77,8 @@ for (const [tab, slug] of TABS) {
   ok(`K5-PLAIN setup (${tab}): Details is open for the icon pass`, (await p.locator("[data-case-details]").getAttribute("data-case-details")) === "open");
   const icons = p.locator("main :is(button, a[href], [tabindex='0']):visible").filter({ hasNotText: /[\p{L}\p{N}]/u });
   const k = await icons.count(); n += k;
+  const inPanel = await icons.evaluateAll((xs) => xs.filter((e) => !!e.closest("[data-case-tab-panel]")).length);
+  unique += tab === "overview" ? k : inPanel;
   for (let i = 0; i < k; i++) {
     const el = icons.nth(i); const name = `${tab}: ${(await el.getAttribute("aria-label")) ?? `(button ${i})`}`;
     await el.scrollIntoViewIfNeeded(); const box = await el.boundingBox();
@@ -93,7 +95,7 @@ await p.goto(`${BASE}/cases/${id}/forms`); await settle(p, "forms");
 ok("K5-PLAIN pass: the missing-facts line keeps its plain meaning (fills the form at once; confirmed before filing)", (await p.getByText(/An answer fills the form as soon as it is given; each is confirmed before filing\./).count()) >= 1);
 await p.goto(`${BASE}/cases/${id}/submission`); await settle(p, "submission");
 ok("K5-PLAIN pass: the fee basis still says it is Sample until the immigration expert confirms", (await p.getByText(/Sample until the immigration expert confirms\./).count()) >= 1);
-ok("K5-PLAIN setup: the case tabs have their icon-only controls (18 Actions menus, the help ?s, What a release is, the Role and Principal applicant ⓘ)", n >= 18, n);
+ok("K5-PLAIN setup: the case tabs have their icon-only controls (18 Actions menus, the help ?s, What a release is, the Role and Principal applicant ⓘ), the header's counted once", unique >= 18, { unique, walked: n });
 ok(`K5-PLAIN fail-guard (QA-1121): each of the ${n} icon-only controls shows its own tooltip on hover`, n > 0 && noHover.length === 0, noHover);
 ok(`K5-PLAIN fail-guard (QA-1121, BIC-14): each of the ${n} icon-only controls shows its own tooltip on keyboard focus (a bare title fails here)`, n > 0 && noFocus.length === 0, noFocus);
 ok("K5-PLAIN fail-guard (QA-1121): each icon-only control is at least 24×24 px (What a release is was 14×14, the Role ⓘ 12×12)", small.length === 0, small);
@@ -123,7 +125,8 @@ ok("K5-PLAIN setup (review R2-I1): with person 1's menu open, person 3's hover t
 ok("K5-PLAIN fail-guard (break m5): where they overlap, the open menu is on top (the tip never covers it)", over.overlap && over.hits.length === 0, over.hits);
 await p.keyboard.press("Escape"); await away();
 
-for (const [w, h, tab, slug] of [[1024, 800, "overview", ""], [1024, 800, "people", "/people"], [375, 800, "overview", ""], [375, 800, "people", "/people"], [375, 800, "forms", "/forms"]] as const) {
+// Review I2: every tab at 1024 and 375, as main's one page covered every panel at both widths.
+for (const [w, h, tab, slug] of [1024, 375].flatMap((w) => TABS.map(([t, sl]) => [w, 800, t, sl] as const))) {
   await p.setViewportSize({ width: w, height: h }); await p.goto(`${BASE}/cases/${id}${slug}`); await settle(p, tab); await axe(p, `${w} px, ${tab} tab`);
   // Review R2-I2: a size-6 icon in a wrapping flex header shrank to 14 px wide at 375; every icon-only control, every width.
   if ((await p.locator("[data-case-details]").getAttribute("data-case-details")) !== "open") { await p.locator("[data-case-details] > summary").click(); await p.waitForTimeout(300); }
