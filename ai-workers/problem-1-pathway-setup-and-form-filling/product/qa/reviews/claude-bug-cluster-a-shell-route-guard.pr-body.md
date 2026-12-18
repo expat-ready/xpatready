@@ -5,7 +5,10 @@ Title: screens: CL-A — bug cluster A, the Shell's route guard: a case person's
 ## Plan (written before the build)
 1. **The guard, once (new file `web/src/lib/shell-route-guard.ts`).** `STUDIO_PAGES` (the Shell's route table's paths) and `shellView(pathname, casePerson)`: a case person's "This page is for the configuration people" notice only on a Content page that exists; any other address Page not found with "Go to your home".
 2. **QA-1345** through it: `App.tsx` Shell draws `NotFoundBody` (no `back`, so "Go to your home" from IR-12 BR-1's target) for `view === "not-found"`; the tab keeps "Page not found · ExpatReady".
-3. **QA-1330** (`web/src/lib/api.ts`): an explicit Sign out (drafts.tsx `onForget`) ends every kept person at once (`releaseKept`). Cause, traced in a browser on main 05a5c7bc13: the case page's keeping holder (QA-1302 option 1) still counted as a chosen person when the front door `/` read its target in the same render, so `/` handed the signed-out visitor on to `/cases` (the simulated case area, no Sign in link). Now `/` shows the front door with **Sign in**. A session that ends by itself still keeps its page.
+3. **QA-1330**, two causes, both traced in a browser on main 05a5c7bc13 (each half alone still lands on `/cases`: proved by taking either out, below):
+   * `web/src/runtime/session-restored.tsx` `useFirmFrame`: after an explicit Sign out the case and client area keeps the firm's frame at that address until the front door replaces the page (workspace.tsx startAlone, SIGNIN-LANDING). It dropped the firm's frame at once and drew the local copy's simulated case area for a moment, whose first render chose the Case officer for a browser with no person (`runtime/cases.tsx` SimulatedCaseArea stores `xr-actor` user-O), so `/` handed the signed-out person on to `/cases`.
+   * `web/src/lib/api.ts` `releaseKept`: an explicit Sign out (drafts.tsx `onForget`) ends every kept person (QA-1302 option 1's keeping holder), so `/`, read in the render that swaps the tab, finds no chosen person. A session that ends by itself still keeps its page.
+   Now Sign out on a case page lands on the front door `/` with **Sign in**.
 4. **QA-1351** (`api/src/main.ts`, one decorator): `GET /api/demo/status` is a case read (`@CaseRead()`): any known person, a case person too, gets the demo's state; nobody and an unknown name keep their 401 (the error page's test switch reads it). It was a configuration read: a case person got 403, one console error on every page. Local copy only (off one, every `/api/demo/*` is a bare 404 first, DEMO-OFF). The many suites that stand in for "off a local copy" by answering `/api/demo/status` with 404 keep working, as the address does not change.
 5. New check `tests/check_cluster_a_shell_route_guard.ts` (browser, 1440 and 390 px, axe), one line per row; it fails on main.
 
@@ -19,11 +22,17 @@ Fixes QA-1351
 * Stop after 3 tries on any step; a refused text goes on this PR word for word.
 
 ## Checks
-(filled in as they run)
+* **New check, fresh isolated copy built from the branch** (`zsh studio/tools/isolated.sh cla3 4474 start --ttl 120 AI_LIVE=off PLATFORM_IDENTITY=local`, head df8c1a64f2): **run 1 26/26, exit 0; run 2 26/26, exit 0** (1440 and 390 px; axe 0 serious or critical on the Case officer's Page not found and on the front door after Sign out; no sideways scroll; no page error).
+* **Fails on main** (05a5c7bc13, copy screens_cla 4471): **exit 9, 13/22**: every row line fails at both widths (QA-1345 ×2, QA-1351 API + ×4, QA-1330 ×2); only G, the fail sides and K pass.
+* **Mutation** (`onForget(releaseKept)` taken out, copy cla4 4475): **exit 2**: both QA-1330 lines fail (lands on `/cases`). The useFirmFrame half alone was try 2's state minus the reverted flag: also `/cases` (run on copy cla2, exit 2).
+* Tries on QA-1330: 3 of 3 used (try 1 `releaseKept` alone; try 2 a "leaving" mark in `components/frame.tsx`, reverted: the area's own arrival effect clears it on mount; try 3 the `useFirmFrame` half, passes).
+* `tsc --noEmit` (web): exit 0. ESLint on the 6 touched files: exit 0. `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: exit 0 (413, unchanged).
+* Neighbour suites, each on its own fresh copy (`run-suites.sh --changed` selects all: `App.tsx` and `lib/api.ts` are shared): `check_qa1302_firm_frame_browser.ts`, `check_signin_landing_browser.ts`, `check_stray_signin_gate_browser.ts`, `check_ir12_front_door_browser.ts`, `check_adopt03_error_boundary_browser.ts`, `check_demo_menu_browser.ts`, `check_staging_no_picker_browser.ts`, `check_bk4a_browser.cjs`: running, added when done.
+* Module cards: `MODULE.cases.md: 41 lines, over 40` fails on main already (not touched here).
 
-Duplicate check: searched open PRs (53: titles and branches), origin branches, `qa/BUGS.md` and main's code for QA-1345, QA-1330, QA-1351, cluster A, route guard, `App.tsx`, `lib/api.ts` at 20:1x IST 18 Dec; none for this cluster. Overlap: https://github.com/expat-ready/xpatready/pull/7751 (CL-B, approved) edits the same `App.tsx` line (the case person's notice); this PR wires its line last and merges main on conflict.
+Duplicate check: searched open PRs (53: titles and branches), origin branches, `qa/BUGS.md` and main's code for QA-1345, QA-1330, QA-1351, cluster A, route guard, `App.tsx`, `lib/api.ts` at 20:1x IST 18 Dec; none for this cluster. Overlap: https://github.com/expat-ready/xpatready/pull/7751 (CL-B, approved) edits the same `App.tsx` line (the case person's notice); this PR wires its line last and merges main on conflict. Two files beyond the brief's list (`api/src/main.ts`, one decorator; `web/src/runtime/session-restored.tsx`): a Question for the tech lead on this PR, recommendation taken.
 Docs read: react-router@7.18.7 matchPath and PathPattern (the package's own type declarations, node_modules/react-router/dist/development/*.d.ts).
-Card unchanged: the shell and the API keep their entry points and invariants; this row's items are on the cards' row files.
+Card unchanged: the cards' invariants hold; this row's entry points and its check are on the row files `web/src/MODULE.rows/CL-A.md`, `web/src/runtime/MODULE.rows/CL-A.md`, `api/src/MODULE.core.rows/CL-A.md`.
 Breaker: yes (sign-in and permissions).
 Cost: US$0 (no model call; live AI off).
 On the demo: as the Case officer open `/library` (Page not found, Go to your home); signed in as the Owner, open a case and press Sign out (the front door with Sign in).
