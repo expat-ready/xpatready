@@ -177,7 +177,12 @@ sql(`update platform_firm set business_address = null where id = '${A}'`);
   const badRes = await bad; await p.locator("[data-address-error]").waitFor({ timeout: 10_000 });
   const postalNote = await p.locator("[data-address-field=postal_code]").evaluate((e) => document.getElementById(e.getAttribute("aria-describedby") ?? "")?.textContent ?? "");
   ok("PF-5s2 DW3 fail: a postal code in the wrong shape is refused on its field (422), nothing is saved and nothing goes to Stripe", badRes.status() === 422 && postalNote.length > 0 && postalNote !== "Like A1A 1A1" && audits() === n0 && posts.length === 0 && stripeHits.length === before, [badRes.status(), postalNote]);
-  ok("PF-5s2 DW3 pass (review m6): after the refusal, focus is on the refused field and the summary names it", await p.waitForFunction(() => document.activeElement?.getAttribute("data-address-field") === "postal_code", null, { timeout: 3_000 }).then(() => true, () => false) && await text(p, "[data-address-error]") === "Check these: Postal code.", await text(p, "[data-address-error]"));
+  // UI-8b (UI-SHELL-POLISH §11.1, G21; was review m6's focus on the field): focus moves to "There is a problem", whose
+  // line carries the field's own words and moves focus to the field.
+  const onSummary = await p.waitForFunction(() => document.activeElement?.hasAttribute("data-error-summary") ?? false, null, { timeout: 3_000 }).then(() => true, () => false);
+  const lineWords = await text(p, "[data-error-summary-link=postal_code]");
+  await p.locator("[data-error-summary-link=postal_code]").click();
+  ok("PF-5s2 DW3 pass (review m6, UI-8b): after the refusal, focus is on the summary, which names the field with its words and links to it", onSummary && lineWords === postalNote && await p.evaluate(() => document.activeElement?.getAttribute("data-address-field") === "postal_code"), { onSummary, lineWords, postalNote });
   await fill("postal_code", "M5V 1A1");
   // Review M2 / break M1: the server saves but warns (Stripe not updated): the page stays and shows the warning.
   const WARN = "Saved here. We could not update our billing provider yet: save it again in a few minutes.";
@@ -278,10 +283,10 @@ sql(`update platform_firm set business_address = null where id = '${A}'`);
   const asked: string[] = []; let answer = false;
   const onDialog = (d: import("playwright").Dialog) => { asked.push(d.message()); void (answer ? d.accept() : d.dismiss()); };
   e.on("dialog", onDialog);
-  await e.getByRole("button", { name: "Close", exact: true }).last().click(); await e.waitForTimeout(300);
-  ok("PF-5s2 DW5 fail (R2-m2): Close with a typed address asks \"Discard the address you typed?\"; No keeps the panel and the text", asked[0] === "Discard the address you typed?" && (await e.locator("[data-address-form]").count()) === 1 && await e.locator("[data-address-field=city]").inputValue() === "Ottawa", asked);
+  await e.getByRole("button", { name: "Cancel", exact: true }).last().click(); await e.waitForTimeout(300);
+  ok("PF-5s2 DW5 fail (R2-m2): Cancel with a typed address asks \"Discard the address you typed?\"; No keeps the panel and the text", asked[0] === "Discard the address you typed?" && (await e.locator("[data-address-form]").count()) === 1 && await e.locator("[data-address-field=city]").inputValue() === "Ottawa", asked);
   answer = true;
-  await e.getByRole("button", { name: "Close", exact: true }).last().click(); await e.locator("[data-address-form]").waitFor({ state: "detached", timeout: 5_000 });
+  await e.getByRole("button", { name: "Cancel", exact: true }).last().click(); await e.locator("[data-address-form]").waitFor({ state: "detached", timeout: 5_000 });
   e.off("dialog", onDialog);
   ok("PF-5s2 DW5 pass (R2-m2): Yes discards and closes", asked.length === 2);
   await e.locator("[data-address-edit]").focus(); await e.keyboard.press("Enter"); await e.locator("[data-address-form]").waitFor({ timeout: 10_000 });

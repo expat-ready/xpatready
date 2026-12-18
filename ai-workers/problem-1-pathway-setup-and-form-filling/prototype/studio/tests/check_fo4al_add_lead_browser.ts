@@ -99,11 +99,15 @@ try {
   await openPanel(o);
   await fill(o, { given: ana, family: "Sample", email: `ana.${run}@example.org` });
   await o.getByRole("button", { name: "Save lead" }).click();
-  const srcErr = o.locator("[data-add-lead]").getByText("Pick a source.");
+  // UI-8b (UI-SHELL-POLISH §11.1, G21): the words show at the field and in "There is a problem" at the top, where focus
+  // goes; the summary's line moves focus to the field.
+  const srcErr = o.locator("[data-add-lead]").getByText("Pick a source.").first();
   await srcErr.waitFor({ timeout: 10_000 });
   await o.screenshot({ path: join(SHOTS, "fo4al-01-no-source-1440.png"), fullPage: true });
-  ok("FO-4al AL2 fail (R1.27, AG-2-4 test 3): Save with no source says \"Pick a source.\" at the field, focus on it, nothing saved",
-    leads(ana) === "0" && (await o.getByLabel("Source", { exact: true }).getAttribute("aria-invalid")) === "true" && (await o.getByLabel("Source", { exact: true }).evaluate((e) => e === document.activeElement)));
+  const onSummary = await o.locator("[data-error-summary]").evaluate((e) => e === document.activeElement);
+  await o.locator("[data-error-summary-link=source]").click();
+  ok("FO-4al AL2 fail (R1.27, AG-2-4 test 3): Save with no source says \"Pick a source.\" at the field and in the summary (focus there, its link to the field), nothing saved",
+    leads(ana) === "0" && onSummary && (await o.getByLabel("Source", { exact: true }).getAttribute("aria-invalid")) === "true" && (await o.getByLabel("Source", { exact: true }).evaluate((e) => e === document.activeElement)));
   const apiNoSource = await post(tok.O, { requestId: randomUUID(), givenNames: ana, email: `ana2.${run}@example.org` });
   ok("FO-4al AL2 fail: the route refuses a lead with no source too (422 on fields.source)", apiNoSource.status === 422 && !!apiNoSource.body?.fields?.source, apiNoSource);
   await fill(o, { source: "Walk-in" });
@@ -186,7 +190,7 @@ try {
   // m3: a source the server refuses ("this is required." for emoji only) is said in the panel's words.
   await fill(o, { given: `Emo${run}`, email: `emo.${run}@example.org`, source: "🙂🙂" });
   await o.getByRole("button", { name: "Save lead" }).click();
-  await o.locator("[data-add-lead]").getByText("Pick a source.").waitFor({ timeout: 10_000 });
+  await o.locator("[data-add-lead]").getByText("Pick a source.").first().waitFor({ timeout: 10_000 });
   ok("FO-4al AL7 m3: an emoji-only source is refused as \"Pick a source.\", nothing saved", leads(`Emo${run}`) === "0");
 
   // ---------------------------------------------------------------- AL6: keyboard, axe, widths
