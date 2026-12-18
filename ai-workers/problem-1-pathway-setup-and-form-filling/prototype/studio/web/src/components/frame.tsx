@@ -208,9 +208,11 @@ export function Frame({ area, title, logo, mark, menuButton, drawer, subtitle, h
         {mark ? <>
           {/* UI-4b (concept §2.2; mockups home-1440, home-390): the firm's mark and its full name; the name takes the room the
               controls leave, wraps to 2 lines rather than cut, and is whole in its tip; a firm's usual name is whole on one line at 1440, and a very
-              long one (up to 200 characters) wraps and never widens the page (review I2 on 0202463293). */}
+              long one (up to 200 characters) wraps and never widens the page (review I2 on 0202463293). From 640 px it keeps at
+              least 144 px (two lines hold a usual name, words whole) and the person's name in the controls gives way first
+              (break report B1 on a00252d368: "Sample immigration firm" was cut mid-word at 768-880). */}
           {mark}
-          <div className="min-w-0 flex-1 leading-tight" data-firm-block>
+          <div className="min-w-0 flex-1 leading-tight sm:min-w-36" data-firm-block>
             <p className="line-clamp-2 font-heading text-base leading-5 font-semibold [overflow-wrap:anywhere] max-sm:text-sm max-sm:leading-[1.125rem]" title={title} data-area-name>{title}</p>
             {areaLine ? <p className="hidden text-xs text-text-muted sm:block" data-area-line>{areaLine}</p> : null}
           </div>

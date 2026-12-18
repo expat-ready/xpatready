@@ -15,6 +15,8 @@
 //      the menu button; at 1440 there is no menu button;
 //      (fail cases: a page with its own area menu keeps Find and Help in its header at 390; review I1)
 //   H1 fail case: a 112-character firm name takes at most 2 lines at 1280 and 1440 and never widens the page (review I2);
+//   H1 fail case: at 768 and 820 the Sample name's words stay whole, every header control on screen (break report B1);
+//   H5 fail cases: the drawer follows the header's bottom on resize (B3); widened past 768 focus stays visible (B4);
 //   H6 axe-core (WCAG 2.0/2.1/2.2 A and AA): 0 problems on Home at 1440 and at 390 with the drawer open.
 // Fail on origin/main: no [data-firm-monogram], the name is 14 px and cut, the badge is a numbered pill, no menu button.
 // Sample firm and Sample staff only; US$0, no model call, live AI off. Shots (deviceScaleFactor 1) to SHOTS if set.
@@ -184,6 +186,39 @@ unread(2);
       await p.context().close();
     }
   } finally { sql(`update platform_firm set operating_name = '${firmName.replace(/'/g, "''")}' where id = '${me.firmId}'`); }
+}
+// H1 fail case (break report B1 on a00252d368): on a tablet (768, 820) the Sample firm's name keeps its words whole on its
+// 2 lines (it was cut mid-word in 66 px at 768), the page does not scroll sideways and every header control is on screen.
+for (const w of [768, 820]) {
+  const p = await at(w);
+  const t = await p.evaluate(() => {
+    const n = document.querySelector<HTMLElement>("header [data-area-name]")!, text = n.firstChild as Text, words: string[] = [];
+    let at = 0;
+    for (const word of (text.textContent ?? "").split(" ")) { const r = document.createRange(); r.setStart(text, at); r.setEnd(text, at + word.length); if (new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size > 1) words.push(word); at += word.length + 1; }
+    const off = [...document.querySelectorAll<HTMLElement>("header button, header a, header input")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 1; }).map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim());
+    return { name: n.textContent, lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), cut: n.scrollHeight > n.clientHeight + 1, broken: words, off, sw: document.documentElement.scrollWidth, vw: innerWidth };
+  });
+  ok(`UI-4b H1 fail case: at ${w} the firm's name has whole words on at most 2 lines, no sideways scroll, every header control on screen`, t.broken.length === 0 && !t.cut && t.lines <= 2 && t.sw <= t.vw && t.off.length === 0, t);
+  await p.context().close();
+}
+// H5 fail cases (break report B3, B4 on a00252d368): with the Sample band shown, the drawer follows the header's bottom when
+// the window is resized while it is open; opened by keyboard and then widened past 768, it closes and focus is on a visible
+// control, never lost to the page.
+{
+  const p = await at(390, false);
+  await p.locator("header [data-menu-button]").click();
+  await p.locator("[data-menu-drawer]").waitFor({ timeout: 5_000 });
+  await p.setViewportSize({ width: 740, height: 900 }); await p.waitForTimeout(300);
+  const g = await p.evaluate(() => ({ header: Math.round(document.querySelector("header")!.getBoundingClientRect().bottom), drawer: Math.round(document.querySelector<HTMLElement>("[data-menu-drawer]")?.getBoundingClientRect().top ?? -1), scrim: Math.round(document.querySelector<HTMLElement>("[data-menu-scrim]")?.getBoundingClientRect().top ?? -1) }));
+  ok("UI-4b H5 fail case: resized while open (390 -> 740), the drawer and scrim still start at the header's bottom", Math.abs(g.drawer - g.header) <= 1 && Math.abs(g.scrim - g.header) <= 1, g);
+  await p.context().close();
+  const k = await at(390);
+  await k.locator("header [data-menu-button]").focus(); await k.keyboard.press("Enter");
+  await k.locator("[data-menu-drawer]").waitFor({ timeout: 5_000 });
+  await k.setViewportSize({ width: 1024, height: 900 }); await k.waitForTimeout(400);
+  const f = await k.evaluate(() => { const a = document.activeElement as HTMLElement | null; const r = a?.getBoundingClientRect(); return { drawer: !!document.querySelector("[data-menu-drawer]"), on: a?.tagName ?? null, body: a === document.body || !a, visible: !!r && r.width > 0 && r.height > 0 }; });
+  ok("UI-4b H5 fail case: opened by keyboard then widened to 1024, the drawer closes and focus is on a visible control (not the page body)", !f.drawer && !f.body && f.visible, f);
+  await k.context().close();
 }
 unread(0);
 // H3's other half: with a logo the header draws it at 32 px and no monogram (only when this copy has a logo to put back).

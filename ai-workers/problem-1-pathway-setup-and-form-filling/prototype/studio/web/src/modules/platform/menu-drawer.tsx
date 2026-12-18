@@ -20,11 +20,11 @@ export function useMenuDrawer() {
   // The drawer starts under the header wherever the header is when it opens (the Sample band, when shown, sits above it; the
   // page does not scroll while the drawer is open), so the header and its Close menu are never covered.
   const [below, setBelow] = React.useState(56);
-  const show = React.useCallback(() => {
+  const measure = React.useCallback(() => {
     const header = button.current?.closest("header");
     if (header) setBelow(Math.max(0, Math.round(header.getBoundingClientRect().bottom)));
-    setOpen(true);
   }, []);
+  const show = React.useCallback(() => { measure(); setOpen(true); }, [measure]);
   const close = React.useCallback((focusBack = true) => { setOpen(false); if (focusBack) requestAnimationFrame(() => button.current?.focus()); }, []);
   // A move to another page (a menu entry, Back in the browser) closes it; focus then stays with the new page.
   const { key } = useLocation();
@@ -33,11 +33,22 @@ export function useMenuDrawer() {
   // Wider than a phone (the side column is back): the drawer is never left open behind it.
   React.useEffect(() => {
     if (!open) return;
+    // Focus, if it was in the drawer or on its button (both gone now), goes to the header's first link, the home link
+    // (WCAG 2.4.3; break report B4 on a00252d368).
     const wide = window.matchMedia("(min-width: 768px)");
-    const on = () => { if (wide.matches) setOpen(false); };
-    on(); wide.addEventListener("change", on);
-    return () => wide.removeEventListener("change", on);
-  }, [open]);
+    const on = () => {
+      if (!wide.matches) return;
+      const header = button.current?.closest("header");
+      const lost = !document.activeElement || document.activeElement === document.body || document.activeElement === button.current || !!document.activeElement.closest("[data-menu-drawer]");
+      setOpen(false);
+      if (lost) requestAnimationFrame(() => header?.querySelector<HTMLElement>("a[href]")?.focus());
+    };
+    // The header's height changes with the width (the Sample band wraps): the drawer and scrim follow its bottom while
+    // open (break report B3 on a00252d368).
+    const onResize = () => measure();
+    on(); wide.addEventListener("change", on); window.addEventListener("resize", onResize);
+    return () => { wide.removeEventListener("change", on); window.removeEventListener("resize", onResize); };
+  }, [open, measure]);
   return { open, show, below, close, button, id: `menu-drawer${id.replace(/:/g, "")}` };
 }
 export type MenuDrawerState = ReturnType<typeof useMenuDrawer>;
