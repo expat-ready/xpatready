@@ -158,7 +158,7 @@ On the new account these cloud sessions are NOT visible: resume each from its br
 | L9 | Follow-up rows owed: LMIA-FILE-NO-ACCESS, BRANDING-NOT-SET-WORDS, STAGING-WALK-SCREENSHOTS, QA-248 date-of-birth field | not written | add to BACKLOG in the next records PR |
 | L10 | 12 LEAD-R / cluster AK records rulings | not done | Lead's own records PR |
 | L11 | Machines: 60 runs waiting, oldest 55 min at 16:00 check; repo lists only xr-mac-light (online, idle); xr-mac not visible at repo level | asked desk to check org runners | check before restarting lanes |
-| L12 | #7667 staging diff | owed (Lead reads diff.txt before any deploy) | as table row 12 |
+| L12 | #7667 staging diff | ruled 18 Dec 17:3x IST (Lead 21): no #7667 deploy before the Maple walk; its setting is refused on a stack with its own domain, and live staging already has the sender and the grant (desk 7's read). The diff is a later drift check; still no deploy before the Lead reads it whole | the Maple walk's first step proves the sign-up email |
 | L13 | 2 Enforcer skill files stashed in the main copy by the 15:37 sync (`git stash list`: "lead-sync 2026-12-18 15:37 IST"): the stale pre-merge copies; main's versions are in the tree | leave the stash; drop it once `git diff stash@{0}` shows only the old text | none urgent |
 
 #### Why the contracts and the dependency graph were never enforced (Lead 19's answer for the founder)
