@@ -121,6 +121,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.goto(`${BASE}/cases/${family}/forms`); await p.locator("[data-readiness]").waitFor({ timeout: 60000 }); await p.waitForTimeout(1500);
   step("BR-2 fail side: the representative themself sees no hand-off to themself", await p.locator("[data-handoff=representative]").count() === 0);
   // Break M1 (BR-2): with a round waiting, the client card shows no second "Next" and no button to the client.
+  await p.locator('[data-case-tab="overview"]').click(); await p.locator("#overview").waitFor({ timeout: 60000 }); await p.waitForTimeout(800);   // UI-9: the client card is on Overview
   const card = p.locator("[data-client-card=in-review]");
   step("break M1: while round 1 waits, the client card says the round is with the representative, with no hand-off to the client", await card.count() === 1 && /Round 1 is with the representative of record now\./.test(await card.innerText()) && await p.locator("[data-handoff=client]").count() === 0);
   const w4 = await writes(p);
@@ -135,7 +136,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.goto(`${BASE}/cases/${caseB}`); await p.locator("[data-handoff=client]").waitFor({ timeout: 60000 });
   step("400 px: the case page's hand-off to the client fits, its words keep a readable width (button under them)", await fits(p, "[data-handoff=client] button") && await roomy(p, "[data-handoff=client]"));
   await p.locator("[data-handoff=client]").scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SHOTS, "bk4c-case-to-client-400.png") });
-  await p.goto(`${BASE}/cases/${family}`); await p.locator("[data-handoff=representative]").waitFor({ timeout: 60000 });
+  await p.goto(`${BASE}/cases/${family}/forms`); await p.locator("[data-handoff=representative]").waitFor({ timeout: 60000 });
   step("400 px: the hand-off to the representative fits, its words keep a readable width", await fits(p, "[data-handoff=representative] button") && await roomy(p, "[data-handoff=representative]"));
   // Review r2 (records): the shot waits for the scrolled panel to paint (one run saved a blank frame).
   await p.locator("[data-handoff=representative]").scrollIntoViewIfNeeded(); await p.locator("[data-handoff=representative] button").waitFor({ state: "visible" }); await p.waitForTimeout(800);
