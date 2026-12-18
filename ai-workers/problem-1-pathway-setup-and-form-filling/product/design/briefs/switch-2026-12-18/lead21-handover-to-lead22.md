@@ -204,3 +204,12 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * New drafts: https://github.com/expat-ready/xpatready/pull/7779 (UI-10), https://github.com/expat-ready/xpatready/pull/7785 (UI-1b), https://github.com/expat-ready/xpatready/pull/7786 (UI-4b), https://github.com/expat-ready/xpatready/pull/7787 (READINESS-STATE), https://github.com/expat-ready/xpatready/pull/7788 (ELIG-OFF-CASE), https://github.com/expat-ready/xpatready/pull/7789 (UI-3a).
 * **UI-7's two are read in full by the Lead (pictures not):** https://github.com/expat-ready/xpatready/pull/7763 at 4227d0ce and https://github.com/expat-ready/xpatready/pull/7764 at cb3fc0f0. Both wait for one thing: the reviewer's Approve line, which auto mode refused the lane. The Lead does not post it for them; the founder can allow it in the UI-7 session.
 * QA round 6: 5 bugs closed (QA-1111, 1122, 394, 292, 1130), QA-334 narrowed; https://github.com/expat-ready/xpatready/pull/7784. On main the count is still 232.
+
+## 20:22 IST: the desk's orders for the night (its messages of 20:13 and 20:16)
+1. https://github.com/expat-ready/xpatready/pull/7680 and https://github.com/expat-ready/xpatready/pull/7682 merge before the nightly's cron, 01:53 IST. If either will miss it, tell the desk by 23:30. At 20:19: #7680 had 25 checks left after the desk's close and reopen; #7682 was queued (Mergify said 22:27).
+2. Shell chain first: UI-2 and UI-1b, then UI-4b, then UI-3a. Read each lane's transcript at each check. At 20:19 all three lanes were working: UI-2 passed its own check twice (40/40) and was on the wider suites; UI-1b was re-running the frame checks; UI-4b was wiring in a scratch copy.
+3. Film 1 at 08:00 as P50 and P90 from `tools/forecast.py`: **owed.** The tool needs OR-Tools, which this Mac lacks; the install proposal went to the desk for the founder's yes (ortools 9.15.6755, PyPI, 20 MB). Nothing is installed.
+4. A safety refusal stays a refusal: skip it, take the next row, list it for the morning.
+5. At 08:00 leave one page: merged, proven, failed, what needs the founder.
+* "Start the batch" in ENFORCER-UPGRADE waits for the founder's own click. Nobody starts that work another way.
+* Refusals for the morning list: UI-7's reviewer Approve on #7763 and #7764; the earlier refusals of 18 Dec in this note.
