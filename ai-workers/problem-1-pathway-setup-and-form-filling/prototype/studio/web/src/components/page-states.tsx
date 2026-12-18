@@ -45,7 +45,7 @@ export const pageStateOf = (e: unknown): PageState => { const s = statusOf(e); r
 
 function Heading({ level = 1, id, children, mark }: { level?: Level; id: string; children: React.ReactNode; mark: string }) {
   const H = level === 1 ? "h1" : "h2";
-  return <H id={id} className="text-xl font-semibold" {...{ [`data-${mark}-title`]: true }}>{children}</H>;
+  return <H id={id} className="text-lg font-semibold" {...{ [`data-${mark}-title`]: true }}>{children}</H>;
 }
 
 function useWayHome(): Way {
@@ -120,12 +120,12 @@ export type PageFailedProps = {
   className?: string;
 } & Marks;
 /** One call for a page's failed read: picks PageNotFound, PageNoAccess or PageError from the answer's status. */
-export function PageFailed({ error, onRetry, retrying, failedTitle, failedWords: said, notFound, noAccess, back, level, className, ...marks }: PageFailedProps) {
+export function PageFailed({ error, onRetry, retrying, failedTitle, failedWords: pageWords, notFound, noAccess, back, level, className, ...marks }: PageFailedProps) {
   const state = pageStateOf(error);
   if (state === "not-found") return <PageNotFound title={notFound?.title ?? "Page not found"} words={notFound?.words} back={notFound?.back ?? back} level={level} className={className} {...marks} />;
   if (state === "no-access") {
     const said = failedWords(error), own = said !== FAILED_WORDS ? said : undefined;
     return <PageNoAccess title={noAccess?.title} words={noAccess?.words ?? own} way={noAccess?.way} level={level} className={className} {...marks} />;
   }
-  return <PageError title={failedTitle} error={error} words={said} onRetry={onRetry} retrying={retrying} back={back} level={level} className={className} {...marks} />;
+  return <PageError title={failedTitle} error={error} words={pageWords} onRetry={onRetry} retrying={retrying} back={back} level={level} className={className} {...marks} />;
 }
