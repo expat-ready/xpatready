@@ -9,8 +9,10 @@ import { staffApi, StaffApiError } from "../session";
 import { CHANNEL, CLASS, EVENT, MessagePage, purposeWords, reasonWords, STATE, whenWords, type Message } from "./contract";
 
 export type Subject = { kind: "LEAD" | "FO_PERSON" | "CASE_PARTY"; id: string };
-/** QA-1061: what the card holds, beside a mailbox's Emails card on the lead page. */
-export const MESSAGES_HOLD = "Messages this app sent to this person, by email or WhatsApp, from any of their leads. Emails from a connected mailbox, and replies to them, are under Emails.";
+/** QA-1061: what the card holds, beside a mailbox's Emails card on the lead page. NIGHTLY-RED-1218 (J-52 W5, P-987:
+ *  WhatsApp is Release 2, so no screen names it): the words name WhatsApp only when a WhatsApp message is listed (review
+ *  I1 of #7450: such a message is never listed under words that say email only). */
+export const messagesHold = (whatsApp: boolean) => `Messages this app sent to this person, by email${whatsApp ? " or WhatsApp" : ""}, from any of their leads. Emails from a connected mailbox, and replies to them, are under Emails.`;
 export const MESSAGES_EMPTY = "No messages sent from this app yet.";
 
 function Row({ m, focusRef }: { m: Message; focusRef?: React.Ref<HTMLLIElement> }) {
@@ -52,7 +54,7 @@ export function MessagesPanel({ subject }: { subject: Subject }) {
     <section aria-labelledby="pf-messages" data-messages-panel className="rounded-xl border border-border bg-surface-raised p-4">
       <h2 id="pf-messages" className="text-sm font-semibold">Messages</h2>
       {/* QA-1061: the card holds what this app sent (GET /api/platform/messages), not a mailbox's emails, so it says so. */}
-      {subject.kind === "CASE_PARTY" ? null : <p className="text-xs text-text-muted" data-messages-holds>{MESSAGES_HOLD}</p>}
+      {subject.kind === "CASE_PARTY" ? null : <p className="text-xs text-text-muted" data-messages-holds>{messagesHold(messages.some((m) => m.channel === "WHATSAPP"))}</p>}
       {q.isPending ? <p role="status" className="mt-2 text-sm text-text-muted">Loading the messages…</p>
         : q.isError ? (
           <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-text-danger">
