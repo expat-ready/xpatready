@@ -128,3 +128,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 
 ## 18:3x IST: a founder decision had been dropped
 * **P-1095 (2) and (3), due before Film 1's final take, had no row, lane or PR.** Now rows READINESS-STATE (night row 15, can start now; scene 10 still shows "Not ready · 77%") and ELIG-OFF-CASE (night row 16, after 7634 and 7679). The desk asks the founder to start them. (4), (5), (6) are after the film: row REQ-1218-NEW-ROWS.
+
+## 18:3x IST, later
+* https://github.com/expat-ready/xpatready/pull/7679 **ruling corrected:** part 21 may be the test reading focus too early, not the page. UI-8 tells the two apart first, then fixes the right one, on its own branch.
+* https://github.com/expat-ready/xpatready/pull/7741: read line on c21785ef and round 4 allowed (test file only); needs a fresh Approve and a merge slot.
+* https://github.com/expat-ready/xpatready/pull/7747: new head 89096934, a draft, after Film 1. Its whole-diff read is still owed and is not urgent.
