@@ -160,3 +160,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Rounds 2-4 of QA-AFTER-MERGE are safe: pushed to its own branch (0ddc986d), https://github.com/expat-ready/xpatready/pull/7774.
 * Queue: https://github.com/expat-ready/xpatready/pull/7770 is being checked in batch 7773. https://github.com/expat-ready/xpatready/pull/7631: three test parts still running, none failed; only the reporting reviewer-gate is red. https://github.com/expat-ready/xpatready/pull/7741 and https://github.com/expat-ready/xpatready/pull/7749 have both lines on their heads; tests running, then a merge slot (wip-cap).
 * https://github.com/expat-ready/xpatready/pull/7680 stays the founder's click: not closed and reopened by the Lead, in the browser or otherwise.
+
+## 19:1x IST: why approved Film 1 fixes do not merge (the 8 slots)
+* **All 8 wip-cap slots are held, 6 of them by PRs that cannot merge now:** #7585 and #7591 (Google sign-in, after Sunday), #7635 (founder's merge), #7691 (goes into PIPE-BATCH-1218), #7700 (conflict), #7703 (dequeued, needs a requeue). Only #7631 and #7679 are moving. The recount is automatic; nothing needs a re-run.
+* **Freed slots go to the oldest waiting PR** (`wip-cap.py` rule 3), so drafting #7585 and #7591 alone lets #7715 and #7730 in first. The `finish-list` label puts a PR ahead of them (rule 2); it skips no check.
+* **Film 1 PRs that need it:** #7736, #7741, #7748, #7749, #7751, #7753. The Lead's command to add the label was refused: "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Undermining Oversight]." Nothing was changed. Asked through the desk; do not retry it another way.
