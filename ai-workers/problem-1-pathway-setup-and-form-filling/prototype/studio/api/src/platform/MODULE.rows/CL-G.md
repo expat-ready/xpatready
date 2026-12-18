@@ -1,0 +1,2 @@
+Entry points: CL-G (bug cluster G; QA-613): `GET /api/platform/clock` (any signed-in staff member) answers `{ zone }`, the firm's own time zone (OfficeClockPort `zoneFor(firm, null)`), for `web/src/lib/firm-zone.ts` `useFirmZone()`; staff dates, times, zone captions and phones are written through `web/src/lib/format.ts` (`dateWords`, `dateTimeWords`, `zoneWords`, `ymdIn`, `phoneWords`).
+Tests: tests/check_one_formatter.ts, tests/check_cluster_g_one_formatter.ts
