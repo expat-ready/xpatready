@@ -1,4 +1,4 @@
-const { chromium } = require('playwright'); const fs = require('fs');
+const { chromium } = require('playwright');
 const base = 'http://localhost:4471', link = process.argv[2], out = 'shots';
 const dump = async (p, name) => { for (const w of [1440, 390]) { await p.setViewportSize({ width: w, height: w === 390 ? 844 : 900 }); await p.waitForTimeout(500); await p.screenshot({ path: `${out}/portal-${name}-${w}.png`, fullPage: true }); }
   await p.setViewportSize({ width: 1440, height: 900 });
