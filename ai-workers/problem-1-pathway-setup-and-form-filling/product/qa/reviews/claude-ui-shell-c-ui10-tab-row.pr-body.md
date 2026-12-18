@@ -166,16 +166,16 @@ Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main
 The tab list's stored form gains `used` (the order). A list kept before UI-10 loads as its records plus one view (S0 "one view", QA-1078 join). Rollback is reverting this PR.
 
 ## Hand-over
-* **State:** the code and checks are done at 11c2dbca. The commits after it touch only records (`product/`).
-* **Review:** a fresh reviewer gave `Reviewer: Approve 11c2dbca9890068987cb405e9768ec58f9e26361` in round 4 (`review-ui10-r4.md`), after three rounds of Changes, all fixed. The verdict is posted on the PR as a comment.
+* **State:** the code and checks are done at ad9e32de. The only commit after it (3d1a2fab) adds the round-8 record (`qa/reviews`).
+* **Review:** a fresh reviewer gave a full Approve in round 4 (11c2dbca), after three rounds of Changes, all fixed. Each push since had a diff-only fresh review (REVIEW.md §6): r5 e55335e, r6 426a1309, r7 3acdc237, r8 `Reviewer: Approve ad9e32de997e657ebe4f6b136ad4ccd1abea36a8`. Each verdict is posted on the PR. `reviewer-gate` passes on 3d1a2fab.
 * **Breaker:** no open Must. M1–M3 are fixed and held by R6; S1–S3 are fixed.
-* **`check_tab_row.ts`:** 63/63 on two fresh copies, and it fails on main.
-* **Shots:** compared with the mockups at 1440 and 390.
+* **`check_tab_row.ts`:** 63/63 on two fresh copies (and again after the spacing fix), and it fails on main.
+* **Shots:** compared with the mockups at 1440 and 390, before the 2 px spacing fix (round 8 lists what moved).
 * **Film 1 walk:** not walked separately. Its tab steps are `check_tab_row.ts` R1–R10: menu pages make no tab, and a lead or case makes a tab with its label.
-* **CI:** most jobs skip while the PR is a draft. `reviewer-gate` is observe-only.
+* **CI on 3d1a2fab:** every check is green except `wip-cap` (19 open product PRs, cap 8). The tech lead answered on the PR that no change is needed here; a slot comes as merges land.
 * **Open for the tech lead:**
   * The question above (breaker S4).
-  * For a later row: m1, m2, m4 and round 4 Nit N1.
+  * For a later row: m1, m2, m4, round 4 Nit N1, round 6 P1 (the check_bk3 nav pattern depends on attribute order), and SPACE_BASELINE could drop from 613 to 609.
 * **No deploy, no merge, no label from this session.**
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
