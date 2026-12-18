@@ -3,8 +3,8 @@
 //   1. POST /api/demo/clock answers 404 unless CLOCK_FIXTURE=on: on a real server started without the flag (local), and,
 //      in process, with the flag on :4400 and with the flag on a copy run as staging (PLATFORM_ENVIRONMENT=test); with the
 //      flag on a local copy off :4400 it moves the recruitment clock forward and never back.
-//   3. FIX-7659 (Lead 13): on a real local copy with the flag, POST needs a signed-in staff member holding agent/case:edit:
-//      401 with no session, 403 for a read-only member, 200 for the Owner (the day moves only then).
+//   3. FIX-7659 (Lead 13): on a real local copy with the flag, POST needs a person with the case duty (x-actor): 401 with
+//      no person, 403 for the configuration author, 200 for the firm's representative (the day moves only then).
 //   2. The app refuses to start with CLOCK_FIXTURE=on when it runs as staging (test) or production: a real server start
 //      (api/src/main.ts) exits non-zero with one clear log line naming CLOCK_FIXTURE and PLATFORM_ENVIRONMENT, and no value
 //      of any secret it was given.
@@ -19,7 +19,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { client, recorder } from "./runtime/api.ts";
+import { recorder } from "./runtime/api.ts";
 import { systemClock } from "../ports/clock.ts";
 import { clockFixtureOn, clockFixtureRefusal, DemoClockController, recruitmentClock } from "../api/src/demo-clock.ts";
 
@@ -76,25 +76,19 @@ for (const env of ["test", "production"]) {
   ok("fail (route, real local copy without the flag): POST and GET /api/demo/clock answer 404 while the copy's other demo routes answer", post === 404 && get === 404 && status === 200, { post, get, status, started: /Product Studio on/.test(r.out) });
 }
 
-// ------------------------------------------------------------------------------------------------ 3. the permission (real local server, flag on)
+// ------------------------------------------------------------------------------------------------ 3. the duty (real local server, flag on)
 {
-  const { sql } = client(COPY, DBN);
-  const FA = sql(`select id from platform_firm where key = 'sample-firm'`);
-  const ro = sql(`select id from platform_staff where actor_id = 'cs98s1a-ro'`) || sql(`insert into platform_staff (id, firm_id, actor_id, email, display_name, updated_at) values (gen_random_uuid(), '${FA}', 'cs98s1a-ro', 'cs98s1a-ro@sample.invalid', 'Sample read-only', now()) returning id`).split("\n")[0].trim();
-  if (sql(`select count(*) from platform_role_grant where staff_id = '${ro}'`) === "0") sql(`insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), '${FA}', '${ro}', 'READ_ONLY', 'seed:cs98s1a')`);
-  const r = await start({ CLOCK_FIXTURE: "on", PLATFORM_ENVIRONMENT: "local", PLATFORM_IDENTITY: "local", STUDIO_PORT: String(PORT), DATABASE_URL: `postgresql://xr_studio@127.0.0.1:54329/${DBN}`, STUDIO_VAR: join(STUDIO, "var", `isolated-check-${PORT}`) }, 120_000, (out) => /Product Studio on/.test(out));
-  const U = `http://localhost:${PORT}/api`;
-  const tokenOf = async (actorId: string) => fetch(`${U}/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId, secondStep: true }) }).then(async (x) => ((await x.json()) as { token?: string }).token ?? null, () => null);
-  const move = (t: string | null) => fetch(`${U}/demo/clock`, { method: "POST", headers: { "content-type": "application/json", ...(t ? { authorization: `Bearer ${t}` } : { "x-actor": "user-A" }) }, body: JSON.stringify({ advanceDays: 3 }) }).then(async (x) => ({ status: x.status, body: await x.json().catch(() => null) as { today?: string } | null }), () => ({ status: 0, body: null }));
-  const day = () => fetch(`${U}/demo/clock`, { headers: { "x-actor": "user-A" } }).then(async (x) => ((await x.json()) as { today?: string }).today, () => undefined);
-  const owner = await tokenOf("user-R"), readOnly = await tokenOf("cs98s1a-ro");
+  const r = await start({ CLOCK_FIXTURE: "on", PLATFORM_ENVIRONMENT: "local", STUDIO_PORT: String(PORT), DATABASE_URL: `postgresql://xr_studio@127.0.0.1:54329/${DBN}`, STUDIO_VAR: join(STUDIO, "var", `isolated-check-${PORT}`) }, 120_000, (out) => /Product Studio on/.test(out));
+  const U = `http://localhost:${PORT}/api/demo/clock`;
+  const move = (actor: string | null) => fetch(U, { method: "POST", headers: { "content-type": "application/json", ...(actor ? { "x-actor": actor } : {}) }, body: JSON.stringify({ advanceDays: 3 }) }).then(async (x) => ({ status: x.status, body: await x.json().catch(() => null) as { today?: string } | null }), () => ({ status: 0, body: null }));
+  const day = () => fetch(U, { headers: { "x-actor": "user-A" } }).then(async (x) => ((await x.json()) as { today?: string }).today, () => undefined);
   const d0 = await day();
-  const none = await move(null), ro403 = await move(readOnly), d1 = await day();
-  const moved = await move(owner);
+  const none = await move(null), author = await move("user-A"), d1 = await day();
+  const moved = await move("user-R");
   r.stop();
   rmSync(join(STUDIO, "var", `isolated-check-${PORT}`), { recursive: true, force: true });
-  ok("fail (route, FIX-7659): with the flag on a real local copy, POST /api/demo/clock with no staff session is 401 and with a read-only staff member 403; the day stays", !!d0 && none.status === 401 && ro403.status === 403 && d1 === d0, { none: none.status, ro: ro403.status, d0, d1, signedIn: [!!owner, !!readOnly] });
-  ok("pass (route, FIX-7659): the Owner (agent/case:edit) moves it 3 days", moved.status === 200 && moved.body?.today === new Date(Date.parse(`${d0}T00:00:00Z`) + 3 * 86_400_000).toISOString().slice(0, 10), [moved.status, moved.body]);
+  ok("fail (route, FIX-7659): with the flag on a real local copy, POST /api/demo/clock with no person is 401 and as the configuration author (no case duty) 403; the day stays", !!d0 && none.status === 401 && author.status === 403 && d1 === d0, { none: none.status, author: author.status, d0, d1 });
+  ok("pass (route, FIX-7659): the firm's representative (case duty) moves it 3 days", moved.status === 200 && moved.body?.today === new Date(Date.parse(`${d0}T00:00:00Z`) + 3 * 86_400_000).toISOString().slice(0, 10), [moved.status, moved.body]);
 }
 
 // ------------------------------------------------------------------------------------------------ 1. the route under each setting (in process)
@@ -102,7 +96,7 @@ for (const env of ["test", "production"]) {
 const app = await NestFactory.create(ClockApp, { logger: false, abortOnError: false });
 await app.listen(0, "127.0.0.1");
 const BASE = `http://127.0.0.1:${(app.getHttpServer().address() as { port: number }).port}/api/demo/clock`;
-const post = (b: unknown) => fetch(BASE, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then(async (x) => ({ status: x.status, body: await x.json().catch(() => null) as { today?: string } | null }));
+const post = (b: unknown) => fetch(BASE, { method: "POST", headers: { "content-type": "application/json", "x-actor": "user-R" }, body: JSON.stringify(b) }).then(async (x) => ({ status: x.status, body: await x.json().catch(() => null) as { today?: string } | null }));
 const env = (e: Record<string, string | undefined>) => { for (const k of ["CLOCK_FIXTURE", "PLATFORM_ENVIRONMENT", "STUDIO_PORT"]) { if (e[k] === undefined) delete process.env[k]; else process.env[k] = e[k]; } };
 try {
   // The fixture is made on first use with the flag on a local copy (as the feature's provider does at start).

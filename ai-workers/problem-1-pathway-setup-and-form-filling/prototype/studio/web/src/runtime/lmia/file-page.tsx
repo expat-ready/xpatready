@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useWhere } from "@/components/frame";
 import { Button, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
+import { NewTabLink } from "@/components/new-tab-link";
 import { staffApi, StaffApiError, staffToken, useStaffToken } from "@/modules/platform/session";
 import { useCaseMe } from "@/runtime/clients";
 import { CLOCK_STATE, SAMPLE_OUTCOMES, SAMPLE_REASONS, SAMPLE_TIP, channelRun } from "./words";
@@ -34,7 +35,7 @@ export function LmiaFilePage() {
   const token = useStaffToken();
   const file = useQuery({ queryKey: ["pf", "lmia-file", token, id], retry: false, queryFn: () => staffApi<File>(`/runtime/cases/${encodeURIComponent(id)}/corporate`) });
   const rec = useQuery({ queryKey: ["pf", "lmia-recruitment", token, id], retry: false, enabled: file.isSuccess, queryFn: () => staffApi<Record_>(`/runtime/cases/${encodeURIComponent(id)}/corporate/recruitment`) });
-  useWhere(file.data ? [{ label: "Cases", to: "/cases" }, { label: `LMIA file ${file.data.case.caseNumber}` }] : null);
+  useWhere(file.data ? [{ label: "Clients", to: "/clients" }, { label: `LMIA file ${file.data.case.caseNumber}` }] : null);
   if (file.isLoading) return <div className="mx-auto max-w-5xl space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-40 w-full" /></div>;
   if (file.error instanceof StaffApiError && file.error.status === 404) return (
     <div className="mx-auto max-w-5xl space-y-4" data-no-lmia-file><h1 className="text-2xl font-semibold">LMIA file</h1>
@@ -124,7 +125,7 @@ function Channels({ caseId, r, edits, reread }: { caseId: string; r: Record_; ed
       <div className="flex flex-wrap items-center gap-3"><h3 id="rec-channels" className="text-base font-semibold">Channels</h3>
         {edits && !adding ? <Button ref={opener} size="sm" onClick={() => setAdding(true)} data-log-channel>Log a channel</Button> : null}</div>
       {r.channels.length ? <div className="overflow-x-auto"><Table dense label="Advertising channels" head={["Channel", "Where posted", "Dates", "Clock"]}>{r.channels.map((c) => (
-        <tr key={c.id} data-channel={c.id}><td className="[overflow-wrap:anywhere]">{c.kindLabel}</td><td className="[overflow-wrap:anywhere]">{c.link ? <a className="text-text-link underline" href={c.link} target="_blank" rel="noreferrer noopener">{c.wherePosted}</a> : c.wherePosted}</td>
+        <tr key={c.id} data-channel={c.id}><td className="[overflow-wrap:anywhere]">{c.kindLabel}</td><td className="[overflow-wrap:anywhere]">{c.link && /^https?:\/\//i.test(c.link) ? <NewTabLink href={c.link} reason="outside site: the job ad where it is posted">{c.wherePosted}</NewTabLink> : c.wherePosted}</td>
           <td className="tabular-nums">{c.startOn} to {c.endOn ?? (c.activeUntilDecision ? "the decision" : "no end date")}</td><td data-channel-clock>{(() => { const k = clockOf(c.kind); return k ? <span className="flex flex-wrap items-center gap-1.5">{channelRun(c, r.today, k.min)}<SampleMark sample={k.sample} /></span> : "not a required channel"; })()}</td></tr>))}</Table></div>
         : <p className="text-sm text-text-muted" data-no-channels>No channel logged yet. Log where the job is advertised; the clock starts on its start date.</p>}
       {adding ? <form className="space-y-3 rounded-lg border border-border p-3" data-channel-form onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
