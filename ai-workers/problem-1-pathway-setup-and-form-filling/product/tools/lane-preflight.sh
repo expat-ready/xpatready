@@ -22,29 +22,32 @@ if [ "${1:-}" = --hook ]; then
   # P-1093 (founder "Yes, finish-first", 18 Dec; P-1090 by tool): at most 5 build lanes. A build brief (/next screens|forms|
   # runtime, Kind: build) is refused while 5 build lanes run, counted from the desk's sessions-live.json (fresh within
   # 20 min, else refused "refresh first"); P-214, review, qa and evidence briefs are exempt (build-lane-cap.py: exit 0
-  # allowed, 3 refused). First, so its refusal does not depend on the brief's other lines. Fail open (Lead 15's read):
-  # when the lanes cannot be counted or the script crashes, a Lead start or a brief naming P-214 goes on with a WARNING
-  # (stderr and the hook's systemMessage); any other build start is refused. Test: check-build-lane-cap.sh.
+  # allowed, 3 refused). First, so its refusal does not depend on the brief's other lines. Lead 15's read: the exemptions
+  # are decided before the file is read; when the lanes cannot be counted or the script crashes, only a build start is
+  # refused, one plain reason; a Lead, P-214, qa, review or evidence start goes on with a WARNING (stderr and the hook's
+  # systemMessage). Test: check-build-lane-cap.sh.
   brief=$(echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty')
   bc=$(printf '%s\n' "$brief" | python3 -I "$DIR/build-lane-cap.py" hook 2>&1); bcx=$?; warn=""
   bdeny() { jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
   case $bcx in
     0) warn=$bc ;;
     3) bdeny "${bc:-Rule P-1093: build start refused.}" ;;
-    *) # it crashed before it could judge (a syntax error, a bad BUILD_CAP, no python3): open only for Lead and P-214
+    *) # it crashed before it could judge (a syntax error, a bad BUILD_CAP, no python3). Lead 15's read: refuse only a
+      # build start; a Lead, P-214, qa, review or evidence start and any non-build start go on with a WARNING.
+      # build-lane-cap.py's rules, word edges [A-Za-z0-9_], a Kind:/Tag: value matched whole (review round 2, I1, I2).
       first=$(printf '%s\n' "$brief" | awk 'NF {print; exit}')
-      # build-lane-cap.py's open_ok, word edges [A-Za-z0-9_]: P-214 on the first line, a Kind:/Tag: line naming P-214 or
-      # main-red, or a Lead start (first line /lead, /desk, "Resume as Lead", or a Kind: lead line) whose first line
-      # names no /next screens|forms|runtime (review round 2, I1, I2).
-      nb='[^A-Za-z0-9_]'
-      if printf '%s\n' "$first" | grep -qE "(^|$nb)P-214($nb|\$)" \
-        || printf '%s\n' "$brief" | grep -qiE "^[[:space:]*>-]*(Kind|Tags?)[*]*:[*]*.*(^|$nb)(P-214|main-red)($nb|\$)" \
+      nb='[^A-Za-z0-9_]'; ex='(review|qa|evidence|main-red|P-214)'
+      if ! printf '%s\n' "$brief" | grep -qiE "/next[[:space:]]+(screens|forms|runtime)($nb|\$)|^[[:space:]*>-]*Kind[*]*:[*]*[[:space:]*]*build($nb|\$)" \
+        || printf '%s\n' "$first" | grep -qE "(^|$nb)P-214($nb|\$)" \
+        || printf '%s\n' "$first" | grep -qiE "^[[:space:]*>#\`-]*(/qa|/next[[:space:]]+evidence)($nb|\$)" \
+        || printf '%s\n' "$brief" | grep -qiE "^[[:space:]*>-]*Kind[*]*:[*]*[[:space:]\`*]*$ex[[:space:]\`*]*\$" \
+        || printf '%s\n' "$brief" | grep -qiE "^[[:space:]*>-]*Tags?[*]*:[*]*(.*[,;])?[[:space:]\`*]*$ex[[:space:]\`*]*([,;].*)?\$" \
         || { ! printf '%s\n' "$first" | grep -qiE "/next[[:space:]]+(screens|forms|runtime)($nb|\$)" \
              && { printf '%s\n' "$first" | grep -qiE "^[[:space:]*>#\`-]*(/lead|/desk|Resume as Lead)($nb|\$)" \
                   || printf '%s\n' "$brief" | grep -qiE "^[[:space:]*>-]*Kind[*]*:[*]*[[:space:]*]*lead($nb|\$)"; }; }; then
-        warn="WARNING (P-1093, Lead 15): build-lane cap NOT checked: build-lane-cap.py could not run (exit $bcx: $(printf '%s' "$bc" | tail -1 | cut -c1-120)). Allowed because the brief is a Lead start or names P-214 (fail open)."
+        warn="WARNING (P-1093): build-lane cap NOT checked: build-lane-cap.py could not run (exit $bcx: $(printf '%s' "$bc" | tail -1 | cut -c1-120)). Allowed: not a build start, or a Lead, P-214, qa, review or evidence start (fail open)."
       else
-        bdeny "Rule P-1093: build-lane-cap.py could not run (exit $bcx: $(printf '%s' "$bc" | tail -1 | cut -c1-160)), so nothing was checked; only a Lead start or a P-214 brief goes on."
+        bdeny "Rule P-1093: build start refused: build-lane-cap.py could not run (exit $bcx: $(printf '%s' "$bc" | tail -1 | cut -c1-160)), so nothing was checked."
       fi ;;
   esac
   [ -n "$warn" ] && echo "$warn" >&2

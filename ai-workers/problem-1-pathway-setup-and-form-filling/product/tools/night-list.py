@@ -20,7 +20,8 @@ brief-check.sh --brief refuses (its MISSING line is quoted). "Night: none" passe
 plan also applies the build-lane start cap (P-1093, build-lane-cap.py: at most 5 build lanes, counted from the desk's
 sessions-live.json, fresh within 20 min): a row whose brief is a build brief (/next screens|forms|runtime, not P-214,
 review, qa or evidence) takes a free slot in row order; a build row past the free slots, or every build row when the
-file is missing or stale, is printed as "REFUSED: row <#> (...): <reason>" instead of its plan line, and plan exits 1.
+file is missing or stale, is printed as "REFUSED: row <#> (...): <reason>" instead of its plan line, and plan exits 3 (not 1, which is a broken
+list or a read failure: Lead 15's read; the desk starts the plan's other rows and quotes the REFUSED lines).
 The desk quotes the refusal to the Lead (never routed around); the row stays unstarted until a slot frees. started applies
 the same rule to the rows not started: a build row the cap holds now is "HELD (P-1093): row <#> ...", never a MISSED START.
 A row whose Started cell begins with "void" (e.g. "void: fresh daily (P-1043)") is dropped: plan leaves it out and
@@ -251,7 +252,7 @@ def main():
                 continue
             path = os.path.normpath(os.path.join(src.dir, r["brief"]))
             print("\t".join((r["n"], r["kind"], r["target"], "%s:%s" % (o["ref"], path) if o["ref"] else path)))
-        return 1 if held else 0
+        return 3 if held else 0   # 3: rows held by the build cap, a result (the desk starts the rest); 1: a broken list
     got = started_ids(o["started"])
     if broken or len({r["n"] for r in rows}) != len(rows):
         print("NOT READY: the list does not pass check (a broken table line or a repeated row number): nothing counted")

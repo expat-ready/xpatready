@@ -54,6 +54,17 @@ hook "$T/five.json" "Lead 15's read: /next runtime R12 add the queue"
 ok "5 build lanes: a first line naming Lead 15 and /next runtime is a build, refused (review round 2, I1)" "$(denied "5 build lanes are running" && echo 1)" "$out"
 crash "Lead 15's read: /next runtime R12 add the queue"
 ok "the cap's script crashes: a first line naming Lead 15 and /next runtime is denied (review round 2, I1)" "$(denied "could not run" && echo 1)" "$out"
+crash "/qa after-merge"
+ok "the cap's script crashes: a qa start goes on with a WARNING line (Lead 15)" "$(! denied "P-1093" && grep -q "WARNING (P-1093" <<<"$out" && echo 1)" "$out"
+crash "Kind: review
+Review PR 7012"
+ok "the cap's script crashes: a review start goes on with a WARNING line (Lead 15)" "$(! denied "P-1093" && grep -q "WARNING (P-1093" <<<"$out" && echo 1)" "$out"
+crash "Kind: build; review after
+/next runtime R9"
+ok "the cap's script crashes: 'Kind: build; review after' is a build, denied (whole value, Lead 15)" "$(denied "could not run" && echo 1)" "$out"
+hook "$T/five.json" "Kind: build; review after
+/next runtime R9"
+ok "5 build lanes: 'Kind: build; review after' is a build, refused (whole value, Lead 15)" "$(denied "5 build lanes are running" && echo 1)" "$out"
 hook "$T/five.json" "/qa after-merge"
 ok "5 build lanes: a qa start passes this rule" "$(! grep -q "P-1093" <<<"$out" && echo 1)" "$out"
 hook "$T/old.json" "Kind: review

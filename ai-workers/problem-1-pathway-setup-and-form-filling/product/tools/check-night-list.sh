@@ -83,11 +83,11 @@ ok "started: Night: none has nothing to miss" "$([ $code = 0 ] && echo 1)" "$out
 V4='| 4 | standby-lead | Lead 80 | briefs/n-4.md | void: fresh daily (P-1043) |'
 list "$R1" "$R2" "$R3" "$R4"
 live "$T/five.json" 60 "screens a" "forms b" "runtime c" "GJ7 d" "Film e"; BUILD_LIVE="$T/five.json" run plan
-ok "plan refuses a build row while 5 build lanes run (P-1093), lists the rest, exit 1" "$([ $code = 1 ] && has "REFUSED: row 1 (fix /next runtime): Rule P-1093: build start refused: 5 build lanes are running" && ! grep -q '^1	' <<<"$out" && grep -q '^2	qa-poll' <<<"$out" && echo 1)" "$code $out"
+ok "plan refuses a build row while 5 build lanes run (P-1093), lists the rest, exit 3 (held, not broken)" "$([ $code = 3 ] && has "REFUSED: row 1 (fix /next runtime): Rule P-1093: build start refused: 5 build lanes are running" && ! grep -q '^1	' <<<"$out" && grep -q '^2	qa-poll' <<<"$out" && echo 1)" "$code $out"
 live "$T/four.json" 60 "screens a" "forms b" "runtime c" "GJ7 d"; BUILD_LIVE="$T/four.json" run plan
 ok "plan lists the build row while 4 build lanes run (the 5th), exit 0" "$([ $code = 0 ] && grep -q '^1	fix' <<<"$out" && echo 1)" "$code $out"
 live "$T/old.json" 1500 "screens a"; BUILD_LIVE="$T/old.json" run plan
-ok "plan refuses a build row on a 25-minute-old sessions-live.json: refresh first" "$([ $code = 1 ] && has "REFUSED: row 1" && has "refresh first" && echo 1)" "$code $out"
+ok "plan refuses a build row on a 25-minute-old sessions-live.json: refresh first" "$([ $code = 3 ] && has "REFUSED: row 1" && has "refresh first" && echo 1)" "$code $out"
 printf '2\t%s\t21:05 IST\n3\t%s\t21:06 IST\n4\t%s\t21:07 IST\n' "$S1" "$L1" "$L2" > "$T/held.tsv"
 BUILD_LIVE="$T/five.json" run started --started "$T/held.tsv"
 ok "started: the row plan refused is HELD (P-1093), not missed; exit 0 (review I2)" "$([ $code = 0 ] && has "HELD (P-1093): row 1" && ! has "MISSED START" && has "(1 held by the build-lane cap)" && echo 1)" "$code $out"

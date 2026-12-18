@@ -34,7 +34,19 @@ BUILD = re.compile(r"/next\s+(screens|forms|runtime)\b|^[ \t*>-]*Kind\**:\**[ \t
 # Exempt only by a line that says so (review round 1: "P-214" and "screen-reviewer" appear in passing in 21 of 84 real
 # build briefs): a `Kind:` or `Tag:` line naming review, qa, evidence, main-red or P-214, or a first line that starts
 # /qa or /next evidence.
-EXEMPT = re.compile(r"^[ \t*>-]*(Kind|Tags?)\**:\**[^\n]*?\b(review|qa|evidence|main-red|P-214)\b", re.I | re.M)
+# Lead 15's read: the WHOLE value decides ("Kind: build; review after" is a build). Kind: one word; Tag(s): a list split
+# on commas or semicolons whose items are whole words; trailing markdown asterisks and spaces ignored.
+EXEMPT_WORD = re.compile(r"^(review|qa|evidence|main-red|P-214)$", re.I)
+KINDTAG = re.compile(r"^[ \t*>-]*(Kind|Tags?)\**:\**[ \t]*(.*?)[ \t*]*$", re.I | re.M)
+
+
+def exempt_line(brief):
+    for m in KINDTAG.finditer(brief or ""):
+        val = m.group(2).strip().strip("*` ")
+        items = [val] if m.group(1).lower() == "kind" else re.split(r"\s*[,;]\s*", val)
+        if any(EXEMPT_WORD.match(i.strip().strip("*` ")) for i in items):
+            return True
+    return False
 FIRST_EXEMPT = re.compile(r"^[ \t*>#`-]*(/qa\b|/next\s+evidence\b)", re.I)
 NOTLANE = re.compile(r"^(Lead\b|Founder (desk|chat)\b|Desk\b|Strategy desk|Enforcer\b|qa\b|CTO\b|canary\b)", re.I)
 STATUSMARK = re.compile(r"^[^\w]*\s*(?:(CURRENT|LIVE|ACTIVE|STANDBY|ENDED|DONE|PAUSED)\b)?[\s·:|-]*")
@@ -64,12 +76,12 @@ def open_ok(brief):
 
 
 def warn(why):
-    return ("WARNING (P-1093, Lead 15): build-lane cap NOT checked: %s. Allowed because the brief is a Lead start or names "
-            "P-214 (fail open); refresh sessions-live.json." % why)
+    return ("WARNING (P-1093): build-lane cap NOT checked: %s. Allowed: not a build start, or a Lead, P-214, qa, review or "
+            "evidence start (fail open)." % why)
 
 
 def kind_exempt(brief):
-    return bool(EXEMPT.search(brief or "") or FIRST_EXEMPT.match(first_line(brief)))
+    return exempt_line(brief) or bool(FIRST_EXEMPT.match(first_line(brief)))
 
 
 def kind(brief):
@@ -156,9 +168,10 @@ def room(now=None):
 def hook(brief):
     try:
         return judge(brief)
-    except Exception as e:   # a crash fails open only for Lead and P-214 starts (Lead 15's read)
+    except Exception as e:   # a crash refuses only a build start (Lead 15's read); Lead, P-214, qa, review: WARNING
         why = "build-lane-cap.py crashed (%s: %s)" % (type(e).__name__, str(e)[:80])
-        return (0, warn(why)) if open_ok(brief) else (3, "Rule P-1093: build start refused: %s, so nothing was checked." % why)
+        looks_build = BUILD.search(brief or "") and not open_ok(brief)
+        return (3, "Rule P-1093: build start refused: %s, so nothing was checked." % why) if looks_build else (0, warn(why))
 
 
 def judge(brief):
@@ -205,12 +218,15 @@ def selftest():
     ok("kind: /next screens|forms|runtime and Kind: build are builds", kind(b) == "build" and kind("Kind: build\nrow") == "build" and kind("/next runtime x") == "build")
     ok("kind: Tag: P-214, Kind: review|qa|evidence|main-red, a first line /qa or /next evidence are exempt",
        all(kind(x) == "exempt" for x in ("/next runtime fix main red\nTag: P-214", "Kind: review\n/next screens", "Kind: qa", "/qa after-merge",
-                                         "/next evidence E3", "Kind: evidence", "**Kind:** main-red fix\n/next runtime")))
+                                         "/next evidence E3", "Kind: evidence", "**Kind:** main-red\n/next runtime", "Tags: urgent, P-214\n/next forms x")))
     ok("kind: P-214, /qa and screen-reviewer named in passing do not exempt a build brief (review round 1, I1)",
        all(kind(x) == "build" for x in ("/next runtime PF-9. Route registers in api/src/features/x.ts (P-214).",
                                         "/next screens FO-6. After merge the /qa lane retests within 2 h.",
                                         "/next forms F2. Launch the screen-reviewer and screen-breaker agents.",
                                         "Brief ENFORCE (`/next runtime`): a brief tagged `P-214` is exempt.")))
+    ok("kind: the whole Kind:/Tag: value decides: 'Kind: build; review after', 'Tag: P-214 later' are builds (Lead 15)",
+       all(kind(x) == "build" for x in ("Kind: build; review after\n/next runtime x", "/next forms x\nTag: P-214 later",
+                                        "/next screens x\nKind: review-ready build", "/next runtime x\nTags: build, qa-poll")))
     ok("kind: a Lead start is lead, a desk or Enforcer brief is other: neither is a build", kind("Resume as Lead 15. Read STATE.") == "lead" and kind("run enforcer") == "other")
     code, why = run(b, five)
     ok("5 build lanes running: a 6th build start is refused", code == 3 and "5 build lanes are running (cap 5" in why)
@@ -246,8 +262,14 @@ def selftest():
         c1, w1 = run("/next runtime main red\nTag: P-214", five); c2, w2 = run("Resume as Lead 15", five); c3, w3 = run(b, five)
     finally:
         os.environ.pop("BUILD_CRASH")
-    ok("a crash: a P-214 start and a Lead start are allowed with a WARNING; a plain build start is refused",
-       c1 == 0 and "WARNING" in w1 and "crashed" in w1 and c2 == 0 and "WARNING" in w2 and c3 == 3 and "crashed" in w3)
+    os.environ["BUILD_CRASH"] = "1"
+    try:
+        c4, w4 = run("/qa after-merge", five); c5, w5 = run("Kind: review\nPR 7012", five); c6, w6 = run("run enforcer", five)
+    finally:
+        os.environ.pop("BUILD_CRASH")
+    ok("a crash: P-214, Lead, qa, review and non-build starts go on with a WARNING; a plain build start is refused (Lead 15)",
+       c1 == 0 and "WARNING" in w1 and "crashed" in w1 and c2 == 0 and "WARNING" in w2 and c3 == 3 and "crashed" in w3
+       and c4 == c5 == c6 == 0 and all("WARNING" in w for w in (w4, w5, w6)))
     ok("a stale file never refuses an exempt brief", run("/qa after-merge", stale) == (0, ""))
     idle = live(["screens a", "forms b", "runtime c", "x d", "y e"], status="idle", updated_at=now - 3600)
     ok("idle 60 min, not running: not counted (5th... allowed)", run(b, idle) == (0, ""))
