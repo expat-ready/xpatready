@@ -5,7 +5,7 @@ paths:
 # Module card: web-runtime (P-615)
 The case screens: the case officer's cases, the client's questionnaire and the filing to its record. Read this before editing these files; update it in the same PR when an entry point, invariant, table or test below changes (or say `Card unchanged: <reason>` in the PR body).
 
-**Purpose.** `cases.tsx` routes `/cases/*` (case list, one case, the client's questionnaire, phone first); `questionnaire.tsx`, `answer-sheet.tsx` answers; `checklist.tsx`, `documents-drawer.tsx` documents; `eligibility.tsx`, `readiness.tsx`, `review.tsx`, `representative-review.tsx`, `sign-steps.tsx`, `submission.tsx` the filing steps; `stages.tsx` multi-stage cases; `privacy.tsx`, `link-page.tsx` adult privacy and links; `release-update.tsx`, `out-of-date.tsx` newer releases.
+**Purpose.** `cases.tsx` routes `/cases/*` (case list, one case, the client's questionnaire, phone first); `questionnaire.tsx`, `answer-sheet.tsx` answers; `checklist.tsx`, `documents-drawer.tsx` documents; `readiness.tsx`, `review.tsx`, `representative-review.tsx`, `sign-steps.tsx`, `submission.tsx` the filing steps; `stages.tsx` multi-stage cases; `privacy.tsx`, `link-page.tsx` adult privacy and links; `release-update.tsx`, `out-of-date.tsx` newer releases.
 **Owner area.** runtime lane (Unconfirmed: no lane map in code).
 **Entry points.** routes `/cases/*` and `/link` (`App.tsx`); API calls through `@/lib/api` to `/api/runtime/*` (card api-cases).
 
@@ -17,7 +17,6 @@ The case screens: the case officer's cases, the client's questionnaire and the f
 - A rule whose "when not met" is needs review asks for the representative, never a hard Does not qualify (P-230 (1)); unconfirmed answers are named, not counted as answered (P-236).
 - Mark reviewed stamps "Reviewed by" or "Seen by" from the firm's record, decided by the server (P-229 (2)).
 - Dates read "9 May 2029", never ISO (P-407); answer parts in words, never "box" (P-63); codes in words (B148).
-- Drawers, never modals, on the eligibility page.
 
 **Tables.** none directly (web).
 **Tests.** `tests/check_bk4a.ts`, `tests/check_bk4b_handoffs.ts`, `tests/check_a24_2_case_list_browser.ts`, `tests/check_c83_review_browser.cjs`, `tests/check_c81_sign_browser.ts`, `tests/check_m3s4_never_waivable.ts`.

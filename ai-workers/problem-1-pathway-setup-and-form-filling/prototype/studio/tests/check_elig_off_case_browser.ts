@@ -96,8 +96,10 @@ await main("ELIG-OFF-CASE", "No eligibility check on a case; the lead's assessme
     const firm = sql("select id from platform_firm where key = 'sample-firm'");
     const [staffId, email] = (sql(`select id || '|' || email from platform_staff where actor_id = 'user-R' and firm_id = '${firm}' limit 1`) ?? "|").split("|");
     const tag = Date.now().toString(36);
-    const pid = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firm}', 'Client E${tag}', 'Sample', 'eligoff-${tag}@example.com', 'test', now()) returning id`);
-    sql(`insert into fo_lead (id, firm_id, person_id, door, source, owner_staff_id, created_by, updated_at) values (gen_random_uuid(), '${firm}', '${pid}', 'MANUAL', 'WEBSITE', '${staffId}', 'test', now())`);
+    // psql -Atc prints the command tag after the returned id ("<id>\nINSERT 0 1"): the first line only (review r1 I1).
+    const pid = (sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firm}', 'Client E${tag}', 'Sample', 'eligoff-${tag}@example.com', 'test', now()) returning id`) ?? "").split("\n")[0].trim();
+    const lid = (sql(`insert into fo_lead (id, firm_id, person_id, door, source, owner_staff_id, created_by, updated_at) values (gen_random_uuid(), '${firm}', '${pid}', 'MANUAL', 'WEBSITE', '${staffId}', 'test', now()) returning id`) ?? "").split("\n")[0].trim();
+    ok("setup: a Sample lead in the firm (its person and lead rows written)", /^[0-9a-f-]{36}$/.test(pid) && /^[0-9a-f-]{36}$/.test(lid), { pid, lid });
     const si = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", email, secondStep: true }) });
     const token = ((await si.json().catch(() => null)) as { token?: string } | null)?.token;
     ok("setup: the firm's Owner signs in (the copy started with PLATFORM_IDENTITY=local)", !!token && !!pid, si.status);
@@ -105,6 +107,7 @@ await main("ELIG-OFF-CASE", "No eligibility check on a case; the lead's assessme
     const tl = await fetch(`${BASE}/api/runtime/cases/${c.id}/timeline`, { headers: { authorization: `Bearer ${token}` } });
     const tlb = await tl.json().catch(() => null) as { lines?: { summary?: string; type?: string }[] } | null;
     const lines = tlb?.lines ?? [];
+    ok("setup: the case timeline has lines to read (the case's own opening at least)", tl.status === 200 && lines.length > 0, { status: tl.status, n: lines.length });
     ok("ELIG-OFF-CASE pass: the case timeline names no case check run or override (the stored run is kept)", tl.status === 200 && !lines.some((l) => WORDS.test(l.summary ?? "") || /^assessment/.test(l.type ?? "")), { status: tl.status, hit: lines.filter((l) => WORDS.test(l.summary ?? "") || /^assessment/.test(l.type ?? "")).map((l) => l.summary) });
     const fo = async (method: string, path: string, body?: unknown) => { const r = await fetch(`${BASE}/api/front-office/people/${pid}/assessment${path}`, { method, headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) as Record<string, unknown> | null }; };
     const can = await fo("GET", "/assessable");

@@ -1,8 +1,8 @@
 // B106 (row A4, C6.9, QA-244; concept product/screens/M3-A4/concept.md BR-1…BR-9, approved by the tech lead on #1172):
 // the eligibility rules screen, by screens, as journey J-A4: the author adds "Passport number answered" on the Smart
 // questionnaire (SQR) tab and saves; submits; the approver's release before the content reviewer's sign-off is refused;
-// the author cannot release; the reviewer signs; the approver releases; a case opened after it lists the gate on its
-// Eligibility page. Then the gate is removed the same way and a case opened before that release still lists it. One
+// the author cannot release; the reviewer signs; the approver releases; a case opened after it lists the gate in its
+// case check (read through the API since ELIG-OFF-CASE, P-1095 (3): the case check page is off the case). Then the gate is removed the same way and a case opened before that release still lists it. One
 // pass and one fail per business rule, axe (WCAG 2.2 AA) on the section and the open dialog, and no sideways scroll at
 // 1024 px. Its own copy, Visitor visa set up by the fixture (A1, #1084, is not on main yet). Screenshots:
 // product/screens/M3-A4/walk/. US$0, live AI off.
@@ -232,17 +232,18 @@ const setup = (file) => { try { return { code: 0, out: execFileSync(TSX, [file, 
   await section(page).getByText("Draft matches the release").waitFor().catch(() => undefined);
   ok("BR-5 pass: with no disclaimer in the draft, the release carries the Sample default", /^Indicative only\./.test((await gates()).released?.disclaimer ?? ""));
   ok("BR-6: after release the new gate reads Released and the draft matches the release", /Passport number answered\s+Released/.test(await section(page).innerText()) && /Draft matches the release/.test(await section(page).innerText()));
-  // The next case check uses it: a case opened now, on its Eligibility page, by screen.
-  const off = await as(OFFICER); off.on("pageerror", (e) => errors.push(String(e)));
-  const run = async (caseId, shot) => {
-    await off.goto(`${BASE}/cases/${caseId}/eligibility`, { waitUntil: "networkidle" });
-    await off.getByRole("button", { name: /Run case check|Run again/ }).first().click();
-    await off.getByText(/Rules checked/).first().waitFor({ timeout: 60_000 });
-    if (shot) await off.screenshot({ path: path.join(OUT, shot) });
-    return off.locator("main, body").first().innerText();
+  // The next case check uses it: a case opened now. ELIG-OFF-CASE (P-1095 (3)): the case check page is switched off on the
+  // case, so the run is made and read through the kept API (the engine stays); each gate as "<label> <state in words>".
+  const STATE = { met: "Met", not_met: "Not met", not_answered: "Not answered" };
+  const run = async (caseId) => {
+    const view = await call("GET", `/runtime/cases/${caseId}`, undefined, OFFICER);
+    const person = (view.body?.people ?? []).find((x) => x.role === "principal")?.subject_id;
+    const r = await call("POST", `/runtime/cases/${caseId}/assessments`, { person, reason: "B106 J-A4 check (ELIG-OFF-CASE: through the API)" }, OFFICER);
+    if (r.status !== 201) return `run refused: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`;
+    return (r.body?.results ?? []).flatMap((x) => x.gates ?? []).map((g) => `${g.label} ${STATE[g.state] ?? g.state}`).join("\n");
   };
   const caseAfter = await openCase(`ACC-B106-after-${Date.now() % 100000}`);
-  const t1 = await run(caseAfter, "5-case-check-lists-new-gate-1440.png");
+  const t1 = await run(caseAfter);
   ok("J-A4 pass: a case opened after the release lists 'Passport number answered' as Not answered", /Passport number answered[\s\S]{0,200}Not answered|Not answered[\s\S]{0,200}Passport number answered/.test(t1), t1.slice(0, 600));
   const t0 = await run(caseBefore);
   ok("J-A4: a case opened before the release keeps its own release (no new gate)", !/Passport number answered\b(?! and)/.test(t0.replace(/Passport number and expiry date on file \(Sample\)/g, "")), t0.slice(0, 400));
@@ -260,7 +261,7 @@ const setup = (file) => { try { return { code: 0, out: execFileSync(TSX, [file, 
   const t2 = await run(caseAfter);
   ok("m1: a case opened before the removal's release still lists the gate", /Passport number answered/.test(t2.replace(/Passport number and expiry date on file \(Sample\)/g, "")));
   const caseLast = await openCase(`ACC-B106-last-${Date.now() % 100000}`);
-  const t3 = await run(caseLast, "7-case-check-after-removal-1440.png");
+  const t3 = await run(caseLast);
   ok("m1: a case opened after it does not", !/Passport number answered/.test(t3.replace(/Passport number and expiry date on file \(Sample\)/g, "")), t3.slice(0, 400));
 
   // ------------------------------------------------------------------ m9: a label with no Latin letter or digit

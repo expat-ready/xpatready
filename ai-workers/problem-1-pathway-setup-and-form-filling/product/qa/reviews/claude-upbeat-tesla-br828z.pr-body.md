@@ -28,6 +28,8 @@ Start condition met: #7634 and #7679 merged (#7679 at 20:38 IST); main merged in
 * `tests/journeys/j_106.ts` W5: read "From the lead" from `eligibility.tsx` → reads `from_lead` in `api/src/assessments.ts` (the API keeps the lead's frozen result).
 * **Removed:** `check_c69_page_browser.cjs` — it walked only the case check page and card (Open, Run, Run again, Override, Mark reviewed, History, axe), which no longer exist by P-1095 (3); the "gone" side is `check_elig_off_case_browser.ts`; the API side of C6.9 (run, rerun, override, review, words) stays in `acceptance/C6.9.test.ts` and `check_c69_runs.ts`.
 * **Removed:** `check_b124_unconfirmed_browser.cjs` — it walked the page's line "Qualifies, on N answers not yet confirmed" with links to the Agent view; the page is gone. The rule stays tested without a screen: `check_b124_rests_on.ts` (engine `restsOn`) and `acceptance/C6.9.test.ts` C6.9-17 to C6.9-19 (`restingOn`). On Lead 21's question: that test never walked the "Unconfirmed: no counsel" words (it has none); the lead's assessment has no "answers not yet confirmed" step to move it to, and its disclaimer in each card is walked by `check_fo15s_assessment_browser.ts` J1.
+* `check_b106_gates_browser.cjs` (J-A4, found by review r1 I2): the step "a case opened after the release lists the new gate" opened the case check page and pressed Run case check; it now runs and reads the case check through the kept API (`POST /runtime/cases/:id/assessments`), the same four lines (t0 to t3) on the gate's label and state.
+* `check_stray_signin_gate_browser.ts` G2/G8 (review r1 I2): signed in on the card at `/cases/:id/eligibility` and expected that address after; it now signs in at the case address `/cases/:id` (the old address lands there anyway).
 * `check_k13_names_browser.cjs` still visits `/cases/:id/eligibility` in its names walk; it now lands on the case, so the line stays as it is.
 * Other references: `tools/copy-lint.mjs` loses the allow line of the removed `eligibility-scores.tsx` (stale otherwise); `MODULE.rows/CS-106c.md` says the page and its test went; new row `MODULE.rows/ELIG-OFF-CASE.md`. `design/requirements-register/evidence.py` still names `eligibility-scores.tsx` for CS-106c (a design record, left for the Lead).
 
@@ -52,6 +54,13 @@ Docs read: none (no new library API)
 What changed: a case no longer shows an eligibility check, its outcome or a score; the old address opens the case.
 Why: the founder switched the eligibility check off on the case (P-1095 (3), CR-283; AG07-D49).
 What could break: a bookmark to the old address (now lands on the case); tests that walked the case check page (moved or turned into "it is gone").
+
+**Review round 1** (fresh Opus reviewer on 34961099, `screens/ELIG-OFF-CASE/review.md`: Changes, 2 Important, 2 Nit), answered in the next commit:
+* I1 (the Done-when test's lead set-up: psql's `-Atc` printed "INSERT 0 1" after the id, so the lead was never written): fixed — first line only, and a set-up line fails loudly when the person or lead row is missing.
+* I2 (b106 and the sign-in gate test still walked the old page): fixed, as listed above.
+* Nit (module records): `runtime/MODULE.md` Purpose and the drawers line no longer name the page; `MODULE.rows/CS-106c.md` no longer names the removed test file; new `api/src/MODULE.cases.rows/ELIG-OFF-CASE.md` for `timeline.ts`. `module-cards.py pr` still fails one line not of this PR: `api/src/MODULE.cases.md` is 41 lines on main (over 40).
+* Nit (the timeline check could pass on an empty list): a set-up line now requires the timeline to have lines.
+* Reviewer's questions: (1) `design/requirements-register/evidence.py:87` (SA-1B-197, SA-1B-204) still says the case shows the score table — for the Lead's records; (2) C6.9 re-score by qa (below); (3) the client record's timeline still shows a won prospect's lead-assessment lines — recommendation: keep (that is the lead's assessment, which P-1095 (3) keeps, not a case result).
 
 **Questions** (each with my recommendation):
 1. Answered (Lead 21, yes): the case export's three sections stay.
