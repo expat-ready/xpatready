@@ -15,6 +15,7 @@ import { useLock, useReturnFocus } from "../../sales/prospect-actions";
 import { useStaff } from "../../sales/sales-frame";
 import { Loading } from "../../sales/loading";
 import { arrivedLabel } from "../../sales/time";
+import { useFirmZone } from "@/lib/firm-zone";
 import { COPY_MAX_BYTES, COPY_TOO_LARGE, DETAILS, detailLabel, DOCUMENT_TYPES, documentLabel, DownloadLink, EXPIRED_MARK, EXPIRED_ONLY, expiredOnlyLine, ID_KEY, IdentityChecks, METHODS, methodLabel, noCheckLine, type IdentityCheck } from "./contract";
 import { sureOr, whenSure } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
 
@@ -61,6 +62,7 @@ async function openCopy(checkId: string) {
 }
 
 function CheckRow({ c, mayCopy }: { c: IdentityCheck; mayCopy: boolean }) {
+  const zone = useFirmZone();   // QA-613: times in the firm's zone, never the browser's
   const toast = useToast();
   const copy = useMutation({ mutationFn: () => openCopy(c.id), onError: (e) => toast.push({ tone: "danger", text: e instanceof StaffApiError ? e.message : "Could not open the copy. Please try again." }) });
   const doc = c.documentType ? `${documentLabel(c.documentType)}, ${c.issuingCountry} ···${c.documentNumberLast4}` : "No document named";
@@ -68,7 +70,7 @@ function CheckRow({ c, mayCopy }: { c: IdentityCheck; mayCopy: boolean }) {
     <li data-check={c.id} className="rounded-lg border border-border p-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="min-w-0 font-medium [overflow-wrap:anywhere]">{methodLabel(c.method)}{c.methodDetail ? <span className="font-normal text-text-muted"> · {c.methodDetail}</span> : null}</p>
-        <p className="text-xs text-text-muted"><span data-checked={c.checkedAt}>{arrivedLabel(c.checkedAt)}</span> by {c.checkedBy.name}</p>
+        <p className="text-xs text-text-muted"><span data-checked={c.checkedAt}>{arrivedLabel(c.checkedAt, zone)}</span> by {c.checkedBy.name}</p>
       </div>
       <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[7rem_1fr]">
         <dt className="text-text-muted">Document</dt><dd data-doc className="min-w-0 [overflow-wrap:anywhere]">{doc}</dd>

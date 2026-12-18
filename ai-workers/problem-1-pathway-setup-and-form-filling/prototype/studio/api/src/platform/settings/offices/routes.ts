@@ -4,7 +4,9 @@
 import { Body, Controller, Get, Inject, Param, Patch, Post, Put, Req } from "@nestjs/common";
 import { z } from "zod";
 import { idParam, parseInput, strict } from "../../http/input.ts";
-import { PermissionKeys, staffOf, type StaffContext } from "../../identity/keys.ts";
+import { AnyStaff, PermissionKeys, staffOf, type StaffContext } from "../../identity/keys.ts";
+import type { OfficeClockPort } from "../../../../../ports/offices.ts";
+import { OFFICE_CLOCK } from "./clock.ts";
 import { Versioned } from "../../http/if-match.ts";
 import { Offices } from "./service.ts";
 import { PROVINCES, zoneForProvince } from "./zones.ts";
@@ -39,4 +41,14 @@ export class StaffOfficeController {
     const id = idParam(staffId, "staff member");
     return this.offices.setStaffOffice(staffOf(r), id, parseInput(PlaceStaff, b).officeId);
   }
+}
+
+/** QA-613 (one formatter for dates and times): the firm's own time zone, for every signed-in staff member, so each staff
+ *  screen writes its times in the firm's zone, not the browser's (the server's rules use the firm's zone). The zone is
+ *  not a secret and shapes only how times read (AG-1-74 §8); the firm is the session's, never a parameter. */
+@Controller("api/platform/clock")
+export class FirmClockController {
+  constructor(@Inject(OFFICE_CLOCK) private readonly clock: OfficeClockPort) {}
+  @Get() @AnyStaff("the firm's time zone: every staff screen writes its times in it (QA-613)")
+  async zone(@Req() r: R) { return { zone: await this.clock.zoneFor(staffOf(r).firmId, null) }; }
 }
