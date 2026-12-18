@@ -20,6 +20,7 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 7. Run it (`allowed_domains` ["github.com", "api.github.com"], timeout 600000; it takes about 2 min). Its exit code is the number of FAIL lines, not an error: step 7 failed only when the output has no line starting `Enforcer ` after `---`. Never run it twice in one session. It reads the desk's `sessions-live.json` itself (C16, C21):
    with a canary (step 6 wrote canary.txt): `bash $TMPDIR/enforcer/enforcer.sh --weekly <percent> --sessions $TMPDIR/enforcer/in/sessions.json --desk $TMPDIR/enforcer/in/desk.txt --canary $TMPDIR/enforcer/in/canary.txt`
    without one: `bash $TMPDIR/enforcer/enforcer.sh --weekly <percent> --sessions $TMPDIR/enforcer/in/sessions.json --desk $TMPDIR/enforcer/in/desk.txt`
+7a. P-1093, in `$TMPDIR/enforcer/clone` (main, as step 7 left it): `python3 -I ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/finish-checks.py briefs-ready`, then the same with `bug-retest`; add both lines to step 8.
 8. SendMessage the Lead named on the output's `TO:` line (`lead <id>`, read from CURRENT-LEAD.md) the script's whole output, every run, PASS or FAIL.
 9. If the output has a line starting `PUSH:`, send PushNotification with the text after `PUSH: ` (one notification, nothing added).
 10. If the output has a line starting `DESK:`, SendMessage the Founder desk named on the `TO:` line (`desk <id>`) the text after `DESK: ` (nothing added).
