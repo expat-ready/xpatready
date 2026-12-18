@@ -10,7 +10,8 @@ import { Loading } from "@/modules/front-office/sales/loading";
 import { CLOSED_CODES, KEEPS_SESSION, Me, type Problem } from "./contract";
 import { COPY } from "./copy";
 import { PageHeading, PortalFrame, useFrameBrand } from "./frame";
-import { portalApi, signOutPortal, usePortalEnded, usePortalToken } from "./session";
+import { keepAcrossStay, portalApi, signOutPortal, usePortalEnded, usePortalToken } from "./session";
+import { SessionWarning } from "./session-warning";
 
 const TITLES: Record<string, string> = { CLIENT_PAUSED: COPY.pausedTitle, CLIENT_REVOKED: COPY.closedTitle, CLIENT_MERGED: COPY.closedTitle, CLIENT_NOT_ACTIVE: COPY.closedTitle, FIRM_CLOSED: COPY.firmClosedTitle, FIRM_NOT_AVAILABLE: COPY.notAvailableTitle };
 const FALLBACK: Record<string, string> = {   // only when an answer carried no sentence; the server's words come first
@@ -44,7 +45,8 @@ export type SignedIn = { me: Me; token: string; firmKey: string };
 export function PortalGate({ title, children }: { title: string; children: (s: SignedIn) => React.ReactNode }) {
   const { firmKey = "" } = useParams();
   const token = usePortalToken(firmKey), ended = usePortalEnded();
-  const me = useQuery({ queryKey: ["portal", firmKey, "me", token], enabled: !!token, retry: false, refetchOnWindowFocus: true,
+  // QA-1421: across "Stay signed in" the account's answer is kept while the new token's loads (the page stays mounted).
+  const me = useQuery({ queryKey: ["portal", firmKey, "me", token], enabled: !!token, retry: false, refetchOnWindowFocus: true, placeholderData: keepAcrossStay,
     queryFn: async () => Me.parse(await portalApi("/me", { token })) });
   const [leaving, setLeaving] = React.useState(false);
   const drawn = useFrameBrand(firmKey, me.data ? me.data.firm.name ?? "" : undefined);
@@ -60,7 +62,7 @@ export function PortalGate({ title, children }: { title: string; children: (s: S
     return <PortalFrame title={TITLES[p.code ?? ""] ?? title} firmName={null} drawn={drawn}><Refused problem={p} retry={() => void me.refetch()} signOut={() => void signOutPortal(token)} /></PortalFrame>;
   }
   const signOut = async () => { setLeaving(true); await signOutPortal(token); };
-  return <PortalFrame title={title} firmName={firmName} drawn={drawn} signedIn={{ name: me.data.name, onSignOut: () => void signOut(), busy: leaving }}>{children({ me: me.data, token, firmKey })}</PortalFrame>;
+  return <PortalFrame title={title} firmName={firmName} drawn={drawn} signedIn={{ name: me.data.name, onSignOut: () => void signOut(), busy: leaving }}>{children({ me: me.data, token, firmKey })}<SessionWarning token={token} /></PortalFrame>;
 }
 
 /** (b2)'s landing behind the gate: who is signed in. (b3) replaces it with Home (cases and "Last update"). */
