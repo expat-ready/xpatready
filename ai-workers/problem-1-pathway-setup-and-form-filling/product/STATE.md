@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_56b70d68-e448-4da9-be3c-6156bd6e4667 Lead 20 · 18 Dec 16:15 IST (new account; took over from Lead 19 local_efe38e51, ended; hand-over: design/briefs/switch-2026-12-18/lead19-handover-to-lead20.md; check 2e190295 at :13/:43)
+current_lead: local_5f512c28-eb1f-4ced-ad08-7c2eb20f237b Lead 21 · 18 Dec 16:58 IST (took over from Lead 20 local_56b70d68; hand-over: design/briefs/switch-2026-12-18/lead20-handover-to-lead21.md; check 366c5c6c at :08/:38)
 
-updated: 2026-12-18 16:25 IST (Lead 20: took over on the new account; earlier chain in `history/STATE-2026-12-18-1620-lead20-moved-lines.md`)
+updated: 2026-12-18 16:58 IST (Lead 21: took over from Lead 20 at its context limit)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
@@ -55,5 +55,5 @@ Leads, in order: Leads 12-62 word for word in `history/STATE-2026-12-09-0416-lea
 15 Dec: Lead 2 (local_f17147ee, to 06:55), Lead 3 (local_793820dd, 06:55-22:12), Lead 4 (local_539ef04d, from 22:12).
 16 Dec: Lead 1 (local_9dd890c1, to 11:39), Lead 2 (local_23df2571, 11:39-16:4x), Lead 3 (local_8b37cac3, 16:4x-23:0x), Lead 4 (local_66262045, from 23:0x; to 06:0x 17 Dec).
 17 Dec: Lead 5 (local_35d5b091, 06:0x-06:19; fresh daily), Lead 6 (local_ca558900, 06:19-07:37), Lead 7 (local_caccb5ea, 07:37-08:24; fresh Lead at Lead 6's 66% context), Lead 8 (local_cab88261, 08:24-15:4x), Lead 9 (local_42cb388e, from 15:4x; FULL POWER).
-18 Dec: Lead 13 (local_3fb1bac3, 06:1x-06:4x), Lead 14 (local_234553b7, 06:4x-07:4x), Lead 15 (local_b5bba1b0, 07:4x-10:1x), Lead 16 (local_fca679e1, 10:1x-11:1x), Lead 17 (local_6bbba36d, 11:1x-12:0x), Lead 18 (local_109f4940, 12:0x-14:5x), Lead 19 (local_efe38e51, 14:5x-16:0x); new account: Lead 20 (local_56b70d68, from 16:15).
+18 Dec: Lead 13 (local_3fb1bac3, 06:1x-06:4x), Lead 14 (local_234553b7, 06:4x-07:4x), Lead 15 (local_b5bba1b0, 07:4x-10:1x), Lead 16 (local_fca679e1, 10:1x-11:1x), Lead 17 (local_6bbba36d, 11:1x-12:0x), Lead 18 (local_109f4940, 12:0x-14:5x), Lead 19 (local_efe38e51, 14:5x-16:0x); new account: Lead 20 (local_56b70d68, 16:15-16:58), Lead 21 (local_5f512c28, from 16:58).
 
