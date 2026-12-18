@@ -71,7 +71,7 @@ const guess = (path: string) => {
 
 /** A message under the row; `undo` (UI-10): the tab a 13th closed, and the one that opened it. */
 type Notice = { text: string; undo?: { tab: Tab; at: number; opened: string; was: string } };
-type Ws = { tabs: Tab[]; active: string; notice: Notice | null; activate: (id: string) => void; close: (id: string) => void; closeMany: (ids: string[]) => void; pin: (id: string, on: boolean) => void; undo: () => void; say: (text: string) => void; dirty: Set<string>; mounted: Set<string> };
+type Ws = { tabs: Tab[]; active: string; notice: Notice | null; activate: (id: string) => void; close: (id: string) => void; closeMany: (ids: string[]) => void; pin: (id: string, on: boolean) => void; undo: () => void; say: (text: string) => void; dismiss: () => void; dirty: Set<string>; mounted: Set<string> };
 const WsCtx = React.createContext<Ws | null>(null);
 type TabApi = { id: string; active: boolean; leave: (path: string) => void; setTitle: (t: string | null, page: boolean) => void; setDirty: (owner: string, d: boolean, discard?: () => void) => void };
 const TabCtx = React.createContext<TabApi | null>(null);
@@ -126,7 +126,7 @@ function load(): Load {
   const top = Math.max(0, ...tabs.map((t) => t.used ?? 0));
   tabs.forEach((t, i) => { t.used = t.id === keptActive ? top + tabs.length + 1 : t.used ?? i; });   // breaker S2: kept order first; a list kept before it, by position
   const cur = here(), same = tabs.find((t) => sameItem(t.path, cur)), usr = (window.history.state as { usr?: unknown } | null)?.usr ?? null;   // a reload keeps the entry's router state
-  if (same) { same.path = cur; same.state = usr; return { tabs, active: same.id, dropped: false }; }
+  if (same) { same.path = cur; same.state = usr; same.used = top + tabs.length + 2; return { tabs, active: same.id, dropped: false }; }   // review r2 I1: the tab a load shows is the most recent
   // Lead 13: an address typed or opened in this browser tab shows there, as a browser does (it never stacks a new tab on
   // every page load). UI-10: a page that is not a record replaces the view's page; a record gets its own tab.
   if (!isRecord(cur)) {
@@ -137,7 +137,7 @@ function load(): Load {
     const v: Tab = { id: newId(), path: cur, title: guess(cur), nav: 0, type: NavigationType.Pop, scroll: 0, state: usr };
     return { tabs: [...tabs, v], active: v.id, dropped: false };
   }
-  const t: Tab = { id: newId(), path: cur, title: guess(cur), nav: 0, type: NavigationType.Pop, scroll: 0, state: usr, used: tabs.length + 1 };
+  const t: Tab = { id: newId(), path: cur, title: guess(cur), nav: 0, type: NavigationType.Pop, scroll: 0, state: usr, used: top + tabs.length + 2 };
   let dropped: Load["dropped"] = false;
   if (records(tabs) >= TAB_CAP) {   // break M2: at the cap, a tab without unsaved changes makes room, and the person is told
     const free = roomFrom(tabs, "", (x) => !!draftsAt(itemOf(x.path)).length);   // breaker M3: never a pinned tab, never one with unsaved changes
@@ -266,6 +266,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
       for (const t of unsavedOnes) { for (const discard of dirtyOwners.current.get(t.id)?.values() ?? []) discard(); for (const k of draftsAt(itemOf(t.path))) discardDraft(k); }
     }
     const gone = new Set(going.map((t) => t.id)), rest = ts.filter((t) => !gone.has(t.id));
+    setNotice((n) => (n?.undo && gone.has(n.undo.opened) ? null : n));   // review r2 I2: an Undo whose new tab is closed has nothing to undo
     setMounted((m) => { const c = new Set(m); for (const id of gone) c.delete(id); return c; });
     if (!gone.has(a)) { now.current = { ...now.current, tabs: rest }; setWs((s) => ({ ...s, tabs: s.tabs.filter((t) => !gone.has(t.id)) })); focusTab(a); return; }   // round 2 Should 2: focus stays on the strip
     const from = ts.find((t) => t.id === a)!, n = after(ts, gone, from);
@@ -336,9 +337,10 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
           const out = roomFrom(ts, a, unsaved), back = ts.find((x) => x.id === a);
           if (!out) { setNotice({ text: FULL }); if (back) window.history.pushState({ ws: back.id, usr: back.state ?? null }, "", back.path); return; }
           rest = ts.filter((x) => x.id !== out.id); setMounted((m) => { const c = new Set(m); c.delete(out.id); return c; });
-          setNotice({ text: `At most ${TAB_CAP} tabs: “${out.title}” was closed.` });
         }
         const n: Tab = { id: newId(), path: cur, title: guess(cur), nav: 0, type: NavigationType.Pop, scroll: 0, state: usr, used: ++usedNow.current };
+        const out = ts.find((x) => !rest.includes(x));
+        if (out) setNotice({ text: `At most ${TAB_CAP} tabs: “${out.title}” was closed.`, undo: { tab: out, at: ts.indexOf(out), opened: n.id, was: a } });   // review r2 N2: with Undo
         now.current = { tabs: [...rest, n], active: n.id }; setWs({ tabs: [...rest, n], active: n.id }); setMounted((m) => new Set(m).add(n.id)); return;
       }
       const used = ++usedNow.current;
@@ -429,7 +431,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   // Break M2: a tab with a stored draft shows its dot even when it is not mounted.
   const tick = useDraftTick();
   const dirtyAll = React.useMemo(() => new Set([...dirty, ...tabs.filter((t) => draftsAt(itemOf(t.path)).length).map((t) => t.id)]), [dirty, tabs, tick]);   // eslint-disable-line react-hooks/exhaustive-deps -- tick: any draft change
-  const ws: Ws = { tabs, active, notice, activate: show, close, closeMany: (ids) => closeMany(ids), pin, undo, say: (text) => setNotice({ text }), dirty: dirtyAll, mounted };
+  const ws: Ws = { tabs, active, notice, activate: show, close, closeMany: (ids) => closeMany(ids), pin, undo, say: (text) => setNotice({ text }), dismiss: () => setNotice(null), dirty: dirtyAll, mounted };
   return (
     <WsCtx.Provider value={ws}>
       <div ref={slot} className="contents" data-ws-slot />
@@ -629,7 +631,8 @@ export function WorkspaceStrip() {
       {menu && menuTab ? <TabMenu at={menu.at} items={items(menuTab)} label={`${menuTab.title}: tab actions`} onClose={closeMenu} /> : null}
       {/* Breaker N3 on 30ab3cde2: the notice floats just under the strip, so the strip never grows and the page never moves under the pointer. */}
       {ws.notice ? <p role="status" data-ws-notice className="absolute inset-x-0 top-full flex flex-wrap items-center gap-x-3 border-b border-border bg-surface px-4 py-1 text-sm text-warning-foreground shadow-sm">
-        <span>{ws.notice.text}</span>{ws.notice.undo ? <button type="button" data-ws-undo onClick={ws.undo} className="font-semibold text-primary underline underline-offset-2">Undo</button> : null}</p> : null}
+        <span>{ws.notice.text}</span>{ws.notice.undo ? <button type="button" data-ws-undo onClick={ws.undo} className="font-semibold text-primary underline underline-offset-2">Undo</button> : null}
+        {ws.notice.undo ? <button type="button" aria-label="Dismiss" data-ws-notice-dismiss onClick={ws.dismiss} className="ml-auto grid size-6 place-items-center rounded hover:bg-text/10"><X className="size-3.5" aria-hidden /></button> : null}</p> : null}
     </div>
   );
 }
