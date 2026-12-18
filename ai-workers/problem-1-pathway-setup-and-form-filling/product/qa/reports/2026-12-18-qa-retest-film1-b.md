@@ -64,6 +64,23 @@ Command 6 and 7 walk by screens in a browser set to Tokyo (the Sample firm is in
 
 No new bug: the Agent view's browser-zone time is QA-407's and QA-1310's own instance.
 
+## Round 3 (00:05 IST 19 Dec): #7751 merged, main a400eeae2f (merged 23:44 IST), branch `claude/qa-retest-film1-b-1218-n3` (rule B193 refused the push to `-n2`: its PR https://github.com/expat-ready/xpatready/pull/7818 is queued)
+Retest started at 23:54 IST, 10 min after the merge. Main merged into the branch to test it; web rebuilt (`zsh studio/tools/web-fresh.sh build`).
+
+| # | Command (from `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/`) | Exit |
+|---|---|---|
+| 8 | `zsh studio/tools/isolated.sh qa_rbb1 4477 start --ttl 45 AI_LIVE=off PLATFORM_IDENTITY=local && trap '… stop' EXIT && tsx studio/tests/check_cluster_b_not_found_state.ts 4477 xr_studio_qa_rbb1` | **0**: 33/33 |
+| 9 | the same on a second fresh copy, `qa_rbb2` :4478 | **0**: 33/33 |
+| 10 | `cd studio && zsh tools/isolated.sh qa_rbc 4479 start --ttl 45 AI_LIVE=off && trap '… stop' EXIT && npx tsx tests/qa/check_qa393_qa1423_left_parts.ts 4479 <report folder>` (new: the rows' parts #7751 left, by screens at 1440 and 390 px) | **1**: 2 passed, 8 failed (the open parts, as expected) |
+
+| Bug | Result | Evidence |
+|---|---|---|
+| QA-393 | **Still open, part fixed.** Fixed: (a) an unknown review round reads "This review round was not found" (h1), Back to the case; (b) the round's failed read and a Studio page as the case officer have an h1; a case address that names no case has the h1 "Page not found" (from #7627). Still failing: the case page as Client A has no heading, and (c) it still reads "This page is for the case officer" (`runtime/cases.tsx:537`, which #7751 could not touch) | cmd 8, 9, 10 |
+| QA-1423 | **Still open, part fixed.** Team is fixed ("Your team could not be loaded" h1, plain words, Try again re-reads). Cases with a failed read still shows "Cases could not be loaded · 500 Internal Server Error" and no Try again (`runtime/cases.tsx:269`) | cmd 8, 9, 10; shot `qa1423-cases-500-1440.png` |
+| QA-1344, QA-1346, QA-1347 | **Not retested here:** not in #7751's diff. #7749 holds QA-1344 and QA-1346; QA-1347 (a) was fixed on main by #7494 and (b) waits on a tech-lead question (#7749's body) | — |
+
+No new bug.
+
 ## Prepared for the merges still to come
 * #7751: run `tests/check_cluster_b_not_found_state.ts`, walk the review-round address, a Studio page as the Case officer, and Team with a failed read (QA-393 (a)(b), QA-1423 Team). The PR itself says QA-393 (b) case-not-found, (c) and QA-1423's Cases list stay open (in `runtime/cases.tsx`); QA-1344, 1346, 1347 are not in its diff (#7749 fixes QA-1344 and 1346; QA-1347 (a) was fixed on main by #7494, (b) waits on a tech-lead question).
 * #7748: `tests/check_cluster_g_one_formatter.ts`, `check_one_formatter.ts`; walk the lead's Arrived (QA-613), Ready to file's out-of-date line (QA-330), the case page's phone (QA-1129), a prospect's timeline (QA-407), the Times-in caption (QA-1310 part). QA-813 is not in its diff ("#7005 had it").
