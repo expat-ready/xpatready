@@ -155,3 +155,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7761 and https://github.com/expat-ready/xpatready/pull/7766 merged. The QA lane is told to push rounds 2-4 to its own branch `-n1` (no founder yes needed now). Night brief 14 (PR-TIDY-1218) can start.
 * https://github.com/expat-ready/xpatready/pull/7680: its c75 fix is on main, so the fresh run can be asked of the founder (his click, before 05:11 IST).
   * **Which click on 7680:** "Close pull request", then "Reopen pull request". Not "Re-run failed jobs": that keeps the old run's plan. Closing and reopening keeps the same version, so its Approve stands, and starts every check new on today's main.
+
+## 19:04 IST check
+* Rounds 2-4 of QA-AFTER-MERGE are safe: pushed to its own branch (0ddc986d), https://github.com/expat-ready/xpatready/pull/7774.
+* Queue: https://github.com/expat-ready/xpatready/pull/7770 is being checked in batch 7773. https://github.com/expat-ready/xpatready/pull/7631: three test parts still running, none failed; only the reporting reviewer-gate is red. https://github.com/expat-ready/xpatready/pull/7741 and https://github.com/expat-ready/xpatready/pull/7749 have both lines on their heads; tests running, then a merge slot (wip-cap).
+* https://github.com/expat-ready/xpatready/pull/7680 stays the founder's click: not closed and reopened by the Lead, in the browser or otherwise.
