@@ -140,6 +140,15 @@ try {
     const day = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
     await open(p, `/front-office/leads?view=all&from=${day}`);
     ok("UI-5 L1: a list narrowed in the address (?from=) arrives with Filters open", await p.locator("[data-lead-filters-toggle]").getAttribute("aria-expanded") === "true" && await p.getByLabel("Arrived from").inputValue() === day);
+    // Review r1 I1: shutting Filters on a narrowed list never hides what narrows it (TEAM-PATTERNS FilterLayout).
+    const shutNames = async (word: string) => {
+      const t = p.locator("[data-lead-filters-toggle]"); if (await t.getAttribute("aria-expanded") === "true") await t.click();
+      const on = p.locator("[data-leads-surface] [data-lead-filters-on]"), said = await on.count() ? (await on.innerText()).trim() : "";
+      return { said, named: said.includes(word), describes: await t.getAttribute("aria-describedby") === "lead-filters-on" && await on.getAttribute("id").catch(() => null) === "lead-filters-on", controls: await t.getAttribute("aria-controls") };
+    };
+    const fromShut = await shutNames(`arrived from ${day}`);
+    ok("UI-5 L1: Filters shut on a list narrowed by date still says so (\"arrived from ...\"), tied to Filters, which controls nothing hidden", fromShut.named && fromShut.describes && fromShut.controls === null, fromShut);
+    ok("UI-5 L1 (fail case): the judge refuses a bar that names no filter", !(await shutNames("from Nowhere")).named);
 
     // Leads, filled: two leads added by screens, as a person does, then All open.
     for (const [given, email] of [["Client D", "client-d@ui5.example.org"], ["Client E", "client-e@ui5.example.org"]]) {
@@ -158,6 +167,12 @@ try {
     const rows = await p.locator("[data-leads-surface] tr[data-lead-row]").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
     ok("UI-5 L1: the rows stand in the same surface, each at least 44 px", rows.length >= 2 && rows.every((x) => x >= 44), rows);
     ok("UI-5 L1: the table has no border of its own inside the surface", await p.locator("[data-leads-surface] [role=region]").evaluate((x) => getComputedStyle(x).borderTopWidth === "0px"));
+    await open(p, "/front-office/leads?view=all&source=Phone");
+    await p.locator("[data-leads-surface] tr[data-lead-row]").first().waitFor({ timeout: 20_000 });
+    const srcShut = await shutNames("from Phone"), phoneRows = await p.locator("[data-leads-surface] tr[data-lead-row]").count();
+    ok("UI-5 L1: Filters shut on ?source=Phone still names Phone above the narrowed rows", srcShut.named && srcShut.describes && phoneRows >= 1, { ...srcShut, phoneRows });
+    await open(p, "/front-office/leads?view=all");
+    ok("UI-5 L1: the whole list names no filter", await p.locator("[data-lead-filters-on]").count() === 0);
     ok("UI-5 P: Leads (filled) at 1440: one filled button, \"Add a lead\"", JSON.stringify(await filled(p)) === JSON.stringify(["Add a lead"]), await filled(p));
     await axe(p, "Leads, filled, at 1440"); await shot(p, "after-leads-1440");
     await c.close();

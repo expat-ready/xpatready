@@ -87,6 +87,11 @@ function LeadsBody() {
   const [toggled, setToggled] = React.useState<boolean | null>(null);
   if (narrowed && toggled === null) setToggled(true);   // React's "state from props" pattern: set during render, no effect
   const filtersShown = toggled ?? narrowed;
+  // Review r1 I1 (TEAM-PATTERNS FilterLayout: the filters that are on stay named): with Filters shut, a narrowed list says
+  // what narrows it, in Message many's own words, so it never looks like the whole list.
+  const filtersOn = [sources.length ? `from ${sources.map(words).join(" or ")}` : "", narrow.owner ? `owned by ${owners.name(narrow.owner)}` : "",
+    typed.from || typed.to ? `arrived ${typed.from ? `from ${typed.from}` : ""}${typed.from && typed.to ? " " : ""}${typed.to ? `to ${typed.to}` : ""}` : "",
+    saved.qs ? "with custom-field filters" : ""].filter(Boolean).join(", ");
   const rows = useLeads(view, sources, ready && !badRange && owners.settled && saved.ready && !saved.nothing, more);   // the chip is known first (re-review M1)
   const empty = view === "mine" && !can(me, KEY.edit) ? "You have no open leads." : EMPTY[view];
   const take = useTakeIt();
@@ -146,7 +151,7 @@ function LeadsBody() {
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
               <Input type="search" className="pl-9" placeholder="Search by name or number" value={q} onChange={(e) => setQ(e.target.value)} />
             </label>
-            <Button variant="outline" aria-expanded={filtersShown} aria-controls="lead-filters" data-lead-filters-toggle onClick={() => setToggled(!filtersShown)}><ListFilter aria-hidden />Filters</Button>
+            <Button variant="outline" aria-expanded={filtersShown} aria-controls={filtersShown ? "lead-filters" : undefined} aria-describedby={!filtersShown && filtersOn ? "lead-filters-on" : undefined} data-lead-filters-toggle onClick={() => setToggled(!filtersShown)}><ListFilter aria-hidden />Filters</Button>
           </div>
         </div>
         {filtersShown ? (
@@ -158,6 +163,8 @@ function LeadsBody() {
             <Field label="Arrived to"><DayInput value={typed.to} min={narrow.from || undefined} onDay={(v) => go(view, sources, { ...narrow, from: typed.from, to: v })} /></Field>
             {narrowQs ? <Button variant="link" size="sm" data-clear-filters onClick={() => go(view, sources, { owner: "", from: "", to: "" })}>Clear owner and dates</Button> : null}
           </div>
+        ) : filtersOn ? (
+          <p id="lead-filters-on" className="border-t border-border px-4 py-2 text-sm text-text-muted" data-lead-filters-on>Showing leads {filtersOn}.</p>
         ) : null}
         <div className="border-t border-border" data-leads-body>
           {blocked ? <Said data-source-blocked>The leads from {sources.map(words).join(" or ")} are not shown because the sources could not be loaded. Use Try again beside Source, or choose All sources.</Said>
