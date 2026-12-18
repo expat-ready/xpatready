@@ -73,3 +73,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Not explained: the founder's earlier sign-up email. The PR body describes a staging with no domain, while the live stack has one, so its root cause may not hold. Only a real inbox settles it.
 * Proof: the walk's first step, done by the desk as DEMO-FIRM-MAPLE's owner. Pass: the sign-up email is in Maple's mailbox within 5 minutes; note the time, sender, SPF and DKIM result. Fail (look in spam too): stop the walk, keep SES's send count and the time, and the Lead starts a diagnosis lane. No deploy as a guess.
 * The firm is Maple & Harbour (P-1050); BACKLOG corrected.
+
+## After the compaction, 17:28 IST (Lead 21)
+* **#7765 (Enforcer upgrade):** Reviewer line posted for 0e40de6, the commit really reviewed; the head 5392ccd adds one qa/reviews file (READY-RECORDS-TAIL carries it). Order: #7696, then #7755, then #7765, all founder merges. My full Lead read is still owed. `needs_input` has never been seen live; list_sessions does return the field as `state`.
+* **Answered:** #7741 (round 3 allowed, Lead read on f8d578cb8d; a fresh Approve is owed), #7753 (push the one-line copy-lint fix; round 4 allowed), #7763 (merge main once after #7631), #7764 (film walk needs a firm with no card; no fallback), #7761 (add #7659 to the after-merge qa round; if the lane ends first, #7659 goes on the night list).
+* **#7679 (UI-8):** its review comment shows only a file path, so it has no Approve on 50aae575de; it also needs my diff read (copy-lint.mjs). Check the reviewer's verdict in the lane's session before posting any line.
+* **#7680 waits for #7766 by agreement.** #7766 is ready and queues by itself once pr-suites is green; then a fresh pr-suites run on #7680 before 05:11 IST.
+* **Lead reads owed, in order:** #7691, #7692, #7696, #7752, #7755, #7742, #7679, #7765.
+* Round 3 notes check: helper still running.
