@@ -1,0 +1,2 @@
+Entry points: `demo-read-ahead.ts` (`readFormsAhead`, `readForm`, `readableAhead`): Demo.loadSix reads each official form with an inventory already in p1/inventory ahead, a few at a time and once per file; Sources.read takes that answer for an official file (RESET-SIX-TIMING)
+Tests: tests/check_reset_six_timing.ts (the first Reset to the six on a fresh copy timed; every recorded form read equal to the reader's own answer; p1/inventory never written)
