@@ -59,7 +59,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const put = async (who, f, value) => { const v = (await api(`/runtime/cases/${c.id}/questionnaire?mode=agent`)).body; const q = v.sections.flatMap((s) => s.questions).find((x) => x.subjectId === who && x.fact === f); return api(`/runtime/cases/${c.id}/answers/${who}/${f}`, { method: "PUT", data: { value, expectedId: q?.answer?.id ?? null } }); };
 
   await p.goto(BASE); await as("user-O");
-  await p.goto(`${BASE}/cases/${c.id}`); await settle();
+  await p.goto(`${BASE}/cases/${c.id}/documents`); await settle();
   const card = p.locator("section[aria-labelledby=eligibility]");
   await card.locator("li").first().waitFor({ timeout: 15000 }); // the card reads its own list after the case page
   step("C6.9 page pass: the case page shows the card \"Case check from confirmed facts (staff only)\" with one line per traveller and the SI-1 chip", (await card.count()) === 1 && /Case check from confirmed facts \(staff only\)/.test(await card.innerText()) && /Sample Client A[\s\S]*Not run[\s\S]*Sample Spouse A/.test(await card.innerText()) && (await card.locator('[data-stand-in="SI-1"]').count()) === 1);
@@ -67,7 +67,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.setViewportSize({ width: 1440, height: 2400 }); const cardHelp = card.locator("[data-help]").first(); await cardHelp.focus(); await p.waitForTimeout(400);
   step("C6.9 page pass (P-407 BIC-14): the case card's outcome help opens on keyboard focus", /^No case check has run for this person yet\./.test(await p.locator("[role=tooltip]").first().innerText().catch(() => "")));
   // Reload, so the keyboard walk below starts from the top of the page again (Chrome keeps the Tab start at the pill).
-  await p.keyboard.press("Escape"); await p.setViewportSize({ width: 1440, height: 900 }); await p.goto(`${BASE}/cases/${c.id}`); await settle(); await card.locator("li").first().waitFor({ timeout: 15000 });
+  await p.keyboard.press("Escape"); await p.setViewportSize({ width: 1440, height: 900 }); await p.goto(`${BASE}/cases/${c.id}/documents`); await settle(); await card.locator("li").first().waitFor({ timeout: 15000 });
   await tabTo(/^Open case check/); await p.keyboard.press("Enter"); await settle();
   step("C6.9 page pass: Open case check (keyboard) opens /cases/:id/eligibility with the trail Cases › case number › Case check from confirmed facts", p.url().endsWith(`/cases/${c.id}/eligibility`) && !!c.case_number && new RegExp(`Cases\\s*›\\s*${c.case_number}\\s*›\\s*Case check from confirmed facts`).test(await p.locator("nav[aria-label=Path]").innerText()));
   step("C6.9 page pass: empty state in words: \"No case check yet … nothing is sent anywhere\"", /No case check yet for Sample Client A\. It reads the answers on file against this application's rules; nothing is sent anywhere\./.test(await text()));

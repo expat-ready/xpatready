@@ -82,7 +82,7 @@ const putBack = () => { for (const [role, key] of removed.splice(0)) sql(`insert
       const shot = async (name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await panel.screenshot({ path: `${SHOTS}/${name}-${width}.png` }); } };
       const axe = async (what) => { const r = await new AxeBuilder({ page: p }).include("[data-case-notes]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze(); ok(`axe (WCAG 2.2 AA) at ${width}: ${what}`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`)); };
       const as = async (token) => { await p.evaluate((t) => { if (t) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_000_000 })); else sessionStorage.removeItem("xr-staff-session"); localStorage.setItem("xr-actor", "user-O"); }, token); };
-      const openPage = async (id) => { await p.goto(`${BASE}/cases/${id}`); await panel.waitFor({ timeout: 60000 }); };
+      const openPage = async (id) => { await p.goto(`${BASE}/cases/${id}/notes`); await panel.waitFor({ timeout: 60000 }); };
       await p.goto(BASE); await as(null);
 
       // ---- DP9: no session → the sign-in inline -------------------------------------------------------------------
@@ -92,7 +92,7 @@ const putBack = () => { for (const [role, key] of removed.splice(0)) sql(`insert
       await shot("1-no-session");
       await as(ownerToken);
       await p.route("**/api/runtime/cases/*/notes", async (r) => { await new Promise((ok2) => setTimeout(ok2, 1500)); await r.continue(); });   // slow the read to see the skeleton
-      await p.goto(`${BASE}/cases/${A}`);
+      await p.goto(`${BASE}/cases/${A}/notes`);
       await panel.locator("[data-notes-loading]").waitFor({ timeout: 60000 });
       const below = async () => panel.evaluate((s) => Math.round(s.getBoundingClientRect().height));
       const hLoading = await below();
@@ -246,7 +246,7 @@ const putBack = () => { for (const [role, key] of removed.splice(0)) sql(`insert
       // ---- DP9 fail: another firm's case → not found (QA-896: the case door refuses the other firm's simulated person
       // once a staff session is signed in, so the page never loads the case and its notes panel never shows) -----------
       // STRAY-CASE-NOTFOUND (QA-1343, IR-12 BR-6): the 404 shows the one Page not found, as for a case that does not exist.
-      await as(soloToken); await p.goto(`${BASE}/cases/${A}`);
+      await as(soloToken); await p.goto(`${BASE}/cases/${A}/notes`);
       const notFound = await p.locator("[data-not-found]").waitFor({ timeout: 30000 }).then(() => true, () => false);
       ok(`DP9 fail at ${width}: another firm's Owner sees Page not found (QA-896, QA-1343), no notes panel and no note`, notFound && (await panel.count()) === 0 && (await p.locator("[data-note]").count()) === 0);
       await ctx.close();
@@ -257,7 +257,7 @@ const putBack = () => { for (const [role, key] of removed.splice(0)) sql(`insert
       const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
       const p = await ctx.newPage();
       await p.goto(BASE); await p.evaluate(() => localStorage.setItem("xr-actor", "user-O"));
-      await p.goto(`${BASE}/cases/${A}`);
+      await p.goto(`${BASE}/cases/${A}/people`);   // UI-9: the person rows are on People
       await p.locator("[data-applicant-tip]").first().waitFor({ timeout: 60000 });
       // IR-6 moved the notes panel to the page's end, so at 900 px high the tips may be above the fold: shorten the window
       // until the first one is below it (the scroll on focus is what this round tests).

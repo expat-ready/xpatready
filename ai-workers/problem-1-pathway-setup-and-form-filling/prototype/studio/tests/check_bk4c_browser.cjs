@@ -99,7 +99,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
 
   // 4. Send for review → the representative of record (BR-2, BR-3, BR-4).
   p = await fresh("user-O");
-  await p.goto(`${BASE}/cases/${family}`); await p.locator("[data-send-for-review]").waitFor({ timeout: 60000 });
+  await p.goto(`${BASE}/cases/${family}/forms`); await p.locator("[data-send-for-review]").waitFor({ timeout: 60000 });
   step("BR-2 fail side: before any round, no hand-off to the representative", await p.locator("[data-handoff=representative]").count() === 0);
   await p.locator("[data-send-for-review]").click(); await p.locator("[data-send-dialog]").waitFor();
   await p.locator("[data-send-dialog] input[type=checkbox]").first().check(); await p.locator("[data-confirm-send]").click();
@@ -118,7 +118,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await p.getByText(/Representative's review · Round 1/).first().waitFor({ timeout: 30000 }).catch(() => {});
   step("BR-4: the round opens with the representative's own checklist (To check)", /Representative's review · Round 1/.test(await p.locator("main").innerText()) && /To check/.test(await p.locator("main").innerText()));
   await p.screenshot({ path: path.join(SHOTS, "bk4c-representative-round-1440.png") });
-  await p.goto(`${BASE}/cases/${family}`); await p.locator("[data-readiness]").waitFor({ timeout: 60000 }); await p.waitForTimeout(1500);
+  await p.goto(`${BASE}/cases/${family}/forms`); await p.locator("[data-readiness]").waitFor({ timeout: 60000 }); await p.waitForTimeout(1500);
   step("BR-2 fail side: the representative themself sees no hand-off to themself", await p.locator("[data-handoff=representative]").count() === 0);
   // Break M1 (BR-2): with a round waiting, the client card shows no second "Next" and no button to the client.
   const card = p.locator("[data-client-card=in-review]");
