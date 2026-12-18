@@ -1,7 +1,7 @@
 // BUG-BATCH A (P-1094, case page, C6): the rules behind the batch's Minor fixes, kept here without React so
 // `tests/check_bug_batch_a.ts` reads each one without a server. Each export names its row.
 
-import { LINK_WORDS } from "../../../contracts/person-link";
+import { LINK_WORDS } from "../../../contracts/person-link.ts";
 
 // ---- QA-358
 const OFFICER_CONFIRM = / and is confirmed before filing \(the officer's "Confirm section"\)| and waits for the officer's "Confirm section"/;

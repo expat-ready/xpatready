@@ -79,6 +79,7 @@ On head 8ca2800e6b (code as reviewed at 9b0dfec704; the later commit adds only t
 * `npx tsc --noEmit -p web`: no errors.
 * `run-suites.sh --changed origin/main..HEAD` selects every suite (442: `bug-batch-a.ts` sits under the runtime shell), so per `/next` §4 the touched files' own suites ran by name, twice, on 8ca2800e6b:
   `run-suites.sh --only "check_bug_batch_a.ts check_minor_batch_b.ts check_bulk_minor_e.ts check_c616_privacy.ts check_c616_privacy_browser.cjs check_c76_readiness.ts check_c76_ready_browser.ts check_c83_review_browser.cjs"`: run 1 exit 0 (16/16, 42/42, 38/38, 48/48, 52/52, 92/92, 53/53, 26/26); run 2 exit 0 (the same counts). The PR's GitHub check runs the rest.
+* CI `types` on 97af91ce79 found one new type error: `bug-batch-a.ts` imported `contracts/person-link` without `.ts`, which the api tsconfig (node16 resolution) refuses (TS2835). Fixed by importing it as `person-link.ts`, as `minor-batch-e.ts` does. `npm run typecheck`: PASS, no new type errors (15 known, 0 fixed); `check_bug_batch_a.ts` 16/16, exit 0, twice.
 * `graph.mjs --check`: exit 0 (G1 0, G2 0). `count-any.mjs --against origin/main`: 413 = base. `pr-body-check.py`: exit 0.
 
 Screens changed (shots on this copy, git-ignored, kept for the reviewer): `qa358-partner-link-contact-1440.png`, `qa358-partner-link-contact-390.png` (Partner's own link, Contact information (2 of 6)), `qa360-officer-own-links-1440.png`, `qa360-officer-own-links-390.png` (the officer's Own links and privacy after a take back). Ready to file's line changes zone only (no layout change).
