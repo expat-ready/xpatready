@@ -21,7 +21,7 @@ const users: FirmUser[] = [
   { id: "officer", name: "Sample Officer", duties: ["case"], licence: null },
   { id: "rep-nolic", name: "Sample Unlicensed Rep", duties: ["case", "represent"], licence: null },
   { id: "rep-nobody", name: "Sample Rep No Body", duties: ["case", "represent"], licence: { body: "", category: "rcic", number: "R100004" } },
-  { id: "front", name: "Sample Front Office", duties: ["front_office"], licence: null },
+  { id: "front", name: "Sample No Duties", duties: [], licence: null },
   { id: "left-officer", name: "Sample Leaver", duties: ["case"], licence: null, left: true },
   { id: "left-bare", name: "Sample Leaver Two", duties: [], licence: null, left: true },
   { id: "left-lic", name: "Sample Leaver Three", duties: ["case"], licence: { ...lic, number: "R100005" }, left: true },
