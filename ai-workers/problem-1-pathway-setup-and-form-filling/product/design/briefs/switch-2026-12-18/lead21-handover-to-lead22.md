@@ -391,3 +391,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 ## 02:31 IST, 19 Dec (Lead 21), check done 02:31
 * **"Main red" on b30c5a0e is a false alarm; do not revert.** Run 50376186868: all 19 red parts failed at git checkout, 01:29 to 01:31 IST, "suites skipped" in every one. Main's newer commit 6694f31d is being tested (run 50377900929, 0 failed at 02:28); a test failing THERE is real.
 * https://github.com/expat-ready/xpatready/pull/7826 (UI-3b) approved, open, waits for a slot.
+
+## 02:44 IST, 19 Dec (Lead 21), check done 02:43
+* Nothing merged since 01:34; queue order unchanged, first batch ~03:11.
+* https://github.com/expat-ready/xpatready/pull/7826 (UI-3b): parts 2 and 3 red (old tests); its lane has both fixes and pushes once parts 5 and 7 end.
+* **Slots are the risk for the shell's 20:00 cut.** A freed slot goes to the oldest PR, and six older ones wait (https://github.com/expat-ready/xpatready/pull/7787, https://github.com/expat-ready/xpatready/pull/7788, https://github.com/expat-ready/xpatready/pull/7793, https://github.com/expat-ready/xpatready/pull/7808, https://github.com/expat-ready/xpatready/pull/7809, https://github.com/expat-ready/xpatready/pull/7810) before UI-3b; UI-4b and UI-3a will open even later. Asked of the founder: a finish-list place for UI-3b, UI-4b and UI-3a.
