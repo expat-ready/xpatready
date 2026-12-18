@@ -196,3 +196,85 @@ In the founder's three words: **proven 1,148 · built 73** (69 built, not proven
 * SA-10 (2): SA-10-6, SA-10-10
 
 The 15 CP-1 ids 123 to 137 and AG-1-79, AG-2-100, AG-16-79, AG-16-80 are new since 19 Nov; AG-7-127 is new and already withdrawn. The others existed on 19 Nov and no row of ours names them.
+
+## 7. For the founder, one at a time
+
+Asked by Lead 14 under P-1092: each item is analysed first, then given one recommendation. Times are rough lane estimates, not measured. Cost is tokens and lane time only; no item needs a purchase. "Team" means the partner team's 15 Dec set. Files are cited by their name in `domain/requirements-2026-12-18/00-er-v2-root/`: `00-READ-FIRST_note_2026-12-15.md` (RF), `ENGINE-ARCHITECTURE_v1.2_2026-12-15.md` (EA), `BUILD-PLAN_v1.8_2026-12-15.md` (BP).
+
+### 7.1 Case eligibility check (CR-283)
+
+* **Team now says:** "No eligibility or score on a case (AG07-D49)." The old qualifier engine "now serves only AG-03" (EA v1.2, §2 point 3). AG-7-127 and SA-1B-204 are withdrawn.
+* **We built:** CR-283 / capability C6.9 (P-236, P-229). It is a staff-only case check from confirmed facts, answering Qualifies · Can't tell yet · Does not qualify. qa scored it Works on 8 Nov.
+* **Options:**
+  * (a) **Align:** switch the check off on the case and keep its engine for the AG-03 qualifier. About half a day; small risk; matches the team.
+  * (b) **Keep it as our product difference.** No work now. It conflicts with the team's rule each time we hand over, and an eligibility answer is closer to advice. Unconfirmed: no counsel.
+  * (c) **Keep it behind a switch, off by default,** shown only in our own demos. About half a day. It keeps two products to explain.
+* **Recommendation: (a).** The team removed it on purpose. Our engine is not wasted, because AG-03 still uses it. And a case screen that answers "qualifies" carries legal weight we cannot check without counsel.
+
+### 7.2 Readiness shown as a percentage (CR-292, CR-1174)
+
+* **Team now says:** "Readiness is a state, never a percentage: Not ready, Attention or Ready, with what is blocking it (AG07-D51)." (RF point 2). EA v1.2 adds: "No percentage on any screen."
+* **We built:**
+  * CR-292 / C7.10: a readiness figure per filing (Works, 9 Nov).
+  * CR-1174: the Film 1 recorder checks that scene 10 shows "Not ready" followed by a percentage (merged #7499, 17 Dec).
+* **Options:**
+  * (a) **Align before the final Film 1 (Sun 20 Dec, P-1088):** the chip shows the three states plus what blocks the filing, and the film check is changed to match. About 1 day, plus a film re-record already planned.
+  * (b) **Film with the percentage now, change after.** No delay to the film, but the film shows something the team has ruled out, and the work is done twice.
+  * (c) **Show both,** state and percentage. Same effort as (a), and it still breaks "never a percentage".
+* **Recommendation: (a).** It is a small change, and the film is the thing people will remember. It should not show a rule the team has just ruled out.
+
+### 7.3 Warnings passed with a reason (CR-291, CR-288)
+
+* **Team now says:** "A red line names the problem and is listed once at Record submission, where one recorded click on **Submit anyway** passes it, with no reason." (RF point 3; SA1B-D218/D219/D230/D231, AG07-D55/D56). EA v1.2 adds: "one click, with no reason box".
+* **We built:**
+  * CR-288 / C7.6 (P-237, P-238): CRITICAL warnings on Ready to file, passed with a recorded reason (Works, 14 Nov).
+  * CR-291 / C7.9 (P-242): the same for fields the expert flags (Works, 9 Nov).
+* **Options:**
+  * (a) **Align:** red lines listed once at Record submission; one click on Submit anyway, which records who, when and which line; no reason box. About 1–2 days, plus re-proving C7.6 and C7.9.
+  * (b) **Align, but keep an optional reason box.** Same effort, a little more audit detail. It breaks the team's "no reason box", and an optional box that is never filled adds nothing.
+  * (c) **Keep the required reason.** No work. It conflicts with the team, adds friction on every filing, and every hand-over has to explain the difference.
+* **Recommendation: (a).** The click itself is recorded (who, when, which red line), which keeps the audit trail without the extra step. Whether a regulator expects a written reason is a legal point. Unconfirmed: no counsel.
+
+### 7.4 Form editions and barcode forms (CR-585)
+
+* **Team now says:**
+  * "The viewer is switched on per edition, by its own trial … A form with barcodes stays with Adobe Reader until our barcodes read back exactly as Adobe's: gate G1, task AC44 (SA1B-D229)." (RF point 11)
+  * "After a code release that changes the writer, the engine or the viewer, a machine checks every edition again before firms get the release (SA1B-D234)." (RF point 12)
+* **We have:**
+  * CR-585 (edition trial and in-browser Validate with barcodes, P-955) was **Dropped** as a duplicate of the AG7109 rows.
+  * Of those rows, CR-415 (feasibility) and CR-1239 (feature census of the 18 editions) are Done.
+  * CR-452–458 (edit, Check form, Approve & download) are Ready, not built.
+  * No row holds the team's G1 barcode read-back gate or the re-check at each release.
+* **Options:**
+  * (a) **Fold the team's three gates into the rows we already have.** The viewer goes on per edition only after its own trial, written into B170f / AG7109-AD; barcode forms stay with Adobe until G1 passes; and one new row re-checks every edition at each release. About 2–3 days on top of the AG7109 work.
+  * (b) **Re-open CR-585 as its own row.** The same work, but counted twice next to AG7109, which is why it was dropped.
+  * (c) **Leave it dropped.** No work, but a barcode form could reach IRCC from our writer before its barcodes are proven. That is the costliest failure on this list.
+* **Recommendation: (a).** It keeps one home for the work and adds only the two safety gates the team made go-live conditions.
+
+### 7.5 Where client documents may go to AI (CR-846, CR-847)
+
+* **Team now says:** "AI opens a client's document only in Canada, or not at all (SA1B-D240). An identity document goes to a specialised reader, never to a large language model, and staff confirm each value (SA1B-D197, SA1B-D216). Every other file goes to a model hosted in Canada; while none is in place, staff do the step by hand." (RF point 7)
+  * EA v1.2 §9 names the reader candidates: Microsoft's ID reader in Canada Central, a reader on our own Canadian servers, or Studio's local Tesseract reader (no AI, no network).
+* **We have:**
+  * CR-846 and CR-847 are founder steps still open (AIW-D255; launch condition C26 Not started).
+  * Document reading (C6.5) and AI review (C7.5) are Works (R1.99). A model change means re-proving both.
+* **Options:**
+  * (a) **Align:** Canada only. Identity documents go to a specialised reader, and staff confirm each value. Other files go to a model hosted in Canada, done by hand until one is in place. About 2–4 days to choose and wire the reader (the team's task AE1 tests and prices one), plus re-proving C6.5 and C7.5.
+  * (b) **Canada or US, with the firm's consent.** Faster, with more models to choose from. It conflicts with the team's ruling and carries privacy-law risk. Unconfirmed: no counsel.
+  * (c) **No AI on client documents at launch.** No work, but we lose a feature that already Works.
+* **Recommendation: (a).** It matches the team, is the safer privacy position, and keeps the feature; staff do it by hand until the Canadian model is ready.
+
+### 7.6 Google app verification (CR-735; also CR-1201, CR-636)
+
+* **Team now says:**
+  * "Long external approvals: Google verification (at least 10 weeks before launch) and CASA, Microsoft publisher verification …" (BP v1.8, risks).
+  * AG-10 v2.9 (card AG-10-67, rule 6): before approval, pilot firms may use "Continue with Google" "within Google's allowance of 100 users for an unverified app", and see Google's warning screen.
+* **We have:**
+  * CR-735 is a founder step: submit Google (CASA) and Microsoft verification. Its ETA of 14 Dec has passed; the preparation is merged (#5914, #5913), but there is no evidence of a submission.
+  * CR-1201 is not shaped.
+  * CR-636 was Dropped as a duplicate.
+* **Options:**
+  * (a) **Submit by about 20 Dec 2026.** That is 10 weeks before the register's 28 Feb 2027 launch. The founder's Google and Microsoft account steps are needed. No build cost; the review time is Google's.
+  * (b) **Launch with the 100-user pilot allowance** and submit later. Fine for one or two design-partner firms, but every user sees Google's warning screen, and real firms are capped at 100 users.
+  * (c) **Move Google sign-in and Gmail after launch.** Saves the deadline, but drops a Release 1 item the team just added.
+* **Recommendation: (a), with (b) as the fallback if Google's review runs late.** This is the only item on this list with an outside clock: every day of delay comes straight off the launch margin. CR-636 should point to CR-735 rather than stay Dropped.
