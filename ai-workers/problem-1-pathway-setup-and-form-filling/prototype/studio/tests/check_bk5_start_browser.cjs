@@ -62,8 +62,9 @@ const LONG = 400000;
   await p.keyboard.press("Enter");
   await p.waitForURL(`${BASE}/start`, { timeout: 10000 });
   const ll0 = await lastLoaded();
-  const line = (await whereLine(p).first().innerText()).replace(/\s+/g, " ");
-  step("BK-5: one name: the line says Demo › Starting points, the tab and the heading say Starting points, with a Demo pill", /Demo › Starting points/.test(line) && (await p.title()) === "Starting points · ExpatReady · Content" && (await p.getByRole("heading", { level: 1 }).innerText()).replace(/\s+/g, " ") === "Starting points Demo", { line, title: await p.title() });
+  // UI-1b: "Demo" is a menu group, not a page, so no crumb shows (parents only); the place is still "Starting points".
+  const line = `${await p.locator("main[data-place-name]").getAttribute("data-place-name")} ${(await whereLine(p).first().innerText().catch(() => "")).replace(/\s+/g, " ")}`;
+  step("BK-5: one name: the place is Starting points (no Demo crumb), the tab and the heading say Starting points, the tab and the heading say Starting points, with a Demo pill", /^Starting points\b/.test(line) && !/Demo ›/.test(line) && (await p.title()) === "Starting points · ExpatReady · Content" && (await p.getByRole("heading", { level: 1 }).innerText()).replace(/\s+/g, " ") === "Starting points Demo", { line, title: await p.title() });
   step("BR-4: an empty demo reads \"Last loaded: Nothing set up\" and that card says Last loaded", /Last loaded: Nothing set up/.test(ll0) && await door("blank").getByText("Last loaded").count() === 1, ll0);
   const filledButtons = await p.locator("[data-start-doors] .bg-primary").count();
   step("P-473: one filled button on the page, E1's door \"Start here\"", filledButtons === 1 && /bg-primary/.test(await door("configured").getByRole("button", { name: "Start here" }).getAttribute("class")), filledButtons);

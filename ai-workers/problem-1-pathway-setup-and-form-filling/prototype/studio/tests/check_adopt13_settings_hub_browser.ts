@@ -121,7 +121,7 @@ try {
           && hub.every(([label, s]) => s.length > 0 && JSON.stringify(s) === JSON.stringify(ROW.find(([l]) => l === label)![1].filter((x) => OFFICER_HUB.includes(x)))), { shown, byKeys });
       }
       ok(`ADOPT-13 (${who}, ${width} px): one h1 "Settings" with its one-line description, the trail is "Settings" alone, no hub menu column on the hub page`,
-        JSON.stringify(await p.locator("main h1").allInnerTexts()) === '["Settings"]' && (await p.locator("[data-settings-intro]").count()) === 1 && JSON.stringify(await trail(p)) === '["Settings"]' && (await p.locator("[data-settings-menu]").count()) === 0, await trail(p));
+        JSON.stringify(await p.locator("main h1").allInnerTexts()) === '["Settings"]' && (await p.locator("[data-settings-intro]").count()) === 1 && JSON.stringify(await trail(p)) === '[]' && (await p.locator("[data-settings-menu]").count()) === 0, await trail(p));   // UI-1b: the hub is top-level: no crumb (its title says Settings)
       if (width === 375) ok(`ADOPT-13 (${who}, 375 px): no sideways scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
       const v = await serious(p);
       ok(`ADOPT-13 axe (${who}, hub, ${width} px): 0 serious or critical`, v.length === 0, v);
@@ -154,8 +154,8 @@ try {
   ok("ADOPT-13 DW3 pass: a page under a section (Timings, New import, Activity log) marks that section aria-current=\"true\"", subMissed.length === 0, subMissed);
   await openAt(p, "/platform/team", "[data-settings-menu]");
   const side = accountSection(p, "/platform/settings");
-  ok("ADOPT-13 DW3 pass (Team): the side menu's \"Settings\" entry is marked (aria-current=\"true\"); the trail is \"Settings › Team\", its first crumb linking to the hub",
-    (await side.getAttribute("aria-current")) === "true" && JSON.stringify(await trail(p)) === '["Settings","Team"]'
+  ok("ADOPT-13 DW3 pass (Team): the side menu's \"Settings\" entry is marked (aria-current=\"true\"); the trail is \"Settings\" above the title Team (UI-1b: parents only), linking to the hub",
+    (await side.getAttribute("aria-current")) === "true" && JSON.stringify(await trail(p)) === '["Settings"]' && (await readCrumbs(p)).title === "Team"
     && (await crumbTrail(p).locator("a").first().getAttribute("href")) === "/platform/settings", await trail(p));
   const sideHubEntries = await staffMenu(p).locator('a').evaluateAll((as, hub) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname).filter((x) => (hub as string[]).includes(x)), ALL);
   ok("ADOPT-13 DW3 fail: the side menu holds no hub entry (QA-1315: Notifications and Help & support are My account's only, not in the hub)", sideHubEntries.length === 0, sideHubEntries);

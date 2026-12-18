@@ -61,6 +61,9 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
       await p.screenshot({ path: path.join(SHOTS, `${base}-${w}.png`), fullPage: true });
       step(`${w} px: ${name} has no sideways scroll`, !(await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
     }
+    // UI-1b: axe judges the page from its top. Left where the steps scrolled it, a control under the case page's sticky
+    // section index counts as obscured, and which one depends only on how far the steps scrolled (the crumb row moved it).
+    await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(150);
     const r = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     step(`axe: ${name} has no WCAG A/AA violation`, r.violations.length === 0, r.violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target?.join(" ")}`).join(" | "));
     if (p.viewportSize().width !== own.width) await p.setViewportSize(own);
