@@ -49,9 +49,11 @@ ok("C-2 row 50: the payment-provider notice leads with what it means for the fir
   page.includes('title="Card details may be out of date" className="mb-4">We could not reach our payment provider. Reload the page in a few minutes.</Notice>') && !page.includes("Stripe didn't answer"));
 ok("C-2 row 51: a failed plan change says it was the plan change, nothing changed, and when to try again",
   panel.includes('refusal(e, "We could not change your plan. Nothing was changed. Try again in a few minutes.")') && !panel.includes("Something went wrong"));
-ok("C-2 row 56: a failed address save says so with no \"Please\"", address.includes('setFailed("The address was not saved. Try again in a minute.")') && !/Please/.test(address));
-ok("C-2 row 57 (and the same line in the tax numbers form): the fields to check are listed with no \"Please\"",
-  address.includes("`Check these: ${bad.map((k) => LABEL[k]).join(\", \")}.`") && tax.includes("`Check these: ${bad.map((k) => LABEL[k]).join(\", \")}.`"));
+ok("C-2 row 56: a failed address save says so with no \"Please\"", address.includes('{ message: "The address was not saved. Try again in a minute." }') && !/Please/.test(address));
+// UI-8b (UI-SHELL-POLISH §11.1): the address panel lists each field to check under "There is a problem", with that
+// field's own words naming the field (review I1), each a link to it; the tax numbers form keeps its one line.
+ok("C-2 row 57 (and the tax numbers form): the fields to check are listed with no \"Please\"",
+  address.includes("bad.map((k) => ({ message: named(k, x.field(k) ?? \"\"), target: idOf(k), key: k }))") && tax.includes("`Check these: ${bad.map((k) => LABEL[k]).join(\", \")}.`"));
 ok("C-2 row 58: a failed tax numbers save says so with no \"Please\"", tax.includes('setFailed("Your tax numbers were not saved. Try again in a minute.")') && !/Please/.test(tax));
 ok("C-2 row 59: a plan with no seat limit says \"Unlimited seats\"", panel.includes('x.seatsLimit === null ? "Unlimited seats"') && !panel.includes("Seats not limited"));
 ok("C-2 row 83: a plan change with no active plan says so and where to ask (title and words), on both of its paths",
