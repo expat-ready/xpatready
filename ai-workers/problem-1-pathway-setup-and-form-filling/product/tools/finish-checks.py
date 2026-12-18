@@ -132,9 +132,13 @@ def iso(s):
     return d.datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp()
 
 
-def gh_search(q):
-    """(items, total_count, incomplete_results) of one GitHub search page (100 items)."""
-    r = subprocess.run(["gh", "api", "-X", "GET", "search/issues", "-f", "q=" + q, "-f", "per_page=100"], capture_output=True, text=True)
+def gh_search(q, env=None):
+    """(items, total_count, incomplete_results) of one GitHub search page (100 items). Through tools/gh.sh (P-363): on the
+    Mac gh fails its TLS check (x509 OSStatus -26276) and gh.sh answers the read through curl; the query rides in the
+    address, URL-encoded, because gh-fallback.py sends no -f field on a GET (PIPE-BATCH-1218, the Lead's read of #7696)."""
+    import urllib.parse
+    path = "search/issues?q=%s&per_page=100" % urllib.parse.quote(q, safe="")
+    r = subprocess.run(["bash", os.path.join(TOOLS, "gh.sh"), "api", path], capture_output=True, text=True, env=env)
     if r.returncode != 0:
         raise RuntimeError((r.stderr or r.stdout).strip()[:120])
     j = json.loads(r.stdout)
@@ -267,6 +271,30 @@ def selftest():
     code, line = bug_retest(m + 3 * 3600, fake({"bug-batch": ([merged], 1, True)}))
     ok("GitHub's incomplete_results: exit 2", code == 2)
     ok("a record before the merge does not count", retest_verdict([{"number": 7104, "merged_at": m}], [{"title": "qa: #7104", "body": "", "created_at": m - 60}], m + 7300)[0] == 1)
+    # gh fails its TLS check (the Mac, P-363): gh_search still answers, through gh.sh and gh-fallback.py's curl.
+    import http.server, threading, shutil
+    seen = []
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path); b = json.dumps({"total_count": 1, "incomplete_results": False, "items": [{"number": 7300}]}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        def log_message(self, *a): pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    fb = tempfile.mkdtemp()
+    with open(os.path.join(fb, "gh"), "w") as f:
+        f.write("#!/bin/sh\necho 'Post \"https://api.github.com/search/issues\": tls: failed to verify certificate: x509: OSStatus -26276' >&2\nexit 1\n")
+    os.chmod(os.path.join(fb, "gh"), 0o755)
+    env = dict(os.environ, PATH=fb + os.pathsep + os.environ.get("PATH", ""), GH_FALLBACK_API="http://127.0.0.1:%d" % srv.server_address[1],
+               GH_TOKEN="test-token", TMPDIR=fb, GITHUB_METER_DIR=os.path.join(fb, "meter"), XR_APP_KEY_FILE=os.path.join(fb, "no-key"),
+               NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
+    try:
+        items, total, partial = gh_search("repo:o/r is:pr 7300 in:title,body created:2026-12-18T00:00:00Z..2026-12-18T02:00:00Z", env)
+        ok("gh fails TLS (x509 OSStatus -26276): gh_search answers through gh.sh's curl fallback, the query in the address",
+           [i["number"] for i in items] == [7300] and total == 1 and not partial and seen and seen[0].startswith("/search/issues?q=repo%3Ao%2Fr%20is%3Apr%207300") and "per_page=100" in seen[0])
+    except Exception as e:
+        ok("gh fails TLS: gh_search answers through gh.sh (%s)" % str(e)[:160], False)
+    finally:
+        srv.shutdown(); shutil.rmtree(fb, ignore_errors=True)
     print("finish-checks self-test: %d failed" % fails)
     return 1 if fails else 0
 
