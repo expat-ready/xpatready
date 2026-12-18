@@ -56,6 +56,10 @@ export const getActor = () => current();
 /** QA-896: the headers of a case-side file fetch that does not go through api(): the simulated person, and the staff session
  *  when signed in (off a local copy the case door refuses a case route without one). */
 export const caseHeaders = (): Record<string, string> => { const t = staffToken(); return t ? { "x-actor": current(), "x-staff-session": t } : { "x-actor": current() }; };
+/** QA-1341 (FILM-MAJORS-FIX, BK-384 N4): the simulated person picked on purpose in this browser (sign-in page, header picker,
+ *  hand-off), or null; never the signed-in staff member a firm frame acts as (getActor), so a page kept in a hidden
+ *  workspace tab does not change its mind when another tab's firm frame starts acting as the session. */
+export const pickedPerson = () => (chosen ? actor : null);
 /** Was the current person chosen (signed in, picked, handed over), not the default of a browser with no stored person? */
 export const personChosen = () => chosen || !!live();
 /** QA-401 (P-456, P-484: a change of person by the picker or a hand-off is a login): every open page re-reads what it
