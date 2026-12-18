@@ -642,7 +642,7 @@ function AddPersonDialog({ caseId, line, close }: { caseId: string; line: CanAdd
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button busy={add.isPending} onClick={submit}>Add</Button></>}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         {/* QA-248 review Nit 2: the biometrics line is in the hint, so the Name input's aria-describedby reads it too */}
-        <Field label="Name" hint={bio ? <>Sample names only in the prototype.{" "}<span className="mt-1 block text-sm" data-biometrics-waits>{bio}</span></> : "Sample names only in the prototype"} error={error}><Input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} autoFocus /></Field>
+        <Field label="Name" hint={<>Sample names only in the prototype{bio ? <>.{" "}<span className="mt-1 block text-sm" data-biometrics-waits>{bio}</span></> : null}</>} error={error}><Input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} autoFocus /></Field>
         <button type="submit" hidden />
       </form>
     </Dialog>
