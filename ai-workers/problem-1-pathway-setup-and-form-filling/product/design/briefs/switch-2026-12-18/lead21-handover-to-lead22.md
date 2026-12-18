@@ -84,3 +84,12 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **17:33 IST:** Lead read of #7691 posted on 6b05d0f006 (two follow-up notes: one waiting run per concurrency group; the recount is skipped when a label write fails). After it merges: seed `finish-list.txt` in a records PR. **Next read: #7692.**
 * STATE row A640 now lists the founder's clicks, so Enforcer C19 stops saying "nothing pending". Tick each part there when it is done.
 * App view: `app-view.js` is refused in the built-in browser; the founder got one push (17:3x IST). It is a permission, not a sign-in. Archived two finished Enforcer sessions (9001d7bd, dfb7da67).
+
+## 17:40 IST (Lead 21): the pipeline PRs go in one batch
+* **Correction: #7754 frees no slot.** A dry run shows 20 counted PRs, 19 approved and 1 reserved, so the same 12 stay blocked. Slots free only when a holder merges or goes to draft: #7585, #7591, #7627, #7631, #7634 (queued 17:26), #7635, #7678, #7679.
+* **#7691 is no longer a founder click.** #7691, #7692, #7696, #7754, #7755 and #7765 change the same `ci.yml` line; brief 13 (PIPE-BATCH-1218) carries all six in one founder merge. Best lane: the ENFORCER-UPGRADE session.
+* Reads: #7691 and #7692 signed; #7696 read, not signed (`finish-checks.py` calls `gh`, which fails TLS on the Mac; fixed in the batch); #7754 read, round 3 verdict Changes (a lapsed slot comes back, 9 of 8).
+* **Reads owed, in order:** #7679 with its Reviewer line (its reviewer approved 50aae575de in the lane's session, seen), #7635, #7752, #7742, then the batch. #7755 and #7765 are read inside the batch.
+* **UI-9:** the UI-6 lane takes it. Step 1 (new files) now, step 2 after #7634 and #7679 are on main.
+* **Hand merges, 24 h:** #7641 was held by policy, so the founder's merge was right. #7667, #7655 and #7657 had every check green and were merged by hand under the founder's login before Mergify finished; #7655 and #7657 were already in the queue's hands. No reason is recorded.
+* **Round 3 notes check done:** eight rows added to BACKLOG. The full table is on this Mac only (untracked, `product/history/account-handover-2026-12-18/`), because the push guard refused it; it belongs in the private repository. So do 23 files in the git-ignored carry-over folder of 16 Dec at the top of this copy: they are in neither repository.
