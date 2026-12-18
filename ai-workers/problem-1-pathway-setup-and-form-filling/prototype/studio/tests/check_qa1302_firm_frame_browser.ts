@@ -38,6 +38,8 @@ import { existsSync } from "node:fs";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { chromium, type Browser, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutControl, signOutViaUserMenu, staffMenu, staffMenuLink, staffMenuGroups } = shell;
 
 const PORT = Number(process.argv[2] ?? 4443), BASE = `http://localhost:${PORT}`, DB = process.argv[3] ?? "xr_studio_scr_qa1302";
 const BREW = "/opt/homebrew/opt/postgresql@18/bin/psql", PSQL = process.env.PSQL || (existsSync(BREW) ? BREW : "psql");
@@ -84,7 +86,7 @@ async function signIn(p: Page, email = OWNER) {
 /** The firm's frame, as a person sees it: the header's words, its picker, and the staff menu's groups at this width. */
 async function frameOf(p: Page) {
   const header = (await p.locator("header").first().innerText()).replace(/\s+/g, " ");
-  const groups = await p.locator("[data-staff-menu] [data-nav-group]:visible, [data-staff-menu-small] [data-nav-group]:visible").evaluateAll((ns) => ns.map((n) => n.getAttribute("data-nav-group")));
+  const groups = await staffMenuGroups(p);
   return { header, picker: await p.locator("header select").count(), groups, actor: await p.evaluate(() => localStorage.getItem("xr-actor")) };
 }
 const firmFrame = (f: Awaited<ReturnType<typeof frameOf>>, name = NAME) => f.header.includes(FIRM) && f.header.includes(name) && /Sign out/.test(f.header) && f.picker === 0 && f.groups.includes("work") && f.groups.includes("firm");
@@ -125,7 +127,7 @@ try {
       ok("QA-1302 FF3 pass: the firm's audit lines for that write name the signed-in person (Elena Marchetti)", lines.length > 0 && lines.every((l) => l.who === NAME), lines.map((l) => `${l.who}: ${l.summary.slice(0, 60)}`));
       ok("QA-1302 FF3 fail: no audit line of the walk names the Case officer (Jordan Reyes)", !lines.some((l) => /Jordan Reyes|Case officer/.test(l.who)), lines.map((l) => l.who));
       // FF2: the film's case → settings step: one click on the menu's Settings.
-      const settings = p.locator('[data-staff-menu] a[href="/platform/settings"]').first();
+      const settings = staffMenuLink(p, "/platform/settings").first();
       if (await settings.count()) { await settings.click(); await p.waitForURL(/\/platform\/settings/, { timeout: 30_000 }); }
       ok("QA-1302 FF2 pass: from the case page the menu's Settings opens the settings hub in one click", /\/platform\/settings/.test(p.url()), p.url());
     }
@@ -152,7 +154,7 @@ try {
   { const p = await tab(b, 1440);
     await signIn(p);
     await p.goto(`${BASE}/cases/${family}`, { waitUntil: "networkidle" }); await p.locator("[data-overview-next]").first().waitFor({ timeout: 60_000 });
-    const out = p.locator("header").getByRole("button", { name: "Sign out" });
+    const out = signOutControl(p);
     ok("QA-1302 FF5 pass: the case page's header has Sign out for the signed-in person", (await out.count()) === 1);
     if (await out.count()) await out.click();
     for (const until = Date.now() + 30_000; Date.now() < until && (await p.locator("header").first().innerText()).includes(NAME);) await p.waitForTimeout(250);
@@ -170,7 +172,7 @@ try {
     const ended = token ? await call("POST", "/platform/session/sign-out", undefined, token) : null;
     await p.goto(`${BASE}/home`, { waitUntil: "networkidle" });
     await p.locator("[data-sign-in-card]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
-    ok("QA-1302 FF8 fail (stand-in): Home, after the session ended elsewhere, shows the frame's own sign-in card in place of the page", (ended?.status ?? 500) < 300 && (await p.locator('[data-frame="outside"] [data-sign-in-card]').count()) === 1 && (await p.locator("[data-staff-menu]").count()) === 0, ended?.status);
+    ok("QA-1302 FF8 fail (stand-in): Home, after the session ended elsewhere, shows the frame's own sign-in card in place of the page", (ended?.status ?? 500) < 300 && (await p.locator('[data-frame="outside"] [data-sign-in-card]').count()) === 1 && (await staffMenu(p).count()) === 0, ended?.status);
     await p.context().close(); }
 
   // FF6 (breaker B1): an invited staff member (no simulated id), stood in by Daniel Osei (Sample) with actor_id cleared.
@@ -232,12 +234,12 @@ try {
     let refreshed = 0; p.on("response", (r) => { if (r.url().endsWith("/session/refresh") && r.status() === 200) refreshed++; });
     await p.clock.fastForward(59 * 60_000 + 10_000); await p.waitForTimeout(500); await p.keyboard.press("Shift"); await p.waitForTimeout(2500);
     sent.length = 0;
-    await p.locator('[data-staff-menu] [data-work-link="/cases"]').first().click();   // a move inside the app: the case list reads again
+    await staffMenu(p).locator('[data-work-link="/cases"]').first().click();   // a move inside the app: the case list reads again
     await p.locator("[data-case-number]").first().waitFor({ timeout: 30_000 }).catch(() => undefined); await p.waitForTimeout(1500);
     const after = sent.filter((x) => x.session && x.session !== before);
     ok("QA-1302 FF9 fail (stand-in): the token was refreshed and a case read went with the new one", refreshed > 0 && after.length > 0, { refreshed, after: after.length });
     ok("QA-1302 FF9 pass: after the refresh every case call that names a person names the signed-in person's own id", after.every((x) => x.actor == null || x.actor === meId) && sent.some((x) => x.actor === meId), [...new Set(sent.map((x) => x.actor))]);
-    await p.locator("header").getByRole("button", { name: "Sign out" }).click();
+    await signOutViaUserMenu(p);
     await p.locator('[data-frame="cases"], [data-door-sign-in]').first().waitFor({ timeout: 30_000 }).catch(() => undefined);   // SIGNIN-LANDING: as FF8
     ok("QA-1302 FF9 pass: after the refresh, Sign out on a case page still leaves the firm's frame (the front door, or the simulated case area)", ((await p.locator('[data-frame="cases"]').count()) === 1 || new URL(p.url()).pathname === "/") && (await p.locator("header").getByRole("button", { name: "Sign out" }).count()) === 0);
     await c.close(); }

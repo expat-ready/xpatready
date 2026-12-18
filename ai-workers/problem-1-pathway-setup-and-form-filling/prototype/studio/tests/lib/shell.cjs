@@ -4,20 +4,28 @@
 // moves My account and Sign out into the user menu, only these bodies change, never the checks that call them.
 //
 // Today: Sign out is a button in the frame's <header>; My account and Work entries are links in the side menu
-// ([data-staff-menu] from 768 px, [data-staff-menu-small] rows below it; only one of the two is drawn); the line is
+// ([data-staff-menu], shown from 768 px and first in the page; [data-staff-menu-small], the rows shown below it: both are in
+// the page, one hidden by CSS); the line is
 // [data-where="<area>"] with Back ([data-where-back]), the path (nav[aria-label="Path"]) and the other area
 // ([data-where-area]).
 
 const WIDE = "[data-staff-menu]";
 const NARROW = "[data-staff-menu-small]";
+/** The selectors themselves, for the few reads that need a string: an axe `include`, a query run inside the page
+ *  (page.evaluate, waitForFunction) or a check's own helper that takes a box. Prefer the functions below. */
+const SEL = Object.freeze({
+  staffMenu: WIDE, staffMenuSmall: NARROW,
+  where: "[data-where]", whereBack: "[data-where-back]", whereArea: "[data-where-area]", crumbPath: 'nav[aria-label="Path"]',
+});
 
 // ------------------------------------------------------------------------------------------------------------ Sign out
 /** The staff shell's Sign out control (the header's, exact name, so "Sign out everywhere" never counts). */
 const signOutControl = (page) => page.locator("header").getByRole("button", { name: "Sign out", exact: true });
 /** Signs out as a person does. Strict: exactly one Sign out in the header (the click fails on none or two). */
 async function signOutViaUserMenu(page, opts = {}) { await signOutControl(page).click(opts); }
-/** How many Sign out controls the page offers (exact name, anywhere on the page: a 0 means none at all). */
-const signOutCount = (page) => page.getByRole("button", { name: "Sign out", exact: true }).count();
+/** How many Sign out controls the page offers, anywhere on the page (a 0 means none at all). `{ exact: false }` counts
+ *  every button whose name holds "Sign out" ("Sign out everywhere" too), as a plain getByRole does. */
+const signOutCount = (page, opts = {}) => page.getByRole("button", { name: "Sign out", exact: opts.exact !== false }).count();
 /** Whether the shell's Sign out is shown to the person. */
 const signOutShown = (page) => signOutControl(page).first().isVisible();
 
@@ -34,6 +42,10 @@ async function openAccountSection(page, path, opts = {}) {
 }
 /** Waits until the My account entry is there to open (the menu has loaded for the signed-in person). */
 async function waitForAccountSection(page, path, timeout = 60_000) { await visibleAccountSection(page, path).waitFor({ timeout }); }
+/** Every My account entry of the wide side menu, in order (for its addresses, or the nth entry). */
+const accountSections = (page) => page.locator(`${WIDE} [data-account-section]`);
+/** Every My account entry shown at this width (either menu). */
+const visibleAccountSections = (page) => page.locator("[data-account-section]:visible");
 /** How many entries for this address the wide menu holds (0 or 1). */
 const accountSectionCount = (page, path) => accountSection(page, path).count();
 
@@ -103,8 +115,9 @@ async function goBack(page, opts = {}) { await backLink(page).click(opts); }
 const otherAreaLink = (page) => page.locator("[data-where-area]");
 
 module.exports = {
+  SEL,
   signOutControl, signOutViaUserMenu, signOutCount, signOutShown,
-  accountSection, visibleAccountSection, openAccountSection, waitForAccountSection, accountSectionCount,
+  accountSection, visibleAccountSection, accountSections, visibleAccountSections, openAccountSection, waitForAccountSection, accountSectionCount,
   staffMenu, shownStaffMenu, staffMenuLink, waitForStaffMenu, readStaffMenu, staffMenuGroups,
   whereLine, crumbTrail, waitForCrumbs, readCrumbs, whereText, backLink, goBack, otherAreaLink,
 };

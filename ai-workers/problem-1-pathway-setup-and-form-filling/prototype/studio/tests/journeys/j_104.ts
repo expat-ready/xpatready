@@ -53,6 +53,8 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import shell from "../lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { openAccountSection } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j104", PORT = Number(process.argv[3] ?? 4404), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -140,7 +142,7 @@ try {
   // --------------------------------------------------------------------------------------------- W1, W2, W3
   const c = await signIn(KEY, C.email), tc = await tokenOf(c);
   await settle(c);
-  await c.locator('a[data-account-section="/home"]:visible').first().click(); await settle(c);
+  await openAccountSection(c, "/home"); await settle(c);
   await c.locator('a[href="/front-office/bookings"]').first().click(); await settle(c);
   const before = await db.foRetainer.count({ where: { firmId: M.id, kind: "CONSULTATION" } });
   await c.locator("[data-new-booking]").click();

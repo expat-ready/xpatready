@@ -20,6 +20,8 @@ import { chromium, type BrowserContext, type Page } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { openAccountSection, staffMenu, whereLine } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2]), DBNAME = process.argv[3] ?? "";
@@ -61,7 +63,7 @@ const axeOn = async (p: Page, sel: string) => (await new AxeBuilder({ page: p })
 type Case = { name: string; url: string; staff?: boolean; frame: string; chrome: string[]; home: string; back: (p: Page) => Promise<boolean>; menu?: { link: string; to: string } };
 const CASES: Case[] = [
   { name: "staff page /tasks", url: "/tasks", staff: true, frame: '[data-frame="outside"][data-workspace]', chrome: ["[data-staff-name]", "[data-ws-slot], [data-workspace]"], home: "/home",
-    back: (p) => p.getByRole("heading", { level: 1, name: "Tasks" }).isVisible().catch(() => false), menu: { link: '[data-staff-menu] a[data-account-section="/home"]', to: "/home" } },
+    back: (p) => p.getByRole("heading", { level: 1, name: "Tasks" }).isVisible().catch(() => false), menu: { link: "/home", to: "/home" } },
   { name: "portal page (Sign in)", url: "/portal/sample-firm/sign-in", frame: "[data-portal-frame]", chrome: ["[data-portal-footer]", "[data-portal-frame] header"], home: "/portal/sample-firm",
     back: async (p) => (await p.locator("[data-portal-frame] main h1").count()) === 1 && (await p.locator("[data-route-error]").count()) === 0 },
   { name: "public page /pricing", url: "/pricing", frame: '[data-frame="outside"]', chrome: ['[data-frame="outside"] header [data-area-name]'], home: "/",
@@ -83,9 +85,9 @@ for (const c of CASES) {
     if (c.staff) {
       // Review I1 on bd4bf68c: the staff frame's own boundary catches it (not the shared Frame's around it): its place line
       // still names the page ("Work › Tasks") and, at 375 px, its small menu (drawn above the page) is still there with links.
-      const where = await p.locator("[data-where]").innerText().catch(() => "");
+      const where = await whereLine(p).innerText().catch(() => "");
       ok(`ADOPT-03 pass (${width} px): ${c.name}: the staff frame's own boundary holds it: the place line still reads "Work › Tasks"`, /Work/.test(where) && /Tasks/.test(where), where);
-      if (width < 768) ok(`ADOPT-03 pass (${width} px): ${c.name}: the small staff menu stays, its links there`, await p.locator("[data-staff-menu-small] a[data-account-section], [data-staff-menu-small] a[data-work-link]").count() > 0);
+      if (width < 768) ok(`ADOPT-03 pass (${width} px): ${c.name}: the small staff menu stays, its links there`, await staffMenu(p, { narrow: true }).locator('a[data-account-section], a[data-work-link]').count() > 0);
     }
     if (width === 1440) {
       ok(`ADOPT-03 pass: ${c.name}: its words, Try again, the frame's way home (${c.home}) and a reference; no stack or code message`,
@@ -97,7 +99,7 @@ for (const c of CASES) {
     ok(`ADOPT-03 pass (${width} px): ${c.name}: the error state has no axe-core (WCAG 2.2 A/AA) violation`, axe.length === 0, axe);
     if (width === 1440 && c.menu) {
       // The frame's own links still work while the page has failed; coming back with the switch on fails it again.
-      await p.locator(c.menu.link).first().click();
+      await openAccountSection(p, c.menu.link);
       await p.waitForURL((u) => u.pathname === c.menu!.to, { timeout: 15_000 }).catch(() => undefined);
       await p.waitForLoadState("networkidle").catch(() => undefined);
       // ADOPT-04 (Lead OK on #6866): a move is a React transition, committed a moment after the address changes: wait for the error state to go (5 s, then FAIL), never one read.
@@ -118,7 +120,7 @@ for (const c of CASES) {
       await shown(p, `${c.frame} [data-route-error]`);
       // Break m2 on bd4bf68c: a link to the same address (the menu's own Tasks) clears it once the switch is off.
       await off(p);
-      await p.locator('[data-staff-menu] a[data-account-section="/tasks"]').first().click();
+      await openAccountSection(p, "/tasks");
       let cleared = false;
       for (let i = 0; i < 30 && !cleared; i++) { cleared = await c.back(p) && await p.locator("[data-route-error]").count() === 0; if (!cleared) await p.waitForTimeout(250); }
       ok(`ADOPT-03 pass: ${c.name}: the menu's link to the same address (switch off) draws the page again`, cleared, p.url());
@@ -162,21 +164,21 @@ for (const width of [1440, 375]) {
   const { ctx, p } = await open({ staff: true, width });
   await go(p, "/platform/no-such-page");
   const nf = await shown(p, '[data-frame="outside"][data-workspace] [data-not-found]');
-  const menu = width === 1440 ? "[data-staff-menu]" : "[data-staff-menu-small]";
-  ok(`ADOPT-03 pass (${width} px): signed in, /platform/no-such-page is the not-found body inside the staff shell, its menu there`, nf && await p.locator(`${menu} a[data-work-link]`).count() > 0 && await p.locator("[data-staff-name]").count() === 1 && await p.locator("[data-public-footer]").count() === 0);
+  const menu = staffMenu(p, { narrow: width !== 1440 });
+  ok(`ADOPT-03 pass (${width} px): signed in, /platform/no-such-page is the not-found body inside the staff shell, its menu there`, nf && await menu.locator("a[data-work-link]").count() > 0 && await p.locator("[data-staff-name]").count() === 1 && await p.locator("[data-public-footer]").count() === 0);
   if (width === 1440) {
-    ok("ADOPT-03 pass (review N2): the place line names it \"Page not found\"", (await p.locator("[data-where]").innerText()).includes("Page not found"));
+    ok("ADOPT-03 pass (review N2): the place line names it \"Page not found\"", (await whereLine(p).innerText()).includes("Page not found"));
     ok("ADOPT-03 pass: the not-found body names the address and leads back to Home", (await p.locator("[data-not-found-address]").innerText()) === "/platform/no-such-page" && await p.locator("[data-not-found-back]").getAttribute("href") === "/home");
     const axe = await axeOn(p, "[data-not-found]");
     ok("ADOPT-03 pass: the not-found body in the shell has no axe-core violation", axe.length === 0, axe);
-    await p.locator('[data-staff-menu] a[data-account-section="/home"]').first().click();
+    await openAccountSection(p, "/home");
     await p.waitForURL((u) => u.pathname === "/home", { timeout: 15_000 }).catch(() => undefined);
     ok("ADOPT-03 pass: the staff menu beside it still moves (to /home)", new URL(p.url()).pathname === "/home" && await p.locator("[data-not-found]").count() === 0);
     await go(p, "/PLATFORM/no-such-page");
-    ok("ADOPT-03 pass (break m3): the address in other letter case (/PLATFORM/…) is the not-found body inside the staff shell too", await shown(p, '[data-frame="outside"][data-workspace] [data-not-found]') && await p.locator("[data-staff-menu] a").count() > 0);
+    ok("ADOPT-03 pass (break m3): the address in other letter case (/PLATFORM/…) is the not-found body inside the staff shell too", await shown(p, '[data-frame="outside"][data-workspace] [data-not-found]') && await staffMenu(p).locator('a').count() > 0);
     for (const a of ["/money/pay/no-such-token/extra", "/MONEY/PAY/no-such-token/extra", "/no-such-page"]) {
       await go(p, a);
-      ok(`ADOPT-03 fail side: ${a} is not a staff page: the public not-found page, never the staff shell`, await shown(p, "[data-not-found]") && await p.locator("[data-public-footer]").count() === 1 && await p.locator("[data-staff-menu]").count() === 0);
+      ok(`ADOPT-03 fail side: ${a} is not a staff page: the public not-found page, never the staff shell`, await shown(p, "[data-not-found]") && await p.locator("[data-public-footer]").count() === 1 && await staffMenu(p).count() === 0);
     }
   }
   await ctx.close();

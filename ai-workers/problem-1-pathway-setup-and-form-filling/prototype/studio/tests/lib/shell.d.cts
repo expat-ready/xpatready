@@ -6,12 +6,15 @@ type StaffMenu = { count: number; groups: { id: string | null; label: string | n
 type Crumbs = { count: number; area: string | null; crumbs: string[]; links: { label: string; href: string | null }[]; places: string[];
   back: string | null; backTo: string | null; other: string | null; text: string };
 declare const lib: {
+  SEL: { readonly staffMenu: string; readonly staffMenuSmall: string; readonly where: string; readonly whereBack: string; readonly whereArea: string; readonly crumbPath: string };
   signOutControl(page: Page): Locator;
   signOutViaUserMenu(page: Page, opts?: ClickOpts): Promise<void>;
-  signOutCount(page: Page): Promise<number>;
+  signOutCount(page: Page, opts?: { exact?: boolean }): Promise<number>;
   signOutShown(page: Page): Promise<boolean>;
   accountSection(page: Page, path: string): Locator;
   visibleAccountSection(page: Page, path: string): Locator;
+  accountSections(page: Page): Locator;
+  visibleAccountSections(page: Page): Locator;
   openAccountSection(page: Page, path: string, opts?: ClickOpts): Promise<void>;
   waitForAccountSection(page: Page, path: string, timeout?: number): Promise<void>;
   accountSectionCount(page: Page, path: string): Promise<number>;

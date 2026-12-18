@@ -9,6 +9,7 @@
 const path = require("node:path"); const fs = require("node:fs");
 const { chromium } = require("../node_modules/playwright");
 const AxeBuilder = require("../node_modules/@axe-core/playwright").default;
+const { SEL, whereLine, goBack, otherAreaLink } = require("./lib/shell.cjs"); // UI-SHELL-TESTS: the shell's moving parts, read in one place
 const PORT = Number(process.argv[2] ?? 4441);
 const BASE = `http://localhost:${PORT}`;
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -55,16 +56,16 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   const open = async (url, actor) => {
     if (actor) { await p.goto(`${BASE}/inbox`); await as(actor); }
     await p.goto(`${BASE}${url}`);
-    await p.locator("[data-where]").first().waitFor({ timeout: 30000 });
-    await p.waitForFunction(() => { const m = document.querySelector("main"), w = document.querySelector("[data-where]"); return !!m && !!w && m.innerText.trim().length > w.innerText.trim().length + 5 && !document.querySelector('[aria-busy="true"]') && !document.querySelector("main .animate-spin"); }, null, { timeout: 30000 });
+    await whereLine(p).first().waitFor({ timeout: 30000 });
+    await p.waitForFunction((S) => { const m = document.querySelector("main"), w = document.querySelector(S.where); return !!m && !!w && m.innerText.trim().length > w.innerText.trim().length + 5 && !document.querySelector('[aria-busy="true"]') && !document.querySelector("main .animate-spin"); }, SEL, { timeout: 30000 });
     await p.waitForTimeout(300);
   };
   /** The line as the page shows it. */
-  const line = () => p.evaluate(() => {
-    const w = [...document.querySelectorAll("[data-where]")], el = w[0];
+  const line = () => p.evaluate((S) => {
+    const w = [...document.querySelectorAll(S.where)], el = w[0];
     const paths = document.querySelectorAll('nav[aria-label="Path"]');
     const crumbs = el ? [...el.querySelectorAll('nav[aria-label="Path"] a, nav[aria-label="Path"] span:not([aria-hidden])')].map((x) => x.textContent.trim()).filter(Boolean) : [];
-    const back = el?.querySelector("[data-where-back]"), backName = back?.getAttribute("aria-label") ?? null, other = el?.querySelector("[data-where-area]");
+    const back = el?.querySelector(S.whereBack), backName = back?.getAttribute("aria-label") ?? null, other = el?.querySelector(S.whereArea);
     const seen = (x) => !!x && x.getClientRects().length > 0 && x.getBoundingClientRect().width > 0;
     const r = el?.getBoundingClientRect();
     return { lines: w.length, paths: paths.length, inLine: el ? el.querySelectorAll('nav[aria-label="Path"]').length : 0, crumbs, top: r ? Math.round(r.top) : null,
@@ -79,7 +80,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
         .sort((m, n) => n.getBoundingClientRect().right - m.getBoundingClientRect().right).slice(0, 3)
         .map((n) => `${n.tagName.toLowerCase()}${[...n.attributes].filter((t) => t.name.startsWith("data-")).map((t) => `[${t.name}]`).join("")}${typeof n.className === "string" && n.className ? "." + n.className.trim().split(/\s+/).slice(0, 3).join(".") : ""} →${Math.round(n.getBoundingClientRect().right)}px "${(n.textContent ?? "").trim().slice(0, 30)}"`),
       notFound: /Page not found|No such page/.test(document.querySelector("main")?.innerText ?? ""), notFoundTimes: (document.body.innerText.match(/Page not found/g) ?? []).length };
-  });
+  }, SEL);
 
   // Seen on origin/main 3a9b91743 before this change (473 px wide at 375): page content, not the frame; in the PR as a finding.
   const SIDEWAYS_ON_MAIN = [[/^\/structure$/, "the tree rows' Archive buttons run past the edge (473 px)"], [/^\/c\/[^/]+\/preview$/, "a Preview section runs past the edge once it loads (394 px)"]];
@@ -90,7 +91,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     for (const [url, actor, kind] of ROUTES) {
       await open(url, actor);
       // A case page names the case once its data is in (fails loudly when it never does).
-      if (actor === O && url.startsWith(`/cases/${caseId}`) && kind !== "not found") await p.waitForFunction((r) => (document.querySelector('[data-where] nav')?.textContent ?? "").includes(r), ref, { timeout: 15000 });
+      if (actor === O && url.startsWith(`/cases/${caseId}`) && kind !== "not found") await p.waitForFunction(([r, S]) => (document.querySelector(`${S.where} nav`)?.textContent ?? "").includes(r), [ref, SEL], { timeout: 15000 });
       const x = await line();
       const name = `BK-3 ${width} ${url}${actor ? ` as ${actor}` : ""}`;
       step(`${name}: one "where am I" line at the top, naming the place (${x.crumbs.join(" › ")})`, x.lines === 1 && x.inLine === 1 && x.paths === 1 && x.crumbs.length >= 1 && x.top !== null && x.top < 200 && (kind === "not found" ? x.crumbs.at(-1) === "No such page" : x.crumbs.at(-1) !== "No such page"), x);
@@ -116,7 +117,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
       }
       // axe on the band at both widths (target size bites only when the trail wraps at phone width).
       if (url === "/" || url === `/c/${vv}/forms` || url === `/cases/${caseId}` || url === `/cases/${caseId}/review`) {
-        const r = await new AxeBuilder({ page: p }).include("[data-where]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+        const r = await new AxeBuilder({ page: p }).include(SEL.where).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
         step(`BK-3 ${width} ${url}: axe finds no WCAG A/AA violation on the line`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`).join(" | "));
       }
     }
@@ -129,19 +130,19 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   }
   // Back clicked like a person, on three screens.
   for (const [url, actor, to] of [[`/c/${vv}/forms`, S, "/content"], [`/library/fields/${encodeURIComponent(field)}`, S, "/library/fields"], [`/cases/${caseId}/review`, O, `/cases/${caseId}`]]) {
-    await open(url, actor); await p.locator("[data-where-back]").click(); await p.waitForURL((u) => u.pathname === to, { timeout: 15000 }).catch(() => {});
+    await open(url, actor); await goBack(p); await p.waitForURL((u) => u.pathname === to, { timeout: 15000 }).catch(() => {});
     step(`BK-3 Back clicked on ${url} lands on ${to}`, new URL(p.url()).pathname === to, p.url());
   }
   // The other area, at phone width (dead end 3: the case area's way to the Studio was hidden below 768 px).
   await p.setViewportSize({ width: 375, height: 812 });
   // QA-1303: only a Studio person (here the Approver) has the way back to Content from a case page.
-  await open(`/cases/${caseId}`, "user-B"); await p.locator("[data-where-area]").click(); await p.locator('[data-where="studio"]').waitFor({ timeout: 15000 }).catch(() => {});
-  step("BK-3 375: Content → on a case page opens the Studio", new URL(p.url()).pathname === "/content" && await p.locator('[data-where="studio"]').count() === 1, p.url());
+  await open(`/cases/${caseId}`, "user-B"); await otherAreaLink(p).click(); await whereLine(p, "studio").waitFor({ timeout: 15000 }).catch(() => {});
+  step("BK-3 375: Content → on a case page opens the Studio", new URL(p.url()).pathname === "/content" && await whereLine(p, "studio").count() === 1, p.url());
   // BK-3 PR 2: as the Studio person, never the case officer (the case area switched straight back: "This page is for the configuration people").
   await p.waitForFunction(() => !!document.querySelector("main h1"), null, { timeout: 30000 }).catch(() => {});
   step("BK-3 375: Content → keeps the Studio person, so the Studio opens its programs (not a refusal)", await p.evaluate(() => localStorage.getItem("xr-actor")) === "user-B" && !/for the configuration people/.test(await p.locator("main").innerText()), await p.evaluate(() => localStorage.getItem("xr-actor")));
-  await p.locator("[data-where-area]").click(); await p.locator('[data-where="cases"]').waitFor({ timeout: 15000 }).catch(() => {});
-  step("BK-3 375: Cases → in the Studio opens the case list (dead end 2: no longer only the Demo menu)", new URL(p.url()).pathname === "/cases" && await p.locator('[data-where="cases"]').count() === 1, p.url());
+  await otherAreaLink(p).click(); await whereLine(p, "cases").waitFor({ timeout: 15000 }).catch(() => {});
+  step("BK-3 375: Cases → in the Studio opens the case list (dead end 2: no longer only the Demo menu)", new URL(p.url()).pathname === "/cases" && await whereLine(p, "cases").count() === 1, p.url());
 
   // Screenshots: three set-up and three case screens, at 1440 and 375.
   const SHOT = [["setup-programs", "/", S], ["setup-combination-forms", `/c/${vv}/forms`, S], ["setup-field", `/library/fields/${encodeURIComponent(field)}`, S],

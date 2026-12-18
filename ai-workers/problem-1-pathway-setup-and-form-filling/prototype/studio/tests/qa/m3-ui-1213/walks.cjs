@@ -9,6 +9,7 @@ const { chromium } = require(STUDIO + "/node_modules/playwright");
 const { default: AxeBuilder } = require(STUDIO + "/node_modules/@axe-core/playwright");
 const { execFileSync } = require("child_process");
 const fs = require("fs");
+const { staffMenu } = require("../../lib/shell.cjs"); // UI-SHELL-TESTS: the shell's moving parts, read in one place
 const [port, DB, out, run] = process.argv.slice(2);
 if (!port || port === "4400" || !/^xr_studio_(?!demo)\w+$/.test(DB || "")) { console.log("usage: <port, never 4400> <db> <outdir> <run>"); process.exit(2); }
 const BASE = `http://localhost:${port}`;
@@ -65,7 +66,7 @@ const tabTo = async (p, loc, max = 80) => { for (let i = 0; i < max; i++) { awai
       const { ctx, p } = await failing("/tasks", true)({ width: 1440 });
       const t0 = Date.now();
       note(R3, "officer opens Work › Tasks with the page failing: error text", await p.locator("[data-route-error]").innerText().catch(() => "NOT SHOWN"));
-      note(R3, "frame still there (staff name, menus)", { staffName: await p.locator("[data-staff-name]").count(), menus: await p.locator("[data-staff-menu]").count(), tabWidePage: await p.locator("[data-error-page]").count() });
+      note(R3, "frame still there (staff name, menus)", { staffName: await p.locator("[data-staff-name]").count(), menus: await staffMenu(p).count(), tabWidePage: await p.locator("[data-error-page]").count() });
       const tryAgain = p.getByRole("button", { name: /Try again/ });
       note(R3, "keyboard: Tabs to reach Try again", await tabTo(p, tryAgain));
       // break: press Try again while the page still fails (switch on) → it must fail again, calmly, once
@@ -86,12 +87,12 @@ const tabTo = async (p, loc, max = 80) => { for (let i = 0; i < max; i++) { awai
     {
       const { ctx, p } = await notFound("/platform/no-such-page", true)({ width: 1440 });
       note(R3, "Owner types a wrong staff address: main text", (await p.locator("main").innerText()).slice(0, 400));
-      note(R3, "menus inside the not-found", { menus: await p.locator("[data-staff-menu]").count(), links: await p.locator("main a").evaluateAll((as) => as.map((a) => a.textContent.trim() + " → " + a.getAttribute("href"))) });
+      note(R3, "menus inside the not-found", { menus: await staffMenu(p).count(), links: await p.locator("main a").evaluateAll((as) => as.map((a) => a.textContent.trim() + " → " + a.getAttribute("href"))) });
       const firstLink = p.locator("main a").first();
       if (await firstLink.count()) { await firstLink.click(); await p.waitForTimeout(800); note(R3, "first link from not-found goes to", new URL(p.url()).pathname); }
       await ctx.close();
       const x = await notFound("/front-office/zzz-%E4%B8%AD%E6%96%87-" + "a".repeat(300), true)({ width: 1440 });
-      note(R3, "very long, non-English wrong staff address", { inShell: await x.p.locator("[data-staff-menu]").count(), sideways: (await metrics(x.p)).sideways, h1: (await metrics(x.p)).h1 }); await x.ctx.close();
+      note(R3, "very long, non-English wrong staff address", { inShell: await staffMenu(x.p).count(), sideways: (await metrics(x.p)).sideways, h1: (await metrics(x.p)).h1 }); await x.ctx.close();
       const y = await notFound("/tasks", false)({ width: 1440 });
       note(R3, "signed out at a staff address", { url: new URL(y.p.url()).pathname, h1: (await metrics(y.p)).h1 }); await y.ctx.close();
     }

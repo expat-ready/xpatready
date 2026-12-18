@@ -22,11 +22,13 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { CORPORATE_MENU, WORK_MENU, menuPaths, workMenu } from "../web/src/modules/platform/home/release-one-menu.ts";
 import { groupOf, navSections, placeCrumb } from "../web/src/modules/platform/nav-config.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { staffMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4442), process.argv[3] ?? "xr_studio_corpnav"];
@@ -114,9 +116,9 @@ const tab = async (token: string, width: number, recording = false) => {
   await ctx.addInitScript(([t, rec]) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); if (rec) localStorage.setItem("xr-demo-recording", "on"); }, [token, recording] as const);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message)); return p;
 };
-const hrefs = (p: Page, box: string) => p.locator(`${box} a`).evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
-const menuGroups = (p: Page, box: string) => p.locator(`${box} nav[data-nav-group]`).evaluateAll((ns) => ns.map((n) => n.getAttribute("data-nav-group")));
-const menuReady = async (p: Page, box: string) => { await p.locator(`${box} nav[data-nav-group]`).first().waitFor({ timeout: 60_000 }); await p.waitForLoadState("networkidle"); };
+const hrefs = (box: Locator) => box.locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
+const menuGroups = (box: Locator) => box.locator("nav[data-nav-group]").evaluateAll((ns) => ns.map((n) => n.getAttribute("data-nav-group")));
+const menuReady = async (p: Page, box: Locator) => { await box.locator("nav[data-nav-group]").first().waitFor({ timeout: 60_000 }); await p.waitForLoadState("networkidle"); };
 const serious = async (p: Page) => (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} (${v.nodes.length})`);
 const path = (p: Page) => new URL(p.url()).pathname;
 const E = `/runtime/corporate/employers`;
@@ -131,10 +133,10 @@ try {
   ok("CORP-NAV Z pass: the employers read and an employer's own read answer 404 NOT_FOUND, naming nothing", z.list.status === 404 && z.one.status === 404 && z.list.body?.code === "NOT_FOUND" && !z.one.text.includes(EMPLOYER_NAME), [z.list.status, z.one.status, z.one.text.slice(0, 200)]);
   ok("CORP-NAV Z pass: a worker's case names no employer while the module is off", z.ofCase.status === 200 && z.ofCase.body?.employer === null, [z.ofCase.status, z.ofCase.body]);
   for (const width of [1440, 375]) {
-    const box = width < 768 ? "[data-staff-menu-small]" : "[data-staff-menu]";
+    const box = staffMenu(p, { narrow: width < 768 });
     const p = await tab(ownerZ, width);
     await p.goto(`${BASE}/home`); await menuReady(p, box);
-    const g = await menuGroups(p, box), h = await hrefs(p, box);
+    const g = await menuGroups(box), h = await hrefs(box);
     ok(`CORP-NAV Z pass (${width} px): the staff menu has no Corporate section and no Employers link`, !g.includes("corporate") && !h.some((x) => x.startsWith("/corporate")) && g.includes("clients") && !/Corporate|Employers/.test(await p.locator(box).innerText()), { g, h: h.filter((x) => x.startsWith("/corporate")) });
     if (width === 1440) await p.screenshot({ path: join(SHOTS, "zero-home-1440.png") });
     await p.context().close();
@@ -145,7 +147,7 @@ try {
       await p.goto(`${BASE}${address}`); await p.locator("[data-not-found]").waitFor({ timeout: 60_000 });
       const body = await p.locator("main, body").first().innerText();
       ok(`CORP-NAV Z pass: ${what} shows the not-found body with the address asked, inside the staff frame, and nothing of the employer`,
-        (await p.locator("[data-not-found] h1").innerText()) === "Page not found" && (await p.locator("[data-not-found-address]").innerText()) === address && (await p.locator("[data-staff-menu]").count()) === 1
+        (await p.locator("[data-not-found] h1").innerText()) === "Page not found" && (await p.locator("[data-not-found-address]").innerText()) === address && (await staffMenu(p).count()) === 1
         && !body.includes(EMPLOYER_NAME) && (await p.locator("[data-employers-page], [data-employer-page]").count()) === 0 && (await p.title()).startsWith("Page not found"), body.slice(0, 200));
     }
     await p.screenshot({ path: join(SHOTS, "zero-not-found-1440.png") });
@@ -203,15 +205,15 @@ try {
 
   // The walk, as the Owner at 1440 px: menu → Employers → the employer → a worker's case → back to the employer.
   const p = await tab(owner, 1440);
-  await p.goto(`${BASE}/home`); await menuReady(p, "[data-staff-menu]");
-  await p.locator('[data-staff-menu] nav[data-nav-group="corporate"]').waitFor({ timeout: 30_000 });
-  const g = await menuGroups(p, "[data-staff-menu]"), corp = p.locator('[data-staff-menu] nav[data-nav-group="corporate"]');
+  await p.goto(`${BASE}/home`); await menuReady(p, staffMenu(p));
+  await staffMenu(p).locator('nav[data-nav-group="corporate"]').waitFor({ timeout: 30_000 });
+  const g = await menuGroups(staffMenu(p)), corp = staffMenu(p).locator('nav[data-nav-group="corporate"]');
   ok("CORP-NAV N pass: the staff menu shows the Corporate section, after Clients and cases and before Firm, holding Employers once",
-    JSON.stringify(g) === JSON.stringify(["work", "clients", "corporate", "firm", "account"]) && (await corp.getAttribute("aria-label")) === "Corporate" && JSON.stringify(await hrefs(p, '[data-staff-menu] nav[data-nav-group="corporate"]')) === JSON.stringify(["/corporate/employers"])
+    JSON.stringify(g) === JSON.stringify(["work", "clients", "corporate", "firm", "account"]) && (await corp.getAttribute("aria-label")) === "Corporate" && JSON.stringify(await hrefs(corp)) === JSON.stringify(["/corporate/employers"])
     && /^Corporate\s*Employers$/.test((await corp.innerText()).trim()), { g, text: await corp.innerText() });
   await p.screenshot({ path: join(SHOTS, "on-home-1440.png") });
   // Keyboard only: focus the entry before Employers, Tab, Enter.
-  await p.locator('[data-staff-menu] nav[data-nav-group="clients"] a').last().focus(); await p.keyboard.press("Tab");
+  await staffMenu(p).locator('nav[data-nav-group="clients"] a').last().focus(); await p.keyboard.press("Tab");
   const focused = await p.evaluate(() => (document.activeElement as HTMLAnchorElement | null)?.getAttribute("href"));
   await p.keyboard.press("Enter"); await p.locator("[data-employers-page] [data-employer-row]").first().waitFor({ timeout: 60_000 });
   ok("CORP-NAV N pass (keyboard): Tab from the last Clients and cases entry reaches Employers and Enter opens the page", focused === "/corporate/employers" && path(p) === "/corporate/employers", [focused, path(p)]);
@@ -248,9 +250,9 @@ try {
 
   // 375 px and recording mode.
   const small = await tab(owner, 375);
-  await small.goto(`${BASE}/corporate/employers/${EMPLOYER}`); await small.locator("[data-worker-case]").first().waitFor({ timeout: 60_000 }); await menuReady(small, "[data-staff-menu-small]");
+  await small.goto(`${BASE}/corporate/employers/${EMPLOYER}`); await small.locator("[data-worker-case]").first().waitFor({ timeout: 60_000 }); await menuReady(small, staffMenu(small, { narrow: true }));
   ok("CORP-NAV N (375 px): the narrow menu has the Corporate row with Employers, and the employer page does not scroll sideways",
-    (await menuGroups(small, "[data-staff-menu-small]")).includes("corporate") && (await small.locator('[data-staff-menu-small] nav[aria-label="Corporate sections"] a').count()) === 1
+    (await menuGroups(staffMenu(small, { narrow: true }))).includes("corporate") && (await staffMenu(small, { narrow: true }).locator('nav[aria-label="Corporate sections"] a').count()) === 1
     && await small.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await small.screenshot({ path: join(SHOTS, "on-employer-375.png") });
   // Break m1: the second employer's 120-character name with no space wraps; the page never scrolls sideways.
@@ -262,10 +264,10 @@ try {
   }
   await small.context().close();
   const rec = await tab(owner, 1440, true);
-  await rec.goto(`${BASE}/corporate/employers`); await rec.locator("[data-employer-row]").first().waitFor({ timeout: 60_000 }); await menuReady(rec, "[data-staff-menu]");
+  await rec.goto(`${BASE}/corporate/employers`); await rec.locator("[data-employer-row]").first().waitFor({ timeout: 60_000 }); await menuReady(rec, staffMenu(rec));
   const recText = await rec.locator("body").innerText();
   ok("CORP-NAV N (recording mode): the Corporate section stays, the Demo group is gone, and the page carries no demo chrome (no Simulated, Prototype, Stand-in or Acting as)",
-    (await menuGroups(rec, "[data-staff-menu]")).includes("corporate") && (await rec.locator('nav[aria-label="Demo"]').count()) === 0 && !/Simulated|Prototype|Stand-in|Acting as/.test(recText), recText.slice(0, 300));
+    (await menuGroups(staffMenu(rec))).includes("corporate") && (await rec.locator('nav[aria-label="Demo"]').count()) === 0 && !/Simulated|Prototype|Stand-in|Acting as/.test(recText), recText.slice(0, 300));
   await rec.context().close();
 
   // ============================================================================================== U: Unlimited, and no live plan

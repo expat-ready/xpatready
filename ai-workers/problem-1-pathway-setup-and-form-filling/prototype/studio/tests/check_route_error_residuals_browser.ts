@@ -24,6 +24,8 @@ import { chromium, type BrowserContext, type Page } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { staffMenuLink } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2]), DBNAME = process.argv[3] ?? "";
@@ -147,7 +149,7 @@ for (const c of RETRY) for (const width of [1024, 375]) {
   await go(p, "/tasks");
   await shown(p, "[data-route-error]");
   await off(p);
-  const link = p.locator('[data-staff-menu] a[href="/tasks"], [data-staff-menu] a[data-account-section="/tasks"]').first();
+  const link = staffMenuLink(p, "/tasks").first();
   const has = await link.count() === 1;
   if (has) await link.click();
   const back = await p.getByRole("heading", { level: 1, name: "Tasks" }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
