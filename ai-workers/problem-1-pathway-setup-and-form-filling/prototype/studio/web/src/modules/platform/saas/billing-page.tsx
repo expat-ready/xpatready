@@ -54,9 +54,14 @@ function Header({ actions }: { actions?: React.ReactNode }) {
   );
 }
 
-function InvoiceList({ first }: { first: string | null }) {
+/** The invoices read. The page starts it on open (Body), beside the plan read, so the list draws as soon as before. */
+function useInvoices(on = true) {
   const token = useStaffToken();
-  const q = useQuery({ queryKey: ["pf", "billing", "invoices", token], enabled: !!token, retry: false, queryFn: async () => Invoices.parse(await staffApi("/platform/billing/invoices")) });
+  return useQuery({ queryKey: ["pf", "billing", "invoices", token], enabled: !!token && on, retry: false, queryFn: async () => Invoices.parse(await staffApi("/platform/billing/invoices")) });
+}
+
+function InvoiceList({ first }: { first: string | null }) {
+  const q = useInvoices();
   return (
     <section aria-labelledby="pf5s-invoices" className={CARD} data-invoices-card>
       <h2 id="pf5s-invoices" className={`${CARD_TITLE} mb-4`}>Invoices</h2>
@@ -288,6 +293,7 @@ function Summary({ invoices }: { invoices: boolean }) {
 function Body() {
   const me = usePlatformStaff();
   const invoices = me.keys.includes(KEY.invoices);
+  useInvoices(invoices);   // started with the plan read, not after it
   return me.keys.includes(KEY.view) ? <Summary invoices={invoices} /> : (
     <>
       <Header />
