@@ -65,7 +65,7 @@ const as = async (actor: string) => { await p.goto(BASE); await p.evaluate((a) =
 const panel = () => p.locator("[data-readiness]");
 const filing = () => panel().locator(`[data-readiness-filing="${fid}"]`);
 const settle = async () => { await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !document.querySelector(".animate-spin"), null, { timeout: 30_000 }); await p.waitForTimeout(300); };
-const open = async () => { await p.goto(`${BASE}/cases/${c.id}`); await filing().waitFor({ timeout: 60_000 }); await settle(); };
+const open = async () => { await p.goto(`${BASE}/cases/${c.id}/forms`); await filing().waitFor({ timeout: 60_000 }); await settle(); };
 const press = async (loc: Locator) => { await loc.focus(); await p.keyboard.press("Enter"); await settle(); };
 const words = async (loc: Locator) => (await loc.allInnerTexts()).map((t) => t.trim());
 let n = 0;

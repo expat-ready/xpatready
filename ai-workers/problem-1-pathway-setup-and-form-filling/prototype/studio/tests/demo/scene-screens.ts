@@ -130,6 +130,7 @@ export async function askedOnce(p: Page, o: { base: string; family: string; hold
   // QA-1302 kept: signed in, the client's hand-off is words only (no button that would switch this person).
   const hand = p.locator('[data-handoff="client"]').first(); await hand.waitFor({ timeout: 60_000 });
   if ((await hand.getAttribute("data-handoff-words-only")) === null || (await hand.locator("[data-handoff-button]").count())) throw new Error("the case page offers a signed-in person the client's hand-off button (QA-1302)");
+  await caseTab(p, "people");   // UI-9: Own links and privacy is on the People tab
   const panel = p.locator('section[aria-labelledby="own-links"]'); await panel.waitFor({ timeout: 60_000 });
   const row = panel.locator("tr[data-person]").filter({ has: p.getByRole("button", { name: "Send…" }) }).first();
   await panel.locator("tr[data-person]").first().waitFor({ timeout: 60_000 });   // the table loads after the panel

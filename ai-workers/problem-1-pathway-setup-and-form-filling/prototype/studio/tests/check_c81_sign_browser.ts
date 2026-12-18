@@ -71,7 +71,7 @@ const blockOn = (pg: Page) => pg.locator(`[data-sign-block="${it?.id}"]`);
 const block = () => blockOn(p);
 const rowOf = (pg: Page, form: string, person: string) => pg.locator("li", { has: pg.getByRole("heading", { name: `${form} for ${person}`, exact: true }) });
 const open = async (pg: Page = p, caseId = c.id) => {
-  await pg.goto(`${BASE}/cases/${caseId}`); await pg.locator("[data-readiness]").waitFor({ timeout: 60_000 });
+  await pg.goto(`${BASE}/cases/${caseId}/forms`); await pg.locator("[data-readiness]").waitFor({ timeout: 60_000 });
   await pg.locator("[data-sign-block] [data-step]").first().waitFor({ timeout: 60_000 }).catch(() => null); await settle(pg);
 };
 const press = async (loc: Locator, pg: Page = p) => { await loc.focus(); await pg.keyboard.press("Enter"); await settle(pg); };

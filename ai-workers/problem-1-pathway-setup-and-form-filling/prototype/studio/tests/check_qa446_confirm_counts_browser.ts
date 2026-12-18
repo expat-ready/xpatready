@@ -97,7 +97,7 @@ async function as(actor: string): Promise<Page> { const p = await ctx.newPage();
 /** On screen: the household line's number and each tab's "to confirm", in the officer's Agent view. */
 async function screenCounts(caseId: string, shot: string) {
   const p = await as(officer);
-  await p.goto(`${BASE}/cases/${caseId}`); await caseDetails.openCaseDetails(p);
+  await p.goto(`${BASE}/cases/${caseId}/people`); await caseDetails.openCaseDetails(p);
   const hh = p.locator("[data-household-to-confirm]"); await hh.waitFor({ timeout: 60_000 });
   await p.locator("[data-tab]").first().waitFor({ timeout: 60_000 });
   // A tab shows "N to confirm" only when N > 0 (QA-417): no count on a tab reads as 0.
