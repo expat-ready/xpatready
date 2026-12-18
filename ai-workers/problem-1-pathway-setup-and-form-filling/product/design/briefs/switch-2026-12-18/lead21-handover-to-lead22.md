@@ -150,3 +150,7 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Film 1 forecast (F-20261218T1302Z): P50 Sun 20 Dec 05:02 IST, P90 Sun 15:31 IST, so the cautious date is after the 14:00 cut-off.** The one qa retest lane is the limit; a second one brings it 16.7 h sooner. It does not count READINESS-STATE or ELIG-OFF-CASE yet.
 * **Second retest lane: brief 18 ready** (QA-RETEST-FILM1-B), waiting for the founder's start. The split between the two qa lanes is in the brief.
 * **WAKE UI-7 when https://github.com/expat-ready/xpatready/pull/7631 merges** (session_01Ln6TiQ65NXhUUUPkuTtv3A; told 18:55 to stop watching). Its two questions are answered on https://github.com/expat-ready/xpatready/pull/7763 (merge main once, then a fresh review) and https://github.com/expat-ready/xpatready/pull/7764 (the billing walk needs a firm with no card, no fallback). Nobody posts its refused Approve comments.
+
+## 18:58 IST: two merges
+* https://github.com/expat-ready/xpatready/pull/7761 and https://github.com/expat-ready/xpatready/pull/7766 merged. The QA lane is told to push rounds 2-4 to its own branch `-n1` (no founder yes needed now). Night brief 14 (PR-TIDY-1218) can start.
+* https://github.com/expat-ready/xpatready/pull/7680: its c75 fix is on main, so the fresh run can be asked of the founder (his click, before 05:11 IST).
