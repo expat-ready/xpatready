@@ -364,3 +364,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7785 (UI-1b): the desk asked whether j_52 is its fault. No: one FAIL line, the WhatsApp wording fixed by https://github.com/expat-ready/xpatready/pull/7682; j_52 passes 15/15 on main 0756519a plus this PR (lane's proof on the PR). Its full run still goes; UI-4b waits only for it now and tests on a scratch merge meanwhile.
 * https://github.com/expat-ready/xpatready/pull/7822 will conflict with https://github.com/expat-ready/xpatready/pull/7814 in BUGS-CLOSED.md; lane B told to merge main after it, together with its 7749 round. https://github.com/expat-ready/xpatready/pull/7818 is then superseded (closing it = founder's yes).
 * QA-AFTER-MERGE given one more round: 7677, 7730, 7703.
+
+## 01:46 IST, 19 Dec (Lead 21)
+* Merged: https://github.com/expat-ready/xpatready/pull/7814 and https://github.com/expat-ready/xpatready/pull/7820 at 01:23, https://github.com/expat-ready/xpatready/pull/7753 at 01:34 (so both film-path fixes are on main).
+* **GitHub network fault from about 01:29:** runners could not reach github.com. All 37 failed jobs of batch #7829 (https://github.com/expat-ready/xpatready/pull/7792, CL-A) are that and nothing else (annotations read). The batch will fail when its last jobs end; CL-A may then leave the queue. Also hit: https://github.com/expat-ready/xpatready/pull/7756, https://github.com/expat-ready/xpatready/pull/7822, https://github.com/expat-ready/xpatready/pull/7826 and main's after-merge runs on 6694f31d (CodeQL, walks, deploy-synth, queue-only-merge). Re-runs are not the Lead's: ask the founder through the desk.
+* https://github.com/expat-ready/xpatready/pull/7756: main merged in by the Lead (72001916), every bug row kept.
+* https://github.com/expat-ready/xpatready/pull/7785 (UI-1b) queued 01:28, est. 04:33.
+* https://github.com/expat-ready/xpatready/pull/7732 (UI-9): old lane silent, no answer by 01:45; UI-8's lane (session_01Ln6TiQJ8Q6NBugZ72D7KZ7) asked to take it over from e04eb736.
