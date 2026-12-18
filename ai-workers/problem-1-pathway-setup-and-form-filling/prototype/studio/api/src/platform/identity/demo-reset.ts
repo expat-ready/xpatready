@@ -13,7 +13,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { asBypass, firmScope, touchFirm } from "../firm-scope.ts";
 import { SAMPLE_SETTING_VALUES, readSampleFirms } from "../seed-sample-firms.ts";
-import { registeredSettings, writeSetting } from "../settings.ts";
+import { CHECK_ONLY, registeredSettings, writeSetting } from "../settings.ts";
 import { auditStaff, platformAuditWorkspaceId } from "./audit.ts";
 import { auditEvent } from "../audit/audit-event.ts";
 import { FORMER_SAMPLE_TYPE_NAME, SAMPLE_TYPE } from "../../front-office/booking-seed.ts";
@@ -42,6 +42,7 @@ async function resetSettings(db: PrismaClient, firmKeys: string[]): Promise<{ ch
       for (const row of await tx.platformFirmSetting.findMany({ where: firmScope(firm.id), orderBy: { key: "asc" } })) {
         const def = defs.get(row.key);
         if (!def) { skipped.push(`${firmKey}:${row.key}`); continue; }   // another module's key, not loaded here: left as it is
+        if (row.key === CHECK_ONLY.key) continue;   // STAGING-NO-SEED-DEMO: the check-only mark is not a seed value; the reset keeps it
         const seedValue = Object.hasOwn(SAMPLE_SETTING_VALUES, row.key) ? SAMPLE_SETTING_VALUES[row.key] : def.default;
         if (JSON.stringify(row.value) === JSON.stringify(seedValue)) continue;
         await writeSetting(tx, { firmId: firm.id, key: row.key, value: seedValue, by: RESET_ACTOR, workspaceId: await platformAuditWorkspaceId(tx), reason: RESET_REASON });
