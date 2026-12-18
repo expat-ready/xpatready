@@ -14,6 +14,7 @@ import { Link } from "react-router-dom";
 import { z } from "zod";
 import { Frame, useWhere } from "@/components/frame";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
+import { PasswordInput } from "@/components/ui/password-input";
 import { byField, call, PASSWORD_RULE, periodWord, Plans, TERMS_REQUIRED, type Period, type Problem } from "./api";
 import { Resend, Terms } from "./signup-page";
 
@@ -182,7 +183,7 @@ function Invited() {
                 <div className="text-sm"><p className="text-xs font-medium">Work email</p><p className="[overflow-wrap:anywhere]" data-invited-email>{invite.email}</p><p className="text-xs text-text-muted">This invitation is for this email only.</p></div>
                 {/* A password manager saves the new password against the invited email. */}
                 <input type="email" name="email" value={invite.email} autoComplete="username" readOnly hidden />
-                <Field label="Password" hint={errors.password ? undefined : PASSWORD_RULE} error={errors.password}><Input type="password" name="password" value={v.password} onChange={(e) => setV((x) => ({ ...x, password: e.target.value }))} autoComplete="new-password" maxLength={256} required /></Field>
+                <Field label="Password" hint={errors.password ? undefined : PASSWORD_RULE} error={errors.password}><PasswordInput name="password" value={v.password} onChange={(e) => setV((x) => ({ ...x, password: e.target.value }))} autoComplete="new-password" maxLength={256} required /></Field>
                 <Field label="Firm name" error={errors.firmName}><Input name="organization" value={v.firmName} onChange={(e) => setV((x) => ({ ...x, firmName: e.target.value }))} autoComplete="organization" maxLength={120} required /></Field>
                 <div className="text-sm"><p className="text-xs font-medium">Country</p><p data-signup-country>Canada</p><p className="text-xs text-text-muted">ExpatReady is for Canadian immigration work. This can't be changed later.</p></div>
                 <div className="text-sm" data-signup-plan>

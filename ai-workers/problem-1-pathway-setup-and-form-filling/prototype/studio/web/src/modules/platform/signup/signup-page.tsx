@@ -11,6 +11,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Frame, useWhere } from "@/components/frame";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
+import { PasswordInput } from "@/components/ui/password-input";
 import { versionWords } from "../terms/contract";
 import { byField, call, KIND_LABEL, PASSWORD_RULE, periodWord, Plans, safeUrl, TERMS_REQUIRED, termsInOrder, type Period, type Problem } from "./api";
 import { SIGNUP_SOON_TITLE, SIGNUP_SOON_WORDS } from "./soon";
@@ -142,7 +143,7 @@ export function SignUpPage() {
                   </div>
                 ) : null}
                 <Field label="Work email" error={errors.email}><Input type="email" inputMode="email" name="email" value={v.email} onChange={(e) => set("email", e.target.value)} autoComplete="email" maxLength={254} required /></Field>
-                <Field label="Password" hint={errors.password ? undefined : PASSWORD_RULE} error={errors.password}><Input type="password" name="password" value={v.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" maxLength={256} required /></Field>
+                <Field label="Password" hint={errors.password ? undefined : PASSWORD_RULE} error={errors.password}><PasswordInput name="password" value={v.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" maxLength={256} required /></Field>
                 <Field label="Firm name" error={errors.firmName}><Input name="organization" value={v.firmName} onChange={(e) => set("firmName", e.target.value)} autoComplete="organization" maxLength={120} required /></Field>
                 <div className="text-sm"><p className="text-xs font-medium">Country</p><p data-signup-country>Canada</p><p className="text-xs text-text-muted">ExpatReady is for Canadian immigration work. This can't be changed later.</p></div>
                 <div className="text-sm" data-signup-plan>

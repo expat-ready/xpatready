@@ -49,7 +49,8 @@ import { LazySection, useOpenSections } from "./case-lazy"; // PL-1
 import { caseTitle, nearestDue, nextStepOf, urgentStep } from "./case-overview-rules"; // IR-6
 import { useStages } from "./stages"; // IR-6: the program name and the dates of the Overview
 import { useCaseDecisions } from "./case-decision"; // IR-6: a closed case's next step
-import { CaseLinksLine, NewCaseFromThisCase } from "./case-links"; // RQ-07 part 2
+import { CaseLinksLine, useNewCaseFromThisCase } from "./case-links"; // RQ-07 part 2
+import { CaseHeaderActions, useFillFirstScreen } from "./case-header"; // UI-6
 import type { MilestoneDeadline } from "../../../contracts/milestones";
 import { CaseAreaNav } from "./clients"; // CS-K1s
 import { useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
@@ -482,6 +483,11 @@ function CasePage() {
   const stages = useStages(id!), decisions = useCaseDecisions(id!);
   // PL-1 (G1): the Overview's reads first; the sections below load once these answered, or when opened (case-lazy.tsx).
   const open = useOpenSections(!!view.data && !clientView.isLoading && !prep.isLoading && !rounds.isLoading && !stages.isLoading, hash);
+  // UI-6: "New case from this case" is a More actions entry of the header (null: this person is not offered it).
+  const vd = view.data?.case;
+  const newCaseFrom = useNewCaseFromThisCase(id!, vd?.client_record?.id ?? null);
+  const homeArea = React.useRef<HTMLDivElement>(null);
+  useFillFirstScreen(homeArea, !!vd);
   // Review m4: a client who pressed Back after a hand-off returns to their questionnaire with its hand back.
   if (!isOfficer(actor)) { const from = handedFrom(id!); return <Notice title="This page is for the case officer">As a client, open <Link className="text-text-link underline" to={`/cases/${id}/questionnaire${from ? `?from=${encodeURIComponent(from)}` : ""}`}>your Client questionnaire</Link>.</Notice>; }
   if (view.isLoading) return <div className="space-y-3"><Skeleton className="h-8 w-1/3" /><Skeleton className="h-24 w-full" /></div>;
@@ -507,18 +513,18 @@ function CasePage() {
   const step = nextStepOf({ closed: c.status === "OPEN" ? null : closeOutcome === "WITHDRAWN" ? "The case is withdrawn." : "The case is closed.", stepDue: urgentStep(govSteps), card: cardState, client: client?.name ?? clientName, toConfirm, round: inReview?.number ?? null });
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      {/* PL-22-K5 (A631; PL-22a audit K5; ledger K-16 "record home"): the first viewport holds the title, one status, the
-          Next step panel and the people cards. The IDs, the release, the client line, the case team, the employer link and
-          the household's question counts fold into Details (closed by default, kept per case): moved, never removed. */}
-      {/* At 1024 px and up the home fills the first screen (title to people cards), so the index and the panels start below
-          it: the first viewport is the home alone (K5 measure: words in view at 1440). */}
-      <div className="flex flex-col gap-5 lg:min-h-[calc(100svh-12.5rem)]" data-case-home-area>
-      <div className="space-y-2" data-case-home>
+      {/* UI-6 (UI-SHELL-POLISH §2.3, §8; P-1078): the header — title with its status, one line naming the case, then the
+          actions on the right: the case's next step is the page's one filled button (nextStepOf, BR-3), the rest under
+          More actions. The record tabs follow directly under it, above the fold at 1440 × 900. PL-22-K5 (A631) kept: the
+          IDs, the release, the client line, the case team, the employer link and the household's question counts fold
+          into Details (closed by default, kept per case): moved, never removed. */}
+      <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between" data-case-header>
+      <div className="min-w-0 space-y-1" data-case-home>
         <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xl font-semibold [overflow-wrap:anywhere]"><span data-case-title>{title}</span><CaseStatusPill caseId={c.id} status={c.status} /><CaseAtRiskPill caseId={c.id} open={c.status === "OPEN"} /></h1>
+        <p className="text-sm text-text-muted" data-case-meta>Case <span className="tabular-nums">{c.case_number}</span>{c.reference ? <> <span aria-hidden>·</span> Reference {c.reference}</> : null}</p>
         <CaseEndLine caseId={c.id} />
-        {/* RQ-07 part 2 (AG-7-53 r2): the case's links, both ways; "New case from this case" (AG-7-1 r9(b), P-492 (2)). */}
+        {/* RQ-07 part 2 (AG-7-53 r2): the case's links, both ways; "New case from this case" (AG-7-1 r9(b), P-492 (2)) is in More actions. */}
         <CaseLinksLine caseId={c.id} />
-        <NewCaseFromThisCase caseId={c.id} clientId={c.client_record?.id ?? null} />
         {/* Review r1 I1: keyed by case, so moving to another case inside the app reads that case's own state. */}
         <CaseDetails key={c.id} caseId={c.id}>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-muted">Case number <span data-case-number-h className="font-medium tabular-nums text-text">{c.case_number}</span>{c.reference ? <><span aria-hidden>·</span>Reference <span className="font-medium text-text" data-case-own-reference>{c.reference}</span></> : null}<span aria-hidden>·</span><ReleasePill c={c} /></p>
@@ -539,8 +545,14 @@ function CasePage() {
           <CasePortalSwitch caseId={c.id} />
         </CaseDetails>
       </div>
-      {/* IR-6 (S1, BR-2 to BR-4, BR-8): the Overview first, then the sticky index; every panel below keeps its ids and
-          hooks (BR-5) and only moves into the index's order. One "Next" on the page (BR-3). */}
+      <CaseHeaderActions step={step} more={newCaseFrom ? [{ key: "new-case-from", label: "New case from this case", onSelect: newCaseFrom.go, busy: newCaseFrom.busy }] : []} />
+      </header>
+      {/* UI-6: the record tabs directly under the header (IR-6's sticky index; UI-9 makes them tabs with addresses). */}
+      <CaseIndex />
+      {/* At 1024 px and up the Overview and the people cards fill the rest of the first screen, so the panels start below
+          it (PL-22-K5's first-viewport measure at 1440; useFillFirstScreen measures the area's top). IR-6 (S1, BR-2 to BR-4, BR-8): every panel below keeps its ids
+          and hooks (BR-5) in the index's order. One "Next" on the page (BR-3): the header's button. */}
+      <div ref={homeArea} className="flex flex-col gap-5" data-case-home-area>
       <CaseOverview caseId={c.id} step={step} onRetry={() => { void clientView.refetch(); void prep.refetch(); void rounds.refetch(); }}
         due={due} dueLoading={stages.isLoading} dueFailed={stages.isError} onDueRetry={() => void stages.refetch()} />
       <PeopleCards people={c.people} roleOf={roleOf} aside={
@@ -563,7 +575,6 @@ function CasePage() {
           </div>
       } />
       </div>
-      <CaseIndex />
       {open ? <ReleaseNotice caseId={c.id} /> : null}
       {/* C6.13 (B135): people with their filings, Make principal, Remove filing and Add filing back. C6.19: a returning
           client's confirmed facts from an earlier case, re-confirmed before use. */}

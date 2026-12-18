@@ -87,8 +87,10 @@ export function SubmissionPanel({ caseId }: { caseId: string }) {
   return (
     <section aria-labelledby="submission-h" className="rounded-xl border border-border bg-surface-raised" data-submission>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3">
+        {/* UI-6 (WCAG 1.4.10, concept §13 G1): the sentence keeps 12rem, so at 320 px it wraps under the heading instead of
+            squeezing beside it and spilling "acknowledged," past the screen (the case page scrolled sideways, 342 px). */}
         <h2 id="submission-h" tabIndex={-1} className="text-base font-semibold outline-none">Submission to IRCC</h2><HelpTip id="submission" />
-        <p className="min-w-0 flex-1 text-sm text-text-muted">Record what IRCC acknowledged, once per submission. A recorded submission is read-only.</p>
+        <p className="min-w-48 flex-1 text-sm text-text-muted">Record what IRCC acknowledged, once per submission. A recorded submission is read-only.</p>
       </header>
       {q.isLoading ? <div className="p-4"><Skeleton className="h-16 w-full" /></div>
         : q.isError ? <div className="p-4"><Notice tone="danger" title="The submission could not be loaded">{(q.error as Error).message}</Notice></div>
