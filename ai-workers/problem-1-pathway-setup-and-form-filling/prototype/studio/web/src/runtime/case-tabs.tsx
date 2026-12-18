@@ -18,21 +18,25 @@ export type CaseTabCounts = Partial<Record<CaseTabKey, { n: number; words: strin
 export function CaseTabRow({ caseId, current, counts = {} }: { caseId: string; current: CaseTabKey; counts?: CaseTabCounts }) {
   const row = React.useRef<HTMLUListElement>(null);
   const [fade, setFade] = React.useState<{ left: boolean; right: boolean }>({ left: false, right: false });
-  // G5: the fade shows only on the side that has more tabs; read on the row's own scroll and on resize.
+  // The current tab in view (a phone opened on Notes sees Notes), without moving the page.
+  const keepCurrent = React.useCallback(() => {
+    const el = row.current, tab = el?.querySelector<HTMLElement>("[aria-current=page]");
+    if (!el || !tab || !el.clientWidth) return;
+    const l = tab.offsetLeft - el.offsetLeft, r = l + tab.offsetWidth;
+    if (l < el.scrollLeft) el.scrollLeft = Math.max(0, l - 16); else if (r > el.scrollLeft + el.clientWidth) el.scrollLeft = r - el.clientWidth + 16;
+  }, []);
+  React.useEffect(() => { keepCurrent(); }, [current, keepCurrent]);
+  // G5: the fade shows only on the side that has more tabs; read on the row's own scroll and on resize. A row drawn while
+  // its page was hidden (the workspace shows it later, UI-6), or before its font loaded, changes size: the current tab is
+  // brought into view again then (a size change, never the reader's own sideways scroll).
   React.useEffect(() => {
     const el = row.current; if (!el) return;
     const read = () => setFade({ left: el.scrollLeft > 2, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 });
+    const resized = () => { keepCurrent(); read(); };
     read(); el.addEventListener("scroll", read, { passive: true });
-    const ro = new ResizeObserver(read); ro.observe(el);
+    const ro = new ResizeObserver(resized); ro.observe(el); for (const li of el.children) ro.observe(li);
     return () => { el.removeEventListener("scroll", read); ro.disconnect(); };
-  }, []);
-  // The current tab in view (a phone opened on Notes sees Notes), without moving the page.
-  React.useEffect(() => {
-    const el = row.current, tab = el?.querySelector<HTMLElement>("[aria-current=page]");
-    if (!el || !tab) return;
-    const l = tab.offsetLeft - el.offsetLeft, r = l + tab.offsetWidth;
-    if (l < el.scrollLeft) el.scrollLeft = l - 16; else if (r > el.scrollLeft + el.clientWidth) el.scrollLeft = r - el.clientWidth + 16;
-  }, [current]);
+  }, [keepCurrent]);
   return (
     <nav aria-label="Case" className="relative border-b border-border" data-case-tabs data-case-tabs-of={caseId}>
       <ul ref={row} className="-mb-px flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

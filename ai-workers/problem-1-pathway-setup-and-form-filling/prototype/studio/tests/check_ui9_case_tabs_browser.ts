@@ -89,18 +89,24 @@ await p.goto(`${CASE}/overview`); await tabRow(p);
 ok("UI-9: /cases/:id/overview is Overview too", (await current(p)) === "overview");
 
 // ---------------------------------------------------------------- kept on return: scroll and what was opened
-await p.goto(`${CASE}/people`); await waitFor(p, "#agent-view-h"); await p.waitForTimeout(1500);
-const want = await p.evaluate(() => { const y = Math.min(900, document.documentElement.scrollHeight - innerHeight - 10); window.scrollTo(0, y); return Math.round(window.scrollY); });
-await p.waitForTimeout(300);
+// The tab row is not sticky (§11.5 F3), so a tab is left either from the top (its row) or from lower down by a link in the
+// tab (Next: Documents at its end). Back returns to where the reader was; the tab is not drawn again.
+await p.goto(`${CASE}/people`); await waitFor(p, "#agent-view-h"); await waitFor(p, "[data-case-next-tab=documents]"); await p.waitForTimeout(1500);
 // Something opened in the tab: the first closed fold-out (details) on People, opened by the reader.
 const opened = await p.evaluate(() => { const d = [...document.querySelectorAll<HTMLDetailsElement>("[data-case-tab-panel=people] details")].find((x) => !x.open && x.offsetParent); if (!d) return null; d.open = true; return [...document.querySelectorAll("[data-case-tab-panel=people] details")].indexOf(d); });
-await p.evaluate(() => window.scrollTo(0, 0)); await p.evaluate((y) => window.scrollTo(0, y), want); await p.waitForTimeout(300);
-await clickTab(p, "notes");
-await p.evaluate(() => window.scrollTo(0, 0));
-await clickTab(p, "people"); await p.waitForTimeout(500);
+const nextBtn = p.locator("[data-case-next-tab=documents] [data-slot=button]");
+await nextBtn.evaluate((e) => e.scrollIntoView({ block: "center" })); await p.waitForTimeout(400);
+const want = await p.evaluate(() => Math.round(window.scrollY));
+await nextBtn.click(); await p.waitForTimeout(900);
+const onDocs = path(p) === `${here}/documents`;
+await p.goBack(); await p.waitForTimeout(900);
 const back = await p.evaluate(() => Math.round(window.scrollY));
-ok("UI-9 §11.3: back on People by its tab, the page is where it was (scroll kept)", want > 100 && Math.abs(back - want) <= 4, { want, back });
+ok("UI-9 §11.3: Back from a tab left low on the page returns to People where it was (scroll kept)", onDocs && want > 300 && Math.abs(back - want) <= 4, { onDocs, want, back, at: path(p) });
 ok("UI-9 §11.3: what was opened on People is still open (the tab is kept, not drawn again)", opened === null || await p.evaluate((i) => document.querySelectorAll<HTMLDetailsElement>("[data-case-tab-panel=people] details")[i]?.open === true, opened), { opened });
+// By its tab: the reader scrolled up to the row, so the tab opens where it was then (the row), never the page's foot.
+await p.locator("[data-case-tab=notes]").click(); await p.waitForTimeout(700);
+await p.locator("[data-case-tab=people]").click(); await p.waitForTimeout(700);
+ok("UI-9: back by its tab, People is at the row the reader clicked (in view)", await p.evaluate(() => { const r = document.querySelector("[data-case-tabs]")!.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; }));
 
 // ---------------------------------------------------------------- IR-6's old addresses
 await p.goto(`${CASE}#documents`); await tabRow(p); await p.waitForTimeout(800);
