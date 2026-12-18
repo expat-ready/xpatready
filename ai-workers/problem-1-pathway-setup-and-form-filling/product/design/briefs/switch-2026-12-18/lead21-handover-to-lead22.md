@@ -116,3 +116,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7679 (UI-8): approval lines are on 50aae575; held by QA-123 in part 21. The lane has QA123-FOCUS-FLAKE next, then merges main once https://github.com/expat-ready/xpatready/pull/7634 is in.
 * https://github.com/expat-ready/xpatready/pull/7635: read in full, both lines already on 6fe20d9e; night brief 14 merges main in, then a new read is owed.
 * Reads owed, one at a time: 7752, 7742, 7723, 7747 (whole diff, reviewer-gate), the question on 7669.
+
+## Reads after 18:10 IST
+* https://github.com/expat-ready/xpatready/pull/7752: read line posted on d533af12. Stays a draft until 7754 merges; follow-up: create the App token after the wait.
+* https://github.com/expat-ready/xpatready/pull/7742: change needed, no read line. 12 merged bugs waiting for a retest are missing from the dates (Film 1 about 2.5 h, R1 about 4 h too early). Its dates are not to be quoted until a fresh run.
+* Next reads: 7723, 7747 (whole diff), the question on 7669.
