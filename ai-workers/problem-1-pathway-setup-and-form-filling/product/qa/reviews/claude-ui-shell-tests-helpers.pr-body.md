@@ -1,4 +1,4 @@
-tests: UI-SHELL-TESTS — shell helpers in `tests/lib/shell.cjs` (Sign out, My account, staff menu, crumbs and Back); the checks call them
+Title: tests: UI-SHELL-TESTS — shell helpers in `tests/lib/shell.cjs` (Sign out, My account, staff menu, crumbs and Back); the checks call them
 
 Row UI-SHELL-TESTS (brief UI-1b, PR 1 of 2; concept `product/screens/UI-SHELL-POLISH/concept.md` §8 rows UI-1b and UI-3, §13 G8). Tests only: no app file changes, no breaker.
 
