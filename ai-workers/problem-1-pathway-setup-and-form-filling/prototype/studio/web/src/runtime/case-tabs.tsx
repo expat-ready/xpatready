@@ -77,8 +77,9 @@ export function NextTab({ caseId, from, line }: { caseId: string; from: CaseTabK
 
 /** §11.3: the count badges. Documents: the documents still missing on the case (the server's still-needed list, the same
  *  read and cache key the case page's client view uses). Unknown while it loads or when refused: no badge. */
-export function useCaseTabCounts(caseId: string, actor: string): CaseTabCounts {
-  const needed = useApi<StillNeeded>(["runtime", "view", caseId, "still-needed", actor], `/runtime/cases/${caseId}/still-needed`, { retry: noRetryOnRefusal });
+export function useCaseTabCounts(caseId: string, actor: string, ready = true): CaseTabCounts {
+  // PL-1 (G1): asked once the Overview's own reads answered (ready), never ahead of them.
+  const needed = useApi<StillNeeded>(["runtime", "view", caseId, "still-needed", actor], ready ? `/runtime/cases/${caseId}/still-needed` : null, { retry: noRetryOnRefusal });
   const docs = needed.data ? needed.data.items.filter((i) => i.kind === "document").length : null;
   const words = badgeWords(docs, docs === 1 ? "document missing" : "documents missing");
   return { documents: words && docs ? { n: docs, words } : null };
