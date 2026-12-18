@@ -92,8 +92,17 @@ async function onSales(p: Page) {
 }
 async function home(p: Page) { await p.goto(`${BASE}/home`); await p.locator("[data-find]").waitFor({ state: "attached", timeout: 30_000 }); }
 /** Types like a person (key by key) into the box and waits until the answer for this text has been drawn. */
+/** UI-4b (UI-SHELL-POLISH §2.2 Phone; #7786): below 768 px Find's button is at the top of the menu drawer ("Open menu", then
+ *  Search), which opens the same box across the header; from 768 px the box is in the header. */
+async function openFind(p: Page) {
+  if (await p.locator("[data-find-open]").isVisible()) { await p.locator("[data-find-open]").click(); return; }
+  await p.locator("header [data-menu-button]").click(); await p.locator("[data-menu-drawer-find]").click();
+  await p.waitForFunction(() => document.activeElement?.matches("[data-find-input]"), null, { timeout: 5_000 });
+}
+/** Where focus goes back when the bar closes: Find's button, or below 768 px the menu button (UI-4b). */
+const findReturn = (p: Page) => p.locator("[data-find-open]:visible, header [data-menu-button]:visible").first();
 async function find(p: Page, text: string) {
-  if (!(await box(p).isVisible())) await p.locator("[data-find-open]").click();
+  if (!(await box(p).isVisible())) await openFind(p);
   await box(p).click(); await box(p).fill(""); await box(p).pressSequentially(text, { delay: 20 });
   await p.waitForFunction(() => { const l = document.querySelector("[data-find-live]")?.textContent ?? ""; return l !== "" && l !== "Searching…"; }, undefined, { timeout: 15_000 });
   await p.waitForTimeout(150);
@@ -322,17 +331,17 @@ try {
       // Break M3: Tab out of the bar closes it, so focus never lands on a control hidden under it.
       await box(p).focus(); await p.keyboard.press("Tab"); await p.keyboard.press("Tab"); await p.waitForTimeout(100);
       const hidden = await p.evaluate(() => { const a = document.activeElement as HTMLElement | null; if (!a || a === document.body) return false; const r = a.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !(top === a || a.contains(top)); });
-      ok(`PF-30s F10 (break M3): at ${w} px Tab out of the open bar closes it; the focused control is not hidden under it`, !hidden && (await p.locator("[data-find-open]").isVisible()));
-      await p.locator("[data-find-open]").click(); await box(p).pressSequentially(`Kit${run}`, { delay: 10 });
+      ok(`PF-30s F10 (break M3): at ${w} px Tab out of the open bar closes it; the focused control is not hidden under it`, !hidden && (await findReturn(p).isVisible()));
+      await openFind(p); await box(p).pressSequentially(`Kit${run}`, { delay: 10 });
       await p.locator("[data-find-close]").click(); await p.waitForTimeout(150);
-      ok(`PF-30s F10 (review m4): at ${w} px Close gives focus back to the Find button`, await p.locator("[data-find-open]").evaluate((el) => el === document.activeElement));
+      ok(`PF-30s F10 (review m4): at ${w} px Close gives focus back to the Find button (below 768 px the menu button, UI-4b)`, await findReturn(p).evaluate((el) => el === document.activeElement));
       // Review r3-1: three Escapes from the open bar also give focus back to the Find button, never to the page.
-      await p.locator("[data-find-open]").click(); await p.waitForFunction(() => document.activeElement?.matches("[data-find-input]"));
+      await openFind(p); await p.waitForFunction(() => document.activeElement?.matches("[data-find-input]"));
       await box(p).pressSequentially("Le", { delay: 10 }); await p.waitForTimeout(600);
       await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await p.waitForTimeout(60);
       ok(`PF-30s F10 (review r7-2): at ${w} px two Escapes keep focus in the box (closed list, cleared text)`, await box(p).evaluate((el) => el === document.activeElement) && (await box(p).inputValue()) === "");
       await p.keyboard.press("Escape"); await p.waitForTimeout(150);
-      ok(`PF-30s F10 (review r3-1): at ${w} px the third Escape gives focus back to the Find button`, await p.locator("[data-find-open]").evaluate((el) => el === document.activeElement));
+      ok(`PF-30s F10 (review r3-1): at ${w} px the third Escape gives focus back to the Find button (below 768 px the menu button, UI-4b)`, await findReturn(p).evaluate((el) => el === document.activeElement));
     } else {
       // Closed box: the input never covers the person's name (review M1: 640-719 px overlapped it).
       await box(p).press("Escape"); await box(p).press("Escape");

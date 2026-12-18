@@ -25,7 +25,7 @@ import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { answerConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { accountSectionCount } = shell;
+const { accountSectionCount, openPhoneMenu, closePhoneMenu } = shell;   // UI-4b: the phone menu drawer
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4721), process.argv[3] ?? "xr_studio_pf18s2"];
@@ -215,8 +215,12 @@ try {
     await go(q, "/platform/support", "[data-ticket-row]");
     const vList = await axe(q, "main"), wideList = await q.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
     await go(q, `/platform/support/${t1}`, "[data-ticket-subject]");
-    const vTicket = await axe(q, "main"), wideTicket = await q.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), hasHelp = await help(q).isVisible();
-    ok(`PF-18s DW6: at ${w} px the list and a ticket have no WCAG 2.2 A/AA violation, no sideways scroll, and the "?" stays in the header`, !vList.length && !vTicket.length && wideList && wideTicket && hasHelp, { list: ids(vList), ticket: ids(vTicket), wideList, wideTicket, hasHelp });
+    const vTicket = await axe(q, "main"), wideTicket = await q.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+    // UI-4b (UI-SHELL-POLISH §2.2 Phone; #7786): below 768 px the "?" is at the top of the menu drawer, beside Search.
+    if (w < 768) await openPhoneMenu(q);
+    const hasHelp = (await q.locator("[data-help-button]:visible").count()) === 1;   // one "?" shown: the header's, or below 768 px the drawer's
+    if (w < 768) await closePhoneMenu(q);
+    ok(`PF-18s DW6: at ${w} px the list and a ticket have no WCAG 2.2 A/AA violation, no sideways scroll, and the "?" stays in the header${w < 768 ? " (in its menu drawer)" : ""}`, !vList.length && !vTicket.length && wideList && wideTicket && hasHelp, { list: ids(vList), ticket: ids(vTicket), wideList, wideTicket, hasHelp });
     if (w !== 1440) await shot(q, `6-ticket-${w}`);
     if (w === 375) {
       await q.evaluate(() => { document.querySelector("main")!.appendChild(document.createElement("button")); });

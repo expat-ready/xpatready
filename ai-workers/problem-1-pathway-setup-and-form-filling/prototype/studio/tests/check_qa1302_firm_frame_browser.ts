@@ -39,7 +39,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { chromium, type Browser, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { signOutControl, signOutViaUserMenu, staffMenu, staffMenuLink, staffMenuGroups } = shell;
+const { signOutControl, signOutViaUserMenu, staffMenu, staffMenuLink, staffMenuGroups, openPhoneMenu } = shell;
 
 const PORT = Number(process.argv[2] ?? 4443), BASE = `http://localhost:${PORT}`, DB = process.argv[3] ?? "xr_studio_scr_qa1302";
 const BREW = "/opt/homebrew/opt/postgresql@18/bin/psql", PSQL = process.env.PSQL || (existsSync(BREW) ? BREW : "psql");
@@ -97,6 +97,7 @@ try {
   for (const w of [1440, 390]) {
     const p = await tab(b, w);
     await signIn(p);
+    await openPhoneMenu(p);   // UI-4b: at 390 Cases is in the menu drawer (a no-op at 1440)
     await p.getByRole("link", { name: "Cases", exact: true }).first().click();
     await p.waitForURL(/\/cases\/?$/, { timeout: 30_000 }); await p.locator("[data-case-number]").first().waitFor({ timeout: 60_000 });
     const list = await frameOf(p);

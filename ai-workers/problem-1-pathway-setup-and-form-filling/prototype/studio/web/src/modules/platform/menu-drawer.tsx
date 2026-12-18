@@ -17,6 +17,14 @@ export function useMenuDrawer() {
   const [open, setOpen] = React.useState(false);
   const button = React.useRef<HTMLButtonElement>(null);
   const id = React.useId();
+  // The drawer starts under the header wherever the header is when it opens (the Sample band, when shown, sits above it; the
+  // page does not scroll while the drawer is open), so the header and its Close menu are never covered.
+  const [below, setBelow] = React.useState(56);
+  const show = React.useCallback(() => {
+    const header = button.current?.closest("header");
+    if (header) setBelow(Math.max(0, Math.round(header.getBoundingClientRect().bottom)));
+    setOpen(true);
+  }, []);
   const close = React.useCallback((focusBack = true) => { setOpen(false); if (focusBack) requestAnimationFrame(() => button.current?.focus()); }, []);
   // A move to another page (a menu entry, Back in the browser) closes it; focus then stays with the new page.
   const { key } = useLocation();
@@ -30,17 +38,17 @@ export function useMenuDrawer() {
     on(); wide.addEventListener("change", on);
     return () => wide.removeEventListener("change", on);
   }, [open]);
-  return { open, setOpen, close, button, id: `menu-drawer${id.replace(/:/g, "")}` };
+  return { open, show, below, close, button, id: `menu-drawer${id.replace(/:/g, "")}` };
 }
 export type MenuDrawerState = ReturnType<typeof useMenuDrawer>;
 
 /** The header's menu button: shown below 768 px only. */
 export function MenuButton({ drawer }: { drawer: MenuDrawerState }) {
-  const { open, setOpen, close, button, id } = drawer;
+  const { open, show, close, button, id } = drawer;
   const words = open ? MENU_WORDS.close : MENU_WORDS.open;
   return (
     <button ref={button} type="button" aria-expanded={open} aria-controls={id} aria-label={words} title={words} data-menu-button={open ? "close" : "open"}
-      onClick={() => (open ? close() : setOpen(true))}
+      onClick={() => (open ? close() : show())}
       className="-ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-text outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 md:hidden">
       {open ? <X aria-hidden className="size-5" /> : <Menu aria-hidden className="size-5" />}
     </button>
@@ -49,13 +57,14 @@ export function MenuButton({ drawer }: { drawer: MenuDrawerState }) {
 
 /** The drawer: the firm (`top`: its mark and full name), then `children` (Search, then the same menu as the side column). */
 export function MenuDrawer({ drawer, top, children, label = "Menu" }: { drawer: MenuDrawerState; top?: React.ReactNode; children: React.ReactNode; label?: string }) {
-  const { open, close, id } = drawer;
+  const { open, close, id, below } = drawer;
   const panel = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (!open) return;
     // Focus moves into the drawer, onto its first control; Escape anywhere closes it and focus goes back to the button.
     panel.current?.querySelector<HTMLElement>("a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex='-1'])")?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); close(); } };
+    // A panel opened from the drawer (Help) takes its own Escape: the drawer stays.
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog'][data-state='open']")) { e.preventDefault(); close(); } };
     document.addEventListener("keydown", onKey);
     // The page behind does not scroll or take focus while the drawer is open.
     const root = document.documentElement, was = root.style.overflow;
@@ -67,9 +76,9 @@ export function MenuDrawer({ drawer, top, children, label = "Menu" }: { drawer: 
   if (!open) return null;
   return (
     <div className="md:hidden" data-menu-drawer-root>
-      <div aria-hidden className="fixed inset-x-0 bottom-0 top-14 z-40 bg-black/25" onClick={() => close()} data-menu-scrim />
-      <div ref={panel} id={id} role="dialog" aria-label={label} data-menu-drawer
-        className={cn("fixed bottom-0 left-0 top-14 z-40 flex w-[300px] max-w-[85vw] flex-col overflow-y-auto border-r border-border bg-surface-raised px-3 pt-4 pb-6 shadow-xl")}>
+      <div aria-hidden className="fixed inset-x-0 bottom-0 z-40 bg-black/25" style={{ top: below }} onClick={() => close()} data-menu-scrim />
+      <div ref={panel} id={id} role="dialog" aria-label={label} data-menu-drawer style={{ top: below }}
+        className={cn("fixed bottom-0 left-0 z-40 flex w-[300px] max-w-[85vw] flex-col overflow-y-auto border-r border-border bg-surface-raised px-3 pt-4 pb-6 shadow-xl")}>
         {top ? <div className="mb-3 border-b border-border px-1 pb-3" data-menu-drawer-top>{top}</div> : null}
         {children}
       </div>
