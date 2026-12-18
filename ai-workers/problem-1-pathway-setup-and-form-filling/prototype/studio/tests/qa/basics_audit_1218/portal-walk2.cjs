@@ -3,7 +3,7 @@ const base = 'http://localhost:4471';
 const dump = async (p, name) => { for (const w of [1440, 390]) { await p.setViewportSize({ width: w, height: w === 390 ? 844 : 900 }); await p.waitForTimeout(400); await p.screenshot({ path: `shots/portal-${name}-${w}.png`, fullPage: true }); }
   await p.setViewportSize({ width: 1440, height: 900 }); console.log('=== ' + name, p.url().replace(base, ''), await p.title(), '::', (await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).slice(140, 900)); };
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+  const b = await chromium.launch(require(require('path').join(__dirname, '../../../acceptance/lib/launch-options.cjs')).launchOptions({ headless: true })); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
   await p.goto(base + '/portal/sample-firm/sign-in', { waitUntil: 'networkidle' });
   await p.getByRole('button', { name: 'Sign in' }).click(); await p.waitForTimeout(800); await dump(p, 'signin-empty');
   await p.locator('input').first().fill('priya.raman@example.com'); await p.locator('input[type=password]').fill('wrong password here');

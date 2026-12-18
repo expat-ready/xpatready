@@ -6,7 +6,7 @@ const addrs = fs.readFileSync(list, 'utf8').split('\n').map(s => s.trim()).filte
 const slug = (u) => u.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '-').replace(/-+$/, '') || 'root';
 (async () => {
   fs.mkdirSync(out, { recursive: true });
-  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-CA', timezoneId: 'America/Toronto' });
+  const b = await chromium.launch(require(require('path').join(__dirname, '../../../acceptance/lib/launch-options.cjs')).launchOptions({ headless: true })); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-CA', timezoneId: 'America/Toronto' });
   const p = await ctx.newPage(); const errs = []; p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); });
   const bad = []; p.on('response', r => { if (r.status() >= 400 && r.url().includes('/api/')) bad.push(r.status() + ' ' + r.url().replace(base, '')); });
   if (who.startsWith('firm:')) {
