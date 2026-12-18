@@ -14,8 +14,6 @@ The case screens: the case officer's cases, the client's questionnaire and the f
 - A person chosen on purpose who does not work on cases is never switched silently (P-456 (3), P-484).
 - A document's cost is shown before any read; live is never offered; replay is US$0 (P-110, P-175, P-295). Sample documents only (P-133).
 - Only values whose check digits pass collapse; each other value asks a tick or a correction (P-243).
-- A rule whose "when not met" is needs review asks for the representative, never a hard Does not qualify (P-230 (1)); unconfirmed answers are named, not counted as answered (P-236).
-- Mark reviewed stamps "Reviewed by" or "Seen by" from the firm's record, decided by the server (P-229 (2)).
 - Dates read "9 May 2029", never ISO (P-407); answer parts in words, never "box" (P-63); codes in words (B148).
 
 **Tables.** none directly (web).

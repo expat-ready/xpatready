@@ -118,7 +118,7 @@ try {
 
   // ------------------------------------------------------------------------------------------ W5: on the case (CS-106c)
   const caseSide = readFileSync(join(STUDIO, "api", "src", "assessments.ts"), "utf8");
-  ok("R1.106 W5 (missing: CS-106c): the case's assessment stores and returns AS-1's scores beside the lead's frozen result", /\bscores\b/.test(caseSide) && /from_lead/.test(caseSide) /* ELIG-OFF-CASE (P-1095 (3)): the case shows no score any more; the API keeps both */, "api/src/assessments.ts stores no scores; no \"From the lead\" on the case's assessment page");
+  ok("R1.106 W5 (missing: CS-106c): the case's assessment stores and returns AS-1's scores beside the lead's frozen result", /\bscores\b/.test(caseSide) && /from_lead/.test(caseSide) /* ELIG-OFF-CASE (P-1095 (3)): the case shows no score any more; the API keeps both */, "api/src/assessments.ts stores no scores or no lead result (from_lead) beside the case's runs");
 } finally {
   await db.$disconnect();
 }

@@ -88,7 +88,8 @@ function CaseRoutes() {
       <Route path=":id" element={<KnownCase><CasePage /></KnownCase>} />
       <Route path=":id/questionnaire" element={<KnownCase><ClientPage /></KnownCase>} />
       {/* ELIG-OFF-CASE (P-1095 (3), CR-283; AG07-D49 "No eligibility or score on a case"): the case check is switched off on
-          the case; its old address lands on the case itself (an unknown id still gets Page not found from KnownCase). */}
+          the case; its old address moves to the case's own address, /cases/:id, whose KnownCase answers as for any case address
+          (an unknown id: Page not found there; a malformed id: KnownCase here, before the move). */}
       <Route path=":id/eligibility" element={<KnownCase><ToCase /></KnownCase>} />
       <Route path=":id/review" element={<KnownCase><ReviewPage /></KnownCase>} />
       <Route path=":id/representative-review" element={<KnownCase><RepresentativeReviewLatest /></KnownCase>} />

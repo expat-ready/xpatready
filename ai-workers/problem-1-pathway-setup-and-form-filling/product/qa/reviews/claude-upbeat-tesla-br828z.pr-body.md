@@ -68,6 +68,10 @@ What could break: a bookmark to the old address (now lands on the case); tests t
 * Nit (the timeline check could pass on an empty list): a set-up line now requires the timeline to have lines.
 * Reviewer's questions: (1) `design/requirements-register/evidence.py:87` (SA-1B-197, SA-1B-204) still says the case shows the score table — for the Lead's records; (2) C6.9 re-score by qa (below); (3) the client record's timeline still shows a won prospect's lead-assessment lines — recommendation: keep (that is the lead's assessment, which P-1095 (3) keeps, not a case result).
 
+**Review round 2** (diff since 34961099): Block 603aeb3f on one new Important, R2-1 (b106's API run could pass a "not listed" line on a refused or gateless run): fixed in 9d32fdbb (the run must be 201 with gates; b106 73/73 on a fresh copy).
+
+**Fresh reviewer** (REVIEW.md §6.3, whole head 9d32fdbb, `screens/ELIG-OFF-CASE/review-fresh.md`): Approve, 0 Important, 3 Nit, journey 9.5/10. Nits fixed in the next commit (no behaviour change): `runtime/MODULE.md` drops the two rules of the removed page (needs review, Mark reviewed); the `cases.tsx` comment gives the right reason an unknown id still gets Page not found (the move to `/cases/:id`, whose KnownCase answers); `j_106.ts` W5's failure words. Records for the Lead: `register.csv` SA-1B-197, SA-1B-204, `evidence.py:87` and `STAND-INS.md` SI-1 still name the removed page; `eligibility-fails.ts` and `eligibility-unconfirmed.ts` are now imported only by tests (kept as pure helpers the API-level tests read).
+
 **Questions** (each with my recommendation):
 1. Answered (Lead 21, yes): the case export's three sections stay.
 2. Answered (Lead 21, yes): the release-update notice stays.
