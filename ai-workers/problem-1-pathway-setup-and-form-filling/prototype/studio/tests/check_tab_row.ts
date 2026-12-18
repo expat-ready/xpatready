@@ -418,6 +418,17 @@ try {
     ok("R11 Back shows the client page ready to use: New case is there, no panel is left open, nothing is busy, one case was made",
       ready && at(p) === CLIENT && (await p.locator("[data-workspace]:visible [data-new-case-panel]").count()) === 0 && (await p.locator("[data-workspace]:visible [aria-busy='true']").count()) === 0 && casesOf() === before + 1,
       { at: at(p), ready, panel: await p.locator("[data-new-case-panel]").count(), before, now: casesOf() });
+    // R12, the reverse (Lead 21 on #7779): the client's tab is already open, so "New case from this case" on the new case
+    // only changes that tab's address; the panel still opens, linked to the case, and the preset leaves the address.
+    await tabAt(p, made).click(); await until(async () => at(p) === made, 15_000);
+    const from = p.locator("[data-workspace]:visible button[data-new-case-from-this-case]"); await from.waitFor({ timeout: 60_000 });
+    await from.click();
+    const madeNo = sql(`select case_number from runtime_case where id = '${made.split("/")[2]}'`), panelBox = p.locator("[data-workspace]:visible [data-new-case-panel]");
+    const linked = await until(async () => at(p) === CLIENT && (await panelBox.count()) === 1 && (await panelBox.innerText()).includes(`Linked to ${madeNo}`), 30_000);
+    ok("R12 with the client's tab open, \"New case from this case\" shows that tab with the New case panel linked to the case; no second client tab, nothing made",
+      linked && (await rowPaths(p)).filter((x) => x === CLIENT).length === 1 && !p.url().includes("newCaseFrom") && casesOf() === before + 1,
+      { at: at(p), url: p.url(), row: await rowPaths(p), panel: await panelBox.count(), madeNo });
+    await p.locator("[data-workspace]:visible [data-new-case-cancel]").click().catch(() => undefined);
     await p.context().close();
   }
 

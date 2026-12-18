@@ -221,6 +221,12 @@ function ClientPage() {
   const [newCase, setNewCase] = React.useState(() => !!link);
   // Review r1 I-2: the preset leaves the address once read (the panel keeps it), so Back after Open never reopens a
   // ready-to-send panel with a fresh key.
+  // UI-10 (Lead 21 on #7779): the client's tab may already be open, so this page stays mounted and "New case from this
+  // case" only changes its address: a preset that arrives later opens the panel with its link too (state adjusted while
+  // rendering, as React advises for a change of input; the effect below then clears the address).
+  const asked = presetOf(params), askedKey = asked ? `${asked.caseId}:${asked.kind}` : "";
+  const [seenAsk, setSeenAsk] = React.useState(askedKey);
+  if (askedKey !== seenAsk) { setSeenAsk(askedKey); if (asked) { setLink(asked); setNewCase(true); } }
   React.useEffect(() => { if (params.has("newCaseFrom")) setParams({}, { replace: true }); }, [params, setParams]);
   const newCaseRef = React.useRef<HTMLButtonElement>(null);
   const backToButton = React.useRef(false);
@@ -270,7 +276,7 @@ function ClientPage() {
           {mayOpen && !panel ? <Button ref={newCaseRef} size="sm" variant="secondary" onClick={() => { if (link) setLink(null); setNewCase(true); }} data-new-case>New case</Button> : null}
         </div>
         {/* Review r1 N1: Cancel puts the focus back on New case, never on <body>. */}
-        {panel ? <NewCasePanel clientId={c.id} clientName={c.display_name} link={link} close={closePanel} done={() => { setNewCase(false); setLink(null); }} /> : null}
+        {panel ? <NewCasePanel key={link ? `${link.caseId}:${link.kind}` : "plain"} clientId={c.id} clientName={c.display_name} link={link} close={closePanel} done={() => { setNewCase(false); setLink(null); }} /> : null}
         {c.cases.length ? <ul className="space-y-1" aria-label={`${c.display_name}'s cases`}>{c.cases.map((k) => (
           <li key={k.id}><Link className="inline-flex min-h-6 items-center font-semibold tabular-nums text-text-link hover:underline" to={`/cases/${k.id}`} data-client-case={k.case_number}>{k.case_number}</Link></li>))}</ul>
           : <p className="text-sm text-text-muted" data-no-cases>{o && !o.offer && o.reason === "NO_OFFER" ? "This client has no cases yet, and no case waiting to be opened from a won prospect." : "No cases yet."}</p>}
