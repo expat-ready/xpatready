@@ -30,7 +30,7 @@ function InvoiceList() {
   return (
     <section aria-labelledby="pf5s-invoices" className="mt-6">
       <h2 id="pf5s-invoices" className="mb-2 text-base font-semibold">Invoices</h2>
-      {q.isError ? <Notice tone="warn" title="Invoices not available"><span data-invoices-error>{refusal(q.error, "Could not load your invoices. Please try again.")}</span></Notice>
+      {q.isError ? <Notice tone="warn" title="Invoices not loaded"><span data-invoices-error>{refusal(q.error, "We could not load your invoices. Reload the page in a minute.")}</span></Notice>
         : !q.data ? <p role="status" className="text-sm text-text-muted">Loading invoices…</p>
         : q.data.invoices.length === 0 ? <p className="text-sm text-text-muted" data-invoices-empty>No invoices yet.</p>
         : (
@@ -40,7 +40,7 @@ function InvoiceList() {
                 <td className="[overflow-wrap:anywhere]">{i.number ?? (i.status === "draft" ? "Draft" : "No number")}</td><td><time dateTime={i.createdAt}>{day(i.createdAt)}</time></td><td>{money(i.amountDueCents, i.currency)}</td>
                 <td data-invoice-tax className="min-w-[9rem] [overflow-wrap:break-word]">{taxWords(i)}</td>
                 <td className="capitalize">{i.status ?? ""}</td>
-                <td>{href ? <NewTabLink href={href} reason="outside site: the payment provider's hosted invoice (or its stand-in file)">View<span className="sr-only"> invoice {i.number ?? ""} {stripeUrl(href) ? "on Stripe" : "(stand-in)"}</span></NewTabLink> : null}
+                <td>{href ? <NewTabLink href={href} reason="outside site: the payment provider's hosted invoice (or its stand-in file)">View<span className="sr-only"> invoice {i.number ?? ""} {stripeUrl(href) ? "on Stripe" : ""}</span></NewTabLink> : null}
                   {href && !stripeUrl(href) ? <> · <a href={`${href}&download=1`} download className="text-text-link underline">Download<span className="sr-only"> invoice {i.number ?? ""}</span></a></> : null}</td>
               </tr>); })}
           </Table>
@@ -106,7 +106,7 @@ function Summary() {
   }, [toResult, st.data]);
   const reread = () => { void qc.invalidateQueries({ queryKey: ["pf", "billing", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "change-state", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "invoices", token] }); };
 
-  if (q.isError && !b) return <Notice tone="danger" title="Not available"><span data-billing-refused>{refusal(q.error, "Could not load your plan. Please try again.")}</span></Notice>;
+  if (q.isError && !b) return <Notice tone="danger" title="Plan not loaded"><span data-billing-refused>{refusal(q.error, "We could not load your plan. Reload the page in a minute.")}</span></Notice>;
   if (!b) return <p role="status" className="text-sm text-text-muted" data-loading>Loading your plan…</p>;
   const now = Date.now(), address = addressOf(b), status = STATUS[b.status], trial = trialLine(b, now, canCard), dates = datesLine(b, now);   // one clock for both lines
 
@@ -177,7 +177,7 @@ function Summary() {
       {noSub ? <Notice tone="info" className="mb-4"><span data-card-no-subscription>{WORDS.cardNoSubscription}</span></Notice>
         : returning ? (done ? <Notice tone="ok" title="Card saved" className="mb-4">Stripe confirmed your card.</Notice>
         : <Notice tone={slow ? "warn" : "info"} className="mb-4"><span data-billing-checking>{slow ? WORDS.slow : WORDS.checking}</span></Notice>) : null}
-      {!b.billingAvailable ? <Notice tone="warn" title="Stripe didn't answer" className="mb-4">Card and cancel details may be out of date. Try again in a few minutes.</Notice> : null}
+      {!b.billingAvailable ? <Notice tone="warn" title="Card details may be out of date" className="mb-4">We could not reach our payment provider. Reload the page in a few minutes.</Notice> : null}
       <section aria-labelledby="pf5s-plan" className="rounded-xl border border-border bg-surface-raised p-5 shadow-sm" data-billing-summary>
         <div className="flex flex-wrap items-center gap-2">
           <h2 id="pf5s-plan" className="text-lg font-semibold">{b.plan.name} plan</h2>
@@ -207,7 +207,7 @@ function Summary() {
       <section aria-labelledby="pf5s-address-h" className="mt-6">
         <div className="flex flex-wrap items-center gap-3">
           <h2 id="pf5s-address-h" className="text-base font-semibold">Business address</h2>
-          <Button ref={editButton} variant="outline" size="sm" onClick={(e) => { opener.current = e.currentTarget; setPanel({ then: null }); }} data-address-edit>{address ? "Edit" : "Add address"}</Button>
+          <Button ref={editButton} variant="outline" size="sm" onClick={(e) => { opener.current = e.currentTarget; setPanel({ then: null }); }} data-address-edit>{address ? "Edit address" : "Add address"}</Button>
         </div>
         {address ? <p className="mt-1 text-sm [overflow-wrap:anywhere]" data-address-shown>{addressLines(address).map((l, i) => <React.Fragment key={i}>{i ? <br /> : null}{l}</React.Fragment>)}<br />Canada</p>
           : <p className="mt-1 text-sm text-text-muted" data-address-missing>Not added yet. {WORDS.addressNeeded}</p>}
@@ -239,7 +239,7 @@ export function BillingPage() {
   return (
     <PlatformFrame crumbs={[{ label: "Plan and billing" }]}>
       <h1 className="mb-1 text-2xl font-semibold">Plan and billing</h1>
-      <p className="mb-4 text-sm text-text-muted">Your firm's plan, trial and invoices. Prices are in CAD, plus applicable taxes.</p>
+      <p className="mb-4 text-sm text-text-muted">Your firm's plan, payment card and invoices. Prices are in Canadian dollars, plus tax.</p>
       <Body />
     </PlatformFrame>
   );
