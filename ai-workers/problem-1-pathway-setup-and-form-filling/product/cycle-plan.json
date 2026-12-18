@@ -1,141 +1,116 @@
 {
-  "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Rewritten by Lead 11 at 23:1x IST 17 Dec for the FULL POWER night (P-1082): Release 1 is 110/110 Works, so the rows are the PRs that move an investor figure (FILM-1-READY 6/30, golden journeys 13/15, UI proven 26/28). r1 holds the BACKLOG row, judged by its PRs. The 19:00 group is the rows that missed this cycle's evening; 07:00 is tonight's.",
-  "cycle_start": "2026-12-17",
-  "proof_minutes": 60,
-  "rows": [
-    {
-      "r1": "PRICING-APPLY",
-      "name": "Option B prices on /pricing (Film 1 lines 14, 28)",
-      "by": "19:00",
-      "prs": [
-        7610
-      ],
-      "step": "round-4 Approve; queue"
-    },
-    {
-      "r1": "SIGNIN-LANDING",
-      "name": "Sign-in landing page (Film 1 line 30)",
-      "by": "19:00",
-      "prs": [
-        7604
-      ],
-      "step": "queued"
-    },
-    {
-      "r1": "FILM-1-READY-COUNT",
-      "name": "FILM-1-READY true count 6/30, line by line",
-      "by": "19:00",
-      "prs": [
-        7626
-      ],
-      "step": "queued"
-    },
-    {
-      "r1": "FILM-MAJORS-FIX",
-      "name": "QA-1340..1343 stray addresses on filmed screens (Film 1 lines 1, 3, 9)",
-      "by": "07:00",
-      "prs": [
-        7627,
-        7630
-      ],
-      "step": "drafts #7627 (QA-1343) and #7630 (QA-1342, QA-1341 signed-in); fresh reviewers; local demo stays open (Lead 11); 03:00 retest after merge"
-    },
-    {
-      "r1": "J64-DONE-ATTACHED",
-      "name": "Nightly j_64 waits on a hidden done span after QA-847 (QA-1396; Film 1 line 6)",
-      "by": "07:00",
-      "prs": [
-        7636
-      ],
-      "step": "PR #7636 queued (Claude Approvals); nightly proves Film 1 line 6"
-    },
-    {
-      "r1": "STAGING-NO-PICKER",
-      "name": "Staging /sign-in shows the pretend-person picker (QA-1395; P-1045)",
-      "by": "07:00",
-      "prs": [],
-      "step": "lane qABLui building on claude/staging-no-picker-qa1395 (active 23:5x IST)"
-    },
-    {
-      "r1": "QA-UI-PL22C",
-      "name": "PL-22c pages on tokens, qa proof (UI proven 27/28)",
-      "by": "07:00",
-      "prs": [
-        7625
-      ],
-      "step": "walk script PR; verdict owed"
-    },
-    {
-      "r1": "STAGING-FIRM-BY-HAND",
-      "name": "B3 step 1: the firm built by hand on staging (Film 1 lines 5, 19)",
-      "by": "07:00",
-      "prs": [
-        7614
-      ],
-      "step": "merged by the founder ~23:3x IST; next the desk dry-runs kind film1 with values it types; Lead 11 found a newline gap after the merge (row STAGING-WALL-USER-ONE-LINE)"
-    },
-    {
-      "r1": "UI-SHELL-GAPS",
-      "name": "UI-SHELL gap round (P-1079)",
-      "by": "07:00",
-      "prs": [
-        7623
-      ],
-      "step": "Lead read 8625b2fc27; REVIEW-7623"
-    },
-    {
-      "r1": "SETTINGS-NO-TAB",
-      "name": "Settings with no tab (Film 1 line 23)",
-      "by": "07:00",
-      "prs": [
-        7572
-      ],
-      "step": "REVIEW-7572 running"
-    },
-    {
-      "r1": "STAGING-WALL-USER-ONE-LINE",
-      "name": "staging-wall-user: refuse a newline in firm_key/owner_email (GITHUB_ENV injection found in Lead 11's read of #7614)",
-      "by": "07:00",
-      "prs": [
-        7635
-      ],
-      "step": "PR #7635: Lead 12 read at 6fe20d9e, no issue; diff reviewer, then the founder merges (pipeline file)"
-    }
-  ],
-  "reserve": [
-    {
-      "r1": "OPEN-CASE-REAL",
-      "name": "A case opens for real on camera (Film 1 line 23)",
-      "by": "07:00",
-      "prs": [],
-      "step": "W2-2: start when #7484 merges"
-    },
-    {
-      "r1": "CS-98s1a",
-      "name": "Demo clock fixture for GJ7's waiting steps (CLOCK_FIXTURE, 404 when off; staging/production refuse it)",
-      "by": "07:00",
-      "prs": [],
-      "step": "start when a slot frees after J64-DONE-ATTACHED; breaker + Lead read"
-    }
-  ],
-  "outside": [
-    {
-      "what": "Founder (morning): merge the gate-file patches `scenes` (claude-confident-bohr-fk7uxn.workflow.patch) and #7577's `gmail_filing`, and STAGING-WALL-USER-ONE-LINE once it has its Approve and Lead read (Film 1 lines 7, 18, 20, 24)",
-      "prs": [
-        7577
-      ]
-    },
-    {
-      "what": "Founder (morning): staging sign-up as himself, SES-verified (Film 1 lines 15, 27, 19)",
-      "prs": []
-    },
-    {
-      "what": "Founder (morning): pick the narration voice (W2-3 NARRATION-VOICE-OPTIONS; Film 1 line 8)",
-      "prs": []
-    },
-    {
-      "what": "Desk 5: ~03:00 IST retest (QA-1340..1343 after #7627 merges, QA-1363, staging sweep, investor-eyes sweep, 390 px moments)",
-      "prs": []
-    }
-  ]
+ "about": "The Lead's plan for the current 07:00 -> 07:00 IST cycle (founder A243/A244). tools/cycle-timeline.py reads it. Written by Lead 16 at 10:4x IST 18 Dec under P-1102 (to Sun 20 Dec: only what is in a film or an investor touches): stage 0 unblock (main green ~13:00, staging sign-up email ~15:00), stage 1 clean basics by Sat 18:00, stage 2 Maple via the real screens (desk), stage 3 proof and films by Sun 20:00. r1 holds the BACKLOG row, judged by its PRs.",
+ "cycle_start": "2026-12-18",
+ "proof_minutes": 60,
+ "rows": [
+  {
+   "r1": "NIGHTLY-RED-1218",
+   "name": "Main green: the night's red suites (pf5t fixed by #7689; intake, GJ14, AS-2cs, J-52)",
+   "by": "19:00",
+   "prs": [
+    7689,
+    7674,
+    7680,
+    7681,
+    7682
+   ],
+   "step": "#7689 merged 10:21 (target ~13:00); the four approved fixes wait in the queue"
+  },
+  {
+   "r1": "SIGNUP-NO-EMAIL",
+   "name": "Staging sign-up sends its confirm email (Maple step 1, Film 1)",
+   "by": "19:00",
+   "prs": [
+    7667
+   ],
+   "step": "in review (target on staging ~15:00); merge, deploy, then TEAM-INVITE-MAIL-PROOF"
+  },
+  {
+   "r1": "FILM-MAJORS-FIX",
+   "name": "Film-path majors: unknown client address, stray picker session",
+   "by": "19:00",
+   "prs": [
+    7627,
+    7630
+   ],
+   "step": "approved; queue"
+  },
+  {
+   "r1": "UI-SHELL-POLISH",
+   "name": "UI shell tokens and Open a case panel (Film 1 look)",
+   "by": "19:00",
+   "prs": [
+    7631,
+    7679
+   ],
+   "step": "#7631 approved; #7679 in review"
+  },
+  {
+   "r1": "AG1-RECOVER",
+   "name": "Staff Forgot your password (basics, A639)",
+   "by": "19:00",
+   "prs": [
+    7700
+   ],
+   "step": "Approve + Lead read on 405168c0; ready, queue"
+  },
+  {
+   "r1": "STAGING-STAND-IN-SIGNING",
+   "name": "Staging binds the stand-in signing page (Film 1)",
+   "by": "19:00",
+   "prs": [
+    7703
+   ],
+   "step": "REVIEW-7703 reviewing"
+  },
+  {
+   "r1": "BUG-BATCH-A",
+   "name": "Case page 1 (C6), 3 Minor bugs (P-1094)",
+   "by": "19:00",
+   "prs": [
+    7693
+   ],
+   "step": "in review"
+  },
+  {
+   "r1": "DEMO-FIRM-MAPLE",
+   "name": "Maple demo firm through the product's screens on staging (P-1096)",
+   "by": "07:00",
+   "prs": [],
+   "step": "desk drives once SIGNUP-NO-EMAIL is on staging"
+  }
+ ],
+ "reserve": [
+  {
+   "r1": "SHOW-PASSWORD",
+   "name": "Show password on every password box (BASICS-AUDIT batch 1)",
+   "by": "07:00",
+   "prs": [],
+   "step": "brief to briefs/ready/; start when a build slot frees (P-1093 cap 5)"
+  },
+  {
+   "r1": "GJ-RESCORE-SCREENS",
+   "name": "Re-score GJ1, GJ2, GJ3, GJ13 by screens (P-1100)",
+   "by": "07:00",
+   "prs": [],
+   "step": "qa lane after main green"
+  }
+ ],
+ "outside": [
+  {
+   "what": "Founder 20:00 IST merge slot: pipeline PRs #7690 #7691 #7692 #7696 #7698 (Lead-read on their heads) and #7635 STAGING-WALL-USER-ONE-LINE",
+   "prs": [
+    7690,
+    7691,
+    7692,
+    7696,
+    7698,
+    7635
+   ]
+  },
+  {
+   "what": "Founder: GOOGLE-ORG-SETUP Route A purchase (new Workspace on temp.expatready.com) and the reseller question, via Desk 6",
+   "prs": []
+  }
+ ]
 }
