@@ -3,8 +3,8 @@
  "recaptured_pl16c": "PL-16c (#6513, 12 Dec 2026): the four release_fingerprint and snapshot_sha256 values re-captured on a fresh isolated copy of the PR branch with the configured checkpoint, because those releases now carry the accepted client wording (placements[].client_question), IRCC's country lists (country_lists) and client_words_from_release. Proof kept in the PR: with those three removed, each release's snapshot_sha256 and fingerprint equal the 92507436d values exactly; placements, sections, forms and status_may_differ are unchanged.",
  "captured_from": "origin/main 92507436d",
  "vv.single": {
-  "release_fingerprint": "6db2582e95377eecaadbb7fd9008f47094a56a371dca41c9c4fb7369fa48b54b",
-  "snapshot_sha256": "ca842146a2feb6b553186254b6d74bca5190e7049eb13071a190a69d311865e2",
+  "release_fingerprint": "ddaa3dbf4ea50b5f10a16d0d85ea12078a7d878c4a0cbf194a515ff917539005",
+  "snapshot_sha256": "050edc3fb9726e8d8ca01a93446aa53a6e8572323cce9f64f28ddb48c722fa5d",
   "status_may_differ": [],
   "placements": [
    "applicant | person.present_occupation | client_questionnaire | per_person |  | ",
@@ -188,8 +188,8 @@
   ]
  },
  "wp.lmia_inside": {
-  "release_fingerprint": "e4970c6d142960b38df79f286ec1ec173869c8d1830340371e2bda451c53905f",
-  "snapshot_sha256": "387974a1feb42ff13d8a120260be7b7c7fcbbfab70cc137ab29e9be35d7884d7",
+  "release_fingerprint": "be147c0b0c832fc5d7555d2c938a5278c45c10e3217475af17fbc821cce465a2",
+  "snapshot_sha256": "4648fab8961be5117b2e3e62e25151aa81a6727bb885122cd550daf629f549b6",
   "status_may_differ": [
    "field:case.intended_employment_end_date",
    "field:case.intended_employment_start_date",
@@ -809,5 +809,6 @@
    "IMM 5669 | principal_partner_adult_children | always"
   ]
  },
- "recaptured_qa439": "QA439-DECIDERS-FIRST (#6758, 13 Dec 2026): the four release_fingerprint and snapshot_sha256 values and their placements re-captured on the branch, because samples/asked-beside.json (checkpoint step 098) moves person.full_name from statutory_declaration_of_common_law_union to personal_details in the shared library; nothing else in the four releases changed (sections, forms and status_may_differ unchanged)."
+ "recaptured_qa439": "QA439-DECIDERS-FIRST (#6758, 13 Dec 2026): the four release_fingerprint and snapshot_sha256 values and their placements re-captured on the branch, because samples/asked-beside.json (checkpoint step 098) moves person.full_name from statutory_declaration_of_common_law_union to personal_details in the shared library; nothing else in the four releases changed (sections, forms and status_may_differ unchanged).",
+ "recaptured_wrf": "WORDING-RUNTIME-FORMS (#7007, 17 Dec 2026): the release_fingerprint and snapshot_sha256 of vv.single and wp.lmia_inside re-captured on a fresh isolated copy of the PR branch with the configured checkpoint, because each release now carries one more accepted client wording (placements[].client_question, engine/runtime/client-words.ts: case.visit_contact_relationship and relationship.child_relationship_type). Proof kept in the PR: the branch's and main 299205aa54's latest snapshots of those two releases differ only by that one client_question line each; main's values equal the earlier ones exactly; pnp.express_entry and fs.spouse, placements, sections, forms and status_may_differ unchanged."
 }

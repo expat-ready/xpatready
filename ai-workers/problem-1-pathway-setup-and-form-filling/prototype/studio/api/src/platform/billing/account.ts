@@ -87,7 +87,7 @@ export class BillingAccount {
   private async current(firmId: string) {
     const sub = await this.db.platformSubscription.findFirst({ where: firmScope(firmId, { status: { not: "ENDED" as const } }), orderBy: { createdAt: "desc" }, include: { plan: true } })
       ?? await this.db.platformSubscription.findFirst({ where: firmScope(firmId), orderBy: { createdAt: "desc" }, include: { plan: true } });
-    if (!sub) throw problem(404, "NOT_FOUND", "Not found", "This firm has no subscription.");
+    if (!sub) throw problem(404, "NOT_FOUND", "Not found", "We could not find your firm's plan. Ask us through Help (the ? at the top of the page).");
     return sub;
   }
 

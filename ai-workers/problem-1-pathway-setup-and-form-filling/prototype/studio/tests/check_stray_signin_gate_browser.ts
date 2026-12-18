@@ -15,7 +15,7 @@
 //   G4  staging, the firm's Owner signed in (G3's tab, each load restoring the session): every Content address opens in
 //       the firm's frame (their name), never the configurator as the simulated Configuration author.
 //   G6  (break M1) staging: Sign out on a case page, the server slow to answer, never shows the simulated case area or
-//       stores a simulated person; the card follows at the same address.
+//       stores a simulated person; the front door `/` follows (SIGNIN-LANDING, R1.80; was the card at the same address).
 //   G7  (break M2) staging: a session ended by a sign-in elsewhere keeps the open case area (no gate card in its place).
 //   G8  (Lead 8 on #7491: desk 3 saw "Simulated people work only on a local copy" in the Open a case dialog on staging)
 //       staging, with the browser's API answering as the server does off a local copy (core.ts refuseActorHeader: a
@@ -263,10 +263,11 @@ try {
     await p.getByRole("button", { name: "Sign out", exact: true }).first().click();
     let sawPicker = 0, sawSimulated = false;
     for (let i = 0; i < 25; i++) { sawPicker = Math.max(sawPicker, await p.locator("[data-person-picker]").count()); sawSimulated ||= /\(simulated\)|Acting as/.test(await words(p)); await p.waitForTimeout(100); }
-    const cardBack = await p.locator("[data-sign-in-goal]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
-    const after = { shown, cardBack, sawPicker, sawSimulated, goal: await textOf(p, "[data-sign-in-goal]"), path: new URL(p.url()).pathname, stored: await p.evaluate(() => localStorage.getItem("xr-actor")) };
-    ok(`G6 (staging, break M1) Sign out on ${at}, the server slow to answer: never the simulated case area, nothing stored; then "Sign in to open Cases" at the same address`,
-      after.shown && after.cardBack && after.sawPicker === 0 && !after.sawSimulated && after.goal === "Sign in to open Cases" && after.path === at && after.stored === null, after);
+    // SIGNIN-LANDING (R1.80, P-1073; amends G6): an explicit Sign out opens the front door `/`, no longer the card in place.
+    const doorBack = await p.locator("[data-door-sign-in]").first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    const after = { shown, doorBack, sawPicker, sawSimulated, path: new URL(p.url()).pathname, stored: await p.evaluate(() => localStorage.getItem("xr-actor")) };
+    ok(`G6 (staging, break M1) Sign out on ${at}, the server slow to answer: never the simulated case area, nothing stored; then the front door / (SIGNIN-LANDING)`,
+      after.shown && after.doorBack && after.sawPicker === 0 && !after.sawSimulated && after.path === "/" && after.stored === null, after);
     await ctx.close();
   }
 

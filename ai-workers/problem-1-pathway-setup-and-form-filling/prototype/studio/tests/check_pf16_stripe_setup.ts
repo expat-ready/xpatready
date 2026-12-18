@@ -221,17 +221,18 @@ try {
   const s = T(), r = await applyToPlans(db, s.stripe);
   const rows = () => sql(`select code || ':' || coalesce(stripe_monthly_price_id, '-') || ':' || coalesce(stripe_yearly_price_id, '-') from platform_plan where active order by code`).split("\n");
   const id = (code: string, i: "month" | "year") => r.prices.find((l) => l.code === code && l.interval === i)?.priceId;
-  ok("R1.91-1 apply: each Sample plan's monthly and yearly price ids are written to platform_plan", rows().length === 3 && rows().every((row) => { const [code, m, y] = row.split(":"); return m === id(code, "month") && y === id(code, "year"); }), rows());
+  ok("R1.91-1 apply: each active plan's monthly and yearly price ids are written to platform_plan (four bands since PRICING-APPLY)", rows().length === 4 && rows().every((row) => { const [code, m, y] = row.split(":"); return m === id(code, "month") && y === id(code, "year"); }), rows());
   sql(`update platform_plan set yearly_price_cents = null where code = 'solo'`);
   await applyToPlans(db, s.stripe);
   ok("R1.91-1 apply: a period the plan table no longer prices is cleared (an old price is never offered)", sql(`select coalesce(stripe_yearly_price_id, '-') from platform_plan where code = 'solo'`) === "-" && sql(`select stripe_monthly_price_id from platform_plan where code = 'solo'`) === id("solo", "month"));
+  const soloMonthly = sql(`select monthly_price_cents from platform_plan where code = 'solo'`);   // PRICING-APPLY: put back as read, never a typed amount
   sql(`update platform_plan set monthly_price_cents = 12345 where code = 'solo'`);
   sql(`update platform_plan set stripe_yearly_price_id = 'price_keptAsIs' where code = 'firm'`);
   const c = await applyToPlans(db, s.stripe);
   ok("R1.91-1 apply with a conflict: platform_plan is left as it was (nothing written)", c.conflicts.length === 1 && sql(`select stripe_yearly_price_id from platform_plan where code = 'firm'`) === "price_keptAsIs", c.conflicts);
   const d = await applyToPlans(db, s.stripe, { dryRun: true });
   ok("R1.91-1 apply as a dry run writes nothing", d.conflicts.length === 1 && sql(`select stripe_yearly_price_id from platform_plan where code = 'firm'`) === "price_keptAsIs");
-  sql(`update platform_plan set monthly_price_cents = 4900 where code = 'solo'`);
+  sql(`update platform_plan set monthly_price_cents = ${soloMonthly} where code = 'solo'`);
   s.configs[0].features.subscription_update = { enabled: true };
   const p = await applyToPlans(db, s.stripe);
   ok("R1.91-1 apply with a portal conflict: platform_plan is left as it was", p.portal.problems.length > 0 && sql(`select stripe_yearly_price_id from platform_plan where code = 'firm'`) === "price_keptAsIs", p.portal);

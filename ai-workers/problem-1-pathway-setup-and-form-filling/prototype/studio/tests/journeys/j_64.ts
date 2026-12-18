@@ -112,7 +112,7 @@ async function walk(label: string, ctxOpts: Parameters<typeof browser.newContext
     await page.waitForTimeout(1500);
     await ctx.setOffline(false);   // back online
   }
-  await page.locator("[data-upload-words='done'], [data-upload-refused]").first().waitFor({ timeout: 120_000 });
+  await page.locator("[data-upload-words='done'], [data-upload-refused]").first().waitFor({ state: "attached", timeout: 120_000 });   // QA-847: wait on the phase, not the words (as check_cp1 does)
   const seen = await page.evaluate(() => (window as unknown as { __words: string[] }).__words);
   const refused = await page.locator("[data-upload-refused]").textContent().catch(() => null);
   return { ctx, page, ids, seen, paused, whileCut, refused, words: await words.textContent() };
@@ -218,7 +218,7 @@ try {
   if (!focusAfterSignIn) await add6.focus();   // said above as a failure; the walk goes on from the button
   const chooser6 = await enterOnAdd(60_000);
   await chooser6.setFiles({ name: "invitation-keyboard.pdf", mimeType: "application/pdf", buffer: bigPdf(200_000, "w6") });
-  await p6.locator("[data-upload-words='done']").waitFor({ timeout: 60_000 });
+  await p6.locator("[data-upload-words='done']").waitFor({ state: "attached", timeout: 60_000 });
   const focusAfterUpload = await p6.waitForFunction(() => document.activeElement?.hasAttribute("data-other-upload"), null, { timeout: 5_000 }).then(() => true, () => false);
   ok("R1.64 W6: at 1024 px, keyboard only: Enter on Add, the sign-in typed and sent with Enter, focus back on Add; Enter uploads; focus back on Add after it",
     focusAfterSignIn && focusAfterUpload && await onAdd(), { focusAfterSignIn, focusAfterUpload });
@@ -266,7 +266,7 @@ try {
     await page.screenshot({ path: join(SHOTS, `${label}-paused.png`) });
     await page.waitForTimeout(1500);
     await ctx.setOffline(false);
-    await page.locator(`${scope} [data-upload-words='done'], ${scope} [data-upload-refused], ${scope} [data-line-error]`).first().waitFor({ timeout: 120_000 });
+    await page.locator(`${scope} [data-upload-words='done'], ${scope} [data-upload-refused], ${scope} [data-line-error]`).first().waitFor({ state: "attached", timeout: 120_000 });   // QA-847: on the link page a done status line is empty (the file's own line says it), so it is attached, not visible
     const seen = await page.evaluate(() => (window as unknown as { __w: string[] }).__w);
     const resumed = seen.map((x) => /Resumed, (\d+)%$/.exec(x)?.[1]).filter((x): x is string => !!x).map(Number);
     const refused = await page.locator(`${scope} [data-upload-refused], ${scope} [data-line-error]`).first().textContent({ timeout: 500 }).catch(() => null);
@@ -320,7 +320,7 @@ try {
   const asked7c = await card7c.waitFor({ timeout: 30_000 }).then(() => true, () => false);
   const focus7c = asked7c && await p7.waitForFunction((sel) => !!document.activeElement?.closest(sel), `${row7c} [data-line-sign-in]`, { timeout: 5_000 }).then(() => true, () => false);
   if (asked7c) { await card7c.getByLabel("Firm key").fill("sample-firm"); await card7c.getByLabel("Work email").fill(emailOf(OFFICER)); await card7c.getByRole("button", { name: "Sign in", exact: true }).click(); }
-  const done7c = await p7.locator(`${row7c} [data-upload-words='done']`).waitFor({ timeout: 120_000 }).then(() => true, () => false);
+  const done7c = await p7.locator(`${row7c} [data-upload-words='done']`).waitFor({ state: "attached", timeout: 120_000 }).then(() => true, () => false);
   await p7.unroute(`**${UPLOADS}`); await p7.unroute(`**${UPLOADS}/*`);
   ok("R1.64 W7 (Copilot): a 401 mid-file asks for the sign-in on the line (focus in the card); signed in, the same upload resumes and finishes: one upload created, the file on the line once with the original's sha256",
     asked7c && focus7c && done7c && posts7c === 1 && onLine(line7c.id) === `1|${sha(doc7c)}|${OFFICER}` && fileRows() === files7c + 1, { asked7c, focus7c, done7c, posts7c, line: line7c && onLine(line7c.id) });

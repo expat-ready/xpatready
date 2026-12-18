@@ -3,7 +3,7 @@
 // person control (the Studio's demo menu stays out of it, P-35): every call goes through `staffApi`'s bearer token.
 // Until someone is signed in it shows the sign-in card; a session ended by a newer sign-in shows "Signed in elsewhere".
 import * as React from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
@@ -15,7 +15,9 @@ import { hubSectionOf, normPath, SETTINGS_PATH, underSettings } from "./settings
 import { SettingsMenu } from "./settings/settings-menu";
 import { actAsSession, useDemoOn } from "@/lib/api";   // DEMO-MENU: the Demo group only where /api/demo is served; QA-1302: the session is the person
 import { useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1
-import { signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
+import { pendingArrival, settleArrival, signOutStaff, staffApi, StaffApiError, useLocalSignIn, useMe, useRestoringSession, useSessionEnd, useStaffToken } from "./session";
+import { ACCOUNT_SECTIONS, visibleSections } from "./account-sections";   // SIGNIN-LANDING: which pages a role opens
+import { useTabActive } from "@/components/workspace";
 import { PasswordSignIn } from "./password-sign-in";
 import { SignedInElsewhere } from "./signed-in-elsewhere";
 import { signOutHere } from "@/lib/sync/drafts";
@@ -30,6 +32,7 @@ import { TasksCount } from "./tasks/badge";   // PF-29f p4: the Tasks entry's co
 import { firmWords, logoPath, personWords } from "./header-identity";   // IR-3: names, never the key or an email prefix
 import { useHeaderFirm } from "./header-firm";   // IR-3: the firm's name and logo read
 import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03: the page fails below the small menu, which stays
+import { pageCrumb } from "./nav-config";   // BASICS-SWEEP-NAV: the page's own crumb (a line of its own: the nav-config import above is changed by an open PR)
 
 /** FO-4's sign-in card (moved here from sales-frame.tsx). PF-4bs part 3a: email and password, then the authenticator code
  *  (PasswordSignIn, part 2a's doors); below it, PF-4's local stand-in (firm key and email), refused by any server not on
@@ -76,6 +79,43 @@ export function SignInCard({ failed, focus, embedded, again, goal }: { failed?: 
   );
 }
 
+/** SIGNIN-LANDING (R1.80, P-1073): may a person with these keys open this staff address? A case's or a client's own page
+ *  needs its show key; a page of the menu that needs a key (Team, Branding, Plan and billing, …; the entry the address
+ *  sits under) needs that key, as the menu shows it (visibleSections); every other address is the page's own to answer. */
+/** A case's or a client's own page (not the lists): opening the record needs its show key (#7540's Sales / Intake sees the
+ *  lists only, SA-6-56); every role seeded today holds both. */
+const RECORD_KEYS: readonly [RegExp, string][] = [[/^\/cases\/clients\/[^/]+/i, "agent/client:show"], [/^\/clients\/[^/]+/i, "agent/client:show"], [/^\/cases\/(?!clients(\/|$))[^/]+/i, "agent/case:show"]];
+export function mayOpen(pathname: string, keys: readonly string[]): boolean {
+  const p = normPath(pathname);
+  const record = RECORD_KEYS.find(([re]) => re.test(p));
+  if (record) return keys.includes(record[1]);
+  const hit = ACCOUNT_SECTIONS.filter((s) => p === s.path || p.startsWith(`${s.path}/`)).sort((a, b) => b.path.length - a.path.length)[0];
+  return !hit || visibleSections([hit], keys).length === 1;
+}
+/** Home's note after a refused deep link: the address that was asked for (router state; Home reads it). */
+export type LandingState = { notOpened?: string };
+/** SIGNIN-LANDING: where a sign-in opens, decided once the person is known (session.ts says how they arrived): the same
+ *  person again keeps the page; a deep link (the address asked for while nobody was signed in here) opens when this role
+ *  may open it; anyone else, and a deep link the role may not open, lands on /home (with a plain note for the refused
+ *  link). True while it is decided, so the page is never drawn (or read) for a person who is about to leave it. Only the
+ *  shown workspace tab decides. */
+export function useSignInLanding(who: Me | undefined): boolean {
+  const navigate = useNavigate(), loc = useLocation(), shown = useTabActive();
+  const [, decided] = React.useState(0);
+  const waiting = !!who && shown && pendingArrival() !== null;
+  React.useLayoutEffect(() => {
+    if (!who || !shown) return;
+    const a = pendingArrival();
+    if (!a) return;
+    settleArrival();
+    const home = normPath(loc.pathname) === "/home";
+    if (home || a === "same" || (a === "deep-link" && mayOpen(loc.pathname, who.keys))) { decided((n) => n + 1); return; }
+    const state: LandingState | null = a === "deep-link" ? { notOpened: loc.pathname } : null;
+    navigate("/home", { replace: true, state });
+  }, [who, shown, loc.pathname, navigate]);
+  return waiting;
+}
+
 const MeCtx = React.createContext<Me | null>(null);
 /** The signed-in staff member (inside PlatformFrame only). */
 export const usePlatformStaff = () => React.useContext(MeCtx)!;
@@ -84,8 +124,11 @@ export const usePlatformStaff = () => React.useContext(MeCtx)!;
  *  corporate-cases limit is not 0); false while it is asked, when it cannot be read, and for a person who may not see cases,
  *  so the Corporate section never flashes on a firm without it. */
 export function useCorporateOn(): boolean {
-  const token = useStaffToken();
-  const q = useQuery({ queryKey: ["pf", "corporate-module", token], enabled: !!token, retry: 2 /* break m5: one failed read does not hide the section */, staleTime: 60_000,
+  const token = useStaffToken(), me = useMe();
+  // SALES-ROLE (review round 1, nit 5): a person who may not open cases (no agent/case:show) is not asked for it (a 403 on
+  // every page); the section stays hidden for them, as before.
+  const mayAsk = !!token && !!me.data && me.data.keys.includes("agent/case:show");
+  const q = useQuery({ queryKey: ["pf", "corporate-module", token], enabled: mayAsk, retry: 2 /* break m5: one failed read does not hide the section */, staleTime: 60_000,
     queryFn: async () => (await staffApi<{ on?: unknown }>("/runtime/corporate")).on === true });
   return q.data === true;
 }
@@ -144,7 +187,9 @@ function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; la
   // ADOPT-05 Q2 (the tech lead on #6626): the first crumb names the page's menu group ("Firm settings › Team"), from the nav config.
   // QA-1164: a page not found belongs to no area, so its trail is "Page not found" alone (never "My account" for /platform/x).
   const lost = crumbs.length === 1 && crumbs[0].label === NOT_FOUND_CRUMB && !crumbs[0].to;
-  useWhere([...(lost ? [] : [area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname)]), ...crumbs], back);
+  // BASICS-SWEEP-NAV: a menu entry's page that names no crumbs of its own (Clients, Cases) still ends its trail with its name.
+  const own = !area && !crumbs.length ? pageCrumb(loc.pathname) : null;
+  useWhere([...(lost ? [] : [area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname)]), ...(own ? [own] : []), ...crumbs], back);
   return null;
 }
 /** FO-3st1: a staff area other than My account (Bookings) inside this one session holder: its name on the place line and
@@ -206,6 +251,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
   // IR-3: the firm's own name and logo (a staff read: a new firm is still setting up, which the open door does not answer).
   const firm = useHeaderFirm(token, who?.firmId);
   const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
+  const landing = useSignInLanding(who);   // SIGNIN-LANDING: a new sign-in's page is decided before it is drawn
   return (
     <Frame area="outside" workspace={!!pageWho} pageBoundary nameOnPhone={!!pageWho} title={firmWords(pageWho ? firm.data?.name : null, pageWho?.firmKey ?? "")} logo={pageWho ? logoPath(firm.data?.logo ?? null, window.location.origin) : null} home="/home"
       controls={pageWho ? <>{pending.checked && !pending.terms ? <FindBox /> : null}{pending.checked && !pending.terms ? <NotificationBell /> : null}{pending.checked && !pending.terms && pageWho.keys.includes(SUPPORT_CREATE_KEY) ? <HelpButton /> : null}{/* QA-1331: below 640 px the name sits above Sign out (it was squeezed to one letter beside it), cut at Sign out's width
@@ -220,7 +266,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
       {!token && !kept ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
         : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} goal={signInGoal} />)
         : me.isError && !who && !kept ? <SignInCard failed={refused} />
-          : (!who || !pending.checked || !acting) && !kept ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
+          : (!who || !pending.checked || !acting || landing) && !kept ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
             : <><div hidden={!!pending.terms}><MeCtx.Provider value={pageWho!}>{area ? null : <AccountMenu me={pageWho!} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
                 const page = <RouteBoundary home={{ to: "/home", label: "Go to your home" }}>{children}</RouteBoundary>;
                 return !area && hubSectionOf(loc.pathname) ? <HubSection keys={pageWho!.keys}>{page}</HubSection> : page;

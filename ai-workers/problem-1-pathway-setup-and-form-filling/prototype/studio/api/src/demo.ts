@@ -24,6 +24,7 @@ import { Finder } from "./finder.ts";
 import { SAMPLE_CREATOR } from "./lifecycle.ts";
 import { linkSampleGuides } from "./guide-sources.ts";
 import { Sources } from "./sources.ts";
+import { readFormsAhead } from "./demo-read-ahead.ts";
 import { Studio } from "./studio.ts";
 import { draftSourceProblems } from "./source-register.ts";
 import { Forms } from "./forms.ts";
@@ -82,6 +83,8 @@ export const DEMO_ONLY = "This demo control works only in the demo workspace.";
 
 type SampleSetup = { key: string; participants: any[]; sources: string[]; import?: "release"; note: string; drop_documents?: { document_type: string; why: string }[] };
 type SampleNode = { key: string; label: string; locations: string[]; link?: string; setup?: SampleSetup; subcategories?: SampleNode[] };
+/** RESET-SIX-TIMING: how often settled() looks at a background run. */
+export const SETTLED_POLL_MS = 50;
 /** S7 (P-148): the six agreed combinations the Demo menu loads (samples/wave1.json). */
 export const SAMPLES_SIX = join(STUDIO, "samples", "wave1.json");
 type SixSetup = SampleSetup & { page: string | null; missing: { code: string; title: string; why: string }[]; lines?: SixLines };
@@ -375,38 +378,45 @@ export class Demo implements OnModuleInit {
       log.push(`pathway "${p.label}" (${p.type === "CORPORATE" ? "Corporate" : "Retail"}, Sample)`);
     }
     const official = new Set(officialFiles());
-    const setUp = async (node: { programNodeKey: string; label: string }, path: string, c: SixSetup) => {
-      const comp = await this.studio.createCombination(actor, { programKey: node.programNodeKey, label: node.label, key: c.key, participants: c.participants, description: c.note, sourceBasis: "ILLUSTRATIVE", basisNote: c.note });
-      // QA-207: the configured checkpoint may file another edition of a form (ROW17, features/checkpoint/170-new-edition.ts),
-      // by its own official file.
-      const sources = c.sources.map((f) => opts.swap?.[f] ?? f);
-      const absent = sources.filter((f) => !official.has(f));
-      const refused: { code: string; why: string }[] = [];
-      for (const f of sources.filter((x) => official.has(x))) {
-        const r = await timed("form intake (read code, edition, checksum)", () => this.intake.sample(actor, comp.id, f));
-        if (!r.attachmentId) refused.push({ code: f, why: r.message }); // the intake's own words: shown, never hidden
-        else if (r.attachmentStatus === "RECOGNISED") await timed("form read (form fields)", () => this.sources.read(actor, r.attachmentId!));
-      }
-      const missing = [...(c.missing ?? []).map((m) => ({ code: m.code, why: m.why })), ...refused];
-      made.push({ id: comp.id, label: path, page: c.page ?? null, missing, files: sources.length - absent.length - refused.length, absent, lines: c.lines });
-      const out = [...absent, ...missing.map((m) => m.code)];
-      log.push(`  ${path}: ${sources.length - absent.length - refused.length} official files through the form intake${out.length ? `; Not found · Upload PDF: ${out.join(", ")}` : ""}`);
-    };
-    for (const p of sample.programs) {
-      const prog = await this.studio.createNode(actor, { kind: "PROGRAM", label: p.label, parentKey: p.pathway, key: p.key, description: p.description, sourceBasis: "ILLUSTRATIVE" });
-      nodes++;
-      log.push(`program "${prog.label}" (Sample)`);
-      for (const cat of p.categories) {
-        const node = await this.studio.createNode(actor, { kind: "STREAM", label: cat.label, parentKey: prog.programNodeKey, key: cat.key, sourceBasis: "ILLUSTRATIVE", allowedLocations: cat.locations, linkLabel: cat.link });
-        nodes++;
-        for (const sub of cat.subcategories ?? []) {
-          const leaf = await this.studio.createNode(actor, { kind: "CATEGORY", label: sub.label, parentKey: node.programNodeKey, key: sub.key, sourceBasis: "ILLUSTRATIVE", allowedLocations: sub.locations, linkLabel: sub.link });
-          nodes++;
-          if (sub.setup) await setUp(leaf, `${p.label} › ${cat.label} › ${sub.label}`, sub.setup as SixSetup);
+    // RESET-SIX-TIMING: every official form the six will read, read ahead a few at a time and once per file (demo-read-ahead.ts)
+    const forms: string[] = [];
+    const listed = (c: { setup?: unknown }) => { if (c.setup) forms.push(...(c.setup as SixSetup).sources.map((f) => opts.swap?.[f] ?? f).filter((f) => official.has(f))); };
+    for (const p of sample.programs) for (const cat of p.categories) { for (const sub of cat.subcategories ?? []) listed(sub); listed(cat); }
+    const endReadAhead = readFormsAhead(forms);
+    try {
+      const setUp = async (node: { programNodeKey: string; label: string }, path: string, c: SixSetup) => {
+        const comp = await this.studio.createCombination(actor, { programKey: node.programNodeKey, label: node.label, key: c.key, participants: c.participants, description: c.note, sourceBasis: "ILLUSTRATIVE", basisNote: c.note });
+        // QA-207: the configured checkpoint may file another edition of a form (ROW17, features/checkpoint/170-new-edition.ts),
+        // by its own official file.
+        const sources = c.sources.map((f) => opts.swap?.[f] ?? f);
+        const absent = sources.filter((f) => !official.has(f));
+        const refused: { code: string; why: string }[] = [];
+        for (const f of sources.filter((x) => official.has(x))) {
+          const r = await timed("form intake (read code, edition, checksum)", () => this.intake.sample(actor, comp.id, f));
+          if (!r.attachmentId) refused.push({ code: f, why: r.message }); // the intake's own words: shown, never hidden
+          else if (r.attachmentStatus === "RECOGNISED") await timed("form read (form fields)", () => this.sources.read(actor, r.attachmentId!));
         }
-        if (cat.setup) await setUp(node, `${p.label} › ${cat.label}`, cat.setup as SixSetup);
+        const missing = [...(c.missing ?? []).map((m) => ({ code: m.code, why: m.why })), ...refused];
+        made.push({ id: comp.id, label: path, page: c.page ?? null, missing, files: sources.length - absent.length - refused.length, absent, lines: c.lines });
+        const out = [...absent, ...missing.map((m) => m.code)];
+        log.push(`  ${path}: ${sources.length - absent.length - refused.length} official files through the form intake${out.length ? `; Not found · Upload PDF: ${out.join(", ")}` : ""}`);
+      };
+      for (const p of sample.programs) {
+        const prog = await this.studio.createNode(actor, { kind: "PROGRAM", label: p.label, parentKey: p.pathway, key: p.key, description: p.description, sourceBasis: "ILLUSTRATIVE" });
+        nodes++;
+        log.push(`program "${prog.label}" (Sample)`);
+        for (const cat of p.categories) {
+          const node = await this.studio.createNode(actor, { kind: "STREAM", label: cat.label, parentKey: prog.programNodeKey, key: cat.key, sourceBasis: "ILLUSTRATIVE", allowedLocations: cat.locations, linkLabel: cat.link });
+          nodes++;
+          for (const sub of cat.subcategories ?? []) {
+            const leaf = await this.studio.createNode(actor, { kind: "CATEGORY", label: sub.label, parentKey: node.programNodeKey, key: sub.key, sourceBasis: "ILLUSTRATIVE", allowedLocations: sub.locations, linkLabel: sub.link });
+            nodes++;
+            if (sub.setup) await setUp(leaf, `${p.label} › ${cat.label} › ${sub.label}`, sub.setup as SixSetup);
+          }
+          if (cat.setup) await setUp(node, `${p.label} › ${cat.label}`, cat.setup as SixSetup);
+        }
       }
-    }
+    } finally { endReadAhead(); }
     await this.db.programDef.updateMany({ where: { workspaceId }, data: { createdBy: SAMPLE_CREATOR } });
     // The sample family stays: preview test data, never configuration (plan "Technical choices").
     const fam = sampleFamilyFacts();
@@ -518,12 +528,13 @@ export class Demo implements OnModuleInit {
     return { ...six, sample: "configured", seconds: (Date.now() - t0) / 1000, checkpoint: rows, ...ctx.result, timings, log };
   }
 
-  /** Waits for a background run (form finder or AI batch) to end; a run still going after 3 minutes is reported as such. */
+  /** Waits for a background run (form finder or AI batch) to end; a run still going after 3 minutes is reported as such.
+   *  RESET-SIX-TIMING: looked at every 50 ms (was 400 ms: each of the six's short finder replays waited a whole look). */
   private async settled(batchId: string): Promise<{ status: string; message: string }> {
     for (const until = Date.now() + 180_000; Date.now() < until;) {
       const b = await this.db.aiBatch.findUnique({ where: { id: batchId }, select: { status: true, message: true } });
       if (!b || !["QUEUED", "RUNNING"].includes(b.status)) return { status: b?.status ?? "GONE", message: b?.message ?? "" };
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, SETTLED_POLL_MS));
     }
     return { status: "RUNNING", message: "Still running: watch it on the AI work page." };
   }

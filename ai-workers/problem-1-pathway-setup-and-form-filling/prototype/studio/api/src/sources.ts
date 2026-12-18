@@ -33,6 +33,7 @@ import { cleanLabel, labelProblem } from "../../contracts/programs.ts";
 import { START } from "../../contracts/start-setup.ts";
 import { ACTORS, Audit, Db, fail, need, NODE, OFFICIAL, PROTOTYPE, PY, ROOT, SOLUTION, starterOf, STUDIO, VAR, VAR_ROOT, Workspace, type Actor } from "./core.ts";
 import { forgetDeletion } from "./library-deletions.ts";
+import { readForm } from "./demo-read-ahead.ts";
 const ACTOR_BY_ID = (id: string) => ACTORS.find((a) => a.id === id) ?? ACTORS[0];
 /** The library revision a comparison was made against: every definition key, version and status. A different revision
  *  at apply time means the comparison is stale (D280). */
@@ -200,7 +201,8 @@ export class Sources {
     if (approved && !(existsSync(join(APPROVED_DIR(), `${a.sha256}.approval.json`)) && existsSync(join(APPROVED_DIR(), `${a.sha256}.pdf`)))) recordApproval(approved, readFileSync(resolve(ROOT, a.storedPath)));
     const job = await this.db.draftingJob.create({ data: { workspaceId: a.workspaceId, combinationId: a.combinationId, attachmentId, kind: "read_form", mode: "LOCAL", status: "RUNNING", message: "Reading the form's fields on this computer (no AI)", startedBy: actor.id } });
     try {
-      const { stdout } = await run(PY, ["-I", join(STUDIO, "tools", "read_form.py"), ...(approved ? ["--approved", APPROVED_DIR(), a.sha256] : [a.officialFile!])], { cwd: ROOT, timeout: 120_000 });
+      // RESET-SIX-TIMING: an official file a sample load read ahead takes that answer (demo-read-ahead.ts; the same call, once)
+      const { stdout } = approved ? await run(PY, ["-I", join(STUDIO, "tools", "read_form.py"), "--approved", APPROVED_DIR(), a.sha256], { cwd: ROOT, timeout: 120_000 }) : await readForm(a.officialFile!);
       const r = JSON.parse(stdout.trim().split("\n").pop()!);
       if (!r.ok) throw new Error(r.error ?? r.status);
       await this.db.sourceAttachment.update({ where: { id: a.id }, data: { status: "READ", statusDetail: `Read: ${r.summary.entry_fields_bound} form fields, ${r.summary.required_fields} required, ${r.summary.choice_fields_with_options} with answer lists, ${r.summary.row_groups_fixed} repeating rows, ${r.summary.barcodes} barcodes. Next: draft its field map with AI.`, inventoryFile: r.inventory_file, inventorySummary: r.summary } });

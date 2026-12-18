@@ -257,5 +257,9 @@ export function LeadPage() {
   const { id = "" } = useParams();
   const from = (useLocation().state as { from?: string } | null)?.from;
   const back = { to: from && from !== "unassigned" ? `/front-office/leads?view=${from}` : "/front-office/leads", label: "Leads" };
-  return <SalesFrame crumbs={[{ label: "Leads", to: back.to }, { label: "Lead" }]} back={back}><LeadBody id={id} /></SalesFrame>;
+  // BASICS-SWEEP-NAV N9: the trail, and so the workspace tab, ends with the lead's name as its heading does (two open leads
+  // were two tabs both named "Lead"); "Lead" until the body's read is in (the cached read, as ProspectPage reads its type).
+  const cached = useQuery({ queryKey: ["fo", "leads", "one", id], enabled: false, queryFn: (): Promise<Lead> => Promise.reject(new Error("read by the body")) }).data;
+  const name = cached ? [cached.person.givenNames, cached.person.familyName].filter(Boolean).join(" ") || null : null;
+  return <SalesFrame crumbs={[{ label: "Leads", to: back.to }, { label: name ?? "Lead" }]} back={back}><LeadBody id={id} /></SalesFrame>;
 }

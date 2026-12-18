@@ -2,10 +2,13 @@
 // Simulated people, no passwords (scaffolding for the team's three sign-in pages, SA-07 §3.0; P-33). Four cards, the
 // first person of each stage of the journey; the rest under "More people", in the team's three groups. A page, not a
 // gate (P-484 (3)): it is where a walk starts; a stored person this workspace does not know is sent here (BR-6).
+// STAGING-NO-PICKER (QA-1395; P-1045 "No role picker", PF-123): only a Local copy keeps the picker. Off a local copy (the
+// switch #7491's gate uses: useLocalCopy, GET /api/demo/status) /sign-in is the firm's sign-in card in the firm's frame, as
+// signed-out /home is, and a signed-in firm member is sent on to /home; no simulated person is offered, chosen or stored.
 import * as React from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { Check } from "lucide-react";
-import { getActor, personChosen, setActor, useActorId, useApi } from "@/lib/api";
+import { getActor, personChosen, setActor, useActorId, useApi, useLocalCopy } from "@/lib/api";
 import { FIRST_FOUR, GROUP_WORDS, homeOf, PEOPLE, personOf, staffPagesOf, type Group, type Person } from "@/lib/simulated-people";
 import { signInSimulatedStaff, endPickerSession } from "@/modules/platform/session";   // SE-2
 import { Frame } from "@/components/frame";
@@ -13,13 +16,26 @@ import { FoldOut } from "@/components/fold-out";
 import { Notice, Pill } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { unSimulated, useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1: the pill only on a local copy, never while recording
+import { lazyPage, PageLoading } from "@/modules";
 
+// ADOPT-04: the staff frame's code loads on first use (as sign-in-gate.tsx).
+const PlatformFrame = lazyPage(() => import("@/modules/platform/frame").then((m) => m.PlatformFrame));
+
+/** /sign-in: the person picker on a Local copy only; anywhere else the firm's own sign-in (QA-1395). Nothing is drawn
+ *  until the copy has answered which it is, so staging never shows the picker for a moment. */
 export function SignInPage() {
+  const local = useLocalCopy();
+  React.useEffect(() => { document.title = "Sign in · ExpatReady"; }, []);
+  if (local === undefined) return <PageLoading />;
+  return local ? <PersonPicker /> : <PlatformFrame crumbs={[{ label: "Sign in" }]}><Navigate to="/home" replace /></PlatformFrame>;
+}
+
+/** BK-4a's picker (a Local copy). */
+function PersonPicker() {
   const id = useActorId();
   const nav = useNavigate();
   const known = !!personOf(id);
   const current = personChosen() && known ? id : null;
-  React.useEffect(() => { document.title = "Sign in · ExpatReady"; }, []);
   const demoChrome = useDemoChrome();   // IR-1
   const recording = useRecording();   // F-10 (QA-1300): no "Simulated" words while recording (IR-1)
   // BK-5 PR 2 (concept §9, challenge m4): a person with the author duty starts a walk on Demo › Starting points; everyone

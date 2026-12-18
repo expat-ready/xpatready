@@ -90,3 +90,5 @@ export function storedReadable(f: { checked?: boolean; value_type: string | null
 }
 /** The note under a field whose stored answer cannot be read. */
 export const unreadableWords = (v: unknown) => `The stored answer “${String(typeof v === "string" ? v : JSON.stringify(v)).slice(0, 60)}” cannot be read: answer again. Until then it is shown as missing.`;
+/** QA-889: the History fold-out's title counts its runs in words: "History (1 run)", "History (3 runs)", "History (20+ runs)". */
+export const historyWords = (n: number, more: boolean) => `History (${n}${more ? "+" : ""} ${n === 1 && !more ? "run" : "runs"})`;

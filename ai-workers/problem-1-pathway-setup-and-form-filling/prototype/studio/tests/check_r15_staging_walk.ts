@@ -53,23 +53,40 @@
 // 40 s, before the recording starts) for the start of a 30-second code step, so the code is typed without a pause on
 // screen. The same budget holds. Without --film nothing changes. Test: tests/check_film_staging_signin.ts.
 //   ... | tsx studio/tests/check_r15_staging_walk.ts https://staging.lab.expatready.com --film
+// Phone mode (P-1080, Lead 10's addendum to the qa retest of 18 Dec; the founder's "Add phone staging walk"): with --phone
+// after the URL the walk does none of the steps above. In a 390 × 844 touch browser it signs in as the smoke staff user
+// (the same password, code and budget as step 1), opens Home and judges it as a person on a phone would
+// (phone-look.ts: no sideways scroll, no cut or off-screen text, no overlap, controls of 24 × 24 px or more,
+// focus visible, axe with no serious or critical violation), keeps one masked screenshot (phone-m5-home.png in
+// WALK_SHOTS), and signs out. Moments 1-4 of P-1080 (the client link, the questionnaire, an upload, signing) are SKIP
+// lines naming why staging cannot show them today (no client sign-in on staging: the client identity service's own
+// words; staging-personas-2026-12-17.md); the qa lane's phone_390_moments.ts walks them on a copy. A moment
+// that does not pass is a FAIL line and the run stays green (P-1080: a phone FAIL is logged and filmed on desktop, never
+// blocks the take); a run that reaches no verdict (a bad secret, a self-signed staging, a sign-in that fails, past the
+// budget) exits 1. Test: check_phone_staging_walk.ts. (Files named, never folder by folder: select-suites.mjs reads a
+// folder beside its parent as a use of every file in it.)
+//   ... | tsx studio/tests/check_r15_staging_walk.ts https://staging.lab.expatready.com --phone
 import { createHmac, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { compareDecoys, realShape, type Start } from "./lib/passkey-decoy-probe.ts";
+import { phoneContext, phoneLook } from "./lib/phone-look.ts";
 
 /** Report only on its first runs; "fail" once the tech lead says so. */
 const WALK_GATE = "warn" as "warn" | "fail";
 const arg = process.argv[2];
 /** Film mode: one video of the sign-in, nothing else (the header's "Film mode"). */
 const FILM = process.argv.length === 4 && process.argv[3] === "--film";
-if (!arg || arg.startsWith("--") || (process.argv.length !== 3 && !FILM)) { console.error("usage: check_r15_staging_walk.ts <url> [--film]   (the secret's JSON on stdin)"); process.exit(2); }
+/** Phone mode: Home at 390 × 844 judged as on a phone, nothing else (the header's "Phone mode"). */
+const PHONE = process.argv.length === 4 && process.argv[3] === "--phone";
+if (!arg || arg.startsWith("--") || (process.argv.length !== 3 && !FILM && !PHONE)) { console.error("usage: check_r15_staging_walk.ts <url> [--film | --phone]   (the secret's JSON on stdin)"); process.exit(2); }
 const base = new URL(arg);
 if (base.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(base.hostname)) { console.error("check_r15_staging_walk: the URL must be HTTPS"); process.exit(2); }
 const BASE = base.origin;
 if (process.env.SMOKE_INSECURE === "1" && FILM) { console.log("FAIL  film: staging has a self-signed certificate (STAGING_SELF_SIGNED=1): a film of a certificate warning is no film; nothing was opened and nobody signed in"); process.exit(1); }
+if (process.env.SMOKE_INSECURE === "1" && PHONE) { console.log("FAIL  phone: staging has a self-signed certificate (STAGING_SELF_SIGNED=1): no verdict; nothing was opened and nobody signed in"); process.exit(1); }
 if (process.env.SMOKE_INSECURE === "1") { console.log("SKIP  walk: staging has a self-signed certificate (STAGING_SELF_SIGNED=1), and browsers refuse passkeys behind a certificate error: nothing to prove"); process.exit(0); }
 /** Every sign-in and sign-out starts within this time from the start (the deploy's smoke test, above). */
 const BUDGET_MS = 240_000, STARTED = Date.now();
@@ -96,6 +113,7 @@ function unbase32(s: string): Buffer | null {
 const EMAIL = typeof secret?.email === "string" ? secret.email : "", PASSWORD = typeof secret?.password === "string" ? secret.password : "";
 const KEY = typeof secret?.totpKey === "string" ? unbase32(secret.totpKey) : null;
 if (FILM && (!EMAIL || !PASSWORD || !KEY || KEY.length > 64 || EMAIL.length < 6 || PASSWORD.length < 6)) { console.log("FAIL  film: the secret on stdin is not a JSON object with the text fields email and password (6 characters or more each) and a base32 totpKey: nothing was opened and nobody signed in"); process.exit(1); }
+if (PHONE && (!EMAIL || !PASSWORD || !KEY || KEY.length > 64)) { console.log("FAIL  phone: the secret on stdin is not a JSON object with the text fields email, password and a base32 totpKey: no verdict, nobody signed in"); process.exit(1); }
 if (!EMAIL || !PASSWORD || !KEY || KEY.length > 64) { warn("the secret on stdin is not a JSON object with the text fields email, password and a base32 totpKey"); process.exit(WALK_GATE === "fail" ? 1 : 0); }
 function totp(key: Buffer, step: number) {
   const c = Buffer.alloc(8); c.writeBigUInt64BE(BigInt(step));
@@ -335,11 +353,13 @@ async function film(): Promise<number> {
     at = "signing out";
     if (!inBudget()) throw new Error("budget");
     await q.getByRole("button", { name: "Sign out" }).click({ timeout: 15_000 });
-    await card();
+    // SIGNIN-LANDING (R1.80): Sign out opens the front door; a browser still holding a sign-in mark hands / on to /home's
+    // sign-in card (IR-12 BR-1). Either is signed out with no page kept.
+    await q.locator("[data-door-sign-in]").first().or(q.getByRole("heading", { name: "Sign in to your firm" })).first().waitFor({ timeout: 30_000 });
     inSession = false;
     await hold(1_000);
     if (await seen(true)) throw new Error("watch");
-    ok("Home held 3 seconds, then Sign out: the sign-in card");
+    ok("Home held 3 seconds, then Sign out: the front door or the sign-in card");
   } catch (e) {
     // never an error's own words (Playwright's call log can quote what was typed): the step, the kind, a known state
     const kind = e instanceof Error && e.message === "budget" ? `past the walk's ${BUDGET_MS / 1000}-second budget` : e instanceof Error && (e.name === "TimeoutError" || e.message === "timeout") ? "timed out" : "stopped";
@@ -365,6 +385,40 @@ async function film(): Promise<number> {
   return end();
 }
 if (FILM) process.exit(await film());
+
+// ------------------------------------------------------------------ phone mode (P-1080)
+/** Home on a phone: see the header's "Phone mode". Returns the exit code: 1 only when no verdict was reached. */
+async function phone(): Promise<number> {
+  const say = (w: string) => console.log(w);
+  for (const [m, what] of [["M1", "the client opens the client link"], ["M2", "the questionnaire, filled and saved"], ["M3", "a document upload"], ["M4", "signing"]] as const)
+    say(`SKIP  phone: ${m} ${what}: not on staging today (no client can sign in there: client sign-in is not set up on the AWS copy); walked on a copy by the qa lane's phone_390_moments.ts`);
+  const ctx = await phoneContext(browser, { ignoreHTTPSErrors: false });
+  const q = await ctx.newPage(); q.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
+  let verdict = false, inSession = false;
+  try {
+    // passwordSignIn reports its own stop through warn(); here a stop is no verdict, so it is said again as a FAIL
+    if (!(await passwordSignIn(q))) { say("FAIL  phone: M5 staff Home on a phone: the sign-in at 390 × 844 did not reach the signed-in page (the WARN line above says where it stopped): no verdict"); return 1; }
+    inSession = true;
+    await q.goto(`${BASE}/home`);
+    const home = await q.locator("main h1").first().filter({ hasText: /^Home$/ }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+    if (!home) { say("FAIL  phone: M5 staff Home on a phone: signed in, but /home showed no \"Home\" heading in 30 seconds: no verdict"); await snap(q, "phone-m5-home"); return 1; }
+    verdict = true;
+    const look = await phoneLook(q);
+    await snap(q, "phone-m5-home");
+    const facts = `sideways scroll ${look.hscroll} px; focus ${look.focus}; axe serious ${look.axe.length}`;
+    say(look.pass ? `PASS  phone: M5 staff Home on a phone (390 × 844): ${facts}` : `FAIL  phone: M5 staff Home on a phone (390 × 844): ${look.problems.join("; ")} (${facts}); report only (P-1080: filmed on desktop, logged as a bug)`);
+    return 0;
+  } catch (e) {
+    say(`FAIL  phone: M5 staff Home on a phone: stopped (${String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160)})${verdict ? "" : ": no verdict"}`);
+    return verdict ? 0 : 1;
+  } finally {
+    if (inSession && inBudget()) await q.getByRole("button", { name: "Sign out" }).first().click({ timeout: 10_000 }).catch(() => undefined);
+    await browser.close().catch(() => undefined);
+    if (errors.length) say(`INFO  phone: page errors: ${errors.slice(0, 3).join(" | ")}`);
+    say(verdict ? `staging phone walk: a verdict for M5 against ${BASE}; M1-M4 not on staging today` : `staging phone walk: no verdict against ${BASE}`);
+  }
+}
+if (PHONE) process.exit(await phone());
 
 let before = -1, added = false, removed = false;
 const ctx = await newContext();
@@ -398,10 +452,15 @@ try {
   // 3. Sign out
   if (!inBudget()) { warn(`Sign out: past the walk's ${BUDGET_MS / 1000}-second budget, so the passkey steps were not tried`); throw new Error("stop"); }
   await p.getByRole("button", { name: "Sign out" }).click();
-  const out = await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  // SIGNIN-LANDING (R1.80): Sign out opens the front door (its "Sign in" opens the card), or /home's card (IR-12 BR-1).
+  const door = p.locator("[data-door-sign-in]").first(), cardHeading = p.getByRole("heading", { name: "Sign in to your firm" });
+  const out = await door.or(cardHeading).first().waitFor({ timeout: 30_000 }).then(async () => {
+    if (await door.isVisible().catch(() => false)) await door.click();   // the front door: its Sign in opens the card
+    return cardHeading.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  }, () => false);
   await snap(p, "signed-out");
-  if (!out || (await p.locator("[data-account]").count())) { warn("Sign out: the sign-in card did not come back"); throw new Error("stop"); }
-  pass("signed out: the sign-in card");
+  if (!out || (await p.locator("[data-account]").count())) { warn("Sign out: the front door and its sign-in card did not come"); throw new Error("stop"); }
+  pass("signed out: the front door, then the sign-in card");
 
   // 4. Sign in with a passkey. Its session's sign-in time is whole seconds and the sign-out's revocation milliseconds, so a
   //    sign-in in the same second as the sign-out would be refused (identity/service.ts; #6442 review r1): wait past it.
