@@ -2,22 +2,34 @@ Title: screens: R1.80 ELIG-OFF-CASE — the eligibility check is switched off on
 
 **What and why.**
 Founder's decision P-1095 (3), 18 Dec, word for word: "CR-283 the eligibility check is switched off on the case; the engine stays for the AG-03 qualifier (Unconfirmed: no counsel)." The team's rule (15 Dec set): "No eligibility or score on a case (AG07-D49)." Brief: Lead 21, `night/briefs/2026-12-18-16.md` on `lead/2026-12-18-l21b`. Film 1 needs it.
-Start condition: #7634 merged; #7679 (also edits the case page) in the merge queue. Until #7679 merges this branch holds the test only; the case page is not edited.
+Start condition met: #7634 and #7679 merged (#7679 at 20:38 IST); main merged in (f968cfb8), then the case page change (d97d5383).
 
 **Plan.**
 1. The Done-when test `tests/check_elig_off_case_browser.ts`, failing on main first (done: 10/18, exit 1, below).
-2. After #7679 merges, from the new main: `cases.tsx` drops the card and the page; `/cases/:id/eligibility` redirects to `/cases/:id`. The web page files (`eligibility.tsx`, `eligibility-scores.tsx`) go out with it; engine, data, API routes, migrations and stored runs stay.
-3. The other places on a case that show an eligibility answer (list below): the case timeline stops listing case check runs and overrides (the audit lines stay stored).
-4. Tests that walk the case's eligibility page: each moved to the lead's assessment or turned into "it is gone", listed with why.
-5. Reviewer, pack on a fresh isolated copy, label.
+2. `cases.tsx` drops the card and the page; `/cases/:id/eligibility` lands on `/cases/:id` (`ToCase`, inside `KnownCase`, so a wrong id still gets Page not found). The web page files `eligibility.tsx` and `eligibility-scores.tsx` are removed (nothing else imported them); engine, data, API routes (`/api/runtime/cases/:id/assessments` …), migrations and stored runs stay. `eligibility-fails.ts` and `eligibility-unconfirmed.ts` stay (pure helpers the API-level tests import). (done, d97d5383)
+3. The case timeline (Notes) stops listing case check runs and overrides (`timeline.ts`, entities `assessment`, `assessment_override`; the audit lines stay stored). (done)
+4. Tests that walked the case's eligibility page: moved to "it is gone", or removed with the reason (list below). (done)
+5. Suites, reviewer, pack on a fresh isolated copy, label.
 
 **Places on a case that show an eligibility answer (brief step 3):**
 * The case page card "Case check from confirmed facts (staff only)" with "Open case check", in Documents (`cases.tsx`): removed.
 * The page `/cases/:id/eligibility` (`eligibility.tsx`, `eligibility-scores.tsx`: outcomes, score table, "From the lead"): removed; the address lands on the case.
 * The case timeline under Notes (`api/src/case-notes/timeline.ts`): the audit lines "ran the case check on case …: Qualifies" and "overrode the case check result …": hidden from the case's timeline; kept in the audit log.
-* The case export (`api/src/case-export/firm-sections.ts`, sections "Eligibility assessments", "Assessment overrides", "Assessment reviews"): **not changed** (the brief: ask before changing an export). See Question 1.
+* The case export (`api/src/case-export/firm-sections.ts`, sections "Eligibility assessments", "Assessment overrides", "Assessment reviews"): **they stay** (Lead 21, on this PR: the export is the firm's record of what is stored; P-1095 (3) deletes nothing).
 * The client view: the client never saw the card or page (staff only); nothing to change.
-* The release-update notice on a case (`release-update.tsx`, the "Eligibility" rule-changes group of a newer release): a configuration change summary, not a result; see Question 2.
+* The release-update notice on a case (`release-update.tsx`, the "Eligibility" rule-changes group of a newer release): left as it is (Lead 21: a change of rules in a release, not a result for this person). The new test's case has no release update, so it never shows there.
+
+**Tests that walked the case's eligibility page (brief step 4):**
+* `check_cs106c_case_scores.ts`: the browser part (the case's points table and "From the lead" on `/cases/:id/eligibility`) now asserts, for a case from a won lead and a case without one, that the old address lands on the case and shows no points table, no "From the lead" and no score. The API part is unchanged (the scores stay in the API; the lead's own score table is walked by `check_fo15s_assessment_browser.ts` J6).
+* `check_qa140_release_number.ts`: the case check tab's release lines → the old address lands on the case with no case check release or run line. The API run's release label checks are unchanged.
+* `check_minor_batch_s2.ts` QA-304: the "rests on answers not confirmed" link on the page → the old address lands on the case with no such link.
+* `check_stray_case_notfound_browser.ts`: the real case's eligibility page "opens as before" → its old address lands on the case, never Page not found (a wrong id under `/eligibility` still shows Page not found).
+* `check_b148_words.ts`: the line that read the page's words from `eligibility.tsx` → the page file is gone and `cases.tsx` imports no case check card or page.
+* `tests/journeys/j_106.ts` W5: read "From the lead" from `eligibility.tsx` → reads `from_lead` in `api/src/assessments.ts` (the API keeps the lead's frozen result).
+* **Removed:** `check_c69_page_browser.cjs` — it walked only the case check page and card (Open, Run, Run again, Override, Mark reviewed, History, axe), which no longer exist by P-1095 (3); the "gone" side is `check_elig_off_case_browser.ts`; the API side of C6.9 (run, rerun, override, review, words) stays in `acceptance/C6.9.test.ts` and `check_c69_runs.ts`.
+* **Removed:** `check_b124_unconfirmed_browser.cjs` — it walked the page's line "Qualifies, on N answers not yet confirmed" with links to the Agent view; the page is gone. The rule stays tested without a screen: `check_b124_rests_on.ts` (engine `restsOn`) and `acceptance/C6.9.test.ts` C6.9-17 to C6.9-19 (`restingOn`). On Lead 21's question: that test never walked the "Unconfirmed: no counsel" words (it has none); the lead's assessment has no "answers not yet confirmed" step to move it to, and its disclaimer in each card is walked by `check_fo15s_assessment_browser.ts` J1.
+* `check_k13_names_browser.cjs` still visits `/cases/:id/eligibility` in its names walk; it now lands on the case, so the line stays as it is.
+* Other references: `tools/copy-lint.mjs` loses the allow line of the removed `eligibility-scores.tsx` (stale otherwise); `MODULE.rows/CS-106c.md` says the page and its test went; new row `MODULE.rows/ELIG-OFF-CASE.md`. `design/requirements-register/evidence.py` still names `eligibility-scores.tsx` for CS-106c (a design record, left for the Lead).
 
 **Checks and results.**
 * `tsx tests/check_elig_off_case_browser.ts` on an isolated copy of origin/main 05a5c7bc (screens_eligoff :4587, `PLATFORM_IDENTITY=local`): **exit 1, 10/18** — the card, its link to `/eligibility`, the words "Case check from confirmed facts … Can't tell yet", and the old address opening the case check page all fail as intended.
@@ -42,6 +54,6 @@ Why: the founder switched the eligibility check off on the case (P-1095 (3), CR-
 What could break: a bookmark to the old address (now lands on the case); tests that walked the case check page (moved or turned into "it is gone").
 
 **Questions** (each with my recommendation):
-1. The firm's case export still holds the "Eligibility assessments" sections. Recommendation: keep them for now (an export is a record of what is stored, and the brief says ask first); the tech lead or founder decides whether a case export drops them.
-2. The release-update notice on a case lists "Eligibility" rule changes of a newer release. Recommendation: leave it (it describes the release's configuration, not a result about this person), unless the tech lead reads AG07-D49 as covering it.
+1. Answered (Lead 21, yes): the case export's three sections stay.
+2. Answered (Lead 21, yes): the release-update notice stays.
 3. C6.9 (Case check from confirmed facts) is scored Works. **qa: C6.9 needs a re-score** once this merges (its screen is gone by decision; the engine and API stay).
