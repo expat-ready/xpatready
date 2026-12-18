@@ -285,3 +285,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7792 (CL-A): approved, Lead line posted on 9ac9abb0, full check running. It is added to the labels the founder is asked for; https://github.com/expat-ready/xpatready/pull/7800 then comes one slot later.
 * https://github.com/expat-ready/xpatready/pull/7730: UI-4b has one owner, the "UI-4b then UI-3a" session; it takes commit 93b8b81a (two Nits) with the wiring.
 * Main's part 18: the QA-AFTER-MERGE lane was asked at 21:56 to name the suite and run it twice; its answer comes on https://github.com/expat-ready/xpatready/pull/7799, "Main part 18:". No revert before that.
+
+## 22:14 IST, 18 Dec (Lead 21), check done 22:12
+* Merged: https://github.com/expat-ready/xpatready/pull/7736 (QA-1421) at 22:05. Estimates: https://github.com/expat-ready/xpatready/pull/7741 22:53, https://github.com/expat-ready/xpatready/pull/7796 22:56, https://github.com/expat-ready/xpatready/pull/7748 23:04, https://github.com/expat-ready/xpatready/pull/7680 00:02 (limit 01:53).
+* Main's part 18 on 62d5e928: `check_csd1_part3.ts` DW9 (the scan of an infected upload took over 60 s). It passed 3 of 3 fresh runs, two on today's main: no revert, no quarantine, bug QA-1490. Still to read: part 18 on 4d0c12d7.
+* https://github.com/expat-ready/xpatready/pull/7756 and https://github.com/expat-ready/xpatready/pull/7791 left the queue on a conflict in the bug lists; the QA-RETEST-FILM1-B lane resolves 7791 first, then 7756.
+* https://github.com/expat-ready/xpatready/pull/7787 (readiness as a state): reviewer's Approve posted. https://github.com/expat-ready/xpatready/pull/7788: Lead line on 05b179d7; after its merge the Lead corrects SI-1 in STAND-INS.md, SA-1B-197 and SA-1B-204 in register.csv, and evidence.py:87.
+* https://github.com/expat-ready/xpatready/pull/7764 (UI-7): approval line for 520dcbe9 waits for the founder, with UI-10's.
