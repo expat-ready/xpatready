@@ -95,3 +95,51 @@ Journey score: **9/10, pass**. Details: `journey-test-reviewer-2026-12-18.md` (t
 
 Reviewer: Changes 34961099212823a777270e13d95886717a8a851c
 Verdict: Changes 34961099212823a777270e13d95886717a8a851c
+
+---
+
+# Round 2 (diff only, P-277: diff-only second round)
+
+Head: 603aeb3f7d286f7cf69b9550ca8d9752090cbc16. Read: `git diff 34961099212823a777270e13d95886717a8a851c 603aeb3f7d286f7cf69b9550ca8d9752090cbc16` only (REVIEW.md §6.2).
+The diff changes tests, module records and the PR body. It does not touch app code (`web/src`, `api/src`), so the case screens are the same ones walked in round 1. The journey score stays **9/10, pass** (`journey-test-reviewer-2026-12-18.md`); there was nothing new to walk.
+
+**1 Important, 0 Nit, 1 Pre-existing**
+
+## Round 1 findings
+* **I1 (finding 1): fixed.** `tests/check_elig_off_case_browser.ts:100-102` keeps the first line of each `returning id`. The fo_lead insert now returns its id too. A new set-up line fails when either id is not a uuid. The history line reads `items` and needs at least one item with an `outcome`, which matches `front-office/assessment/service.ts:369` and `:100`. On my own fresh isolated copy (`run-suites.sh --only`, ports +11000): **20/20, exit 0**.
+* **I2 (finding 2): fixed, but the b106 move weakens two lines (see R2-1).**
+  * `check_stray_signin_gate_browser.ts:177`: G2 signs in at `/cases/:id`. G8 goes back to the same `at` at `:231-234`. On my copy: **99/99**. The CASES list at `:66` still lists `/cases/:id/eligibility` for the signed-out card, which is still right: a signed-out visit shows the card at that address.
+  * `check_b106_gates_browser.cjs:235-243`: J-A4 runs the case check through `POST /runtime/cases/:id/assessments`. The body `{person, reason}` and the principal's `subject_id` match `api/src/assessments.ts:117-122` and `:166`. On my copy: **69/69**.
+* **Nit 3 (module records): fixed.** `web/src/runtime/MODULE.md` no longer names `eligibility.tsx` or the drawers line. `MODULE.rows/CS-106c.md` names no removed file. The new `api/src/MODULE.cases.rows/ELIG-OFF-CASE.md` covers `timeline.ts`.
+* **Nit 4 (an empty timeline): fixed.** `check_elig_off_case_browser.ts:110` needs `lines.length > 0`.
+* **CI `fast` (check_stand_ins.ts):** `SI-1` is in `NOT_ON_SCREEN_YET` with its reason (`check_stand_ins.ts:17`). That is right: SI-1's only screens were the case check page and card, both removed. `STAND-INS.md:11` still describes SI-1 as the "Eligibility page". The PR body leaves that to the Lead; that is a record, not this PR's code.
+
+## New findings (in this diff)
+R2-1. **Important. The two "does not list the gate" lines in b106 can pass for the wrong reason.**
+* Bug class: a test that passes for the wrong reason. It is a regression in proof that this diff brings in.
+* Where: `tests/check_b106_gates_browser.cjs:242` returns the string `run refused: <status> …` when the run is not 201. With no gates it returns an empty string.
+* What follows: the two negative lines then pass on a run that never happened:
+  * `:249`, "a case opened before the release keeps its own release (no new gate)";
+  * `:265`, m1 "a case opened after it does not".
+* Why it matters: the browser walk this replaces waited for "Rules checked" (60 s), so a refused or empty run failed it. The API move dropped that guard.
+  * One concrete wrong pass: a regression in which the removal release ends up with no gates. The run is then refused ("This application's release has no eligibility rules yet", `assessments.ts:171`), and m1 still reads PASS.
+  * The positive lines `:247` and `:262` are not affected, because each needs the gate's label in the text.
+* Fix (one line): inside `run`, add `ok(\`J-A4 run on ${caseId}: 201 with gates\`, r.status === 201 && gates.length > 0, …)`. Or make `:249` and `:265` also need the other gate, "Passport number and expiry date on file (Sample)", in `t0`/`t3`.
+* Symptom or root cause: root cause (the guard that went with the browser wait).
+
+## Pre-existing
+* `product/tools/module-cards.py pr` fails with `api/src/MODULE.cases.md: 41 lines, over 40`. The card has 41 lines on origin/main (4d0c12d7) and this PR does not change it, so the failure is not from this diff. It belongs to a later row. The PR body says the same.
+
+## What was checked and held
+* All three changed suites ran on my own fresh isolated copy at this head: elig-off-case 20/20, sign-in gate 99/99 and b106 69/69, all exit 0. Live AI was off; cost US$0.
+* No stale reference to `/cases/:id/eligibility` is left as a walked page in the two moved tests.
+* The PR body lists both moves under "Tests that walked the case's eligibility page", as round 1 asked.
+
+## Could not check
+* The PR's CI run on 603aeb3f (I did not read the checks).
+* What `t0` and `t3` actually held in my run: `ok()` prints details only on failure. The draft count line ("Eligibility lines (1)") shows that one gate stays after the removal, so the lines very likely pass for the right reason today. The test does not prove it, which is R2-1.
+
+Round 2 is the last round without the tech lead's `Lead allows round 3:` line (REVIEW.md §6.3). One Important is open, so the verdict is Block; the tech lead decides. The fix is the one-line guard in R2-1.
+
+Reviewer: Block 603aeb3f7d286f7cf69b9550ca8d9752090cbc16
+Verdict: Block 603aeb3f7d286f7cf69b9550ca8d9752090cbc16

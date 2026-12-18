@@ -239,8 +239,10 @@ const setup = (file) => { try { return { code: 0, out: execFileSync(TSX, [file, 
     const view = await call("GET", `/runtime/cases/${caseId}`, undefined, OFFICER);
     const person = (view.body?.people ?? []).find((x) => x.role === "principal")?.subject_id;
     const r = await call("POST", `/runtime/cases/${caseId}/assessments`, { person, reason: "B106 J-A4 check (ELIG-OFF-CASE: through the API)" }, OFFICER);
-    if (r.status !== 201) return `run refused: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`;
-    return (r.body?.results ?? []).flatMap((x) => x.gates ?? []).map((g) => `${g.label} ${STATE[g.state] ?? g.state}`).join("\n");
+    const gates = (r.body?.results ?? []).flatMap((x) => x.gates ?? []);
+    // Review r2 R2-1: a refused run or one with no gate fails here, so a "not listed" line below never passes on no run.
+    ok(`J-A4 setup: the case check ran through the API with its gates (case ${String(caseId).slice(0, 8)})`, r.status === 201 && gates.length > 0, { status: r.status, body: JSON.stringify(r.body).slice(0, 300) });
+    return gates.map((g) => `${g.label} ${STATE[g.state] ?? g.state}`).join("\n");
   };
   const caseAfter = await openCase(`ACC-B106-after-${Date.now() % 100000}`);
   const t1 = await run(caseAfter);
