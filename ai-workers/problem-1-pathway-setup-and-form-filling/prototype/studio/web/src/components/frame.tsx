@@ -85,7 +85,7 @@ function PageCrumbs({ title }: { title?: string }) {
   return (
     <div className="mb-3 flex min-w-0 items-center gap-x-3 text-xs text-text-muted" data-where={area} data-page-crumbs>
       {/* The name says where Back goes ("Back: To review"); the menu is hidden below 768 px, so Back is the way out there. */}
-      {back ? <Link to={back.to} aria-label={`Back: ${back.label}`} title={`Back to ${back.label}`} data-where-back className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-lg pr-1 font-medium text-text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><ArrowLeft className="size-3.5" aria-hidden />Back</Link> : null}
+      {back ? <Link to={back.to} aria-label={`Back: ${back.label}`} title={`Back to ${back.label}`} data-where-back className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-lg pr-1 font-medium text-text-link hover:underline"><ArrowLeft className="size-3.5" aria-hidden />Back</Link> : null}
       {back && parents.length ? <span className="h-4 w-px shrink-0 bg-border" aria-hidden /> : null}
       {parents.length ? (
         <nav aria-label="Path" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
