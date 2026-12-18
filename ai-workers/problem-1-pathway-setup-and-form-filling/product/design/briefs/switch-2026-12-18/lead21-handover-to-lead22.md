@@ -299,3 +299,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7792 (CL-A): part 13 red on 9ac9abb0 (an import cycle); its lane is fixing it. The new head needs a new Approve and a new Lead read.
 * https://github.com/expat-ready/xpatready/pull/7793 (UI-5): approved at 30813379; full check running.
 * https://github.com/expat-ready/xpatready/pull/7791: main merged in (03772bbe), checks running. https://github.com/expat-ready/xpatready/pull/7756 has no lane; its last main merge was the Lead's, so the Lead merges main into it again after 7791 is on main (same two bug lists).
+
+## 22:21 IST, 18 Dec (Lead 21): slots freed
+* The founder said yes to the desk at about 22:10: four labels and three drafts are done. This replaces the "five PRs" line above: https://github.com/expat-ready/xpatready/pull/7787 needs no label.
+* In the queue now: https://github.com/expat-ready/xpatready/pull/7749, https://github.com/expat-ready/xpatready/pull/7751, https://github.com/expat-ready/xpatready/pull/7753. The desk requeues https://github.com/expat-ready/xpatready/pull/7730 and https://github.com/expat-ready/xpatready/pull/7703 after https://github.com/expat-ready/xpatready/pull/7680 is on main.
+* CL-C does not edit the shared page frame; CL-K and CL-L do not edit `runtime/cases.tsx`. Each puts that wiring in its PR body as a patch; the Lead hands it on once UI-4b (frame) and UI-9 (cases page) are in. No open PR holds their other files.
