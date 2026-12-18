@@ -69,7 +69,7 @@
 // signs them out everywhere either way); that turning the TOTP preference off makes a pool with MFA required answer
 // MFA_SETUP at the next sign-in (the row's staging walk shows it); Cognito's code length and validity (6 digits, 1 hour
 // here, AWS's documented default for this code).
-import { createHmac, createSign, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import { createHmac, createSign, generateKeyPairSync, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
 type Body = { [k: string]: unknown; AuthFlow?: string; AuthParameters?: Record<string, string>; ChallengeName?: string; ChallengeResponses?: Record<string, string>; Session?: string; UserCode?: string; UserPoolId?: string; ClientId?: string; ContextData?: { IpAddress?: string } };
@@ -209,7 +209,7 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
         const u = users.get(String(body.Username ?? "").toLowerCase());
         const delivery = { CodeDeliveryDetails: { Destination: "e***@e***", DeliveryMedium: "EMAIL", AttributeName: "email" } };
         if (!u || !u.enabled || u.status !== "CONFIRMED") return json(200, delivery);   // preventUserExistenceErrors: the same answer, no code
-        const code = String(randomBytes(4).readUInt32BE(0) % 1_000_000).padStart(6, "0");
+        const code = String(randomInt(1_000_000)).padStart(6, "0");
         resets.set(u.email, { code, until: now() + 60 * 60_000, wrong: 0 });
         await customEmail?.({ triggerSource: "CustomEmailSender_ForgotPassword", request: { code: Buffer.from(code).toString("base64"), userAttributes: { sub: u.sub, email: u.email, email_verified: "true" } } });
         return json(200, delivery);

@@ -26,7 +26,7 @@
 // * The password is never logged, stored or echoed (the test scans everything the process prints).
 // * Unconfirmed: no counsel. The Sample numbers above are not from the team's requirements (none name them).
 import { Inject, Injectable } from "@nestjs/common";
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { SecretRefused, type SecretBoxPort } from "../../../../../ports/secret-box.ts";
 import { Db } from "../../../core.ts";
@@ -107,7 +107,7 @@ export class LocalSignIn implements SignInPort {
   /** AG1-RECOVER: as Cognito's ForgotPassword, a 6-digit code for 1 hour (a new one replaces the old), handed to the door,
    *  which mails it through the same custom sender's words (email-sender.ts); Cognito mails it itself. */
   async forgot(email: string): Promise<{ localCode: string }> {
-    const code = String(randomBytes(4).readUInt32BE(0) % 1_000_000).padStart(6, "0");
+    const code = String(randomInt(1_000_000)).padStart(6, "0");
     this.resets.set(email, { code, until: this.now() + RESET_CODE_MS, wrong: 0 }); return { localCode: code };
   }
   /** AG1-RECOVER: as ConfirmForgotPassword: the newest code, once, within its hour, at most 5 wrong tries; the pool's rule. */
