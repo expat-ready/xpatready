@@ -99,3 +99,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **PIPE-BATCH-1218 has not started.** The Enforcer-upgrade lane read the brief, found its six heads correct, and waits for the founder's own "Start the batch" in that session (a Lead cannot grant it a new branch). Else start night row 13 as a fresh lane.
 * Read lines posted: #7679 (with its reviewer's Approve), #7736, #7749. Reads owed now: #7635, #7752, #7742.
 * #7747: both questions answered (moved client codes accepted for PR 1; the no-corporate Sample plan is set by the golden build only, the shared seed unchanged). FILM-2-FIRM must merge before Film 1's final take; the lane says by Saturday 20:00 if it will not.
+
+## 17:56 IST (Lead 21): quiet PRs sorted (C04, C11)
+* **Approved and green without a label:** none can be queued now. #7634 is in the queue; #7715 and #7730 wait for a merge slot (and #7715 for the founder's 20:00 click); #7039 is a draft with red `pr-suites`; #7635 is red until main is merged in.
+* **Waiting for a named thing:** #6527 founder's merge · #7585, #7588, #7591 the founder's decision on Google sign-in · #7319 its queue batch failed on shard 47, not proven its own: needs a requeue, founder's click · #7715 the 20:00 merge · #7057 the founder's AWS session, after the films · #7546 design only, after Sunday (P-1102) · #7669 and #7723 the Lead (one answer, one read).
+* **Needs a lane:** #7756 and #7635, brief 14 (PR-TIDY-1218). #7484 also needs one (one Important from 17 Dec), but it is Minor validation work outside the films, so it waits until after Sunday (P-1102).
+* Backlog row APP-VIEW-READ written; it owns C05's red.
