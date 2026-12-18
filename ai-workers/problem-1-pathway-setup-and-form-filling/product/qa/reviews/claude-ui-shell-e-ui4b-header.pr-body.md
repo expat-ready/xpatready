@@ -32,7 +32,9 @@ Mutation: initialsOf without the company-suffix filter -> T1 "Acme Ltd." and the
 Mutation: monogramColours always white letters (>= 0) -> T2 light-colour fail case fails (22/23, exit 1)
 
 ## Checks
-On fresh isolated copies, each by its usage line (`run-suites.sh --only`, head 3ceb9aefc4; `--changed` selects every suite because `tests/lib/shell.cjs` changed, so CI runs the rest):
+**Current code, 166f1fd5fc** (fresh isolated copies, `run-suites.sh --only`): `check_ui4b_header_browser.ts` 30/30 twice, exit 0 (fails on origin/main 24eef51c18, exit 1, as below; its review and breaker fail cases fail on 0202463293 and a00252d368); `check_pl11_a11y.ts` (axe journey) 250/250; adopt03 88/88, fo4 47/47, ir3 19/19, pf18s help 30/30, pf30s 101/101, pf6a 52/52, qa1331 30/30, tab_row 25/25, film_firm_pages 24: all exit 0; `check_ui4b_header_rules.ts` 24/24 (at 2b1ed7b836; unchanged since).
+
+Earlier, on fresh isolated copies, each by its usage line (`run-suites.sh --only`, head 3ceb9aefc4; `--changed` selects every suite because `tests/lib/shell.cjs` changed, so CI runs the rest):
 * `check_ui4b_header_browser.ts` 23/23 twice, exit 0; on origin/main 24eef51c18 exit 1 (H1 the name 14 px, no place line; H3 no monogram; H4 a 20 px pill; H5 Search and Help in the header at 390).
 * `check_ui4b_header_rules.ts` 23/23; `check_ui4a_header_colour_contract.ts` 14/14.
 * adopt03 88/88, fo4 47/47, ir3 19/19, pf113 40, pf18h 25/25, pf18ns 29/29, pf18s help 30/30, pf30s 101/101, pf6 93/93, pf6a 52/52, qa1302 32, qa1331 30/30, qa876 3, tab_row 25/25, ui2 43/43, film_firm_pages 24: all exit 0.
@@ -47,13 +49,23 @@ On fresh isolated copies, each by its usage line (`run-suites.sh --only`, head 3
 * The new fail cases fail on round 1's head 0202463293 (23/26, exit 1: H5 and both H1 lines) and pass on 2b1ed7b836.
 * Re-run on fresh copies at 2b1ed7b836: `check_ui4b_header_browser.ts` 26/26, `check_ui4b_header_rules.ts` 24/24, pf18s help 30/30, pf30s 101/101.
 
+## Breaker (`screens/UI-SHELL-POLISH/break-report-ui4b.md`, started on 0202463293, re-run on a00252d368)
+* Its two Majors on 0202463293 (no Search or Help on area pages at 390; a 120-character name pushed the controls off from 1280) are review I1 and I2, fixed in 2b1ed7b836; it found no Blocker or Major on a00252d368.
+* B1 (Minor), "Sample immigration firm" cut mid-word at 768-880: fixed in 166f1fd5fc; the firm block keeps at least 144 px from 640 px and the person's name in the controls gives way first. Fail case H1 at 768 and 820 (words whole, no sideways scroll, every header control on screen).
+* B3 (Minor), a gap between the header and the drawer after a resize: fixed in 166f1fd5fc; the drawer and scrim follow the header's bottom while open. Fail case H5 (390 -> 740 with the Sample band).
+* B4 (Minor), focus lost to the page when widened past 768 with the drawer open: fixed in 166f1fd5fc; focus goes to the header's home link. Fail case H5 (keyboard, 390 -> 1024).
+* The new cases fail on a00252d368 (26/30, exit 1: H1 at 768 and 820, H5 resize, H5 focus) and pass on 166f1fd5fc (30/30).
+* B2 (Minor), a 120-character name is cut at 390, 768 and 1024 (whole in its tip and in the drawer): no code fits it in 2 lines at 390; question below.
+* B5 (Minor), Back at 390 leaves the page rather than closing the drawer first: the concept does not say; question below.
+
 ## On the demo
 After merge: http://localhost:4400/home signed in as the Sample firm's Owner, at 1440 and at 390 (open the menu).
 
 Cost: US$0 (live AI off).
 
 ## Questions
-None yet.
+* Question for the tech lead (break report B2): concept §2.2 cuts a firm's name only at 375 px or less, but a name near the 120-character sign-up limit cannot fit 2 lines at 390-1024. Recommendation, taken (can be undone): the promise holds for names up to about 40 characters; a longer one shows 2 lines, then "…", and is whole in its tip and in the drawer, as now. A line in the concept would settle it.
+* Question for the tech lead (break report B5): should Back close an open phone drawer before it leaves the page? Recommendation, taken (can be undone): no, not in UI-4b; Back keeps its usual meaning and the drawer closes with the page change. It is a concept choice for a later row if the film or qa wants it.
 
 Docs read: none (no new library API; lucide-react icons already used, `inert` is the DOM's own property)
 
