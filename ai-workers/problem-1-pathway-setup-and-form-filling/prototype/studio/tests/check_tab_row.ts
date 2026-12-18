@@ -421,8 +421,18 @@ try {
     // R12, the reverse (Lead 21 on #7779): the client's tab is already open, so "New case from this case" on the new case
     // only changes that tab's address; the panel still opens, linked to the case, and the preset leaves the address.
     await tabAt(p, made).click(); await until(async () => at(p) === made, 15_000);
-    const from = p.locator("[data-workspace]:visible button[data-new-case-from-this-case]"); await from.waitFor({ timeout: 60_000 });
-    await from.click();
+    // UI-6 moved the button under the case header's More actions (tests/lib/case-more.cjs on main); before it, it sat on the page.
+    const W = "[data-workspace]:visible", direct = p.locator(`${W} button[data-new-case-from-this-case]`), more = p.locator(`${W} [data-case-more]`).first();
+    await until(async () => (await direct.count()) > 0 || (await more.count()) > 0, 60_000);
+    if (await more.count()) {
+      const item = p.locator(`[data-case-more-item="new-case-from"]`).first();
+      for (let i = 0; i < 20; i++) {
+        if (!(await item.isVisible().catch(() => false))) await more.click();
+        await item.waitFor({ timeout: 5000 });
+        if ((await item.getAttribute("data-disabled")) === null) { await item.click(); break; }
+        await p.keyboard.press("Escape"); await p.waitForTimeout(500);
+      }
+    } else await direct.first().click();
     const madeNo = sql(`select case_number from runtime_case where id = '${made.split("/")[2]}'`), panelBox = p.locator("[data-workspace]:visible [data-new-case-panel]");
     const linked = await until(async () => at(p) === CLIENT && (await panelBox.count()) === 1 && (await panelBox.innerText()).includes(`Linked to ${madeNo}`), 30_000);
     ok("R12 with the client's tab open, \"New case from this case\" shows that tab with the New case panel linked to the case; no second client tab, nothing made",
@@ -446,9 +456,15 @@ try {
     }
     ok("P1 (390) each settings and My account entry, Calendar and Email among them, shows its page and makes no tab", entries.includes("/account/calendar") && entries.includes("/account/email") && bad.length === 0, { entries, bad });
     await p.goto(`${BASE}${LEAD.path}`); await leadShown(p);
+    // Queue run on #7779 (UI-6 D1 at 375 × 812): on a phone one record that is the page shown draws no row (it would lead
+    // nowhere); the row comes with the second record. The tab is still kept.
+    await p.waitForTimeout(400);
+    ok("P2 (390) one lead, shown: no row on a phone, and its tab is kept", (await p.locator(`${STRIP}`).count()) === 0 && (await kept(p)).some((t) => t.path === LEAD.path), { strip: await p.locator(STRIP).count(), kept: await kept(p) });
+    await follow(p, LEADS[1].path); await until(async () => at(p) === LEADS[1].path, 15_000);
+    await until(async () => (await rowPaths(p)).length === 2, 15_000);
     const x = await tabAt(p, LEAD.path).locator("[data-ws-close]").boundingBox();
-    ok("P2 (390) a lead makes a tab, with its 24 px ×", JSON.stringify(await rowPaths(p)) === JSON.stringify([LEAD.path]) && !!x && Math.round(x.width) >= 24 && Math.round(x.height) >= 24, { row: await rowPaths(p), x });
-    for (const l of LEADS.slice(1, 3)) { await follow(p, l.path); await until(async () => at(p) === l.path, 15_000); }
+    ok("P2 (390) a second lead draws the row: both tabs, each with its 24 px ×", JSON.stringify(await rowPaths(p)) === JSON.stringify([LEAD.path, LEADS[1].path]) && !!x && Math.round(x.width) >= 24 && Math.round(x.height) >= 24, { row: await rowPaths(p), x });
+    for (const l of LEADS.slice(2, 3)) { await follow(p, l.path); await until(async () => at(p) === l.path, 15_000); }
     await p.waitForTimeout(400);
     const shown = (await tabs(p)).length, n = Number(((await p.locator(`${STRIP} [data-ws-more]`).innerText().catch(() => "")) || "+0").replace("+", ""));
     ok("P3 (390) three tabs: what does not fit folds into \"+N\", \"Close all\" shows, the page never scrolls sideways", n > 0 && shown + n === 3 && (await p.locator(`${STRIP} [data-ws-close-all]`).isVisible()) && await noSideScroll(p), { shown, n });

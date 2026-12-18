@@ -31,7 +31,7 @@ import { TabMenu, type TabMenuItem } from "./workspace-tab-menu";
 import { anyDraft, discardDraft, draftsAt, onForget, useDraftTick } from "@/lib/sync/drafts";
 import { onStaffChange, sessionEndReason, staffScope } from "@/modules/platform/session";
 import { cn } from "@/lib/utils";
-import { queryClient } from "@/lib/api";
+import { queryClient, useActorId } from "@/lib/api";
 import { ErrorPage } from "@/components/error-page";   // IR-12 BR-7
 import { rootTargetNow } from "@/modules/front-door/target";
 import { homePageHref, isFrontDoor } from "@/modules/front-door/root";   // IR-12 BR-1: "Go to your home"
@@ -439,7 +439,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   return (
     <WsCtx.Provider value={ws}>
       <div ref={slot} className="contents" data-ws-slot />
-      {tabs.filter((t) => mounted.has(t.id)).map((t) => <TabHost key={t.id} tab={t} active={t.id === active} slot={slot} move={move} leave={leave} setDirty={setDirty}
+      {tabs.filter((t) => mounted.has(t.id)).map((t) => <TabHost key={t.id} tab={t} active={t.id === active} unsaved={dirtyAll.has(t.id)} slot={slot} move={move} leave={leave} setDirty={setDirty}
         setTitle={(title) => setWs((s) => (s.tabs.find((x) => x.id === t.id)?.title === title ? s : { ...s, tabs: s.tabs.map((x) => (x.id === t.id ? { ...x, title } : x)) }))}>{children}</TabHost>)}
     </WsCtx.Provider>
   );
@@ -470,7 +470,7 @@ function caseClientOf(caseId: string): string {
   return "";
 }
 
-function TabHost({ tab, active, slot, move, leave, setDirty, setTitle, children }: { tab: Tab; active: boolean; slot: React.RefObject<HTMLDivElement | null>; move: (id: string, to: To, how: "push" | "replace", state?: unknown) => void; leave: (id: string, path: string) => void;
+function TabHost({ tab, active, unsaved, slot, move, leave, setDirty, setTitle, children }: { tab: Tab; active: boolean; unsaved: boolean; slot: React.RefObject<HTMLDivElement | null>; move: (id: string, to: To, how: "push" | "replace", state?: unknown) => void; leave: (id: string, path: string) => void;
   setDirty: (id: string, owner: string, d: boolean, discard?: () => void) => void; setTitle: (t: string) => void; children: React.ReactNode }) {
   const p = parsePath(tab.path);
   const location = React.useMemo(() => ({ pathname: p.pathname || "/", search: p.search ?? "", hash: p.hash ?? "", state: tab.state ?? null, key: `${tab.id}-${tab.nav}` }), [tab.path, tab.nav, tab.state]);   // eslint-disable-line react-hooks/exhaustive-deps -- the parsed path is tab.path
@@ -497,15 +497,32 @@ function TabHost({ tab, active, slot, move, leave, setDirty, setTitle, children 
     host.appendChild(box);
     return () => { box.remove(); };
   }, [active, box, slot]);
-  return createPortal(<TabCtx.Provider value={api}><Router location={location} navigationType={tab.type} navigator={navigator}><TabBoundary at={tab.path}>{children}</TabBoundary></Router></TabCtx.Provider>, box);
+  // UI-10 (queue run on #7779, BK-4a BR-8): a page decides who it runs as when it mounts. Before UI-10 a record's link to
+  // another page replaced it, so Back mounted it again; now the record stays in its tab. So a tab shown again after the
+  // person changed (the case's release pill opens the Studio as the Configuration author) mounts its page afresh, as Back
+  // did. Never while it holds unsaved work: that stays as it was.
+  const actor = useActorId();
+  const [life, setLife] = React.useState({ shown: active, actor, changed: false, epoch: 0 });
+  if (actor !== life.actor || active !== life.shown) {
+    const changed = life.changed || actor !== life.actor, again = active && !life.shown;
+    setLife({ shown: active, actor, changed: again ? false : changed, epoch: life.epoch + (again && changed && !unsaved ? 1 : 0) });
+  }
+  return createPortal(<TabCtx.Provider value={api}><Router location={location} navigationType={tab.type} navigator={navigator}><TabBoundary key={life.epoch} at={tab.path}>{children}</TabBoundary></Router></TabCtx.Provider>, box);
 }
 
+/** Below Tailwind's md (48rem, the phone edge find-box.tsx uses), as a store so the row follows a turned phone. */
+const PHONE = "(max-width: 47.99rem)";
+const onPhoneChange = (f: () => void) => { const m = window.matchMedia(PHONE); m.addEventListener("change", f); return () => m.removeEventListener("change", f); };
+const phoneNow = () => window.matchMedia(PHONE).matches;
 /** The row under the header (drawn by Frame for staff areas): the open records, at every width (UI-10; mockups tabs-1440 and
- *  tabs-390). It shows while a record is open; the view (any other page) is never drawn in it. */
+ *  tabs-390). It shows while a record is open; the view (any other page) is never drawn in it. On a phone it shows once it
+ *  is a way somewhere: two records, or a record behind the view (queue run on #7779: UI-6 D1 keeps a case's own tabs in the
+ *  first screen at 375 × 812, and one tab that is the page shown leads nowhere; main's rule before UI-10). */
 export function WorkspaceStrip() {
   const ws = React.useContext(WsCtx), me = React.useContext(TabCtx);
-  const row = ws ? rowOf(ws.tabs) : [];
-  const box = React.useRef<HTMLDivElement>(null), nav = React.useRef<HTMLElement>(null), shownHere = !!me?.active, drawn = row.length > 0;
+  const row = ws ? rowOf(ws.tabs) : [], phone = React.useSyncExternalStore(onPhoneChange, phoneNow, () => false);
+  const onView = !!ws && row.every((t) => t.id !== ws.active);
+  const box = React.useRef<HTMLDivElement>(null), nav = React.useRef<HTMLElement>(null), shownHere = !!me?.active, drawn = row.length > 1 || (row.length > 0 && (onView || !phone));
   // Side panels start below the strip (controls.tsx Panel reads --ws-top), so a record's panel never hides the open items.
   React.useLayoutEffect(() => {
     const el = box.current, root = document.documentElement;
