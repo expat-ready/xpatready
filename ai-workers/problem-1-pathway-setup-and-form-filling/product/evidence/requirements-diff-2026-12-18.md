@@ -127,25 +127,25 @@ Added 18 Dec on the founder's ask (via Desk 5): every id extracted by script, no
 * `traceability-matrix.csv`: each id → our backlog rows, cut-list row, re-sort row, register rows, capabilities (R1.n, Cn.n) with qa's status → one status → the evidence file.
 * `coverage-by-module.md`: the table below.
 
-**Status rule (first that applies):**
+**Status rule (first that applies; corrected 18 Dec on Lead 14's review):**
 
 1. **cut**: the 10 Dec cut list puts every row holding the id at Later (R2) or Won't; or, with no cut-list row, the 9 Dec re-sort puts it Out (retired, AI, founder row); or every register row naming it is Dropped. Where a capability already covers the Release 1 part, the evidence column says so.
 2. **proven**: linked (by backlog row, a Keep row of the cut list or a register row) to a capability qa scored **Works** in `qa/CAPABILITIES.md`. Capability-level evidence, not a rule-by-rule test.
-3. **partly built**: a linked capability is Partial or a linked register row is In flight.
-4. **built, not proven**: a linked register row is Done with no Works capability.
-5. **not built**: linked, with none of the above.
+3. **partly built**: some of its linked backlog rows are merged and others are not, or a linked register row is In flight.
+4. **built, not proven**: every linked backlog row is merged, or a linked register row is Done, and no linked capability is Works. A row counts as merged when a commit on main (since 20 Oct) starts its subject with the row id, the row sits in `history/BACKLOG-done-*.md`, or a register row naming it is Done; the evidence column names which (commit hash or file).
+5. **not built**: linked, but no linked backlog row is merged (25), or linked only by a cut-list Keep row, the re-sort's R1 or register rows that are not Done (356: kept for Release 1 but no backlog row shaped yet).
 6. **unmatched**: no backlog Source, cut-list, re-sort or register row names it.
 
 **Coverage per module:**
 
 | Module | ids | proven | built, not proven | partly built | not built | cut | unmatched |
 |---|---|---|---|---|---|---|---|
-| AG-1 | 80 | 50 | 0 | 0 | 12 | 17 | 1 |
-| AG-2 | 115 | 44 | 0 | 0 | 13 | 53 | 5 |
+| AG-1 | 80 | 50 | 3 | 0 | 9 | 17 | 1 |
+| AG-2 | 115 | 44 | 1 | 0 | 12 | 53 | 5 |
 | AG-3 | 43 | 10 | 0 | 0 | 2 | 31 | 0 |
 | AG-4 | 67 | 53 | 0 | 0 | 8 | 6 | 0 |
 | AG-5 | 69 | 54 | 0 | 0 | 3 | 12 | 0 |
-| AG-6 | 84 | 49 | 0 | 0 | 12 | 21 | 2 |
+| AG-6 | 84 | 49 | 2 | 0 | 10 | 21 | 2 |
 | AG-7 | 128 | 75 | 0 | 0 | 28 | 17 | 8 |
 | AG-9 | 77 | 35 | 0 | 0 | 19 | 22 | 1 |
 | AG-10 | 90 | 38 | 0 | 0 | 10 | 39 | 3 |
@@ -155,27 +155,27 @@ Added 18 Dec on the founder's ask (via Desk 5): every id extracted by script, no
 | AG-14 | 39 | 17 | 0 | 0 | 18 | 4 | 0 |
 | AG-15 | 59 | 38 | 0 | 0 | 10 | 11 | 0 |
 | AG-16 | 80 | 34 | 0 | 0 | 13 | 31 | 2 |
-| AG-17 | 96 | 42 | 0 | 0 | 48 | 6 | 0 |
+| AG-17 | 96 | 42 | 13 | 0 | 35 | 6 | 0 |
 | AG-18 | 103 | 78 | 0 | 0 | 11 | 14 | 0 |
 | AG-19 | 20 | 0 | 0 | 0 | 0 | 20 | 0 |
 | AG-20 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | CP-1 | 137 | 58 | 0 | 0 | 17 | 46 | 16 |
 | SA-1 | 76 | 17 | 0 | 0 | 8 | 48 | 3 |
 | SA-1B | 224 | 84 | 0 | 0 | 49 | 70 | 21 |
-| SA-2 | 48 | 36 | 0 | 0 | 3 | 9 | 0 |
+| SA-2 | 48 | 36 | 2 | 0 | 1 | 9 | 0 |
 | SA-3 | 70 | 25 | 0 | 0 | 3 | 40 | 2 |
 | SA-4 | 91 | 63 | 0 | 0 | 10 | 18 | 0 |
-| SA-5 | 104 | 39 | 0 | 0 | 17 | 45 | 3 |
-| SA-6 | 57 | 31 | 0 | 0 | 10 | 16 | 0 |
-| SA-7 | 50 | 21 | 0 | 0 | 18 | 11 | 0 |
-| SA-8 | 76 | 27 | 0 | 0 | 19 | 30 | 0 |
-| SA-9 | 33 | 0 | 0 | 0 | 14 | 19 | 0 |
+| SA-5 | 104 | 39 | 14 | 0 | 3 | 45 | 3 |
+| SA-6 | 57 | 31 | 3 | 0 | 7 | 16 | 0 |
+| SA-7 | 50 | 21 | 7 | 0 | 11 | 11 | 0 |
+| SA-8 | 76 | 27 | 3 | 0 | 16 | 30 | 0 |
+| SA-9 | 33 | 0 | 14 | 0 | 0 | 19 | 0 |
 | SA-10 | 30 | 9 | 0 | 0 | 0 | 19 | 2 |
-| SA-11 | 41 | 31 | 0 | 0 | 3 | 7 | 0 |
-| SA-12 | 34 | 0 | 0 | 0 | 19 | 15 | 0 |
-| **All** | **2532** | **1148** | **0** | **0** | **454** | **856** | **74** |
+| SA-11 | 41 | 31 | 2 | 0 | 1 | 7 | 0 |
+| SA-12 | 34 | 0 | 5 | 4 | 10 | 15 | 0 |
+| **All** | **2532** | **1148** | **69** | **4** | **381** | **856** | **74** |
 
-"Built, not proven" and "partly built" are 0 because every Done register row in our files cites a Works capability, and no capability is scored Partial today; built but unproven work appears as "not built" until qa scores it.
+In the founder's three words: **proven 1,148 · built 73** (69 built, not proven + 4 partly built) **· missing 455** (381 not built + 74 unmatched) **· cut 856.**
 
 **Unmatched ids (74), listed in full:**
 

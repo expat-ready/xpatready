@@ -56,6 +56,26 @@ cut = collections.defaultdict(list)                                          # i
 for r in csv.DictReader(open(PROD/'design/cutlist-forecast-2026-12-10/rows.csv', encoding='utf-8')):
     for i in r['ids'].split(): cut[i].append((r['row'], r['proposal'], r['covered-by']))
 resort = {r['id']: r for r in csv.DictReader(open(PROD/'design/r1-resort-2026-12-09/resort.csv', encoding='utf-8'))}
+import subprocess
+# a backlog row counts as merged when: a commit on origin/main since 20 Oct starts its subject with the row id, the row sits in history/BACKLOG-done-*.md, or a register row naming it is Done
+subj = subprocess.run(['git', '-C', str(P1), 'log', 'origin/main', '--since=2026-10-20', '--format=%h %s'], capture_output=True, text=True, check=True).stdout.split('\n')
+first_commit = {}
+for l in subj:
+    if not l: continue
+    h, _, t = l.partition(' ')
+    m = re.match(r"([A-Z][A-Za-z0-9]*-[0-9][0-9A-Za-z.]*?)(?=[^0-9A-Za-z.]|\.\s|$)", t)
+    if m: first_commit.setdefault(m.group(1), h)
+done_hist = set()
+for q in sorted((PROD/'history').glob('BACKLOG-done-*.md')):
+    for l in q.read_text(encoding='utf-8').split('\n'):
+        m = re.match(r"^\|\s*([A-Z][A-Za-z0-9]*-[0-9][0-9A-Za-z.]*)\s*\|", l)
+        if m: done_hist.add(m.group(1))
+def merged(b):
+    if b in first_commit: return f'commit {first_commit[b]} on main'
+    if b in done_hist: return 'history/BACKLOG-done'
+    d = [a for a, st in row2reg.get(b, []) if st == 'Done']
+    if d: return 'register ' + d[0] + ' Done'
+    return ''
 CAP_RE = re.compile(r"\b(?:R1|C\d+)\.\d+[a-z]?\b")
 reg_by = {r['ID']: r for r in reg}
 def status(i):
@@ -85,12 +105,16 @@ def status(i):
         return 'cut', links, capstr, regstr, src
     if works:
         return 'proven', links, capstr, regstr, 'qa/CAPABILITIES.md ' + ' '.join(works) + ' = Works (capability-level, not per rule)'
-    if any(s.startswith('Partial') for s in capst.values()) or any(b == 'In flight' for _, b in regs):
-        return 'partly built', links, capstr, regstr, 'qa/CAPABILITIES.md Partial or design/completion-register.csv In flight'
-    if any(b == 'Done' for _, b in regs):
-        return 'built, not proven', links, capstr, regstr, 'design/completion-register.csv ' + ' '.join(a for a, b in regs if b == 'Done') + ' Done, no Works capability linked'
+    mg = {b: merged(b) for b in brows}
+    yes = [b for b in brows if mg[b]]
+    if any(s.startswith('Partial') for s in capst.values()) or any(b == 'In flight' for _, b in regs) or (yes and len(yes) < len(brows)):
+        ev = '; '.join(f'{b}: {mg[b] or "not merged"}' for b in brows) or 'qa/CAPABILITIES.md Partial or design/completion-register.csv In flight'
+        return 'partly built', links, capstr, regstr, ev
+    if (brows and len(yes) == len(brows)) or any(b == 'Done' for _, b in regs):
+        ev = '; '.join(f'{b}: {mg[b]}' for b in brows) or ('design/completion-register.csv ' + ' '.join(a for a, b in regs if b == 'Done') + ' Done')
+        return 'built, not proven', links, capstr, regstr, ev + '; no linked capability scored Works'
     if brows or crows or rs or regs:
-        return 'not built', links, capstr, regstr, 'linked rows carry no Done, In flight or Works evidence'
+        return 'not built', links, capstr, regstr, ('no linked backlog row merged (' + ', '.join(brows) + ')') if brows else 'linked only by cut-list Keep / re-sort R1 / register rows with no Done or In flight'
     return 'unmatched', links, capstr, regstr, 'no backlog Source, cut-list, re-sort or register row names it'
 summ = collections.defaultdict(collections.Counter)
 with open(OUT/'traceability-matrix.csv', 'w', newline='') as f:
