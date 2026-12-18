@@ -218,8 +218,9 @@ function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; la
   useWhere([...(lost ? [] : [area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname)]), ...(own ? [own] : []), ...crumbs], back);
   return null;
 }
-/** FO-3st1: a staff area other than My account (Bookings) inside this one session holder: its name on the place line and
- *  its own side menu (`menu`, given the signed-in person) in place of My account's. */
+/** FO-3st1: a staff area other than My account (Bookings, Sales) inside this one session holder: its name on the place line
+ *  and its own menu (`menu`, given the signed-in person). UI-3b (UI-SHELL-POLISH concept §2 "Leads stays in the one shell",
+ *  F1): the side column is always the staff menu; the area's own menu sits beside the page, as the settings hub's does. */
 export type Area = { label: string; home: string; menu: (me: Me) => React.ReactNode };
 
 /** A staff page: the frame, the place line, and the page once a firm staff member is signed in. */
@@ -286,16 +287,19 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
           <span className="w-0 min-w-full truncate text-right text-xs font-medium leading-4 max-[359px]:hidden sm:w-auto sm:min-w-0 sm:text-left sm:text-sm sm:leading-5" title={personWords(pageWho)} data-staff-name>{personWords(pageWho)}</span>
           <Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button>
         </div></> : null}
-      menu={pageWho ? (area ? area.menu(pageWho) : <AccountMenu me={pageWho} />) : null}>
+      menu={pageWho ? <AccountMenu me={pageWho} /> : null}>
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}
       <Place crumbs={crumbs} back={back} area={area} />
       {!token && !kept ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
         : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} goal={signInGoal} />)
         : me.isError && !who && !kept ? <SignInCard failed={refused} />
           : (!who || !pending.checked || !acting || landing) && !kept ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
-            : <><div hidden={!!pending.terms}><MeCtx.Provider value={pageWho!}>{area ? null : <AccountMenu me={pageWho!} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
+            : <><div hidden={!!pending.terms}><MeCtx.Provider value={pageWho!}><AccountMenu me={pageWho!} small />{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
                 const page = <RouteBoundary home={{ to: "/home", label: "Go to your home" }}>{children}</RouteBoundary>;
-                return !area && hubSectionOf(loc.pathname) ? <HubSection keys={pageWho!.keys}>{page}</HubSection> : page;
+                // UI-3b: an area's own menu beside its page (null when the person may open none of its entries).
+                const own = area ? area.menu(pageWho!) : null;
+                if (area) return own ? <div className="md:flex md:items-start md:gap-6" data-area-menu={area.label}>{own}<div className="min-w-0 md:flex-1">{page}</div></div> : page;
+                return hubSectionOf(loc.pathname) ? <HubSection keys={pageWho!.keys}>{page}</HubSection> : page;
               })()}</MeCtx.Provider></div>
               {pending.terms && token ? <TermsPage token={token} terms={pending.terms} signOut={() => void signOut()} leaving={leaving} /> : null}</>}
     </Frame>

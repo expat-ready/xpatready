@@ -1,21 +1,16 @@
-// FO-4 part 1 (concept r2 §2, m10): the sales area's own frame: the app's one Frame (BK-3) named "Sales", a menu
-// (Leads and, from part 2a, Pipeline; Settings in part 3) whose Leads item carries the "n unassigned" badge, and who is
-// signed in. A page here renders inside it only once a firm staff member is signed in; until then it shows the sign-in.
+// FO-4 part 1 (concept r2 §2, m10): the sales area's frame. UI-3b (R1.80, UI-SHELL-POLISH F1): since then the staff shell
+// itself (PlatformFrame), so Leads, Prospects and their pages keep the firm's name, the staff menu, Home and Cases; Sales'
+// own pages sit in a menu beside the page. A page here renders only once a firm staff member is signed in.
 import * as React from "react";
-import { NavLink } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Frame, useWhere, type Crumb } from "@/components/frame";
-import { Button } from "@/components/ui/controls";
-import { SignInCard as SignIn, useSignInLanding } from "@/modules/platform/frame";   // SIGNIN-LANDING: a new sign-in's page
-import { signOutHere } from "@/lib/sync/drafts";   // PF-31: Sign out forgets the person's drafts and tabs
-import { FindBox } from "@/modules/platform/find/find-box";
-import { NotificationBell } from "@/modules/platform/notifications/bell";   // PF-18ns (Lead 10 on #3279 Q1): the bell here too
+import { Link, NavLink } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import type { Crumb } from "@/components/frame";
+import { PlatformFrame, usePlatformStaff, type Area } from "@/modules/platform/frame";   // UI-3b: the one staff shell
+import { itemClass } from "@/modules/platform/settings/settings-menu";   // UI-3b: the hub menu's entry look (UI-2, G14)
 import { cn } from "@/lib/utils";
 import { Assignees, can, LeadRows, seesUnassigned, type Me } from "./contract";
-import { Loading } from "./loading";
 import { REVIEW_KEY, reviewQuery } from "../duplicates/review-contract";
-import { signOutStaff, staffApi, StaffApiError, useMe, useStaffToken } from "./session";
-import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0)
+import { staffApi } from "./session";
 const MeCtx = React.createContext<Me | null>(null);
 /** The signed-in staff member (inside SalesFrame only). */
 export const useStaff = () => React.useContext(MeCtx)!;
@@ -29,79 +24,48 @@ export function useUnassignedCount(me: Me | null) {
   const on = !!me && seesUnassigned(me) && firm.data?.oneUser === false;
   return { on, ...useQuery({ queryKey: ["fo", "leads", "unassigned"], enabled: on, queryFn: async () => LeadRows.parse(await staffApi("/front-office/leads?view=unassigned")) }) };
 }
-/** NAV-HOME-FIX (R1.80): the staff areas outside Sales, in both Sales menus. */
-const ELSEWHERE = [{ label: "Home", to: "/home" }, { label: "Clients", to: "/clients" }, { label: "Cases", to: "/cases" }] as const;
-function Menu({ me }: { me: Me }) {
-  // Only when the badge is on: Leads may have read the same list into the cache (re-review M1).
-  const count = useUnassignedCount(me), unassigned = count.on ? count.data?.length ?? 0 : 0;
+
+/** UI-3b (R1.80, UI-SHELL-POLISH concept §2 "Leads stays in the one shell", F1): Sales' own pages that the staff menu does
+ *  not list (Leads and Prospects are its Work entries, Web form its Firm entry), beside the page as the settings hub's menu
+ *  is, a row of links on a phone. Until UI-5 makes People to merge and Message many actions on the Leads page and the hub
+ *  takes the settings (concept §2), this keeps every Sales page one click away. Null for a person with none of them. */
+function SalesMenu({ me }: { me: Me }) {
   const pairs = useQuery({ ...reviewQuery("OPEN"), enabled: can(me, REVIEW_KEY), retry: false }), toReview = pairs.data?.openCount ?? pairs.data?.items.length ?? 0;
-  const item = ({ isActive }: { isActive: boolean }) => cn("flex min-h-9 items-center justify-between gap-2 rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
+  const pages = [
+    ...(can(me, REVIEW_KEY) ? [{ to: "/front-office/duplicates", label: "People to merge", count: toReview }] : []),   // FO-9s part 2 (BR-6)
+    ...(can(me, "agent/communication:bulk-send") ? [{ to: "/front-office/message-many", label: "Message many", count: 0 }] : []),   // FO-12s (R1.36)
+  ];
+  const settings = [
+    ...(can(me, "agent/retainer:configure-template") ? [{ to: "/front-office/settings/retainer-templates", label: "Retainer templates" }] : []),   // FO-5s part 2
+    ...(can(me, "agent/prospect:configure-source") ? [{ to: "/front-office/settings/assignment", label: "Lead assignment" }] : []),   // FO-12s (FO-10)
+  ];
+  // FO-4 BR-4 (X-4, AG-2-13c rule 15): the open unassigned leads, counted, for the people who see them in a firm of more than
+  // one; UI-2 keeps the staff menu's Leads entry free of pills, so the count lives here, a link to Leads' Unassigned view.
+  const count = useUnassignedCount(me), unassigned = count.on ? count.data?.length ?? 0 : 0;
+  if (!unassigned && !pages.length && !settings.length) return null;
+  const item = ({ isActive }: { isActive: boolean }) => cn(itemClass(isActive), "justify-between gap-2");
+  const head = (t: string) => <p className="flex h-8 items-center px-3 font-heading text-sm font-semibold text-text">{t}</p>;
   return (
-    <nav aria-label="Sales" className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block">
-      <p className="px-3 pb-2 text-xs font-medium text-text-muted">Sales</p>
-      <NavLink to="/front-office/leads" end={false} className={item}>
-        <span>Leads</span>
-        {/* Orange is kept for "needs you" (P-473): unassigned leads wait for someone to take them. */}
-        {unassigned ? <span data-unassigned-badge className="rounded-lg bg-warn/15 px-1.5 py-0.5 text-xs font-medium text-text-warn">{unassigned} unassigned</span> : null}
-      </NavLink>
-      <NavLink to="/front-office/pipeline" className={item}>Pipeline</NavLink>
-      {/* FO-9s part 2: People to merge with its open count, for the people who may review pairs (BR-6). */}
-      {can(me, REVIEW_KEY) ? <NavLink to="/front-office/duplicates" className={item}>
-        <span>People to merge</span>
-        {toReview ? <span data-dup-count className="rounded-lg bg-text/5 px-1.5 py-0.5 text-xs font-medium text-text" aria-label={`${toReview} to review`}>{toReview}</span> : null}
-      </NavLink> : null}
-      {/* FO-12s (R1.36): Message many, for the people who may send it. */}
-      {can(me, "agent/communication:bulk-send") ? <NavLink to="/front-office/message-many" className={item}>Message many</NavLink> : null}
-      {/* FO-4w: Settings for the people who may change them (Owner, Admin); the page says so to anyone else. */}
-      {can(me, "agent/prospect:configure-form") || can(me, "agent/retainer:configure-template") || can(me, "agent/prospect:configure-source") ? <>
-        <p className="px-3 pb-2 pt-4 text-xs font-medium text-text-muted">Settings</p>
-        {can(me, "agent/prospect:configure-form") ? <NavLink to="/front-office/settings/web-form" className={item}>Web form</NavLink> : null}
-        {/* FO-5s part 2: the firm's retainer templates (Owner, Admin). */}
-        {can(me, "agent/retainer:configure-template") ? <NavLink to="/front-office/settings/retainer-templates" className={item}>Retainer templates</NavLink> : null}
-        {/* FO-12s: who gets each door's new leads (FO-10; Owner, Admin). */}
-        {can(me, "agent/prospect:configure-source") ? <NavLink to="/front-office/settings/assignment" className={item}>Lead assignment</NavLink> : null}
-      </> : null}
-      {/* NAV-HOME-FIX (R1.80, DEMO-READY C1): the way out of Sales to the firm's day, its clients and its cases. */}
-      <p className="px-3 pb-2 pt-4 text-xs font-medium text-text-muted">Elsewhere</p>
-      {ELSEWHERE.map((l) => <NavLink key={l.to} to={l.to} end className={item} data-elsewhere-link={l.to}>{l.label}</NavLink>)}
+    <nav aria-label="Sales" className="mb-4 flex flex-wrap items-center gap-x-1 gap-y-1 md:mb-0 md:block md:w-52 md:shrink-0" data-sales-menu>
+      {unassigned || pages.length ? <div className="contents md:block">{head("Sales")}
+        {unassigned ? <Link to="/front-office/leads?view=unassigned" className={item({ isActive: false })} data-sales-link="unassigned">
+          <span>Unassigned leads</span>{/* Orange is kept for "needs you" (P-473): unassigned leads wait for someone to take them. */}
+          <span data-unassigned-badge className="rounded-lg bg-warn/15 px-1.5 py-0.5 text-xs font-medium text-text-warn">{unassigned} unassigned</span></Link> : null}
+        {pages.map((l) => <NavLink key={l.to} to={l.to} className={item} data-sales-link={l.to}>
+        <span>{l.label}</span>{l.count ? <span data-dup-count className="rounded-lg bg-text/5 px-1.5 py-0.5 text-xs font-medium text-text" aria-label={`${l.count} to review`}>{l.count}</span> : null}</NavLink>)}</div> : null}
+      {settings.length ? <div className="contents md:mt-4 md:block">{head("Sales settings")}{settings.map((l) => <NavLink key={l.to} to={l.to} className={item} data-sales-link={l.to}>{l.label}</NavLink>)}</div> : null}
     </nav>
   );
 }
-/** Names the place on the frame's line; it must render inside Frame, whose context it sets. */
-function Place({ crumbs, back }: { crumbs: Crumb[]; back: { to: string; label: string } | null }) {
-  useWhere([{ label: "Sales", to: "/front-office/leads" }, ...crumbs], back);
-  return null;
+/** The Sales area: "Sales" first on the place line, its own menu beside the page (UI-3b). */
+const SALES_AREA: Area = { label: "Sales", home: "/front-office/leads", menu: (me) => <SalesMenu me={me} /> };
+/** Hands PlatformFrame's signed-in person to the Sales pages (useStaff). */
+function SalesMe({ children }: { children: React.ReactNode }) {
+  return <MeCtx.Provider value={usePlatformStaff()}>{children}</MeCtx.Provider>;
 }
-/** The sales area's page: the frame, the place line, and the page once someone is signed in. */
+/** The sales area's page: since UI-3b the one staff shell (PlatformFrame: the firm's name, the staff menu, Home, Clients and
+ *  Cases), with Sales on the place line and its own menu beside the page. The sign-in, the sign-in landing, Sign out, the
+ *  find box and the bell are PlatformFrame's. */
 export function SalesFrame({ crumbs, back, children }: { crumbs: Crumb[]; back?: { to: string; label: string } | null; children: React.ReactNode }) {
-  const token = useStaffToken();
-  const me = useMe();
-  const qc = useQueryClient();
-  // PF-4br part 2 (review r2 finding 5, break r2 B2 and M3): the same sign-out as My account's: at the server (the refresh
-  // cookie cleared; the cookie alone when the token has run out), never only here.
-  const signOut = () => { signOutHere(); void signOutStaff().finally(() => qc.removeQueries({ queryKey: ["fo"] })); };
-  const who = me.data;
-  const landing = useSignInLanding(who);   // SIGNIN-LANDING (R1.80): someone else signing in here lands on /home
-  const refused = me.error instanceof StaffApiError ? me.error.message : me.error ? "Could not check who is signed in." : null;
-  // NAV-HOME-FIX (R1.80, P-1045): signed in, the logo opens the firm's day (/home), from the first paint (review Nit 4);
-  // "Sales" stays the first crumb.
-  return (
-    <Frame area="outside" workspace={!!who} title="Sales" subtitle={who ? who.displayName : undefined} home={who || (token && !me.isError) ? "/home" : "/front-office/leads"}
-      controls={who ? <><FindBox /><NotificationBell /><Button variant="ghost" size="sm" onClick={signOut}>Sign out</Button></> : null}
-      menu={who ? <Menu me={who} /> : null}>
-      <Place crumbs={crumbs} back={back ?? null} />
-      {!token || (me.isError && !who) ? <SignIn failed={token ? refused : null} />
-        : !who || landing ? <Loading label="Checking who is signed in" />
-          : (
-            <MeCtx.Provider value={who}>
-              <div className="mx-auto max-w-6xl"><PlatformBanner /></div>
-              {/* The menu column is hidden below 768 px: the same two places as links, so a phone reaches Pipeline. */}
-              <nav aria-label="Sales pages" className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm md:hidden"><NavLink to="/front-office/leads" className="text-text-link hover:underline">Leads</NavLink><NavLink to="/front-office/pipeline" className="text-text-link hover:underline">Pipeline</NavLink>{can(who, REVIEW_KEY) ? <NavLink to="/front-office/duplicates" className="text-text-link hover:underline">People to merge</NavLink> : null}{can(who, "agent/prospect:configure-form") ? <NavLink to="/front-office/settings/web-form" className="text-text-link hover:underline">Web form</NavLink> : null}{can(who, "agent/retainer:configure-template") ? <NavLink to="/front-office/settings/retainer-templates" className="text-text-link hover:underline">Retainer templates</NavLink> : null}{can(who, "agent/communication:bulk-send") ? <NavLink to="/front-office/message-many" className="text-text-link hover:underline">Message many</NavLink> : null}{can(who, "agent/prospect:configure-source") ? <NavLink to="/front-office/settings/assignment" className="text-text-link hover:underline">Lead assignment</NavLink> : null}</nav>
-              {/* Break m3: the way out sits in its own named row below 768 px, never read as a Sales page. */}
-              <nav aria-label="Elsewhere" className="-mt-1 mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm md:hidden"><span className="text-xs font-medium text-text-muted">Elsewhere</span>{ELSEWHERE.map((l) => <NavLink key={l.to} to={l.to} end className="text-text-link hover:underline" data-elsewhere-link={l.to}>{l.label}</NavLink>)}</nav>
-              {children}
-            </MeCtx.Provider>
-          )}
-    </Frame>
-  );
+  return <PlatformFrame area={SALES_AREA} crumbs={crumbs} back={back ?? null}><SalesMe>{children}</SalesMe></PlatformFrame>;
 }
