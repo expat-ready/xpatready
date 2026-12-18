@@ -149,7 +149,7 @@ export class StaffPasswordChange {
         await tx.platformSessionRevocation.create({ data: { firmId: actor.firmId, staffId: actor.staffId, revokedAt: new Date(Math.round(actor.authTime * 1000) - 1), reason: "password-changed" } });
         await auditStaff(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), action: "platform.staff.password_changed", entityKey: actor.staffId,
           summary: "a staff member changed their own password; their other sessions were ended", detail: { staffId: actor.staffId, via: this.port.via },
-          before: null, after: { password: "changed", otherSessionsEnded: "password-changed" } });
+          before: null, after: { sessionsEnded: "password-changed" } });   // never a field named like a password (ports/audit.ts SECRET_FIELD)
         roomForProvider(tx);
         await this.port.change({ staffId: actor.staffId, firmId: actor.firmId, firmKey: actor.firmKey, email: me.email, token }, current, next);
       });
