@@ -1,8 +1,12 @@
-Title: runtime: SIGNUP-NO-EMAIL (PF-5cog, R1.1) — diagnosis first: why the staging sign-up sent no email
+Title: deploy: SIGNUP-NO-EMAIL (PF-5cog, R1.1) — no-domain staging sends from its verified SES domain, not the founder's own address
 
 For the tech lead (Lead 13). Brief SIGNUP-NO-EMAIL, 18 Dec. Rows: PF-5cog (R1.1), FILM-1-READY lines 15 and 27. Decisions: P-1051, P-1045, P-566, P-502.
 
-**State (07:2x IST, after Founder desk 6's read): no code fault shown on our side.** The 202 at 00:58:24Z was followed by the platform send job `done` at 00:58:26Z on the new copy 17bfc9cf (started 00:48:04Z), with no error line. SES (production access) shows 1 send and 0% bounces. So D1 to D5 below are ruled out for this attempt, and the email most likely left SES. Leading cause, not yet proven: on no-domain staging the email goes out From the founder's own hand-verified address (PF-4bv) through SES with no DMARC alignment, so his mailbox junks or quarantines it as a spoof of its own domain. Asked on the PR (desk read 2): the SES `Send` metric by minute, whether the sign-up address is the sender identity, and the founder's spam/quarantine with the `Authentication-Results` verdicts. If confirmed, the cause is configuration only: a `deploy/cdk` change so no-domain staging sends from the verified staging domain identity (founder-merged), and no app-code change.
+**State (08:2x IST): the cause is configuration only, and this PR carries the `deploy/cdk` change for it (a `deploy/` path: merged by the founder).**
+
+* **Root cause.** The door, the outbox and the job worked: 00:58:24Z 202, then 00:58:26Z the platform send job `done` on copy 17bfc9cf. There were no error lines, and SES (production access) counts 1 send at 06:28:26 IST with 0% bounces (desk 6's read, PR comments). On no-domain staging every platform email goes out as `From: "ExpatReady" <PLATFORM_SES_SENDER>` (`ports/messages.ts:206`, `channels/email/ses.ts:51`), and `PLATFORM_SES_SENDER` is the founder's own hand-verified address (PF-4bv). The founder signed up with that work address, so SES delivered mail **From his own address to his own Gmail**, signed only for amazonses.com. That is unaligned with his domain's DMARC, and Gmail treats mail "from yourself" as his own. It was in neither his inbox nor spam (founder's read 07:4x IST). The SES and Gmail reads in §4b would name which of the two filters it was. Either way the same change removes it: send from the domain identity SES already lists as Verified, `staging.lab.expatready.com` (Easy DKIM, so DKIM-aligned).
+* **Fix (this PR, `deploy/cdk`).** New optional context `-c xr:sesIdentity=<domain>`, no-domain mode only. With it, `xr:sesSender` must be an address at that domain, and the task's one SES statement covers that address and that domain identity, nothing else. Without it, nothing changes. Synth refuses it with a domain, off-shape, or with a sender not at it. `senderFindings` and the bypass check accept exactly the address, or the address plus its own domain. Tests: `test/ses-sender.test.ts` +2, which **fail on main (6 of 8 pass) and pass here (8 of 8)**; `npm test` 303/303; `npm run synth` exit 0. README "No-domain mode" says how to use it.
+* **No app-code change.** The send was accepted (P-502: no change without a proven fault). The brief's "never show 'we sent' unless the send was accepted" held for this attempt: SES did accept it.
 
 ## 1. The send path, traced in code (main at 5aea3d8)
 
@@ -77,13 +81,21 @@ Answer: each `POST /api/public/signup` line (time, status, log stream); every `[
 
 **(e) If a read-only query editor is available** (else skip): `select state, state_reason, created_at, updated_at, sent_at from msg_outbox where audience = 'PLATFORM_ACCOUNT' and created_at between '2026-12-18 00:30Z' and '2026-12-18 01:05Z' order by created_at;` and `select created_at, used_at, outcome from platform_signup_pending where created_at between '2026-12-18 00:30Z' and '2026-12-18 01:05Z';` (no email column).
 
-## 5. Fix (after the read)
+## 4b. Reads still open (they confirm, they do not block the fix)
 
-Will be one change on the proven drop point, with a test that fails on main. A note for the ruling now: the brief's "never show 'we sent' unless the send was accepted" conflicts with break M1 of PF-5 (the door answers before the send so its timing does not say whether an email has an account). Options I see, for the tech lead to rule: (A) keep the uniform 202 and make the send durable and visible (the outbox row written before the answer for every path, so a stopping copy cannot drop it, and the SES error name logged); (B) send before answering for every path, known email or not (uniform timing by doing the same work, at the cost of the person waiting for S3 and the outbox). I recommend (A).
+1. CloudWatch → AWS/SES → `Delivery` (Sum, 1 minute), 00:55–01:10 UTC 18 Dec: non-zero minute (proves Gmail took it).
+2. The founder's Gmail: search `in:anywhere subject:"ExpatReady verification code"` (this covers Sent, All Mail and Trash). Found (which label) or not.
+3. SES → Identities → `staging.lab.expatready.com`: DKIM "Successful" (yes/no); Custom MAIL FROM status and "Behavior on MX failure"; Authorization tab: no policy (yes/no).
 
-**For the founder, the one step to retry** (only after the fix or the configuration answer is in; until then a retry may fail the same way): wait 5 minutes after the staging deploy, then on https://app.staging.lab.expatready.com/sign-up sign up again with the same address, type the fields by hand (no autofill), and wait for the email up to 5 minutes.
+## 5. The founder's steps
 
-Tries so far: code trace 1, deploy history 1, web check 1. Nothing blocked.
+1. Merge this PR (a `deploy/` path).
+2. In the AWS session (RUNBOOK-deploy: estate changes are deployed by hand), run staging's usual `cdk deploy xr-staging …` with its usual values, but change the sender and add one: `-c xr:sesSender=no-reply@staging.lab.expatready.com -c xr:sesIdentity=staging.lab.expatready.com`. The running image takes the new `PLATFORM_SES_SENDER` at the new task revision. No secret changes.
+3. **Retry the sign-up** (the one step): wait until the deploy shows the service steady (about 5 min). Open https://app.staging.lab.expatready.com/sign-up, sign up again with the same work address (a new sign-up replaces the pending one), type the fields by hand, and look in the inbox for "Your ExpatReady verification code" from no-reply@staging.lab.expatready.com, for up to 5 minutes.
+
+If step 2 is refused at send time (the job's log line `messages: platform account outbox … send failed`), the domain grant is the place to look: SES's authorization of an address on its domain's identity is Unconfirmed from the docs and was not tried.
+
+Tries so far: code trace 1, deploy history 1, web check 1, desk reads 2, deploy change 1. Nothing blocked.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
