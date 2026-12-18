@@ -218,8 +218,9 @@ function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; la
   useWhere([...(lost ? [] : [area ? { label: area.label, to: area.home } : placeCrumb(loc.pathname)]), ...(own ? [own] : []), ...crumbs], back);
   return null;
 }
-/** FO-3st1: a staff area other than My account (Bookings) inside this one session holder: its name on the place line and
- *  its own side menu (`menu`, given the signed-in person) in place of My account's. */
+/** FO-3st1: a staff area other than My account (Bookings, Sales) inside this one session holder: its name on the place line
+ *  and its own menu (`menu`, given the signed-in person). UI-3b (UI-SHELL-POLISH concept §2 "Leads stays in the one shell",
+ *  F1): the side column is always the staff menu; the area's own menu sits beside the page, as the settings hub's does. */
 export type Area = { label: string; home: string; menu: (me: Me) => React.ReactNode };
 
 /** A staff page: the frame, the place line, and the page once a firm staff member is signed in. */
@@ -243,7 +244,9 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
     signOutHere();   // PF-31: the person's drafts and tabs go here and in their other windows, whatever the server answers
     // PF-4br part 2: the bearer sign-out (it clears the refresh cookie), or the cookie alone when the token has run out; a
     // 401 has ended the session already, with its reason; anything else still ends it here.
-    try { await signOutStaff(); } finally { setLeaving(false); }
+    // UI-3b (FO-4 break S2): the front office's cached reads (leads, owners, counts: ["fo", ...]) go with the person, as the
+    // Sales frame's own Sign out did, so the next person signing in here never sees the last one's rows, even for a moment.
+    try { await signOutStaff(); } finally { qc.removeQueries({ queryKey: ["fo"] }); setLeaving(false); }
   };
   const who = token ? me.data : undefined;
   // QA-1302: every firm page, the case area's included, acts as the signed-in person (their case-side id from /platform/me),
@@ -286,16 +289,20 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
           <span className="w-0 min-w-full truncate text-right text-xs font-medium leading-4 max-[359px]:hidden sm:w-auto sm:min-w-0 sm:text-left sm:text-sm sm:leading-5" title={personWords(pageWho)} data-staff-name>{personWords(pageWho)}</span>
           <Button variant="ghost" size="sm" busy={leaving} onClick={() => void signOut()}>Sign out</Button>
         </div></> : null}
-      menu={pageWho ? (area ? area.menu(pageWho) : <AccountMenu me={pageWho} />) : null}>
+      menu={pageWho ? <AccountMenu me={pageWho} /> : null}>
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}
       <Place crumbs={crumbs} back={back} area={area} />
       {!token && !kept ? (restoring ? <p role="status" className="text-sm text-text-muted" data-loading data-restoring>Checking who is signed in…</p>
         : because === "SIGNED_IN_ELSEWHERE" ? <SignedInElsewhere /> : <SignInCard focus={had.current} again={because === "SIGN_IN_AGAIN"} goal={signInGoal} />)
         : me.isError && !who && !kept ? <SignInCard failed={refused} />
           : (!who || !pending.checked || !acting || landing) && !kept ? <p role="status" className="text-sm text-text-muted" data-loading>Checking who is signed in…</p>
-            : <><div hidden={!!pending.terms}><MeCtx.Provider value={pageWho!}>{area ? null : <AccountMenu me={pageWho!} small />}{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
+            : <><div hidden={!!pending.terms}><MeCtx.Provider value={pageWho!}><AccountMenu me={pageWho!} small />{(() => {   // ADOPT-03: the page fails inside its boundary; ADOPT-13: the hub's menu stays beside it
                 const page = <RouteBoundary home={{ to: "/home", label: "Go to your home" }}>{children}</RouteBoundary>;
-                return !area && hubSectionOf(loc.pathname) ? <HubSection keys={pageWho!.keys}>{page}</HubSection> : page;
+                // UI-3b: an area's own menu beside its page from 1280 px, as the hub's (HubSection); below, above the page, so
+                // the page keeps its width at 768-1279 px beside the staff column (break M1). Null when the area draws none.
+                const own = area ? area.menu(pageWho!) : null;
+                if (area) return own ? <div className="xl:flex xl:items-start xl:gap-6" data-area-menu={area.label}>{own}<div className="min-w-0 xl:flex-1" data-area-page>{page}</div></div> : page;
+                return hubSectionOf(loc.pathname) ? <HubSection keys={pageWho!.keys}>{page}</HubSection> : page;
               })()}</MeCtx.Provider></div>
               {pending.terms && token ? <TermsPage token={token} terms={pending.terms} signOut={() => void signOut()} leaving={leaving} /> : null}</>}
     </Frame>
