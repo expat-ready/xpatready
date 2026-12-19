@@ -1,0 +1,2 @@
+Entry points: SE-5b (R1.80, Lead 21's ruling on #7865): `Sources.readCheckedInventory(actor, attachmentId)`, `checkedInventoryProblem(officialFile)`, `readerInstalled()` (`sources.ts`): the committed reading of an official form taken only when its SHA-256 equals the official file's and the attachment's (job mode STORED, "no reader ran here"); called only by checkpoint step 030 under `CheckpointContext.storedReading` with no reader installed; `Sources.read` is unchanged.
+Tests: tests/check_se5b_staging_visitor_visa.ts, tests/check_se5b_image_tree.sh
