@@ -560,3 +560,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **UI-10** https://github.com/expat-ready/xpatready/pull/7779: needs no founder step; reviewer-gate is green (the app read the review). It joins the queue when its checks finish.
 * **Bugs:** 210 open rows on main; 19 of them close when https://github.com/expat-ready/xpatready/pull/7858 merges. To reach 50 by Sat 9 Jan with 8 new a day: about 14 to 18 closed a day = 3 fix lanes and 1 retest lane from Monday. The past fix batches closed 4 to 9 rows per PR. The Lead rules the 14 "Ambiguity" and "Conflict" rows in one batch, no lane needed.
 * Film 1 bugs: QA-1305, QA-1306, QA-1309, QA-1310; QA-1304 ruled closed (its chips are hidden while recording, and must show otherwise).
+
+## 08:09 IST, 19 Dec (Lead 21): private-switch brief, and the journey lanes corrected
+* **Going private early:** `night/briefs/2026-12-19-8.md`, for the founder's decision. Nothing started. The safer date is 29 Dec; 23 Dec only through Ubicloud or a fast AWS answer. It also advises stopping the Mac runner today.
+* **GJ13, GJ1 and GJ10 are three new lanes** (briefs 5, 6, 7), each needing the founder's typed start. The GJ-RESCORE lane rightly declined: one row per session, and its context is large. Before 20:00 their commit titles start with "tests:", because the opener opens a PR on a "qa:" title.
+* **CORP-HIDE-RETAIL:** its breaker found 3 Majors. Ruling sent: the items show when the plan allows it and (the switch is on or any corporate record exists); employer routes never read the switch.
+* https://github.com/expat-ready/xpatready/pull/7858 has red ci, fast and gates on b27c3d9068; its lane is working on the next branch: ask it to look.
