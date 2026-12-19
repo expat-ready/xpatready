@@ -20,7 +20,7 @@
 // discount, each tax, total and payment terms (Sample). The firm's details are copied at issue, so a later change applies
 // from the next invoice only. Which items an invoice must carry: Unconfirmed: no counsel.
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { Controller, Get, HttpCode, HttpException, Inject, Injectable, Param, Post, Query, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpException, Inject, Injectable, Param, Post, Query, Req, Res } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
 import type { Response } from "express";
 import { standInCustomer, type FakeBilling, type InvoiceTax } from "../../../../ports/billing.ts";
@@ -28,6 +28,7 @@ import { PROVINCE_CODES, PROVINCE_TAX_RATES, type ProvinceCode } from "../../cli
 import { taxForLine } from "../../client-money/invoices/tax-round.ts";
 import { Db, OpenRead } from "../../core.ts";
 import { firmScope } from "../firm-scope.ts";
+import { parseInput, strict, text } from "../http/input.ts";
 import { PermissionKeys, staffOf, type StaffContext } from "../identity/keys.ts";
 import { BILLING_PORTS, HoldOpen } from "./routes.ts";
 import type { BillingPorts } from "./webhook.ts";
@@ -156,6 +157,8 @@ ${taxRows || `<tr><th scope="row">No tax charged</th><td>${cad(0)}</td></tr>`}<t
   }
 }
 
+const TrialCheckoutBody = strict({ sessionId: text(255).min(1) });
+
 @Injectable()
 export class PlatformBillingStandIn extends BillingStandIn {
   constructor(@Inject(Db) db: Db, @Inject(BILLING_PORTS) ports: BillingPorts) { super(db, ports); }
@@ -165,10 +168,11 @@ export class PlatformBillingStandIn extends BillingStandIn {
    *  days from now, and one signed `checkout.session.completed` event POSTed to this server's own Stripe webhook door
    *  (/api/hooks/stripe, as Stripe sends it; the webhook's bypass use is allowed on that route only), which moves the firm
    *  by its own rule (refresh). Only the firm's own open session (another firm's, or one expired or
-   *  done, is 404); 404 on any server that is not the stand-in. Nothing is written here but by the webhook. */
+   *  done, is 404; a body other than {sessionId} is 422, PF-28); 404 on any server that is not the stand-in. Nothing is
+   *  written here but by the webhook. */
   async completeTrial(s: StaffContext, body: unknown) {
     const fake = this.ports.standIn; if (!fake) throw notHere();
-    const sessionId = typeof (body as { sessionId?: unknown } | null)?.sessionId === "string" ? (body as { sessionId: string }).sessionId : "";
+    const { sessionId } = parseInput(TrialCheckoutBody, body ?? {});   // PF-28: the one input rule (422, the field named)
     const c = fake.checkouts.find((x) => x.sessionId === sessionId && x.input.firmId.toLowerCase() === s.firmId.toLowerCase() && x.status === "open");
     if (!c) throw problem(404, "NOT_FOUND", "Not found", "This trial checkout is not open for your firm. Start it again from Settings, Billing.");
     const now = this.ports.clock.now(), subId = `sub_standin${c.sessionId.replace(/[^A-Za-z0-9]/g, "")}`;
@@ -192,7 +196,7 @@ export class BillingStandInController {
   issue(@Req() r: { platform?: StaffContext }) { return this.x.issue(staffOf(r)); }
   /** TRIAL-START: the stand-in's Stripe page for the trial Checkout, finished (the start-trial door's key). */
   @Post("trial-checkout/complete") @HttpCode(200) @HoldOpen() @PermissionKeys("agent/subscription:update-card")
-  completeTrial(@Req() r: { platform?: StaffContext; body?: unknown }) { return this.x.completeTrial(staffOf(r), r.body); }
+  completeTrial(@Req() r: { platform?: StaffContext }, @Body() body: unknown) { return this.x.completeTrial(staffOf(r), body); }
 }
 
 @OpenRead("the billing stand-in's invoice page by its random token, as Stripe's hosted invoice link (R1.21, P-796); 404 without the stand-in")
