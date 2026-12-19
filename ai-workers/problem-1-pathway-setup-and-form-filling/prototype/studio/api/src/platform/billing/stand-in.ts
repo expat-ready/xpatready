@@ -29,7 +29,7 @@ import { taxForLine } from "../../client-money/invoices/tax-round.ts";
 import { Db, OpenRead } from "../../core.ts";
 import { firmScope } from "../firm-scope.ts";
 import { PermissionKeys, staffOf, type StaffContext } from "../identity/keys.ts";
-import { BILLING_PORTS, HoldOpen, PlatformBillingEvents } from "./routes.ts";
+import { BILLING_PORTS, HoldOpen } from "./routes.ts";
 import type { BillingPorts } from "./webhook.ts";
 
 export const STAND_IN_PAGE = "/api/demo/billing/invoices";
@@ -158,12 +158,13 @@ ${taxRows || `<tr><th scope="row">No tax charged</th><td>${cad(0)}</td></tr>`}<t
 
 @Injectable()
 export class PlatformBillingStandIn extends BillingStandIn {
-  constructor(@Inject(Db) db: Db, @Inject(BILLING_PORTS) ports: BillingPorts, @Inject(PlatformBillingEvents) private readonly events: PlatformBillingEvents) { super(db, ports); }
+  constructor(@Inject(Db) db: Db, @Inject(BILLING_PORTS) ports: BillingPorts) { super(db, ports); }
 
   /** TRIAL-START (R1.19, QA-1545): POST stand-in/trial-checkout/complete {sessionId}. The stand-in plays Stripe finishing the
    *  firm's open trial Checkout (no card): a trialing subscription with no card on the fake, ending at the session's trial
-   *  days from now, and one signed `checkout.session.completed` event handed to the real webhook door (BillingEvents.receive),
-   *  which moves the firm by its own rule (refresh). Only the firm's own open session (another firm's, or one expired or
+   *  days from now, and one signed `checkout.session.completed` event POSTed to this server's own Stripe webhook door
+   *  (/api/hooks/stripe, as Stripe sends it; the webhook's bypass use is allowed on that route only), which moves the firm
+   *  by its own rule (refresh). Only the firm's own open session (another firm's, or one expired or
    *  done, is 404); 404 on any server that is not the stand-in. Nothing is written here but by the webhook. */
   async completeTrial(s: StaffContext, body: unknown) {
     const fake = this.ports.standIn; if (!fake) throw notHere();
@@ -172,10 +173,11 @@ export class PlatformBillingStandIn extends BillingStandIn {
     if (!c) throw problem(404, "NOT_FOUND", "Not found", "This trial checkout is not open for your firm. Start it again from Settings, Billing.");
     const now = this.ports.clock.now(), subId = `sub_standin${c.sessionId.replace(/[^A-Za-z0-9]/g, "")}`;
     fake.subs.set(subId, { id: subId, customerId: c.input.customerId, firmId: s.firmId.toLowerCase(), status: "trialing", trialEnd: new Date(now.getTime() + c.input.trialDays * 86_400_000), periodEnd: null, cancelAtPeriodEnd: false, hasCard: false, latestInvoice: null });
-    fake.settleCheckout(c.sessionId, "complete");
     const raw = JSON.stringify({ id: `evt_standin${c.sessionId.replace(/[^A-Za-z0-9]/g, "")}`, object: "event", type: "checkout.session.completed", created: Math.floor(now.getTime() / 1000),
       data: { object: { id: c.sessionId, object: "checkout.session", mode: "subscription", customer: c.input.customerId, subscription: subId, client_reference_id: s.firmId.toLowerCase(), metadata: { firm_id: s.firmId.toLowerCase() } } } });
-    await this.events.receive(raw, fake.sign(raw));
+    const sent = await fetch(`${this.ports.appUrl}/api/hooks/stripe`, { method: "POST", headers: { "content-type": "application/json", "stripe-signature": fake.sign(raw) }, body: raw }).catch(() => null);
+    if (!sent?.ok) throw problem(503, "STAND_IN_WEBHOOK", "Not done", "The stand-in could not reach this server's Stripe webhook. Try again.");
+    fake.settleCheckout(c.sessionId, "complete");   // only once the webhook took it, so a failed send can be tried again
     return { completed: true, standIn: true };
   }
 }

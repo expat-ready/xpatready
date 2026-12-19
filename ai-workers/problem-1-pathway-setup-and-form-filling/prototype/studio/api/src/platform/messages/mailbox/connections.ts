@@ -31,7 +31,7 @@ import { MailboxKind, MailboxRefused, mailboxTokensFromPlain, mailboxTokensToPla
 import { NOTIFICATION_KIND, type NotificationPort } from "../../../../../ports/notifications.ts";
 import { SecretRefused, type SecretBoxPort, type SecretOwner } from "../../../../../ports/secret-box.ts";
 import type { Db } from "../../../core.ts";
-import { firmScope, withFirm } from "../../firm-scope.ts";
+import { firmScope, ownFirm, withFirm } from "../../firm-scope.ts";
 import { logPort } from "../../observability/log.ts";
 import { forbidden, problem, type StaffContext } from "../../identity/keys.ts";
 import { ensureMessagesFirm } from "../consent/messages-firm.ts";
@@ -130,8 +130,10 @@ export class MailboxConnections {
     // TRIAL-START (R1.19, QA-1545): a firm that has not started (a self-serve sign-up still PROVISIONING) is told so here,
     // before anyone is sent to the provider, never "your role can't connect this mailbox". The callback's own check and its
     // audit reason ("the person or the firm is not active") stay as they are.
-    const firm = await this.d.db.platformFirm.findUnique({ where: { id: ctx.firmId }, select: { status: true } });
-    if (!firm || !(SERVING as readonly string[]).includes(firm.status)) problem(409, "Firm not started", FIRM_NOT_STARTED_WORDS, { code: "FIRM_NOT_STARTED" });
+    // Only PROVISIONING gets these words; a held firm never reaches here (402 at the guard) and any other status keeps the
+    // callback's refusal.
+    const firm = await this.d.db.platformFirm.findFirst({ where: ownFirm(ctx.firmId), select: { status: true } });
+    if (firm?.status === "PROVISIONING") problem(409, "Firm not started", FIRM_NOT_STARTED_WORDS, { code: "FIRM_NOT_STARTED" });
     const { url } = await this.port().authUrl({ firm_id: ctx.firmId, staff_id: ctx.staffId, kind });
     const state = new URL(url).searchParams.get("state");
     if (!state) problem(502, "Not available", "The email provider's page could not be prepared. Try again.", { code: "PROVIDER_ERROR" });

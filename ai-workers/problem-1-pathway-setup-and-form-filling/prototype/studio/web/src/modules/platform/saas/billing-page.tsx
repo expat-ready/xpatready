@@ -157,7 +157,7 @@ function Summary({ invoices }: { invoices: boolean }) {
 
   if (q.isError && !b) return <><Header /><Notice tone="danger" title="Plan not loaded"><span data-billing-refused>{refusal(q.error, "We could not load your plan. Reload the page in a minute.")}</span></Notice>{invoices ? <div className="mt-4 md:mt-6"><InvoiceList first={null} /></div> : null}</>;
   if (!b) return <><Header /><p role="status" className="text-sm text-text-muted" data-loading>Loading your plan…</p></>;
-  const now = Date.now(), address = addressOf(b), status = STATUS[b.status], trial = trialLine(b, now, canCard), dates = datesLine(b, now);   // one clock for both lines
+  const now = Date.now(), address = addressOf(b), status = STATUS[b.status], trial = b.trialToStart ? null : trialLine(b, now, canCard),   /* TRIAL-START: no days running yet, the card above says what to do */ dates = datesLine(b, now);   // one clock for both lines
 
   const toStripe = async (which: "card" | "portal") => {
     if (leaving) return;   // one hand-off per click
