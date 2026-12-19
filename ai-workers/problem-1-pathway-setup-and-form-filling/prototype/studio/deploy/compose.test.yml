@@ -21,20 +21,27 @@ services:
       retries: 30
 
   migrate:
-    # The release step: the same image applies prisma/migrations once, then exits; the app starts only after it succeeds.
-    image: studio-skeleton:test
+    # The release step: the Dockerfile's "migrate" target (it keeps the prisma CLI the serving image has not, DD-3)
+    # applies prisma/migrations once (its command, `prisma migrate deploy`), then exits; the app starts only after it
+    # succeeds.
+    image: studio-skeleton-migrate:test
     build:
       context: ../../../../..
       dockerfile: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/Dockerfile
+      target: migrate
     environment:
       DATABASE_URL: postgresql://studio@db:5432/studio
-    command: ["./node_modules/.bin/prisma", "migrate", "deploy"]
     depends_on:
       db: { condition: service_healthy }
     restart: "no"
 
   app:
+    # The serving image: the Dockerfile's "run" target, compiled, production packages only (DD-3).
     image: studio-skeleton:test
+    build:
+      context: ../../../../..
+      dockerfile: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/Dockerfile
+      target: run
     init: true
     environment:
       DATABASE_URL: postgresql://studio@db:5432/studio
