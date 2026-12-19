@@ -4,8 +4,8 @@ Written by Lead 21, 19 Dec 06:49 IST, for row R1.98-REOPEN. Status of each item:
 
 ## The answer
 * **Work left: about 39 lane-days:** 30 for the 23 items and 9 for the 7 base rows they stand on (screens and designs that were outside the 23).
-* **The longest chain is 10 lane-days** (CS-98d, CS-98e, AG17-2a, AG17-2b, AG17-6, AG17-12), then about 2 days of testing. More lanes cannot shorten it.
-* **All of it, with 4 lanes from Mon 21 Dec: Fri 1 Jan at the earliest. Date to plan on: Fri 8 Jan 2027.** The extra week covers review rounds, the one-at-a-time database changes, and the holiday fortnight.
+* **The longest chain is 11.5 lane-days** (CS-98d, CS-98e, CS-98s2, CS-98s3a, CS-98s3b, AG17-6, AG17-12), then about 2 days of testing. More lanes cannot shorten it.
+* **All of it, with 4 lanes from Mon 21 Dec: Sun 3 Jan at the earliest. Date to plan on: Mon 11 Jan 2027.** The extra 8 days cover review rounds, the one-at-a-time database changes, and the holiday fortnight.
 * **Film 2's part only** (CS-98d, CS-98e, rest of CS-98s1, CS-98s2): a chain of about 5.5 to 6.5 lane-days, then the GJ7 walk. With a start on Sun 20 or Mon 21 Dec it is ready to test about Sun 27 Dec. That fits Film 2's planned Mon 4 Jan, and makes Tue 29 Dec tight.
 
 ## The 23 items
