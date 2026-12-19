@@ -15,6 +15,7 @@ The local sign-in stand-in now asks for set-up after a reset, as Cognito does. B
 
 **Checks and results** (each command and its exit code):
 * `zsh tools/isolated.sh trst 4733 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx tests/check_team_reset_two_step_browser.ts 4733 xr_studio_trst`: 10/10, exit 0.
+* Fixed 19 Dec, found by the local `fast` steps: the check's last line was `process.exit(summary() ? 0 : 1)`, and `summary()` counts failures, so it exited 1 on 10/10 and would have exited 0 on a failure. It is now `summary() ? 1 : 0`. RT1's fixed 400 ms pause (the flaky guard) is now a wait for the on-screen refusal, which is shown in the same handler that would send. `COPY_PREFIX=resetfix bash product/tools/run-suites.sh --only "check_team_reset_two_step_browser.ts check_pipe9_two_step.ts"`: PASS 10/10 and PASS 16/16, exit 0.
   * RT1: the Owner opens an active colleague and clicks "Reset two-step"; the dialog's words are checked; fail case: confirming without the tick says "Tick that you checked who they are first." and sends nothing.
   * RT2: the first send is refused for an old sign-in, and "Confirm it's you" names the reset. After Sign in again: the toast shows; the colleague's token is refused (401); one `platform.staff.two_step_reset` line; one transactional mail. Fail case: before Sign in again, nothing changed.
   * RT3: the colleague set up two-step first, with otplib's code from the key shown. After the reset, their next sign-in on the sign-in page shows the key and "Finish set-up". Before the reset it asked for a code only.

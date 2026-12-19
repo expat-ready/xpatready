@@ -114,7 +114,7 @@ try {
   await dialog.waitFor();
   const said = await dialog.innerText();
   const sent: string[] = []; p.on("request", (r) => { if (r.method() === "POST" && /reset-two-step$/.test(r.url())) sent.push(r.url()); });
-  await p.locator("[data-act-confirm]").click(); await p.waitForTimeout(400);
+  await p.locator("[data-act-confirm]").click(); await p.locator("[data-act-error]").waitFor();   // the refusal shows in the same handler that would send: no request can follow it
   const untick = { error: await p.locator("[data-act-error]").textContent().catch(() => null), sent: sent.length, audits: audits(X.id) };
   ok("RT1 (R1.5): the Owner opens an active colleague → \"Reset two-step\" → the dialog says their sessions end, they set up again at the next sign-in, and to check who is asking first; fail: the confirm without the tick says so and sends nothing",
     said.includes(RESET_TWO_STEP.title(X.name)) && said.includes(RESET_TWO_STEP.words(X.name)) && said.includes(RESET_TWO_STEP.verified)
@@ -187,4 +187,4 @@ try {
 } finally {
   await browser.close();
 }
-process.exit(summary() ? 0 : 1);
+process.exit(summary() ? 1 : 0);   // summary() is the number of failures
