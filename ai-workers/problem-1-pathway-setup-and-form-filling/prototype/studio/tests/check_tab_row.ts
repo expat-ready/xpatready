@@ -135,11 +135,13 @@ try {
   // ---------------------------------------------------------------------------------------------- S2: 390, the phone's menu rows
   {
     const p = await page(390);
-    await p.goto(`${BASE}${START}`); await p.locator("[data-staff-menu-small] [data-account-section]").first().waitFor({ timeout: 60_000 });
+    // UI-4b (#7786): at 390 the menu is in the drawer the header's "Open menu" opens; a menu entry's click closes it.
+    const drawer = async () => { await p.locator("header [data-menu-button]").waitFor({ timeout: 60_000 }); if ((await p.locator("header [data-menu-button]").getAttribute("aria-expanded")) !== "true") await p.locator("header [data-menu-button]").click(); };
+    await p.goto(`${BASE}${START}`); await drawer(); await p.locator("[data-staff-menu-small] [data-account-section]").first().waitFor({ timeout: 60_000 });
     const entries = (await p.locator("[data-staff-menu-small] [data-account-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-account-section") ?? ""))).filter(isSettingsPage);
     const bad: unknown[] = [];
     for (const e of entries) {
-      await p.locator(`[data-staff-menu-small] [data-account-section="${e}"]`).first().click();
+      await drawer(); await p.locator(`[data-staff-menu-small] [data-account-section="${e}"]`).first().click();
       const there = await until(async () => at(p) === e, 15_000); await p.waitForTimeout(300);
       const items = await phoneItems(p), k = await kept(p);
       if (!there || items !== "" || k.length !== 1) bad.push({ e, at: at(p), items, kept: k });
@@ -200,7 +202,7 @@ try {
       row.includes("/front-office/leads") && !row.some(isSettingsPage) && k.some((t) => t.view && t.path === "/account/calendar") && k.some((t) => !t.view && t.path === "/front-office/leads"), { row, kept: k });
     await p.goto(`${BASE}/front-office/leads?view=all`); const link = p.locator(`main a[href^="/front-office/leads/"]`).first(); await link.waitFor({ timeout: 60_000 });
     const href = (await link.getAttribute("href")) ?? ""; await link.click(); await until(async () => at(p) === href, 15_000); await p.waitForTimeout(300);
-    await p.locator("[data-staff-menu-small], [data-workspace-open='menu']").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
+    await p.locator("[data-staff-menu-small], [data-workspace-open='menu'], header [data-menu-button]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
     const after = await kept(p);
     ok("S6 a lead opened by a plain click from the list is shown in an ordinary tab (never the view tab)", after.some((t) => !t.view && t.path === href), after);
     await p.context().close();

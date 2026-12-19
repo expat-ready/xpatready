@@ -62,7 +62,8 @@ export function FindBox() {
 
   const reset = React.useCallback(() => { seq.current++; enterWaits.current = false; setText(""); setOpen(false); setWide(false); setState({ at: "idle" }); setActive(0); }, []);
   /** Closes the box across the header (below 768 px) and gives focus back to the Find button, never to the page (review m4). */
-  const close = () => { reset(); requestAnimationFrame(() => { if (opener.current && getComputedStyle(opener.current).display !== "none") opener.current.focus(); }); };
+  // UI-4b: below 768 px the Find button is in the menu drawer, not the header; focus then goes back to the menu button.
+  const close = () => { reset(); requestAnimationFrame(() => { if (opener.current && getComputedStyle(opener.current).display !== "none") opener.current.focus(); else document.querySelector<HTMLElement>("header [data-menu-button]")?.focus(); }); };
   // A new page closes and clears the box.
   React.useEffect(() => { reset(); }, [loc.pathname, reset]);
 

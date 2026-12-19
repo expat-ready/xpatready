@@ -204,7 +204,7 @@ try {
     cleoOut === 1 && deeOut === 1 && othersOut[0] === 1 && othersOut[1] === 0 && bulk?.recipients.length === 4 && bulk?.recipients.filter((r) => r.eligibility !== "ELIGIBLE").length === 2, { cleoOut, deeOut, othersOut, recipients: bulk?.recipients.map((r) => r.eligibility) });
   const co = await pageAs(CO);
   await co.goto(`${BASE}/front-office/leads?view=all`);
-  await seen(co.getByRole("heading", { name: "Leads" }), 30_000);
+  await seen(co.getByRole("heading", { name: "Leads", exact: true }), 30_000);
   await cm.waitForTimeout(500);
   const coButton = await co.getByRole("button", { name: "Message many" }).count();
   const coApi = await call("POST", "/front-office/message-many/preview", CO, { listKind: "fo.sales.leads", filter: {}, channel: "EMAIL", templateKey: "fo.message_many", subject: "x", body: "y" });
