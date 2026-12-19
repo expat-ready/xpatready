@@ -7,9 +7,10 @@
 // REAPPLICATION_OF to the earlier file).
 //   * Keys: agent/case:submit for officer contact (US-22 groups it with the submission), agent/case:create for Re-apply
 //     (it opens a file), agent/case:show for the read. No new key.
-//   * Not here (questions for the tech lead, product/screens/CS-98d/questions-pr2.md): the refusal's root-cause category
-//     (no column to store it: a migration), the processing fee (no fee table in CS-98r), and the government fee line
-//     through ClientMoneyPort (no method for it on the port).
+//   * Lead 21's answers on CS-98d (product/screens/CS-98d/answers-pr2.md on lead/2026-12-18-l21b): the refusal's
+//     root cause (agent/case:record-decision; one additive column, corp_job.refusal_root_cause_ref), the processing fee
+//     read as "not known" (option (c): no release carries its per-position line yet), and ClientMoneyFeeOfferPort with
+//     its fake (ports/client-money.ts), unbound here: the file says the fee is not on an invoice.
 //   * Validity reminders: keyed JobPort jobs, one per lead time of a CITED validity row (a Sample row arms none), planned
 //     after the decision commits; the job tells the file's current officer and lead representative through NotificationPort
 //     (kind CASE_MILESTONE_DEADLINE: a government step's due date, the existing kind, so no web label is added), and only
@@ -32,6 +33,8 @@ import { logPort } from "../../platform/observability/log.ts";
 import type { ClockPort } from "../../../../ports/clock.ts";
 import type { JobPort, JobRun } from "../../../../ports/jobs.ts";
 import { NOTIFICATION_KIND, type NotificationPort } from "../../../../ports/notifications.ts";
+import type { ClientMoneyFeeOfferPort } from "../../../../ports/client-money.ts";
+import { refsOf } from "./advertising-clock.ts";
 import { validityOf, type ValidityClock } from "./after-checks.ts";
 import { CorporateSetup } from "./setup.ts";
 import { recomputeStep } from "./step.ts";
@@ -56,6 +59,12 @@ export const CorpOfficerContactBody = z.strictObject({
   channel: plain(60),
   summary: plain(2000),
   respondBy: ymd.optional(),
+});
+
+/** PUT …/corporate/refusal-root-cause (AG-17-41; Lead 21's answer 3): a key of the release's REFUSAL_ROOT_CAUSE list, or
+ *  null to clear it. The notes are the decision's own note (part 1's `note`). */
+export const CorpRefusalCauseBody = z.strictObject({
+  code: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/, "A code of the refusal root-cause list.").nullable(),
 });
 
 /** POST …/corporate/reapply (AG-17-41). Without `copyFromPrevious` the job comes from `job` (the open panel's fields). */
@@ -147,6 +156,9 @@ export class CorporateAfter {
   constructor(@Inject(Db) private readonly db: Db, @Inject(Workspace) private readonly ws: Workspace, @Inject(CorporateSetup) private readonly setup: CorporateSetup) {}
   /** Set by the feature when a NotificationPort and the job runner are bound; unbound, nothing arms. */
   reminders: ValidityReminderPort | null = null;
+  /** CS-98d part 2 (Lead 21's answer 2): FO-7b's adapter, once it exists. Unbound (today), the file says the fee is not on
+   *  an invoice; with no amount known nothing is offered either way. */
+  feeOffers: ClientMoneyFeeOfferPort | null = null;
 
   protected async beforeCommit(tx: Tx): Promise<void> { void tx; }
 
@@ -190,8 +202,38 @@ export class CorporateAfter {
         validity: validityOf(f.rules, f.job.stream, d?.outcome === "APPROVED" ? day(d.decidedOn) : null, today),
         reapply: { can: why === null, why,
           reapplicationOf: links.filter((l) => l.fromCaseId === c.id).map((l) => l.toCaseId), reappliedAs: links.filter((l) => l.toCaseId === c.id).map((l) => l.fromCaseId) },
-        can: { logContact: c.status === "OPEN" && f.submitted && !f.decided },
+        refusal: { rootCause: f.job.refusalRootCauseRef ? { code: f.job.refusalRootCauseRef, label: refsOf(f.rules, "REFUSAL_ROOT_CAUSE", today).get(f.job.refusalRootCauseRef)?.label ?? null } : null,
+          choices: [...refsOf(f.rules, "REFUSAL_ROOT_CAUSE", today).values()].map((r) => ({ code: r.code, label: r.label, sample: r.source_ref === "Sample" || r.source_ref === undefined })) },
+        fee: this.feeOf(f.job.positionsRequested),
+        can: { logContact: c.status === "OPEN" && f.submitted && !f.decided, recordRootCause: c.status === "OPEN" && d?.outcome === "REFUSED" },
       };
+    });
+  }
+
+  /** AG-17-42 (Lead 21's answer 1, option (c)): the processing fee is a per-position government fee line of the release's
+   *  own fee table (SA-1B-52). No release carries that line for an LMIA stream yet, so the amount is "not known" and no
+   *  amount is typed here; nothing is offered to client money until it is known. */
+  private feeOf(positions: number) {
+    return { basis: "per_position" as const, positions, unitMinor: null, amountMinor: null, currency: null,
+      words: "Processing fee: not known. The release carries no per-position government fee line for this stream yet.",
+      invoice: { onInvoice: false, words: this.feeOffers ? "Not offered: the amount is not known." : "Not on an invoice: client money cannot take this government fee line yet." } };
+  }
+
+  /** PUT …/corporate/refusal-root-cause (AG-17-41): optional; only on an open file whose decision is a refusal. */
+  async recordRootCause(ctx: StaffContext, caseId: string, body: unknown) {
+    const b = parsed(CorpRefusalCauseBody, body);
+    return this.run(async (tx) => {
+      const { c, f, today } = await this.locked(tx, ctx, caseId);
+      if (f.case.status !== "OPEN") conflict("This file is closed. Reopen it first.", "CASE_CLOSED");
+      const d = await tx.caseDecision.findFirst({ where: { caseId: c.id, kind: "DECISION" }, orderBy: [{ recordedAt: "desc" }, { id: "desc" }], select: { outcome: true } });
+      if (d?.outcome !== "REFUSED") conflict("A root cause is recorded only on a refused file.", "NOT_REFUSED");
+      const list = refsOf(f.rules, "REFUSAL_ROOT_CAUSE", today);
+      if (b.code !== null && !list.has(b.code)) refuse("code", list.size ? "Choose one of the release's refusal root causes." : "The release carries no refusal root-cause list.", "UNKNOWN_ROOT_CAUSE");
+      const was = f.job.refusalRootCauseRef;
+      await tx.corpJob.update({ where: { caseId: c.id }, data: { refusalRootCauseRef: b.code } });
+      await this.audit(tx, ctx, c, "lmia_file.refusal_root_cause.recorded", b.code ? `Refusal root cause recorded (${b.code})` : "Refusal root cause cleared", { from: was, to: b.code });
+      const step = await recomputeStep(tx, c.id);
+      return { rootCause: b.code ? { code: b.code, label: list.get(b.code)?.label ?? null } : null, step };
     });
   }
 

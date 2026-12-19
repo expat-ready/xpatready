@@ -106,6 +106,9 @@ export class CorporateAfterController {
   @Post("officer-contacts") @PermissionKeys("agent/case:submit")
   contact(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.addContact(staffOf(r), idOf(id, "LMIA file"), b); }
 
+  @Put("refusal-root-cause") @PermissionKeys("agent/case:record-decision")
+  rootCause(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.recordRootCause(staffOf(r), idOf(id, "LMIA file"), b); }
+
   @Post("reapply") @PermissionKeys("agent/case:create")
   reapply(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.reapply(staffOf(r), idOf(id, "LMIA file"), b); }
 }

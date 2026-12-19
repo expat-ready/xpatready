@@ -225,6 +225,46 @@ export function fakeClientMoney(have: { firmId: string; personId?: string; compa
   return { async hasMoney(firmId, party) { const p = MoneyParty.parse(party), id = (p.personId ?? p.companyId)!.toLowerCase(); return have.some((h) => h.firmId.toLowerCase() === firmId.toLowerCase() && (p.personId ? h.personId : h.companyId)?.toLowerCase() === id); } };
 }
 
+/** CS-98d part 2 (AG-17-42; Lead 21's answer 2 on CS-98d, 19 Dec): "offer a government fee line" on the employer's draft
+ *  invoice. Its own interface beside ClientMoneyPort (as ClientMoneyDepositPort), so no literal of ClientMoneyPort breaks;
+ *  FO-7b writes the real adapter. The line is kind GOVERNMENT_FEE and never taxed (ratePpm 0, taxMinor 0); the amount is
+ *  quantity × unit. The same idempotency key with the same offer answers the same line; with another offer it is refused
+ *  (KEY_REUSED). A company that is not the firm's, or an offer that does not read, is refused, never thrown. Where no
+ *  adapter is bound the caller says the fee is not on an invoice: nothing here pretends a line exists. Fake and adapter
+ *  pass one contract (ports/contracts/client-money-fee-offer-port.contract.ts). */
+export const GovernmentFeeOffer = z.strictObject({
+  companyId: uuid, caseId: uuid,
+  quantity: whole("The quantity", 1, 100_000),
+  unitMinor: whole("The unit amount (in cents)", 0, MINOR_MAX),
+  currency: MoneyCurrency,
+  description: z.string().trim().min(1).max(500).refine((t) => ![...t].some((ch) => { const n = ch.charCodeAt(0); return n < 32 || n === 127 || n === 0x2028 || n === 0x2029; }), "One line, no control characters."),
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9:._-]{8,200}$/),
+}).refine((o) => o.quantity * o.unitMinor <= MINOR_MAX, { message: "The amount is too large for one line.", path: ["unitMinor"] });
+export type GovernmentFeeOffer = z.infer<typeof GovernmentFeeOffer>;
+export type GovernmentFeeLine = { lineId: string; kind: "GOVERNMENT_FEE"; quantity: number; unitMinor: number; amountMinor: number; ratePpm: 0; taxMinor: 0; currency: MoneyCurrency };
+export type FeeOfferAnswer = { offered: true; line: GovernmentFeeLine; replayed: boolean } | { offered: false; reason: "INVALID" | "NOT_FOUND" | "KEY_REUSED" };
+export interface ClientMoneyFeeOfferPort {
+  offerGovernmentFee(firmId: string, offer: GovernmentFeeOffer): Promise<FeeOfferAnswer>;
+}
+/** The fake: the companies a test says are each firm's; its lines are kept in memory (for tests only, never bound in the app). */
+export function fakeFeeOffers(companies: { firmId: string; companyId: string }[] = []): ClientMoneyFeeOfferPort & { readonly lines: ReadonlyArray<GovernmentFeeLine & { firmId: string; caseId: string; companyId: string }> } {
+  const lines: (GovernmentFeeLine & { firmId: string; caseId: string; companyId: string })[] = [], byKey = new Map<string, { sig: string; line: GovernmentFeeLine }>();
+  return {
+    get lines() { return lines.map((l) => ({ ...l })); },
+    async offerGovernmentFee(firmId, offer) {
+      const p = GovernmentFeeOffer.safeParse(offer);
+      if (!p.success || !UUID.test(firmId)) return { offered: false, reason: "INVALID" };
+      const o = p.data, f = firmId.toLowerCase(), co = o.companyId.toLowerCase();
+      if (!companies.some((c) => c.firmId.toLowerCase() === f && c.companyId.toLowerCase() === co)) return { offered: false, reason: "NOT_FOUND" };
+      const sig = JSON.stringify([co, o.caseId.toLowerCase(), o.quantity, o.unitMinor, o.currency, o.description]), k = `${f}|${o.idempotencyKey}`, had = byKey.get(k);
+      if (had) return had.sig === sig ? { offered: true, line: { ...had.line }, replayed: true } : { offered: false, reason: "KEY_REUSED" };
+      const line: GovernmentFeeLine = { lineId: crypto.randomUUID(), kind: "GOVERNMENT_FEE", quantity: o.quantity, unitMinor: o.unitMinor, amountMinor: o.quantity * o.unitMinor, ratePpm: 0, taxMinor: 0, currency: o.currency };
+      byKey.set(k, { sig, line }); lines.push({ ...line, firmId: f, caseId: o.caseId.toLowerCase(), companyId: co });
+      return { offered: true, line: { ...line }, replayed: false };
+    },
+  };
+}
+
 // ------------------------------------------------------------------------------------------- FO-7b part 1c (additive)
 /** POST /api/front-office/money/payments/:paymentId/refunds: an offline refund of a payment recorded into operating
  *  (AG-6-23 rules 2, 4): an amount, how and when it was paid back (today when no date is sent), a reason (required), and

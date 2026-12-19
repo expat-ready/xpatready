@@ -49,6 +49,9 @@ const { addMonths, validityOf } = await import("../api/src/case-delivery/corpora
 const { FakeClock } = await import("../ports/clock.ts");
 const { fakeJobs } = await import("../ports/jobs.ts");
 const { fakeNotifications } = await import("../ports/notifications.ts");
+const { fakeFeeOffers } = await import("../ports/client-money.ts");
+const { clientMoneyFeeOfferPortContract } = await import("../ports/contracts/client-money-fee-offer-port.contract.ts");
+const { runContract } = await import("../ports/contracts/contract.ts");
 
 const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
 const local = new LocalIdentity("cs98d-check-signing-key-0123456789abcdef", () => clock.now());
@@ -263,7 +266,8 @@ try {
     wage_thresholds: [{ ...S2, region: SP, hourly_cents: 3000, currency: "CAD" }], prevailing_wages: [{ ...S2, occupation: "occ.one", region: SP, hourly_cents: 2800 }],
     advertising: [{ ...S2, channel_requirement: "REQUIRED", channel_kind: "hw.bank", min_consecutive_days: 28, window_days: 90, stays_active_until_decision: true }],
     validity: [{ ...S2, source_ref: CITED, length: 9, unit: "MONTHS", reminder_days: [30, 7] }], restrictions: [],
-    reference_lists: [{ ...S2, list: "REGION", code: SP, label: `Sample ${SP}`, flags: null }, { ...S2, list: "CHANNEL_KIND", code: "hw.bank", label: "Sample job bank", flags: { stream: "high_wage" } }] }];
+    reference_lists: [{ ...S2, list: "REGION", code: SP, label: `Sample ${SP}`, flags: null }, { ...S2, list: "CHANNEL_KIND", code: "hw.bank", label: "Sample job bank", flags: { stream: "high_wage" } },
+      { ...S2, list: "REFUSAL_ROOT_CAUSE", code: "rc.wage", label: "Sample: wage below the prevailing wage", flags: null }, { ...S2, list: "REFUSAL_ROOT_CAUSE", code: "rc.ads", label: "Sample: advertising not enough", flags: null }] }];
   sql(`set session_replication_role = replica;
     insert into program_def (id, workspace_id, program_node_key, node_kind, label, client_type, created_by, parent_node_key) values ('${pr2}', '${W}', 'cs98d-${run}-pr2', 'PROGRAM', 'Sample LMIA 2', null, 'seed', 'cs98d-${run}-pw');
     insert into combination (id, workspace_id, program_def_id, combination_key, label, participants, created_by) values ('${HI2}', '${W}', '${pr2}', '${K2}', 'Sample high 2', '[]', 'seed');
@@ -433,6 +437,40 @@ try {
   const vN = await after(N);
   ok("AG-17-41 pass: each file's read names the other (re-applied as / re-application of); the withdrawn files H and N may be re-applied from too",
     v.body?.reapply?.reappliedAs?.includes(N) && vN.body?.reapply?.reapplicationOf?.includes(J) && (await after(H)).body?.reapply?.can === true && vN.body?.reapply?.can === true, [v.body?.reapply, vN.body?.reapply]);
+
+  // ---------------------------------------------------------------------------------------------- refusal root cause (AG-17-41; Lead 21's answer 3)
+  const M3 = await open2();
+  await submit(M3);
+  r = await api(TA, "PUT", `${D(M3)}/refusal-root-cause`, { code: "rc.wage" });
+  ok("AG-17-41 fail: a root cause on a file with no decision → 409 NOT_REFUSED, nothing stored", r.status === 409 && r.body?.code === "NOT_REFUSED" && sql(`select coalesce(refusal_root_cause_ref, '-') from corp_job where case_id = '${M3}'`) === "-", r.body);
+  r = await api(TA, "PUT", `${D(M2)}/refusal-root-cause`, { code: "rc.wage" });
+  ok("AG-17-41 fail: a root cause on an approved file → 409 NOT_REFUSED", r.status === 409 && r.body?.code === "NOT_REFUSED", r.body);
+  await api(TA, "POST", `${D(M3)}/decision`, { outcome: "REFUSED", decidedOn: today, note: "Sample: the officer's reasons" });
+  r = await api(TA, "PUT", `${D(M3)}/refusal-root-cause`, { code: "rc.unknown" });
+  ok("AG-17-41 fail: a code not on the release's REFUSAL_ROOT_CAUSE list → 422 UNKNOWN_ROOT_CAUSE, nothing stored", r.status === 422 && r.body?.code === "UNKNOWN_ROOT_CAUSE" && sql(`select coalesce(refusal_root_cause_ref, '-') from corp_job where case_id = '${M3}'`) === "-", r.body);
+  r = await api(TO, "PUT", `${D(M3)}/refusal-root-cause`, { code: "rc.wage" });
+  ok("AG-17-41 fail: a Case Officer (no agent/case:record-decision) → 403", r.status === 403, r.status);
+  r = await api(TB, "PUT", `${D(M3)}/refusal-root-cause`, { code: "rc.wage" });
+  ok("AG-17-41 fail: firm B → 404, nothing stored", r.status === 404 && sql(`select coalesce(refusal_root_cause_ref, '-') from corp_job where case_id = '${M3}'`) === "-", r.status);
+  r = await api(TA, "PUT", `${D(M3)}/refusal-root-cause`, { code: "rc.wage" });
+  v = await after(M3);
+  ok("AG-17-41 pass: on the refused file the root cause is recorded (200), stored on corp_job, read with its label and the list's choices; one audit line",
+    r.status === 200 && sql(`select refusal_root_cause_ref from corp_job where case_id = '${M3}'`) === "rc.wage" && v.body?.refusal?.rootCause?.label === "Sample: wage below the prevailing wage"
+      && v.body?.refusal?.choices?.length === 2 && v.body?.can?.recordRootCause === true && audits(M3, "lmia_file.refusal_root_cause.recorded") === 1, [r.body, v.body?.refusal]);
+  r = await api(TA, "PUT", `${D(M3)}/refusal-root-cause`, { code: null });
+  ok("AG-17-41 pass: it is optional: null clears it (200)", r.status === 200 && sql(`select coalesce(refusal_root_cause_ref, '-') from corp_job where case_id = '${M3}'`) === "-", r.body);
+
+  // ---------------------------------------------------------------------------------------------- the processing fee (AG-17-42; Lead 21's answers 1, 2)
+  v = await after(M3);
+  ok("AG-17-42 (option c): the fee reads per position, amount \"not known\" (no amount typed in code), and \"Not on an invoice\" while no client-money adapter is bound",
+    v.body?.fee?.basis === "per_position" && v.body?.fee?.positions === 2 && v.body?.fee?.amountMinor === null && /not known/.test(v.body?.fee?.words) && v.body?.fee?.invoice?.onInvoice === false && /Not on an invoice/.test(v.body?.fee?.invoice?.words), v.body?.fee);
+  const svcF = app.get(CorporateAfter);
+  svcF.feeOffers = fakeFeeOffers([{ firmId: FA, companyId: co }]);
+  v = await after(M3);
+  ok("AG-17-42: with an offer port bound and no amount known, nothing is offered and the file says so (never a success that did not happen)",
+    v.body?.fee?.invoice?.onInvoice === false && /Not offered: the amount is not known/.test(v.body?.fee?.invoice?.words) && (svcF.feeOffers as ReturnType<typeof fakeFeeOffers>).lines.length === 0, v.body?.fee);
+  svcF.feeOffers = null;
+  await runContract(clientMoneyFeeOfferPortContract, "fakeFeeOffers", () => ({ port: fakeFeeOffers([{ firmId: FA, companyId: co }]), firmId: FA, otherFirmId: FB, companyId: co, caseId: M3 }), ok);
 } catch (e) {
   ok("the check ran to its end without an exception", false, String((e as { stderr?: string }).stderr ?? (e as Error)?.stack ?? e).slice(0, 1500));
 } finally {

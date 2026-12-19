@@ -98,6 +98,8 @@ model CorpJob {
   positionsRequested  Int           @map("positions_requested")
   /// The positions the decision approved (CS-98d writes it); never more than requested.
   positionsApproved   Int?          @map("positions_approved")
+  /// CS-98d part 2 (AG-17-41): the refusal's root cause, a key of the pack's REFUSAL_ROOT_CAUSE list; only on a refused file.
+  refusalRootCauseRef String?       @map("refusal_root_cause_ref")
   expectedStart       DateTime      @map("expected_start") @db.Date
   durationMonths      Int           @map("duration_months")
   /// The stream the system proposed from the wage-threshold row, and the one staff confirmed (keys of CS-98r's tables).
