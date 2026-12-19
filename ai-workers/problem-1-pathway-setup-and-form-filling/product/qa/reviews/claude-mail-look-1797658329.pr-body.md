@@ -13,6 +13,7 @@ Duplicate check (origin/main c01ce8b87e, 11:20 IST 19 Dec): no open PR or branch
 | Set-password | `identity/session/first-owner.ts` `setPasswordMail` (the tool's `--resend` and the staff door) | firm email | same |
 | Team invitation | `identity/service.ts` `emailInvitation` (`POST /api/platform/staff/invitations`, batch, resend) | firm email | same |
 | Our own staff's invite | `system-identity/invites.ts` `StaffInvites.issue` | platform account email | neutral, no logo |
+| Set-password after sign-up (found in review round 1) | `firms/signup.ts` `mailSetPassword` (`platform.signup.set_password`) | platform account email | neutral, no logo |
 
 All five send plain text only through MailPort → MessagesMail → MessagePort. None of their wording comes from deploy/cdk or a Cognito setting. The user pool sets no message template and creates users with SUPPRESS; `identity/session/email-sender.ts` is wired nowhere.
 
@@ -38,7 +39,7 @@ All five send plain text only through MailPort → MessagesMail → MessagePort.
 * New `tests/check_mail_look.ts` (no server):
   * a button whose address equals the fallback link, against none without an action;
   * with a logo and without one;
-  * a firm name, label and link with HTML shown as text; a `javascript:` link refused;
+  * a firm name, label and link with HTML shown as text; a `javascript:` link or a bare word draws no button (L7);
   * the HTML body's link line;
   * each email's subject, words and button;
   * no "ExpatReady";
@@ -48,8 +49,32 @@ All five send plain text only through MailPort → MessagesMail → MessagePort.
 ## Questions for the tech lead
 1. The **sender name** of platform account emails stays "ExpatReady" (`PLATFORM_ACCOUNT_NAME`, the From display name), because the brief says the sender does not change. Should it read "Expat Ready" too? It is one constant.
 
-## Results
-(to come)
+## Results (head 1c48921f4f)
+**What changed after the plan** (review and suites):
+* Round 1 (fresh Opus reviewer, Changes, I1): the sign-up "already have an account" email still said "ExpatReady" in its subject, next to "Expat Ready" in its header. It now reads "You already have an Expat Ready account" (5 tests follow). The same sweep found the sign-up path's own set-password email (`firms/signup.ts`): it now has the button and says Expat Ready. So six emails pass their link as the action.
+* CodeQL (high, in the test only): `check_mail_look`'s unescape now replaces `&amp;` last.
+* The suites found three things:
+  * **A link that is not absolute never stops an email.** `MailAction.url` is any one-line link (max 2000). The layout draws the button only for an absolute http(s) address (`isButtonLink`); otherwise the words stay as before. Round 1 had refused the whole email.
+  * **No raw number in `email-layout.ts`** (pl10). The text rules moved to `layout/link-text.ts` with a named `LINK_LABEL_MAX = 40`. A lead-in holding a digit is never dropped, so a code stays in the HTML words (review N1).
+  * **The stand-in layout** in `ports/messages.ts` says "Expat Ready" too.
+
+**Checks** (all on fresh isolated copies through run-suites unless said):
+* `check_mail_look` 24/24 (no server).
+* Typecheck: no new type errors.
+* Email suites, all PASS:
+  * pf5v 28, pf5cog 25, pf19p 68, pf19r_every_sender 23, pf19r_senders 27, pf13 30, pf13b 33, pl10 81, pf117_invites 38, pf4c 24, pf4bs 107, ij2 32;
+  * pf5s1 browser 54/54, pf5s_invited browser 40/40, qa1077 22;
+  * r121 ×2, sa4 ×2, ir3 (on 942e6dcd, untouched since).
+* Journeys j_19 24/24 and j_100 27/27 (isolated copies).
+* Pictures at 390 and 600 px: `product/screens/MAIL-LOOK/design/after/`.
+
+**Reviews:**
+* Round 1: Changes (I1), `screens/MAIL-LOOK/review.md`.
+* Round 2: Approve d7e5d763, Nits 1–2, both done, `review-2.md`.
+* Round 3: diff only, `review-3.md`.
+* N2 (the button comes after the closing line) and N3 (sample firm names differ between pictures) are left as they are.
+
+**Also for the tech lead:** `firms/signup.ts` `PASSWORD_KEPT` (a sign-up screen line, not an email) still says "ExpatReady". Out of this job; a one-line follow-up if wanted.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
