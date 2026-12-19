@@ -99,3 +99,5 @@ Round 2 (diff since 420f55b5e7): Approve e4369f628d, 1 Nit (fixed in efdcb00f94,
   * UI-1b C3 (390): UI-10's tab row now sits under the header while a settings page shows, so the crumb row is measured from the row's foot.
   * On a fresh copy: TAB-ROW 69/69, UI-1b 47/47. On the merged head: CLUSTER-A 31/31, CORP-HIDE-RETAIL 39/39, NAV-HOME-FIX 35/35, PF-31 78/78, PF-6a 52/52, PL-11 250/250, UI-3a 27/27, UI-3b 37/37, UI-4b header 33/33, FILM firm pages 24/24.
   * Main at b8f2f90277 (#7786 merged) joined without conflicts or file changes.
+* #7779's new head a745b5397e (it joins main 16eca0d64b) is merged in, and nothing else from main (the tech lead, 14:28 IST). The merge was clean, and main merges into the result without conflicts. TAB-ROW 69/69, PF-31 78/78 and ADOPT-05 43/43 pass on a fresh copy. The type check shows no new errors.
+* Fresh review on 1e412702d6: Approve with 0 Important (`review-ui3a.md`). Its three nits are fixed in 13fc45dc3d. Those are two stale comments, plus a log line each time the user-menu retry reopens the menu. The `Reviewer: Approve` line on the new head waits until #7779 shows merged=true.
