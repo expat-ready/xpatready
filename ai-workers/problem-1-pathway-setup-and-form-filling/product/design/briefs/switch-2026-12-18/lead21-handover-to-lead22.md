@@ -823,3 +823,7 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * `design/order-after-film-2026-12-19.md` (asked by desk 7; a recommendation, starts nothing). Owed by Lead 21: GJ1 rulings 1-3, QA-1059 ruling, GJ12 chase-clock row, staging bug-walk brief, briefs for bug lanes A, B, C.
 * Found: the five counted journeys were never in the strict re-score; their checks hold SQL or API writes. Told the desk.
 * The founder corrected the private plan (via desk): nothing is decided; the parallel set-up is prepared first.
+
+## 16:07 IST, 19 Dec: one records item for after the film take (Mon 21 Dec)
+* JOIN-RETIRE (desk 7, relaying the founder's typed words to private-lab: "Joining product with the partners team and merging, right? I'm not doing that work. You can remove that."). Read as code merging only: Release 1 scope and the founder's check of the partner team's product do not change.
+* Do: (1) a new decision row; (2) retire the live text: the Integration builder role in WAY-OF-WORKING.md, the P-520 to P-535 lines in RULES.md (read each one first: keep any that is not about merging code), the integration proof's timing log in the rules or the cto-review skill. Old decision rows stay. The skill file is agent settings: the founder merges that part.
