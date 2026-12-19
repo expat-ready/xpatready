@@ -13,6 +13,7 @@ import { Link } from "react-router-dom";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { FirmPortalDefault } from "../client-access/portal-switch";   // CP1-PORTAL-SWITCH-UI (QA-1265)
+import { corporateWorkKey } from "../corporate-choices";
 
 type Switch = { name: string; label: string; on: boolean; words: string; canChange: boolean };
 const KEY = (t: string | null) => ["pf", "firm-switches", t];
@@ -71,10 +72,37 @@ function AdvancedBody() {
       {q.data.switches.map((s) => <SwitchRow key={s.name} s={s} busy={busy === s.name} onFlip={(x) => void flip(x)} problem={problem?.name === s.name ? problem.text : null} />)}
     </ul>
     <p className="text-sm text-text-muted" data-firm-switches-note>A change takes effect at once and applies only to deadlines missed after it: marks already made stay in each case's history. Every change is recorded in the Activity log with who made it.</p>
+    <CorporateWork />
     {/* CP1-PORTAL-SWITCH-UI (QA-1265): the firm's portal default for new cases, for agent/portal:configure-policy only. */}
     {me ? <FirmPortalDefault keys={me.keys} /> : null}
     {me?.keys.includes("agent/template:configure") ? <p className="text-sm" data-advanced-timings><Link to="/platform/advanced/timings" className="text-text-link underline underline-offset-4">Timings</Link>: when each automatic message goes.</p> : null}
   </>);
+}
+
+/** CORP-HIDE-RETAIL (R1.80, P-1121): "We also work for employers", the firm's switch for its corporate menus and choices
+ *  (on unless an Owner or Admin turns it off). Its own read (GET /api/platform/corporate-work); turning it off is refused
+ *  in the server's words while a corporate record is on file; the menu and choices follow at once. */
+function CorporateWork() {
+  const token = useStaffToken(), qc = useQueryClient(), toast = useToast();
+  const q = useQuery({ queryKey: ["pf", "corporate-work-switch", token], enabled: !!token, retry: false, queryFn: () => staffApi<Switch>("/platform/corporate-work") });
+  const [busy, setBusy] = React.useState(false), [problem, setProblem] = React.useState<string | null>(null);
+  if (!q.data) return null;
+  const s = { ...q.data, name: "corporate-work" };
+  const flip = async () => {
+    setBusy(true); setProblem(null);
+    try {
+      const saved = await staffApi<Switch>("/platform/corporate-work", { method: "PUT", json: { on: !s.on } });
+      qc.setQueryData(["pf", "corporate-work-switch", token], saved);
+      toast.push({ tone: "ok", text: `${s.label}: turned ${saved.on ? "on" : "off"}` });
+    } catch (e) {
+      setProblem(e instanceof StaffApiError && e.status < 500 ? e.message : "Not changed. Try again.");
+      await qc.invalidateQueries({ queryKey: ["pf", "corporate-work-switch", token] });
+    } finally {
+      setBusy(false);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["pf", "corporate-module"] }), qc.invalidateQueries({ queryKey: corporateWorkKey(token) })]);   // the menu and choices follow
+    }
+  };
+  return <ul className="divide-y divide-border rounded-xl border border-border bg-surface-raised" aria-label="Corporate work" data-corporate-work><SwitchRow s={s} busy={busy} onFlip={() => void flip()} problem={problem} /></ul>;
 }
 
 export function AdvancedPage() {

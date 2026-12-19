@@ -10,6 +10,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Select, Table } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { PlatformFrame, usePlatformStaff } from "../frame";
+import { useCorporateChoices } from "../corporate-choices";   // CORP-HIDE-RETAIL (P-1121)
 import { staffApi, StaffApiError, staffToken, useStaffToken } from "../session";
 import { Answer, apiFilters, Dashboard, emptyWords, FilterContext, heading, isEmpty, mayReport, moneyWords, monthsBack, readFilters, REPORT, ROLE_WORDS, ROLES, scopeWords, withheldTip, writeFilters,
   type DashboardRole, type Filters, type Metric } from "./contract";
@@ -90,7 +91,7 @@ function Card({ w, m, person, canExport, onExport, retry, blocked, exporting }: 
 function Reports() {
   const me = usePlatformStaff(), token = useStaffToken();
   const [params, setParams] = useSearchParams();
-  const seesAll = me.keys.includes(REPORT.all);
+  const seesAll = me.keys.includes(REPORT.all), corporate = useCorporateChoices();
   const allByDefault = seesAll || me.keys.includes(REPORT.financial);
   const role = readFilters(params, { roles: me.roles, keys: me.keys, period: null }).dashboard;
   const dash = useQuery({ queryKey: ["pf", "reports", "dashboard", token, role], enabled: !!token, retry: false, staleTime: 60_000,
@@ -153,8 +154,8 @@ function Reports() {
           ? <Field label="Person"><Select className="max-w-xs" value={f.staffId ?? ""} onChange={(e) => set({ staffId: e.target.value || undefined })} data-report-person><option value="">Everyone</option>
               {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.active ? "" : " (inactive)"}</option>)}</Select></Field>
           : <Field label="Person"><p className="flex min-h-9 items-center text-sm" data-report-person-you>You</p></Field>}
-        <Field label="Client type"><Select value={f.clientType ?? "ALL"} onChange={(e) => set({ clientType: e.target.value === "ALL" ? undefined : (e.target.value as Filters["clientType"]) })} data-report-client-type>
-          <option value="ALL">All</option><option value="INDIVIDUAL">Individual</option><option value="CORPORATE">Corporate</option></Select></Field>
+        {corporate ? <Field label="Client type"><Select value={f.clientType ?? "ALL"} onChange={(e) => set({ clientType: e.target.value === "ALL" ? undefined : (e.target.value as Filters["clientType"]) })} data-report-client-type>
+          <option value="ALL">All</option><option value="INDIVIDUAL">Individual</option><option value="CORPORATE">Corporate</option></Select></Field> : null}
       </div>
       <p className="sr-only" role="status" aria-live="polite">{said}</p>
       {said ? <Notice tone="ok"><span data-report-export-said>{said}</span></Notice> : null}

@@ -31,6 +31,7 @@ import { arrivedLabel } from "./time";
 import { useFirmZone } from "@/lib/firm-zone";
 import { useSavedList, ViewsMenu } from "@/modules/platform/saved-views";
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
+import { useCorporateChoices } from "@/modules/platform/corporate-choices";   // CORP-HIDE-RETAIL (P-1121)
 const LIST_WORDS = ["stage", "owner", "from", "to", "source"] as const;   // PF-22s part 5: what a saved view of the Pipeline keeps
 const PAGE = 200;
 const sourceQs = (sources: string[]) => sources.map((x) => `source=${encodeURIComponent(x)}`).join("&");
@@ -197,7 +198,7 @@ export function PipelinePage() {
 }
 function PipelineBody() {
   const [params, setParams] = useSearchParams();
-  const list = params.get("view") === "list", type = pipeOf(params), sources = params.getAll("source");
+  const list = params.get("view") === "list", type = pipeOf(params), sources = params.getAll("source"), corporate = useCorporateChoices();
   const chip = (on: boolean) => cn("min-h-8 rounded-full border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", on ? "border-primary bg-primary/10 font-medium text-text-link" : "border-border bg-surface-raised text-text hover:bg-text/5");
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-4">
@@ -207,9 +208,9 @@ function PipelineBody() {
           <p className="mt-1 text-sm text-text-muted">{type === "CORPORATE" ? "Employers you are working, by stage." : "Prospects you are working, by stage."} Lost prospects are in the List, under Stage: Lost.</p>
         </div>
         <div className="flex flex-wrap gap-4">
-          <div role="group" aria-label="Pipeline" className="flex gap-2" data-pipeline-switch>
+          {corporate ? <div role="group" aria-label="Pipeline" className="flex gap-2" data-pipeline-switch>
             {(["INDIVIDUAL", "CORPORATE"] as const).map((t) => <button key={t} type="button" data-pipe={t} aria-pressed={type === t} className={chip(type === t)} onClick={() => setParams(withSources(base(t, list ? { view: "list" } : {}), sources), { replace: true })}>{t === "CORPORATE" ? "Corporate" : "Individual"}</button>)}
-          </div>
+          </div> : null}
           <div role="group" aria-label="Show prospects as" className="flex gap-2">
             <button type="button" data-view="board" aria-pressed={!list} className={chip(!list)} onClick={() => setParams(withSources(base(type), sources), { replace: true })}>Board</button>
             <button type="button" data-view="list" aria-pressed={list} className={chip(list)} onClick={() => setParams(withSources(base(type, { view: "list" }), sources), { replace: true })}>List</button>

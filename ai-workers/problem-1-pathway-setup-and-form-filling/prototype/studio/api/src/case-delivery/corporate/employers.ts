@@ -15,7 +15,7 @@ import { Controller, Get, Inject, Injectable, Param, Req } from "@nestjs/common"
 import { CaseRead, Db } from "../../core.ts";
 import { caseScope, caseScopeWhere } from "../../case-access.ts";
 import { clientCode } from "../../clients.ts";
-import { PgEntitlements } from "../../platform/entitlements/limits.ts";
+import { corporateOffered } from "../../case-kind.ts";
 import { PlatformClock } from "../../platform/identity/port.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "../../platform/identity/keys.ts";
 
@@ -34,14 +34,29 @@ export type CaseEmployerView = { employer: EmployerLine | null; employers: Emplo
 
 type Pair = { fileCaseId: string; workerCaseId: string };
 
+/** CORP-HIDE-RETAIL (P-1121): the firm's corporate records that keep "We also work for employers" on: its company clients
+ *  and its open corporate cases (a company client's, or one an LMIA file holds or names: CORP-FILTERS' rule, read without
+ *  a case_client relation). Every query names the firm; called only from the switch's staff request (PF-4's guard). */
+export async function corporateOnFile(db: Db, firmId: string): Promise<{ companies: number; openCases: number }> {
+  const companies = await db.caseClient.findMany({ where: { firmId, displayKind: "COMPANY" }, select: { id: true } });
+  const [jobs, positions, links] = await Promise.all([
+    db.corpJob.findMany({ where: { firmId }, select: { caseId: true } }),
+    db.corpPosition.findMany({ where: { firmId, linkedCaseId: { not: null } }, select: { linkedCaseId: true } }),
+    db.corpCaseLink.findMany({ where: { firmId, kind: "WORKER_PERMIT" }, select: { toCaseId: true } }),
+  ]);
+  const linked = [...new Set([...jobs.map((j) => j.caseId), ...positions.map((p) => p.linkedCaseId!), ...links.map((l) => l.toCaseId)])];
+  const openCases = await db.case.count({ where: { firmId, status: "OPEN", OR: [{ clientId: { in: companies.map((c) => c.id) } }, { id: { in: linked } }] } });
+  return { companies: companies.length, openCases };
+}
+
 @Injectable()
 export class CorporateEmployers {
   constructor(@Inject(Db) private readonly db: Db, @Inject(PlatformClock) private readonly clock: PlatformClock) {}
 
-  /** P-1040: does the firm's plan allow corporate cases? (the limit is not 0; null is Unlimited) */
+  /** P-1040: does the firm's plan allow corporate cases? (the limit is not 0; null is Unlimited) and, since
+   *  CORP-HIDE-RETAIL (P-1121), is its switch "We also work for employers" on? */
   async on(ctx: StaffContext): Promise<boolean> {
-    const { limit } = await new PgEntitlements(this.db, () => this.clock.now()).limitOf(ctx.firmId, "active_corporate_cases");
-    return limit !== 0;
+    return corporateOffered(this.db, ctx.firmId, () => this.clock.now());   // CORP-HIDE-RETAIL: plan AND the firm's switch
   }
 
   /** Each file's worker cases, from both records, one pair per (file, worker case). */

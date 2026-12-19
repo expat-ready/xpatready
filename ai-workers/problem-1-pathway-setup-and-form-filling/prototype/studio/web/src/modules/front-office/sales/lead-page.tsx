@@ -32,6 +32,7 @@ import { useTakeIt } from "./take-it";
 import { ExportLine, ExportMoreMenu, PersonExportScope } from "../person-export/export-menu";
 import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
 import { AssessmentPanel } from "../assessment/assessment-panel";
+import { useCorporateChoices } from "@/modules/platform/corporate-choices";   // CORP-HIDE-RETAIL (P-1121): no Corporate choice in a retail-only firm
 import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 import { PersonAgreements } from "../booking/calendar/agreement";
 import { arrivedLabel, sinceLabel } from "./time";
@@ -122,7 +123,7 @@ function LeadBody({ id }: { id: string }) {
   // R1.32 (AG-2-13c, X-4): Assign or Reassign for people who may assign; a one-user firm sees no owner, Take it or Assign.
   const owners = useOwners(), [assigning, setAssigning] = React.useState(false);
   const assignPanel = (o: boolean) => setAssigning(o);   // focus returns to Assign/Reassign as the panel closes (Panel returnFocus)
-  const [kind, setKind] = React.useState<"INDIVIDUAL" | "CORPORATE">("INDIVIDUAL"), [company, setCompany] = React.useState("");
+  const [kind, setKind] = React.useState<"INDIVIDUAL" | "CORPORATE">("INDIVIDUAL"), [company, setCompany] = React.useState(""), corporate = useCorporateChoices();
   const [offers, setOffers] = React.useState<CompanyOffers | null>(null), [companyError, setCompanyError] = React.useState<string | null>(null);
   const panel = (o: boolean) => { if (o) { focus.mark(); engage.reset(); setKind("INDIVIDUAL"); setCompany(""); setOffers(null); setCompanyError(null); } else focus.back(); setEngaging(o); };
   const engage = useMutation({
@@ -234,7 +235,7 @@ function LeadBody({ id }: { id: string }) {
           {engage.isError ? <Notice tone="danger" title={engage.error instanceof StaffApiError ? engage.error.message : "Could not engage the lead. Please try again."} /> : null}
           <fieldset data-engage-kind disabled={engage.isPending} className="flex flex-col gap-1.5">
             <legend className="text-sm font-medium">Engage as</legend>
-            {(["INDIVIDUAL", "CORPORATE"] as const).map((k) => (
+            {(corporate ? ["INDIVIDUAL", "CORPORATE"] as const : ["INDIVIDUAL"] as const).map((k) => (
               <label key={k} className="flex items-start gap-2 text-sm">
                 <input type="radio" name="fo-engage-kind" className="mt-1" checked={kind === k} onChange={() => { setKind(k); setOffers(null); setCompanyError(null); engage.reset(); }} />
                 <span><span className="font-medium">{k === "CORPORATE" ? "Corporate" : "Individual"}</span><span className="block text-xs text-text-muted">{k === "CORPORATE" ? `For an employer: the employer is the prospect, ${name} its contact.` : `${name} is the prospect.`}</span></span>
