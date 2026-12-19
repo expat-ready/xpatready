@@ -600,3 +600,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * SE-5b https://github.com/expat-ready/xpatready/pull/7865: ruling built, its image-tree check passes 32/32 with no Python (lane's report); review and breaker running.
 * **Gap proven in the merge checks:** a PR that only adds scripts under `studio/tests/` merges with no suite run (#7670 did; main was red about 2.3 h). Brief `night/briefs/2026-12-19-15.md`, Monday, founder-merged. Until then: the extra step in `design/retail-journeys-order-2026-12-19.md`. The waiting lanes' browser starts were checked: none repeats the fault.
 * Owed: PR reads of the UI-9 change, SE-5b whole; the staging version to the desk at 09:50.
+
+## 09:21 IST, Sat 19 Dec (Lead 21): the second check of the hour
+* **SE-5b, https://github.com/expat-ready/xpatready/pull/7865: may do nothing on staging.** App code read in full at fa6f4adbaa (head 283b52daf7 adds review files only): right and safe; reviewer and breaker approve. But its check prepares staging's content with Python, which staging never had. If staging's library has no irm0002e, step e refuses there. The lane is tracing it (comment 7860358509). Only a dry run on staging proves it; that needs the founder's word after the merge. Breaker's minor (one person's Read on any Visitor visa form blocks step e): narrow it to irm0002e in the same round.
+* **Corporate switch, https://github.com/expat-ready/xpatready/pull/7871: hold lifted** (no text conflict with any layout PR or SE-5b; its approval already counts). It joins the queue when green. The pricing page's "active corporate cases" line stays; the desk frames scene 1.
+* UI-9, https://github.com/expat-ready/xpatready/pull/7732: the change to 3172febe32 read (breadcrumbs now name each tab); the lane is pushing one more line for an unknown tab: read it on the new head and post the line as "Lead read the diff: <sha>".
+* UI-3a, https://github.com/expat-ready/xpatready/pull/7789: three checks looked for My account outside the closed user menu; fixed in the lane, pushed when its run ends.
+* Merged: https://github.com/expat-ready/xpatready/pull/7870, https://github.com/expat-ready/xpatready/pull/7858 (tests and reports only).
+* Authenticator step: expiry is answered in words already; two words added to the QR brief (`night/briefs/2026-12-19-13.md`).
