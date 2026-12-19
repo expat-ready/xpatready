@@ -5,7 +5,7 @@
 // a tap on the scrim, the button and any move to another page close it, and focus goes back to the button (WCAG 2.4.3).
 // While it is open the page behind it is inert, so Tab moves only through the header and the drawer.
 import * as React from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigationType } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTabActive } from "@/components/workspace";
@@ -27,10 +27,19 @@ export function useMenuDrawer() {
   }, []);
   const show = React.useCallback(() => { measure(); setOpen(true); }, [measure]);
   const close = React.useCallback((focusBack = true) => { setOpen(false); if (focusBack) requestAnimationFrame(() => button.current?.focus()); }, []);
-  // A move to another page (a menu entry, Back in the browser) closes it; focus then stays with the new page.
-  const { key } = useLocation();
-  const first = React.useRef(true);
-  React.useEffect(() => { if (first.current) { first.current = false; return; } setOpen(false); }, [key]);
+  // A move to another page (Back in the browser, a link) closes it; focus then stays with the new page. A replace that keeps
+  // the page (a list settling its own address an instant after it loads) is not a move: closing then undid a tap on "Open
+  // menu" made in that instant (H7). A link in the drawer closes it itself (MenuDrawer), the current page's link too, which
+  // the router makes a replace.
+  const { key, pathname } = useLocation();
+  const how = useNavigationType();
+  const first = React.useRef(true), lastPath = React.useRef(pathname);
+  React.useEffect(() => {
+    const moved = how !== "REPLACE" || pathname !== lastPath.current;
+    lastPath.current = pathname;
+    if (first.current) { first.current = false; return; }
+    if (moved) setOpen(false);
+  }, [key, how, pathname]);
   // UI-3a break report M1: a tab hidden with its drawer open (a user-menu entry opens a new workspace tab) draws no drawer,
   // so a hidden tab never keeps the page's scroll lock or makes the shown tab inert. The drawer counts as open only while
   // its tab is shown (`open` below), rather than being closed when the tab hides: the workspace can mark the tab hidden for
@@ -98,6 +107,8 @@ export function MenuDrawer({ drawer, top, children, label = "Menu" }: { drawer: 
     <div className="md:hidden" data-menu-drawer-root>
       <div aria-hidden className="fixed inset-x-0 bottom-0 z-40 bg-black/25" style={{ top: below }} onClick={() => close()} data-menu-scrim />
       <div ref={panel} id={id} role="dialog" aria-label={label} data-menu-drawer style={{ top: below }}
+        // A plain click on any link in it (a menu entry) closes it; Ctrl/Cmd or middle click opens a tab and leaves it open.
+        onClick={(e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && (e.target as HTMLElement).closest("a[href]")) close(false); }}
         className={cn("fixed bottom-0 left-0 z-40 flex w-[300px] max-w-[85vw] flex-col overflow-y-auto border-r border-border bg-surface-raised px-3 pt-4 pb-6 shadow-xl")}>
         {top ? <div className="mb-3 border-b border-border px-1 pb-3" data-menu-drawer-top>{top}</div> : null}
         {children}
