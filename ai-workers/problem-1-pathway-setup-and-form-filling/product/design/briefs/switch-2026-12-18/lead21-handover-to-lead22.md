@@ -584,3 +584,12 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * UI-9 https://github.com/expat-ready/xpatready/pull/7732: the Lead's read line is on 456f186910. UI-3b https://github.com/expat-ready/xpatready/pull/7826: round 5 Approve posted for c91eb4c103; CI was running.
 * QA-1420 https://github.com/expat-ready/xpatready/pull/7852 left the queue at 08:26 because batch #7863 failed (tested on top of others, not proven its own).
 * This records PR failed since the forecast check (`tools/forecast.py --verify`): any added STATE line with a forecast word and a date ahead needs a `forecast:<id>` under 2 h old. Keep such words off STATE.
+
+## 08:58 IST, Sat 19 Dec (Lead 21): the 08:38 check and the desk's 08:58 message
+* UI-9 https://github.com/expat-ready/xpatready/pull/7732 is red on 456f186910: an unused `_pg` in `check_ir6_case_overview_browser.ts:96` and one static sweep. Its lane is told. Read the change since 456f186910, then post the line again.
+* UI-4b https://github.com/expat-ready/xpatready/pull/7786 left the queue at 08:54: `check_ui_a2_tasks_pill_browser.ts` read the pill where UI-4b moved it. Fixed and approved on 08d1dddfc2; CI running.
+* Nightly fix https://github.com/expat-ready/xpatready/pull/7852: the batch failed because a machine hung, no suite failed. The "Batch failures covered" line is posted. If it has not rejoined by the next check, the desk needs the founder's word to requeue it: it must merge before Sun 01:53.
+* New briefs: `night/briefs/2026-12-19-13.md` (a QR code at the authenticator step, Monday) and `-14.md` (19 bug rows to walk, tonight). Both pass `brief-check.sh --brief`.
+* GJ12, GJ11 and GJ9 lanes run. QA-213, QA-243, QA-1212 stay open until walked.
+* Maple & Harbour: sign-up mail arrived in a real inbox at 08:40; the Owner stood at the authenticator step at 08:58.
+* R1.82 is still owed its "/qa capability R1.82".
