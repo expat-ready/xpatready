@@ -13,8 +13,8 @@
 //   T5 the booking page opens, and Connect your email reaches the provider's consent page (the local fake's; Google's caught).
 //   T6 /sign-up/trial (Stripe's cancel address) is a real page: it opens Settings, Billing.
 // On main T1's mailbox words and T3's card are missing, so the check fails there. Wording Sample.
-//   zsh studio/tools/isolated.sh screens_trial 4597 start PLATFORM_IDENTITY=local
-//   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_trial_start_browser.ts 4597 xr_studio_screens_trial
+// One line, the form run-suites.sh reads (it ran on no copy while split over two lines; port 4597 is also ir3's and pl3's):
+//   zsh studio/tools/isolated.sh screens_trial 4599 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_trial_start_browser.ts 4599 xr_studio_screens_trial
 import "reflect-metadata";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -27,7 +27,7 @@ const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwr
 // The brief's own words (2026-12-19-18), typed here so the check also runs, and fails, against main's code.
 const FIRM_NOT_STARTED_WORDS = "Your firm's free trial has not started yet. The Owner can finish it in Settings, Billing.";
 const BRIEF = { title: "Finish starting your free trial", noCard: "No card needed.", started: "Your free trial has started." } as const;
-const PORT = Number(process.argv[2] ?? 4597), DBNAME = process.argv[3] ?? "xr_studio_screens_trial";
+const PORT = Number(process.argv[2] ?? 4599), DBNAME = process.argv[3] ?? "xr_studio_screens_trial";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "TRIAL-START", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
