@@ -5,8 +5,8 @@
 // shown); a block cannot be passed, only fixed. "Review the filing" is the representative of record's own (P-155): a
 // case officer does not see it. "Ready to file" asks the server, which refuses (409) while anything stands and names
 // the same lines. Types live here only (concept §2: never in studio/contracts/). Legal points: Unconfirmed: no counsel.
-// C7.10 (B143, P-406 (2)): each filing's readiness figure sits above its lines (readiness-figure.tsx, from /prepare's
-// `figures[]`, beside `readiness[]`); the lines themselves still carry no percentage.
+// C7.10 (B143, P-406 (2)): each filing's readiness state sits above its lines (readiness-figure.tsx, from /prepare's
+// `figures[]`, beside `readiness[]`); R1.82 (P-1095 (2)): the state and what is blocking it, never a percentage.
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";

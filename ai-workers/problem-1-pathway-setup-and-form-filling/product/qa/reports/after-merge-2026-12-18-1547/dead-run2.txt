@@ -1,0 +1,31 @@
+PASS  QA-358 setup: a Contact information part on Partner's link holds Client A's answer ("Answered by Client A")
+PASS  QA-358: the adult's own part shows no staff words about Client A's answer ("the officer's 'Confirm section'")
+PASS  QA-358: the part says who answered for them and that they keep or change it
+PASS  QA-360 setup: the officer takes Partner's link back
+PASS  QA-360: the officer's row does not give the person's dead-link words ("Ask whoever sent it for a new one")
+PASS  QA-360: the officer's row says when, and what staff can do
+INFO  raw (as the batch check reads it): "rks\nThis link was taken back on 18 Dec. Ask whoever sent it for a new one."; matches the batch's regex: true
+INFO  Partner's own page after the take back: "Sample data · The people, firms, cases and yearly prices here are made up, and nothing is a real application. Official values show their source. Your questions Stand-in Your questions This link no longer works This link was taken back on 18 Dec. Ask whoever sent it for a new one."
+PASS  QA-360 fail side: Partner's own page still reads "Ask whoever sent it for a new one"
+PASS  no sideways scroll on Partner's link at 1440 px
+PASS  no sideways scroll on Partner's link at 390 px
+PASS  no sideways scroll on the officer's case page at 1440 px
+PASS  no sideways scroll on the officer's case page at 390 px
+PASS  no page errors
+
+12/12 passed
+--- original batch check, same copy:
+PASS  QA-358 setup: a Contact information part on Partner's link holds Client A's answer ("Answered by Client A")
+PASS  QA-358: the adult's own part shows no staff words about Client A's answer ("the officer's 'Confirm section'")
+PASS  QA-358: the part says who answered for them and that they keep or change it
+PASS  QA-360 setup: the officer takes Partner's link back
+PASS  QA-360: the officer's row does not give the person's dead-link words ("Ask whoever sent it for a new one")
+PASS  QA-360: the officer's row says when, and what staff can do
+PASS  QA-360 fail side: Partner's own page still reads "Ask whoever sent it for a new one"
+PASS  no sideways scroll on Partner's link at 1440 px
+PASS  no sideways scroll on Partner's link at 390 px
+PASS  no sideways scroll on the officer's case page at 1440 px
+PASS  no sideways scroll on the officer's case page at 390 px
+PASS  no page errors
+
+12/12 passed

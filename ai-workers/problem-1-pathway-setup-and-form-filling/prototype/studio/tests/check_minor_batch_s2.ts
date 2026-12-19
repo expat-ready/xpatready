@@ -7,7 +7,8 @@
 //          field starts empty with "Copy the words from the page that state 18."
 //   QA-178 (proof) C5.4: after Approve and release on the Review and release tab, the header reads the new release and
 //          "draft matches the release" without a reload.
-//   QA-304 (proof) C6.9: the case check's link to an answer not yet confirmed puts focus on that answer.
+//   QA-304 (proof) C6.9: the case check's link to an answer not yet confirmed puts focus on that answer; since ELIG-OFF-CASE
+//   (P-1095 (3)) the case check is off the case, so the check is that its old address lands on the case with no such link.
 //   QA-204 (proof) C11.7: Reset to the six finishes within "about half a minute" (under 45 s) on this copy.
 //   QA-172 (proof) C4.1: no Questionnaires page shows a raw section key (snake_case) on the configured checkpoint or the six.
 // US$0, live AI off. Never the demo. Run from prototype/:
@@ -93,13 +94,14 @@ try {
     const put = (fact: string, value: unknown) => call("PUT", `/runtime/cases/${c.id}/answers/${c.p}/${fact}`, { value, expectedId: null }, OFFICER);
     const answered = [await put("person.passport_number", "SAMPLEMB2"), await put("person.passport_expiry_date", expiry), await put("person.criminal_history", false)];
     ok("QA-304 set-up: a Visitor visa case with three deciding answers not yet confirmed", !!c.id && answered.every((r) => r.status < 300), answered.map((r) => r.status));
+    // ELIG-OFF-CASE (P-1095 (3)): the case check, where this link lived, is switched off on the case. What stays to prove:
+    // its old address lands on the case, and no "rests on answers not confirmed" line or link is shown there.
     const p = await pageAs(OFFICER);
-    await p.goto(`${BASE}/cases/${c.id}/eligibility`); await p.getByRole("button", { name: /Run case check|Run again/ }).first().click();
-    await p.locator("[data-resting-on]").waitFor({ timeout: 60_000 });
-    await p.locator("[data-resting-on]").getByRole("link").first().click();
-    const target = `a-${c.p}-person-passport_number`;
-    const focused = await p.waitForFunction((id) => document.activeElement?.id === id, target, { timeout: 20_000 }).then(() => true, () => false);
-    ok("QA-304 (proof) the link to an answer not yet confirmed puts focus on that answer in the Agent view", focused, await p.evaluate(() => `${document.activeElement?.tagName}#${document.activeElement?.id}`));
+    await p.goto(`${BASE}/cases/${c.id}/eligibility`);
+    const landed = await p.waitForURL((u) => u.pathname === `/cases/${c.id}`, { timeout: 20_000 }).then(() => true, () => false);
+    await p.locator('[data-case-section="submission"]').waitFor({ timeout: 30_000 });
+    await p.waitForLoadState("networkidle");
+    ok("QA-304 (ELIG-OFF-CASE): the case check's old address lands on the case, and no case check line points at an answer there", landed && (await p.locator("[data-resting-on]").count()) === 0, p.url());
     await p.context().close();
   });
 

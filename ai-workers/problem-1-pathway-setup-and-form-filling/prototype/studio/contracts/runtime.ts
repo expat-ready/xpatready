@@ -422,7 +422,11 @@ export const ONLINE_LATER_WAVE = "Online (later wave)";
  *  read with the same startable check that opening a case runs (api/src/runtime.ts), so the dialog never offers a release
  *  the server then refuses. `why` is the case officer's plain sentence (no field keys, no author's steps); the items
  *  themselves are the authors' to fix in Content. */
-export type OpenableRelease = { combination_id: string; combination: string; version: number;
+export type OpenableRelease = { combination_id: string; combination: string;
+  /** QA-408 (cluster K): the combination's place, its name first and then the rest of its trail ("Outside Canada ·
+   *  Retail › Temporary residence › Study permit"; placeOf), so two combinations with the same last level never read
+   *  alike. `combination` stays the name alone (what the qa checks and the sort read). */
+  place: string; version: number;
   /** QA-140: "Release N", the studio's own words for this release (releaseLabel). QA-158: a Demo release (C5.5). */
   label: string; demo: boolean; startable: boolean; items: number; why: string | null;
   /** C6.17 (BR-3): this combination is a later stage of a route: the route and its earlier stages, each with the key
@@ -496,6 +500,10 @@ export type CaseFilings =
 /** G13 (QA-140): a release in the same words in the studio and on a case: "Release N", N being the content pack release
  *  the studio shows (else the combination's released version). */
 export const releaseLabel = (r: { version: number; packVersion?: { version: number } | null }) => `Release ${r.packVersion?.version ?? r.version}`;
+/** QA-408 (cluster K): a combination's place as a person reads it in a list: its name first (what tells two apart), then
+ *  the rest of its trail ("Visitor visa · Retail › Temporary residence › Visitors"), the Forms library's order
+ *  (web/src/pages/library-forms.tsx nameFirst). A trail of one part is the name alone. */
+export const placeOf = (trail: string) => { const parts = trail.split(" › "), name = parts.pop()!; return parts.length ? `${name} · ${parts.join(" › ")}` : name; };
 
 // ------------------------------------------------------------------ C9.5 adopt a newer release (B145)
 

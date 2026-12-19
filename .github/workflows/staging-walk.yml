@@ -51,6 +51,50 @@
 # staging too) and then deletes the recording, so a failed film is never uploaded (break M1: a stop can show a screen
 # no film should, such as the authenticator set-up key); the upload runs only after a green step and fails when it finds
 # no video (a run skipped because staging stayed busy). Unticked (the default, and every run after a deploy): as before.
+# Scenes (row RECORDER-ON-STAGING, R1.80; P-1045: Film 1 is recorded against staging): a start by hand with the input
+# scenes ticked runs studio/tests/demo/capture-staging.ts instead of the walk: one 1440 x 900 video of Film 1's scenes
+# 1-12 on staging with recording mode on, signed in as a real person through our own page (the secret's `film` person
+# when it has one, else its top-level person), no narration (a dry recording), kept with one screenshot per scene and
+# capture.json (each scene PASS or the exact missing data) as artifact film-scenes-<run> for 7 days, uploaded whatever
+# the verdict (that is the dry run's point), unless the recorder deleted it (an authenticator set-up step on screen).
+# The recorder refuses any address but HTTPS staging, sets no x-actor, calls no local-only route (its guard stops any
+# the page tries) and creates nothing by database or seed. Inputs prospect and case name the firm's prospect and case
+# (else the first on each list); lead, booking and signup_firm serve the live-connection scenes (FILM-1-READY line 29:
+# 2.1-2.3, 3.1, 3.2, 5.1); all reach the recorder through the environment, never pasted into the script. In this job
+# (headless, no person) Google's sign-in and Allow screens cannot be answered: those scenes read "missing: a person on
+# …"; the recording with a person is capture-staging.ts --person on a computer with a screen.
+# Rehearsal (Lead 8, 11:07 IST 17 Dec): scenes with rehearsal ticked films the staging demo firm Desk 4 already
+# connected (input firm names it; Maple & Harbour is refused: it stays unconnected for Saturday's on-camera connect),
+# signed in as the secret's `rehearsal` person (else its top-level person); its connect scenes film the connected
+# state and never press Connect (a request to Google's sign-in is stopped and fails the scene).
+# Film and scenes are two runs: both ticked is refused. The same gate (main only), quiet check, role and secret read.
+# Phone (P-1080, Lead 10's addendum to the qa retest of 18 Dec; the founder's "Add phone staging walk"): a start by hand
+# with the input phone ticked runs the walk's phone mode instead (check_r15_staging_walk.ts <url> --phone): the smoke
+# staff user signs in at 390 x 844 and Home is judged as on a phone (no sideways scroll, no cut text, no overlap, 24 px
+# targets, focus visible, axe), one masked screenshot kept in the usual staging-walk-<run> artifact; moments 1-4 (client
+# link, questionnaire, upload, signing) are SKIP lines, as no client can sign in on staging today. A moment's FAIL is a
+# line in the summary and the run stays green (P-1080: filmed on desktop, logged); a run with no verdict is red. Film and
+# phone are separate runs: both ticked is an error before anything signs in. No deactivation walk on a phone run.
+# Gmail filing (GMAIL-FILING-PROOF, item R1.80 LIVE-CONNECTIONS-DEMO): a start by hand with the input gmail_filing ticked
+# runs only studio/tests/check_staging_gmail_filing.ts, read only, as the smoke staff user over HTTP (password, then an
+# authenticator code): it finds lead L-00002 by its number, reads the Gmail mailboxes' last sync (GET
+# /api/platform/mailboxes) and the lead's filed email (GET /api/platform/emails, the lead page's Emails section), and
+# says PASS when an email filed through a live Gmail sync is on the lead, else FAIL with each mailbox's last sync and the
+# lead's newest entries (sender's domain, subject, time; never a text or a whole address). It writes nothing and changes
+# no setting. No walk, no film and no deactivation walk on such a run; the same gate (main only), quiet check, role and
+# secret read. Ticking film and gmail_filing together is refused. A FAIL fails the job.
+# Film of billing (row FILM-BILLING-WALK, Film 1 ready line 28; Lead 8, 17 Dec 11:25 IST: the walk runs here only, the
+# secret is read only inside this job, P-1003): a start by hand with the input film_billing ticked runs
+# studio/tests/film_billing_walk.ts instead: Plan and billing before → the card button → Stripe's TEST-mode Checkout
+# with Stripe's published test card 4242 4242 4242 4242 → back in the app. It refuses a Checkout address without
+# cs_test_ (types no card) and a production address. Its four screenshots (inputs, the staff name and the email
+# masked) and its video are artifact film-billing-<run>, 7 days; a failed walk deletes its video (as the sign-in film,
+# break M1) but keeps the screenshots of what it reached. Same gate (main only), quiet check, role and secret read; no
+# passkey or deactivation walk on that run. film and film_billing both ticked: refused (one walk a run).
+# Scenes, what is kept (Lead 21, 18 Dec; review of #7801): only capture.json is uploaded. Scene 2.3 shows the connected
+# mailbox's address and this repository's artifacts are public, so the video and screenshots end with the runner; the film
+# itself is capture-staging.ts --person on a computer with a screen.
+# One kind of run at a time (Lead 21, 18 Dec): film, phone, scenes, gmail_filing and film_billing are refused when two are ticked.
 # Cost: GitHub minutes (public repository: US$0); AWS: one secret read and a few Cognito calls per walk.
 name: staging-walk
 on:
@@ -62,6 +106,50 @@ on:
     inputs:
       film:
         description: Film the sign-in instead of the walk (one video, artifact film-signin-<run>, 7 days)
+        type: boolean
+        default: false
+      phone:
+        description: Judge staff Home at 390 x 844 instead of the walk (P-1080; screenshot in staging-walk-<run>)
+        type: boolean
+        default: false
+      scenes:
+        description: Dry run of Film 1's scenes 1-12 on staging (capture-staging.ts; its verdicts only, artifact film-scenes-<run>, 7 days)
+        type: boolean
+        default: false
+      prospect:
+        description: With scenes, the prospect's name on the firm's pipeline (empty = the first)
+        type: string
+        default: ""
+      case:
+        description: With scenes, the case's name in the firm's Cases (empty = the first)
+        type: string
+        default: ""
+      lead:
+        description: With scenes, the lead's given and family names (scenes 3.1 and 3.2; empty = listed as missing)
+        type: string
+        default: ""
+      booking:
+        description: With scenes, the firm's booking page path, /book/<firm>/<type> (scenes 2.2 and 3.2)
+        type: string
+        default: ""
+      signup_firm:
+        description: With scenes, the new fictional firm's name for the sign-up email (scene 2.1; never invented)
+        type: string
+        default: ""
+      rehearsal:
+        description: With scenes, Friday's rehearsal on the connected demo firm (never Maple & Harbour; no Connect pressed)
+        type: boolean
+        default: false
+      firm:
+        description: With scenes, the firm filmed (empty = Maple & Harbour; a rehearsal must name the demo firm)
+        type: string
+        default: ""
+      gmail_filing:
+        description: Only prove that Gmail email is filed to lead L-00002 (read only; check_staging_gmail_filing.ts)
+        type: boolean
+        default: false
+      film_billing:
+        description: Film billing (before → Stripe test-mode checkout with the test card → after; artifact film-billing-<run>, 7 days)
         type: boolean
         default: false
 permissions: {}
@@ -139,12 +227,28 @@ jobs:
           WALK_SHOTS: ${{ runner.temp }}/staging-walk
           WALK_FILM: ${{ runner.temp }}/film-signin
           FILM: ${{ inputs.film }}
+          PHONE: ${{ inputs.phone }}
+          SCENES: ${{ inputs.scenes }}
+          FILM_PROSPECT: ${{ inputs.prospect }}
+          FILM_CASE: ${{ inputs.case }}
+          FILM_LEAD: ${{ inputs.lead }}
+          FILM_BOOKING: ${{ inputs.booking }}
+          FILM_SIGNUP_FIRM: ${{ inputs.signup_firm }}
+          FILM_REHEARSAL: ${{ inputs.rehearsal }}
+          FILM_FIRM: ${{ inputs.firm }}
+          FILM_OUT: ${{ runner.temp }}/film-scenes
+          GMAIL_FILING: ${{ inputs.gmail_filing }}
+          FILM_BILLING: ${{ inputs.film_billing }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           [ -n "$URL" ] || { echo "::error::the repository variable STAGING_URL is not set"; exit 1; }
           [ -n "$ROLE_ARN" ] || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is not set"; exit 1; }
+          kinds=0; for k in "$FILM" "$PHONE" "$SCENES" "$GMAIL_FILING" "$FILM_BILLING"; do [ "$k" != true ] || kinds=$((kinds + 1)); done
+          [ "$kinds" -le 1 ] || { echo "::error::film, phone, scenes, gmail_filing and film_billing are separate runs: tick one"; exit 1; }
+          if [ "$FILM_REHEARSAL" = true ] && [ "$SCENES" != true ]; then echo "::error::rehearsal is a scenes run: tick scenes too"; exit 1; fi
+          if [ "$SCENES" = true ] && [ "$SMOKE_INSECURE" = 1 ]; then echo "::error::staging has a self-signed certificate (STAGING_SELF_SIGNED=1): a film of a certificate warning is no film"; exit 1; fi
           # busy N: N runs that may sign in as the smoke staff user within the walk's 4 minutes (the header's "Quiet");
           # with "wall", open staging-wall-user runs count too. Fails closed: an API error or an odd answer is busy.
           busy() {
@@ -195,6 +299,8 @@ jobs:
           # every field masked in this job's log before anything else runs (the walk prints none of them)
           for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '.[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
           for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '(.leaver // {}) | objects | .[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
+          for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '(.film // {}) | objects | .[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
+          for f in email password totpKey; do v=$(printf '%s' "$s" | jq -r --arg f "$f" '(.rehearsal // {}) | objects | .[$f] // empty | strings'); [ -z "$v" ] || echo "::add-mask::$v"; done
           set +e
           cd "$STUDIO"
           # a film run (the input film, a start by hand only): the film mode alone, then the summary; no other walk
@@ -204,6 +310,42 @@ jobs:
             set -e
             s=""
             { echo "### Staging film (FILM-STAGING-SIGNIN): the sign-in, artifact film-signin-$GITHUB_RUN_ID"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          fi
+          # a phone run (the input phone, a start by hand only): the phone mode alone, then the summary; no other walk
+          if [ "$PHONE" = true ]; then
+            printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15_staging_walk.ts "$URL" --phone | tee "$RUNNER_TEMP/walk.txt"
+            rc=${PIPESTATUS[1]}
+            set -e
+            s=""
+            { echo "### Staging phone walk (P-1080): Home at 390 x 844, screenshot in staging-walk-$GITHUB_RUN_ID"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          fi
+          # a scenes run (the input scenes, a start by hand only): Film 1's scenes 1-12, then the summary; no other walk
+          if [ "$SCENES" = true ]; then
+            printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/demo/capture-staging.ts "$URL" | tee "$RUNNER_TEMP/walk.txt"
+            rc=${PIPESTATUS[1]}
+            set -e
+            s=""
+            { echo "### Staging film (RECORDER-ON-STAGING): Film 1's scenes 1-12, artifact film-scenes-$GITHUB_RUN_ID"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          fi
+          # a Gmail filing run (the input gmail_filing, a start by hand only): the read-only check alone, then the summary
+          if [ "$GMAIL_FILING" = true ]; then
+            printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_staging_gmail_filing.ts "$URL" | tee "$RUNNER_TEMP/walk.txt"
+            rc=${PIPESTATUS[1]}
+            set -e
+            s=""
+            { echo "### Gmail filing proof (GMAIL-FILING-PROOF, R1.80): lead L-00002, read only"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          fi
+          # a billing film run (the input film_billing, a start by hand only): that walk alone, then the summary
+          if [ "$FILM_BILLING" = true ]; then
+            printf '%s' "$s" | FILM_OUT="$RUNNER_TEMP/film-billing" ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/film_billing_walk.ts "$URL" | tee "$RUNNER_TEMP/walk.txt"
+            rc=${PIPESTATUS[1]}
+            set -e
+            s=""
+            { echo "### Staging film (FILM-BILLING-WALK): billing before → Stripe test checkout → after, artifact film-billing-$GITHUB_RUN_ID"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             exit "$rc"
           fi
           printf '%s' "$s" | ./node_modules/.bin/tsx --tsconfig api/tsconfig.json tests/check_r15_staging_walk.ts "$URL" | tee "$RUNNER_TEMP/walk.txt"
@@ -224,8 +366,8 @@ jobs:
           s=""
           { echo "### Staging walk (R1.5-PROOF, report only)"; echo '```'; cat "$RUNNER_TEMP/walk.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
-      - name: the screenshots (masked; none on a film run)
-        if: ${{ always() && !inputs.film }}
+      - name: the screenshots (masked; the walk only, none on a film, scenes, gmail_filing or film_billing run)
+        if: ${{ always() && !inputs.film && !inputs.scenes && !inputs.gmail_filing && !inputs.film_billing }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: staging-walk-${{ github.run_id }}
@@ -240,3 +382,19 @@ jobs:
           path: ${{ runner.temp }}/film-signin
           retention-days: 7
           if-no-files-found: error
+      - name: the verdict of Film 1's scenes, capture.json alone (a scenes run only, whatever the verdict; never its video or screenshots, this repository is public)
+        if: ${{ always() && inputs.scenes }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: film-scenes-${{ github.run_id }}
+          path: ${{ runner.temp }}/film-scenes/capture.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: the film of billing (a film_billing run only; screenshots even when a step failed, the video only when all passed)
+        if: ${{ !cancelled() && inputs.film_billing }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: film-billing-${{ github.run_id }}
+          path: ${{ runner.temp }}/film-billing
+          retention-days: 7
+          if-no-files-found: warn
