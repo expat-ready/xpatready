@@ -7,8 +7,15 @@
 //   B4  Support (view only): the settings and "Only the Platform Owner can activate a country", no Activate button;
 //   B3  again with zero-delay timers 40 ms late and the read after activating 300 ms late (the R1.84 race): the focus still ends on the heading, not the body;
 //   A   axe-core WCAG 2.2 A/AA: 0 on the page (1440 and 1024), the dialog, and Support's page.
-// Sample staff only; US$0, no model call; live AI off. Canada is set back to Draft by the test (the row's own words) and a
-// released pack version (Sample) is added for B3, as check_sa1_country.ts does. Screenshots (deviceScaleFactor 1) in
+// GJ1 (R1.80, P-1100, 19 Dec): our staff are the sample Platform Owner and Support (demo identities, the starting point)
+// and sign in on the console's card; no session is injected and no staff row is written. While Canada is Draft a person
+// submits the public Sign up page and reads the refusal (S1). The release B3 needs is made by the screens (R): Demo ›
+// Starting points loads the configured checkpoint (its own reviewed releases come with it), then the author adds a
+// document line, submits, the content reviewer signs, and the approver presses Release on the shared Release page; no
+// pack_version is written by SQL. The country's state stays SQL: Canada set back to Draft at the start and before the Support
+// and race steps, and to Active at the end (as the migration left it), because no screen makes a country Draft again (Question for the tech lead, GJ1-SCREENS report).
+// Support's direct 403 is check_sa1_country.ts C4 (an API probe, outside GJ1's evidence).
+// Sample staff only; US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1) in
 // product/screens/SA1-COUNTRY/screenshots/.
 // Run from prototype/:
 //   zsh studio/tools/isolated.sh sa1b 4434 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_sa1_country_browser.ts 4434 xr_studio_sa1b
@@ -18,7 +25,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
-import { SESSION_KEY } from "../web/src/modules/system/contract.ts";
+import { walker } from "../acceptance/lib/browser.ts";
 import { COUNTRY_COPY as C } from "../web/src/modules/system/countries-contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -37,35 +44,36 @@ const api = async (t: string | null, path: string, method = "GET", body?: unknow
   return { status: r.status, body: j };
 };
 const stop = (why: string) => { console.error(`STOP  ${why}`); process.exit(2); };
-const ourToken = async (email: string) => {
-  const r = await api(null, "/system/session/local", "POST", { email, secondStep: true });
-  return r.body?.token as string ?? stop(`our sign-in refused for ${email} (PLATFORM_SYSTEM_IDENTITY=local): ${JSON.stringify(r.body).slice(0, 300)}`);
-};
-const seedStaff = (email: string, name: string, role: string) => sql(`with s as (insert into plat_system_staff (id, email, display_name) values (gen_random_uuid(), '${email}', '${name}') on conflict (email) do update set display_name = excluded.display_name returning id)
-  insert into plat_system_role_grant (id, staff_id, role_code) select gen_random_uuid(), id, '${role}' from s where not exists (select 1 from plat_system_role_grant g where g.staff_id = s.id) returning staff_id`);
 const ca = () => sql("select status || '|' || coalesce(activated_by, '-') from plat_country where code = 'CA'");
+const OWNER = "ops.sample@expatready.example.com", SUPPORT = "support.sample@expatready.example.com";
+const packs = () => Number(sql("select count(*) from pack_version where released_at <= now()") || "0");
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 await api(null, "/session");   // waits for the copy's start-up
-seedStaff("owner.sa1b@expatready.example.com", "Owner (Sample)", "platform-owner");
-seedStaff("support.sa1b@expatready.example.com", "Support only (Sample)", "platform-support");
-const tOwner = await ourToken("owner.sa1b@expatready.example.com"), tSup = await ourToken("support.sa1b@expatready.example.com");
+// Precondition (Question for the tech lead): no screen makes a country Draft again; the migration leaves Canada Active.
 sql("update plat_country set status = 'DRAFT', activated_at = null, activated_by = null where code = 'CA' returning code");
-if (sql("select count(*) from pack_version where released_at <= now()") !== "0") stop("this copy already has a published pack release (B2 needs none): use a fresh copy");
+if (packs() !== 0) stop("this copy already has a published pack release (B2 needs none): use a fresh copy");
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];
-const ctxAs = async (token: string, width = 1440, height = 900, lateTimers = false): Promise<BrowserContext> => {
+const ctxAs = async (_email: string, width = 1440, height = 900, lateTimers = false): Promise<BrowserContext> => {
   const c = await browser.newContext({ viewport: { width, height }, colorScheme: "light", reducedMotion: "reduce", deviceScaleFactor: 1, timezoneId: "UTC", locale: "en-GB" });
-  await c.addInitScript(([k, x]) => sessionStorage.setItem(k, JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), [SESSION_KEY, token] as const);
   // R1.84 race: zero-delay timers run 40 ms late, so the dialog's focus return (a setTimeout 0 after it unmounts) comes
   // after the next frame, the order a busy CI runner gave (focus left on the body, merge batch #6482 part 3).
   if (lateTimers) await c.addInitScript(() => { const st = window.setTimeout.bind(window); window.setTimeout = ((f: TimerHandler, d?: number, ...a: unknown[]) => st(f, d || 40, ...a)) as typeof window.setTimeout; });
   return c;
 };
+/** Our staff member signs in on the console's card (the local identity stand-in: work email; its second step is the
+ *  stand-in's, needs staging for the real one), as j_117 does. */
+const signIn = async (p: Page, email: string) => {
+  await p.goto(`${BASE}/system`);
+  await p.getByLabel("Work email").fill(email);
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await p.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 30_000 });
+};
 const pageIn = async (c: BrowserContext) => { const p = await c.newPage(); p.on("pageerror", (e) => errors.push(String(e))); return p; };
 const axe = async (p: Page) => (await p.waitForTimeout(300), await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`);
-const open = async (p: Page) => { await p.goto(`${BASE}/system/countries`); await p.locator("[data-countries-page]").waitFor({ timeout: 30_000 }); };
+const open = async (p: Page) => { await p.getByRole("navigation", { name: "Console" }).getByRole("link", { name: "Country" }).click(); await p.locator("[data-countries-page]").waitFor({ timeout: 30_000 }); };
 const text = (p: Page, sel: string) => p.locator(sel).first().textContent({ timeout: 10_000 }).then((t) => (t ?? "").trim(), () => "");
 // Where the focus settles: waits up to 5 s for the element with this id, then names what holds the focus (id, else tag).
 const focusOn = async (p: Page, id: string) => {
@@ -76,7 +84,9 @@ const tabTo = async (p: Page, sel: string) => { for (let i = 0; i < 80; i++) { a
 
 try {
   // ------------------------------------------------------------------------------------------------ B1 one country
-  const co = await ctxAs(tOwner), po = await pageIn(co);
+  const co = await ctxAs(OWNER), po = await pageIn(co);
+  await signIn(po, OWNER);
+  ok("SA1 S0 pass (GJ1): our Platform Owner signs in on the console's card (no session injected)", (await po.locator("[data-system-who]").innerText().catch(() => "")).length > 0);
   await open(po);
   const rows = await po.locator("[data-country]").count(), tables = await po.locator("table").count();
   const settings = [await text(po, "[data-country-code]"), await text(po, "[data-country-currency]"), await text(po, "[data-country-zone]"), await text(po, "[data-country-languages]")];
@@ -100,9 +110,63 @@ try {
   await po.locator("[data-country-confirm]").waitFor({ state: "detached", timeout: 10_000 });
 
   // ------------------------------------------------------------------------------------------------ B3 keyboard only, with a release
-  const ws = sql("select id from workspace where key = 'demo'") || sql("select id from workspace order by key limit 1");
-  sql(`insert into pack_version (id, workspace_id, version, author_ids, approver_id, summary) select gen_random_uuid(), '${ws}', coalesce(max(version), 0) + 1, array['user-A'], 'user-B', '{"rows": 1, "via": "SA1-COUNTRY browser check (Sample)"}' from pack_version where workspace_id = '${ws}' returning id`);
-  await open(po);
+  // ------------------------------------------------------------------------------------------------ S1 sign-up while Draft
+  const cu = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", deviceScaleFactor: 1, locale: "en-GB" }), pu = await pageIn(cu);
+  const firms0 = sql("select count(*) from platform_firm"), WHO = `signup.sa1.${Date.now().toString(36)}@example.com`;
+  await pu.goto(`${BASE}/sign-up`); await pu.locator("[data-signup]").waitFor({ timeout: 30_000 });
+  await pu.getByLabel("Work email").fill(WHO);
+  await pu.getByLabel("Password", { exact: true }).fill("Sample-signup-password-1");
+  await pu.getByLabel("Firm name").fill("SA1 Draft refusal firm (Sample)");
+  await pu.locator("[data-signup-agree]").check();
+  await pu.locator("[data-signup-submit]").click();
+  const refusedWords = await pu.locator("[data-signup-summary], [data-signup-soon]").first().innerText({ timeout: 15_000 }).catch(() => "");
+  await pu.screenshot({ path: join(SHOTS, "05-signup-refused-draft-1440.png"), fullPage: true });
+  ok("SA1 S1 fail (GJ1: no firm before Canada is open): while Canada is Draft the Sign up page refuses in words (\"This country is not open for sign-up.\"); no firm is made", refusedWords.includes("This country is not open for sign-up.") && sql("select count(*) from platform_firm") === firms0 && !sql(`select id from platform_firm where operating_name like 'SA1 Draft refusal%'`), { refusedWords: refusedWords.slice(0, 200), firms0 });
+  await cu.close();
+
+  // ------------------------------------------------------------------------------------------------ R a release made by the screens
+  const W = await walker(BASE);
+  const studio = async (actor: string, path: string, what: string) => { const p = await W.open(actor); await p.goto(path); await W.settle(p, what); return p; };
+  try {
+    let p = await studio("user-A", "/start", "Demo › Starting points");
+    await p.locator('[data-start-door="configured"]').click();
+    const box = p.getByLabel("Type RESET to confirm");
+    await Promise.race([box.waitFor({ timeout: 15_000 }), p.locator("[data-start-no-reset]").waitFor({ timeout: 15_000 })]).catch(() => undefined);
+    if (await box.isVisible()) await box.fill("RESET");
+    await p.locator("[data-start-go]").click();
+    const loaded = () => sql("select count(*) from audit_event where action='loaded' and entity='configured checkpoint'") !== "0";
+    for (let i = 0; i < 600 && !loaded(); i++) await p.waitForTimeout(1000);
+    if (!loaded()) stop("Demo › Starting points: the configured checkpoint did not load in 10 min");
+    await p.context().close();
+    const packs0 = packs();
+    const B = sql("select c.id from combination c where c.retired_at is null and exists (select 1 from config_release r where r.combination_id = c.id) order by c.combination_key limit 1");
+    const libKey = sql(`select t.document_type_key from document_type t where t.status='PUBLISHED' and not exists (select 1 from document_requirement d where d.combination_id='${B}' and d.document_type_key=t.document_type_key and d.applies_to_roles='principal_applicant') order by t.document_type_key limit 1`);
+    p = await studio("user-A", `/c/${B}/documents`, "Documents tab");
+    await p.locator("[data-add-document]").first().click();
+    const dlg = p.getByRole("dialog", { name: "Add a document requirement" });
+    await dlg.getByLabel("Document type", { exact: true }).selectOption(libKey);
+    await dlg.getByLabel("Whose document", { exact: true }).selectOption("principal_applicant");
+    await dlg.getByRole("button", { name: "Save to draft" }).click();
+    await dlg.waitFor({ state: "detached", timeout: 20_000 });
+    await p.goto(`/c/${B}/review`); await W.settle(p, "Review and release (author)");
+    await p.getByRole("button", { name: /^Submit for review$/ }).click();
+    const sub = () => sql(`select id from review_submission where combination_id='${B}' and submitted_by='user-A' order by submitted_at desc limit 1`);
+    for (let i = 0; i < 80 && !sub(); i++) await p.waitForTimeout(250);
+    await p.context().close();
+    p = await studio("user-C", `/c/${B}/review`, "Review and release (content reviewer)");
+    await p.getByRole("button", { name: "Select all I can sign" }).click();
+    await p.getByRole("button", { name: /^Sign \d+$/ }).click();
+    await p.getByRole("row").filter({ hasText: /signed by/ }).first().waitFor({ timeout: 20_000 });
+    await p.context().close();
+    p = await studio("user-B", "/release", "Release page (approver)");
+    await p.getByRole("button", { name: /^Release .+ as Release \d+$/ }).click();
+    const published = await p.getByText(/^Release \d+ published$/).first().innerText({ timeout: 30_000 }).catch(() => "");
+    await p.context().close();
+    const last = sql("select version || '|' || approver_id || '|' || coalesce(summary->>'via', '-') from pack_version order by released_at desc, version desc limit 1");
+    ok("SA1 R pass (GJ1 publish by screens): the author's change is submitted, signed and released on the shared Release page by the approver; a new published pack release, by the approver, not imported", !!B && !!libKey && !!sub() && !!published && packs() === packs0 + 1 && /^\d+\|user-B\|/.test(last) && !/imported|SA1-COUNTRY/.test(last), { B, libKey, published, packs0, packs: packs(), last });
+    ok("SA1 R: no page error on the Studio screens", W.errors.length === 0, W.errors.slice(0, 2));
+  } finally { await W.close(); }
+  await po.reload(); await po.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 30_000 });
   ok("SA1 B3 pass: with a published release the page says so", (await text(po, "[data-country-words]")).includes(C.releaseReady));
   await po.locator("body").click({ position: { x: 5, y: 5 } });
   const k1 = await tabTo(po, "[data-country-activate]"); await po.keyboard.press("Enter");
@@ -123,19 +187,20 @@ try {
 
   // ------------------------------------------------------------------------------------------------ B4 Support
   sql("update plat_country set status = 'DRAFT', activated_at = null, activated_by = null where code = 'CA' returning code");
-  const cs = await ctxAs(tSup), ps = await pageIn(cs);
+  const cs = await ctxAs(SUPPORT), ps = await pageIn(cs);
+  await signIn(ps, SUPPORT);
   await open(ps);
   const ro = await text(ps, "[data-country-read-only]"), btn = await ps.locator("[data-country-activate]").count();
   ok("SA1 B4 pass: Support sees Canada's settings and that only the Platform Owner can activate", ro === C.readOnly && (await text(ps, "[data-country-code]")) === "CA", { ro });
-  const direct = await api(tSup, "/system/countries/CA/activate", "POST", {});
-  ok("SA1 B4 fail: Support has no Activate button, and the direct call is 403; Canada stays Draft", btn === 0 && direct.status === 403 && ca() === "DRAFT|-", { btn, direct: direct.status, ca: ca() });
+  ok("SA1 B4 fail: Support has no Activate button; Canada stays Draft (the direct 403 is check_sa1_country.ts C4)", btn === 0 && ca() === "DRAFT|-", { btn, ca: ca() });
   const axS = await axe(ps);
   await ps.screenshot({ path: join(SHOTS, "04-support-1440.png"), fullPage: true });
   ok("SA1 A pass: axe-core finds nothing on Support's page", axS.length === 0, axS);
   await cs.close();
 
   // ------------------------------------------------------------------------------------------------ B3 again, the focus race
-  const cl = await ctxAs(tOwner, 1440, 900, true), pl = await pageIn(cl);
+  const cl = await ctxAs(OWNER, 1440, 900, true), pl = await pageIn(cl);
+  await signIn(pl, OWNER);
   await open(pl);
   // and the read after activating answers 300 ms late, so the Activate button is still there when that focus return runs
   await pl.route((u) => u.pathname === "/api/system/countries", async (r) => { await new Promise((w) => setTimeout(w, 300)); await r.continue(); });
