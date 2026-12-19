@@ -46,8 +46,8 @@ export async function emailLayout(brand: EmailBrand, words: { subject: string; t
   const body = words.html !== undefined ? h("div", { style: p, dangerouslySetInnerHTML: { __html: words.html } })
     : a ? [...lines(bodyWithoutLink(words.text, a.url), p),
       h(Section, { key: "action", style: { margin: `${T.space.smallGap} 0 ${T.space.gap}` } },
-        h(Button, { href: a.url, "data-mail-action": "", style: { display: "inline-block", backgroundColor: brand.colour, color: T.color.card, fontFamily: FONT, fontSize: T.size.body, lineHeight: T.size.bodyLine, fontWeight: "bold", textDecoration: "none", padding: `${T.space.buttonY} ${T.space.buttonX}`, borderRadius: T.size.buttonRadius } }, a.label)),
-      h(Text, { key: "fallback", style: small }, "If the button does not work, copy this link into your browser: ", h(Link, { href: a.url, "data-mail-fallback": "", style: { color: T.color.muted, wordBreak: "break-all" } }, a.url))]
+        h(Button, { href: a.url, ...{ "data-mail-action": "" }, style: { display: "inline-block", backgroundColor: brand.colour, color: T.color.card, fontFamily: FONT, fontSize: T.size.body, lineHeight: T.size.bodyLine, fontWeight: "bold", textDecoration: "none", padding: `${T.space.buttonY} ${T.space.buttonX}`, borderRadius: T.size.buttonRadius } }, a.label)),
+      h(Text, { key: "fallback", style: small }, "If the button does not work, copy this link into your browser: ", h(Link, { href: a.url, ...{ "data-mail-fallback": "" }, style: { color: T.color.muted, wordBreak: "break-all" } }, a.url))]
     : lines(words.text, p);
   const doc = h(Html, { lang: "en" },
     h(Head, null, h("title", null, words.subject)),
