@@ -1,0 +1,20 @@
+PASS  QA-1300 sign-in page says no "Simulated" while recording @1440
+PASS  QA-1301 console sign-in card has no stand-in words while recording @1440
+PASS  QA-1314 firm Home's tab title names the page @1440  (Home · ExpatReady)
+PASS  QA-1302 Cases keeps the firm's frame (firm name, the Owner, a way Home) @1440  (Sample immigration firm Find a person, company or case / ? Elena Marchetti Sign )
+PASS  QA-1302 Cases acts as the signed-in Owner, not the Case officer @1440  (xr-actor=null)
+FAIL  QA-1305 the case is named by its case number in the place line and tab @1440  (C-2026-00001 · ExpatReady)
+PASS  QA-1304 no decision number, "US$0" or "not built" on the case @1440
+PASS  QA-1307 each client once on Clients @1440  (Sofia Lindqvist, Rafael Ferreira, Tomas Novak, Priya Raman)
+PASS  QA-1300 sign-in page says no "Simulated" while recording @390
+PASS  QA-1301 console sign-in card has no stand-in words while recording @390
+PASS  QA-1314 firm Home's tab title names the page @390  (Home · ExpatReady)
+PASS  QA-1302 Cases keeps the firm's frame (firm name, the Owner, a way Home) @390  (Sample immigration firm ? Elena Marchetti Sign out)
+PASS  QA-1302 Cases acts as the signed-in Owner, not the Case officer @390  (xr-actor=null)
+FAIL  QA-1305 the case is named by its case number in the place line and tab @390  (C-2026-00001 · ExpatReady)
+PASS  QA-1304 no decision number, "US$0" or "not built" on the case @390
+PASS  QA-1307 each client once on Clients @390  (Sofia Lindqvist, Rafael Ferreira, Tomas Novak, Priya Raman)
+PASS  QA-1306 the send dialog says nothing about a prototype while recording
+PASS  QA-1306 the link email names the firm  (Sample immigration firm asked you to answer your own questions for your application.)
+PASS  QA-1306 the client's first page has no "Unconfirmed: no counsel" and names the firm
+17 passed, 2 failed (each FAIL is an open finding)

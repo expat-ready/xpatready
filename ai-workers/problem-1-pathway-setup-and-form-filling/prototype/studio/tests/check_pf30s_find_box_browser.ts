@@ -84,10 +84,12 @@ const hits = (p: Page) => p.locator("[data-find-hit]");
 /** After a hit opens a record: the address changes at once, but the old page (PlatformFrame on /home, with its own h1
  *  and find box) stays on screen until React draws the new route. Waiting for the URL, an h1 or the box can therefore
  *  match the old page, and "/" and the typing then land in a box that is about to be unmounted (PF-30s-fix: two merge
- *  batches on main 5dd56f9 timed out so on slower runners). Wait for the Sales frame itself: only its header is named " · Sales" (NAV-HOME-FIX: its logo, signed in, is now
+ *  batches on main 5dd56f9 timed out so on slower runners). Wait for the Sales page itself: only its trail links back into Sales (UI-3b and UI-1b; before them, its header was named " · Sales"; NAV-HOME-FIX: its logo, signed in, is now
  *  "ExpatReady home", so the logo's name no longer tells the frames apart). */
 async function onSales(p: Page) {
-  await p.locator('header[data-app-name$=" · Sales"]').waitFor({ state: "attached", timeout: 30_000 });
+  // UI-3b: Sales now draws in the staff shell (no " · Sales" header of its own). With UI-1b's single trail a lead's or a
+  // prospect's page has a trail linking back into Sales (Leads, Pipeline); /home has no such link
+  await p.locator('[data-page-crumbs] nav[aria-label="Path"] a[href^="/front-office/"]').first().waitFor({ state: "attached", timeout: 30_000 });
   await box(p).waitFor({ timeout: 30_000 });
 }
 async function home(p: Page) { await p.goto(`${BASE}/home`); await p.locator("[data-find]").waitFor({ state: "attached", timeout: 30_000 }); }

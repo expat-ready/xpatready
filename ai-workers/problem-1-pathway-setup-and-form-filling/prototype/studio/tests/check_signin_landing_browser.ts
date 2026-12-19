@@ -96,10 +96,10 @@ async function settled(p: Page) {
   await p.waitForTimeout(800);
   return drawn;
 }
-/** Home's first section (after the heading and any note): its role hook and heading. */
+/** Home's first section (after the heading and any note): its role hook and heading. UI-5: the first of the work column. */
 async function homeFirst(p: Page) {
-  await p.locator("[data-home] > section").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
-  const first = p.locator("[data-home] > section").first();
+  await p.locator("[data-home-main] > section").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+  const first = p.locator("[data-home-main] > section").first();
   return { role: await first.getAttribute("data-home-role").catch(() => null), heading: (await first.locator("h2").first().innerText().catch(() => "")).trim() };
 }
 async function signOut(p: Page) {

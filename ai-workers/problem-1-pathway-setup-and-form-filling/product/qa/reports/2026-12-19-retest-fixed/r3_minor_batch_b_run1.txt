@@ -1,0 +1,44 @@
+PASS  QA-523 FIX: a 403 on Reopen names only the Owner and the Case manager (Admin cannot reopen) — "Your role does not allow this now. An Owner or Case manager can."
+PASS  QA-523 fail side: a 403 on a decision, withdrawal or closing still names Admin
+PASS  QA-523 main: main's words name Admin for Reopen too (fails the FIX test)
+PASS  QA-523 FIX: a withdrawn case with no decisions read shows no pill, never "Closed" — null
+PASS  QA-523 fail side: an open case reads Open with or without the read; a closed one read as closed reads Closed
+PASS  QA-523 main: main's pill says "Closed" with no read (fails the FIX test)
+PASS  QA-523 WIRED: case-decision.tsx words its 403 by act and its pill by casePillWords
+PASS  QA-433 FIX: with its one spouse the Add button is not offered as working, and says why — {"full":true,"why":"The release allows at most 1 spouse or partner (travelling) on a case; this case has 1."}
+PASS  QA-433 fail side: a role with room is offered with no reason — {"full":false,"why":null}
+PASS  QA-433 WIRED: filing-changes.tsx disables a full role's Add with addRoleOffer's words
+PASS  QA-313 FIX: after Add filing back the row shows the add-back and its reason — "Added back 2026-12-16 by Case officer (Sample): “Travelling after all”"
+PASS  QA-313 fail side: a removed person still shows the removal
+PASS  QA-313 fail side: a person never changed shows nothing; one removed then added back long ago and removed again shows the removal
+PASS  QA-313 main: main shows nothing on an added-back row (fails the FIX test)
+PASS  QA-313 WIRED: filing-changes.tsx shows rowChange's words on every row
+PASS  QA-413 FIX: People and filings' person and principal cells wrap between words (no overflow-wrap:anywhere) — ["px-4 py-2 font-medium [overflow-wrap:break-word]","px-2 py-2 [overflow-wrap:break-word]"]
+PASS  QA-413 fail side: the name cells use break-word (a column widens to its longest word) and the table keeps its own scroll box
+PASS  QA-412 FIX: a co-filed sponsorship (no applicants) is named by its owner, the sponsor
+PASS  QA-412 fail side: a filing with an applying person is named by them; one with nothing known keeps the fallback
+PASS  QA-412 main: main names the sponsor's filing "A person" (fails the FIX test)
+PASS  QA-412 WIRED: submission.tsx and forms.tsx name a filing through the one display-name helper (CL-L)
+PASS  QA-288 FIX: two copies made in the same minute have different button names, each naming its form and person — ["the copy of 6 Nov, 09:51: IMM 5257 for Client A (Sample)","the copy of 6 Nov, 09:51: IMM 5645 for Client A (Sample)"]
+PASS  QA-288 fail side: the name still starts "the copy of <date>" (Download the copy of …, as the copy line's checks read it)
+PASS  QA-288 main: main's two names are equal (fails the FIX test)
+PASS  QA-288 WIRED: forms.tsx's Download and View form name the copy with copyButtonName
+PASS  QA-357 FIX: kept private with no link sent, the card does not say they answer on their own link
+PASS  QA-357 FIX: after a take back, the card does not say they answer on their own link
+PASS  QA-357 fail side: while the link works (sent or accepted) it says they answer on their own link
+PASS  QA-357 main: main's words say "own link" after a take back (fails the FIX test)
+PASS  QA-357 WIRED: privacy.tsx's card takes the link state and words it with privateHeadline
+PASS  QA-1320 FIX: a wrong postal code marks only the postal code box — ["postal_code"]
+PASS  QA-1320 FIX: a missing city marks only the city box
+PASS  QA-1320 fail side: a problem of the whole address marks every box (null); no problem marks none
+PASS  QA-1320 main: main marks every box for any problem (fails the FIX test: postal code alone)
+PASS  QA-1320 WIRED: questionnaire.tsx marks an address or date box by invalidBoxes
+PASS  QA-386 FIX: a recorded Paper filing's header reads Done and its mailing step reads done
+PASS  QA-386 fail side: before the submission is recorded the header keeps its state and the mailing step says it is not recorded
+PASS  QA-386 WIRED: sign-steps.tsx words the header and the mailing step through paperHeader and mailStep
+PASS  QA-386 fail side (review N2): the header reads Done only when every pen step also counts, never over a step that reads not done
+PASS  QA-1141 FIX: after Add an entry, focus goes to the new entry's first field once it is drawn — {"focused":"entry 2 field","looks":3}
+PASS  QA-1141 fail side: with no new entry drawn, focus is not moved to an older one — ""
+PASS  QA-1141 WIRED: the client's list part focuses the new entry, and the remove confirm offers Keep first with the focus on it
+
+42/42 passed

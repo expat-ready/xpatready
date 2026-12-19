@@ -46,7 +46,7 @@ const frame = read(join(MODS, "platform", "frame.tsx")), home = read(join(MODS, 
 // list and names a "Work" group; the Demo group is still the frame's own.
 const nav = read(join(MODS, "platform", "nav-config.ts"));
 ok("BK-384: the staff menu draws the Work list (PlatformFrame's AccountMenu, through nav-config.ts)", /navSections\(/.test(frame) && /aria-label=\{s\.group\.label\}/.test(frame) && /WORK_MENU\b/.test(nav) && /label: "Work"/.test(nav) && /DEMO_MENU\.map\(/.test(frame) && /aria-label="Demo"/.test(frame));
-ok("BK-384 fail: the staff Home has no \"Release 1 screens\" box (no ReleaseOneMenu, no intro)", !/ReleaseOneMenu|intro=/.test(home) && !/data-release-one-menu|<nav/.test(menu));
+ok("BK-384 fail: the staff Home has no \"Release 1 screens\" box (no ReleaseOneMenu, nothing imported from release-one-menu; UI-5: the page header's own intro= is not that box)", !/ReleaseOneMenu|release-one-menu|Release 1 screens/.test(home) && !/data-release-one-menu|<nav/.test(menu));
 ok("DEMO-LINK, BK-384: the Studio's menu links to the staff Home (from http://localhost:4400/ by clicks only)", /<NavItem to="\/home" label="Home"/.test(read(join(WEB, "App.tsx"))));
 
 // BK-384 (the row's grep, P-926): no on-screen "Product Studio", "Pathway Configurator" or "Release 1 screens" in the web

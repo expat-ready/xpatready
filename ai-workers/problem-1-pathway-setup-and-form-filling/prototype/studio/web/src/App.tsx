@@ -24,6 +24,7 @@ import { pickerMade, useStaffToken } from "@/modules/platform/session";   // NAV
 import { RootRoute } from "@/modules/front-door/root-route";   // IR-12 BR-1: the front door
 import { NotFoundBody, NotFoundPage } from "@/components/not-found-page";   // IR-12 BR-6
 import { SignInGate } from "@/components/sign-in-gate";   // STRAY-SIGNIN-GATE: off a local copy, cases and Content need a firm sign-in
+import { shellView } from "@/lib/shell-route-guard";   // CL-A (QA-1345): the case person's notice only on a Content page that exists
 
 
 // ADOPT-04 (CR-869): the Studio's, the case area's and the staff frame's code load on first use, so the portal's and the public
@@ -124,6 +125,7 @@ function Shell() {
   const loc = useLocation();
   // QA-54: a case person who opens a Studio address is told the page is not theirs, with the way to their cases.
   const me = session.data?.actor, casePerson = !!me && me.area !== "studio";
+  const view = shellView(loc.pathname, casePerson);   // CL-A (QA-1345): elsewhere, Page not found with "Go to your home"
   // To review (P-79) shows what waits for the person acting.
   const queue = useApi<{ counts: { needs: number } }>(["review-queue", actorId, "count"], "/review-queue?filter=needs", { refetchInterval: 15_000 });
   const nav = [
@@ -154,10 +156,10 @@ function Shell() {
   const shownTab = useTabActive();   // PF-31: only the shown workspace tab names the browser tab (breaker m3 on 2fd5352aa)
   // BK-384 review I1: leaving Content gives the tab back the app's name (a page outside it never keeps "· Content").
   React.useEffect(() => {
-    if (!shownTab) return;
+    if (!shownTab || view === "not-found") return;   // CL-A: Page not found names the tab itself (not-found-page.tsx)
     document.title = here ? tabName(here.label, "Content") : appName("Content");
     return () => { document.title = APP_NAME; };
-  }, [here?.label, shownTab]);
+  }, [here?.label, shownTab, view]);
   return (
     <Frame area="studio" workspace title="Content" home={firmSignedIn ? "/home" : "/content"} staff={!casePerson}
       badge={demoChrome ? <Pill tone="warn" className="ml-1 hidden lg:inline-flex" title="Working prototype on a local demo database: simulated people signed in by role, no passwords, not production">Prototype · demo workspace</Pill> : undefined}
@@ -193,8 +195,9 @@ function Shell() {
         : !session.isPending && !session.data?.actor ? <Notice tone="danger" title="The studio answered without a person">Something between this page and the studio changed its answer. Reload this page; if it stays, restart the studio.</Notice> : null}
       {/* C2.12: a page opened from a form's guided path keeps the way back (?form=&c=). */}
       {!casePerson ? <ReturnStrip /> : null}
-      {/* CL-B (QA-393 b): the refusal is the page, so it has the page's heading (components/page-states.tsx). */}
-      {casePerson ? <PageNoAccess title="This page is for the configuration people" data-studio-refused way={{ to: "/cases", label: "Open your cases" }} words={<>{me.name} (simulated) works on cases. Programs, forms and rules are set up here by the configuration people; your work is in Cases.</>} /> : <React.Suspense fallback={<PageLoading />}><Routes>
+      {/* CL-B (QA-393 b): the refusal is the page, so it has the page's heading (components/page-states.tsx). CL-A (QA-1345): only on a
+          Content page that exists (lib/shell-route-guard.ts); any other address is Page not found. */}
+      {view === "not-found" ? <NotFoundBody /> : casePerson ? <PageNoAccess title="This page is for the configuration people" data-studio-refused way={{ to: "/cases", label: "Open your cases" }} words={<>{me.name} (simulated) works on cases. Programs, forms and rules are set up here by the configuration people; your work is in Cases.</>} /> : <React.Suspense fallback={<PageLoading />}><Routes>
         <Route path="/content" element={<ProgramsPage />} />
         <Route path="/start" element={<StartPage />} />
         <Route path="/review" element={<ToReviewPage />} />

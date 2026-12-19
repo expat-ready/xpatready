@@ -1,0 +1,5 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_bulk_minor_api_a.ts | PASS | 3 s | 16/16 passed |
+| check_pf4bs_sign_in.ts | PASS | 60 s | 107 passed, 0 failed |
+commit 590835ceee · only the chosen suites ran (--changed ) · logs in /tmp/claude-0/s/525643341626/scratchpad/r2run2 · copies named rtf2_*, ports +20000

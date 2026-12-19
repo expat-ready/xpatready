@@ -55,6 +55,7 @@ function routes(dir = API) {
 const REVIEWED: Record<string, "case" | "open"> = {
   "/api/session": "open", "/api/attachments/:id/file": "open", "/api/intake/held/:id/file": "open", // QA-270: /api/artifacts/:id/file is a configuration read now
   "/api/releases": "case", "/api/activity": "case",
+  "/api/demo/status": "case", // CL-A (QA-1351, Lead 21 on #7792): every page asks it once to know it is on a local copy; any known person, a case person too (nobody and an unknown name 401); the demo's own state, a local copy's only: off one a bare 404 before any guard (demo-off.ts; proved on a staging copy, screens/CL-A/break-report.md)
   "/api/hooks/whatsapp": "open", // FO-11 (d): Meta's subscription check: echoes Meta's challenge only for our verify token (403 otherwise), no firm or person data (asked in check_fo11_whatsapp_inbound.ts WA6)
   "/.well-known/security.txt": "open", // PL-5 (R1.80, RFC 9116): the security contact, open to anyone; fixed text, no firm or person data (asked in check_pl5_trust_extras.ts)
   "/api/health": "open", // M1: is this copy well (database, disk, fill queue, commit); no case or person data

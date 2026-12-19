@@ -34,6 +34,7 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { CURRENCY, EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { openLeadFilters } from "../lib/lead-filters.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j30", Number(process.argv[3] ?? 4446)];
@@ -106,6 +107,7 @@ const owner = await pageAs(tok.R);
 await owner.goto(`${BASE}/front-office/leads?view=all`);
 const rowOf = (l: { number: string }) => owner.locator(`[data-lead-row="${l.number}"]`);
 await rowOf(ben).waitFor();
+await openLeadFilters(owner);   // UI-5: the filters sit under Filters
 await owner.getByLabel("Owner").selectOption({ label: O.name });
 await rowOf(ana).waitFor({ state: "detached" }); await rowOf(ben).waitFor();
 ok("J-30 W1 pass: Owner = the Case Officer shows their lead and not the Owner's; the choice is in the address", await rowOf(ben).count() === 1 && await rowOf(ana).count() === 0 && owner.url().includes(`owner=${O.id}`), owner.url());

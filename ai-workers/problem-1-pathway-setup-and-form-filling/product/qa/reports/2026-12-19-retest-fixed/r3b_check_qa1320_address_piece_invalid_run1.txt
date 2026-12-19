@@ -1,0 +1,7 @@
+PASS  an address's second half is a client part  {"part":35}
+PASS  QA-1320: the postal code box is marked invalid
+PASS  QA-1320: the province box (optional, empty, not at fault) is not marked invalid  {"province":null}
+PASS  QA-1320: the country box (Canada, correct) is not marked invalid  {"country":null}
+PASS  QA-1320: the postal code box carries the message (aria-describedby)  {"describedby":"A Canadian postal code looks like A1A 1A1."}
+PASS  no page error  []
+6/6 passed

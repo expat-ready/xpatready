@@ -7,9 +7,13 @@
 // "Due today or overdue" can sit beside it. Hooks for J-74's walk (Lead C): data-needs-you-item / -open / -hide / -count.
 // Known gap (Q2, labelled scaffolding): /cases/* acts as the Studio's simulated person, not the signed-in staff member.
 import * as React from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { Button, Notice } from "@/components/ui/controls";
+import { PageScaffold } from "@/components/frame";   // UI-1a: the page header (title, purpose line, actions)
+import { AddLeadPanel } from "@/modules/front-office/sales/add-lead-panel";   // UI-5: Home's "Add a lead" opens the same panel as Leads
+import { can, KEY as LEAD_KEY } from "@/modules/front-office/sales/contract";
 import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff, type LandingState } from "../frame";
 import { RoleSection } from "./role-section";   // SIGNIN-LANDING part 3: the role's own first section
@@ -92,7 +96,7 @@ function NeedsYouSection() {
   const d = q.data;
   return (
     <section aria-labelledby="needs-you-h" className="rounded-xl border border-border bg-surface-raised p-4" data-needs-you>
-      <div className="flex items-center gap-1"><h2 id="needs-you-h" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">Needs you</h2><HelpTip id="home-needs-you" /></div>
+      <div className="flex items-center gap-1"><h2 id="needs-you-h" ref={heading} tabIndex={-1} className="outline-none">Needs you</h2><HelpTip id="home-needs-you" /></div>
       {q.isPending ? <div className="mt-3"><Loading label={COPY.loading} /></div>
         : q.isError && isHoldError(q.error) ? <p className="mt-2 text-sm text-text-muted" data-needs-you-paused>{HOLD_COPY.paused}</p>
         : q.isError ? <Notice tone="danger" title={COPY.loadFailed} className="mt-3" action={<Button variant="link" size="sm" onClick={() => void q.refetch()}>Try again</Button>} />
@@ -126,18 +130,43 @@ function NotOpenedNote() {
   return <Notice tone="info" title="You are on your Home"><span data-landing-note>{page ? `${page} is` : "The page you asked for is"} not one of your role's pages, so you signed in to your Home.</span></Notice>;
 }
 
+/** UI-5 (UI-SHELL-POLISH concept §2.3 Home, §8, §12 Q1, §13 G2/G8/G12; P-1078): the header's actions, primary last (the
+ *  scaffold puts it first on a phone). "Open a case" is the one filled button (BIC-11, Polaris Button [P1]); each shows
+ *  only to a person whose role may do it (the Leads page's and the Cases page's own rules). No counts here (row UI-COUNTS). */
+function HomeActions({ onAddLead, addButton }: { onAddLead: () => void; addButton: React.Ref<HTMLButtonElement> }) {
+  const me = usePlatformStaff();
+  const lead = can(me, LEAD_KEY.create), cases = me.keys.includes("agent/case:show");
+  if (!lead && !cases) return null;
+  return <>
+    {lead ? <Button ref={addButton} variant="outline" onClick={onAddLead} data-home-add-lead><Plus aria-hidden />Add a lead</Button> : null}
+    {cases ? <Button asChild data-home-open-case><Link to="/cases"><Plus aria-hidden />Open a case</Link></Button> : null}
+  </>;
+}
+
 export function HomePage() {
+  // UI-5: "Add a lead" opens Leads' own panel here, a fresh one each time (as on Leads), and focus goes back to the button.
+  const [adding, setAdding] = React.useState(false), [addKey, setAddKey] = React.useState(0), addButton = React.useRef<HTMLButtonElement>(null);
+  const panel = (o: boolean) => { if (o) setAddKey((k) => k + 1); setAdding(o); if (!o) setTimeout(() => addButton.current?.focus(), 60); };
   return (
     <PlatformFrame crumbs={[{ label: "Home" }]}>
-      <div className="mx-auto flex max-w-3xl flex-col gap-6" data-home>
-        <h1 className="text-2xl font-semibold text-text">Home</h1>
+      <div className="mx-auto flex w-full max-w-[var(--page-max)] flex-col gap-4 md:gap-6" data-home>
+        <PageScaffold title="Home" intro="What needs you today, and what is left to set up your firm." actions={<HomeActions onAddLead={() => panel(true)} addButton={addButton} />} />
         <NotOpenedNote />
-        <HomeRole />
-        <FirmReadySection />
-        <NeedsYouSection />
-        <HomeBookings />
-        <HomeTasks />
+        {/* UI-5: the work on the left (2/3), "Get your firm ready" on the right (1/3) from 1024 px; one column below, the
+            checklist last. Once the checklist is done it draws nothing and the work takes the whole width. Every card
+            here takes the §2.3 card look (24 px inside, 16 on a phone; 18 px / 600 title in the heading font) from this
+            grid, so the sections keep their own files (UI-5 touches only this page). */}
+        <div className="grid items-start gap-4 md:gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:has-[[data-home-side]:empty]:grid-cols-1 [&_section]:p-4 md:[&_section]:p-6 [&_section_h2]:font-heading [&_section_h2]:text-lg [&_section_h2]:font-semibold" data-home-grid>
+          <div className="flex min-w-0 flex-col gap-4 md:gap-6" data-home-main>
+            <HomeRole />
+            <NeedsYouSection />
+            <HomeBookings />
+            <HomeTasks />
+          </div>
+          <div className="min-w-0 empty:hidden" data-home-side><FirmReadySection /></div>
+        </div>
       </div>
+      <AddLeadPanel key={addKey} open={adding} onOpenChange={panel} />
     </PlatformFrame>
   );
 }

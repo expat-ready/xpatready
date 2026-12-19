@@ -16,6 +16,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { openLeadFilters } from "./lib/lead-filters.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4486), DBNAME = process.argv[3] ?? "xr_studio_screens_r130src";
 const BASE = `http://localhost:${PORT}`;
@@ -178,7 +179,9 @@ ok("R1.30 DW5 fail (QA-572): a from after to typed into the address shows plain 
   /from date must be on or before the to date/.test(await p.locator("[data-empty]").innerText()) && !/from:/.test(await p.locator("body").innerText()) && sentBad === 0, { sentBad });
 // Review round 3 (EXPERIENCE §2.12, BIC-13): a from day typed key by key reaches the address (the year passes 0002…0202).
 for (const [url, label] of [["/front-office/pipeline?view=list", "Engaged from"], ["/front-office/leads?view=all", "Arrived from"]] as const) {
-  await p.goto(`${BASE}${url}`); await p.getByLabel(label).waitFor({ timeout: 30_000 });
+  await p.goto(`${BASE}${url}`);
+  if (url.startsWith("/front-office/leads")) await openLeadFilters(p);   // UI-5: the Arrived fields sit under Filters
+  await p.getByLabel(label).waitFor({ timeout: 30_000 });
   await p.waitForLoadState("networkidle").catch(() => undefined); await p.getByLabel(label).focus();   // focus starts on the month (a click lands mid-field)
   const target = day(1), [y, m, d] = target.split("-");
   for (const ch of `${m}${d}${y}`) { await p.keyboard.type(ch); await p.waitForTimeout(60); }

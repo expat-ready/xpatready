@@ -91,7 +91,7 @@ await owner.goto(`${BASE}/front-office/leads`);
 await owner.getByLabel("Firm key").fill("sample-firm"); await owner.getByLabel("Work email").fill(OWNER);
 await owner.getByRole("button", { name: "Sign in", exact: true }).click();
 await owner.getByRole("heading", { name: "Leads" }).waitFor({ timeout: 30_000 });
-await owner.getByRole("navigation", { name: "Sales" }).getByRole("link", { name: "Web form" }).click();
+await owner.getByRole("navigation", { name: "Firm", exact: true }).getByRole("link", { name: "Web form" }).click();   // UI-3b: the staff menu's Firm entry
 await owner.getByRole("heading", { name: "Web form", level: 1 }).waitFor({ timeout: 20_000 });
 const hostedOff = await owner.getByLabel("Hosted form page").inputValue();
 const offProbe = await fetch(`${BASE}/api/public/forms/${hostedOff.split("/").pop()}`);

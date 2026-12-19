@@ -6,6 +6,7 @@
 import * as React from "react";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { endSession, onStaffChange, sessionEndReason, staffScope } from "@/modules/platform/session";
+import { onForget, runForget } from "./forget-bus";
 
 // Break B1: every draft and every message names its owner (`who`, staffScope(): the staff member, never the token). A window
 // ignores another owner's messages and stored drafts. Signed out, drafts stay stored but hidden; the same person signing in
@@ -113,11 +114,11 @@ listeners.add(() => { tick++; });
 export const useDraftTick = () => React.useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => tick);
 /** Every draft and every staff member's kept tab list in this browser tab ("xr.workspace.v1:<owner>", workspace.tsx; the
  *  "local" list of the areas without a staff session stays). */
-const forgotten = new Set<() => void>();
-/** The workspace hears a Sign out on purpose here (it then keeps no tab list until the next sign-in). */
-export function onForget(l: () => void): () => void { forgotten.add(l); return () => { forgotten.delete(l); }; }
+/** The workspace hears a Sign out on purpose here (it then keeps no tab list until the next sign-in); the set lives in
+ *  ./forget-bus (no imports), so lib/api.ts can listen without an import cycle (CL-A). */
+export { onForget };
 function forget() {
-  for (const l of forgotten) l();
+  runForget();
   entries.clear(); others.clear();
   try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(STORE) || (k.startsWith("xr.workspace.v1:") && k !== "xr.workspace.v1:local")) sessionStorage.removeItem(k); } catch { /* memory only */ }
   emit();
