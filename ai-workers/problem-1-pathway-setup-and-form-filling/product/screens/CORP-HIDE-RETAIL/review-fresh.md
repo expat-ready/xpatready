@@ -71,3 +71,20 @@ point lost is on "plain words" (Nit 3). Not checked: axe (not installed in this 
 * Who switches Maple & Harbour off on staging for Monday's take (the PR body asks the same; this PR changes no firm).
 
 Fresh reviewer: Changes f3fd8cd99eef759779d3fb956fa19e1063849507
+
+## Round 2 (diff only): `git diff f3fd8cd99e 7f9f3a5fc3`, head `7f9f3a5fc303725be6cbd84492a9482e44162b54`
+**0 Important, 0 Nit, 1 Pre-existing** (finding 5, unchanged; no new finding).
+* Finding 1 (Important, rule 12): **fixed** in 6a2e498483. The four pf-r3-reports screenshots are back to main's files;
+  `git diff --stat origin/main...7f9f3a5fc3` lists no png and no file outside the row. Root cause fixed (the file list).
+* Finding 2 (Nit, Reports race): **fixed** in 7f9f3a5fc3, `reports-page.tsx:103`. The address's client type is used only
+  when `corporate === true`, so it is never sent while the answer is loading or hidden.
+* Finding 3 (Nit, header words): **fixed**. The header now says "Only an Owner or Admin can change them; every change is
+  recorded in the Activity log." That holds for all three switches: the portal default's key
+  (`agent/portal:configure-policy`) is granted to OWNER and ADMIN only (`pf3_platform_tables/migration.sql:882-883`).
+* Finding 4 (Nit, stale pointers): **fixed** in `corporate-work.ts:2,5` and `MODULE.rows/CORP-HIDE-RETAIL.md:1`.
+* Finding 5 (Pre-existing): left for a later row, as agreed.
+* Rerun on my own copy (port 4465, one command, then stopped and removed): `check_corp_hide_retail` **39/39, exit 0**.
+  I did not rerun `check_pf121_switches_browser` (the builder reports 35/35); the header text it might read is the
+  only change near it, and CI's `pr-suites` covers it.
+
+Fresh reviewer: Approve 7f9f3a5fc303725be6cbd84492a9482e44162b54
