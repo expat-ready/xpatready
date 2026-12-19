@@ -301,7 +301,7 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
                 // UI-3b: an area's own menu beside its page from 1280 px, as the hub's (HubSection); below, above the page, so
                 // the page keeps its width at 768-1279 px beside the staff column (break M1). Null when the area draws none.
                 const own = area ? area.menu(pageWho!) : null;
-                if (area) return own ? <div className="xl:flex xl:items-start xl:gap-6" data-area-menu={area.label}>{own}<div className="min-w-0 xl:flex-1" data-area-page>{page}</div></div> : page;
+                if (area) return own ? <div className="xl:flex xl:items-start xl:gap-6" data-area-menu={area.label}><div className="contents" data-workspace-open="menu">{own}</div><div className="min-w-0 xl:flex-1" data-area-page>{page}</div></div> : page;
                 return hubSectionOf(loc.pathname) ? <HubSection keys={pageWho!.keys}>{page}</HubSection> : page;
               })()}</MeCtx.Provider></div>
               {pending.terms && token ? <TermsPage token={token} terms={pending.terms} signOut={() => void signOut()} leaving={leaving} /> : null}</>}

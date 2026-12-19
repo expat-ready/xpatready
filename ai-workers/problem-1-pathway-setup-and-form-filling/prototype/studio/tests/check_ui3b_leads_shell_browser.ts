@@ -65,8 +65,12 @@ async function main() {
         ? ["Message many", "Retainer templates", "Lead assignment"].every((w) => words.includes(w)) && /People to merge|Unassigned leads/.test(words)
         : ["Calendar", "Booking types", "Timings"].every((w) => words.includes(w)), words);
       if (name === "Leads") {
-        const crumb = (await p.locator("[data-where]").first().innerText().catch(() => "")).replace(/\s+/g, " ");
-        ok("UI-3b L1: Leads keeps its place line, Sales › Leads", /Sales\s*›\s*Leads/.test(crumb), crumb);
+        // UI-1b (#7785): one trail, without the area's word ("Sales") or the page itself, so Sales' first page has none; the title names it
+        const crumb = (await p.locator("[data-page-crumbs]").allInnerTexts()).join(" ").replace(/\s+/g, " ").trim();
+        const h1 = (await p.locator("main h1").first().innerText().catch(() => "")).trim();
+        ok("UI-3b L1: Leads is titled Leads, and no trail repeats Sales or Leads (UI-1b's single trail)", h1 === "Leads" && !/\b(Sales|Leads)\b/.test(crumb), { h1, crumb });
+        // A link in the area's menu opens like the staff menu's (data-workspace-open="menu": the view tab, never the record's tab)
+        ok("UI-3b L8: the Sales menu opens its links like the staff menu", (await p.locator('[data-area-menu="Sales"] [data-workspace-open="menu"] nav[aria-label="Sales"]').count()) === 1);
       }
       const axe = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       const bad = axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
@@ -83,7 +87,7 @@ async function main() {
     for (const [name, path, area] of PAGES) {
       for (const w of [768, 1024, 1440]) {
         await p.setViewportSize({ width: w, height: 900 }); await open(p, path);
-        const box = await p.evaluate((a) => { const m = document.querySelector(`[data-area-menu="${a}"] > nav`), pg = document.querySelector(`[data-area-menu="${a}"] > div:last-child`);
+        const box = await p.evaluate((a) => { const m = document.querySelector(`[data-area-menu="${a}"] > [data-workspace-open] > nav`), pg = document.querySelector(`[data-area-menu="${a}"] > div:last-child`);
           if (!m || !pg) return null; const mr = m.getBoundingClientRect(), pr = pg.getBoundingClientRect(); return { page: Math.round(pr.width), menuBottom: Math.round(mr.bottom), pageTop: Math.round(pr.top), menuRight: Math.round(mr.right), pageLeft: Math.round(pr.left) }; }, area);
         // Below 1280 the page has the window less the 248 px staff column and at most 2 x 32 px of gutter (768: 456, 1024: 712).
         const sideways = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
