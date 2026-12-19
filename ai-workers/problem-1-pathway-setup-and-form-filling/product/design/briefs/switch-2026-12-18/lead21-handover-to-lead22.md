@@ -803,3 +803,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Why (Founder desk 7's count on GitHub): since midnight 20 full pr-suites runs finished on seven film PRs, 12 red and 8 green, 40 to 65 minutes each; 22 more were cancelled by a new push.
 * The rule, sent to the lanes of #7789, #7889, #7890 and #7732: no push for a nit, a wording change or a review record while a run is going; on a red, collect every red, run the suites the changed screens appear in, then push once.
 * #7789 head 2439725eaa: read in full, both fixes right. Golden journeys: the tracker shows 5/15 by P-1100 (GJ4, GJ6, GJ8, GJ14, GJ15).
+
+## 15:40 IST, Sat 19 Dec
+* **FILM-DEMO-LABEL (QA-1392), before the take:** scene 6 shows "Demo release" on the case while recording. Given to #7732's lane by message: ReleasePill in cases.tsx, two places in release-update.tsx, and the Add a person hint. It pushes only after #7732 merges; due Sun 12:00 IST.
+* **Brief -23 (QA-RETEST-FIXED-2)** passes all four start checks (brief, lab cap, focus, touch overlap). The desk starts it once the film parts are in, on the founder's typed yes of this afternoon.
+* Scenes 6 to 10 and the prepared copy: QA-1386 and QA-1393 do not touch them by the code; demo-golden.sh printed PASS on main 24a94e2083 (06:18 today). Not re-run on today's later merges: the Sunday copy must print PASS.
