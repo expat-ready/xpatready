@@ -220,7 +220,8 @@ if (reached) { await so.keyboard.press("Enter"); await so.locator("[data-user-me
   // Radix moves focus to the first item over a frame or two after the menu draws: wait until it has settled, as a person
   // sees the highlight first.
   await shell.waitForMenuFocus(so); await so.keyboard.press("End");
-  reached = await so.evaluate(() => document.activeElement?.getAttribute("role") === "menuitem" && document.activeElement?.textContent?.trim() === "Sign out"); }
+  // Radix's roving focus moves focus for a key in a setTimeout (react-roving-focus 1.1.x): wait for it, up to 5 s.
+  reached = await so.waitForFunction(() => document.activeElement?.getAttribute("role") === "menuitem" && document.activeElement?.textContent?.trim() === "Sign out", null, { timeout: 5_000, polling: 50 }).then(() => true, () => false); }
 ok("PF-6a DW8 keyboard: Sign out is reachable by the keyboard (Tab to the user menu, Enter, End) and named", reached,
   { onButton, presses, active: await so.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute("role")} ${document.activeElement?.textContent?.trim().slice(0, 40)}`) });
 const mark = seen.length;

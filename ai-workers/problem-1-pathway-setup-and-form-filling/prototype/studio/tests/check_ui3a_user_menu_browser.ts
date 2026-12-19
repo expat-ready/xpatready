@@ -85,6 +85,9 @@ try {
     const first = await active(p), items = await menuItems(p);
     ok(`UI-3a M1 @${w}: Enter opens the user menu with focus on its first entry`, first.role === "menuitem" && first.text === items[0], { first, items });
     await p.keyboard.press("ArrowDown");
+    // Radix's roving focus moves focus for a key in a setTimeout (react-roving-focus 1.1.x): wait until it has left the
+    // first entry (up to 5 s), then read where it went.
+    await p.waitForFunction((t) => { const a = document.activeElement; return a?.getAttribute("role") === "menuitem" && a.textContent?.trim() !== t; }, first.text, { timeout: 5_000, polling: 50 }).catch(() => {});
     const second = await active(p);
     ok(`UI-3a M1 @${w}: ArrowDown moves to the next entry`, second.role === "menuitem" && second.text === items[1], second);
     await shot(p, `ui3a-user-menu-open-${w}`);
