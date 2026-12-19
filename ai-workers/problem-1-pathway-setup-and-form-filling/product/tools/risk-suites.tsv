@@ -13,3 +13,4 @@ tenant	/prototype/studio/api/src/.*(routes|controller|door)[^/]*\.ts$	check_pipe
 two-step	/prototype/studio/api/src/platform/identity/session/	check_pipe9_two_step.ts check_pf4bs_sign_in.ts check_pf4br_refresh.ts check_pf4b_session_reads.ts
 migration	/prototype/studio/prisma/(migrations|schema)/	check_csw4_walls.ts check_pf12_walls.ts check_pf8b_f7_data_walls.ts check_prisma_schema.ts	full
 money	/prototype/studio/api/src/(client-money|platform/billing)/	check_fo7t_trust.ts check_fo7t_money_out.ts check_fo7b_invoices.ts check_csmv1_money_visibility.ts check_pf16_billing_rules.ts
+golden	.	check_golden_validated_paper.ts check_pl2_golden.ts
