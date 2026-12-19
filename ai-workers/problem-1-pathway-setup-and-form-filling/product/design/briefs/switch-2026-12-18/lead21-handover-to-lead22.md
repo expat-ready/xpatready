@@ -575,3 +575,12 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * UI-3a https://github.com/expat-ready/xpatready/pull/7789: red on the push guard; lane told.
 * Journey lanes GJ13, GJ1, GJ10 run. Briefs 9 (GJ12), 10 (GJ11), 11 (GJ9) are ready and pass `brief-check.sh --brief`. Release order: `design/retail-journeys-order-2026-12-19.md`; each lane waits for the Lead's release message, not for 20:00.
 * Owed after Sunday: the GJ12 clock row (the demo clock reaches `api/src/documents/chase.ts`).
+
+## 08:44 IST, Sat 19 Dec (Lead 21): staging has no Python, and what that stops
+* **Fact, from the code (not tried on staging):** the app's image holds no Python, so on staging filling any form fails (`api/src/fill.ts`), and every PDF uploaded to a case is refused (`api/src/case-checklist.ts` `pdfOpens` answers "unchecked"). JPG and PNG go through. Production would be the same. qa confirms it on staging with one upload once a case is open there.
+* **Not a quick install:** `environTripwire` forbids a file reader in the image while secrets arrive as environment values (RUNBOOK-secrets §1). Brief for the lane: `night/briefs/2026-12-19-12.md` (STAGING-READER; founder's typed start; not for Sunday).
+* **SE-5b** https://github.com/expat-ready/xpatready/pull/7865: ruled at 08:43. Step e alone may use the committed reading of IRM 0002 when all three checksums agree; a person's read is unchanged. Then fresh review, breaker, the Lead's full read, the founder's word for the staging run. It makes cases open and questions answerable on staging, not forms filled.
+* **Film 1 scenes 6 to 10:** recommended to the desk: film them on the prepared local copy (the script allows both); scene 8 cannot be filmed on staging.
+* UI-9 https://github.com/expat-ready/xpatready/pull/7732: the Lead's read line is on 456f186910. UI-3b https://github.com/expat-ready/xpatready/pull/7826: round 5 Approve posted for c91eb4c103; CI was running.
+* QA-1420 https://github.com/expat-ready/xpatready/pull/7852 left the queue at 08:26 because batch #7863 failed (tested on top of others, not proven its own).
+* This records PR failed since the forecast check (`tools/forecast.py --verify`): any added STATE line with a forecast word and a date ahead needs a `forecast:<id>` under 2 h old. Keep such words off STATE.

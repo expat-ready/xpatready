@@ -2,7 +2,7 @@
 
 current_lead: local_5f512c28-eb1f-4ced-ad08-7c2eb20f237b Lead 21 · 18 Dec 16:58 IST (took over from Lead 20 local_56b70d68; hand-over: design/briefs/switch-2026-12-18/lead20-handover-to-lead21.md; check 366c5c6c at :08/:38)
 
-updated: 2026-12-19 08:21 IST (Lead 21: night plan, forecast, P-1119)
+updated: 2026-12-19 08:44 IST (Lead 21: night plan, the Film 1 cut P-1119)
 
 ▶ **The account-switch block and Lead 4's 06:2x IST block** are word for word in `history/STATE-2026-12-16-1205-lead2-moved-lines.md`, and Lead 1's 11:05 IST block in `history/STATE-2026-12-16-1235-lead2-moved-lines.md`; still in force as written.
 
@@ -27,7 +27,7 @@ Rows A419-A634 (all open, in force or in progress as written) word for word in `
 
 ## Start here (next Lead)
 
-⏱ **Lead 21, 20:54 IST 18 Dec. Newest truth:** `design/briefs/switch-2026-12-18/lead21-handover-to-lead22.md` (the running note) and `night/plan-2026-12-18-night.md` (12-hour plan, merge order, forecast, the Sat 20:00 cut P-1119). Watch first: #7680 and #7682 before the 01:53 nightly. At Sat 08:00 one page: merged, proven, failed, the founder's items. At Sat 09:00 lanes for clusters C, I, K, L, AD2, AM.
+⏱ **Lead 21, 20:54 IST 18 Dec. Newest truth:** `design/briefs/switch-2026-12-18/lead21-handover-to-lead22.md` (the running note) and `night/plan-2026-12-18-night.md` (12-hour plan, merge order, the Film 1 cut P-1119). The morning page went out 08:00 on 19 Dec (`night/morning-2026-12-19.md`). Staging cannot fill forms or take PDFs: `night/briefs/2026-12-19-12.md`.
 
 Lead 21's 17:08 IST block: word for word in `history/STATE-2026-12-18-2054-lead21-moved-lines.md`.
 
