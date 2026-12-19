@@ -680,3 +680,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Calendar walk on Maple by clicks after the trial fix: today only "connect the calendar" is done there; the other seven steps are not proven on staging with a self-signed-up firm (its booking page is closed until the trial starts, QA-1545).
 * deploy-synth red since 18 Dec evening: stale NO_IAM list in deploy/cdk/test/sign-in-task.test.ts (ChangePassword missing); lane QA-RETEST-FIXED. It also re-runs j_19, the one nightly red without a fix.
 * Mailbox refusal revokes the whole Google grant even when a calendar uses it (connections.ts release()): qa logs it; nobody retries Maple's mailbox before the trial fix.
+
+## 11:02 IST: the founder wants it faster (desk, 10:55); replaces the dates in the two notes above
+* **MAIL-LOOK started now** in the idle lane "UI-2 then UI-3b" (own branch, draft). It touches none of the seven open layout and firm-fix PRs.
+* **FIRM-READY-LOOK:** built on top of #7890 by #7890's own lane (READINESS-STATE), once #7890 is approved. Waits for the founder's sign-off of the design. Filmed only if merged and walked by Sun 12:00, which is not expected.
+* **Maple by the desk:** weekly hours and one booking type with its real film name are fine. No test booking: it leaves a person in Maple's lists.
+* **Private removal, two slots:** requirement copies and the investor, cost and security pages Sun 20 Dec after 22:00 (outside prototype/studio, so staging is not redeployed), if the reader change (R1, founder merge) is in by then; the Lead's records (PS-1c) after Monday's take.
+* #7779 parts (7): still open whether this PR causes it; the lane compares with main.
