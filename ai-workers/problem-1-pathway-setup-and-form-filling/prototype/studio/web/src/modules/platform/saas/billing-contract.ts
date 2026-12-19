@@ -146,6 +146,7 @@ export const WORDS = {
   trialButton: "Finish starting your free trial",
   trialOwner: "The Owner or an Admin can finish starting the free trial.",
   trialStarted: "Your free trial has started.",
+  trialPassed: "Your free trial's dates have passed. Ask us through Help (the ? at the top of the page).",   // the door's own TRIAL_DATES_PASSED words
   trialStandIn: "This local server has no Stripe key, so a stand-in plays Stripe's page. Nothing is charged.",
   trialStandInButton: "Finish on the stand-in",
 } as const;

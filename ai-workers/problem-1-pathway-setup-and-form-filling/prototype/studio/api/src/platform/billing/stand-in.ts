@@ -80,7 +80,7 @@ export function standInTax(subtotalCents: number, province: ProvinceCode): Invoi
 
 export class BillingStandIn {
   private readonly kept = new Map<string, Kept>();
-  constructor(private readonly db: PrismaClient, protected readonly ports: Pick<BillingPorts, "standIn" | "clock" | "appUrl" | "gstHstNumber">) {}
+  constructor(protected readonly db: PrismaClient, protected readonly ports: Pick<BillingPorts, "standIn" | "clock" | "appUrl" | "gstHstNumber">) {}
   private fake(): FakeBilling { if (!this.ports.standIn) throw notHere(); return this.ports.standIn; }
 
   private readonly issuing = new Map<string, Promise<unknown>>();
@@ -172,7 +172,10 @@ export class PlatformBillingStandIn extends BillingStandIn {
     const c = fake.checkouts.find((x) => x.sessionId === sessionId && x.input.firmId.toLowerCase() === s.firmId.toLowerCase() && x.status === "open");
     if (!c) throw problem(404, "NOT_FOUND", "Not found", "This trial checkout is not open for your firm. Start it again from Settings, Billing.");
     const now = this.ports.clock.now(), subId = `sub_standin${c.sessionId.replace(/[^A-Za-z0-9]/g, "")}`;
-    fake.subs.set(subId, { id: subId, customerId: c.input.customerId, firmId: s.firmId.toLowerCase(), status: "trialing", trialEnd: new Date(now.getTime() + c.input.trialDays * 86_400_000), periodEnd: null, cancelAtPeriodEnd: false, hasCard: false, latestInvoice: null });
+    // Breaker m4: the trial ends on the firm's stored end (never a fresh trial from the session's days); passed dates refused.
+    const stored = (await this.db.platformSubscription.findFirst({ where: firmScope(s.firmId, { status: { not: "ENDED" as const } }), orderBy: { createdAt: "desc" }, select: { trialEndsAt: true } }))?.trialEndsAt;
+    if (!stored || stored.getTime() <= now.getTime()) throw problem(409, "TRIAL_DATES_PASSED", "The trial's dates have passed", "Your free trial's dates have passed. Ask us through Help (the ? at the top of the page).");
+    fake.subs.set(subId, { id: subId, customerId: c.input.customerId, firmId: s.firmId.toLowerCase(), status: "trialing", trialEnd: stored, periodEnd: null, cancelAtPeriodEnd: false, hasCard: false, latestInvoice: null });
     const raw = JSON.stringify({ id: `evt_standin${c.sessionId.replace(/[^A-Za-z0-9]/g, "")}`, object: "event", type: "checkout.session.completed", created: Math.floor(now.getTime() / 1000),
       data: { object: { id: c.sessionId, object: "checkout.session", mode: "subscription", customer: c.input.customerId, subscription: subId, client_reference_id: s.firmId.toLowerCase(), metadata: { firm_id: s.firmId.toLowerCase() } } } });
     const sent = await fetch(`${this.ports.appUrl}/api/hooks/stripe`, { method: "POST", headers: { "content-type": "application/json", "stripe-signature": fake.sign(raw) }, body: raw }).catch(() => null);

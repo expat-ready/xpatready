@@ -109,9 +109,12 @@ function Summary({ invoices }: { invoices: boolean }) {
     refetchInterval: (query) => trialBack && query.state.data?.trialToStart !== false && Date.now() - since < SLOW_MS ? 3_000 : returning && !notBilledOnStripe(query.state.data) && !(query.state.data && first.current && confirmed(first.current, query.state.data)) && Date.now() - since < SLOW_MS ? 3_000 : false });
   const b = q.data, done = returning && !!b && !!first.current && confirmed(first.current, b);
   const noSub = returning && notBilledOnStripe(b);   // break M1: no Stripe subscription, nothing to wait for
-  const trialDone = trialBack && b?.trialToStart === false;
+  // Breaker m1: "started" only for a firm that is in its trial now (a held or paid firm on this address is told nothing).
+  const trialDone = trialBack && b?.trialToStart === false, trialSaid = trialDone && b?.firmStatus === "TRIAL";
   React.useEffect(() => { if (!returning && !trialBack) return; const t = window.setTimeout(() => setSlow(true), SLOW_MS); return () => window.clearTimeout(t); }, [returning, trialBack]);
-  React.useEffect(() => { if (trialDone && params.has("trial")) setParams((p) => { p.delete("trial"); return p; }, { replace: true }); }, [trialDone, params, setParams]);
+  // The marker leaves the address once the record moved, or once waiting is slow (breaker m2: a refresh is then the plain
+  // page, with the card again; the door answers "waiting for Stripe" while Stripe's confirmation is on its way).
+  React.useEffect(() => { if ((trialDone || (trialBack && slow)) && params.has("trial")) setParams((p) => { p.delete("trial"); return p; }, { replace: true }); }, [trialDone, trialBack, slow, params, setParams]);
   // The record moved: the return marker leaves the address, so a reload never shows "Checking…" again.
   React.useEffect(() => { if ((done || noSub) && params.has("card")) setParams((p) => { p.delete("card"); return p; }, { replace: true }); }, [done, noSub, params, setParams]);
 
@@ -264,12 +267,13 @@ function Summary({ invoices }: { invoices: boolean }) {
       {noSub ? <Notice tone="info" className="mb-4"><span data-card-no-subscription>{WORDS.cardNoSubscription}</span></Notice>
         : returning ? (done ? <Notice tone="ok" title="Card saved" className="mb-4">Stripe confirmed your card.</Notice>
         : <Notice tone={slow ? "warn" : "info"} className="mb-4"><span data-billing-checking>{slow ? WORDS.slow : WORDS.checking}</span></Notice>) : null}
-      {trialBack ? (trialDone ? <Notice tone="ok" className="mb-4"><span data-trial-started>{WORDS.trialStarted}</span></Notice>
+      {trialBack && !(trialDone && !trialSaid) ? (trialSaid ? <Notice tone="ok" className="mb-4"><span data-trial-started>{WORDS.trialStarted}</span></Notice>
         : <Notice tone={slow ? "warn" : "info"} className="mb-4"><span data-trial-checking>{slow ? WORDS.slow : WORDS.checking}</span></Notice>) : null}
-      {b.trialToStart && !trialBack ? <section aria-labelledby="pf5s-trial" className={`${CARD} mb-4 md:mb-6`} data-trial-start>
+      {b.trialToStart && (!trialBack || slow) ? <section aria-labelledby="pf5s-trial" className={`${CARD} mb-4 md:mb-6`} data-trial-start>
         <h2 id="pf5s-trial" className={CARD_TITLE}>{WORDS.trialTitle}</h2>
         <p className="mt-1 text-sm text-text-muted">{trialToStartLine(b)} <strong className="font-medium text-text">{WORDS.trialNoCard}</strong></p>
-        {isCard ? (standIn ? <div className="mt-3 flex flex-col gap-2" data-trial-stand-in>
+        {b.trialDaysLeft === 0 ? <p className="mt-2 text-sm text-text-muted" data-trial-passed>{WORDS.trialPassed}</p>   /* breaker m3: no button bound to be refused */
+          : isCard ? (standIn ? <div className="mt-3 flex flex-col gap-2" data-trial-stand-in>
             <p className="text-sm text-text-muted">{WORDS.trialStandIn}</p>
             <div><Button onClick={() => void finishStandIn()} busy={leaving === "trial"} disabled={!!leaving} data-trial-stand-in-finish>{WORDS.trialStandInButton}</Button></div>
           </div>
