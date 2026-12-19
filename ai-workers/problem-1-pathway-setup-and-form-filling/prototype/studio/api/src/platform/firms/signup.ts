@@ -419,7 +419,8 @@ export class FirmSignUp {
   /** The Stripe customer and the no-card trial's Checkout (after the firm's commit; a failure leaves the firm setting up).
    *  TRIAL-START: billing/trial.ts's one function, which the firm's own "Finish starting your free trial" also calls. */
   private startTrial(firm: { id: string; operatingName: string; contactEmail: string }, subId: string, plan: TrialPlan & { trialDays: number }, period: "MONTHLY" | "YEARLY") {
-    return trialCheckout(this.db, this.ports, { firm, subId, plan, period, trialDays: plan.trialDays, actor: ACTOR });
+    // A new firm has no finished trial Checkout, so "waiting" cannot happen here; read as no Checkout if it ever did.
+    return trialCheckout(this.db, this.ports, { firm, subId, plan, period, trialDays: plan.trialDays, actor: ACTOR }).then((c) => (c && "url" in c ? c : null));
   }
 
   /** Removes the expired pending sign-ups (used or not). */

@@ -32,7 +32,7 @@ export function trialPrice(ports: Pick<TrialPorts, "standIn">, plan: TrialPlan, 
  *  failures are thrown (the caller decides the words). */
 export async function trialCheckout(db: PrismaClient, ports: TrialPorts, a: {
   firm: { id: string; operatingName: string; contactEmail: string }; subId: string; plan: TrialPlan; period: "MONTHLY" | "YEARLY"; trialDays: number; actor: string;
-}): Promise<TrialCheckout | null> {
+}): Promise<TrialCheckout | { waiting: true } | null> {
   const priceId = trialPrice(ports, a.plan, a.period);
   if (!priceId) return null;
   // The customer we stored wins: Stripe keeps an idempotency key about 24 hours only (review minor).
@@ -44,6 +44,9 @@ export async function trialCheckout(db: PrismaClient, ports: TrialPorts, a: {
   });
   const stored = (await db.platformSubscription.findFirst({ where: firmScope(a.firm.id, { id: a.subId }), select: { stripeCustomerId: true } }))?.stripeCustomerId ?? customerId;
   const earlier = await ports.billing.trialCheckouts(stored);
+  // Review (Major, 19 Dec): a finished trial Checkout means Stripe has made the subscription and its webhook is on the
+  // way (seconds, or up to Stripe's 3 days of retries): a new Checkout then would make a second, untracked subscription.
+  if (earlier.some((x) => x.status === "complete")) return { waiting: true };
   const open = earlier.find((x) => x.status === "open" && x.url);
   if (open?.url) return { sessionId: open.sessionId, url: open.url };
   return ports.billing.startTrialCheckout({ firmId: a.firm.id, customerId: stored, priceId, trialDays: a.trialDays, attempt: earlier.length,

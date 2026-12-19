@@ -563,6 +563,11 @@ try {
       const T2 = await mkProv("dbl"), n2 = billing.checkouts.length;
       const [d1, d2] = await Promise.all([acct.startTrial(owner(T2)), acct.startTrial(owner(T2))]);
       ok("TRIAL-START fail: a double click (two presses at once) makes one Checkout, both answered with its address", d1.url === d2.url && billing.checkouts.length === n2 + 1, [d1, d2, billing.checkouts.length - n2]);
+      // Review Major (19 Dec): Stripe's page finished, its webhook not handled yet → no second Checkout (a second subscription).
+      billing.settleCheckout(billing.checkouts.at(-1)!.sessionId, "complete");
+      const n2b = billing.checkouts.length, w1 = await problemOf(() => acct.startTrial(owner(T2))), w2 = await problemOf(() => acct.startTrial(who(T2, ["ADMIN"])));
+      ok("TRIAL-START fail (review Major): after Stripe's page is finished and before its webhook, a press (Owner or Admin) → 409 TRIAL_WAITING_FOR_STRIPE in words, no new Checkout",
+        w1?.status === 409 && w1.body.code === "TRIAL_WAITING_FOR_STRIPE" && w1.body.detail === TRIAL_WORDS.waiting && w2?.status === 409 && billing.checkouts.length === n2b, [w1, w2, billing.checkouts.length - n2b]);
       // Refusals in words; nothing made.
       const T3 = await mkProv("started", { firm: "TRIAL", sub: "sub_trial3", customer: "cus_trial3" }), T4 = await mkProv("passed", { trialEndsAt: new Date(clock.now().getTime() - day) });
       const T5 = await mkProv("hassub", { sub: "sub_trial5", customer: "cus_trial5" }), n3 = billing.checkouts.length;

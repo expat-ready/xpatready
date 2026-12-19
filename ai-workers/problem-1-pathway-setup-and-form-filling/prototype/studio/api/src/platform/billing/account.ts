@@ -48,6 +48,8 @@ export const TRIAL_WORDS = {
   started: "Your free trial has already started.",
   passed: "Your free trial's dates have passed. Ask us through Help (the ? at the top of the page).",
   notSetUp: "Trials are not set up on this server yet. Nothing was changed.",
+  // Review Major (19 Dec): the firm finished Stripe's page and its webhook is not handled yet; no second Checkout is made.
+  waiting: "Stripe has your free trial. We are waiting for its confirmation: refresh this page in a minute.",
 } as const;
 const DAY_MS = 86_400_000;
 /** The trial days left to the stored end, rounded up (a part day counts); 0 when the end has passed. */
@@ -187,11 +189,12 @@ export class BillingAccount {
     // Lead 21 (19 Dec): no price for the plan here (migration 20261217130100 cleared them; stripe-setup.ts writes them back)
     // is said in plain words, raises an alert for us, and never sends the person to an empty page.
     if (this.ports.notReady || !trialPrice(this.ports, sub.plan, period)) {
-      await currentAlerts().raise("billing_not_set_up", { rule: "TRIAL-START.no-price", firmId: s.firmId, entity: "platform_plan", entityKey: sub.plan.code }).catch(() => undefined);
+      await currentAlerts().raise("billing_not_set_up", { rule: this.ports.notReady ? "TRIAL-START.stripe-not-ready" : "TRIAL-START.no-price", firmId: s.firmId, entity: "platform_plan", entityKey: sub.plan.code }).catch(() => undefined);
       throw problem(503, "TRIAL_NOT_SET_UP", "Trials are not set up here", TRIAL_WORDS.notSetUp);
     }
     const out = await trialCheckout(this.db, this.ports, { firm, subId: sub.id, plan: sub.plan, period, trialDays: days, actor: `staff:${s.staffId}` }).catch(() => { throw unavailable(); });
     if (!out) throw problem(503, "TRIAL_NOT_SET_UP", "Trials are not set up here", TRIAL_WORDS.notSetUp);
+    if (!("url" in out)) throw problem(409, "TRIAL_WAITING_FOR_STRIPE", "Waiting for Stripe", TRIAL_WORDS.waiting);
     return { url: out.url, ...(this.ports.standIn ? { standIn: true, sessionId: out.sessionId } : {}) };
   }
 
