@@ -1,0 +1,13 @@
+PASS  QA-800 the Timeline is on the case and reads "Case opened" @1440  (Case opened)
+PASS  QA-800 no opening line reads "Other change" @1440  (0 "Other change" lines in all)
+PASS  QA-435 no (P-242, P-411) on the case @1440
+FAIL  QA-435 no the regulatory body's raw values (cicc, law_society …) on the case @1440  (Regulatory body the representative is a member of (values: cicc)
+PASS  QA-435 no "(not built here)" on the case @1440
+PASS  QA-435 no "(M3)" on the case @1440
+PASS  QA-800 the Timeline is on the case and reads "Case opened" @390  (Case opened)
+PASS  QA-800 no opening line reads "Other change" @390  (0 "Other change" lines in all)
+PASS  QA-435 no (P-242, P-411) on the case @390
+FAIL  QA-435 no the regulatory body's raw values (cicc, law_society …) on the case @390  (Regulatory body the representative is a member of (values: cicc)
+PASS  QA-435 no "(not built here)" on the case @390
+PASS  QA-435 no "(M3)" on the case @390
+10 passed, 2 failed

@@ -1,0 +1,52 @@
+::group::check_c616_privacy_browser.cjs failed (exit 1): its FAIL lines and the last 40 lines of /tmp/claude-0/s/525643341626/scratchpad/r5run1/check_c616_privacy_browser.log
+FAIL  C6.16 principal: Sample Partner shows progress only (parts done of parts asked), never the answers — About Sample Partner
+--- last 40 lines
+PASS  C6.16: the adult's questions at 390 px has no sideways scroll
+PASS  C6.16 adult: every part of theirs, their parents' included, is in their parts list; the read-only list holds only the application's answers
+PASS  C6.16 adult: Client A's earlier answer says who gave it, with Confirm
+PASS  C6.16 axe: a part with Confirm has no WCAG A/AA violation
+PASS  C6.16 adult: Confirm makes it their own answer (own link)
+PASS  C6.16 adult: no call on the link ever carried a simulated person (x-actor)
+FAIL  C6.16 principal: Sample Partner shows progress only (parts done of parts asked), never the answers — About Sample Partner
+
+Sample Partner's answers are private to them and the firm
+
+1 of 28 parts done (2 optional) · last saved 19 Dec, 02:35
+PASS  C6.16 axe: the principal's progress-only card has no WCAG A/AA violation
+PASS  C6.16 axe: the Resend question has no WCAG A/AA violation
+PASS  C6.16 principal (QA-368): Resend says first that it ends the link Sample Partner uses, and asks; Keep the link sends nothing
+PASS  C6.16 officer: Partner's row says private from Client A and what the code proves (address given by Client A)
+PASS  C6.16 officer (BIC-14): Partner's privacy reason, since when and by whom are visible text, not only a tooltip
+PASS  C6.16 officer: the child of 10 has no Send and says why; the child of 19 has Send… and Keep private…
+PASS  C6.16 axe: the officer's case page with Own links and privacy has no WCAG A/AA violation
+PASS  C6.16: the officer's case page at 1440 px has no sideways scroll
+PASS  C6.16 officer: Take back without a reason is refused on the field
+PASS  C6.16 axe: the Take back dialog has no WCAG A/AA violation
+PASS  C6.16 officer: the row now reads Taken back · still private
+PASS  C6.16 principal (review m2): after the take back Client A reads what happened in their own words, never "ask whoever sent it"
+PASS  C6.16 adult: after take back the page says why, naming no person
+PASS  C6.16 axe: the dead-link page has no WCAG A/AA violation
+PASS  C6.16 keyboard: Tab reaches Send to …; Enter opens the dialog with the focus on its email field
+PASS  C6.16 keyboard: Enter in the email field sends
+PASS  C6.16 keyboard: Tab reaches Send me a code
+PASS  C6.16 keyboard: Tab reaches the code field
+PASS  C6.16 keyboard: Tab reaches Continue to my questions on the consent card
+PASS  C6.16 keyboard: Tab reaches the first part of their questions; Enter opens it
+PASS  C6.16 keyboard: the part opens with the focus on its heading
+PASS  C6.16: the adult's page with its header at 320 px (break m5) has no sideways scroll
+PASS  C6.16: the officer's page at 200 % (720 px) has no sideways scroll
+PASS  C6.16: the principal's questionnaire at 200 % of 1024 px (512 px) has no sideways scroll
+PASS  C6.16: the demo inbox at 512 px has no sideways scroll
+PASS  C6.16 principal (break M4): acting as Client A, the demo inbox says it does not open for a client, and shows no link
+PASS  C6.16: no page error
+
+51/52 passed
+::endgroup::
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_cp1_upload_state_browser.ts | PASS | 201 s | 16/16 passed |
+| check_c45_supplies_browser.cjs | PASS | 68 s | 29/29 passed |
+| check_c616_privacy_browser.cjs | FAIL | 55 s | exit 1: FAIL  C6.16 principal: Sample Partner shows progress only (parts done of parts a |
+| check_c83_review_browser.cjs | PASS | 92 s | 26/26 passed |
+| check_csnt1d_panel_browser.cjs | PASS | 165 s | 56 passed, 0 failed |
+commit 0878e51e98 · only the chosen suites ran (--changed ) · logs in /tmp/claude-0/s/525643341626/scratchpad/r5run1 · copies named rtj1_*, ports +34000
