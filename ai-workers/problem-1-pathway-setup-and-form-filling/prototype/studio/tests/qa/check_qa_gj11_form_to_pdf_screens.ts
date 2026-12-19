@@ -47,6 +47,12 @@ const { ok, summary } = recorder();
 const t0 = Date.now();
 const note = (s: string) => console.log(`NOTE  [${((Date.now() - t0) / 1000).toFixed(0)} s] ${s}`);
 const broken = (g: string) => BREAK === g;
+/** What the case officer writes when passing a line, by its kind (Sample words; the server keeps who and when). */
+const REASONS: Record<string, string> = {
+  hand_write: "Written by hand on the printed form before filing (Sample).",
+  missing_document: "Requested from the client on Documents; it is uploaded with the application (Sample).",
+  missing_signature: "The client signs the printed form at the office before it is uploaded (Sample).",
+};
 
 // ── Reads only: GET with the person's simulated identity, SELECT on the copy's own database. ──
 const read: Read = async (path, actor) => { const r = await fetch(`${BASE}/api${path}`, { headers: { "x-actor": actor } }); return r.ok ? r.json() : null; };
@@ -240,7 +246,7 @@ async function main() {
       const line = officer.locator(`[data-readiness-filing="${f.id}"] [data-line=${JSON.stringify(key)}]`);
       await line.scrollIntoViewIfNeeded();
       await line.getByRole("button", { name: /^Pass with a reason: / }).click();
-      await line.locator("[data-pass-form] textarea").fill(`Checked by the case officer for the GJ11 walk (Sample): ${(await line.getAttribute("data-code")) ?? "warning"}`);
+      await line.locator("[data-pass-form] textarea").fill(REASONS[(await line.getAttribute("data-code")) ?? ""] ?? "Checked by the case officer; nothing to change before filing (Sample).");
       if (broken("G7")) { await line.locator("[data-pass-form]").getByRole("button", { name: "Cancel" }).click(); break; }
       const done = officer.waitForResponse((r) => /\/warnings\/[^/]+\/pass$/.test(new URL(r.url()).pathname) && r.request().method() === "POST", { timeout: 20_000 });
       await line.locator("[data-pass-form]").getByRole("button", { name: "Pass", exact: true }).click();
@@ -273,7 +279,7 @@ async function main() {
   const decided = await approveEach(rep, broken("G8"));
   rd = (await prepare()).readiness;
   const states = await rep.locator("[data-review-form]").evaluateAll((els) => els.map((e) => e.getAttribute("data-state")));
-  ok(`GJ11-8 pass (C8.3): the officer sends the filings for review; the representative of record opens each form, ticks it and approves each filing (${decided} filings): every form reads Approved and the server counts each filing reviewed`,
+  ok(`GJ11-8 pass (C8.3): the officer sends the filings for review; the representative of record opens each form, ticks it as checked and approves each filing (its unticked checklist confirmed in the dialog) (${decided} filings): every form reads Approved and the server counts each filing reviewed`,
     decided > 0 && states.length > 0 && states.every((x) => x === "approved") && rd.every((r) => r.reviewed), { states, reviewed: rd.map((r) => r.reviewed) });
 
   // ── G9 One fact changed in the questionnaire: only that form's approval is withdrawn; approved again. ──
@@ -358,7 +364,8 @@ async function tick(p: Page, box: ReturnType<Page["locator"]>) {
   for (const end = Date.now() + 10_000; Date.now() < end && !(await box.isChecked()); ) await p.waitForTimeout(200);
 }
 
-/** On the review page, each filing in turn: each form opened and ticked, the checklist ticked, then Approve. */
+/** On the review page, each filing in turn: each form opened and ticked as checked, then Approve (the unticked checklist
+ *  items confirmed in the dialog, as recorded). */
 async function approveEach(p: Page, stop: boolean): Promise<number> {
   let n = 0;
   for (const id of await p.locator("[data-review-filing]").evaluateAll((els) => els.map((e) => e.getAttribute("data-review-filing")!))) {
@@ -371,7 +378,8 @@ async function approveEach(p: Page, stop: boolean): Promise<number> {
       const mark = li.locator("[data-form-mark]");
       if ((await mark.count()) && !(await mark.isChecked())) await tick(p, mark);
     }
-    for (const b of await sec.locator("[data-check] input[type=checkbox]:not(:disabled)").all()) if (!(await b.isChecked())) await tick(p, b);
+    // The filing's checklist (documents verified, funds, purpose …) is outside this journey and is not ticked: the
+    // representative approves with those items not ticked, which the Approve dialog asks to confirm and records.
     if (stop) break;
     await p.locator("[data-approve]").click();
     await p.locator("[data-approve-dialog]").waitFor({ timeout: 10_000 });
