@@ -42,6 +42,12 @@ Review round 1 (a6b5472c9a): reviewer Changes (I1 records added after off stay h
 
 Review round 2 (8b2defb34f): Approve, with 3 Nits. Nit 1 fixed: an Off row with a record on file says "Shown anyway…" (test H6 Settings). Nit 3 fixed (Explainer). Nit 2, the menu's plan read on the clock port while the lists read Date.now, is pre-existing: main's `corporateOffered` already read the plan with Date.now. Left as it is, so this PR stays within its row.
 
+Fresh whole-head review (f3fd8cd99e): Changes, 1 Important. Important 1 fixed in 6a2e498483: four `pf-r3-reports` screenshots, overwritten by a local Reports suite run, are put back to main's files, so this diff holds no file outside the row. Its Nits are fixed too:
+- Nit 2: Reports sends a client type from the address only once corporate is known to show, never while loading.
+- Nit 3: the Advanced header no longer says every switch starts on.
+- Nit 4: the comments now point to the right files.
+Pre-existing 5 is the same clock point as round 2's Nit 2. The reviewer also asked whether corporate choices outside the brief's five places (a corporate Pathway when opening a case) need a row. That is the tech lead's call. After the fixes: `check_corp_hide_retail` 39/39 and `check_pf121_switches_browser` 35/35, and no other tracked file changed.
+
 Questions for the tech lead: who switches Maple & Harbour off on staging for Monday's take? This PR changes no real firm's setting (brief). A full API type check does not fit this cloud copy's memory (tsc runs out of heap at 12 GB); the changed files type-check clean on their own, and CI's `types` runs the whole.
 
 Duplicate check: origin/main 4ca3d39e51 (19 Dec): searched open PRs and branches for corp-hide, retail, employer, corporate; found only https://github.com/expat-ready/xpatready/pull/7747 (CORP-GOLDEN, the golden story's Sample employer: a different thing). AG17-PLAN's "Corporate work" pause is the platform's emergency stop, a different thing. `settings-hub.ts` is not edited; `lead-page.tsx` has 3 changed lines (https://github.com/expat-ready/xpatready/pull/7779 goes first).
