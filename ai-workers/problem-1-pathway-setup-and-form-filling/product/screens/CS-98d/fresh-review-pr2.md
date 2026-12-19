@@ -75,3 +75,23 @@
 * **Left out and not yet listed (P-582):** if the arm call fails after an approval (`after.ts:279`, logged only), nothing arms the reminders again later. The recruitment reminders have a sweep; these do not. Add a line to questions-pr2.md, or a register row, so the tech lead can decide whether a repair sweep is needed.
 
 Fresh reviewer: Changes 14bb170f8ef567c2cb068323ba1b56e404151f5b
+
+## Confirmation (1cab9258)
+Diff only: `git diff 14bb170f..1cab9258` (after.ts, the check, questions-pr2.md). **0 Important open, 0 new findings.**
+
+* **The check** passed **75/75** on :4431 / `xr_studio_rt_cs98d`.
+* **I1 is fixed, at the root cause.**
+  * **The key:** a caller's key is now scoped to the earlier file, `reapply:<earlier id>:<sha256 first 40 hex>` (`after.ts`, the `key` line). It can no longer replay a file opened from another earlier file.
+  * **Live re-application:** while a re-application is open, it is the answer whatever the key. Other job details give 409 `REAPPLICATION_OPEN`. The compared fields now include `wageCurrency`, `hoursPerWeek`, `overtimeRule` and `combinationId`.
+  * **New fail check:** J's key sent from H does not answer N, and N gets no link to H.
+  * **My earlier probe, re-run:** Re-apply from N with N's own key.
+    * Before: 500 (a link from N to itself).
+    * Now: 201 with a new file and no self-link (0 rows).
+    * Retried with the same key: the same file, `created:false`, one link to N.
+* **I2 is fixed, at the root cause.** `reapplyReason` refuses a reopened file only while its status is `OPEN`. The new pass check covers refused, closed, reopened (409), closed again, then Re-apply (201, one link).
+* **N1 is fixed.** The reason is now one sentence.
+* **N2 is left as a defensive check:** a job queued under an older plan whose day has passed. Accepted.
+* **The questions gap is closed.** questions-pr2.md now carries the line about re-arming the reminders after a failed arm.
+* **No regression.** Without a key, the crash-before-link replay still uses the default key on an unlinked file (check 70 passes). A later Re-apply after the first is closed still opens a new file (check 72 passes).
+
+Fresh reviewer: Approve 1cab9258d9af04c060d3e2632aa4d3a5d8e9a865
