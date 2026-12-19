@@ -86,12 +86,16 @@ export function MenuDrawer({ drawer, top, children, label = "Menu" }: { drawer: 
     // A panel opened from the drawer (Help) takes its own Escape: the drawer stays.
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog'][data-state='open']")) { e.preventDefault(); close(); } };
     document.addEventListener("keydown", onKey);
+    // A plain click on a link in the header (the home logo, a bell entry) closes it too, the page already shown included,
+    // which the router makes a same-page replace (review N2 on b6943ef2c5). Ctrl/Cmd and middle clicks never reach here.
+    const onHeaderLink = (e: MouseEvent) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && (e.target as Element | null)?.closest?.("header a[href]")) close(false); };
+    document.addEventListener("click", onHeaderLink);
     // The page behind does not scroll or take focus while the drawer is open.
     const root = document.documentElement, was = root.style.overflow;
     root.style.overflow = "hidden";
     const behind = [...document.querySelectorAll<HTMLElement>("[data-drawer-inert]")];
     behind.forEach((el) => { el.inert = true; });
-    return () => { document.removeEventListener("keydown", onKey); root.style.overflow = was; behind.forEach((el) => { el.inert = false; }); };
+    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("click", onHeaderLink); root.style.overflow = was; behind.forEach((el) => { el.inert = false; }); };
   }, [open, close]);
   if (!open) return null;
   return (
