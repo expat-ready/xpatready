@@ -86,11 +86,13 @@ jobs:
           HEAD_SHA: "${{ github.event.pull_request.head.sha }}"
         run: bash "$T/pr-migration-stamp.sh" "$HEAD_SHA"
       # PIPE-CLEAN-REVERT (recovery d, 8 Dec): a PR titled "Revert ..." names one merge on main and its diff is exactly
-      # that merge's inverse, nothing else (a flaky suite is re-run, a fix is its own PR). Other PRs pass at once.
+      # that merge's inverse, nothing else (a flaky suite is re-run, a fix is its own PR). Other PRs pass at once, except
+      # a claude/main-green-revert-* branch (P-1116: it merges with no reviewer line, so any title is held to the rule).
       # TITLE and BODY come from pr-rules-read.sh. Test: check-revert-clean.sh.
       - name: a "Revert" PR holds only the inverse of the merge it names (PIPE-CLEAN-REVERT)
         if: "${{ !cancelled() }}"
         env:
           HEAD_SHA: "${{ github.event.pull_request.head.sha }}"
           PR_BASE: "${{ github.event.pull_request.base.ref }}"
+          HEAD_REF: "${{ github.event.pull_request.head.ref }}"   # P-1116: claude/main-green-revert-* is held to this whatever its title
         run: bash "$T/revert-clean.sh" "$HEAD_SHA"

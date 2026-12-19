@@ -241,7 +241,7 @@ def main_smoke(repo, branch):
             streak = min(r.get("created_at") or "" for r in bad if (r.get("created_at") or "") > max(ok_before or [""]))
             rv = revert_pr(repo, streak)
             if rv:   # MAIN-GREEN-3 revert first: main-revert.yml opened it; C09 points at it instead of asking the Lead
-                return head + ": revert PR #%s is open (%s, urgent): it merges on its four checks once a reviewer approves its head" % (rv.get("number"), (rv.get("head") or {}).get("ref")), None
+                return head + ": revert PR #%s is open (%s, urgent): it merges by itself on its checks, no reviewer line (P-1116)" % (rv.get("number"), (rv.get("head") or {}).get("ref")), None
             return head + ": open a plain git revert of the merge that broke it within 30 min (PIPE-CLEAN-REVERT), re-run only a flaky suite", None
     return None, "main smoke: pr-suites on %s %s %s" % (branch, str(last.get("head_sha") or "")[:12], last.get("conclusion"))
 
