@@ -64,9 +64,10 @@ async function state(name: string, scope: string, widths = [1440, 1024]) {
     await p.setViewportSize({ width: w, height: w === 1440 ? 900 : 768 }); await p.waitForTimeout(250);
     await p.screenshot({ path: join(SHOTS, `C95-${String(n).padStart(2, "0")}-${name}-${w}.png`) });
     ok(`${w} px: ${name} has no sideways page scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-    if (name === "notice") {   // the overview cards' links (How this is worked out and its neighbours) are each a 24 px target by their own size
-      const small = await p.locator("[data-case-section='overview'] a.text-text-link, [data-case-section='overview'] summary.text-text-link").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: (e.textContent ?? "").trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }; }));
-      ok(`${w} px: the overview cards' links are each at least 24 × 24 px (WCAG 2.5.8)`, small.length >= 2 && small.every((x) => x.w >= 24 && x.h >= 24), small);
+    if (name === "notice") {   // review r1 I1: the same-style links beside "How this is worked out", named (not counted): the case header's
+      // Details fold-out, and, when the case shows them, the Deadline card's steps link and the notes link; each 24 × 24 px by its own box
+      const links = await p.locator("[data-overview-how], [data-case-details] > summary, [data-case-section='overview'] a, [data-overview-notes]").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: (e.textContent ?? "").trim().slice(0, 30), how: e.hasAttribute("data-overview-how"), details: e.tagName === "SUMMARY", w: Math.round(r.width), h: Math.round(r.height) }; }).filter((x) => x.w > 0));
+      ok(`${w} px: How this is worked out and the same-style links beside it are each at least 24 × 24 px (WCAG 2.5.8)`, links.some((x) => x.how) && links.some((x) => x.details) && links.every((x) => x.w >= 24 && x.h >= 24), links);
     }
   }
   // NIGHTLY 50412764114 (job 155543165568): axe judges the page from its top, as UI-1b (check_c44) and BK-3 (check_forms_s4) do. Left
@@ -82,7 +83,7 @@ async function state(name: string, scope: string, widths = [1440, 1024]) {
     const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect();
     const at = (x: number, y: number) => { const t = document.elementFromPoint(x, y); return t === el || el.contains(t) ? "self" : t ? `${t.tagName.toLowerCase()}${t.id ? "#" + t.id : ""}.${[...t.classList].slice(0, 4).join(".")}` : "none"; };
     return { box: [r.x, r.y, r.width, r.height].map(Math.round), tl: at(r.x + 1, r.y + 1), br: at(r.right - 1, r.bottom - 1), vh: innerHeight, scrollY };
-  }, String(nd.target[0]))))) : [];
+  }, String(nd.target[0])).catch(() => null)))) : [];   // review r1 Nit: a target in a shadow root is not a plain selector
   ok(`axe: ${name}: no WCAG 2.2 A/AA violation`, v.length === 0, v.map((x) => ({ rule: `${x.id} (${x.nodes.length}): ${x.nodes[0]?.target}`, why: x.nodes[0]?.failureSummary, data: [...(x.nodes[0]?.any ?? []), ...(x.nodes[0]?.none ?? [])].map((c) => c.data) })).concat(boxes as never[]));
   await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(150);
 }

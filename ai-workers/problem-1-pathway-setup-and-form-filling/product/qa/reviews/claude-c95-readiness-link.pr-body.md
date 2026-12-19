@@ -14,7 +14,7 @@ Lead 21, 06:03 IST 19 Dec: tonight's nightly (run 50412764114, job 155543165568,
 
 ## The fix
 * `tests/check_c95_release_update_browser.ts`, `state()`: axe now judges the page **from its top**, where nothing sits under either bar. This is the rule two checks already follow for the same failure: UI-1b (`check_c44_question_types_browser.cjs`: "axe judges the page from its top. Left where the steps scrolled it, a control under the case page's sticky section index counts as obscured") and BK-3 (`check_forms_s4_library_browser.cjs`). The axe rule stays on, with no retry and no longer wait. The tooltip that is open in this state is portalled outside `<main>`, so this scan never covered it.
-* New size guard (Lead: "any same-style link next to it meets the same size"): at 1440 and 1024 px, every link in the overview cards (How this is worked out, Government steps / Stages, the notes link, the Details fold-out) is **at least 24 × 24 px by its own box**. They already were (`min-h-6`), so no app change was needed.
+* New size guard (Lead: "any same-style link next to it meets the same size"): at 1440 and 1024 px, "How this is worked out" and the same-style links beside it, **named, not counted**: the case header's Details fold-out (both must be present), and, when the case shows them, the Deadline card's Government steps / Stages link and the notes link. Each must be **at least 24 × 24 px by its own box**. They already were (`min-h-6`), so no app change was needed. (The family case has no due date, so the Deadline link is absent there; the notes link is inside Details, closed.)
 * A failed axe line now prints axe's `failureSummary`, the measured data (size or offset) and the target's box with what sits on its corners. A nightly log will carry the size the next time.
 
 ## Done when
@@ -27,8 +27,13 @@ Lead 21, 06:03 IST 19 Dec: tonight's nightly (run 50412764114, job 155543165568,
 ## Checks (this cloud copy, 19 Dec; each on a fresh isolated copy, never :4400; live AI off)
 * 10 runs: see the comment that follows the first push (in progress at the time of the push).
 
+## Review round 1 (Changes on 14e3060635), each finding answered
+* **I1, the guard matched one link and failed every run** (selector inside the overview only; Details and notes are in the case header; the Deadline link only shows with a due date): fixed. The links are named, "How this is worked out" and Details must both be present, the count is gone, and invisible ones (width 0) are left out. My first 10-run batch was stopped at 3 runs (3/3 red on exactly this line, the axe line green each time) and restarted on the fix.
+* **Nit, a shadow-root target would crash the detail code**: each probe now has `.catch(() => null)`.
+* The reviewer's open question (is the focused ⓘ out of view at scrollY 378?): measured before the review. At 1024 × 768 the focused ⓘ's top is at y 387 to 394, inside the window and below both bars, so focus is not obscured.
+
 ## Mutation
-The probe placed the same page at the straddling position (scrollY 390, link y 82–106) and ran axe: target-size fails, "150.6px by 11.7px". At scrollY 0, on the same page, the same scan passes. The size guard fails if a link loses `min-h-6` (results in the review).
+The probe placed the same page at the straddling position (scrollY 390, link y 82–106) and ran axe: target-size fails, "150.6px by 11.7px". At scrollY 0, on the same page, the same scan passes. With `min-h-6` taken off "How this is worked out" (the app file restored afterwards), the run exits 1, 65/67. Both guard lines fail: `{"t":"How this is worked out","w":151,"h":20}` at 1440 and at 1024. axe's target-size passed that link at 20 px, because its spacing is enough, so the guard catches what axe does not.
 
 ## Explainer
 A nightly check measured a link while the page happened to be scrolled so that the link sat half under the case page's sticky tab row. The page had finished moving, and the link is the right size. The check now looks at the page from the top, as two other checks already do for the same reason, and separately confirms that each link is at least 24 px.
