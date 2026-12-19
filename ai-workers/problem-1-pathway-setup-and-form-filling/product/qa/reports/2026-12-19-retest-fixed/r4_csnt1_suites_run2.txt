@@ -1,0 +1,4 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_csnt1_timeline.ts | PASS | 18 s | 36 passed, 0 failed |
+commit 31dba9cf5f · only the chosen suites ran (--changed ) · logs in /tmp/claude-0/s/525643341626/scratchpad/r4b2 · copies named rti2_*, ports +27000
