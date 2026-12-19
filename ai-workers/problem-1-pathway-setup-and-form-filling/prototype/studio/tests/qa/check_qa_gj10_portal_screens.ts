@@ -25,6 +25,12 @@
 //   c9 the agreement: the Owner sends a PDF for signature to the won prospect's person from the prospect page; the client's Home
 //      shows "Sign …"; Sign opens the signing page; the code from the email (read on the inbox page) confirms it is them; they
 //      agree and sign on the copy's signing stand-in; the page comes back to Home and the to-do is gone;
+//   D  the document, through the Client link (the portal has no upload page; that is a later row): the Owner adds the client's
+//      spouse on the case (People and filings › Add spouse or partner); the client answers the spouse's date of birth in the
+//      portal (the part that says "Answering for <spouse>"), so the spouse is an adult with their own link; the Owner sends
+//      the spouse's own link (Own links and privacy › Send…) and asks for the spouse's missing documents (Documents ›
+//      Request all missing); the spouse opens the link mail on the inbox page, confirms the emailed code, agrees, and
+//      uploads a synthetic PDF on "Your documents"; the line says received and the file is stored on that line (read back);
 //   c8 money: the Owner sets up payments (Money › Getting paid, by screen); card payments cannot be connected on a local copy
 //      (the page says so: needs staging); no screen drafts an invoice (Question for the tech lead 2), so the pay step is not
 //      walked and not claimed;
@@ -39,7 +45,7 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { client, recorder } from "../runtime/api.ts";
-import { loadConfiguredByMenu, mailCount, readMail, samplePdf, signInAs } from "../runtime/gj10-screens.ts";
+import { loadConfiguredByMenu, mailCount, openCaseTab, readMail, samplePdf, signInAs } from "../runtime/gj10-screens.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4478), DBNAME = process.argv[3] ?? "xr_studio_qa_gj10";
@@ -60,6 +66,10 @@ const GIVEN = "Avery", FAMILY = `Sample GJ10 ${run}`, NAME = `${GIVEN} ${FAMILY}
 const FORM_EMAIL = `avery.enquiry.${run}@example.com`, EMAIL = `avery.portal.${run}@example.com`;
 const OLD = "a sample twelve", NEW = "another sample twelve", RESET = "a reset sample twelve";
 const SERVICE = "Temporary residence › Visitors › Visitor visa";
+// One deliberate break per step group (GJ10_BREAK=lead|email|invite|answer|reset|sign|upload|money): the walk spoils that one step
+// as a person's slip would, and its judge must go red (the "can fail" proof, P-606). Unset in every evidence run.
+const BREAK = process.env.GJ10_BREAK ?? "";
+if (BREAK) console.log(`NOTE  deliberate break: ${BREAK} (this run must FAIL)`);
 
 try {
   // ------------------------------------------------------------------ s0 the starting point: the configured checkpoint, by the Demo menu
@@ -110,7 +120,7 @@ try {
   await visitor.getByLabel("First name").fill(GIVEN);
   await visitor.getByLabel("Last name (optional)").fill(FAMILY);
   await visitor.getByLabel("Email").fill(FORM_EMAIL);
-  await visitor.getByLabel("Interested in (optional)").selectOption({ label: SERVICE });
+  await visitor.getByLabel("Interested in (optional)").selectOption({ label: BREAK === "lead" ? "Temporary residence › Study permits › Study permit › Outside Canada" : SERVICE });
   await visitor.waitForTimeout(2_200);   // Flaky-reason: AG-2-49 rule 3 drops a form sent within 2 s of drawing (a bot); a person takes longer
   await visitor.getByRole("button", { name: "Send my enquiry" }).click();
   const thanks = await visitor.locator('[data-form-state="thanks"]').waitFor({ timeout: 20_000 }).then(() => true, () => false);
@@ -136,7 +146,7 @@ try {
 
   // ------------------------------------------------------------------ C1 the client's email, Edit email on the prospect page
   await owner.locator("[data-email-edit-open]").click();
-  await owner.locator("[data-email-input]").fill(EMAIL);
+  await owner.locator("[data-email-input]").fill(BREAK === "email" ? `x${EMAIL}` : EMAIL);
   await owner.locator("[data-email-save]").click();
   const shownEmail = await owner.locator("[data-person-email]").filter({ hasText: EMAIL }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
   const person = read(`select coalesce(subject_person_id::text, '') from fo_prospect where id = '${PRO}'`);
@@ -179,6 +189,7 @@ try {
 
   // ------------------------------------------------------------------ c2 the case's portal switch, on the case's Details
   await owner.locator("[data-case-title]").waitFor({ timeout: 60_000 }).catch(() => undefined);
+  await openCaseTab(owner, "overview");
   const details = owner.locator("[data-case-details] summary").first();
   if (await details.count()) await details.click().catch(() => undefined);
   const portalSwitch = owner.getByRole("switch", { name: "Client portal" });
@@ -194,7 +205,7 @@ try {
   await owner.goto(CLIENT_PAGE); await owner.locator("[data-client-page]").waitFor({ timeout: 30_000 });
   const access = owner.locator("section[data-portal-access]");
   const before = (await access.locator("[data-status]").innerText({ timeout: 20_000 }).catch(() => "")).trim();
-  await access.locator('[data-action="invite"]').click();
+  if (BREAK !== "invite") await access.locator('[data-action="invite"]').click();
   const result = (await access.locator("[data-result]").innerText({ timeout: 20_000 }).catch(() => "")).trim();
   const invited = (await access.locator("[data-status]").innerText().catch(() => "")).trim();
   await owner.screenshot({ path: join(SHOTS, "gj10-C3-portal-access.png"), fullPage: true });
@@ -242,7 +253,7 @@ try {
   ok("c3 (by screens): a \"To answer\" to-do opens its part of the questionnaire, headed with the part's title, asking its question", onPart && heading.length > 0 && (target?.text ?? "").startsWith(heading) && asks, { target: target?.text, heading, asks });
   if (onPart) { const u = a.url(); for (const w of [PHONE, 1440]) { const p = await fresh(w); await signInBy(p, EMAIL, OLD); await atHome(p); await p.goto(u); await p.locator("h1").first().waitFor({ timeout: 20_000 }).catch(() => undefined); await axe(p, "the questionnaire part", w); await p.context().close(); } }
   const beforeUrl = a.url();
-  await a.getByRole("group", { name: question }).getByRole("radio", { name: "No", exact: true }).check().catch(async () => { await a.getByRole("radio", { name: "No", exact: true }).first().check(); });
+  if (BREAK !== "answer") await a.getByRole("group", { name: question }).getByRole("radio", { name: "No", exact: true }).check().catch(async () => { await a.getByRole("radio", { name: "No", exact: true }).first().check(); });
   await a.getByRole("button", { name: "Save and continue" }).click();
   const moved = await a.waitForURL((u) => u.href !== beforeUrl, { timeout: 20_000 }).then(() => true, () => false);
   await a.goto(home); await settled(a);
@@ -295,7 +306,7 @@ try {
   if (resetPath) await r.goto(`${BASE}${resetPath}`);
   const resetPage = await r.locator('[data-portal-page="reset-password"]').waitFor({ timeout: 20_000 }).then(() => true, () => false);
   await axe(r, "the reset page", PHONE);
-  await r.getByLabel("New password", { exact: true }).fill(RESET);
+  await r.getByLabel("New password", { exact: true }).fill(BREAK === "reset" ? `${RESET} typo` : RESET);
   await r.locator("[data-portal-submit]").click();
   await r.waitForTimeout(500);   // Flaky-reason: the page answers in place or moves on; both are read below with their own waits
   await r.waitForURL((u) => !u.pathname.includes("/reset/"), { timeout: 20_000 }).catch(() => undefined);
@@ -356,7 +367,7 @@ try {
   await g.getByRole("button", { name: "Continue to sign" }).click().catch(() => undefined); await g.waitForTimeout(500);   // Flaky-reason: a fail line about what does NOT appear; 0.5 s lets a wrong frame show before it is read
   ok("c9 fail: \"Continue to sign\" without the agreement ticked does not open the signing frame", (await g.locator("[data-signing-frame]").count()) === 0);
   await consent.check(); await g.getByRole("button", { name: "Continue to sign" }).click();
-  await g.frameLocator("[data-signing-frame]").getByRole("button", { name: "Sign" }).click({ timeout: 30_000 }).catch(() => undefined);
+  if (BREAK !== "sign") await g.frameLocator("[data-signing-frame]").getByRole("button", { name: "Sign" }).click({ timeout: 30_000 }).catch(() => undefined);
   const back = await atHome(g); await settled(g);
   const signedRow = read(`select count(*) from fo_signer where request_id = '${REQ}' and person_id = '${person}' and signed_at is not null`);
   await g.screenshot({ path: join(SHOTS, "gj10-c9-home-after-sign.png"), fullPage: true });
@@ -365,11 +376,87 @@ try {
   await g.context().close();
   note("c9: the signature is on the copy's stand-in adapter; the real e-signature provider needs staging");
 
+  // ------------------------------------------------------------------ D the document, through the spouse's Client link
+  const SPOUSE = `Sample Spouse GJ10 ${run}`, SPOUSE_EMAIL = `spouse.gj10.${run}@example.com`;
+  await owner.goto(`${BASE}/cases/${caseId}`); await owner.locator("[data-case-title]").waitFor({ timeout: 60_000 }).catch(() => undefined);
+  await openCaseTab(owner, "people");
+  await owner.locator("[data-add-role=spouse_or_partner]").click();
+  const addDlg = owner.getByRole("dialog", { name: /^Add a / });
+  await addDlg.getByLabel("Name").fill(SPOUSE);
+  await addDlg.getByRole("button", { name: "Add", exact: true }).click();
+  await addDlg.waitFor({ state: "detached", timeout: 20_000 }).catch(() => undefined);
+  const linkRow = owner.locator("section[aria-labelledby=own-links] tr[data-person]").filter({ hasText: SPOUSE });
+  const added = await linkRow.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  const SUB = (await linkRow.getAttribute("data-person").catch(() => null)) ?? "";
+  const noLinkYet = /date of birth is not answered yet/.test(await linkRow.innerText().catch(() => ""));
+  ok("D (by screens): the Owner adds the client's spouse on the case; Own links and privacy says the spouse's date of birth comes first", added && !!SUB && noLinkYet, { added, noLinkYet });
+  // The client answers the spouse's birth date on the portal: the part that says it is answered for the spouse.
+  const h = await fresh(); await signInBy(h, EMAIL, RESET); await atHome(h); await settled(h);
+  if (await h.locator("[data-todo-fold][aria-expanded=false]").count()) await h.locator("[data-todo-fold]").click();
+  const pd1 = await h.locator('[data-portal-todo] [data-todo-title][data-todo-door="questions"]').evaluateAll((els) => els.filter((e) => /^Personal details \(1 of /.test((e.textContent ?? "").trim())).map((e) => e.getAttribute("href") ?? ""));
+  let forSpouse = false;
+  for (const href of pd1) { await h.goto(`${BASE}${href}`); await h.getByRole("button", { name: "Save and continue" }).waitFor({ timeout: 20_000 }).catch(() => undefined); if ((await h.locator("main").innerText()).includes(`Answering for ${SPOUSE}`)) { forSpouse = true; break; } }
+  if (forSpouse) {
+    const dob = h.locator("main fieldset", { hasText: /^Date of birth/ }).first();
+    await dob.getByLabel("Day").fill("14"); await dob.getByLabel("Month").fill("6"); await dob.getByLabel("Year").fill("1988");
+    await h.locator("main").getByLabel("Current marital status").selectOption({ label: "Married" });
+    await h.getByRole("button", { name: "Save and come back later" }).click();
+  }
+  // Read back while the page stays open (the save is the page's own request; closing early would cut it off).
+  const dobOf = () => (SUB ? read(`select coalesce((select value_json #>> '{}' from client_canonical_answer where subject_id = '${SUB}' and canonical_field_key = 'person.date_of_birth' and superseded_by_id is null limit 1), '')`) : "");
+  let spouseDob = dobOf();
+  for (let i = 0; i < 20 && forSpouse && !spouseDob; i++) { await h.waitForTimeout(1_000); spouseDob = dobOf(); }   // Flaky-reason: a poll on the stored answer while the page's save completes (1 s, 20 s cap)
+  await h.context().close();
+  ok("D (by screens): the client answers the spouse's date of birth on the portal, in the part that says it is for the spouse (stored)", forSpouse && spouseDob.startsWith("1988-06-14"), { parts: pd1.length, forSpouse, spouseDob });
+  // The Owner sends the spouse's own link and asks for the spouse's documents.
+  await owner.reload(); await owner.locator("[data-case-title]").waitFor({ timeout: 60_000 }).catch(() => undefined);
+  await openCaseTab(owner, "people");
+  await linkRow.getByRole("button", { name: "Send…" }).click({ timeout: 30_000 }).catch(() => undefined);
+  const sendDlg = owner.getByRole("dialog", { name: `Send to ${SPOUSE}` });
+  await sendDlg.getByLabel(`${SPOUSE}'s email (required)`).fill(SPOUSE_EMAIL).catch(() => undefined);
+  await sendDlg.getByRole("button", { name: `Send to ${SPOUSE}` }).click().catch(() => undefined);
+  const linkSent = await sendDlg.waitFor({ state: "detached", timeout: 20_000 }).then(() => true, () => false) && read(`select count(*) from person_link where subject_id = '${SUB}' and address = '${SPOUSE_EMAIL}'`) !== "0";
+  await openCaseTab(owner, "documents");
+  const docs = owner.locator(`[data-documents-person="${SUB}"]`);
+  await docs.locator("[data-request-all]").click({ timeout: 30_000 }).catch(() => undefined);
+  const reqDlg = owner.getByRole("dialog", { name: `Request all missing: ${SPOUSE}` });
+  await reqDlg.getByRole("button", { name: "Request", exact: true }).click({ timeout: 15_000 }).catch(() => undefined);
+  await reqDlg.waitFor({ state: "detached", timeout: 20_000 }).catch(() => undefined);
+  const states = await docs.locator("[data-line]").evaluateAll((els) => els.map((e) => e.getAttribute("data-state")));
+  await owner.screenshot({ path: join(SHOTS, "gj10-D-spouse-requested.png"), fullPage: true });
+  ok("D (by screens): the Owner sends the spouse's own link and requests the spouse's missing documents (Request all missing)", linkSent && states.length > 0 && states.every((x) => x === "requested"), { linkSent, states });
+  // The spouse: the link mail on the inbox page, the emailed code, consent, then the upload on "Your documents".
+  const spouseBox = await (await browser.newContext({ viewport: { width: PHONE, height: 900 }, reducedMotion: "reduce" })).newPage();
+  const linkMail = await readMail(spouseBox, BASE, SPOUSE_EMAIL, /./, { withLink: true });
+  const sp = await (await browser.newContext({ viewport: { width: PHONE, height: 900 }, reducedMotion: "reduce" })).newPage();
+  sp.on("pageerror", (e) => errs.push(`link: ${e.message}`));
+  if (linkMail?.link) await sp.goto(`${BASE}${await linkMail.link.getAttribute("href")}`);
+  const codes0 = await mailCount(spouseBox, /code/i);
+  await sp.getByRole("button", { name: "Send me a code" }).click({ timeout: 20_000 }).catch(() => undefined);
+  const spCode = /(\d{3}) ?(\d{3})/.exec((await readMail(spouseBox, BASE, SPOUSE_EMAIL, /code/i, { more: codes0 }))?.text ?? "");
+  await sp.getByLabel("Code (required)").fill(spCode ? spCode[1] + spCode[2] : "").catch(() => undefined);
+  await sp.getByRole("button", { name: "Continue", exact: true }).click().catch(() => undefined);
+  const agree = sp.getByRole("button", { name: "Continue to my questions" });
+  if (await agree.waitFor({ timeout: 20_000 }).then(() => true, () => false)) await agree.click();
+  const linkDocs = await sp.locator("[data-link-documents]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  ok("D (by screens): the spouse opens their link from the inbox page, confirms the emailed code and agrees; \"Your documents\" lists the requested lines", !!linkMail?.link && !!spCode && linkDocs, { link: !!linkMail?.link, code: !!spCode, linkDocs });
+  await axe(sp, "the Client link's documents", PHONE);
+  const line = sp.locator("[data-link-line]").first();
+  const LINE = (await line.getAttribute("data-link-line").catch(() => null)) ?? "";
+  const spousePdf = samplePdf(SHOTS, `spouse-${run}.pdf`, `SYNTHETIC SPECIMEN - MADE-UP TEST DOCUMENT - NOT VALID - ${run}`);
+  if (BREAK !== "upload" && LINE) { const chooser = sp.waitForEvent("filechooser"); await line.locator("[data-link-upload]").first().click(); await (await chooser).setFiles(spousePdf); }
+  const fileShown = await line.locator("[data-link-file]").first().waitFor({ timeout: 45_000 }).then(() => true, () => false);
+  const lineWords = (await line.innerText().catch(() => "")).replace(/\s+/g, " ");
+  await sp.screenshot({ path: join(SHOTS, "gj10-D-link-uploaded.png"), fullPage: true });
+  const storedDoc = LINE ? read(`select count(*) from case_document where checklist_line_id = '${LINE}' and subject_id = '${SUB}' and file_name = 'spouse-${run}.pdf' and current`) : "";
+  ok("D (by screens): the spouse uploads a synthetic PDF on the line; the line says it is received and the file is stored on that line (read back)", fileShown && /Received/.test(lineWords) && storedDoc === "1", { lineWords: lineWords.slice(0, 160), storedDoc });
+  await sp.context().close(); await spouseBox.context().close();
+
   // ------------------------------------------------------------------ c8 money: payments set up by screen; the card and the invoice
   await owner.goto(`${BASE}/money/settings/getting-paid`);
   const setUpBtn = owner.getByRole("button", { name: "Set up payments" });
   await setUpBtn.or(owner.locator("[data-settings-saved], [data-card-payments]")).first().waitFor({ timeout: 30_000 }).catch(() => undefined);
-  if (await setUpBtn.count()) {
+  if (BREAK !== "money" && await setUpBtn.count()) {
     await setUpBtn.click();
     const again = owner.locator("[data-sign-in-again]");
     if (await again.waitFor({ timeout: 5_000 }).then(() => true, () => false)) await again.click();

@@ -33,8 +33,8 @@ export async function loadConfiguredByMenu(p: Page): Promise<boolean> {
 }
 
 /** The demo inbox page for one address: the newest message whose subject matches (the page lists newest first), its text
- *  and its "Open your link". `more`: wait until more than that many such messages are listed (a new one after a send). */
-export async function readMail(p: Page, base: string, address: string, subject: RegExp, opts: { more?: number; timeout?: number } = {}) {
+ *  and its "Open your link" (`withLink`: only a message that has one). `more`: wait until more than that many such messages are listed (a new one after a send). */
+export async function readMail(p: Page, base: string, address: string, subject: RegExp, opts: { more?: number; timeout?: number; withLink?: boolean } = {}) {
   const until = Date.now() + (opts.timeout ?? 45_000);
   if (!p.url().includes("/inbox") || new URL(p.url()).searchParams.get("address") !== address) {
     await p.goto(`${base}/inbox`);
@@ -43,7 +43,8 @@ export async function readMail(p: Page, base: string, address: string, subject: 
   }
   // The page refreshes itself every 5 s; a message that is not there yet is waited for, never fetched another way.
   while (Date.now() < until) {
-    const items = p.getByRole("listitem").filter({ has: p.locator("p.font-semibold", { hasText: subject }) });
+    const all = p.getByRole("listitem").filter({ has: p.locator("p.font-semibold", { hasText: subject }) });
+    const items = opts.withLink ? all.filter({ has: p.getByRole("link", { name: "Open your link" }) }) : all;
     const n = await items.count();
     if (n > (opts.more ?? 0)) {
       const link = items.first().getByRole("link", { name: "Open your link" });
@@ -67,4 +68,11 @@ export function samplePdf(dir: string, name: string, words: string): string {
   pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
   writeFileSync(path, pdf, "latin1");
   return path;
+}
+
+/** The case page's tab that holds `key`'s panels (UI-9: Overview, People, Documents …, each its own address). Before the tabs
+ *  every panel is on the one page, so there is nothing to press. */
+export async function openCaseTab(p: Page, key: "overview" | "people" | "documents"): Promise<void> {
+  const tab = p.locator(`[data-case-tabs] [data-case-tab="${key}"]`);
+  if (await tab.count()) { await tab.first().click(); await p.waitForURL((u) => key === "overview" ? /\/cases\/[0-9a-f-]{36}$/.test(u.pathname) : u.pathname.endsWith(`/${key}`), { timeout: 20_000 }).catch(() => undefined); }
 }
