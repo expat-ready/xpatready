@@ -9,7 +9,8 @@
 //      Load the configured checkpoint (ExpatReady's side; a firm cannot release a program, so this is its precondition);
 //   U1 the Owner signs in on the sign-in card;
 //   U2 three free seats: the Sample plan is full (4 of 4) and a local copy cannot change plan (no Stripe key), so the Owner
-//      deactivates three demo people who hold no work in this walk (Team › person › Deactivate, with a reason);
+//      deactivates three demo people who are not in this walk (Team › person › Deactivate, with a reason; the demo work
+//      one of them holds on the checkpoint's cases goes to the dialog's own suggestion, before the leaver exists);
 //   U3 Team › Invite people: the leaver and the colleague (Case Manager each) and a Billing and finance person, with
 //      names; each accepts from the local inbox in their own browser, as tests/journeys/j_5.ts W1 does;
 //   U4 the leaver's lead: Leads › Add lead, then the lead's Assign → the leaver;
@@ -44,6 +45,8 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page, type Response } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import shell from "../lib/shell.cjs";   // the shell's moving parts, read in one place
+const { staffMenuLink } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "qa_gj13", Number(process.argv[3] ?? 4475)];
@@ -60,7 +63,7 @@ const lit = (s: string) => s.replace(/'/g, "''");
 const tag = randomUUID().slice(0, 4);
 const FIRM_A = { key: "sample-firm", owner: sql("select email from platform_staff where actor_id = 'user-R'") };
 const FIRM_B = { key: "sample-solo", owner: sql("select email from platform_staff where actor_id = 'user-S'") };
-// Three demo people with no work in this walk, deactivated by the Owner to free the three seats the invites need (U2).
+// Three demo people not in this walk, deactivated by the Owner to free the three seats the invites need (U2).
 const FREE = ["user-O", "user-T", "user-F"].map((a) => ({ email: sql(`select email from platform_staff where actor_id = '${a}'`) }));
 const L = { name: `Sample Leaver ${tag}`, email: `gj13-leaver-${tag}@sample-firm.example.com`, id: "" };
 const C = { name: `Sample Colleague ${tag}`, email: `gj13-colleague-${tag}@sample-firm.example.com`, id: "" };
@@ -125,12 +128,12 @@ try {
   }
   ok("U0 set-up: a released Visitor visa (Content › Demo › Load the configured checkpoint, by clicks, when the copy had none)", released());
 
-  // ---------------------------------------------------------------- U1, U2 the Owner signs in; two seats freed
+  // ---------------------------------------------------------------- U1, U2 the Owner signs in; three seats freed
   const p = await fresh();
   await signInOnCard(p, FIRM_A.key, FIRM_A.owner);
   const freed = [];
   for (const f of FREE) freed.push(await deactivate(p, f.email, "Frees a seat for the GJ13 walk (Sample)"));
-  ok("U1-U2 set-up: the Owner signs in on the card; Team › Deactivate frees three seats (three demo people with no work here)", freed.every(Boolean), { freed });
+  ok("U1-U2 set-up: the Owner signs in on the card; Team › Deactivate frees three seats (three demo people not in this walk; any demo work goes to the dialog's suggestion)", freed.every(Boolean), { freed });
 
   // ---------------------------------------------------------------- U3 invite the leaver and the colleague; each accepts
   await p.goto(`${BASE}/platform/team`); await p.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
@@ -184,7 +187,7 @@ try {
   await p.goto(`${BASE}/front-office/leads/${LEAD.id}`); await settle(p);
   await p.locator("[data-assign-open]").click();
   await p.locator("[data-assign-choices]").getByLabel(L.name).check();
-  await p.getByRole("button", { name: /^(Assign|Reassign)$/ }).last().click();
+  await p.getByRole("dialog", { name: /^(Assign|Reassign) lead$/ }).getByRole("button", { name: /^(Assign|Reassign)$/ }).click();
   await until(() => sql(`select coalesce(owner_staff_id::text, '') from fo_lead where id = '${LEAD.id}'`) === L.id);
   ok("U4 set-up: Leads › Add lead, then the lead's Assign → the leaver; underneath the lead is the leaver's",
     !!LEAD.id && sql(`select coalesce(owner_staff_id::text, '') from fo_lead where id = '${LEAD.id}'`) === L.id, { lead: LEAD.id });
@@ -218,12 +221,14 @@ try {
   const caseOf = () => sql(`select coalesce((select id::text from runtime_case where reference = '${lit(REF)}'), '')`);
   await until(() => !!caseOf(), 30_000); caseId = caseOf();
   await p.goto(`${BASE}/cases/${caseId}`); await settle(p); await shot(p, "u6-case");
-  if (process.env.DEBUG) console.log("DEBUG case", caseId, (await body(p)).slice(0, 1500));
   // The case page may show its sections as tabs (#7732): the Case team button is opened from where it is visible.
-  const teamOpen = p.locator("[data-case-team-open]:visible").first();
+  const teamOpen = p.locator("[data-case-team-open]");
   // It sits in the case's Details fold-out ("IDs, client, team, …"), or under a tab once the page has tabs.
   if (!(await teamOpen.isVisible().catch(() => false))) { const fold = p.locator('[data-case-details="closed"] summary'); if (await fold.count()) await fold.first().click(); }
-  if (!(await teamOpen.isVisible().catch(() => false))) { const tab = p.getByRole("tab", { name: /details|team/i }); if (await tab.count()) await tab.first().click(); }
+  for (const name of [/team/i, /details/i]) {
+    if (await teamOpen.isVisible().catch(() => false)) break;
+    const tab = p.getByRole("tab", { name }); if (await tab.count() === 1) await tab.click();
+  }
   await teamOpen.click();
   const dlg = p.getByRole("dialog", { name: "Case team" }); await dlg.waitFor({ timeout: 30_000 });
   const slots = (who: typeof L) => sql(`select count(*) from case_team_member m join platform_staff s on m.user_id in (coalesce(s.actor_id, ''), s.id::text, 'staff:' || s.id::text) where m.case_id = '${caseId}' and m.ended_at is null and s.id = '${who.id}'`);
@@ -235,8 +240,9 @@ try {
   }
   await shot(p, "u6-case-team");
   await dlg.getByRole("button", { name: "Close" }).last().click();
+  const onCombo = sql(`select coalesce((select c.combination_key from runtime_case k join combination c on c.id = k.combination_id where k.id = '${caseId || randomUUID()}'), '')`);
   ok("U6 set-up: Cases › Open a case on the released Visitor visa, then the case's Case team › Assign a case officer: the leaver, then the colleague; underneath one open slot each",
-    !!vvOption && !!caseId && slots(L) === "1" && slots(C) === (BREAK === "u6" ? "2" : "1"), { vvOption, caseId, leaver: slots(L), colleague: slots(C) });
+    !!vvOption && !!caseId && onCombo === "vv.single" && slots(L) === "1" && slots(C) === (BREAK === "u6" ? "2" : "1"), { vvOption, onCombo, caseId, leaver: slots(L), colleague: slots(C) });
 
   // The leaver is at work: their own tab on My tasks.
   await pl.goto(`${BASE}/tasks`); await settle(pl);
@@ -278,14 +284,14 @@ try {
     lead: sql(`select coalesce(owner_staff_id::text, 'none') from fo_lead where id = '${LEAD.id}'`),
     leaverSlots: slots(L), colleagueSlots: slots(C),
   };
-  ok("o3 (S3) pass: a double click on \"Hand over and deactivate\" → the toast names what moved to the colleague; DEACTIVATED with ONE audit line; tasks and the lead are the colleague's; nothing is left with the leaver on the case",
+  ok("o3 (S3) pass: a double click on \"Hand over and deactivate\" → the toast names what moved to the colleague; DEACTIVATED with ONE audit line; tasks and the lead are the colleague's; nothing is left with the leaver on the case and the colleague keeps exactly one slot (no second one added)",
     !!toast && toast.includes(`moved to ${C.name}`) && under.status === "DEACTIVATED" && under.deactLines === (BREAK === "o3" ? "2" : "1") && under.tasks === C.id && under.lead === C.id
-      && under.leaverSlots === "0" && Number(under.colleagueSlots) >= 1,
+      && under.leaverSlots === "0" && under.colleagueSlots === "1",
     { toast, ...under, tasks: under.tasks === C.id, lead: under.lead === C.id });
 
   // ---------------------------------------------------------------- o4 the leaver's next click
   const sent = runtimeWatch(pl, (path) => path.startsWith("/api/"));
-  await pl.getByRole("link", { name: /^Cases/ }).first().click(); await settle(pl); await pl.waitForTimeout(1500);
+  await staffMenuLink(pl, "/cases").click(); await settle(pl); await pl.waitForTimeout(1500);
   const w4 = await body(pl);
   const runtime = sent.filter((s) => s.path.includes("/api/runtime/"));
   await shot(pl, "o4-leaver-refused");
@@ -342,10 +348,11 @@ try {
   await pb.goto(`${BASE}/cases/${caseId}`); await settle(pb); await pb.waitForTimeout(1500);
   const w9 = await body(pb);
   const leaked = [PRINCIPAL, REF, L.name, C.name].filter((s) => w9.includes(s));
+  const notFound9 = await pb.locator("[data-not-found]").isVisible().catch(() => false);
   await shot(pb, "o9-other-firm");
-  ok("o9 (S7 between firms) fail: sample-solo's Owner, signed in on the card, opens the Sample firm's case address: a not-found state in words, nothing of the case shows, every case read their browser made answered other than 200",
-    leaked.length === (BREAK === "o9" ? 1 : 0) && /not found|can.t find|couldn.t find|no such|not available|no access|does not exist|doesn.t exist/i.test(w9) && bCalls.length > 0 && bCalls.every((c) => c.status !== 200),
-    { leaked, words: w9.slice(0, 300), calls: bCalls.slice(0, 6) });
+  ok("o9 (S7 between firms) fail: sample-solo's Owner, signed in on the card, opens the Sample firm's case address: the not-found page, nothing of the case shows, every case read their browser made answered other than 200",
+    leaked.length === (BREAK === "o9" ? 1 : 0) && notFound9 && bCalls.length > 0 && bCalls.every((c) => c.status !== 200),
+    { leaked, notFound9, words: (await pb.locator("[data-not-found]").innerText().catch(() => w9.slice(0, 300))).replace(/\s+/g, " "), calls: bCalls.slice(0, 6) });
   ok("no page error during the walk", errs.length === 0, errs.slice(0, 5));
 } catch (e) {
   ok("the walk ran to its end", false, String(e).slice(0, 500));
