@@ -1,0 +1,10 @@
+PASS  QA-840 pass: the right code typed "123 456" finishes set-up and signs in @1440
+PASS  QA-840 pass: the right code with a trailing space signs in @1440
+PASS  QA-832 fail: the fifth wrong code says "Too many wrong codes. Start again." @1440 — "That code didn't work. Check the code in your authenticator app and try again. | That code didn't work. Check the code in your authenticator app and try again. | That code didn't work. Check the code in your authenticator app and try again. | That code didn't
+PASS  QA-832: never the timeout's words on the way @1440 — "That code didn't work. Check the code in your authenticator app and try again. | That code didn't work. Check the code in your authenticator app and try again. | That code didn't work. Check the code in your authenticator app and try again. | That code didn't
+PASS  QA-840 pass: the right code typed "123 456" finishes set-up and signs in @390
+PASS  QA-840 pass: the right code with a trailing space signs in @390
+PASS  QA-832 fail: the fifth wrong code says "Too many wrong codes. Start again." @390 — "That code didn't work. Check the code in your authenticator app and try again. | That code didn't work. Check the code in your authenticator app and try again. | That code didn't work. Check the code in your authenticator app and try again. | That code didn't
+PASS  QA-832: never the timeout's words on the way @390 — "That code didn't work. Check the code in your authenticator app and try again. | That code didn't work. Check the code in your authenticator app and try again. | That code didn't work. Check the code in your authenticator app and try again. | That code didn't
+
+8/8 passed
