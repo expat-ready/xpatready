@@ -2,8 +2,8 @@
 // line (a letter of invitation, Sample) on the platform's one upload rail (PF-F2, platform/files/uploads). The door
 // says who may upload what; the rail keeps the bytes (tus, the firm wall, PF-F4, FilesPort, plat_file). The rules:
 // 1. The person is the signed-in staff member (the rail's context: the session's firm and staff id), bridged to the case
-//    user their sign-in is linked to (platform_staff.actor_id, as FO-8's "Open a case?" does in case-clients/
-//    prospect-won.ts). A sign-in linked to no firm staff case user, or without PF-3's agent/document:create (Owner,
+//    person (R1.72: case-person.ts staffCaseUser, as every staff door now reads it: a Sample person's simulated id, else the
+//    staff id). A sign-in with no case duty (agent/case:edit), or without PF-3's agent/document:create (Owner,
 //    Admin, Case manager, Case officer), answers 403 in words at creation (it says only who they are) and stages nothing.
 // 2. The case, the person and the type are checked as the multipart route checks them (CaseDocuments.caseUploadTarget:
 //    the case reached for that user, Runtime.reach; the person on it; only a kind with no checklist line): another firm's
@@ -27,7 +27,8 @@ import { MAX_DOCUMENT_BYTES } from "../../../contracts/documents.ts";
 import { CASE_FILE_KINDS, checkedCaseFile } from "../case-checklist.ts";
 import type { CaseChecklists, LineTarget } from "../case-checklist.ts";
 import type { CaseDocuments } from "../case-documents.ts";
-import { actorOf, type Actor, type Db } from "../core.ts";
+import type { Actor, Db } from "../core.ts";
+import { staffCaseUser } from "../platform/identity/session/case-person.ts";
 import { holdsKey } from "../platform/identity/catalogue.ts";
 import type { UploadContext, UploadDoorRegistration, UploadTarget } from "../platform/files/uploads/doors.ts";
 
@@ -45,12 +46,11 @@ export const NO_CASE_USER = "Your sign-in is not linked to a case user yet, so d
  *  session's firm; else 403 in words (a malformed staff id is 404). */
 async function uploaderOf(db: Reader, firmId: string, staffId: string): Promise<Actor> {
   if (!UUID.test(staffId)) return refuse(404, "Not found");
-  const s = await db.platformStaff.findFirst({ where: { firmId, id: staffId }, select: { actorId: true } });
-  let actor: Actor | null = null;
-  try { actor = s?.actorId ? actorOf(s.actorId) : null; } catch { actor = null; }
+  // R1.72: the right first, so a person without it is told about their role (a Read only person has no case duty either).
+  if (!(await holdsKey(db as Db, firmId, staffId, CASE_UPLOAD_KEY))) return refuse(403, NO_RIGHT);
+  const actor: Actor | null = await staffCaseUser(db, firmId, staffId);   // R1.72: the signed-in staff member (case-person.ts)
   // B6: only a staff kind of case user (runtime area, case duty), never a configuration person or a client login.
   if (!actor || actor.area !== "runtime" || !(actor.duties as readonly string[]).includes("case")) return refuse(403, NO_CASE_USER);
-  if (!(await holdsKey(db as Db, firmId, staffId, CASE_UPLOAD_KEY))) return refuse(403, NO_RIGHT);
   return actor;
 }
 

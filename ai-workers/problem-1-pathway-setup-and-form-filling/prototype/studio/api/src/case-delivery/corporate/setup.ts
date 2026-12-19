@@ -20,7 +20,7 @@
 import { HttpException, Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type { z } from "zod";
-import { actorOf, Audit, Db, Workspace } from "../../core.ts";
+import { Audit, Db, Workspace } from "../../core.ts";
 import { Runtime } from "../../runtime.ts";
 import { groupOfCombination } from "../../case-count.ts";
 import { caseScope, caseScopeWhere } from "../../case-access.ts";
@@ -37,6 +37,7 @@ import { CaseOpenedPayload, EVENT } from "../../../../ports/events.ts";
 import { clearanceOfParty, lockParty } from "../../front-office/compliance/conflict/gate.ts";
 import { partyOfClient } from "../../case-clients/open-for-client.ts";
 import { OFFER_REFUSED, offerOf } from "../../case-clients/prospect-won.ts";
+import { staffCaseUser } from "../../platform/identity/session/case-person.ts";
 
 type Tx = Prisma.TransactionClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -206,8 +207,7 @@ export class CorporateSetup {
       if (b.prevailingWageMinor === undefined) invalid("prevailingWageMinor", "The release holds no prevailing wage for this occupation and region: record it, with its source.", "REQUIRED_FIELD");
       if (!b.prevailingWageSource) invalid("prevailingWageSource", "Say where the prevailing wage comes from.", "REQUIRED_FIELD");
     }
-    const staff = await this.db.platformStaff.findFirst({ where: { firmId: ctx.firmId, id: ctx.staffId }, select: { actorId: true } });
-    const actor = (() => { try { return staff?.actorId ? actorOf(staff.actorId) : null; } catch { return null; } })();
+    const actor = await staffCaseUser(this.db, ctx.firmId, ctx.staffId);   // R1.72: the signed-in staff member (case-person.ts)
     if (!actor) conflict("Your account is not linked to the case team yet, so an LMIA file cannot be opened from here.", "NO_CASE_USER");
     // A retry whose key already opened this client's file answers that file (createCase's replay); the gate is for a new opening.
     const replay = b.idempotencyKey ? await this.db.case.findFirst({ where: { firmId: ctx.firmId, clientId: c.id, idempotencyKey: b.idempotencyKey }, select: { id: true } }) : null;
