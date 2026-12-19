@@ -72,7 +72,10 @@ async function open(p: Page, path: string) {
 }
 /** Where the row, the title and the header sit, read as drawn. */
 const geometry = (p: Page) => p.evaluate(() => {
-  const h1 = document.querySelector("main h1")!, row = document.querySelector("[data-page-crumbs]"), head = document.querySelector("body header")!;
+  const h1 = document.querySelector("main h1")!, row = document.querySelector("[data-page-crumbs]");
+  // UI-10 (#7779): a record shows its tab row under the header even alone (1440); C2's "header's foot" is then the row's foot.
+  const strip = [...document.querySelectorAll("[data-workspace-strip]")].find((e) => e.getBoundingClientRect().height > 0);
+  const head = strip && strip.getBoundingClientRect().bottom > document.querySelector("body header")!.getBoundingClientRect().bottom ? strip : document.querySelector("body header")!;
   const rs = row ? getComputedStyle(row) : null;
   const acts = document.querySelector("[data-page-scaffold] [data-page-actions]");
   return { h1: h1.getBoundingClientRect().toJSON(), row: row ? row.getBoundingClientRect().toJSON() : null, head: head.getBoundingClientRect().toJSON(), title: (h1 as HTMLElement).innerText.trim(),
@@ -151,13 +154,14 @@ try {
         ok(`UI-1b C3 ${W} client: "Clients" above the title, never the client's own name`, JSON.stringify(k.crumbs) === '["Clients"]' && !k.crumbs.includes(t), { crumbs: k.crumbs, t });
         if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/ui1b-client-${W}.png` });
       }
-      // Plan and billing, not on the scaffold yet: "Settings" sits 12 px over its title at every width, below the phone's menu rows
-      // (review I2), never above them.
+      // Plan and billing, not on the scaffold yet: "Settings" sits 12 px over its title at every width (review I2); below 768 px
+      // it is under the header with no menu rows above the page (UI-4b: the menu is in the phone drawer, closed here).
       await open(p, "/settings/billing");
       { const g = await geometry(p), k = await readCrumbs(p);
         const menuFoot = await p.locator("[data-staff-menu-small]").first().evaluate((e) => e.getClientRects().length ? e.getBoundingClientRect().bottom : null).catch(() => null);
-        ok(`UI-1b C3 ${W} Plan and billing: "Settings" 12 px above the title${width < 768 ? ", below the menu rows" : ""}`, JSON.stringify(k.crumbs) === '["Settings"]' && !!g.row && Math.abs(g.h1.top - g.row.bottom - 12) <= 1
-          && Math.abs(g.row.left - g.h1.left) <= 1 && (width < 768 ? menuFoot !== null && g.row.top >= menuFoot : menuFoot === null || g.row.top >= menuFoot), { k: k.crumbs, row: g.row, h1: g.h1.top, menuFoot });
+        const headFoot = await p.locator("header").first().evaluate((e) => e.getBoundingClientRect().bottom);
+        ok(`UI-1b C3 ${W} Plan and billing: "Settings" 12 px above the title${width < 768 ? ", under the header with no menu rows above the page (UI-4b)" : ""}`, JSON.stringify(k.crumbs) === '["Settings"]' && !!g.row && Math.abs(g.h1.top - g.row.bottom - 12) <= 1
+          && Math.abs(g.row.left - g.h1.left) <= 1 && (width < 768 ? menuFoot === null && g.row.top >= headFoot : menuFoot === null || g.row.top >= menuFoot), { k: k.crumbs, row: g.row, h1: g.h1.top, menuFoot, headFoot });
         if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/ui1b-billing-${W}.png` }); }
       await open(p, "/platform/team");
       const g = await geometry(p), k = await readCrumbs(p);
