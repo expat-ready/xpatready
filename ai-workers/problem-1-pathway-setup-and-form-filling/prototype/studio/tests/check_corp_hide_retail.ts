@@ -74,7 +74,8 @@ const tab = async (width: number): Promise<Page> => {
 async function places(width: number) {
   const p = await tab(width), settle = async () => { await p.waitForLoadState("networkidle"); await p.waitForTimeout(300); };
   const menu = staffMenu(p, { narrow: width < 768 });
-  await p.goto(`${BASE}/cases`); await menu.locator("nav[data-nav-group]").first().waitFor({ timeout: 60_000 }); await settle();
+  // UI-4b (#7786): below 768 px the staff menu is the phone drawer's content; waitForStaffMenu opens it ("Open menu").
+  await p.goto(`${BASE}/cases`); await shell.waitForStaffMenu(p, 60_000, { narrow: width < 768 }); await menu.locator("nav[data-nav-group]").first().waitFor({ timeout: 60_000 }); await settle();
   const menuOn = (await menu.locator('a[href="/corporate/employers"]').count()) > 0, casesOn = (await p.locator("[data-kind-filter]").count()) > 0;
   await p.goto(`${BASE}/clients`); await p.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 60_000 }); await settle();
   const clientsOn = (await p.locator("[data-kind-filter]").count()) > 0;
