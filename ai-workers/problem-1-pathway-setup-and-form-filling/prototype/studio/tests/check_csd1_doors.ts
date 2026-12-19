@@ -6,7 +6,7 @@
 //       and finishes: one plat_file (STAFF, SCANNING, the original's sha256), one case_document on the line with the same
 //       sha256, the line Received, one audit line naming the staff member; a chunk sent at a wrong offset → 409.
 //   SL2 a repeated finish (an empty PATCH at the end, then HEAD) → the same file id, no second plat_file row or document.
-//   SL3 another firm's staff member → 404 at creation, nothing staged (also one bridged to this firm's case user: the
+//   SL3 another firm's staff member → 404 at creation, nothing staged (one bridged to this firm's case user: 403 since R1.72; the
 //       door's own firm check); an unknown line id → 404; a line marked Not applicable → 409 in words, nothing staged; a
 //       version other than the line's → 409 in words; a Received line takes a replacement (201).
 //   SL4 bytes of no allowed kind behind a .pdf name → PF-F4's words at the finish, no row, the line unchanged.
@@ -154,9 +154,11 @@ try {
   const soloStaff = sql(`select id from platform_staff where actor_id = '${OTHER}'`), rep2Staff = sql(`select id from platform_staff where actor_id = 'user-T'`);
   rawSql(`update platform_staff set actor_id = null where id = '${rep2Staff}'; update platform_staff set actor_id = 'user-T' where id = '${soloStaff}'`);
   const tCross = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-solo", email: sql(`select email from platform_staff where id = '${soloStaff}'`), secondStep: true }) }).then((r) => r.json()).then((j: { token?: string }) => j.token ?? "").catch(() => "");
-  const cross = await create(STAFF_UPLOADS, tCross, "STAFF", L3.id, 1000);
+  const filesX = fileRows(), cross = await create(STAFF_UPLOADS, tCross, "STAFF", L3.id, 1000);
   rawSql(`update platform_staff set actor_id = '${OTHER}' where id = '${soloStaff}'; update platform_staff set actor_id = 'user-T' where id = '${rep2Staff}'`);
-  ok("CS-D1 SL3 fail (the door's firm check): a sample-solo session bridged to a sample-firm case user → 404 for a sample-firm line, nothing staged", !!tCross && cross.status === 404 && !idOf(cross), { signedIn: !!tCross, status: cross.status, text: cross.text });
+  // R1.72: the door reads the signed-in staff member's own case user (staffCaseUser), and a case user of another firm is
+  // none of theirs, so the bridged session is refused before the line is looked up (403, as check_csd1u's bridge).
+  ok("CS-D1 SL3 fail (the door's firm check): a sample-solo session bridged to a sample-firm case user → 403 \"not linked to a case user\", nothing staged", !!tCross && cross.status === 403 && /not linked to a case user/.test(cross.text) && !idOf(cross) && fileRows() === filesX, { signedIn: !!tCross, status: cross.status, text: cross.text });
 
   // SL5 (review I1 on #4484): the door's check again with the bytes. A line marked Not applicable after the upload opened
   // and before its last byte → 409 in words at the finish: no plat_file row, no document, the line unchanged, the staging

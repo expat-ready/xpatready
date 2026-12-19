@@ -1,6 +1,6 @@
 // R1.72 SELF-SERVE-CASE-DOOR (QA-1547 Blocker, QA-1548 Major; Lead 21's brief night/briefs/2026-12-19-19.md): staff of a
 // firm that signed up by itself open a case for a won client, and work on it. Each rule has a pass and a fail.
-//   S1 (browser, 1440): a firm signs up (PF-5's public door); its Owner saves their licence record and invites a Case
+//   S1 (browser, 1440, run as staging: not a local copy, simulated-person calls refused): a firm signs up (PF-5's public door); its Owner saves their licence record and invites a Case
 //      Manager, who accepts (no actor id: they are known by their staff id). The Case Manager adds a lead BY HAND on Leads
 //      (Add a lead, which names no program); it is won (conflict check, Convert: FO-13c, through the API). On the client's
 //      page the offer card asks for the program (QA-1548): "Open the case" with none chosen says "Choose a program.";
@@ -99,6 +99,18 @@ let clientId = "", caseId = "";
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.addInitScript((t) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })), cm.token);
+  // Lead 21 (19 Dec, the filmed step): the browser runs as staging does. /api/demo/status answers 404 (not a local copy, as
+  // check_stray_signin_gate_browser's G8), and a call that carries only a simulated person (x-actor, no staff session) is
+  // refused as staging's server refuses it (core.ts refuseActorHeader). Each refused call is kept and must stay none.
+  const stagingRefused: string[] = [];
+  await ctx.route("**/api/**", (r) => {
+    const h = r.request().headers();
+    if (!h["x-actor"] || h["x-staff-session"]) return r.fallback();
+    stagingRefused.push(`${r.request().method()} ${new URL(r.request().url()).pathname}`);
+    return r.fulfill({ status: 401, contentType: "application/problem+json", body: JSON.stringify({ title: "Sign in first", status: 401, code: "ACTOR_HEADER_REFUSED" }) });
+  });
+  // Registered last, so it answers first (Playwright tries the newest route first): every /api/demo path is a bare 404.
+  await ctx.route("**/api/demo/status", (r) => r.fulfill({ status: 404, body: "" }));
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
   const given = `Rowan${run}`, family = "Sample";
   await p.goto(`${BASE}/front-office/leads`);
@@ -122,7 +134,18 @@ try {
   }
   ok("R1.72 S1 setup: the lead is won (engaged, conflict check recorded, converted); the client appears", engaged.status < 300 && check.status === 201 && won.status === 200 && !!clientId, { e: engaged.status, c: check.status, w: won.status });
 
-  await p.goto(`${BASE}/clients/${clientId}`);
+  // The filmed way there, by clicks, in staging mode: Cases › Open a case → Clients › the client → its offer card.
+  await p.goto(`${BASE}/cases`);
+  const door = p.locator('[data-open-case-door="clients"]').getByRole("link", { name: "Open a case", exact: true });
+  const doorShown = await door.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  ok("R1.72 S1 pass (staging): on Cases, \"Open a case\" is a link to Clients with \"Open a case from the client's page.\", and no panel button", doorShown && (await p.getByText("Open a case from the client's page.").count()) === 1 && (await p.getByRole("button", { name: "Open a case", exact: true }).count()) === 0);
+  await door.click();
+  await p.waitForURL((u) => u.pathname === "/clients", { timeout: 30_000 });
+  const clientLink = p.locator("[data-client-row]").getByRole("link", { name: new RegExp(`^${given}`) }).first();
+  await clientLink.waitFor({ timeout: 30_000 });
+  await clientLink.click();
+  await p.waitForURL((u) => u.pathname === `/clients/${clientId}`, { timeout: 30_000 });
+  ok("R1.72 S1 pass (staging): Clients › the won client opens the client's page by a click", new URL(p.url()).pathname === `/clients/${clientId}`, p.url());
   const card = p.locator("[data-offer-card]");
   await card.waitFor({ timeout: 30_000 });
   const select = card.locator("[data-offer-program-select]");
@@ -158,6 +181,7 @@ try {
   ok("R1.72 S1 pass: the Case Manager uploads a PDF on a checklist line; it is Received and stored, uploaded by the Case Manager (their staff id)", !!lineId && (await p.locator(`[data-line="${lineId}"][data-state="received"]`).count()) === 1 && Number(stored) >= 1, { lineId, stored, refused });
   await p.screenshot({ path: join(SHOTS, "upload-received@1440.png") });
   ok("R1.72 S1: no page error", errs.length === 0, errs);
+  ok("R1.72 S1 (staging): no call of the journey was a simulated person's (none refused as staging refuses them)", stagingRefused.length === 0, stagingRefused);
   await ctx.close();
 } catch (e) { ok("R1.72 S1: the browser journey runs to its end", false, (e as Error).message.split("\n")[0]); } finally { await browser.close(); }
 
