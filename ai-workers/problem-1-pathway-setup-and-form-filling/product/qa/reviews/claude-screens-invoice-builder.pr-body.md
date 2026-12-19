@@ -21,11 +21,24 @@ Title: screens: R1.56 INVOICE-BUILDER — staff make an invoice on screen: New i
 1. **Start from retainer from the panel.** Should the party search (or a new read) return the client's signed retainer, so the panel can offer "Start from retainer" after a client is picked? Until then it starts from the retainer page.
 2. **The deposit row (brief item 4).** The server bills an "On signing" row only when it is named in `feeRowIds`, but the retainer read (`GET /front-office/retainers/:id`) returns fee rows without ids. So the panel cannot let a person pick the deposit. It shows the row with "A deposit ("On signing"): not added here. Request it as a deposit instead." Should the retainer read return each fee row's id (a server change, another lane's), or is the concept's "never a card-payable line" enough for R1?
 
-Checks and results: to come with the browser check (`tests/check_invoice_builder_browser.ts`).
+**Checks and results** (this cloud copy, 19 Dec, isolated copy on port 4771):
+* `tests/check_invoice_builder_browser.ts`: 19/19. Each Done-when item has a pass and a fail line:
+  * B1: the Owner sees New invoice; a Sales/Intake person does not (and the API says 403).
+  * B2: a client is found; a prospect that is not won is not.
+  * B3: Start draft opens the draft; a double click makes one draft.
+  * B4: a typed Fee line with the server's total; a Government fee line has no tax control and no tax.
+  * B5: a signed retainer's page offers Make an invoice and copies the fee row, not the deposit; an unsent retainer's page offers no Make an invoice.
+  * B6: issue gives INV-0001, Copy pay link, paid on the fake rail, and the invoice reads Paid; the paid invoice offers no Add a line and no Copy pay link.
+  * K: keyboard to the panel; axe-core 0 serious; 390 and 1440 px with no sideways scroll; no page error.
+* **Fails on main:** with main's four screen files put back and the copy rebuilt, the same check gives 2/5, then the walk stops: B1 pass "the Owner sees one New invoice" FAIL, K FAIL, B2 FAIL. My files restored: 19/19 again.
+* Web `tsc` 0; eslint clean on the new files. The errors eslint reports in `credit-note-panel.tsx`, `retainer-page.tsx` and `list.tsx:70` are main's own lines.
+* Screenshots: written to `product/screens/INVOICE-BUILDER/build/` by the check (git ignores build/, so each run makes its own).
 
 Duplicate check: origin/main 05a31314a0 (19 Dec): no open PR for FO-7s1 or "invoice builder" (search on GitHub); https://github.com/expat-ready/xpatready/pull/7546 (UX-IA-PER-SCREEN) is design only. The old branch `claude/screens-fo7s1-invoices` is part 1 (https://github.com/expat-ready/xpatready/pull/3305).
 
 Docs read: none (no new library API).
+
+Card unchanged: `web/src/MODULE.md` (web-shell). The pages stay under `modules/client-money/` and `modules/front-office/`, through `staffApi`; no route, entry point, invariant or table of the shell changes. The new check is the row's own (`tests/check_invoice_builder_browser.ts`), not one of the shell's.
 
 Part of R1.56 (one row, INVOICE-BUILDER).
 
