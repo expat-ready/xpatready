@@ -1,0 +1,31 @@
+PASS  before: the SQR tab reads 0 from documents
+PASS  the panel opens in place, its first official line prefilled with the checklist line's own words (IMM 5484)
+PASS  suggested first: shared fields whose meaning names the passport
+PASS  axe: the panel, empty has no WCAG A/AA violation — ""
+PASS  the author fills 6 official lines with the passport's 9 facts as chips (words typed once per line) — {"chips":9,"lines":6}
+PASS  fail: a line with facts but no official words is refused in words, nothing sent
+PASS  axe: the panel, filled has no WCAG A/AA violation — ""
+PASS  sent: the panel says it waits for a second person, read only, with each fact's words
+PASS  axe: the panel, waiting has no WCAG A/AA violation — ""
+PASS  withdraw: the author withdraws it and the panel is editable again, with nothing in the library changed
+PASS  waiting: nothing changes before approval (0 from documents)
+PASS  the change page shows the approver each fact with its source, date read and quote
+PASS  axe: the change page has no WCAG A/AA violation — ""
+PASS  the approver approves it — 201
+PASS  after: the SQR tab reads N from documents > 0 for the principal — "Principal applicant: 138 form facts (19 of them once for the application) · 9 from documents · 128 asked of the client · 1 entered by the case officer"
+PASS  axe: the SQR tab has no WCAG A/AA violation — ""
+PASS  the panel says approved, in every draft now and out with the next release
+PASS  Preview: the passport fills 9 answers and offers Try it missing (Preview only)
+PASS  axe: Preview has no WCAG A/AA violation — ""
+PASS  Preview, tried as missing: its 9 answers are asked instead (Preview only, said in words) — {"before":134,"after":143}
+PASS  axe: Preview, tried as missing has no WCAG A/AA violation — ""
+PASS  Preview: switched off, the answers come from the passport again
+PASS  Library › Document types opens the same panel (the second way in)
+PASS  the approver sees no Change the facts button (author only)
+PASS  withdrawn after approval: the panel shows what the document supplies now (no fact), with nothing to send — {"status":201,"chips":0}
+PASS  withdrawn after approval: the SQR tab reads 0 from documents again
+PASS  returned: the author sees Propose it again (never Send again with a name and meaning) — {"propose":201,"ret":201}
+PASS  axe: the returned change has no WCAG A/AA violation — ""
+PASS  returned: the author withdraws it, and the toast says nothing changed (no undefined count) — 201
+
+29/29 passed
