@@ -165,17 +165,32 @@ The tech lead found it (comment on this PR, 19 Dec): `check_case_rq07b_links_pag
 * **Reproduced** on main merged with 4ec79280 (the pre-fix head): rq07b failed at line 145 (`waiting for [data-new-case]`); the new `check_tab_row.ts` R11 failed too. (`check_tab_row.ts` R11 Back: `panel: 1, ready: false`.)
 * **Fix (`runtime/clients.tsx`):** once the case is made, the panel closes and its link goes (`done()`) before the move. The panel unmounts, so nothing can be sent twice. The test is unchanged.
 * **Sweep:** every place that saves and then moves to a case, a client, a lead, or from one of those to another page:
-  * `runtime/clients.tsx:387`, the offer card's "Open a case?": fixed. The card hides itself once the case is made (the offer is used and is read again), so Back shows no busy card, and a second press cannot send.
-  * `runtime/clients.tsx:508`, the New case panel: fixed (above).
-  * `runtime/lmia/open-file.tsx:81`, Open an LMIA file from a company client: fixed. The panel closes before the move (an LMIA file is not a record, so the client page stayed behind with the filled form).
-  * `modules/front-office/sales/lead-page.tsx:129`, Engage on a lead: fixed. The panel closes before the move to the prospect (the lead stays in its tab).
-  * `modules/front-office/sales/add-lead-panel.tsx:83`: already closes its panel before the move. No change.
+  * `runtime/clients.tsx:396`, the offer card's "Open a case?": fixed by reading the code (no step). The card hides itself once the case is made (the offer is used and is read again), so Back shows no busy card, and a second press cannot send.
+  * `runtime/clients.tsx:521`, the New case panel: fixed (above), held by R11.
+  * `runtime/lmia/open-file.tsx:82`, Open an LMIA file from a company client: fixed by reading the code (no step). The panel closes before the move (an LMIA file is not a record, so the client page stayed behind with the filled form).
+  * `modules/front-office/sales/lead-page.tsx:129`, Engage on a lead: fixed by reading the code (no step). The panel closes before the move to the prospect (the lead stays in its tab).
+  * `modules/front-office/sales/add-lead-panel.tsx:83` and `modules/front-office/sales/lead-owner.tsx:36` (assign away): already close their panel before the move. No change.
   * `modules/front-office/retainers/retainer-card.tsx:29`: the prospect page is not a record, so the move replaces the page in the same view. No change.
   * `runtime/readiness.tsx:344`, `runtime/representative-review.tsx`: moves inside the same case (one tab). No change.
-  * `runtime/case-links.tsx:112`: a link to the client page, no form sent. No change.
+  * `runtime/case-links.tsx:114`, "New case from this case": no form is sent, but the client page read its `?newCaseFrom=` preset only when it mounted. With the client's tab already open, the move showed that tab and the preset was lost (no panel). Fixed (`runtime/clients.tsx:228`): the client page reads the preset on every address change, opens the linked panel, then clears the address. Held by the new R12.
   * **Not fixed, outside the brief:** `runtime/cases.tsx:339`, "Open a case" on /cases. `onDone` moves to the new case without closing the dialog (`close()` is not called unless the address had `?open=`). /cases is a view page, so it stays behind the new case's tab, and Back would show the dialog again (closed while hidden, open on return). `runtime/cases.tsx` is on this row's never-touch list: for the tech lead.
 * **New step, `check_tab_row.ts` R11:** a won client and its first case are made; the client page › New case › Open the case › the new case in its own tab › Back: New case is there, no panel is open, nothing is busy, one case was made.
 * **Runs on main merged with this branch:** rq07b 25/25, `check_tab_row.ts` 66/66, `check_pf31_multitab_browser.ts` 77/77 (each on a fresh copy, `run-suites.sh --only`). The merge was local only (main merged into this branch has no conflict; P-270): this branch is not merged with main.
+
+* **New step, `check_tab_row.ts` R12 (the reverse case, tech lead's ask):** from the case made in R11 (its client's tab still open), "New case from this case" (in More actions on main since UI-6): the client tab is shown, the panel is open and says "Linked to <number>", there is no second client tab, `newCaseFrom` has left the address, nothing was made.
+
+## Review round 9 (fresh reviewer, diff since ad9e32de, head dd4406e2): **Approve**, 0 Important, 2 Nit
+Nits: list `lead-owner.tsx` in the sweep, and say which sweep fixes have no step. Both are done in the sweep list above. Record: `qa/reviews/` r9.
+
+## The other queue failures on draft #7837 (shards 13, 17, 24, 46), checked one by one
+The tech lead named rq07b. I ran each of the other failed shards on plain main and on main merged with this branch:
+* **bk3_frame_browser (shard 24):** passes on the merged code (431/431). Not this branch: the queue run's failure did not come back.
+* **BK-4a BR-8 (shard 46): this branch's, fixed.** Passes on main (48/48), failed on the merged code. The case's release pill opens the Studio as the Configuration author; before UI-10 Back mounted the case again, so it ran as the new person. Now the case stays in its tab, so it kept the old person. Fix (`components/workspace.tsx`, TabHost): a tab shown again after the person changed mounts its page afresh, as Back did, never while it holds unsaved work. Now 48/48 on the merged code.
+* **UI-6 D1 (shard 13): this branch's, fixed.** Passes on main (38), failed on the merged code: at 390 one shown case drew a row of one tab, which pushed the case header's tabs below the fold. Fix (`components/workspace.tsx`, WorkspaceStrip): on a phone (under 48 rem) the row is drawn only from two tabs, or when the view is shown beside a tab; the lone record keeps its tab in the list (it is still there when a second one opens). Now 38 passed on the merged code. `check_tab_row.ts` P2 and `check_pf31_multitab_browser.ts` T10 now test this rule. **Challenge, for the tech lead:** this departs from the UI-10 mockup at 390 (`tabs-390`), which draws a row for one record; UI-6's rule, the record's own tabs above the fold, wins on a phone. Say if the mockup should win instead.
+* **R1c axe target-size (shard 17): this branch's, fixed.** Reproduced on the merged code (147/148, `target-size (1): .group`). Cause: a lone case now shows the row at 1024 and 1440, and once the page scrolls, the case page's sticky "On this page" index (`top-14`, the same place as the row) slides over the row's tab, which axe reads as a tab covered down to 7 px. Fix (`components/workspace.tsx`, the tab slot): inside a tab the index sticks below the row (`--ws-top`); `runtime/case-index.tsx` is not touched. On the merged code the axe step now passes. The one other R1c line still red locally is the 1 s timing budget (1046 ms, load 1.6 on 4 cores); it passed on the earlier run of the same merged code, and the queue run did not report it.
+
+### Runs on main merged with this branch (each on a fresh copy)
+`check_tab_row.ts` 68/68, `check_pf31_multitab_browser.ts` 78/78, rq07b 25/25, BK-4a 48/48, UI-6 38 passed, bk3_frame_browser 431/431; R1c: axe passes after the slot fix (see above; run by hand, `run-suites.sh --only` takes only `tests/check_*`).
 
 ## Question for the tech lead
 Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?
@@ -184,7 +199,7 @@ Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main
 The tab list's stored form gains `used` (the order). A list kept before UI-10 loads as its records plus one view (S0 "one view", QA-1078 join). Rollback is reverting this PR.
 
 ## Hand-over
-* **State:** the tech lead found a form left behind a new record's tab in the queue's test run (rq07b); fixed with a sweep and a new R11 step (section above). Earlier: the code and checks were done at ad9e32de.
+* **State:** the queue's test run (draft #7837) failed on 5 shards. Four were this branch's and are fixed: rq07b (a form left behind a new record's tab: sweep, R11; the reverse case: R12), BK-4a (remount after the person changes), UI-6 (the phone rule) and R1c axe (the case index under the row). bk3_frame_browser passes on the merged code. Results are in the two sections above. Earlier: the code and checks were done at ad9e32de.
 * **Review:** a fresh reviewer gave a full Approve in round 4 (11c2dbca), after three rounds of Changes, all fixed. Each push since had a diff-only fresh review (REVIEW.md §6): r5 e55335e, r6 426a1309, r7 3acdc237, r8 `Reviewer: Approve ad9e32de997e657ebe4f6b136ad4ccd1abea36a8`. Each verdict is posted on the PR. `reviewer-gate` passes on 3d1a2fab.
 * **Breaker:** no open Must. M1–M3 are fixed and held by R6; S1–S3 are fixed.
 * **`check_tab_row.ts`:** 63/63 on two fresh copies (and again after the spacing fix), and it fails on main.
@@ -192,7 +207,7 @@ The tab list's stored form gains `used` (the order). A list kept before UI-10 lo
 * **Film 1 walk:** not walked separately. Its tab steps are `check_tab_row.ts` R1–R10: menu pages make no tab, and a lead or case makes a tab with its label.
 * **CI on 3d1a2fab:** every check is green except `wip-cap` (19 open product PRs, cap 8). The tech lead answered on the PR that no change is needed here; a slot comes as merges land.
 * **Open for the tech lead:**
-  * The question above (breaker S4).
+  * The question above (breaker S4), the phone-rule challenge (section above), and `runtime/cases.tsx:339` (never-touch list).
   * For a later row: m1, m2, m4, round 4 Nit N1, round 6 P1 (the check_bk3 nav pattern depends on attribute order), and SPACE_BASELINE could drop from 613 to 609.
 * **No deploy, no merge, no label from this session.**
 
