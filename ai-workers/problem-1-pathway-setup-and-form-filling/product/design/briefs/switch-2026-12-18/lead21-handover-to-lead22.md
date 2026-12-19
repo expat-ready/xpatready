@@ -748,3 +748,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **#7900** (PS-1R): the Stop hook refuses the lane's change to the Lead's six files. Told: save the change as one patch under product/qa/reviews, undo the six files. The Lead then puts the patch on a lead branch as a draft PR; founder merges by Sun 18:00.
 * **13:50:** founder chose "ExpatReady" in emails (P-1123); #7896 off hold, lane told, stays a draft. #7585 and #7591 drafted by the founder: 7 of 8 places used (#7786, #7779, #7789, #7732, #7886, #7889, #7890). The eighth is kept free: mark nothing else ready.
 * **14:01:** full check lw72 ended 13:58, exit 64. **PS-1R is https://github.com/expat-ready/xpatready/pull/7905** (draft, lead/ps-1r-requirements-reader, the lane's patch unchanged, 34/34, check-docs 0 with and without the copies): the founder marks it ready and merges it by Sun 18:00; then close #7900. Suites alone: ir2a green on main and on #7732; se2 was red on main about 1 in 2, fixed by #7903. #7786's batch runs since about 13:30; runs wait up to 20 min for machines, so open no new runs that can wait. gh fails on this Mac with a certificate error: use curl with the token (post.sh).
+
+## 14:14 IST, Sat 19 Dec (check lw73 ended 14:13, exit 61)
+* **#7786 merged 14:02** (b8f2f90277), live on staging 14:08. **#7779** 9520afcb27: Approve and Lead lines posted, last checks running, then it queues itself.
+* **#7889** red in parts 8, 15 and 17. 17: FO-8 expects 400, the code says 422 "Choose a program" (main already says that for companies). 15: the Cases page's button leads to Clients on staging by design; its check is being changed and must prove the whole click path. One push, then a fresh reviewer. Given to the desk: merged by 18:00.
+* **#7732:** pushes after #7779 merges, or at 15:15 at the latest. **#7789:** pushes on main b8f2f90277 as soon as its local checks are green; Approve held until #7779 merges. Both write a line at 17:45.
+* **#7905** (PS-1R) green at 7a8c632c45f686841e9c198687739498c16bf151: waits for the founder.
+* **Film script:** on staging a case opens from the client's page, not from the Cases page.
+* Machine waits measured by the desk: at most about 4.5 minutes; lead-watch's "machines" line counts the demo-update run (Mac runner off).
