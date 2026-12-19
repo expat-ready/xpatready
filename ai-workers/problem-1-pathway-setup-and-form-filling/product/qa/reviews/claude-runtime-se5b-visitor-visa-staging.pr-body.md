@@ -113,4 +113,11 @@ Not in this PR: 5a, 5c, any workflow file, any deploy, any staging run (the run 
   - The breaker: count only IRM 0002's attachment. A failed reading of another Visitor visa form (e.g. after a person clicks Read on staging) blocks step e, although no step reads that form again (the logging reader saw only `read_form.py irm0002e.pdf`).
   - My recommendation: the breaker's narrowing (only irm0002e.pdf, RECOGNISED or READ_FAILED), in a follow-up commit with its own review, if the Lead wants it. Today's rule refuses too much, never too little, and nothing is written.
 
-**Questions:** one choice for the Lead: whether to narrow the failed-reading refusal (round 2 above). Otherwise none open. The Python question was ruled by Lead 21 on this PR (narrower option 3, above).
+**Questions** (each with a recommendation):
+1. **Staging's library (Lead 21's three steps, comment issuecomment-7860405225).**
+   - Staging got `provincial_nominees` from the six (only `samples/wave1.json` makes it; staging-reset never does). That was most likely a demo-route call before DEMO-OFF (#5518, 7 Dec). The staging image has never had Python.
+   - The image-tree check with the six also loaded without Python stops at the six's first program. It leaves the Structure, the six's combinations, a Visitor visa draft with no forms, and a library with no form editions.
+   - On that state step e refuses before any write ("the library does not hold irm0002e.pdf's official file"), and the staging dry run would say so.
+   - Making it load there needs (A) stored readings for every Visitor visa form plus recognition by exact SHA-256 in place of the intake's identity read, (B) Python in the image (ruled out), or (C) a release import (a new row).
+   - Recommendation: one staging dry run to see the real state first; then (A) as a follow-up PR if the Lead agrees its scope. This PR is unchanged.
+2. **Which earlier failed readings block step e** (round 2 above). Recommendation: only irm0002e.pdf, in a follow-up commit if wanted.
