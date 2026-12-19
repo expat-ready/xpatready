@@ -13,7 +13,7 @@
 //      on the button; the scrim closes it too; a menu entry opens its page and closes it; Search and Help are in the drawer
 //      (the tech lead's question on #7786, recommendation taken), Search opens Find's box and Escape gives focus back to
 //      the menu button; at 1440 there is no menu button;
-//      (fail cases: a page with its own area menu keeps Find and Help in its header at 390; review I1)
+//      (H5, with main's UI-3b: an area page (Money) has the drawer too at 390, Find and Help leave its header; review I1, N5)
 //   H1 fail case: a 110-character firm name takes at most 2 lines at 1280 and 1440 and never widens the page (review I2);
 //   H1 fail case: at 768 and 820 the Sample name's words stay whole, every header control on screen (break report B1);
 //   H5 fail cases: the drawer follows the header's bottom on resize (B3); widened past 768 focus stays visible (B4);

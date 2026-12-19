@@ -57,3 +57,92 @@ Journeys 1–5 and 8 are unchanged by this diff, and H2–H6 still pass. Nothing
 * The new concept line covers names over about 40 characters up to 1024 px. At 1440 a name over about 165 characters (the API allows 200, sign-up 120) also shows "…" after 2 lines. Should the concept's "never cut at 1440" also say "for names up to the sign-up limit"?
 
 Reviewer: Approve a4908370db27dc222b52e5dd2cc40ec8aef7b44f
+
+---
+
+## Push after Approve (5fba15b0a1 → c311467ec7)
+Scope (P-277, P-293: a push after Approve counts as a round and is read diff only): `git diff 5fba15b0a11b266d51b66491ba98bac53f564fde..c311467ec778833c7c63cbc5ef7a6d92dc1bbf9d`, commits b93aeba928, 5bd2e22af1, faae3fb780, c311467ec7. Head reviewed: `c311467ec778833c7c63cbc5ef7a6d92dc1bbf9d`.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.** Not a risky PR under REVIEW §5 (tests, one web file, the PR body).
+
+What I ran on this head (live AI off, US$0, never :4400): `check_ui4b_header_rules` 24/24 (tsx in Node, so the JSON import loads there); `check_bk2_fold_outs` 16/16; `check_pl22_tokens_guard` 28/0; `check_pl22b_components` 20/0; `tsc -p web` exit 0 and `product/tools/typecheck.mjs` "no new type errors (15 known, 0 fixed)", web 0, api with the NodeNext check; `vite build` (to the scratchpad) exit 0, with the token file bundled into the frame chunk; on my isolated copy :4481 (`xr_studio_rev_ui4b3`, stopped afterwards) `check_ui4b_header_browser` 30/30 (monogram `rgb(8, 98, 197)` at 1440 and 390); `walk.mjs j_87` 13/0 on its own copy, with W5 and W7 at 1440, 1024 and 400 px.
+
+The three checks:
+* **JSON import (`header-monogram.ts:4`), sound.** `with { type: "json" }` is the standard form. Vite 8 bundles it, tsx 4.23 on Node 22 loads it (the rules test passed), and both web (`moduleResolution: bundler`) and api (NodeNext, which needs the attribute) typecheck. The three values read are #0862c5 (`erv2.primary.600`, unchanged), #2d2d2d (`erv2.neutral.900`) and #ffffff (`color.primary-contrast`; the file's dark-mode value is not read).
+* **Contrast, the comment's promise holds.** The promise is white letters when they reach 4.5:1 (WCAG 1.4.3, contrast minimum), otherwise the better of white and dark. White is unchanged, so every saved colour still takes white: `api/src/platform/branding/branding.ts:44` refuses a colour under 4.5:1 on white, and the fallback #0862c5 has 5.9:1. Dark on a light tile is still at least 4.5:1 down to tile luminance 0.30, and #2d2d2d on white is 13.8:1. The cost of a lighter dark ink: for colours that never passed Branding, the band where neither ink reaches 4.5:1 widens. Over the 256 greys the worst case goes from 4.23:1 (#7b7b7b) to 3.73:1 (#858585), and the greys under 4.5:1 go from 10 to 29. The product cannot reach that band, and the comment says the band exists, so this is no finding. The old #111827 also disagreed with the token the comment named; that is fixed here.
+* **openHub at 768 px or wider (`tests/lib/settings-hub.ts:16`), no break.** `openAccountSection` (`tests/lib/shell.cjs:45-51`) clicks the wide menu's entry when the wide menu shows. Before, openHub clicked the first visible entry. The new locator is strict, and the wide menu holds 0 or 1 entry per address (`accountSectionCount`), so it resolves the same element. Below 768 it opens the drawer only when it is closed (`openPhoneMenu` checks `aria-expanded`). j_87 at 1440 and 1024 passed on my run, and the builder reports j_35, j_46 and j_92 (openHub callers) passing.
+* **BK-2 row (`tests/check_bk2_fold_outs.ts:39`):** right. The button is a menu button (it opens the drawer, and its `aria-expanded` says so), not a fold-out section.
+
+Finding:
+1. **Nit, `web/src/modules/platform/header-monogram.ts:4`, bundle weight.** The default import ships the whole token file (34 KB raw, about 19 KB minified, about 5 KB gzip, with every `$description`) in the frame chunk that every staff page loads, to read three hex values. Fix (later, optional): have `tools/tokens.mjs` write a small generated TS module of the values code needs, and import that instead.
+
+Journey test (reviewer role): this push changes no screen behaviour apart from the dark letter colour, which the product cannot reach. I re-ran J-87 (13/0, Settings and Activity log reached from the menu at 400 px through the drawer) and H1–H6 (30/30). **Journey score unchanged: 9.5/10, Pass.**
+
+Reviewer: Approve c311467ec778833c7c63cbc5ef7a6d92dc1bbf9d
+
+## Push after Approve (c311467ec7 → d12d7aa773)
+Diff only (P-293, a push after Approve is a diff-only review that counts as a round): `git diff c311467ec7..d12d7aa773`, four checks and the PR body; no app code. **0 Important, 1 Nit, 0 Pre-existing.**
+
+What each changed assertion proves now (read against `web/src/modules/platform/frame.tsx` and `menu-drawer.tsx` at d12d7aa773: `[data-staff-menu-small]` is drawn only inside the open drawer, which renders nothing while closed):
+* `tests/check_nav_home_fix_browser.ts:86`: it opens the drawer (`waitForStaffMenu`) before reading; the claim (one /home link, "Work", current on /home only) is unchanged. Not weakened.
+* `tests/check_corp_nav_browser.ts:122` `menuReady`: it waits for the side column or the menu button, then `openPhoneMenu`, then a group in the box. If the drawer did not open, the wait times out and the check fails. The Z absence line still also needs `clients` present (line 141), so an empty menu cannot pass it. Not weakened.
+* `tests/check_adopt05_nav_shell_browser.ts:136-139`: "each group is one line" (height ≤ 48) was a property of the old row strip and cannot hold for a vertical list. The new check (no page scroll sideways, and each `nav[data-nav-group]` inside the drawer's left and right edges) is the right property for the drawer. In a flex column, an unbreakable label widens its nav past the panel, and this check catches that. BR-1 (each entry once, in its group's landmark, the group names "<group> sections") still runs on the drawer's menu. The drawer's own 300 px at left 0 is proved by UI-4b H5 (`check_ui4b_header_browser.ts:130`). Not weakened.
+* `tests/check_ui1b_crumbs_browser.ts:161-166` C3 at 390: `menuFoot === null` with the drawer closed means no menu rows are drawn in the page, which is exactly UI-4b's change (PF-19ms rows replaced). "Settings" 12 px over the title and aligned with it are unchanged. See Nit 1 on the header bound.
+* PR body, `check_c95_release_update_browser.ts`: the failing node is case-overview's "How this is worked out" link (`runtime/case-overview.tsx:50`, `href="#readiness-h"`, `min-h-6`), at 1440/1024 in state "notice". UI-4b does not touch it. The CI log shows that both failures were the same job's try and retry, so they are not independent. The builder's 65/65 on main 79ca422458 and on the merge, plus not changing it here, is a fair account. If it fails again on d12d7aa773's CI, that is the tech lead's question as the body says, not a reason to block this push.
+
+Re-run on my own isolated copies at d12d7aa773 (live AI off, US$0, both copies stopped): `check_ui1b_crumbs_browser.ts` 47/47 on :4481, `check_adopt05_nav_shell_browser.ts` 43/43 on :4482. I did not re-run nav-home-fix (33/33) or corp-nav (44/44) and rely on the builder's runs for those.
+
+### Findings
+1. **Nit** `tests/check_ui1b_crumbs_browser.ts:165`: weak assertion (lower bound only). `g.row.top >= headFoot` proves "under the header" at any distance, not that the crumb is the first thing under it (frame.tsx's UI-4b comment says so). The old `>= menuFoot` was the same kind of bound, so nothing was lost. Fix (optional): also require `g.row.top - headFoot <= 24`, since it measures 20 today (76 vs 56).
+
+Journey score: unchanged at **9.5/10**. This push changes no product code, so the journeys walked on a4908370db still stand.
+
+Reviewer: Approve d12d7aa773201673dd2243d7ecf24b8be3b2b0c0
+
+# Review: UI-4b, diff-only round after the main merge (push after Approve on 08d1dddfc2), head 42de993124
+
+**0 Important, 1 Nit, 0 Pre-existing.**
+
+Scope (REVIEW.md §6, P-277, P-293): only `git diff 08d1dddfc2..42de993124`. That covers the merge b0c34f6ce1, read with `git show --cc` and with `git diff 215ff1e33e b0c34f6ce1` for main's side, plus 42de993124 (two checks open the drawer at 390) and dc6d0fd4af (the PR body section "Conflict with main after UI-3b merged"). Round count: this reviews a push after Approve, so it counts as a round (P-293). Whether it needs a `Lead allows round 3:` line is for the tech lead, who sent it.
+
+## What main's side kept (checked line by line)
+* `web/src/modules/platform/frame.tsx:322-328`: UI-3b's area wrapper is there unchanged. The area's own menu sits beside its page from 1280 px (`xl:flex`, `data-area-menu`, `data-workspace-open="menu"`, `data-area-page`), the hub's `HubSection` is still used for non-area pages, and the area returns `page` when it draws no menu.
+* `frame.tsx:313`: main's `menu={pageWho ? <AccountMenu me={pageWho} /> : null}` is there for every signed-in page, area pages included.
+* The one line main had and the merge dropped is `<AccountMenu me={pageWho!} small />` above every page. That is intended: UI-4b moves that same component into the drawer (`frame.tsx:306`). `drawerOn = !!pageWho` (`frame.tsx:289`) follows from it. Before, `!area` stood for "an area has no side menu", and UI-3b made that untrue.
+* Only three files were changed by both sides. In `check_nav_home_fix_browser.ts` both import lists are kept. `check_pf30s_find_box_browser.ts` merged cleanly: main's `onSales` waits for the trail, and UI-4b's `openFind`/`findReturn` are both there. `frame.tsx` is covered above.
+
+## Area pages at 390 with the drawer (my own run, isolated copy :4447, Sample firm Owner, recording on)
+Money `/money/invoices`, Leads `/front-office/leads` and Bookings `/front-office/bookings`, compared with `/home`. Each was tested at 390×844:
+* **The area's own menu above the page:** it stays. Money shows Invoices, Payments, Getting paid and Exports. Leads shows 4 links. Bookings shows Calendar. Each page heading sits under that menu (h1 top 160, 208 and 133 px), there are no staff menu rows in `main`, and there is no sideways scroll (scrollWidth 390). A click on Leads' own "Message many" opens `/front-office/message-many` with the drawer closed.
+* **Find and Help moved into the drawer:** in the header, Find's button and "?" are hidden while the bell, the name and Sign out stay. The drawer's Search opens Find's box with focus in the input, and three Escapes give focus back to "Open menu". The drawer's "?" opens "Ask for help".
+* **Focus and scroll lock:** "Open menu" becomes "Close menu" with `aria-expanded="true"`, focus moves into the drawer, `html` gets overflow hidden, and Escape closes the drawer with focus back on the button. Tab stops outside the drawer (the header's Open items, home link, bell and Sign out) are **the same on `/home`**, so area pages add nothing new. axe WCAG 2.2 A/AA with the drawer open finds 0 problems on all four pages.
+* Help opened from the drawer leaves the drawer open under the panel, and a second Escape closes it. This is also the same on `/home`, the behaviour approved in round 2. It is not part of this diff, so it is not raised.
+* The suites on this head (`run-suites.sh --only`, ports +11000): NAV-HOME-FIX 35 checks passed, UI-3b 37/37, UI-4b header 30/30.
+
+## Findings
+**N5 (Nit, stale comment; a symptom of the merge).** `tests/check_ui4b_header_browser.ts:16` still says "(fail cases: a page with its own area menu keeps Find and Help in its header at 390; review I1)". The check at :167-176 now asserts the opposite: Money has the drawer, and Find and Help leave its header. Fix: reword line 16 to match H5 as it now is. The PR body section is accurate. (`frame.tsx:293` "a Bookings-like area keeps its own menu" is still true, because the menu stays above the page.)
+
+## D1–D20 (only what this diff touches)
+D1 concept fit 1 (concept §2.1 Phone: one drawer for the side menu on every staff page) · D4 keyboard 1 · D5 focus 1 · D6 screen sizes 1 (390 on three area pages, no sideways scroll) · D8 axe 1 (0 with the drawer open on Money, Leads, Bookings and Home) · D10 tests 1 (H5 rewritten to the new truth; UI-3b L4 and NAV-HOME-FIX 1 open the drawer as a person does) · the rest are not touched.
+
+## Journey test (reviewer role, the one score for this check; only what the merge changed)
+Persona: the Sample firm's Owner on a phone (390). J1: on Money, find Help. Open menu, then "?", and the panel opens: Passed. J2: on Leads, go to Cases, which is in the drawer's staff menu (NAV-HOME-FIX 1): Passed. J3: on Leads, use the area's own menu above the page and open Message many: Passed. J4: on Bookings, search with Find from the drawer, then Escape back: Passed, focus is on "Open menu". J5: a keyboard-only open and close of the drawer on Money: Passed. Nothing was written to data, so there was no data underneath to read.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | J1–J5 |
+| Next step obvious | 1 | one "Open menu" on every staff page; the area menu stays in view above the page |
+| Plain words | 1 | labels unchanged |
+| Feedback and state | 1 | "Close menu" with aria-expanded |
+| Correct data | 1 | the menu entries match the side column (UI-3b L4 rows) |
+| Error recovery | 1 | Escape and the scrim close it; focus comes back |
+| Accessibility and screen sizes | 1 | axe 0 with the drawer open; scrollWidth 390 |
+| Speed | 1 | no wait over 1 s seen |
+| Visual quality | 1 | screenshots at 390: the header holds menu, mark, name, bell and Sign out; the area menu wraps cleanly |
+| Trust and sources | 0.5 | no AI on these screens; the Sample band was not re-walked in this round |
+
+**Journey score: 9.5/10. Pass (8 or more, no 0).** Not tested: a real screen reader, a real phone, and an intended user walking unaided (D17 and D20 stay with the founder).
+
+Reviewer (diff-only round): Approve 42de9931243fe068539afd074a1acb38c3032925
+
+
