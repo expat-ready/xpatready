@@ -608,3 +608,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * UI-3a, https://github.com/expat-ready/xpatready/pull/7789: three checks looked for My account outside the closed user menu; fixed in the lane, pushed when its run ends.
 * Merged: https://github.com/expat-ready/xpatready/pull/7870, https://github.com/expat-ready/xpatready/pull/7858 (tests and reports only).
 * Authenticator step: expiry is answered in words already; two words added to the QR brief (`night/briefs/2026-12-19-13.md`).
+
+## 09:33 IST, Sat 19 Dec (Lead 21): SE-5b ruled, and off Sunday's path
+* **https://github.com/expat-ready/xpatready/pull/7865:** proven by the lane on an image tree with no Python at any point: the six's load stops at its first program, the library holds 3 guides and no form, the Visitor visa is a draft with no forms, and step e refuses with nothing written. Staging is most likely like that. Ruling (comment 7860501709): stored readings not widened; one more code round (a draft with no forms gets them when a reader is there); then a diff-only review, and the Lead posts the staged Approve (P-911). No Visitor visa case on staging on Sunday; SEC-3 waits. Film 1 scenes 6-10: the prepared local copy (the founder's decision, open).
+* Staging: f926691e4e since 09:24, tests and reports only.
+* UI-9 https://github.com/expat-ready/xpatready/pull/7732: read at 0893eb9496, line posted; its reviewer's Approve is on an earlier head or staged: check the gate.
+* UI-3a https://github.com/expat-ready/xpatready/pull/7789: five parts red, all old checks that looked for moved menu entries; fixed in the lane, one push when its run ends. UI-10 https://github.com/expat-ready/xpatready/pull/7779: still 187 px of scroll drift in one case; 14:00 decision.
