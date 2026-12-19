@@ -231,24 +231,29 @@ try {
   await a.screenshot({ path: join(SHOTS, "gj10-c3-home.png"), fullPage: true });
   ok("c3 (by screens): with the case's portal on, Home lists the case's to-dos", listedTodos > 0 && doors.length > 0, { listedTodos, doors: doors.slice(0, 6) });
   for (const w of [PHONE, 1440]) { const p = await fresh(w); await signInBy(p, EMAIL, OLD); await atHome(p); await settled(p); await axe(p, "Home with to-dos", w); await p.context().close(); }
-  // The case page's Still needed before the answer (read on the page, as the client sees it).
-  const target = doors.find((d) => d.door === "questions");
+  // A to-do that asks one yes-or-no question, as its words on Home say ("<part>: <question>?"), so one answer clears it.
+  const target = doors.find((d) => d.door === "questions" && /: [^:]+\?$/.test(d.text) && !/answers to give|Entries in/.test(d.text));
+  const question = target ? target.text.slice(target.text.lastIndexOf(": ") + 2) : "";
   if (target) await a.locator(`[data-todo-title][href="${target.href}"]`).first().click();
-  const onPart = !!target && await a.waitForURL(/\/questions\?part=\d+$/, { timeout: 20_000 }).then(() => true, () => false);
-  const part = new URL(a.url()).searchParams.get("part");
+  const onPart = !!target && await a.waitForURL(/\/questions\?/, { timeout: 20_000 }).then(() => true, () => false);
+  await a.getByRole("button", { name: "Save and continue" }).waitFor({ timeout: 20_000 }).catch(() => undefined);
   const heading = ((await a.locator("h1").first().textContent({ timeout: 10_000 }).catch(() => "")) ?? "").trim();
-  ok("c3 (by screens): a \"To answer\" to-do opens its part of the questionnaire, headed with the part's title", onPart && heading.length > 0 && (target?.text ?? "").startsWith(heading), { target, heading });
+  const asks = (await a.locator("main").innerText().catch(() => "")).includes(question);
+  ok("c3 (by screens): a \"To answer\" to-do opens its part of the questionnaire, headed with the part's title, asking its question", onPart && heading.length > 0 && (target?.text ?? "").startsWith(heading) && asks, { target: target?.text, heading, asks });
   if (onPart) { const u = a.url(); for (const w of [PHONE, 1440]) { const p = await fresh(w); await signInBy(p, EMAIL, OLD); await atHome(p); await p.goto(u); await p.locator("h1").first().waitFor({ timeout: 20_000 }).catch(() => undefined); await axe(p, "the questionnaire part", w); await p.context().close(); } }
-  const firstLabel = ((await a.locator("main fieldset legend, main label").first().textContent().catch(() => "")) ?? "").trim();
-  const no = a.getByRole("radio", { name: "No", exact: true }).first();
-  if (await no.count()) await no.check(); else await a.locator("main input[type=text], main textarea").first().fill("Sample answer from the portal");
+  const beforeUrl = a.url();
+  await a.getByRole("group", { name: question }).getByRole("radio", { name: "No", exact: true }).check().catch(async () => { await a.getByRole("radio", { name: "No", exact: true }).first().check(); });
   await a.getByRole("button", { name: "Save and continue" }).click();
-  const moved = await a.waitForURL((u) => u.searchParams.get("part") !== part, { timeout: 20_000 }).then(() => true, () => false);
+  const moved = await a.waitForURL((u) => u.href !== beforeUrl, { timeout: 20_000 }).then(() => true, () => false);
+  await a.goto(home); await settled(a);
+  if (await a.locator("[data-todo-fold][aria-expanded=false]").count()) await a.locator("[data-todo-fold]").click();
+  const stillOnHome = await a.locator("[data-portal-todo] [data-todo-title]").filter({ hasText: question }).count();
   await a.goto(`${home}/cases/${caseId}`);
   await a.locator("[data-still-needed]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
   const neededText = await a.locator("[data-still-needed]").first().innerText().catch(() => "");
   await a.screenshot({ path: join(SHOTS, "gj10-c3-case.png"), fullPage: true });
-  ok("c3 (by screens): \"Save and continue\" moves on, and the case's Still needed no longer asks that question", moved && firstLabel.length > 0 && !neededText.includes(firstLabel), { moved, firstLabel, still: neededText.includes(firstLabel) });
+  const answered = read(`select count(*) from client_canonical_answer x where x.source_json->>'channel' = 'questionnaire' and x.subject_id in (select subject_id from case_participant where case_id = '${caseId}')`);
+  ok("c3 (by screens): \"Save and continue\" saves the answer and moves on; Home and the case's Still needed no longer ask that question", moved && !!question && stillOnHome === 0 && neededText.length > 0 && !neededText.includes(question) && answered !== "0", { moved, question, stillOnHome, stillNeeded: neededText.includes(question), answered });
   for (const w of [PHONE, 1440]) { const p = await fresh(w); await signInBy(p, EMAIL, OLD); await atHome(p); await p.goto(`${home}/cases/${caseId}`); await p.locator("[data-still-needed]").first().waitFor({ timeout: 30_000 }).catch(() => undefined); await axe(p, "the case page", w); await p.context().close(); }
 
   // ------------------------------------------------------------------ c5 change the password on Account
