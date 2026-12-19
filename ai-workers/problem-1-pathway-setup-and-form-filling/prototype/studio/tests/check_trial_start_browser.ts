@@ -23,8 +23,10 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { WORDS } from "../web/src/modules/platform/saas/billing-contract.ts";
-import { FIRM_NOT_STARTED_WORDS } from "../api/src/platform/messages/mailbox/connections.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
+// The brief's own words (2026-12-19-18), typed here so the check also runs, and fails, against main's code.
+const FIRM_NOT_STARTED_WORDS = "Your firm's free trial has not started yet. The Owner can finish it in Settings, Billing.";
+const BRIEF = { title: "Finish starting your free trial", noCard: "No card needed.", started: "Your free trial has started." } as const;
 const PORT = Number(process.argv[2] ?? 4597), DBNAME = process.argv[3] ?? "xr_studio_screens_trial";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "TRIAL-START", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -126,13 +128,13 @@ try {
   // ------------------------------------------------------------------------------- T3: Home's line and Billing's card
   await p.goto(`${BASE}/home`); await p.locator("[data-firm-ready]").waitFor({ timeout: 20_000 });
   const first = await p.locator("[data-firm-ready-item]").first().getAttribute("data-firm-ready-item");
-  ok("TRIAL-START T3: Home's Get your firm ready starts with Finish starting your free trial, for the Owner", first === "trial" && (await p.locator('[data-firm-ready-item="trial"] a').innerText()) === WORDS.trialTitle, first);
+  ok("TRIAL-START T3: Home's Get your firm ready starts with Finish starting your free trial, for the Owner", first === "trial" && (await p.locator('[data-firm-ready-item="trial"] a').innerText()) === BRIEF.title, first);
   await shot(p, "t3-home-trial-line-1440");
   await p.locator('[data-firm-ready-item="trial"] a').click();
   await p.locator("[data-trial-start]").waitFor({ timeout: 20_000 });
   const card = await p.locator("[data-trial-start]").innerText();
   ok("TRIAL-START T3: the line opens Settings, Billing; the card says Finish starting your free trial and No card needed., with one button",
-    p.url().endsWith("/settings/billing") && card.includes(WORDS.trialTitle) && card.includes(WORDS.trialNoCard) && await p.locator("[data-trial-start] button").count() === 1, { url: p.url(), card });
+    p.url().endsWith("/settings/billing") && card.includes(BRIEF.title) && card.includes(BRIEF.noCard) && await p.locator("[data-trial-start] button").count() === 1, { url: p.url(), card });
   ok("TRIAL-START T3 fail: before the trial has started no page says days are running or asks for a card (no trial banner, no plan-card trial line)",
     await p.locator("[data-trial-banner]").count() === 0 && await p.locator("[data-trial-line]").count() === 0);
   await axe("Billing with the trial card (1440)", p); await noSideways("Billing (1440)", p); await shot(p, "t3-billing-trial-card-1440");
@@ -149,7 +151,7 @@ try {
   await p.locator("[data-trial-started], [data-trial-checking]").first().waitFor({ timeout: 20_000 });
   await p.locator("[data-trial-started]").waitFor({ timeout: 30_000 });
   ok("TRIAL-START T4: back from the stand-in, Billing says Your free trial has started.; the card is gone; the return marker leaves the address",
-    (await p.locator("[data-trial-started]").innerText()) === WORDS.trialStarted && await p.locator("[data-trial-start]").count() === 0 && !p.url().includes("trial="), p.url());
+    (await p.locator("[data-trial-started]").innerText()) === BRIEF.started && await p.locator("[data-trial-start]").count() === 0 && !p.url().includes("trial="), p.url());
   ok("TRIAL-START T4: the firm is TRIAL, moved by Stripe's (stand-in) checkout.session.completed through the webhook, with the event stored once",
     status() === "TRIAL" && sql(`select count(*) from webhook_receipt where outcome is not null and event_id like 'evt_standin%'`) !== "0", status());
   await shot(p, "t4-trial-started-1440");
