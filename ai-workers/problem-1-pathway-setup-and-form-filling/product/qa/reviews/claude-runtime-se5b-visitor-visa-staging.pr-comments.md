@@ -3,3 +3,6 @@
 Reviewer: Changes b6e8d4d6982656d5e6a9d43fe7d576889f9e47c8
 Reviewer: Block a8249f5dff27218acb713e3dd1f1bd3fe787c4df
 Reviewer: Approve fa6f4adbaa544dac8300922d4902183611112760
+
+Round 3 (the code changed after fa6f4ad, so the Approve above is stale and is not to be posted, per the Lead's comment 7860501709):
+Reviewer: Changes e5b1d7af40b9ad5e3df8879eba5de0b3c7adc066
