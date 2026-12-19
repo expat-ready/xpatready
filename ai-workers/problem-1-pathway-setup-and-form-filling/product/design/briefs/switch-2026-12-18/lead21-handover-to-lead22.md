@@ -862,3 +862,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Film rule from QA-1497: build the prepared copy fresh on Sunday; never rehearse an invoice on the copy that is filmed. Insert 5.1 is filmed on staging.
 * #7899 at 8f405c4cea: independent review Approve, records-only since the read head, read line posted. Needs: Ready (founder's word), Claude Approvals, founder's merge (pipeline file), after the two film PRs; then the Stripe dry run, each run on the founder's typed yes. It redeploys staging: not Sunday 14:00-22:00.
 * #7896 at 4a84f1c82f: records only since the read head. Make ready after #7732 and #7789 are settled.
+
+## 18:43 IST, 19 Dec: check lw92
+* #7789 entered the queue 18:33 (batch #7914 on d1cc7e6b8e, estimate 19:29). Its full run was green.
+* #7732 cde96d2254: one red, parts (15): check_r172 (new on main with #7889) looks for the upload line on the one-page case; with tabs it is under Documents. Not unstable. Lane joins main and pushes once; then read from cde96d2254. It misses 20:00; Sunday 09:00 waits on the founder (desk asked).
+* Spare: claude/film-demo-label-alone d491a4f693, read in full, reviewed, no PR; use only if #7732 misses the film.
+* User menu closes by itself only when opened within about 0.3 s of a page change (each page draws its own frame; 55 files). Small PR after the film.
+* "SAMPLE-VV-FAMILY-1" may show on the family case while recording: the UI-2/UI-3b lane lists every Sample word on scenes 6 to 10, on #7896, by 20:00.
+* Monday list, new: Enforcer C09 stays red after a newer green run on main; r1c wait for the child's tab.
