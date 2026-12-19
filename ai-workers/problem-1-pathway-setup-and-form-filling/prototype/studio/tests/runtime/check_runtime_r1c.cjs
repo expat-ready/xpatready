@@ -78,13 +78,18 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await o.goto(`${BASE}/cases`); await idle(o);
   step("officer: the case list opens with one primary action", await shows(o.getByRole("button", { name: "Open a case" })));
   await o.getByRole("button", { name: "Open a case" }).click();
-  await o.getByRole("button", { name: "Open case" }).click(); await idle(o);
+  await o.getByRole("button", { name: "Open the case" }).click(); await idle(o);
   // A24-2 (P-492): the firm's own reference is optional, so only the missing name is refused (read in the dialog: the
-  // toast repeats a single error's words).
-  step("officer fail: opening a case without a name shows the error on its field; the optional reference shows none", await shows(o.getByRole("dialog").getByText("Give the principal applicant a display name.", { exact: true })) && (await o.getByRole("dialog").getByText("Give the case a reference of at least 3 characters.", { exact: true }).count()) === 0);
-  await o.getByLabel("Your own reference (optional)").fill(`R1C-${run}`);
+  // toast repeats a single error's words). UI-8: the panel's "There is a problem" summary repeats the field's words, so
+  // the words appear twice; the field's own note is read through its aria-describedby (the error is on its field).
+  const nameInput = o.getByRole("dialog").getByLabel("Principal applicant's name", { exact: true });
+  const nameNote = await shows(o.getByRole("dialog").locator('[aria-invalid="true"]').and(nameInput))
+    ? await nameInput.evaluate((el) => document.getElementById(el.getAttribute("aria-describedby") ?? "")?.textContent?.trim() ?? "") : null;
+  const refNoted = await o.getByRole("dialog").getByText("Give the case a reference of at least 3 characters.", { exact: true }).count();
+  step("officer fail: opening a case without a name shows the error on its field; the optional reference shows none", nameNote === "Give the principal applicant a display name." && refNoted === 0, { nameNote, refNoted });
+  await o.getByLabel("Your reference (optional)").fill(`R1C-${run}`);
   await o.getByLabel("Principal applicant's name").fill("Sample Applicant C");
-  await o.getByRole("button", { name: "Open case" }).click(); await idle(o);
+  await o.getByRole("button", { name: "Open the case" }).click(); await idle(o);
   await o.waitForURL(/\/cases\/[0-9a-f-]{36}$/);
   const caseId = o.url().split("/").pop();
   await openCaseDetails(o);

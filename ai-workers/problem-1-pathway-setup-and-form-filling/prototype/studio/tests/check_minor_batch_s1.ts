@@ -79,6 +79,11 @@ ok("QA-158 API: the case's release is marked a Demo release", opened.status < 30
 // ---------------------------------------------------------------- browser
 const as = async (page: Page, actor: string, path: string) => { await page.goto(BASE); await page.evaluate((a) => localStorage.setItem("xr-actor", a), actor); await page.goto(`${BASE}${path}`); };
 const focused = (page: Page) => page.evaluate(() => { const a = document.activeElement as HTMLElement | null; return a && a !== document.body ? (a.getAttribute("aria-label") ?? a.innerText ?? a.tagName).slice(0, 80) : "BODY"; });
+// QA-123: the shared panel gives focus back one task after its content leaves the page (Radix FocusScope returns it in a
+// setTimeout(0) after unmount, then onCloseAutoFocus picks the opener). Read right at "detached", focus is still on BODY
+// (measured in the page: atDetach=BODY, 50 ms later the opener). So wait up to 5 s for the focus to arrive, then read it:
+// a page that never gives focus back still reads BODY and fails.
+const focusedOnceBack = async (page: Page, want: string | null) => { await page.waitForFunction((w) => { const a = document.activeElement as HTMLElement | null; return !!a && a !== document.body && (a.getAttribute("aria-label") ?? a.innerText ?? a.tagName).slice(0, 80) === w; }, want, { timeout: 5_000 }).catch(() => undefined); return focused(page); };
 const browser = await chromium.launch(launchLib.chromiumOptions());
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), page = await ctx.newPage();
@@ -113,7 +118,7 @@ try {
   // QA-140, QA-158: Open a case, as the officer; then the case page.
   await as(page, OFFICER, "/cases");
   await page.getByRole("button", { name: "Open a case" }).click();
-  const select = page.getByLabel("Combination (released)");
+  const select = page.getByLabel("Program", { exact: true });
   await select.waitFor({ timeout: 20_000 });
   await select.selectOption(vv?.combination_id ?? "");
   const option = (await select.locator("option:checked").innerText()).trim();
@@ -143,7 +148,7 @@ try {
   await page.getByRole("dialog").waitFor({ timeout: 15_000 });
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 });
-  const afterEsc = await focused(page);
+  const afterEsc = await focusedOnceBack(page, name);
   ok("QA-123 Escape closes the details drawer and focus is back on the button that opened it", afterEsc === name, { afterEsc, name });
   // A refetch after the first close can redraw the drawer while it opens: let the page settle before the second opening.
   await page.waitForLoadState("networkidle");
@@ -153,7 +158,7 @@ try {
   const cancel = page.getByRole("dialog").getByRole("button", { name: /^(Cancel|Close)$/ }).last();
   await cancel.click();
   await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 });
-  const afterCancel = await focused(page);
+  const afterCancel = await focusedOnceBack(page, name);
   ok("QA-123 Cancel (or Close) closes it and focus is back on the opener", afterCancel === name, { afterCancel, name });
 
   // QA-118: Line drawer › Copies, Enter saves to the draft.
@@ -169,7 +174,7 @@ try {
   const closed = await page.getByRole("dialog").waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false);
   const stored = sql(`select copies from combination_form where combination_id='${vvId}' and lineage_key='${code}' order by version desc limit 1`);
   ok("QA-118 typing 3 in Copies and pressing Enter saves it to the draft and closes the drawer", closed && stored === "3", { code, closed, stored });
-  const afterSave = await focused(page);
+  const afterSave = await focusedOnceBack(page, `Change ${code}`);
   ok("QA-123 (same fix) after the save the focus is back on the line's Change button", afterSave === `Change ${code}`, afterSave);
 
   // Review I-1 / break B1: Enter typed in the Sources panel opened over the line drawer never saves the line.

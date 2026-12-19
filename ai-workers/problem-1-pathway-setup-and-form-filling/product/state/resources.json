@@ -1,0 +1,19 @@
+{
+  "_what": "The real resource limits the schedule uses (ESTIMATION.md, method 2). One line each; a change is a records edit. Defaults set 18 Dec by the ESTIMATE-STD lane and put to the tech lead as a 'Question for the tech lead' on PR #7742; each source is named.",
+  "build_lanes": 10,
+  "_build_lanes": "the Lead's capacity page section 3 (about 10 building at once); P-1110 lets film-path lanes run outside the 5-lane cap",
+  "reviewer_lanes": 4,
+  "_reviewer_lanes": "assumption: no record names a reviewer-lane count (asked on the PR)",
+  "qa_lanes": 1,
+  "_qa_lanes": "one qa retest lane runs today (P-1110 (3))",
+  "lead_lanes": 1,
+  "_lead_lanes": "the Lead shapes rows and approves records PRs (P-385), one at a time",
+  "check_places": 2,
+  "_check_places": ".mergify.yml max_parallel_checks 2 (shared by every queue); runner cap 180 jobs (P-1104, P-1106)",
+  "batch_size": {"product": 4, "pipeline": 4, "records": 6},
+  "_batch_size": ".mergify.yml queues product (4), pipeline (4), records (6); docs PRs join records",
+  "approved_unmerged_cap": 8,
+  "_approved_unmerged_cap": "approved 18 Dec (founder via Desk 6): at most 8 approved PRs not yet merged",
+  "founder_hours_ist": [9, 23],
+  "_founder_hours_ist": "assumption: the founder clicks between 09:00 and 23:00 IST (asked on the PR)"
+}

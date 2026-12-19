@@ -2,6 +2,7 @@
 // parsed at the edge, and the six starter roles in SA-06 Appendix C's plain words. No imports from the app, so a test
 // reads it in Node. The screens show what the API answers; the server decides every rule.
 import { z } from "zod";
+import { dateTimeWords, zoneWords as zoneCaption } from "../../../lib/format.ts";   // the one formatter (cluster G); relative and pure, so a test still reads this file in Node
 
 /** `booked`: the limit is a lower plan booked for the renewal, named in `plan` (QA-774). */
 export const Seats = z.object({ used: z.number(), limit: z.number(), plan: z.string().nullable(), booked: z.boolean().optional(), line: z.string() });
@@ -13,10 +14,9 @@ export type StaffRow = z.infer<typeof StaffRow>;
 /** `zone`: the firm's zone (QA-1365), for the dates the Team table writes. */
 export const StaffList = z.object({ staff: z.array(StaffRow), seats: Seats, zone: z.string() });
 /** QA-1365: a moment in words in the firm's zone, "16 Dec 2026, 06:54"; null is "Never" (never toLocaleString()). */
-export const whenWords = (iso: string | null, zone: string) => (iso ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone })
-  .format(new Date(iso)).replace("Sept", "Sep").replace(" at ", ", ") : "Never");
+export const whenWords = (iso: string | null, zone: string) => (iso ? dateTimeWords(iso, zone) : "Never");
 /** "Toronto time" for America/Toronto, "UTC" for UTC: named once under the table. */
-export const zoneWords = (zone: string) => (zone === "UTC" || zone === "Etc/UTC" ? "UTC" : `${(zone.split("/").pop() ?? zone).replace(/_/g, " ")} time`);
+export const zoneWords = (zone: string) => zoneCaption(zone);
 export const Person = StaffRow.extend({ deactivationReason: z.string().nullable() });
 export const Invitation = z.object({ id: z.string(), email: z.string(), roles: z.array(z.string()), status: z.string(), createdAt: z.string(), expiresAt: z.string() });
 export type Invitation = z.infer<typeof Invitation>;

@@ -1,4 +1,6 @@
 import * as React from "react";
+import { NotFoundBody } from "@/components/not-found-page";   // QA-1344
+import { CONTENT_BACK, isNotFound } from "./bug-batch-b";   // QA-1344
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CheckCheck, CornerUpLeft, GitMerge, Plus, Sparkles } from "lucide-react";
 import { api, useAction, useApi } from "@/lib/api";
@@ -71,6 +73,7 @@ export function JobPage() {
   const clean = useAction<void, CleanResult>(() => api(`/jobs/${jobId}/accept-clean`, { method: "POST", json: { outcome: "REUSE" } }), { success: (r) => `${r.accepted} High exact reuse match${r.accepted === 1 ? "" : "es"} accepted${r.left.length ? `; ${r.left.length} left to decide one by one` : ""}`, invalidate: [["job", jobId]], onDone: (r) => setBatch(r.batchId ? { id: r.batchId, n: r.accepted, seconds: r.undoSeconds } : null) });
   const undoBatch = useAction<void, { undone: number }>(() => api(`/review/proposals/undo/${batch?.id}`, { method: "POST" }), { success: (r) => `Undone: ${r.undone} proposal${r.undone === 1 ? "" : "s"} undecided again`, invalidate: [["job", jobId]], onDone: () => setBatch(null) });
   if (j.isLoading) return <Spinner label="Loading the AI draft" />;
+  if (isNotFound(j.error)) return <NotFoundBody back={CONTENT_BACK.content} />;   // QA-1344
   if (j.isError) return <ErrorState title="This step could not be opened" description={(j.error as Error).message} />;
   const job = j.data;
   if (job.kind === "checklist_draft") return <ChecklistJob job={job} combinationId={id!} />;

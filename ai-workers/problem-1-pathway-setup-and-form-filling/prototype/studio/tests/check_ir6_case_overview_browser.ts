@@ -99,11 +99,13 @@ ok("IR-6 S1 BR-1: the title reads the client and the program (\"Priya Raman fami
 // One evaluate per element (tsx names inner functions with a helper the page does not have).
 const at = (sel: string) => p.evaluate((x) => { const e = document.querySelector(x); return e ? [...document.querySelectorAll("*")].indexOf(e) : -1; }, sel);
 const order = { ov: await at("#overview"), idx: await at("[data-case-index]"), people: await at("[data-case-section=people]"), notes: await at("[data-case-notes]"), docs: await at("[data-documents-panel]") };
-ok("IR-6 S1, S5: the Overview, then the index, then People; the notes box is no longer first (it follows Documents)", order.ov > 0 && order.ov < order.idx && order.idx < order.people && order.docs < order.notes, order);
+// UI-6 (UI-SHELL-POLISH §2.3, §8): the record tabs (the index) sit directly under the case header, before the Overview.
+const hdr = await at("[data-case-header]");
+ok("IR-6 S1, S5 (UI-6 order): the header, then the index, then the Overview, then People; the notes box is no longer first (it follows Documents)", hdr > 0 && hdr < order.idx && order.idx < order.ov && order.ov < order.people && order.docs < order.notes, { hdr, ...order });
 ok("IR-6 S1: the Overview is in the first screen at 1440 px", (await topOf(p, "#overview")) < 900);
 const fig = prep?.case_figure;
-const ring = await p.locator("[data-overview-ring]").getAttribute("data-overview-ring");
-ok("IR-6 BR-2 pass: the ring draws the server's lowest figure, and the counts are the filings' states from /prepare", !!fig && ring === String(fig.score) && (await p.locator("#overview [data-overview-counts]").innerText()).trim() === figureCounts(prep.figures ?? []), { ring, fig, counts: figureCounts(prep.figures ?? []) });
+const ovState = await p.locator("#overview [data-overview-readiness]").getAttribute("data-overview-readiness"), ovText = await p.locator("#overview [data-overview-readiness]").innerText();
+ok("IR-6 BR-2 pass (R1.82): the Overview shows the server's lowest state with what blocks it, never a percentage, and the counts are the filings' states from /prepare", !!fig && ovState === fig.state && !/%/.test(ovText) && (await p.locator("[data-overview-ring]").count()) === 0 && (await p.locator("#overview [data-overview-counts]").innerText()).trim() === figureCounts(prep.figures ?? []), { ovState, ovText, fig, counts: figureCounts(prep.figures ?? []) });
 ok("IR-6 BR-2 fail: no percentage is worked out on the page: the case's readiness line is the server's (one data-case-figure, in the Overview)", (await p.locator("[data-case-figure]").count()) === 1 && (await p.locator("#overview [data-case-figure]").count()) === 1);
 const next0 = (await p.locator("[data-overview-next]").innerText()).replace(/\s+/g, " ");
 ok("IR-6 BR-3: the client still owes answers: the Next step says so, with no button (the hand-off is the card's); one \"Next\" on the page",
@@ -190,9 +192,10 @@ ok("IR-6 BR-7 pass: signed in, the notes line (PL-22-K5: in Details) counts the 
 await p.setViewportSize({ width: 1024, height: 800 }); await p.goto(`${BASE}/cases/${id}`); await settle(p);
 ok("IR-6 S6: 1024 px: no sideways page scroll; the index is one row", await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1) && (await p.evaluate(() => { const l = [...document.querySelectorAll("[data-case-index-link]")].map((a) => Math.round(a.getBoundingClientRect().top)); return new Set(l).size; })) === 1);
 await axe(p, "1024 px");
-// PL-22-K5: the client questionnaire card's hand-off is the case home's last stop before the index.
-await p.locator("[data-case-people-cards] [data-handoff-button]").first().focus(); await p.keyboard.press("Tab");
-ok("IR-6 S6: keyboard: Tab from the case home's last stop (the hand-off) reaches the index's first link", (await p.evaluate(() => document.activeElement?.getAttribute("data-case-index-link"))) === "overview", await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
+// UI-6: the case header's last stop (its last action, else the Details line) is the last stop before the index.
+await p.evaluate(() => { const all = [...document.querySelectorAll<HTMLElement>("[data-case-header] a[href], [data-case-header] button, [data-case-header] summary")].filter((e) => e.offsetParent !== null); all.at(-1)!.focus(); });
+await p.keyboard.press("Tab");
+ok("IR-6 S6 (UI-6 order): keyboard: Tab from the case header's last stop reaches the index's first link", (await p.evaluate(() => document.activeElement?.getAttribute("data-case-index-link"))) === "overview", await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
 await p.keyboard.press("Tab"); await p.keyboard.press("Enter"); await p.waitForTimeout(800);
 ok("IR-6 S6: Enter on an index link jumps (People)", new URL(p.url()).hash === "#people", p.url());
 await p.setViewportSize({ width: 375, height: 800 }); await p.goto(`${BASE}/cases/${id}`); await settle(p);

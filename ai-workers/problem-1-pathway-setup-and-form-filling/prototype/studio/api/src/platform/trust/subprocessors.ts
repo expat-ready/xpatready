@@ -46,6 +46,7 @@ export const OWN_KEYS: Readonly<Record<string, string>> = {
   PLATFORM_LOCAL_SECRET: "the local sign-in stand-in (local copies only)", PLATFORM_SYSTEM_LOCAL_SECRET: "the local sign-in stand-in (local copies only)",
   PLATFORM_SAMPLE_SEED: "Sample data switch", PLATFORM_FILES_LINK_KEY: "our own signing key for download links",
   PLATFORM_ADDRESS_SUFFIX: "our own web address", PLATFORM_GST_HST_NUMBER: "our own tax registration number",
+  PLATFORM_CLIENT_TEST_SESSION_SECONDS: "a short client session for test copies (local copies only, QA-1421)",
 };
 
 /** The words in a key that point to an outside company. The check reads every key the API reads from the environment

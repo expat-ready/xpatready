@@ -100,6 +100,8 @@ export class LocalIdentityAdmin implements IdentityAdminPort {
   async passwordState(u: ProviderUser) { const sub = this.subjectOf(u); return { email: sub ? this.users.get(sub)!.toLowerCase() : null, pending: !!sub && this.pending.has(sub) }; }
   /** The password a person set at the callback, for the local sign-in stand-in (sign-in.ts LocalSignIn). */
   passwordOf(email: string) { return this.passwords.get(email.toLowerCase()); }
+  /** QA-1420: a signed-in person's own new password on the stand-in (change-password.ts checks the current one first). */
+  changePassword(email: string, password: string) { this.passwords.set(email.toLowerCase(), password); }
   async handOff(firmKey: string, email: string) { return this.codes.issue(firmKey, email); }
   /** The stand-in signs in with the second step done (PF-4's rule), so a person is set up unless their step was reset. */
   async twoStep(u: ProviderUser): Promise<TwoStep> { return { method: this.reset.has(u.staffId) ? null : "TOTP" }; }

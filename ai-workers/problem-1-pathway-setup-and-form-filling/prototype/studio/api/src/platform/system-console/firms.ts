@@ -41,6 +41,7 @@ import { asBypass, touchFirm, touchPlatform } from "../firm-scope.ts";
 import { FIELD_ERROR_STATUS, fieldsOf } from "../http/input.ts";
 import { forbidden, problem } from "../identity/keys.ts";
 import { FIRM_READ, FIRMS_LIST } from "./firms.bypass.ts";
+import { checkOnlyFirmSql } from "../check-only.ts";
 
 type Tx = Prisma.TransactionClient;
 /** SA-07 Appendix A "Firm list and detail (read-only)" (PF-4s's seed: Owner, Admin, Support, Billing, Auditor). */
@@ -195,7 +196,8 @@ export class SystemFirms {
     }
   }
 
-  /** The firms' own rows. The web address is read directly (no by-firm read in web-address/; named in the PR, review m3). */
+  /** The firms' own rows: the list leaves a check-only firm out (STAGING-NO-SEED-DEMO: staging's seeded firms, kept for
+   *  automated checks, never in a demo); one firm asked for by its id is read whatever its mark. The web address is read directly (no by-firm read in web-address/; named in the PR, review m3). */
   private rows(tx: Tx, id: string | null): Promise<FirmRow[]> {
     return tx.$queryRaw<FirmRow[]>`
       SELECT f.id::text AS id, f.key, f.operating_name AS name, f.status::text AS status, w.address,
@@ -206,7 +208,7 @@ export class SystemFirms {
         LEFT JOIN platform_firm_web_address w ON w.firm_id = f.id
         LEFT JOIN LATERAL (SELECT * FROM platform_subscription x WHERE x.firm_id = f.id ORDER BY (x.status <> 'ENDED') DESC, x.created_at DESC LIMIT 1) s ON true
         LEFT JOIN platform_storage_over so ON so.firm_id = f.id
-       WHERE ${id}::uuid IS NULL OR f.id = ${id}::uuid
+       WHERE (${id}::uuid IS NULL AND NOT ${checkOnlyFirmSql("f")}) OR f.id = ${id}::uuid
        ORDER BY f.operating_name, f.id`;
   }
 

@@ -14,7 +14,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { staffMenu } = shell;
+const { staffMenu, readCrumbs } = shell;
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4477), process.argv[3] ?? "xr_studio_basicstitle"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -45,10 +45,10 @@ const tab = async (token: string) => {
 /** The place line's last item and the browser tab's title, once the page is drawn. */
 const read = async (p: Page) => {
   await p.locator("main h1").first().waitFor({ timeout: 20_000 });
-  await p.locator('nav[aria-label="Path"]').first().waitFor({ timeout: 20_000 });
   await p.waitForTimeout(400);   // the trail and the title are set in effects after the first paint
-  const items = (await p.locator('nav[aria-label="Path"]').first().locator("a, span:not([aria-hidden])").allTextContents()).map((s) => s.trim());
-  return { last: items.at(-1) ?? "", title: await p.title() };
+  // UI-1b: the trail lists the parents only (none on a top-level page); the place's own name, its last item before, is on
+  // main[data-place-name] (readCrumbs' `place`).
+  return { last: (await readCrumbs(p)).place ?? "", title: await p.title() };
 };
 
 try {

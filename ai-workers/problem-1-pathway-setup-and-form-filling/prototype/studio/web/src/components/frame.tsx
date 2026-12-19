@@ -1,10 +1,12 @@
 // BK-3 (P-447 (2), Bake plan row 3, PR 1 of 4): one frame around every screen. The set-up screens (Content), the
-// case screens (Cases), the client's own pages and the demo inbox share one header, one "where am I" line and one toast
-// stack. The line names the place from the address (the words are in where.ts); a page that knows more (a case's
+// case screens (Cases), the client's own pages and the demo inbox share one header, one crumb row and one toast
+// stack. The place comes from the address (the words are in where.ts); a page that knows more (a case's
 // reference, a combination's levels) names it with useWhere. Every screen but an area's first page carries Back, one
-// level up; staff also get the other area on the line at every width (qa baseline 11 Nov, dead ends 2 and 3: the Studio
+// level up; staff also get the other area on the row at every width. UI-1b: the row sits above the page's title
+// (PageScaffold), not in a band of its own (qa baseline 11 Nov, dead ends 2 and 3: the Studio
 // reached the cases only through the Demo menu, and the case area's way back to the Studio was hidden below 768 px).
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { RouteBoundary } from "@/components/ui/route-boundary";   // ADOPT-03
@@ -13,7 +15,7 @@ import { CASE_OFFICER, GROUP_WORDS, homeOf, isFirmStaff, isStudioPerson, PEOPLE,
 import { signInSimulatedStaff, endPickerSession } from "@/modules/platform/session";   // SE-2
 import { cn } from "@/lib/utils";
 import { isRecording, useDemoChrome, useRecording } from "@/lib/demo-chrome";   // IR-1: recording mode
-import { backOf, whereFromAddress, type Area, type Crumb, type Where } from "./where";
+import { backOf, parentsOf, whereFromAddress, type Area, type Crumb, type Where } from "./where";
 import { useTabActive, useTabTitle, WorkspaceStrip } from "./workspace";
 
 export type { Area, Crumb, Where } from "./where";
@@ -57,43 +59,94 @@ export function useWhere(crumbs: Crumb[] | null, back?: { to: string; label: str
   }, [set, key]);
 }
 
-/** The one "where am I" line, a band across the top of the main column (frame chrome, so it does not follow each page's
- *  width): Back (one level up), the place, and for staff the other area. */
-function WhereLine({ area, where, staff }: { area: Area; where: Where; staff: boolean }) {
-  const { crumbs } = where;
-  const back = backOf(where);
-  // BK-4a (concept §5): the link names who it acts as when it changes the person (P-484 (4): it counts as the picker);
-  // below 640 px it may wrap to two lines, so the line never scrolls sideways.
+type Place = { area: Area; where: Where; staff: boolean };
+const PlaceCtx = React.createContext<Place | null>(null);
+/** PageScaffold claims the crumbs (it draws them above its title); until a page's scaffold does, the frame draws them at the
+ *  top of the page, where the title starts, so a page not yet on the scaffold keeps Back and its parents. */
+const ClaimCtx = React.createContext<React.Dispatch<React.SetStateAction<number>> | null>(null);
+
+/** UI-1b: the crumbs above a page's title, 12 px over it: Back (one level up), the page's parents, and for staff the other
+ *  area. The separate "where am I" band and its 37 px are gone (concept §2.3, §3 "Chrome above title", Q3). Nothing is drawn
+ *  when there is nothing to show (an area's first page, a top-level page with no Back). */
+function PageCrumbs({ title }: { title?: string }) {
+  const place = React.useContext(PlaceCtx);
+  const loc = useLocation();
+  // BK-4a (concept §5): the link names who it acts as when it changes the person (P-484 (4): it counts as the picker).
   const me = useActorId();
   const recording = useRecording();   // IR-1: plain "Cases" while recording (the link still acts as before)
+  if (!place) return null;
+  const { area, where, staff } = place;
+  const back = backOf(where);
+  const parents = parentsOf(where.crumbs, loc.pathname, undefined, title);
   const other = !staff ? null : area === "studio" ? { to: "/cases", label: isFirmStaff(me) || recording ? "Cases" : `Cases (as ${personOf(CASE_OFFICER)!.name})`, title: "The firm's cases: open one on a released combination" }
     // QA-1303: the firm's pages never link to Content (our own staff's area); only a Studio person sees the way back.
     : area === "cases" && isStudioPerson(me) ? { to: "/content", label: "Content", title: "Set up and release the combinations firms open cases on" } : null;
+  if (!back && !parents.length && !other) return null;
   return (
-    <div className="-mx-4 -mt-5 mb-5 flex items-center gap-x-3 border-b border-border bg-surface-raised px-4 py-1.5 text-sm text-text-muted md:-mx-6 md:px-6" data-where={area}>
+    <div className="mb-3 flex min-w-0 items-center gap-x-3 text-xs text-text-muted" data-where={area} data-page-crumbs>
       {/* The name says where Back goes ("Back: To review"); the menu is hidden below 768 px, so Back is the way out there. */}
-      {back ? <Link to={back.to} aria-label={`Back: ${back.label}`} title={`Back to ${back.label}`} data-where-back className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg pr-1 font-medium text-text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><ArrowLeft className="size-3.5" aria-hidden />Back</Link> : null}
-      {back ? <span className="h-4 w-px shrink-0 bg-border" aria-hidden /> : null}
-      <nav aria-label="Path" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
-        {crumbs.map((c, i) => {
-          const last = i === crumbs.length - 1;
-          // Each link is at least 24 px high, so a trail wrapped at phone width keeps WCAG 2.2's target size (2.5.8).
-          return (
+      {back ? <Link to={back.to} aria-label={`Back: ${back.label}`} title={`Back to ${back.label}`} data-where-back className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-lg pr-1 font-medium text-text-link hover:underline"><ArrowLeft className="size-3.5" aria-hidden />Back</Link> : null}
+      {back && parents.length ? <span className="h-4 w-px shrink-0 bg-border" aria-hidden /> : null}
+      {parents.length ? (
+        <nav aria-label="Path" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
+          {parents.map((c, i) => (
+            // Each link is at least 24 px high, so a trail wrapped at phone width keeps WCAG 2.2's target size (2.5.8).
             <React.Fragment key={`${i}${c.label}`}>
               {i ? <span aria-hidden className="shrink-0">›</span> : null}
-              {c.to ? <Link to={c.to} title={c.title} data-place={c.place} className={cn("inline-flex min-h-6 items-center [overflow-wrap:anywhere] hover:underline", i === 0 && "font-medium text-text-link", c.className)}>{c.label}</Link>
-                : <span data-place={c.place} aria-current={last ? "page" : undefined} className={cn("[overflow-wrap:anywhere]", last && "text-text", c.className)}>{c.label}</span>}
+              <Link to={c.to!} title={c.title} data-place={c.place} className={cn("inline-flex min-h-6 items-center text-text-link [overflow-wrap:anywhere] hover:underline", c.className)}>{c.label}</Link>
             </React.Fragment>
-          );
-        })}
-      </nav>
-      {other ? <Link to={other.to} title={other.title} data-where-area onClick={(e) => { if (area === "cases") leaveCasesAsStudio(e); else enterCasesAsStaff(e); }} className="inline-flex min-h-8 max-w-[45%] shrink-0 items-center justify-end gap-1 text-right text-text-link hover:underline sm:max-w-none sm:whitespace-nowrap">{other.label}<ArrowRight className="size-3.5" aria-hidden /></Link> : null}
+          ))}
+        </nav>
+      ) : <span className="flex-1" />}
+      {other ? <Link to={other.to} title={other.title} data-where-area onClick={(e) => { if (area === "cases") leaveCasesAsStudio(e); else enterCasesAsStaff(e); }} className="inline-flex min-h-6 max-w-[45%] shrink-0 items-center justify-end gap-1 text-right text-text-link hover:underline sm:max-w-none sm:whitespace-nowrap">{other.label}<ArrowRight className="size-3.5" aria-hidden /></Link> : null}
     </div>
   );
 }
 
+/** UI-1b: the crumbs the frame draws for a page not on PageScaffold yet, as close above the title as the frame can put them
+ *  (concept §2.3: 12 px over it).
+ *  * Many such pages centre their body in a box of their own (the case page, max-w-7xl), so the row takes the title's inset
+ *    from its container's edges, as the mockups draw it (case-1440: "Cases" over the title's first letter).
+ *  * Below 768 px a staff page draws its menu as rows above the page ([data-staff-menu-small], modules/platform/frame.tsx).
+ *    The row then goes just after those rows (a portal into a slot the frame places there), so it stays over the title,
+ *    never over the menu (review round 1, I2: Plan and billing at 390 px).
+ *  * It reads the title's first line too, so the trail never repeats it (review round 1, I3: a combination's last level).
+ *  It follows the page as it loads and resizes; the first place is measured before the first paint. */
+function FrameCrumbs() {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [at, setAt] = React.useState<{ left: number; right: number; title: string; slot: HTMLElement | null }>({ left: 0, right: 0, title: "", slot: null });
+  const loc = useLocation();
+  React.useLayoutEffect(() => {
+    const main = ref.current?.closest("main");
+    if (!main) return;
+    let frame = 0, slot: HTMLDivElement | null = null;
+    const place = () => {
+      const h1 = main.querySelector("h1");
+      const rows = [...main.querySelectorAll<HTMLElement>("[data-staff-menu-small]")].find((e) => e.getClientRects().length > 0 && !!h1 && !!(e.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING));
+      if (rows) {
+        if (!slot) { slot = document.createElement("div"); slot.setAttribute("data-crumb-slot", ""); }
+        if (rows.nextSibling !== slot) rows.after(slot);
+      } else if (slot) { slot.remove(); slot = null; }
+      const box = (slot?.parentElement ?? main) as HTMLElement, cs = getComputedStyle(box), r = box.getBoundingClientRect();
+      const t = h1?.getBoundingClientRect(), tBox = h1?.parentElement?.getBoundingClientRect();
+      const left = t ? Math.round(t.left - r.left - (parseFloat(cs.paddingLeft) || 0)) : 0;
+      const right = tBox ? Math.round(r.right - (parseFloat(cs.paddingRight) || 0) - tBox.right) : 0;
+      const title = ((h1 as HTMLElement | null)?.innerText ?? "").split("\n")[0].trim();
+      const next = { left: left > 1 ? left : 0, right: right > 1 ? right : 0, title, slot };
+      setAt((x) => (x.left === next.left && x.right === next.right && x.title === next.title && x.slot === next.slot ? x : next));
+    };
+    const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(place); };
+    place();
+    const size = new ResizeObserver(later), tree = new MutationObserver(later);
+    size.observe(main); tree.observe(main, { childList: true, subtree: true });
+    return () => { cancelAnimationFrame(frame); size.disconnect(); tree.disconnect(); slot?.remove(); };
+  }, [loc.pathname]);
+  const row = <div style={at.left || at.right ? { marginLeft: at.left, marginRight: at.right } : undefined}><PageCrumbs title={at.title} /></div>;
+  return <div ref={ref}>{at.slot ? createPortal(row, at.slot) : row}</div>;
+}
+
 /** The frame: header (brand, the area's name, the area's controls), an optional band under it, an optional menu column,
- *  and the main column that starts with the "where am I" line. */
+ *  and the main column (UI-1b: the crumbs above the page's title, PageCrumbs). */
 export function Frame({ area, title, logo, subtitle, home, badge, controls, band, menu, staff = false, workspace = false, pageBoundary = false, nameOnPhone = false, children }: {
   area: Area; title: string;
   /** QA-1302: the firm's frame keeps the firm's name below 640 px too: the brand mark stands in for the wordmark there and
@@ -107,6 +160,8 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
   const loc = useLocation();
   const [own, setOwn] = React.useState<Where | null>(null);
   const where = own ?? whereFromAddress(area, loc.pathname);
+  const place = React.useMemo(() => ({ area, where, staff }), [area, where, staff]);
+  const [claims, setClaims] = React.useState(0);   // UI-1b: how many PageScaffolds draw the crumbs themselves
   const page = where.crumbs.length ? where.crumbs[where.crumbs.length - 1].label : title;
   useTabTitle(page, true);
   // BK-384: the case area names the browser tab as the Studio does ("<page> · ExpatReady · Cases"); only the shown
@@ -153,12 +208,14 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
       {band}
       <div className="flex flex-1">
         {menu && workspace ? <div className="contents" data-workspace-open="menu">{menu}</div> : menu}
-        <main className="min-w-0 flex-1 px-4 py-5 md:px-6">
-          <WhereCtx.Provider value={setOwn}>
-            <WhereLine area={area} where={where} staff={staff} />
+        {/* UI-1a (concept §3): the page gutter, 16 px on a phone, 24 px from 768 px, 32 px from 1280 px (--gutter in shell.css). */}
+        {/* UI-1b: the place's own name (the trail's last crumb, which the title now shows instead) stays readable for the tab and checks. */}
+        <main className="min-w-0 flex-1 px-4 py-5 md:px-6 xl:px-8" data-place-name={page}>
+          <WhereCtx.Provider value={setOwn}><PlaceCtx.Provider value={place}><ClaimCtx.Provider value={setClaims}>
+            {claims ? null : <FrameCrumbs />}
             {/* ADOPT-03: a page that fails shows its error here, inside the frame; the menus stay usable. */}
             <RouteBoundary probe={!pageBoundary} home={home ? { to: home, label: staff || workspace ? "Go to your home" : "Go to the home page" } : null}>{children}</RouteBoundary>
-          </WhereCtx.Provider>
+          </ClaimCtx.Provider></PlaceCtx.Provider></WhereCtx.Provider>
         </main>
       </div>
       <Toaster />
@@ -167,16 +224,60 @@ export function Frame({ area, title, logo, subtitle, home, badge, controls, band
 }
 
 /** ADOPT-05 (CR-870): the page scaffold new pages use: one h1 (the crumb trail, the frame's own line above, ends at the same
- *  words), an optional intro under it and an actions slot on the right that wraps below the heading at narrow widths. The
- *  page's body follows it. `headingRef` lets a page move focus to its heading (offices, firm profile). */
+ *  words), an optional intro under it and an actions slot on the right. The page's body follows it. `headingRef` lets a
+ *  page move focus to its heading (offices, firm profile).
+ *  UI-1a (UI-SHELL-POLISH concept §2.3, §3, §13 G1; P-1078): the title is 24 px / 600 in the heading font, line 32 px,
+ *  -0.01 em; the intro is the page's one line of purpose (14 px, muted); the actions sit on the right, primary last.
+ *  Below 768 px each action takes its own full-width row of at least 44 px, primary first (the row is reversed, so the
+ *  last action, the primary, comes first), so nothing runs past the screen at 320 px (WCAG 1.4.10; Polaris Page). */
 export function PageScaffold({ title, intro, actions, headingRef, focusable = false }: { title: string; intro?: React.ReactNode; actions?: React.ReactNode;
   headingRef?: React.Ref<HTMLHeadingElement>; /** The heading takes focus from script (tabIndex -1). */ focusable?: boolean }) {
+  // UI-1b: the scaffold draws the crumbs itself, above its title, and tells the frame not to draw them at the page's top.
+  const claim = React.useContext(ClaimCtx);
+  React.useLayoutEffect(() => {
+    if (!claim) return;
+    claim((n) => n + 1);
+    return () => claim((n) => n - 1);
+  }, [claim]);
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3" data-page-scaffold>
-      <div className="min-w-0"><h1 ref={headingRef} tabIndex={focusable || headingRef ? -1 : undefined} className="text-2xl font-semibold outline-none">{title}</h1>{intro}</div>
-      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2" data-page-actions>{actions}</div> : null}
+    <header data-page-scaffold>
+      <PageCrumbs title={title} />
+      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <div className="min-w-0">
+        <h1 ref={headingRef} tabIndex={focusable || headingRef ? -1 : undefined} className="font-heading text-2xl leading-8 font-semibold tracking-[-0.01em] outline-none [overflow-wrap:anywhere]">{title}</h1>
+        {intro ? <div className="text-sm text-text-muted" data-page-purpose>{intro}</div> : null}
+      </div>
+      {actions ? <div className="flex shrink-0 flex-col-reverse gap-2 max-md:[&>*]:min-h-11 max-md:[&>*]:w-full md:flex-row md:flex-wrap md:items-center md:justify-end" data-page-actions>{actions}</div> : null}
+      </div>
     </header>
   );
+}
+
+/** UI-1a (concept §2.3, §3; P-1059 level 2): a section of a page as a card: white, 1 px border, 12 px corners, 24 px inside
+ *  (16 on a phone), with its 18 px / 600 heading, an optional muted line and its own one action at the top right; on a
+ *  phone the action wraps under the heading. Sections stand 24 px apart (`PageSections`). */
+export function PageSection({ title, description, action, children, className, ...rest }: { title?: React.ReactNode; description?: React.ReactNode; action?: React.ReactNode;
+  children?: React.ReactNode; className?: string } & Omit<React.ComponentProps<"section">, "title">) {
+  const id = React.useId();
+  return (
+    <section aria-labelledby={title ? id : undefined} className={cn("rounded-xl border border-border bg-surface-raised p-4 md:p-6", className)} data-page-section {...rest}>
+      {title || action ? (
+        <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div className="min-w-0">
+            {title ? <h2 id={id} className="font-heading text-lg font-semibold [overflow-wrap:anywhere]">{title}</h2> : null}
+            {description ? <div className="mt-1 text-sm text-text-muted">{description}</div> : null}
+          </div>
+          {action ? <div className="flex shrink-0 flex-wrap items-center gap-2" data-section-action>{action}</div> : null}
+        </div>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+/** The sections of a page, 24 px apart (16 on a phone). */
+export function PageSections({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn("flex flex-col gap-4 md:gap-6", className)}>{children}</div>;
 }
 
 /** IR-3: the firm's logo in the header, decorative (the firm's name is written beside it); gone if the image does not load. */

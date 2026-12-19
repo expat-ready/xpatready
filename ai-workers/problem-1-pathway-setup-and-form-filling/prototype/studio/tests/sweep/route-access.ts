@@ -20,7 +20,7 @@ export type Role = "owner" | "staff" | "officer" | "client" | "out";
 export type Plane = "public" | "studio" | "firm" | "system" | "portal";
 export type Access = { path: string; plane: Plane; key: string | string[] | null; why: string; url?: string; sample?: string; fallback?: string; skip?: string; refused?: string; signIn?: true };
 
-const NO_ID = "00000000-0000-4000-8000-000000000000";
+export const NO_ID = "00000000-0000-4000-8000-000000000000";
 const LINK = "sweep-no-such-link-token";
 
 export const ACCESS: Access[] = [
@@ -41,7 +41,9 @@ export const ACCESS: Access[] = [
   { path: "/review/batch/:id", plane: "studio", key: null, sample: "select '/review/batch/' || id from line_batch limit 1", fallback: `/review/batch/${NO_ID}`, why: "App.tsx CONTENT_ADDRESS (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/review/merge/:id", plane: "studio", key: null, url: `/review/merge/${NO_ID}`, why: "App.tsx CONTENT_ADDRESS (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/review/held/:id", plane: "studio", key: null, url: `/review/held/${NO_ID}`, why: "App.tsx CONTENT_ADDRESS (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
-  { path: "/review/edition/:id", plane: "studio", key: null, sample: "select '/review/edition/' || id from form_edition limit 1", fallback: `/review/edition/${NO_ID}`, why: "App.tsx CONTENT_ADDRESS (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
+  // BUG-BATCH-B (QA-1344): the page reads a held file's impact (/intake/held/:id/impact), never a form_edition id: the
+  // old Sample row (a form_edition id) was a wrong id the page answered with an error; it is now a wrong id on purpose.
+  { path: "/review/edition/:id", plane: "studio", key: null, url: `/review/edition/${NO_ID}`, why: "App.tsx CONTENT_ADDRESS (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/review/form-fields/:id", plane: "studio", key: null, url: `/review/form-fields/${NO_ID}`, why: "App.tsx CONTENT_ADDRESS (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/c/:id", plane: "studio", key: null, sample: "select '/c/' || id from combination where combination_key = 'vv.single'", why: "App.tsx CONTENT_ADDRESS (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/c/:id/:tab", plane: "studio", key: null, sample: "select '/c/' || id || '/forms' from combination where combination_key = 'vv.single'", why: "App.tsx CONTENT_ADDRESS (tabs: pages/preview.tsx TABS) (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
@@ -63,7 +65,7 @@ export const ACCESS: Access[] = [
   { path: "/cases/clients/:clientKey", plane: "studio", key: null, url: "/cases/clients/user-P", why: "web/src/runtime/cases.tsx:90, :335 (a Sample client person) (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/cases/:id", plane: "studio", key: null, sample: "select '/cases/$CASE'", why: "web/src/runtime/cases.tsx:91 (inside App.tsx's KnownPerson) (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/cases/:id/questionnaire", plane: "studio", key: null, sample: "select '/cases/$CASE/questionnaire'", why: "web/src/runtime/cases.tsx:92 (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
-  { path: "/cases/:id/eligibility", plane: "studio", key: null, sample: "select '/cases/$CASE/eligibility'", why: "web/src/runtime/cases.tsx:93 (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
+  { path: "/cases/:id/eligibility", plane: "studio", key: null, sample: "select '/cases/$CASE/eligibility'", why: "web/src/runtime/cases.tsx:94 (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/cases/:id/review", plane: "studio", key: null, sample: "select '/cases/$CASE/review'", why: "web/src/runtime/cases.tsx:94 (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/cases/:id/representative-review", plane: "studio", key: null, sample: "select '/cases/$CASE/representative-review'", why: "web/src/runtime/cases.tsx:95 (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/cases/:id/representative-review/:round", plane: "studio", key: null, sample: "select '/cases/$CASE/representative-review/1'", why: "web/src/runtime/cases.tsx:96 (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },

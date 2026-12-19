@@ -15,3 +15,10 @@ Area: screens (logic). Film path: P-1107, P-1078 (lane A's UI-3, split as concep
 **Rules (every PR):** one row = one PR. Never `gh pr create`: push the branch with `qa/reviews/<branch>.pr-body.md` and the qa PR opener App opens the draft. A fresh reviewer gives `Reviewer: Approve <full head sha>`, then ready-opener. Merge main only on conflict (P-270). Live AI off. US$0. Push after every step (P-557), so the lane can resume on another account after the ~17:30 IST switch. GitHub API budget is shared and was rate-limited at 12:0x IST: read PR state at most every 10 min, prefer `git fetch`, never poll in a loop. Questions go as "Question for the tech lead" PR comments. Paths are under `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/` unless named. No personal names in files.
 
 **Done when:** each PR has CI green on its head and a reviewer Approve on its head. PR 1: a browser check shows Leads, Prospects and Bookings with the staff menu and the firm's name (fails on main). PR 2: the keyboard rules pass in a browser check, every listed test is updated through the helpers, and the Owner's menu shows no scroll at 1440 × 900. Both: shots at 1440 and 390 beside the mockups, and the Film 1 walk passing. Target: PR 1 Sat 19 18:00 IST; PR 2 **Sun 20 08:00 IST** (cut-off Sun 14:00). Stop after 3 tries on any step and report to the Lead (current_lead in CURRENT-LEAD.md) with the refused text word for word.
+
+## Added by Lead 20, 18 Dec 16:5x IST (new account)
+Item: R1.80
+
+Model: Opus 5.5, effort: medium (P-608, P-788).
+
+**Do it yourself:** use your own tools: git (fetch, commit, push to this lane's branch only), the studio's test scripts on an isolated copy, `product/tools/` scripts, and the visible browser for shots. Start with `bash product/tools/cloud-setup.sh`. Before any write, `git fetch` and check that no commit on the branch is under 30 minutes old; if one is, another session may own it: stop and report. If a permission is refused, report the text word for word and stop that step.

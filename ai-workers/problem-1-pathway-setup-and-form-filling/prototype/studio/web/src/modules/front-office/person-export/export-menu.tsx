@@ -9,6 +9,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Button } from "@/components/ui/controls";
 import { MenuRoot } from "@/components/ui/menu-root";
 import { arrivedLabel } from "../sales/time";
+import { useFirmZone } from "@/lib/firm-zone";
 import { downloadExport, useLatest, useOffer } from "./api";
 import { ExportDialog, type DialogMode } from "./export-dialog";
 import type { Line, Offer } from "./rules";
@@ -61,6 +62,7 @@ export function ExportMoreMenu() {
 
 /** The line under the header (§4, §8.4): announced as it changes (role="status"). */
 export function ExportLine() {
+  const zone = useFirmZone();   // QA-613: times in the firm's zone, never the browser's
   const s = React.useContext(Ctx);
   const [busy, setBusy] = React.useState(false), [error, setError] = React.useState<string | null>(null);
   const kind = s?.line?.kind ?? null;
@@ -77,7 +79,7 @@ export function ExportLine() {
   return (
     <div role="status" data-export-line={line?.kind ?? "none"} className={line || error ? "flex flex-wrap items-center gap-2 text-sm" : "sr-only"}>
       {line?.kind === "preparing" ? <span className="text-text-muted">Preparing export…</span> : null}
-      {line?.kind === "ready" ? <Button variant="link" size="sm" busy={busy} onClick={() => void download(line.id)} data-export-download>{line.expiresAt ? `Download (expires ${arrivedLabel(line.expiresAt)})` : "Download"}</Button> : null}
+      {line?.kind === "ready" ? <Button variant="link" size="sm" busy={busy} onClick={() => void download(line.id)} data-export-download>{line.expiresAt ? `Download (expires ${arrivedLabel(line.expiresAt, zone)})` : "Download"}</Button> : null}
       {line?.kind === "failed" ? <><span className="text-text-danger">Export failed</span><Button variant="link" size="sm" onClick={() => s.open(again)}>Try again</Button></> : null}
       {line?.kind === "expired" ? <><span className="text-text-muted">This download has expired</span><Button variant="link" size="sm" onClick={() => s.open(again)}>Request again</Button></> : null}
       {error ? <span role="alert" className="text-text-danger">{error}</span> : null}
