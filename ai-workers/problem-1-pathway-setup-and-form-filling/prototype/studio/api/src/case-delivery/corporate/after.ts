@@ -205,7 +205,7 @@ export class CorporateAfter {
         refusal: { rootCause: f.job.refusalRootCauseRef ? { code: f.job.refusalRootCauseRef, label: refsOf(f.rules, "REFUSAL_ROOT_CAUSE", today).get(f.job.refusalRootCauseRef)?.label ?? null } : null,
           choices: [...refsOf(f.rules, "REFUSAL_ROOT_CAUSE", today).values()].map((r) => ({ code: r.code, label: r.label, sample: r.source_ref === "Sample" || r.source_ref === undefined })) },
         fee: this.feeOf(f.job.positionsRequested),
-        can: { logContact: c.status === "OPEN" && f.submitted && !f.decided, recordRootCause: c.status === "OPEN" && d?.outcome === "REFUSED" },
+        can: { logContact: c.status === "OPEN" && f.submitted && !f.decided, recordRootCause: c.status === "OPEN" && d?.outcome === "REFUSED" && refsOf(f.rules, "REFUSAL_ROOT_CAUSE", today).size > 0 },
       };
     });
   }
@@ -230,6 +230,7 @@ export class CorporateAfter {
       const list = refsOf(f.rules, "REFUSAL_ROOT_CAUSE", today);
       if (b.code !== null && !list.has(b.code)) refuse("code", list.size ? "Choose one of the release's refusal root causes." : "The release carries no refusal root-cause list.", "UNKNOWN_ROOT_CAUSE");
       const was = f.job.refusalRootCauseRef;
+      if (was === b.code) return { rootCause: b.code ? { code: b.code, label: list.get(b.code)?.label ?? null } : null, step: await recomputeStep(tx, c.id), unchanged: true };   // breaker R3-m2: nothing changed, no audit line
       await tx.corpJob.update({ where: { caseId: c.id }, data: { refusalRootCauseRef: b.code } });
       await this.audit(tx, ctx, c, "lmia_file.refusal_root_cause.recorded", b.code ? `Refusal root cause recorded (${b.code})` : "Refusal root cause cleared", { from: was, to: b.code });
       const step = await recomputeStep(tx, c.id);

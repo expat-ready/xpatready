@@ -237,7 +237,9 @@ export const GovernmentFeeOffer = z.strictObject({
   quantity: whole("The quantity", 1, 100_000),
   unitMinor: whole("The unit amount (in cents)", 0, MINOR_MAX),
   currency: MoneyCurrency,
-  description: z.string().trim().min(1).max(500).refine((t) => ![...t].some((ch) => { const n = ch.charCodeAt(0); return n < 32 || n === 127 || n === 0x2028 || n === 0x2029; }), "One line, no control characters."),
+  description: z.string().trim().min(1).max(500)   // as LineIn's and the database's money_text_ok (breaker R3-m6): no control, C1, bidi or broken character; some visible text
+    .refine((t) => !LONE_SURROGATE.test(t) && ![...t].some((ch) => { const n = ch.codePointAt(0)!; return n < 32 || (n >= 0x7f && n <= 0x9f) || n === 0x2028 || n === 0x2029 || (n >= 0x202a && n <= 0x202e) || (n >= 0x2066 && n <= 0x2069); }), "One line, no control characters.")
+    .refine((t) => /[\p{L}\p{N}\p{P}\p{S}]/u.test(t), "Describe the line."),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9:._-]{8,200}$/),
 }).refine((o) => o.quantity * o.unitMinor <= MINOR_MAX, { message: "The amount is too large for one line.", path: ["unitMinor"] });
 export type GovernmentFeeOffer = z.infer<typeof GovernmentFeeOffer>;

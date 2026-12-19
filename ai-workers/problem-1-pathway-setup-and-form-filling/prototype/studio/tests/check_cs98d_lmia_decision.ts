@@ -457,6 +457,12 @@ try {
   ok("AG-17-41 pass: on the refused file the root cause is recorded (200), stored on corp_job, read with its label and the list's choices; one audit line",
     r.status === 200 && sql(`select refusal_root_cause_ref from corp_job where case_id = '${M3}'`) === "rc.wage" && v.body?.refusal?.rootCause?.label === "Sample: wage below the prevailing wage"
       && v.body?.refusal?.choices?.length === 2 && v.body?.can?.recordRootCause === true && audits(M3, "lmia_file.refusal_root_cause.recorded") === 1, [r.body, v.body?.refusal]);
+  r = await api(TA, "PUT", `${D(M3)}/refusal-root-cause`, { code: "rc.wage" });
+  ok("break p2 R3-m2 pass: the same code again changes nothing: 200, no second audit line", r.status === 200 && r.body?.rootCause?.code === "rc.wage" && audits(M3, "lmia_file.refusal_root_cause.recorded") === 1, r.body);
+  v = await after(J);
+  r = await api(TA, "PUT", `${D(J)}/refusal-root-cause`, { code: "rc.wage" });
+  ok("break p2 R3-m5 fail: an open refused file whose release has no root-cause list does not offer the action, and a code is 422",
+    sql(`select status from runtime_case where id = '${J}'`) === "OPEN" && v.body?.refusal?.choices?.length === 0 && v.body?.can?.recordRootCause === false && r.status === 422 && r.body?.code === "UNKNOWN_ROOT_CAUSE", [v.body?.refusal, v.body?.can, r.body]);
   r = await api(TA, "PUT", `${D(M3)}/refusal-root-cause`, { code: null });
   ok("AG-17-41 pass: it is optional: null clears it (200)", r.status === 200 && sql(`select coalesce(refusal_root_cause_ref, '-') from corp_job where case_id = '${M3}'`) === "-", r.body);
 
@@ -471,6 +477,16 @@ try {
     v.body?.fee?.invoice?.onInvoice === false && /Not offered: the amount is not known/.test(v.body?.fee?.invoice?.words) && (svcF.feeOffers as ReturnType<typeof fakeFeeOffers>).lines.length === 0, v.body?.fee);
   svcF.feeOffers = null;
   await runContract(clientMoneyFeeOfferPortContract, "fakeFeeOffers", () => ({ port: fakeFeeOffers([{ firmId: FA, companyId: co }]), firmId: FA, otherFirmId: FB, companyId: co, caseId: M3 }), ok);
+
+  // fresh review p2 round 2, I1: the closed-file refusal, proved (after the fee block, which reads M3 open)
+  await api(TA, "PUT", `${D(M3)}/refusal-root-cause`, { code: "rc.wage" });
+  const nAud = audits(M3, "lmia_file.refusal_root_cause.recorded");
+  r = await api(TA, "POST", `/runtime/cases/${M3}/close`, { reason: "Sample: refused, file done" });
+  const rc = await api(TA, "PUT", `${D(M3)}/refusal-root-cause`, { code: "rc.ads" });
+  v = await after(M3);
+  ok("AG-17-41 fail: a closed refused file → 409 CASE_CLOSED, the stored cause unchanged, no new audit line, and the view offers no action",
+    r.status === 200 && rc.status === 409 && rc.body?.code === "CASE_CLOSED" && sql(`select refusal_root_cause_ref from corp_job where case_id = '${M3}'`) === "rc.wage"
+      && audits(M3, "lmia_file.refusal_root_cause.recorded") === nAud && v.body?.can?.recordRootCause === false, [r.status, rc.body, v.body?.can]);
 } catch (e) {
   ok("the check ran to its end without an exception", false, String((e as { stderr?: string }).stderr ?? (e as Error)?.stack ?? e).slice(0, 1500));
 } finally {

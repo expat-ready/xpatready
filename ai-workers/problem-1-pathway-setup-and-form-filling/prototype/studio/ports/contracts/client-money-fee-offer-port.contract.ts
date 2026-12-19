@@ -34,4 +34,13 @@ export const clientMoneyFeeOfferPortContract = defineContract("ClientMoneyFeeOff
       expect(!got[0].offered && got[0].reason === "NOT_FOUND" && !got[1].offered && got[1].reason === "INVALID" && !got[2].offered, "NOT_FOUND, INVALID, refused", got);
     },
   },
+  {
+    name: "a description with a broken, control, C1 or bidi character, or no visible text, is refused, never thrown",
+    async run() {
+      const h = await make();
+      const bad = ["fee \ud800", "fee \u0085", "fee \u009b", "fee \u202e", "\u200b\u200b", "fee\tline"];
+      const got = await Promise.all(bad.map((description) => h.port.offerGovernmentFee(h.firmId, offer(h, { description }))));
+      expect(got.every((g) => !g.offered && g.reason === "INVALID"), "INVALID for each", got);
+    },
+  },
 ]);
