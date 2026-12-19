@@ -1,0 +1,2 @@
+Entry points: CL-AD2 (QA-1428, R1.80): `POST /api/public/signup/resend` { token } (the email link's token only, never an email; replaces the live pending sign-up with a new token and code, REPLACED the old; one code a minute per sign-up, 3 emails an hour per address, per-IP limit; unknown, used or expired → verify's one 404), `FirmSignUp.resend`, `SignUpIdentity.reissue` (local and Cognito: a new code for the same registration, the end unchanged).
+Tests: tests/check_cluster_ad2_signup_verify.ts
