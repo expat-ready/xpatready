@@ -117,3 +117,46 @@ Verdict: Approve e4369f628d15d2531ee49d9ad0f377f1a09db61e
 
 ### Builder's answer (round 2)
 * Nit (literal selector at W10): fixed, `${shell.SEL.userMenu} [data-sign-out]` with the raw click kept; PF-4br 40/40 (`pressed: true, ends: 0`).
+
+## Round 3: diff only, a push after Approve (1a6f67b33d → a882b9cacf)
+Head reviewed: `a882b9cacf52ef6b42413f95e44d1aecd55294d0`. Scope (REVIEW.md §6, P-277, P-293): this lane's own commits since the last Approve, fa7addb6db, 32eed2a670, 2b57368389, 3b7561869f, ae57ad24d3, d07f28acee, 98a0175ec8 and a882b9cacf, plus this lane's own resolutions in the merges d6a2679bd7, 987fd9bff9, 7b93cf97a3 and bd13ad38dc, read with `git show --cc`. What came from main and #7786 (UI-4b, reviewed separately) is left out. Round count: a push after Approve counts as a round (P-293). Whether this one needs a `Lead allows round 3:` line is the tech lead's call, since the tech lead sent it. While I was reviewing, the worktree moved to 987f823b7f, a merge of UI-4b f77a4e04d2. It touches only `review-ui4b.md`, so the app code I ran is a882b9cacf's.
+
+**Summary: 0 Important, 2 Nit, 0 Pre-existing.** This is not a risky PR under REVIEW §5: one web file, tests and records.
+
+### The drawer change (`web/src/modules/platform/menu-drawer.tsx:34-59`): root cause, sound
+* **A hidden tab never holds the scroll lock or inert (B-M1).** `open: drawn` (`:59`) goes false when the tab hides. `MenuDrawer` then returns null, and its effect's cleanup (`:92`) puts back `overflow` and `inert`. React runs every cleanup before any new effect in a commit, so a tab handing over to another tab whose drawer is open cannot leave `overflow` wrong. The resize effect is also gated on `drawn` (`:42`, `:58`), so a hidden tab has no listeners. My run, with Availability opened from the user menu while the drawer was open, gave `overflow:""`, `inert:0` and `drawers:0`. B-M1 PASS (`scrollY 600`).
+* **Coming back to a tab hidden with its drawer open.** There are two paths, and I walked both at 390 on my copy:
+  * Browser Back: the drawer is closed. Back is a pop, so the tab's `nav` goes up, `key` changes, and `:33` closes the drawer.
+  * The header's "Open items (1)", then Home: the drawer **comes back** (`overflow hidden`, `inert 1`, `aria-expanded="true"`, focus on its first control, Search). The state hangs together: the button reads "Close menu", Escape closes the drawer and focus returns to "Open menu".
+  * This is acceptable. It is PF-31's rule for dialogs and panels: `Dialog` and `Panel` render `open && shown` (`components/ui/controls.tsx:9`, "keeps its dialogs closed (its state stays)"). Only `MenuRoot` drops its state on hide, and that is for a transient menu. The drawer is a `role="dialog"`, so it now follows the dialog rule. That is a change from round 1's "closes, as MenuRoot", and Nit B below asks for the comment to say so.
+* **Focus and Escape.** Escape is only listened for while the drawer is drawn (`:85-86`, removed in cleanup). An Escape on the new tab left the hidden tab's state alone. When the drawer is drawn again, focus goes into it. If the window was widened while the tab was hidden, `on()` runs at once when the drawer is drawn again (`:56`) and closes it. Widening with the drawer open gave `drawers:0` with focus on the home link (B4 holds).
+* **Loops and stale state.** None. The render-time `setWasShown` is gone, so nothing sets state during render. The only `setOpen(false)` in an effect is the wide-screen branch, and it fires once. `open` can stay true while the tab is hidden, but a move inside that tab, a close or an unmount all end it. eslint on the file: clean.
+* **The flip it fixes.** A quick tap on "Open menu" straight after the page loads now opens the drawer (my probe: `quick tap opens true`). My runs (`run-suites.sh --only`, isolated copies, never :4400): CORP-HIDE-RETAIL **39/39**, UI-3a **27/27**, UI-4b header **30/30**.
+
+### Merge resolutions
+* `frame.tsx`: `<UserMenu name=… role=… keys=… onSignOut=… leaving=… />` stays in `controls` (`:330`), next to main's `menu={pageWho ? <AccountMenu me={pageWho} /> : null}` (`:331`). Right.
+* `tests/check_demo_link.ts`: the BK-384 line keeps both label forms (3b7561869f). The "fail" line is main's, with the UI-5 intro wording. Right. 987fd9bff9, 7b93cf97a3 and bd13ad38dc merged with no conflicts in this lane's files.
+
+### Test commits: intent kept, none can pass vacuously
+* PF-19ms (fa7addb6db): `accountSectionCount` returns ≥1 only for a real entry, read from the side menu or the opened user menu, after a wait for the shell. Unmatched is still read from the side menu at 1440.
+* FO-3s5 and PF-4bs3b (32eed2a670): Calendar is counted through the user menu. In PF-4bs3b, `signOutControl` now proves that the user-menu button is there, not the Sign out entry inside it. UI-3a M2 proves "one Sign out" in that menu (passed on my run), so (a)'s intent, signed in at /home with the frame, still holds.
+* BK-384 N3 (2b57368389): reads `data-account-section` from the open user menu and requires both `/account` and `/account/availability`. An empty list fails.
+* TAB-ROW (ae57ad24d3): S1 and the 390 loop add the user-menu entries to the list and open each one as a person would. `entries.length >= 4` and `bad.length === 0 && entries.length > 0` still guard the loop. In S6 the wait changed to Leads' link, which is the next click, so it still waits for the frame. FILM-FIRM-PAGES: QA-1315 now counts the user menu's entries too, still "once each" (a duplicate fails, as does a missing entry).
+* CL-A (d07f28acee): `count() === 1` across the user-menu button or a header Sign out button, so two controls fail. Sign out goes through the menu.
+* 98a0175ec8 is records only.
+
+### Findings
+**A. Nit: a comment slid onto the wrong import. A symptom, the same class as round 1's Nit 2.** `tests/check_pf19ms_browser.ts:30`: "// ADOPT-13: Connections sits in the settings hub (Messages)" now trails the `shell` import. It belongs on `hubHas` (`:29`). Fix: move it back to `:29`.
+**B. Nit: the comment does not say what happens when the tab comes back.** `web/src/modules/platform/menu-drawer.tsx:34-37` explains why the drawer is not closed when its tab hides. It does not say the drawer is drawn again when the person comes back to the tab (unless they went Back), or that this is PF-31's rule for dialogs and panels (`open && shown`, state kept) rather than MenuRoot's. Fix: add one clause, for example "as PF-31's Dialog and Panel: the state stays, so coming back to the tab shows it again".
+
+### Journey test (reviewer role; only the drawer change)
+Persona: the Sample firm's Owner on a phone, 390×844.
+* J1: tap "Open menu" straight after Home loads. Passed.
+* J2: with the drawer open, choose Availability in the user menu. The page scrolls. Passed.
+* J3: Back to Home. The drawer is closed. Passed.
+* J4: come back through "Open items", then Home. The drawer is shown as it was left, and Escape closes it with focus on "Open menu". Passed.
+* J5: widen to 1440 with the drawer open. It closes and focus goes to the home link. Passed.
+
+There were no page errors, and nothing was written, so there was no data underneath to read. Round 1's table stands for everything else. Feedback and state stays 1: J4's drawer agrees with its button. **Journey score: 9½/10, pass.** Not tested: a real screen reader, a real phone, and an intended user walking it unaided (D17 and D20 stay with the founder).
+
+Verdict: Approve a882b9cacf52ef6b42413f95e44d1aecd55294d0

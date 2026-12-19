@@ -34,7 +34,9 @@ export function useMenuDrawer() {
   // UI-3a break report M1: a tab hidden with its drawer open (a user-menu entry opens a new workspace tab) draws no drawer,
   // so a hidden tab never keeps the page's scroll lock or makes the shown tab inert. The drawer counts as open only while
   // its tab is shown (`open` below), rather than being closed when the tab hides: the workspace can mark the tab hidden for
-  // an instant while it sets up after a page loads, and closing then undid a tap on "Open menu" made in that instant.
+  // an instant while it sets up after a page loads, and closing then undid a tap on "Open menu" made in that instant. So a
+  // person who comes back to the tab finds the drawer as they left it, as dialogs and side panels do under PF-31 (the
+  // drawer is a dialog), not as the dropdown menus do (they close).
   const shown = useTabActive();
   // Wider than a phone (the side column is back): the drawer is never left open behind it.
   const drawn = open && shown;

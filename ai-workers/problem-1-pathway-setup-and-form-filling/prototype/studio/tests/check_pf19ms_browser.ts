@@ -26,8 +26,8 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
-import { hubHas } from "./lib/settings-hub.ts";
-import shell from "./lib/shell.cjs"; // UI-3a: My account's entries are in the user menu (UI-SHELL-TESTS)   // ADOPT-13: Connections sits in the settings hub (Messages)
+import { hubHas } from "./lib/settings-hub.ts";   // ADOPT-13: Connections sits in the settings hub (Messages)
+import shell from "./lib/shell.cjs"; // UI-3a: My account's entries are in the user menu (UI-SHELL-TESTS)
 import { assertFakeMailboxAllowed, FakeMailboxPageController } from "../api/src/platform/messages/mailbox/fake-mailbox-page.ts";
 import { makeMailboxBinding, mailboxFeatureFor } from "../api/src/features/platform-mailbox.ts";
 import { fakeSecretBox } from "../ports/secret-box.ts";
