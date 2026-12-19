@@ -647,3 +647,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Settings, Services with a program picker: after Monday; `-19` removes the dead end without it.
 * Film 1: 5.1 only if `-20` and `-18` are on staging by Sun 12:00, else it is cut; no invoice made behind the screens. Scenes 6 to 10 stay on the prepared copy.
 * R1.72, R1.56, R1.19 were proven with Sample people or through the API. Scores unchanged until qa confirms through the screens; then they are re-ruled.
+
+## 10:15 IST check, Sat 19 Dec
+* **QA-1545 confirmed on staging by the desk** (Claire, 09:56: "the person or the firm is not active"). Second cause: staging's plans hold no Stripe price since migration 20261217130100; `stripe-setup.ts` must run there (founder's word, after https://github.com/expat-ready/xpatready/pull/7883). The "open the Stripe log" way round is dropped. Maple's calendar is connected; its mailbox waits.
+* https://github.com/expat-ready/xpatready/pull/7883 was open as ready with only a plan: its lane is asked to make it a draft.
+* https://github.com/expat-ready/xpatready/pull/7732 red on parts 5, 9, 15, 18, 24: lane woken. https://github.com/expat-ready/xpatready/pull/7786: last check being fixed. https://github.com/expat-ready/xpatready/pull/7779: crumbs fault fixed, approved at a91320f406, new checks running; the 187 px drift is the same on main, so not its fault; my 14:00 ruling stands open. https://github.com/expat-ready/xpatready/pull/7871 in the queue.
+* Booking types on a phone (QA-1541, Major): AREA-MENU-NARROW, after Monday's take.
+* Maple staff accounts are used only through the desk.
