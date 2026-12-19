@@ -31,7 +31,8 @@ const STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "MAIL-LOOK", "design", "after");
 const count = (s: string, needle: string) => s.split(needle).length - 1;
 const attr = (html: string, marker: string) => new RegExp(`<a[^>]*${marker}[^>]*href="([^"]*)"|<a[^>]*href="([^"]*)"[^>]*${marker}`).exec(html)?.slice(1).find(Boolean) ?? null;
-const unescape = (s: string) => s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'");
+// &amp; last, so "&amp;lt;" stays "&lt;" (no double unescape; CodeQL on #7896).
+const unescape = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 const visible = (html: string) => unescape(html.replace(/<head>[\s\S]*?<\/head>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
 
 const firm = { name: "Sample Northwind Immigration", colour: "#1f4e79", footer: "12 Sample Street, Toronto ON\nLicence text (Sample)", logoUrl: null };
