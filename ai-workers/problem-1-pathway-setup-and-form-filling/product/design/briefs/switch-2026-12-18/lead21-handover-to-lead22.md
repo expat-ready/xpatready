@@ -777,3 +777,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **#7889:** push by 17:00 (was 15:30): a person valid in their own firm asking for another firm's line must get 404 in check_csd1_doors and check_csd1u_staff_door, with the door's firm check switched off locally to see it go red. Read documents/staff-door.ts and both suites on the new head. New time given: merged 19:30.
 * **#7890:** push about 15:10, both reds fixed on its copy (usage line; pf28 inputs). Merged 17:30.
 * **Works 108/110** since #7902 merged (R1.98 Partial). Going private: "maybe tomorrow" (founder to the desk); prepare the requirement-text deletion, send nothing.
+
+## 15:11 IST, Sat 19 Dec (check lw76 ended 15:09, exit 66)
+* **RED: #7908, an automatic revert of the header (#7786), is open, labelled urgent, checks running.** It must not merge. Cause given: check_pf19p_platform_mail.ts red once on main b8f2f90277 (run 50465758876, part 14). The queue's draft #7907 passed every check on main with the header in, so it looks intermittent; the failing line is not seen. Main's runs 50469159814 and 50471148212 settle it. Asked the desk for the founder's word to close it.
+* **#7886 merged 15:01** (19703bb6da). **#7779** in the queue since 15:04. **#7890** e27488dd8b: read, line posted, reviewer still to judge the new head. **#7889** not pushed yet; new time given 19:00, needs a push by about 16:45.
+* Correction: **Works is 109/110** (counted on main), not 108.
