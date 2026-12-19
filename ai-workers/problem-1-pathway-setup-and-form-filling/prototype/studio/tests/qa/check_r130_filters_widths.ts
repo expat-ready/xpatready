@@ -19,6 +19,7 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { openLeadFilters } from "../lib/lead-filters.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "qa_r130", Number(process.argv[3] ?? 4473)];
@@ -82,6 +83,7 @@ for (const w of [1440, 1024, 400]) {
   // ---------------------------------------------------------------------------- Leads: Source, Owner, Arrived
   await p.goto(`${BASE}/front-office/leads?view=all`);
   await p.locator(`[data-lead-row="${old.number}"]`).waitFor();
+  await openLeadFilters(p);   // UI-5: the filters sit under Filters
   await p.locator("[data-source-toggle]").click();
   await p.locator('[data-source="Referral"]').click();   // a person's click (check() reads the box before the address update re-renders it)
   await p.locator('[data-source-chip="Referral"]').waitFor({ timeout: 10_000 }).catch(() => undefined);
@@ -184,6 +186,7 @@ await p.screenshot({ path: join(SHOTS, "r130-list-from-after-to.png"), fullPage:
 // The same range typed by a person into the date fields (min/max on a date field do not stop typing).
 for (const [where, from, to, url] of [["List", "Engaged from", "Engaged to", "/front-office/pipeline?view=list"], ["Leads", "Arrived from", "Arrived to", "/front-office/leads?view=all"]] as const) {
   await p.goto(`${BASE}${url}`); await settle(p);
+  if (where === "Leads") await openLeadFilters(p);   // UI-5
   await p.getByLabel(to).fill(day(20)); await settle(p);
   await p.getByLabel(from).fill(day(1)); await settle(p);
   const t0 = Date.now();

@@ -174,7 +174,7 @@ const axe = async (p: Page) => (await new AxeBuilder({ page: p }).include("main"
 try {
   const p = await tab(TR);
   await settled(p);
-  const order = await p.locator("[data-home] > section").evaluateAll((s) => s.map((x) => x.getAttribute("data-needs-you") !== null ? "needs" : x.getAttribute("data-home-bookings") !== null ? "bookings" : x.getAttribute("data-home-tasks") !== null ? "tasks" : "other"));
+  const order = await p.locator("[data-home] section").evaluateAll((s) => s.map((x) => x.getAttribute("data-needs-you") !== null ? "needs" : x.getAttribute("data-home-bookings") !== null ? "bookings" : x.getAttribute("data-home-tasks") !== null ? "tasks" : "other"));
   const listed = await p.locator("[data-home-booking]").evaluateAll((l) => l.map((x) => x.getAttribute("data-home-booking")));
   const n = { needs: await p.locator("[data-needs-you-item]").count(), bookings: listed.length, tasks: await p.locator("[data-home-task]").count() };
   const text = await p.locator("body").innerText();
