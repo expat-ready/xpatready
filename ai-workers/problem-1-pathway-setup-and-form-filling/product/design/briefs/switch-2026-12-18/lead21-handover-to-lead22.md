@@ -457,3 +457,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7826 (UI-3b) has a slot and is in the queue, ~06:25: no finish-list place needed.
 * https://github.com/expat-ready/xpatready/pull/7786 (UI-4b): type error fixed, fresh Approve on c311467e, no red so far. UI-3a (https://github.com/expat-ready/xpatready/pull/7789) carries its branch.
 * https://github.com/expat-ready/xpatready/pull/7779 (UI-10) still red in parts 1, 2, 4, 9; its lane is at work.
+
+## 05:45 IST, 19 Dec (Lead 21), check done 05:43
+* **Nightly (run 50412764114, main 31b19f3b): already red.** "walks batch 1": j_19 (a firm signs up once, with plan and trial) 23 PASS, 1 FAIL; it passed the night before. 12 jobs passed, 25 running at 05:43. QA-SWEEP-FILMRUN was asked to read the log, run j_19 three times on today's main and say which kind of red it is, by 06:45, on branch claude/qa-nightly-1219.
+* qa round 11 is running again on claude/qa-after-merge-20261219-r11b. FILM1-RECOUNT is running (final version due 07:30).
+* https://github.com/expat-ready/xpatready/pull/7779 (UI-10): new head 28d262e0, 12 checks running, none red; rq07b passes 25/25 in the lane's run; one step of check_pf31_multitab_browser.ts (T10 at 375 px) failed there and the lane is on it.
+* https://github.com/expat-ready/xpatready/pull/7786 (UI-4b): 24 checks running, none red. https://github.com/expat-ready/xpatready/pull/7826 (UI-3b): in the queue, ~06:25.
