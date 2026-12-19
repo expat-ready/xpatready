@@ -159,3 +159,55 @@ Diff attacked: `64319841..87e4414c8a` (officer contact, the "no channel posted" 
 **About the code tested:** every run used the committed `87e4414c` code; the new cases' keys were `reapply:<id>`. After the last run (03:24 UTC), an uncommitted edit appeared in this working tree: `after.ts`, with the default key `reapply:<id>:<links+1>` and the stream lookup done only on copy, and `after-checks.ts`, with lapse end dates in the fingerprint. I did not test it.
 - From reading it: P2-S3's "later Re-apply answers the old file" would be fixed. A changed body sent under the same count would still be replayed silently.
 - P2-S1, S2 and C1 to C6 are untouched by it.
+
+## Part 2 round 3 at 447f3a6f
+
+Diff attacked: `1cab9258..447f3a6f`: the refusal root cause (`PUT …/corporate/refusal-root-cause`), its migration, the fee line in `GET …/after`, and `ClientMoneyFeeOfferPort` with its fake and contract. API only. The copy was isolated: `bk_cs98d` on :4451, database `xr_studio_bk_cs98d`, stopped afterwards. The harness was the in-process app of `tests/check_cs98d_lmia_decision.ts` with its part 2 fixtures (stream K2/HI2, RULES2). Four rows were added to the scratch copy's REFUSAL_ROOT_CAUSE list:
+- `rc.old`, which ended in 2021;
+- `rc.future`, which starts in 2099;
+- `rc.other`, whose `applies_to` names another combination;
+- `rc.html`, whose label is markup.
+
+The fake port was called directly. Scratch scripts are in the session scratchpad; nothing was committed. No model calls were made (US$0). Lines are at 447f3a6f, under `prototype/studio/`.
+
+**Blocker:** none. **Major:** none.
+
+**Minor**
+- **R3-m1. A root cause scoped to another stream is accepted.** `refsOf` (`api/src/case-delivery/corporate/advertising-clock.ts:44`, used at `after.ts:230`) filters only by list and date and never reads `applies_to`. Reproduction: on refused file X, `PUT {"code":"rc.other"}` gives **200**, stores `rc.other`, and lists it in `choices`. CHANNEL_KIND reads the list the same way, so the gap only matters when one release holds rules for several streams.
+- **R3-m2. A PUT that changes nothing still writes an audit line.** `after.ts:233-234` writes the row and the audit line unconditionally. Reproduction: `{"code":"rc.wage"}` sent twice gives 2 lines "Refusal root cause recorded (rc.wage)", the second with `from: rc.wage, to: rc.wage`. `{"code":null}` sent twice gives 2 lines "Refusal root cause cleared", the second with `from: null, to: null`. The trail shows decisions that never happened.
+- **R3-m3. Two sessions overwrite each other silently.** There is no version or expected value. Reproduction: 6 concurrent PUTs with `rc.wage`, `rc.ads`, `rc.wage`, `rc.ads`, `null` and `rc.wage` all give 200. They run one after another under the row lock, and the stored value ends as whichever came last (here `null`, not the last one sent). No caller is told its choice was replaced. The audit's from/to keeps the history.
+- **R3-m4. A stored code that the release later retires reads with label null.** After `rc.ads` was stored, its row was given `effective_to` 2021-06-01 in the pinned snapshot. `GET …/after` then gave `refusal.rootCause: {"code":"rc.ads","label":null}` (`after.ts:205`), and `rc.ads` was missing from `choices`. Sending the same code again gives 422 `UNKNOWN_ROOT_CAUSE`, so the screen can show the raw code but cannot let staff re-confirm it. Read the label regardless of date, or say "retired".
+- **R3-m5. On a release with no REFUSAL_ROOT_CAUSE list, the read still offers the action.** On a refused file of the part 1 stream (RULES has no list), `GET …/after` gives `choices: []` with `can.recordRootCause: true` (`after.ts:208`). Every code then gives 422 "The release carries no refusal root-cause list." `can` should also require a non-empty list.
+- **R3-m6. The `GovernmentFeeOffer` description check is looser than the invoice line check in the same file.** It refuses only code points below 32, 127, U+2028 and U+2029 (`ports/client-money.ts:240`). The invoice line description at `:53` also refuses a lone surrogate, which "was a 500 at the audit line's jsonb". Reproduction on `fakeFeeOffers`: these descriptions all give `offered:true`:
+  - `"fee \ud800"` (a lone surrogate);
+  - `"a\u0085b"` (NEL);
+  - `"a\u009bb"` (a C1 CSI);
+  - `"fee \u202Egnp.exe"` (a right-to-left override);
+  - `"\u200B\u200B"` (zero-width spaces only).
+
+  A real adapter that stores the line as the invoice lines are stored would throw on the lone surrogate, against the port's "refused, never thrown". The contract (`ports/contracts/client-money-fee-offer-port.contract.ts`) has no case for it, so an adapter can pass the contract and still fail this way.
+- **R3-m7. The port neither checks nor pins `caseId`.** An offer with a random `caseId` that belongs to no file of the firm gives `offered:true`. The port's text only promises that "a company that is not the firm's" is refused, and the contract tests only the company. The FO-7b adapter is free to attach a fee line to any case id. State in the port and the contract whether `caseId` must be the firm's.
+
+**What held**
+- **Firm walls and keys.** Firm B gets 404 "No such LMIA file in your firm" (and a random UUID the same), with nothing stored. Firm A gets 404 for a random UUID, for `not-a-uuid`, and for an ordinary case with no `corp_job`. user-O gets 403 `MISSING_PERMISSION` naming `agent/case:record-decision`. With no token or a forged token the answer is 401. POST and PATCH on the path give 404 (route not found). A bad body from firm B gives 400 before the lookup, the same for any id, so nothing leaks (as part 1's C2).
+- **Codes.** These give 422 `UNKNOWN_ROOT_CAUSE` with nothing stored: a REGION code (`sp…`), a CHANNEL_KIND code (`hw.bank`), the retired `rc.old`, `rc.future`, `RC.WAGE` (codes are exact) and an 80-character unknown code.
+- **Bodies.** These give 400 `INVALID`:
+  - 81 characters, 100,000 characters, a trailing space, `rç.wage`, `""` and `5`;
+  - a missing `code`, an array body;
+  - the extra keys `firmId`, `label` and `__proto__` (the body is strict).
+
+  `PATCH …/job {"refusalRootCauseRef":…}` gives 400 (unrecognised key), so the column has no second way in.
+- **File state.** These give 409 `NOT_REFUSED`, including for `null`: undecided (M3 and fresh X), unsubmitted, approved (M2), and withdrawn then reopened (its only row is WITHDRAWAL). These give 409 `CASE_CLOSED` for both set and clear: refused then closed, and withdrawn. Refused, closed and reopened accepts the cause (200); this agrees with `can.recordRootCause`, and Re-apply on that file gives 409 "live again". The decision cannot change after the cause is set: the LMIA decide route gives 409 `ALREADY_DECIDED`, and the general decide gives 404 before `USE_LMIA_DECISION` (part 1's R2-C3). Re-apply copies an explicit list of fields, so the new file never carries the cause (`after.ts:296`). An upper-case case id gives 200 on the right row. The step is unchanged (DECISION). Markup in a label is returned as JSON text only.
+- **Fee line.** `GET …/after` always gives `unitMinor`, `amountMinor` and `currency` as null, with "Processing fee: not known…" and `onInvoice:false`. The words are "Not on an invoice…" when no port is bound and "Not offered…" when the fake is bound. No amount is typed in code (`feeOf`, `after.ts`). Firm B gets 404; user-O can read it (200).
+- **Fake port amounts.** These give `INVALID`, never a throw:
+  - quantity -1, 0, 100,001, 1.5, NaN, Infinity and `"2"`;
+  - unit -1, 10.5, and `MINOR_MAX` × 2 (overflow);
+  - `EUR`, `cad`;
+  - NUL, newline, BOM-only and spaces-only descriptions, and 501 characters;
+  - extra `firmId` or `amountMinor` fields, a short key, a key with spaces, and firm `"x"`.
+
+  These give a line: 100,000 × 21,474 = 2,147,400,000 (within the limit), and a 0 unit (the same rule as the invoice line at `:55`). Lines are always GOVERNMENT_FEE with `ratePpm` 0 and `taxMinor` 0, and a `ratePpm` sent in is refused.
+- **Fake port idempotency.** The same key and offer replay one line, even with surrounding spaces or upper-case company and case ids. The same key with a different description case or unit gives `KEY_REUSED`. The same key from firm B is a separate line. An upper-case firm id replays firm A's line. A key first sent with an invalid offer can later be used by a valid one. 3 concurrent sends of one key give one line. Changing `lines` or a returned line does not change the stored line.
+- **Migration.** `refusal_root_cause_ref` is text and nullable, with no default, and is applied on a fresh copy (`_prisma_migrations` finished). It is purely additive, and `corp_job` keeps its 4 indexes.
+
+**Builder's answers (part 2 round 3):** R3-m2, R3-m5, R3-m6 fixed with tests (the description check now matches LineIn and money_text_ok; one contract case). R3-m1: rows are frozen per combination at release (engine/snapshot.ts), so a pinned file never holds another stream's row; left as is. R3-m3, R3-m4: left as is (audited; a retired code is kept and shown). R3-m7: left to FO-7b's adapter, named in the PR Notes.

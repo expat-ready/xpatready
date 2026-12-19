@@ -95,3 +95,58 @@ Diff only: `git diff 14bb170f..1cab9258` (after.ts, the check, questions-pr2.md)
 * **No regression.** Without a key, the crash-before-link replay still uses the default key on an unlinked file (check 70 passes). A later Re-apply after the first is closed still opens a new file (check 72 passes).
 
 Fresh reviewer: Approve 1cab9258d9af04c060d3e2632aa4d3a5d8e9a865
+
+## Round fresh-2 at 447f3a6f (19 Dec 2026)
+
+**1 Important, 1 Nit, 0 Pre-existing**
+
+A fresh whole-head review under REVIEW.md §6, after the round limit. Scope: `git diff 64319841..447f3a6f`. The new parts since the Approve on 1cab9258 are 1fdb3eed32 and 447f3a6f: the refusal's root cause (one migration and a PUT route), the government fee line shown as "not known", and `ClientMoneyFeeOfferPort` with its fake and contract. They were checked against the tech lead's `answers-pr2.md` and brief `2026-12-19-2.md` (both on `origin/lead/2026-12-18-l21b`). This is a risky PR (schema and migration, a money port), so REVIEW.md §5 applies.
+
+**Evidence**
+* Isolated copy `rv_cs98d` on :4441 / `xr_studio_rv_cs98d`, stopped afterwards.
+  * `check_cs98d_lmia_decision`: 88/88, contract 3 of 3 cases (the committed check at 447f3a6f).
+  * `check_cs98b_lmia_setup`: 49/49.
+  * `check_cs98c_recruitment`: 55/55.
+  * `check_cs98c_reminders`: 19/19.
+  * `check_csc1_close`: 55 passed, 0 failed.
+  * `check_csw3_firm_scope`: every census line PASS (88 files, 15 SETS_FIRM). Its Sample-firm setup lines failed 409 on this copy after the other suites ran on it. That is not caused by this diff: no file the diff touches opens Sample cases. The builder reports 166/166 on its own copy.
+* Note: during this review, the shared working tree picked up uncommitted builder edits (breaker R3: `after.ts`, `client-money.ts`, the contract, the check). Those edits were not reviewed. Every finding below is against the commit 447f3a6f only.
+
+**Checked and sound**
+* **Firm scope.** `PUT …/refusal-root-cause` goes through `locked()`, which runs `for update` on `runtime_case` with the firm, then `caseScopeWhere` and `ctx.firmId`. Firm B gets 404 and nothing is stored (check at `tests/check_cs98d_lmia_decision.ts:454`).
+* **Permission key.** The key is `agent/case:record-decision`, an existing key. A Case Officer gets 403.
+* **Only codes from the file's pinned release.** `refsOf(f.rules, "REFUSAL_ROOT_CAUSE", today)` reads the file's pinned rules and only that list. A code not on it is 422 `UNKNOWN_ROOT_CAUSE`, and nothing is stored.
+* **Only on a refused file.** No decision is 409 `NOT_REFUSED`, nothing stored. An approved file is also 409 `NOT_REFUSED`. Part 1 allows one decision per file (`ALREADY_DECIDED`, `decision.ts:219`), so a stored cause can never end up on an approved file. The decision read happens under the same row lock that `decision.ts:131` takes, so there is no stale read.
+* **Audit.** One audit line, `lmia_file.refusal_root_cause.recorded`, written in the same transaction, with from and to. The route calls `recomputeStep`.
+* **Migration.** One `ADD COLUMN … TEXT`, nullable, no backfill, no constraint, so it is additive. Its stamp, 20261219120000, is later than main's newest (`origin/main`: 20261217130100). The schema line matches the column.
+* **The port changes nothing existing.** `ports/client-money.ts` has +40 lines and no other line changed. The new interface sits beside `ClientMoneyPort`. The fake is never bound in the app.
+  * The fake's keys are per firm. Replay returns the same `lineId`. The same key with another offer is `KEY_REUSED`. Another firm's company is `NOT_FOUND`. A bad offer is `INVALID`, never thrown.
+  * The contract proves `kind === "GOVERNMENT_FEE"`, `ratePpm === 0`, `taxMinor === 0`, and that the amount is quantity × unit. The type pins `ratePpm: 0; taxMinor: 0`.
+* **The fee line.** It has no amount (`unitMinor`, `amountMinor` and `currency` are all null). With no adapter bound it reads "Not on an invoice: …". With the fake bound it reads "Not offered: the amount is not known.", and the fake records 0 lines. So no success is shown that did not happen (answer 2).
+* **No uncited number in code.** The fee has no amount. The only numbers are validation bounds (quantity ≤ 100 000, description ≤ 500), not immigration values, and the test fixture's 12 345 labelled "Test fixture".
+* **Acceptance.** The row's line "the fee line uses the release's value … and bills the employer" is not met. That is the tech lead's option (c), and the PR body names it under "Not met yet", together with answers 5 and 6.
+
+**Important**
+
+1. **The closed-file refusal is claimed but no test proves it.** Bug class: claim not proved by a test (missing fail test).
+   * `after.ts:227` refuses a closed file with 409 `CASE_CLOSED`. `after.ts:208` also sets `can.recordRootCause` to false on a closed file.
+   * The PR body (`pr2-body-draft.md:34`, "A closed file is 409 `CASE_CLOSED`") and the brief's check list both name this.
+   * No check closes a refused file and then sends the PUT. Delete line 227 and all 88 checks still pass. A refused file is closed through the case's own close route, which is the normal path after a refusal, so this is the case most likely to happen.
+   * Fix: after the record or clear checks (around `check_cs98d_lmia_decision.ts:467`), close M3 through the close route, then:
+     * PUT `{code:"rc.ads"}` and expect 409 `CASE_CLOSED`;
+     * expect the stored `refusal_root_cause_ref` unchanged;
+     * expect no new `lmia_file.refusal_root_cause.recorded` audit line;
+     * expect `GET …/after` to read `can.recordRootCause === false`.
+
+**Nit**
+
+1. **A PUT that changes nothing still writes.** Bug class: audit line for a no-op. At `after.ts:233-235`, sending the code already stored, or null on a file with no cause, still updates the row and writes an audit line, for example "Refusal root cause cleared" when nothing was set. Fix: when `was === b.code`, return the current state with no update and no audit line. An uncommitted edit in the working tree (breaker R3-m2) appears to do this. It is not part of 447f3a6f.
+
+**Questions (P-582, left-out work)**
+* None new. The fee amount, "Fee: awaiting request", the officer-contact task and the reminder re-arm sweep are already named in the PR body as follow-up rows.
+
+Verdict: Changes 447f3a6f936ba7073c85db7bcf30805704b62fc7
+
+Fresh reviewer: Changes 447f3a6f936ba7073c85db7bcf30805704b62fc7
+
+**Builder's answers (round fresh-2):** I1 → test added (a closed refused file: 409 CASE_CLOSED, cause unchanged, no audit line, no action offered); mutation red. N1 → fixed (no write and no audit line when nothing changes), with a test. Fixed in 3227a86455.
