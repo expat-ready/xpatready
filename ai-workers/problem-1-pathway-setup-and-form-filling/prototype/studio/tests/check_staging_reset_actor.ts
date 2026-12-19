@@ -137,6 +137,7 @@ ok("7. no token is printed: each is masked and kept in files under a private tem
 const STUB = String.raw`#!/usr/bin/env bash
 # a stand-in for the AWS CLI: the staging stack's answers (Sample ids), and run-task records its overrides
 args="$*"; file=""
+[ -n "$STUB_CALLS" ] && echo "$1 $2" >> "$STUB_CALLS"
 for a in "$@"; do case "$a" in file://*) file=$(printf %s "$a" | sed "s|^file://||");; esac; done
 case "$1 $2" in
   "sts get-caller-identity") echo 123456789012;;
@@ -150,14 +151,15 @@ case "$1 $2" in
   *) echo "stub aws: not expected: $1 $2" >&2; exit 1;;
 esac
 `;
-const runJob = (dry: "0" | "1") => {
-  const dir = mkdtempSync(join(tmpdir(), "reset-job-")), out = join(dir, "overrides.json");
+const runJob = (dry: "0" | "1", stripe: "0" | "1" = "0") => {
+  const dir = mkdtempSync(join(tmpdir(), "reset-job-")), out = join(dir, "overrides.json"), calls = join(dir, "calls.txt");
   try {
     writeFileSync(join(dir, "aws"), STUB); chmodSync(join(dir, "aws"), 0o755);
-    const r = spawnSync("bash", [join(STUDIO, "tools", "staging-reset-task.sh")], { encoding: "utf8", timeout: 120_000, env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, RESET_DRY_RUN: dry, STUB_OUT: out } });
+    const r = spawnSync("bash", [join(STUDIO, "tools", "staging-reset-task.sh")], { encoding: "utf8", timeout: 120_000, env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, RESET_DRY_RUN: dry, RESET_STRIPE_SETUP: stripe, STUB_OUT: out, STUB_CALLS: calls } });
     let o: { containerOverrides?: { name?: string; command?: string[]; environment?: { name: string; value: string }[] }[] } | null = null;
     try { o = JSON.parse(readFileSync(out, "utf8")); } catch { /* the job did not reach run-task */ }
-    return { code: r.status, log: `${r.stdout}${r.stderr}`, o: o?.containerOverrides?.[0] ?? null };
+    let made = ""; try { made = readFileSync(calls, "utf8"); } catch { /* no call */ }
+    return { code: r.status, log: `${r.stdout}${r.stderr}`, o: o?.containerOverrides?.[0] ?? null, calls: made.split("\n").filter(Boolean) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 };
 for (const dry of ["0", "1"] as const) {
@@ -171,6 +173,17 @@ for (const dry of ["0", "1"] as const) {
     ok("8. real run: no token or password is printed", !/h\.(author|reviewer|approver)\.s|pw-[arp]\b/.test(log), log.slice(-600));
   }
 }
+
+// TRIAL-START staging part (review m1 on #7899): with the Stripe set-up ticked, the job signs nobody in (no Secrets
+// Manager or Cognito call), hands the task no environment, and the task's command carries --stripe-setup (and
+// --dry-run only on a dry run); unticked, the reset's command carries no --stripe-setup.
+for (const dry of ["0", "1"] as const) {
+  const { code, log, o, calls } = runJob(dry, "1"), cmd = o?.command ?? [];
+  ok(`8. Stripe set-up, ${dry === "1" ? "dry" : "real"} run: no content staff signed in (no Secrets Manager or Cognito call), no environment override, the command has --stripe-setup${dry === "1" ? " and --dry-run" : " and no --dry-run"}`,
+    o !== null && !calls.some((c) => /^(secretsmanager|cognito-idp) /.test(c)) && (o.environment ?? []).length === 0 && cmd.includes("--stripe-setup") && cmd.includes("--dry-run") === (dry === "1"),
+    { code, cmd, calls, env: o?.environment, log: log.slice(-800) });
+}
+{ const { o } = runJob("0"); ok("8. the reset unticked: its command carries no --stripe-setup", o !== null && !(o.command ?? []).includes("--stripe-setup"), o?.command); }
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

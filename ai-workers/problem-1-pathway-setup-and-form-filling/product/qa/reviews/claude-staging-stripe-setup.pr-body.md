@@ -14,14 +14,16 @@ With the box ticked, the same staging task runs the same refusals inside the tas
 The TRIAL-START lookup key v2 (`xr-plan-<code>-<interval>-v2`) is in #7890. This PR runs whichever `stripe-setup.ts` is on main. Run it after #7890 merges, so the prices are made under v2.
 
 **Checks and results** (each command and its exit code):
-* `tsx tests/check_staging_reset_refusals.ts`: 34 passed, exit 0. New: `--stripe-setup` parses and passes the dry run on as `--dry-run`, and without `--dry-run` passes none. Fail cases: `--stripe-setup` alone (no expectations) and a misspelt `-stripe-setup` are refused. Without the flag the arguments are exactly as before.
-* `tsx tests/check_staging_reset_actor.ts`: 32 passed, exit 0. Check 7 now also holds: a Stripe set-up run hands the task no session.
+* `tsx tests/check_staging_reset_refusals.ts`: 35 passed, exit 0. New in round 2: the real process with `--stripe-setup` is refused before the set-up starts (production → exit 2 "Refused (environment)"; not an ECS task → exit 2 "Refused (account)"; no `stripe set-up:` line). New: `--stripe-setup` parses and passes the dry run on as `--dry-run`, and without `--dry-run` passes none. Fail cases: `--stripe-setup` alone (no expectations) and a misspelt `-stripe-setup` are refused. Without the flag the arguments are exactly as before.
+* `tsx tests/check_staging_reset_actor.ts`: 35 passed, exit 0. Check 7 now also holds: a Stripe set-up run hands the task no session. New in round 2: the job run with a stub `aws` and the box ticked makes no Secrets Manager or Cognito call, gives the task no environment, and puts `--stripe-setup` on the command (`--dry-run` only on a dry run); unticked, there is no `--stripe-setup`.
 * `PLATFORM_ENVIRONMENT=test tsx tools/staging-reset.ts --expect-account 123456789012 --expect-role xr-staging-AppTaskTaskRoleX --dry-run --stripe-setup` (not an ECS task) → "Refused (account): this task's AWS account is not readable … Nothing was written.", exit 2. With `PLATFORM_ENVIRONMENT=production` → "Refused (environment) …", exit 2. The set-up never starts.
 * `bash -n tools/staging-reset-task.sh`: exit 0. The workflow parses as YAML (workflow-lint runs actionlint in CI).
 * `npm run -s typecheck`: PASS, no new type errors (15 known).
 
 Mutation: a Stripe set-up run hands the task the content sessions (`if $dry == 1 then {} else` restored) -> tests/check_staging_reset_actor.ts fails (exit 1)
 Mutation: --stripe-setup dropped from the known flags -> tests/check_staging_reset_refusals.ts fails (exit 1)
+Mutation: the set-up started before the refusals (staging-reset.ts) -> tests/check_staging_reset_refusals.ts fails (exit 1)
+Mutation: the content-staff sign-in done with the box ticked (staging-reset-task.sh `if true`) -> tests/check_staging_reset_actor.ts fails (exit 1)
 
 **Before and after:** nothing visible. The Actions form gains one checkbox, "The Stripe set-up instead of the reset", unticked.
 
@@ -50,7 +52,7 @@ What could break: nothing unless the box is ticked; then only staging's `platfor
 
 (b) **Does the repository show a Stripe test webhook for `/api/hooks/stripe` with the events this needs?** Cannot tell from the code.
 * No code or runbook creates a Stripe webhook endpoint for staging.
-* The service requires `PLATFORM_STRIPE_WEBHOOK_SECRET` (a `whsec_…`, `config/settings.ts:58`, required) from `xr/staging/PLATFORM_STRIPE_WEBHOOK_SECRET` (`deploy/cdk/lib/service.ts:72`, `deploy/RUNBOOK-secrets.md:19`). So staging holds some `whsec_` value, but the code cannot say which endpoint it signs for.
+* The service requires `PLATFORM_STRIPE_WEBHOOK_SECRET` (a `whsec_…`, `api/src/platform/config/settings.ts:58`, required) from `xr/staging/PLATFORM_STRIPE_WEBHOOK_SECRET` (`deploy/cdk/lib/service.ts:72`, `deploy/RUNBOOK-secrets.md:19`). So staging holds some `whsec_` value, but the code cannot say which endpoint it signs for.
 * The page to look at: Stripe Dashboard, **test mode** › Developers › Webhooks (Workbench › Webhooks). There should be an endpoint `https://<staging host>/api/hooks/stripe` whose signing secret is the value in `xr/staging/PLATFORM_STRIPE_WEBHOOK_SECRET`.
 * It needs these events (`webhook.ts:91` handles `customer.subscription.*`, `invoice.*` and `checkout.session.*`):
   * for TRIAL-START: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`;
@@ -58,6 +60,14 @@ What could break: nothing unless the box is ticked; then only staging's `platfor
 * Recommendation: the founder checks that page once before the first real run, and if there is no endpoint, adds it there and stores its `whsec_` in that secret.
 
 (c) **Order of runs.** Recommendation: after #7890 merges, a dry run first (`stripe_setup` ticked, `dry_run` ticked). Read its `price …` and `CONFLICT` lines in the step summary, then one real run (`dry_run` unticked). All three are the founder's steps; this lane runs nothing on staging.
+
+**Review rounds.**
+* Round 1 on `7bb055d4609d121b3fd1bbb4a0e5362f4207e0cf`: a fresh reviewer gave Approve, with 0 Major and 3 minor findings (`claude-staging-stripe-setup.review.md`). They also ran the parent end to end with ECS's credentials faked: the refusals passed, the child set-up started and refused a missing key and a live key (exit 2), and the parent passed the code on.
+* Fixed in round 2:
+  * m1: a process test for refusals before the set-up.
+  * m2: the job run with the box ticked: nobody signed in, no environment.
+  * m3: the workflow's summary header names the set-up, and its exit-1 message speaks of the set-up, not of a reset step.
+  * Also: the settings path in (b) corrected.
 
 **Done when:** the input is on main (founder merge); a dry run on staging lists each plan's two prices with no conflict; a real run writes the price ids; and on staging a new firm's "Start free trial" reaches Stripe's page (the TRIAL-START staging walk).
 

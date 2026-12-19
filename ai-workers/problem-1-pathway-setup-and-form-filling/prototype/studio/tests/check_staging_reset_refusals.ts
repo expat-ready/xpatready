@@ -79,6 +79,16 @@ ok("args: --stripe-setup parses, and passes the dry run on to the set-up as its 
     && typeof ssReal !== "string" && !ssReal.dryRun && !stripeSetupArgs(ssReal).includes("--dry-run"), { ss, ssReal });
 ok("args fail: --stripe-setup still needs both expectations, and a misspelt -stripe-setup is refused", typeof resetArgsOf(["--stripe-setup"]) === "string" && typeof resetArgsOf(["--expect-account", STAGING, "--expect-role", "r", "-stripe-setup"]) === "string");
 ok("args: without --stripe-setup the reset is as before (no stripeSetup field)", typeof ssReal !== "string" && !("stripeSetup" in (resetArgsOf(["--expect-account", STAGING, "--expect-role", "r"]) as object)));
+// Review m1 on #7899: the refusals run before the set-up, in the real process: production → refused (exit 2), and the
+// set-up never starts (it would print "stripe set-up:").
+{
+  const run = (env: Record<string, string>) => spawnSync(join(import.meta.dirname, "..", "node_modules", ".bin", "tsx"), ["--tsconfig", "api/tsconfig.json", "tools/staging-reset.ts", "--expect-account", STAGING, "--expect-role", "xr-staging-AppTaskTaskRoleX", "--stripe-setup"],
+    { cwd: join(import.meta.dirname, ".."), encoding: "utf8", timeout: 60_000, env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env } });
+  const prod = run({ PLATFORM_ENVIRONMENT: "production", PLATFORM_STRIPE_SECRET_KEY: ["sk", "test", "x".repeat(24)].join("_") }), off = run({ PLATFORM_ENVIRONMENT: "test", PLATFORM_STRIPE_SECRET_KEY: ["sk", "test", "x".repeat(24)].join("_") });
+  ok("process: --stripe-setup is refused before the set-up starts: production → exit 2 (environment); not an ECS task → exit 2 (account); no \"stripe set-up:\" line either time",
+    prod.status === 2 && /Refused \(environment\)/.test(prod.stderr) && off.status === 2 && /Refused \(account\)/.test(off.stderr) && !/stripe set-up:/.test(prod.stdout + prod.stderr + off.stdout + off.stderr),
+    { prod: [prod.status, prod.stderr.slice(0, 200)], off: [off.status, off.stderr.slice(0, 200)] });
+}
 ok("ARN: a role ARN gives its account and name", JSON.stringify(roleOf(`arn:aws:iam::${STAGING}:role/xr-staging-TaskRole`)) === JSON.stringify({ account: STAGING, role: "xr-staging-TaskRole" }));
 ok("ARN: a path is not the name", roleOf(`arn:aws:iam::${STAGING}:role/service/xr-staging-TaskRole`)?.role === "xr-staging-TaskRole");
 ok("ARN: an assumed-role ARN gives the role, not the session", roleOf(`arn:aws:sts::${STAGING}:assumed-role/xr-staging-TaskRole/abc123`)?.role === "xr-staging-TaskRole");
