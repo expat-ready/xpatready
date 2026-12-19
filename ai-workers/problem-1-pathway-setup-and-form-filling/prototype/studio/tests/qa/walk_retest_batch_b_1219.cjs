@@ -25,7 +25,6 @@ const ok = (id, name, pass, detail = "") => { results.push(pass); console.log(`$
       const dupes = names.filter((n, i) => names.indexOf(n) !== i);
       ok("QA-288", `the copies' Download buttons each have their own name @${w}`, names.length > 1 && dupes.length === 0, `${names.length} buttons, ${dupes.length} repeated; e.g. "${names[0]}"`);
       ok("QA-288", `each Download name names a form (IMM …) and a person @${w}`, names.length > 0 && names.every((n) => /\b[A-Z]{3} \d{4}\b/.test(n) && / for \S/.test(n)), names.slice(0, 3).join(" | "));
-      const blocks = p.locator("section, div").filter({ has: p.getByRole("heading", { name: "Print and sign in pen" }) });
       const heads = await p.getByRole("heading", { name: "Print and sign in pen" }).count();
       let header = "", mail = "";
       if (heads) {
