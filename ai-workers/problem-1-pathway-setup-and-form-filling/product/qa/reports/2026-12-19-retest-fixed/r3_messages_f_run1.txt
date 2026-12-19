@@ -1,0 +1,15 @@
+PASS  QA-811 fail: an email refused 5 times ends FAILED and raises one send_failed alert naming the firm and the message (ids only) — {"id":"29174ce9-9ecb-4d3d-a4a1-463ed92991dd","end":{"state":"FAILED","stateReason":"send failed"},"alerts":[{"kind":"send_failed","detail":{"rule":"PF-19b.send_failed","firmId":"7ac1c96c-fb31-40e9-b7d2-181a1f2c2f59","entity":"msg_outbox","entityKey":"29174ce9-
+PASS  QA-811 pass: an email the provider takes raises no send_failed alert — {"id":"9fbc0002-2580-40e5-8356-34ed26307e9f","end":{"state":"SENT","stateReason":null},"alerts":[]}
+PASS  QA-571 fail: the host the booking moved away from gets one email with the event's cancel (METHOD:CANCEL, the same UID as the new host's) — [["Consultation moved to another host","METHOD:CANCEL"]]
+PASS  QA-571 pass: the new host gets the REQUEST, as before, with the meeting link — ["Consultation has moved: Monday, December 21, 2026 at 8:30 p.m. (America/Toronto)"]
+PASS  QA-571 fail (review I2): the old host's cancel never carries the new meeting link, in its words or its calendar file — ["DESCRIPTION:Video call. Your join link will follow."]
+PASS  QA-571 pass: a move that keeps its host sends that host one moved email (REQUEST), no cancel — ["Consultation has moved: Tuesday, December 22, 2026 at 9:30 p.m. (America/Toronto)"]
+PASS  QA-915 fail: the confirmation goes to the person who booked, though the booking's person changed before its job ran — {"booker":["Your Free consultation (Sample) is booked"],"other":[]}
+PASS  QA-915 pass: it names the booker (their given names in its greeting) — "Hello Bmfbooker,\n\nYour Free consultation"
+PASS  QA-626 setup: the first person's unsubscribe (the real door) stops marketing to the second person at the address — {"before":{"allowed":false,"reason":"ADDRESS_UNSUBSCRIBED","purpose":"MARKETING"}}
+PASS  QA-626 fail: after the message row loses its address, the address-wide stop still holds (ADDRESS_UNSUBSCRIBED) — {"allowed":false,"reason":"ADDRESS_UNSUBSCRIBED","purpose":"MARKETING"}
+PASS  QA-626 pass: the withdrawal keeps the address's mark, never the address itself (no '@' in source_ref) — "msg_address:sha256:27887b8a17df37af1ed93e2d565810922e74bcd84fa0075b5942fd2ef2837f46"
+PASS  QA-626 pass (review I3): the withdrawal's audit line names only the kind of mark ("msg_address"), never its hash or the address — "{\"via\": \"UNSUBSCRIBE\", \"count\": 1, \"firmId\": \"7ac1c96c-fb31-40e9-b7d2-181a1f2c2f59\", \"channel\": \"EMAIL\", \"purpose\": \"MARKETING\", \"sourceRef\": \"msg_address\", \"subjectId\": \"790ea8da-3ab8-44ae-ae39-5164c9b2c2b6\", \"via_after\": \"UNSUBS
+
+12/12 passed
+PASS  bulk Minor lane F: 0 failed
