@@ -214,4 +214,61 @@ line to the PR body.
 Verdict: Approve. No Important is open, and round 1's Major is fixed at the root with a test. The three Nits are for the
 builder to fix or answer and do not block.
 
-Reviewer: Approve df90e97f26deb0b3f82348aac80eee2b2aa1e739
+Round 2's verdict line was Approve on df90e97f26deb0b3f82348aac80eee2b2aa1e739 (head at that time).
+
+## Round 3 (diff since 82ce895373)
+
+Diff-only review of the push after round 2's Approve (P-293: it counts as a round), fresh context. Head
+f518baedbebb42802553ef1eda00803b4cf659d5. Read: `git diff 82ce895373 186a88fff5`, `git diff 186a88fff5^ f518baedbe --
+tests/check_trial_start_browser.ts`, and the merge 989d69c575 by `--stat` against 82ce895373 and against origin/main.
+Nothing outside this diff is raised.
+
+Process note: REVIEW.md asks for the tech lead's `Lead allows round 3:` line before a third round. This file and the PR
+records at this head have none. The Lead asked for this review; that line should be added to the record.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+Journey test (journey-test skill, reviewer role): **not run, no score.** This round is two one-line changes and a merge
+with no app change from this PR, and the task said not to change or start anything beyond the two commands below.
+
+### What changed, checked
+
+- **186a88fff5 `api/src/platform/firms/signup.ts:28`:** drops `firmScope` from the `../firm-scope.ts` import. No other
+  use of `firmScope` is left in the file (grep), and the module is still imported for `asBypass`, `touchFirm`,
+  `touchFirms`, `touchPlatform`, so no load-order or side effect is lost. No behaviour change. It fixes the gates eslint
+  finding.
+- **989d69c575 merge of origin/main (f1eb0db6e8):** the two parents are 186a88fff5 and f1eb0db6e8; the combined diff
+  (`git show --cc`) is empty, so it resolved with no conflict and no hand edit. On this PR's 27 files, 82ce895373 to
+  989d69c575 differs only by the signup.ts line above. Main changed none of this PR's files since the old base
+  (billing/*, ports/billing.ts, firms/signup.ts, billing/account.ts, web billing files, messages/mailbox/connections.ts
+  all untouched by main's new commits; main's code change is `reports-page.tsx` and `advanced-page.tsx`, outside the
+  PR). Against origin/main, 989d69c575 differs only in this PR's files. df90e97f26 to 82ce895373 is records only.
+- **f518baedbe `tests/check_trial_start_browser.ts:39`:** comment only, the `wait` code is the same. It fixes the fast
+  job's flaky guard.
+- **Nothing else changed:** 82ce895373 to f518baedbe on code is exactly these two lines.
+
+Runs (US$0, live AI off):
+- `npx eslint api/src/platform/firms/signup.ts tests/check_trial_start_browser.ts`: clean, exit 0.
+- `flaky-guard.sh f1eb0db6e8..HEAD`: "no wait, retry or skip added to a test", exit 0.
+
+### Finding
+
+#### 1. Nit: the Flaky-reason says each settle comes "before a layout read", but three come before text reads or absence counts
+*Bug class: inaccurate comment (guard justification).*
+
+`tests/check_trial_start_browser.ts:39`. The seven uses of `wait`:
+- l.46 (`verifyLink`, 200 ms) and l.85 (`connectFirmMailbox`, 200 ms): pauses inside bounded polls that return as soon as
+  the mail or the hand-off is seen. The comment is right.
+- l.141 and l.143 (300 ms after `setViewportSize`, before `axe` and `noSideways`): a settle before a layout read. Right.
+- l.77 (300 ms after the `h1` has appeared, before reading its text), l.125 and l.161 (500 ms after `networkidle`,
+  before `count()` checks; l.125 checks the trial button is absent): settles after a page load before a text read or an
+  absence check, not a layout read. They are not retries, so "never a retry of a failed step" holds.
+
+Fix: say "before a layout, text or absence read" (or name l.125 and l.161 as settles before an absence check). Not a
+blocker: the comment is true about what matters to the guard (bounded, no retry) and the waits were already approved in
+round 2.
+
+Verdict: Approve. No Important is open; the two fixes change no behaviour and the merge brings nothing beyond df90e97f26
+plus the two fixes. The Nit is for the builder to fix or answer.
+
+Reviewer: Approve f518baedbebb42802553ef1eda00803b4cf659d5
