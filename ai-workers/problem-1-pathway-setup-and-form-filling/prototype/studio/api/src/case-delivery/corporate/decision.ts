@@ -44,7 +44,8 @@ const day = (d: Date) => d.toISOString().slice(0, 10);   // utc-day: @db.Date co
 const badText = (s: string) => [...s].some((ch) => { const n = ch.charCodeAt(0); return (n < 32 && n !== 9 && n !== 10 && n !== 13) || n === 127; });
 const plain = (max: number) => z.string().trim().min(1, "Fill this in.").max(max, `At most ${max} characters.`).refine((s) => !badText(s), "Plain text only.");
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A real date as YYYY-MM-DD.").refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && day(new Date(`${d}T00:00:00Z`)) === d && d >= "1900-01-01", "A real date as YYYY-MM-DD.");
-const ids = z.array(z.uuid({ error: "This is not a valid id." })).max(200, "At most 200.");
+// Break r2 C1, C2: ids in any letter case are one id (lower-cased and de-duplicated as read).
+const ids = z.array(z.uuid({ error: "This is not a valid id." })).max(200, "At most 200.").transform((xs) => [...new Set(xs.map((x) => x.toLowerCase()))]);
 
 /** POST …/corporate/submission (AG-17-36). */
 export const CorpSubmitBody = z.strictObject({
@@ -67,7 +68,7 @@ export const CorpDecisionBody = z.strictObject({
   /** Approved, fewer than requested: the positions staff mark "Not approved" (exactly requested − approved of them). */
   notApprovedPositionIds: ids.optional(),
   /** The decision letter (a case document of the file's people). */
-  letterDocumentId: z.uuid({ error: "This is not a valid id." }).optional(),
+  letterDocumentId: z.uuid({ error: "This is not a valid id." }).transform((x) => x.toLowerCase()).optional(),
   note: plain(NOTE_MAX).optional(),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9._:-]{1,100}$/, "1-100 letters, digits, . _ : -").optional(),
 });
@@ -234,7 +235,7 @@ export class CorporateDecisions {
           refuse("positionsApproved", requested === f.job.positionsRequested
             ? `${n} positions approved, but this file requested ${requested}. Approved positions cannot be more than requested.`
             : `${n} positions approved, but only ${requested} of this file's ${f.job.positionsRequested} requested positions are waiting for a decision. Approved positions cannot be more than that.`, "MORE_THAN_REQUESTED");   // review r1 N2
-        const picked = [...new Set((b.notApprovedPositionIds ?? []).map((x) => x.toLowerCase()))], want = requested - n;
+        const picked = b.notApprovedPositionIds ?? [], want = requested - n;
         if (picked.length !== want)
           refuse("notApprovedPositionIds", want === 0 ? "Every position is approved: mark none \"Not approved\"." : `Choose the ${want} position${want === 1 ? "" : "s"} marked "Not approved" (${n} of ${requested} approved).`, "CHOOSE_NOT_APPROVED");
         if (picked.some((id) => !waiting.some((p) => p.id === id))) refuse("notApprovedPositionIds", "No such requested position on this file.", "NO_SUCH_POSITION");

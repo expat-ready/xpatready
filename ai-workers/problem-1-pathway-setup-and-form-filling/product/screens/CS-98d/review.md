@@ -43,3 +43,37 @@ No new key. Submit uses `agent/case:submit` and the decision uses `agent/case:re
 **Not checked:** CI on the PR (the PR is not open; held until Sun 20 Dec 20:00 IST); the breaker's pass. No screen is in scope.
 
 Verdict: Changes a072cfc129b0bf7eb83c3a550f572f6cc427ddf9
+
+---
+
+# Round 2 (diff only: `git diff a072cfc..f7885bd`)
+
+Commit `f7885bd63b3ed01f9f095c3304886de8c6862b81`. Under root `REVIEW.md` §6.2 I read only the diff since round 1: `case-close.ts`, `corporate/decision.ts` and `tests/check_cs98d_lmia_decision.ts`. The records in the diff (break report, journey report, this file) are skipped (§2). This is still a **risky PR** (permissions).
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+## Runs (isolated copy on port 4431, database `xr_studio_rt_cs98d`; never :4400; US$0)
+* `tests/check_cs98d_lmia_decision.ts 4431 xr_studio_rt_cs98d`: **40/40 passed**.
+* `tests/check_csc1_close.ts` (its own scratch database): **55 passed, 0 failed**. The swap from `beforeDecide` to `ownDecision` does not break the general close, decision or reopen routes.
+* Journey: the diff changes no screen. The round-1 journey report (`journey-test-reviewer-2026-12-19.md`, **8.8 of 10**) stands. The only effect a user can see is that the case page's general Decision panel no longer offers Decide on an LMIA file, and the I2 assertions prove that through the panel's own read.
+
+## Round-1 findings
+* **I1 (stale status before the lock): fixed, root cause.** `decision.ts:130` now takes `for update` on the case row (id and firm) before the scoped `findFirst` and before `factsOf`. `submit` (`:177`) and `decide` (`:215`) check `f.case.status`, which is read after the lock. So the comment "the lock comes before every read" is now true.
+  * The new tests hold case-close's withdraw open for 1.5 s through its `beforeCommit` seam (`case-close.ts:86`). That withdraw takes its own `for update` at `:65`, before the seam.
+  * The tests are real regression tests. On a072cfc the decision and the submit would have read OPEN during the hold and then written (201), so "review r1 I1 / break M1 fail" and "break M1 fail: a submit …" fail without the fix. On f7885bd both give 409 CASE_CLOSED, with no decision row, filing or filing record.
+  * Taking the lock before the CS-K3 (case visibility) scope check is safe: an officer outside the scope gets 404 and the transaction rolls back. case-close's own lock at `:65` does the same.
+* **I2 (general panel offers a decision its route refuses): fixed, root cause.** A single predicate, `caseCloseHooks.ownDecision`, now drives both the general decide route (`case-close.ts:167`, 409 USE_LMIA_DECISION) and the view's `can.decide` (`:141`). The registration is at `decision.ts:105`, so the flag and the route can no longer drift apart. Proved by "review r1 I2 pass" (a decided LMIA file) and "review r1 I2 fail" (an open file, reopened, with a submitted filing): the run showed `can.decide: []` in both.
+* **N1: fixed.** `can.withdraw = open && !d` (`decision.ts:166`) matches case-close's rule. The new test shows `withdraw: true, withdrawals: 1` on a reopened, withdrawn file.
+* **N2: fixed.** The message now separates positions waiting from positions requested ("only 0 of this file's 4 requested positions are waiting"). Tested.
+* Breaker items fixed in the diff, all checked: S4 (DECIDED_IN_FUTURE against the firm's day, `:219-220`, tested), C1 (ids lower-cased, tested with an upper-case id: 201), C3 (an explicit APPROVED branch, and anything else is 409 OUTCOME_NOT_HANDLED). The check's `today` moved one UTC day back. That is correct: a date can never be after the firm's day in any time zone, so the new refusal cannot turn the existing tests flaky.
+
+## Nit
+**N3.** `tests/check_cs98d_lmia_decision.ts:223`: the check labelled "review r1 I2 fail" asserts a passing state (an empty `can.decide` on an open file with a submitted filing). The 409 on `sub2` is ALREADY_SUBMITTED, a set-up fact rather than a refusal under test. Bug class: test label mismatch. Fix: rename it "review r1 I2 pass (open, submitted)". The real fail case, the general POST refused with USE_LMIA_DECISION, is already covered by round 1's check.
+
+## Permissions (risky-PR reading)
+The diff adds no key and changes no permission check. The new lock is scoped to the session's firm (`firm_id = ctx.firmId`). `ownerOf` reads only `corp_job` by case id, after the firm-scoped case read. Every Important from round 1 is fixed (§5).
+
+## Questions for the tech lead (left open by the builder, P-582; not findings of this PR)
+S1 (the case's general withdraw and close check the firm, not CS-K3 visibility; pre-existing on the general routes), S2/S3 and Q1 (reopening an LMIA file leaves its positions Not approved or Lapsed), Q2 (CASE_LINKED and WORKING on close) and Q3 (decision correction, AG-17-88) each still need a row from the Lead. In the run, the reopened R2 file shows `can.decide: true` on the LMIA read with 0 positions waiting, and it can only end in a refusal. That is the Q1 symptom, not something the diff added.
+
+Verdict: Approve f7885bd63b3ed01f9f095c3304886de8c6862b81

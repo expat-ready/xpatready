@@ -117,6 +117,8 @@ try {
   ok("AG-17-36 fail: a second Submit → 409 ALREADY_SUBMITTED, still one record", r.status === 409 && r.body?.code === "ALREADY_SUBMITTED" && count(`select count(*) from filing_record where case_id = '${F}'`) === 1, r.body);
   r = await submit(G, TB);
   ok("firm B's staff on firm A's file → 404, never 403", r.status === 404, r.status);
+  r = await api(TB, "POST", `${D(F)}/decision`, { outcome: "REFUSED", decidedOn: yesterday });
+  ok("CS-W3 census pair: firm B's staff recording a decision on firm A's submitted file → 404, nothing written", r.status === 404 && count(`select count(*) from case_decision where case_id = '${F}'`) === 0, r.status);
 
   // ---------------------------------------------------------------------------------------------- the decision (AG-17-39, BR-9)
   r = await api(TA, "POST", `${D(G)}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 4 });
@@ -220,7 +222,7 @@ try {
   r = await api(TA, "POST", `/runtime/cases/${R2}/reopen`, { reason: "Sample: reopened" });
   const sub2 = await submit(R2);
   const vR2 = await api(TA, "GET", `/runtime/cases/${R2}/decisions`);
-  ok("review r1 I2 fail: even with a submitted filing on an open LMIA file (reopened, submitted), the general panel lists no filing to decide", r.status === 200 && sub2.status === 409 && vR2.body?.can?.decide?.length === 0 && vR2.body?.filings?.some((x: { submitted: boolean }) => x.submitted), [sub2.body?.code, vR2.body?.can]);
+  ok("review r1 I2 pass (review r2 N3: the label): even with a submitted filing on an open LMIA file (reopened, submitted), the general panel lists no filing to decide", r.status === 200 && sub2.status === 409 && vR2.body?.can?.decide?.length === 0 && vR2.body?.filings?.some((x: { submitted: boolean }) => x.submitted), [sub2.body?.code, vR2.body?.can]);
 
   // ---------------------------------------------------------------------------------------------- break S4, C1; review N1, N2
   const tomorrow = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);

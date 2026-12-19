@@ -76,3 +76,24 @@ Reproduction: `POST …/corporate/decision {"outcome":"REFUSED","decidedOn":"209
 - **Decide while holding the lock, against a withdrawal.** The withdrawal gets 409 `HAS_DECISION`. A withdrawal holding the lock against a reopen runs in order.
 - **Reopen, then decide again.** 409 `ALREADY_DECIDED`.
 - **Documents.** A document of firm B gives 422 `NO_SUCH_DOCUMENT`. The database also refuses a firm-B document on a firm-A subject (`case_evidence_document_firm_fill`). A document of another case in the same firm gives 422. A document of a sibling LMIA file of the same client (a different principal subject), sent twice, gives 422.
+
+## Round 2 (head `f7885bd6`)
+
+Same harness (in-process app as the check, database `xr_studio_rt_cs98d`, copy :4431, new fixtures per run, US$0); scratch script not committed. Run at 02:40 UTC: the firm's day (America/Toronto) was 2026-12-18 while UTC was 2026-12-19, so the day boundary was live. Lines are at f7885bd6.
+
+**M1: closed.** `locked` now takes `for update` (id and firm) before any read (`case-delivery/corporate/decision.ts:130`), and submit and decide test the status read after it (`:177`, `:215`). Results, each with a 1.5 s hold before commit:
+- Withdraw holds the lock, then a REFUSED or APPROVED decision waits: 409 `CASE_CLOSED`, no decision row, one `case.closed` WITHDRAWAL, stored step CLOSED. Withdraw holds, submit waits: 409 `CASE_CLOSED`, no filing record.
+- Decide holds, withdraw waits: 409 `HAS_DECISION`. Submit holds, withdraw waits: both pass (withdrawing before a decision is allowed), the file is CLOSED and its positions are marked.
+- Close vs decide: decide (1 of 2 approved) holds, close waits: close 200 after the decision, one `case.closed` DECISION, positions LAPSED/NOT_APPROVED. Close holds on a decided file, a second decide waits: 409 `CASE_CLOSED`. Close on an undecided file while a decide waits: close 409 `NOT_DECIDED`, decide 201.
+- Unforced (no hold), 12 files, both orders of a general withdraw with a corporate decide: always exactly one wins, with no 500, no deadlock and no `CHANGED`. Both routes lock `runtime_case` first and touch positions only after that, so their lock order is the same. Reopen, close and view at once ×8: no 500.
+
+**Must:** none. **Should:** none. **Could:**
+- **R2-C1. A document id in upper case is stored as sent.** `POST …/corporate/submission` with `documentIds: [<doc id in UPPER case>]` gives 201, and `filing_record.filed_facts.documentIds` keeps `"B33A4125-…"` while the document's id is lower case (`decision.ts:195`). Anything that later compares these as text will miss it. The same id sent in both cases (`[UPPER, lower]`) gives 422 `NO_SUCH_DOCUMENT` ("No such document on this file"), which is wrong words for a duplicate: `new Set(wanted).size` counts 2 and the database counts 1 (`:148`).
+- **R2-C2. The idempotency fingerprint is not normalised.** Positions are lower-cased for the check (`:237`) but not for the fingerprint (`:206`). Replaying the same key and the same positions with the ids in a different case gives 409 `IDEMPOTENCY_KEY_REUSED`. A byte-identical replay is fine (201, `replayed: true`), also through a lower-case path.
+- **R2-C3. The general route answers an LMIA file with other words first.** `POST /runtime/cases/:id/decisions` checks the filing (404 "filing on this case", `case-close.ts:165`) and its submission (`:166`) before it asks the hook (`:167`). An unsubmitted LMIA file therefore gets 404 rather than `USE_LMIA_DECISION`. Nothing is written either way.
+
+**What held**
+- **The ownDecision hook (`case-close.ts:141`, `:167`).** On an LMIA file the general view gives `can.decide: []`, before and after submission. General decide gives 409 `USE_LMIA_DECISION`, and with upper-case case and filing ids 404, with no row written. On a case without a `corp_job`, `owns` is false, so behaviour is unchanged. `tests/check_csc1_close.ts` passes 55/55 at this head. That check does not load the corporate module, and this database has no ordinary case with a submitted filing, so "an ordinary case still gets a decision" was proved from the code, not end to end.
+- **DECIDED_IN_FUTURE.** It uses the firm's day: `decidedOn` 2026-12-19 (UTC today, the firm's tomorrow) gives 422 `DECIDED_IN_FUTURE`, 9999-12-31 the same, and 2026-12-18 gives 201. Submitting on the firm's tomorrow gives 422 `SUBMITTED_IN_FUTURE`. A decision before the submission gives 422 `DECIDED_BEFORE_SUBMISSION`.
+- **Upper-case ids.** The case id in upper case works for submit, view, decide (with upper-case position ids: 201, the right positions marked) and the general withdraw.
+- **Permissions.** user-O on submit, decide, withdraw, close, reopen and general decide: 403 `MISSING_PERMISSION`. On the corporate and general views: 200 (read). user-S on all 8 routes: 404 `NOT_FOUND`. Nothing was written.
