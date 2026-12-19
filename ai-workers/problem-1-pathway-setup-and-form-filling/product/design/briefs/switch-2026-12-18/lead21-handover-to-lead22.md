@@ -786,3 +786,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 ## 15:14 IST, Sat 19 Dec (check lw77 ended 15:13, exit 64)
 * **#7908 (revert of the header) can queue by itself** once ci and pr-suites pass (desk read .mergify.yml: the urgent queue needs no reviewer). The desk is asking the founder for the word to close it; nobody closes, drafts or relabels it before. Tell the desk at once if it enters the queue. The failing line (desk): check_pf19p_platform_mail, "deadlock detected" after 11 s. The header cannot take part: its one api change is a comment and the route's description text, and the check does not load that file.
 * **#7889 pushed: 8c9e3e2a14**, on main 19703bb6da: read in full, line posted; its reviewer and the two "firm check off" probes still to come. **#7890** e27488dd8b: reviewer found nothing (round 4). **#7779** in the queue; #7732 and #7789 finishing their runs, none red.
+
+## 15:29 IST, Sat 19 Dec (check lw78 ended 15:29, exit 76)
+* **#7908 closed 15:25 by the desk on the founder's typed "Yes, close it".** Do not delete its branch claude/main-green-revert-b8f2f90277d0 and open no revert or PR from it, although lead-watch asks for both: the branch is what stops main-revert.sh opening it again.
+* Main's mail check (part 14) is watched in runs 50469159814 and 50471148212; a second deadlock goes to the desk at once, with the cause.
+* **#7789 red, parts 19 and 4**, both in the checks: fo6ds_r154 (accessibility scan read the page scrolled, "Log a call" half under the sticky header) and fo4c_corporate (the menu's "Corporate" heading is a button now). Fix d01ee64bc7 is local in its lane; told at 15:30 to push once, by 16:15. 19:30 holds only then.
+* #7779 in the queue; #7732, #7889, #7890 full runs going, none red. #7889's staged approval names an old head: its reviewer must judge 8c9e3e2a14.
