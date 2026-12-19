@@ -836,3 +836,7 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * 19 of 22 finished lanes may be archived. Kept: ENFORCER-UPGRADE (#7794 waits on the founder), CORP-HIDE-RETAIL (until #7905 merges and #7900 closes), UI-10 (until Monday's take, for a late tab-row fix).
 * What they left open, so it is not lost with them: UI-5b (wording "Message several", "Not taken"); CL-A2 (three findings); CL-C's frame.tsx patch and CL-L's runtime/cases.tsx patch (PR bodies #7808, #7809; after the layout PRs); follow-up rows for QA-310 and QA-408 (CL-K); UI-8c (upload template); the ui1a check comment that says "Back" for the "Settings" crumb; QA-1340 ruling (film lines 1 and 3); QA-1344 check and the Owner's no-access message; QA-1347 not retested; C6.9 re-score; evidence.py line 87; UI-10's scroll drift of about 187 px.
 * Film: #7889, #7789, #7890 are in the queue; #7732 waits for its push. Nothing deleted on the Mac.
+
+## 16:43 IST, 19 Dec: check lw84
+* #7890 free trial MERGED 16:43. #7789 and #7889 are stacked in the queue. #7732 pushed d6ebb4f605 at 16:40 (part 20 fix + FILM-DEMO-LABEL): read in full, line posted, 38 checks running; cut 20:00.
+* main 19703bb6da fully green. #7899 may now be merged by the founder (Stripe run after it, on their typed yes).
