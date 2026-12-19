@@ -31,6 +31,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { forgeAuditLine } from "../lib/audit-attacker.ts";   // THE ATTACKER: the only write outside the product (part E)
 import { openFromHub } from "../lib/settings-hub.ts";
+import shell from "../lib/shell.cjs";   // UI-SHELL-TESTS: the staff menu, read in one place
 
 const [NAME, PORT] = [process.argv[2] ?? "qa_gj9", Number(process.argv[3] ?? 4471)];
 if (PORT === 4400) { console.error("refused: never the demo on :4400"); process.exit(2); }
@@ -111,6 +112,7 @@ const pinOf = (c: string) => one(`select r.version || '|' || p.revision from pac
 
 try {
   // ------------------------------------------------------------------------------------------- start: the demo's own load, on screen
+  const casesLink = (p: Page) => shell.staffMenuLink(p, "/cases").filter({ visible: true });
   const author = await fresh(AUTHOR);
   await author.goto(`${BASE}/content`); await settle(author);
   if (!one("select count(*) from runtime_case").match(/^[1-9]/)) {
@@ -126,15 +128,15 @@ try {
   const OWNER = one("select email from platform_staff where actor_id = 'user-R'");   // the Sample firm's Owner (demo identity)
 
   // ======================================================================================================== PART A
-  if (PARTS.has("A") && fam) {
+  if (PARTS.has("A") && fam) try {
     const before = releases(vv), pin0 = pinOf(fam);
     // A1 the author changes a document rule on Documents (Remove from checklist on a conditional line)
     await author.goto(`${BASE}/c/${vv}/documents`); await settle(author);
-    const line = author.locator("[data-doc-line]").filter({ hasText: "Custody documents" }).first();
+    const line = author.locator('[data-doc-line="custody_documents:each_applicant"]');
     await line.getByRole("button", { name: "Actions for Custody documents" }).click();
     await author.getByRole("menuitem", { name: "Remove from checklist" }).click();
     await line.waitFor({ state: "detached", timeout: 30_000 });
-    ok("A1: the Configuration author removes \"Custody documents\" from Visitor visa's checklist on Documents (the line leaves the list)", (await author.locator("[data-doc-line]").filter({ hasText: "Custody documents" }).count()) === 0);
+    ok("A1: the Configuration author removes \"Custody documents\" from Visitor visa's checklist on Documents (the line leaves the list)", (await author.locator('[data-doc-line="custody_documents:each_applicant"]').count()) === 0);
     // A2 Submit for review on Review and release
     await author.getByRole("tab", { name: /Review and release/ }).or(author.locator("[data-tab]").filter({ hasText: "Review and release" })).first().click();
     await author.waitForURL(/\/review$/, { timeout: 30_000 }); await settle(author);
@@ -191,10 +193,10 @@ try {
     await officer.reload(); await settle(officer);
     ok("A6: after a reload the notice is gone (the case is on the newest release)", (await officer.locator("[data-release-notice]").count()) === 0);
     await shot(officer, "A6-moved");
-  }
+  } catch (e) { ok("part A ran to its end", false, String(e).slice(0, 400)); }
 
   // ======================================================================================================== PART B
-  if (PARTS.has("B")) {
+  if (PARTS.has("B")) try {
     // B0 the Owner sends a retainer to sign, by screens (Pipeline › the prospect › conflict check › Prepare › fee › Send)
     const [pid, pname, pmail] = one("select pr.id || '|' || p.given_names || ' ' || p.family_name || '|' || p.email from fo_prospect pr join fo_stage s on s.id = pr.stage_id join fo_person p on p.id = pr.primary_contact_person_id where s.key = 'ENGAGED' and not exists (select 1 from fo_retainer r where r.prospect_id = pr.id) order by pr.created_at limit 1").split("|");
     const owner = await fresh();
@@ -280,14 +282,14 @@ try {
         ENDED.test(w) && (await pg.getByRole("button", { name: /^(Send me a code|Continue to sign)$/ }).count()) === 0 && (await pg.locator("[data-signing-frame]").count()) === 0, w.slice(0, 200));
     }
     await shot(tab, "B5-used-link");
-  }
+  } catch (e) { ok("part B ran to its end", false, String(e).slice(0, 400)); }
 
   // ======================================================================================================== PART C
   // Payment (Pay twice, Back and pay again, one payment recorded) needs the firm's card account, and a local copy cannot
   // connect one: onboarding answers 503 by design on a copy (api/src/client-money/card/account.ts, onboardNotReady: the
   // fake rail's hosted onboarding is unreachable), and no demo load makes an account. Making one by SQL is what P-1100
   // forbids, so the part is shown refused on screen and listed "needs staging"; nothing is faked.
-  if (PARTS.has("C")) {
+  if (PARTS.has("C")) try {
     const firmId = one("select id from platform_firm where key = 'sample-firm'");
     const owner = await fresh();
     await signInStaff(owner, "sample-firm", OWNER);
@@ -300,12 +302,12 @@ try {
     ok("C0: on this local copy the Owner's Money › Getting paid › Connect with Stripe is refused in words (\"Card payments are not set up on this server yet. Nothing was changed.\") and no card account exists", accounts === "0", { accounts });
     await shot(owner, "C0-card-refused");
     note("C NEEDS STAGING: the client pressing Pay twice, and Back then Pay again, with one payment recorded, needs a connected card account (Stripe Connect onboarding, test card) — staging only. Not claimed here.");
-  }
+  } catch (e) { ok("part C ran to its end", false, String(e).slice(0, 400)); }
 
   // ======================================================================================================== PART D
   // The person removed is the Sample firm's Case Officer (a demo identity, signed in on the sign-in card in a second
   // browser): the firm's plan has no free seat for a new invitee (4 of 4), and changing the plan is not this journey.
-  if (PARTS.has("D") && fam) {
+  if (PARTS.has("D") && fam) try {
     const [offId, offMail] = one("select id || '|' || email from platform_staff where actor_id = 'user-O'").split("|");
     const ownerName = one(`select display_name from platform_staff where email = '${OWNER}'`);
     const caseNo = one(`select case_number from runtime_case where id = '${fam}'`);
@@ -313,7 +315,7 @@ try {
     const calls: { path: string; status: number; session: boolean }[] = [];
     leaver.on("response", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/")) { const h = r.request().headers(); calls.push({ path: `${r.request().method()} ${u.pathname}`, status: r.status(), session: !!h["x-staff-session"] || /^Bearer /.test(h["authorization"] ?? "") }); } });
     await signInStaff(leaver, "sample-firm", offMail!);
-    await leaver.getByRole("link", { name: /^Cases/ }).first().click();
+    await casesLink(leaver).click();
     await leaver.getByRole("link", { name: caseNo }).first().click();
     await leaver.waitForURL(new RegExp(`/cases/${fam}`), { timeout: 30_000 }); await settle(leaver);
     const readWithSession = calls.some((c) => c.session && c.status === 200 && c.path === `GET /api/runtime/cases/${fam}`);
@@ -338,13 +340,14 @@ try {
     await shot(owner, "D2-deactivated");
     // D3 their next click: the case's Documents tab
     calls.length = 0;
-    await leaver.locator("a,[role=tab]").filter({ hasText: /^Documents$/ }).first().click(); await settle(leaver); await leaver.waitForTimeout(1500);
+    const caseNav = leaver.getByRole("navigation").filter({ has: leaver.getByText("Submission and fees", { exact: true }) });
+    await caseNav.getByRole("link", { name: "Documents", exact: true }).or(caseNav.getByRole("tab", { name: "Documents", exact: true })).click(); await settle(leaver); await leaver.waitForTimeout(1500);
     const d3 = [...calls];
     ok("D3: their next click (the case's Documents tab) is refused: every request that carries their session answers 401, none 200",
       d3.some((c) => c.session && c.status === 401) && !d3.some((c) => c.session && c.status === 200), d3.slice(0, 6));
     // D4 the case is never read with their session again: the Cases link, then a reload
     calls.length = 0;
-    await leaver.getByRole("link", { name: /^Cases/ }).first().click(); await settle(leaver);
+    await casesLink(leaver).click(); await settle(leaver);
     await leaver.reload(); await settle(leaver); await leaver.waitForTimeout(1500);
     const d4 = [...calls];
     ok("D4: after that, the Cases link and a reload send no request with their session, so the case is never read as them again; their name has left the page",
@@ -352,12 +355,12 @@ try {
     const fallback = d4.some((c) => !c.session && c.status === 200 && c.path.startsWith("GET /api/runtime/cases"));
     await shot(leaver, "D4-after-reload");
     note(`D NEEDS STAGING: on this local copy the browser then falls back to the Studio's simulated demo person (Known gap Q2, kept Local only by IJ-3; off local a request with no staff session is 403 SIMULATED_PERSON_REFUSED), so the case ${fallback ? "IS still shown, as that simulated person" : "is not shown"}. "The case cannot be read again" on screen, and the refused sign-in on a real pool (Cognito), are staging proofs. No refusal words were shown on the next click: question for the tech lead.`);
-  }
+  } catch (e) { ok("part D ran to its end", false, String(e).slice(0, 400)); }
 
   // ======================================================================================================== PART E
   // A firm of its own, made through the sign-up screen: Verify now answers "Sample chain" for the Sample firms
   // (api/src/platform/trust/service.ts SAMPLE_CHAIN_FIRMS), so their lines cannot be verified.
-  if (PARTS.has("E")) {
+  if (PARTS.has("E")) try {
     const t0 = one("select now()::text");
     const se = `owner.gj9.${run}@example.com`;
     const p = await fresh(undefined, { downloads: true });
@@ -417,7 +420,7 @@ try {
     ok(`E5: after the attacker's change, Verify now (after the page's own one-minute wait) says Needs attention, "A line no longer matches, from line ${forged.seq}", and shows nothing of the line`,
       w5.includes("Needs attention") && w5.includes(`A line no longer matches, from line ${forged.seq}`) && !shown.includes("GJ9 attacker: forged line"), w5);
     await shot(p, "E5-verify-mismatch");
-  }
+  } catch (e) { ok("part E ran to its end", false, String(e).slice(0, 400)); }
 } catch (e) {
   ok("the walk ran to its end", false, String(e).slice(0, 600));
 } finally {
