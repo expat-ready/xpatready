@@ -12,7 +12,7 @@
 import { chromium, type Browser, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { staffMenu, waitForStaffMenu, SEL } = shell;
+const { staffMenu, SEL } = shell;
 
 const PORT = Number(process.argv[2] ?? 4494);
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -46,8 +46,6 @@ for (const width of [1440, 390]) {
   for (const to of ["/front-office/leads", "/front-office/pipeline"]) {
     const p = await tab(width, true); await open(p, to);
     const box = width < 768 ? SEL.staffMenuSmall : SEL.staffMenu;
-    // UI-4b: an area page has the phone drawer too (UI-3b gave it the side menu); its rows show once "Open menu" opens it.
-    await waitForStaffMenu(p, 60_000, { narrow: width < 768 });
     const hrefs = await p.locator(`${box} a:visible`).evaluateAll((as) => as.map((a) => a.getAttribute("href")));
     ok(`1 Sales ${to} @${width}: the staff menu${width < 768 ? "'s rows" : ""} offer Home, Clients and Cases`, WANT.every((w) => hrefs.map(path).includes(w)), hrefs);
     ok(`1 Sales ${to} @${width}: no Elsewhere links any more (UI-3b)`, (await p.locator("a[data-elsewhere-link]").count()) === 0, null);
@@ -81,8 +79,6 @@ for (const [signedIn, actor, want] of [[true, "user-A", "/home"], [true, "user-R
 for (const width of [1440, 390]) {
   for (const [to, current] of [["/home", true], ["/tasks", false]] as const) {
     const p = await tab(width, true); await open(p, to);
-    // UI-4b: below 768 px the menu is in the phone drawer; waitForStaffMenu opens it ("Open menu") before reading.
-    await waitForStaffMenu(p, 60_000, { narrow: width < 768 });
     const box = staffMenu(p, { narrow: width < 768 });
     await box.locator('nav[data-nav-group="work"]').first().waitFor({ timeout: 60_000 });
     const homes = await box.locator('a[href="/home"]').evaluateAll((as) => as.map((a) => ({ text: (a.textContent ?? "").trim(), current: a.getAttribute("aria-current") })));

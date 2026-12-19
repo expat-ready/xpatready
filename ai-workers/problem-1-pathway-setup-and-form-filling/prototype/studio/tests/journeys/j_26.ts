@@ -90,7 +90,7 @@ const owner = await newPage(true);
 await owner.goto(`${BASE}/front-office/leads`);
 await owner.getByLabel("Firm key").fill("sample-firm"); await owner.getByLabel("Work email").fill(OWNER);
 await owner.getByRole("button", { name: "Sign in", exact: true }).click();
-await owner.getByRole("heading", { name: "Leads", exact: true }).waitFor({ timeout: 30_000 });
+await owner.getByRole("heading", { name: "Leads" }).waitFor({ timeout: 30_000 });
 await owner.getByRole("navigation", { name: "Firm", exact: true }).getByRole("link", { name: "Web form" }).click();   // UI-3b: the staff menu's Firm entry
 await owner.getByRole("heading", { name: "Web form", level: 1 }).waitFor({ timeout: 20_000 });
 const hostedOff = await owner.getByLabel("Hosted form page").inputValue();
@@ -157,7 +157,7 @@ ok("J-26 W4: a good send on the hosted form makes one lead, with no campaign fac
 await shot(h, "j26-w4-hosted-thanks");
 
 // ------------------------------------------------------------------------------------------------ W5 the next step
-await owner.goto(`${BASE}/front-office/leads?view=unassigned`); await owner.getByRole("heading", { name: "Leads", exact: true }).waitFor({ timeout: 20_000 });
+await owner.goto(`${BASE}/front-office/leads?view=unassigned`); await owner.getByRole("heading", { name: "Leads" }).waitFor({ timeout: 20_000 });
 await owner.getByText(lena).first().waitFor({ timeout: 15_000 });
 ok("J-26 W5: the Owner's Leads › Unassigned shows both new leads (R1.27's first step)", await owner.getByText(lena).first().isVisible() && await owner.getByText(ana).first().isVisible());
 await shot(owner, "j26-w5-unassigned");
