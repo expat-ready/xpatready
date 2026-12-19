@@ -193,16 +193,20 @@ try {
     await p.screenshot({ path: join(SHOTS, "g2-case-after-sign-in-1440.png"), fullPage: true });
     // G8 signed in: /cases › Open a case, and /clients › a client › Open a case for …: the dialogs load, no refusal text.
     {
+      // R1.72 (SELF-SERVE-CASE-DOOR, Lead 21's brief): off a local copy the Cases page's "Open a case" is a link to Clients
+      // with the line "Open a case from the client's page." (its panel's door refuses off a local copy); the dialog is the
+      // client page's (r2 below).
       await p.goto(`${BASE}/cases`);
-      const listed = await p.getByRole("button", { name: "Open a case", exact: true }).first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
-      if (listed) await p.getByRole("button", { name: "Open a case", exact: true }).first().click();
-      const dialog = await p.getByRole("dialog", { name: "Open a case" }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
+      const link = p.locator('[data-open-case-door="clients"]').getByRole("link", { name: "Open a case", exact: true }).first();
+      const listed = await link.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      const line = listed && /Open a case from the client's page\./.test(await words(p));
+      const panelButton = await p.getByRole("button", { name: "Open a case", exact: true }).count();
+      if (listed) await link.click();
+      const toClients = await p.waitForURL((u) => u.pathname === "/clients", { timeout: 15_000 }).then(() => true, () => false);
       await p.waitForTimeout(2_500);
       const text = await words(p);
-      // The dialog's "Client login that answers" still lists "Client A (simulated)" (demo scaffolding, reported to the Lead,
-      // not this gate): the simulated *staff* person (the picker, "Acting as") is what must not show.
-      const r = { listed, dialog, refused: refusedText(text), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text), couldNot: /Could not load the programs/.test(text), clientLogins: /Client A \(simulated\)/.test(text) };
-      ok("G8 (staging, signed in) /cases › Open a case: the dialog opens with its released combinations, never \"Simulated people work only on a local copy\"", r.listed && r.dialog && !r.refused && !r.couldNot && r.picker === 0 && !r.acting, { ...r, refusedCalls: refusedCalls.slice(-5) });
+      const r = { listed, line, panelButton, toClients, refused: refusedText(text), picker: await p.locator("[data-person-picker]").count(), acting: /Acting as/.test(text) };
+      ok("G8 (staging, signed in) /cases › Open a case: a link to Clients with \"Open a case from the client's page.\" (no panel that would refuse), never \"Simulated people work only on a local copy\"", r.listed && r.line && r.panelButton === 0 && r.toClients && !r.refused && r.picker === 0 && !r.acting, { ...r, refusedCalls: refusedCalls.slice(-5) });
       await p.screenshot({ path: join(SHOTS, "g8-open-a-case-signed-in-1440.png"), fullPage: true });
       await p.keyboard.press("Escape");
       // /cases/clients/<key> › Open a case for … (the case area's client page; review I1: /cases/clients alone redirects to /cases).

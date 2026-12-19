@@ -347,9 +347,10 @@ function OfferCard({ clientId, clientName, offer, canOpen, reread, refreshCases 
   // FO-98c (S2): a won company chooses its program (when the offer names none) and its principal applicant from its
   // contacts; the card branches on the client's kind (`offer.company`), never on principalName being null.
   const company = offer.company ?? null;
-  const choosePrograms = !!company && !offer.combination;
-  const blocked = company ? (choosePrograms && !company.programs?.length ? "No program can open a case yet. Ask whoever sets up programs to release one." : null)
-    : !offer.combination ? "The prospect named no program a case can open on, so this case cannot be opened from here." : null;
+  // R1.72 (QA-1548): a person's offer with no program (a lead added by hand names none) chooses one too, from the same list.
+  const choosePrograms = !offer.combination;
+  const programs = (company ? company.programs : offer.programs) ?? [];
+  const blocked = choosePrograms && !programs.length ? "No program can open a case yet. Ask whoever sets up programs to release one." : null;
   const noContact = !!company && !company.contacts.length;
   const [program, setProgram] = React.useState("");
   const [contact, setContact] = React.useState("");
@@ -372,13 +373,12 @@ function OfferCard({ clientId, clientName, offer, canOpen, reread, refreshCases 
   async function open() {
     if (sending.current || done) return;
     const name = principal.trim();
-    if (company) {
-      // FO-98c: checked here first, in the server's words; the server checks again (BR-1, BR-3).
-      const pe = choosePrograms && !program ? "Choose a program." : null, ce = !chosen ? "Choose the principal applicant." : null;
-      setProgramError(pe); setContactError(ce); setRefusal(null);
-      if (pe) { programRef.current?.focus(); return; }
-      if (ce) { contactRef.current?.focus(); return; }
-    }
+    // FO-98c: checked here first, in the server's words; the server checks again (BR-1, BR-3; R1.72 for a person).
+    const pe = choosePrograms && !program ? "Choose a program." : null, ce = company && !chosen ? "Choose the principal applicant." : null;
+    setProgramError(pe); setContactError(ce);
+    if (pe || ce) setRefusal(null);
+    if (pe) { programRef.current?.focus(); return; }
+    if (ce) { contactRef.current?.focus(); return; }
     const problem = askName ? principalProblem(name) : null;
     if (problem) {
       // Checked here first, with the server's own rules, so a click does not end in its 400; the server checks again.
@@ -388,7 +388,7 @@ function OfferCard({ clientId, clientName, offer, canOpen, reread, refreshCases 
     }
     sending.current = true; setBusy(true); setRefusal(null);
     try {
-      const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/open-case`, { method: "POST", json: { clientActor: QUESTIONNAIRE_LOGIN, ...(askName ? { principal: { displayName: name } } : {}), ...(company ? { principalContactId: chosen, ...(choosePrograms ? { combinationId: program } : {}) } : {}) } });
+      const made = await staffApi<{ id: string; case_number: string }>(`/runtime/clients/${encodeURIComponent(clientId)}/open-case`, { method: "POST", json: { clientActor: QUESTIONNAIRE_LOGIN, ...(askName ? { principal: { displayName: name } } : {}), ...(company ? { principalContactId: chosen } : {}), ...(choosePrograms ? { combinationId: program } : {}) } });
       for (const queryKey of [["runtime"], ["pf", "clients"], ["pf", "client"], ["pf", "client-offer"]]) void qc.invalidateQueries({ queryKey });
       toast.push({ tone: "ok", text: company ? `Case ${made.case_number} opened for ${clientName}.` : `Case ${made.case_number} opened` });
       // UI-10: the case opens in its own tab and this page stays behind it; the card goes away at once (the offer is used,
@@ -420,9 +420,9 @@ function OfferCard({ clientId, clientName, offer, canOpen, reread, refreshCases 
             <Select ref={programRef} id={programId} value={program} disabled={busy || done} className="max-w-sm" aria-invalid={programError ? true : undefined} aria-describedby={`${programId}-hint${programError ? ` ${programId}-error` : ""}`}
               onChange={(e) => { setProgram(e.target.value); setProgramError(null); setRefusal((r) => (done ? r : null)); }} data-offer-program-select>
               <option value="">Choose a program</option>
-              {company!.programs!.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+              {programs.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
             </Select>
-            <p id={`${programId}-hint`} className="text-xs text-text-muted">The worker's application this case is for. The employer's own LMIA file comes later.</p>
+            <p id={`${programId}-hint`} className="text-xs text-text-muted">{company ? "The worker's application this case is for. The employer's own LMIA file comes later." : "The application this case is for. The prospect named none."}</p>
             {programError ? <p id={`${programId}-error`} role="alert" className="text-xs text-text-danger" data-offer-program-error>{programError}</p> : null}
           </dd>
         </> : <><dt className="text-text-muted">Program</dt><dd data-offer-program>{offer.combination?.label ?? <span className="text-text-muted">Not chosen on the prospect</span>}</dd></>}
