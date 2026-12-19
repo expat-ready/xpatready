@@ -218,3 +218,5 @@ What held:
 - **The demo's own six load:** with no `draft`, `setUp` creates the combination and takes in every official source as
   before, with unchanged run keys. Probe Z's setup (`resetToSix` with a reader) gave the usual VV draft: 9 attachments,
   7 form lines, 7 forms DRAFTED.
+
+Breaker: Changes 5a5e411a736c06bcce19cb8056171c9752951f1c

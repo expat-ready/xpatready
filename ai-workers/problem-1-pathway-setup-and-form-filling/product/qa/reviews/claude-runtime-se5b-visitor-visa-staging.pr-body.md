@@ -76,6 +76,21 @@ Stop after 3 tries on any step, then "Question for the tech lead".
 - **Breaker r3-m1 minor** (a file that cannot be attached stopped only after the finder replay): fixed by the same stop in dd51b5afad. The message names the file once.
 - **Reviewer's process point:** comment 7860501709 asks for this diff-only round, but it does not carry the literal `Lead allows round 3:` line (REVIEW.md §6). This is left for the Lead to confirm.
 
+**Diff-only re-check of e5b1d7af40..5a5e411a73 (Lead 21's comment 7860501709): reviewer Approve, breaker Changes (1 Major), answered once:**
+- **Reviewer:** R3-1 and r3-M1 closed; nothing new broken (the reviewer's own probe, which got stuck on e5b1d7a, now ends with releases 1 and 2; lines S 11/11, plain tree 35/35).
+- **Breaker r4-M1 Major** (the same r3-M1 stop on the other entry path: the load **from nothing** with a reader wrote no markers, so a stop between its take-in and its replays left a draft that the next run carried on from and could never release; with no reader the dry run said "carries on"): fixed in 16a5230b79.
+  - The load from nothing now writes the same `started` and `finished` lines (`…from nothing (attempt n)`), so such a stop is set up again by the next run with a reader, and refused before any write with no reader (the existing refusal for an unfinished set-up).
+  - New line R (from nothing, with a reader): the field-map replay's launch throws once; the trail ends in `started`, and the dry run says, once, that a real run sets the draft up again. Line 9's first run then sets it up again and goes on to releases 1 and 2.
+  - Mutation (the from-nothing `started` line removed): 11 passed, 4 failed (the new line, line 9 stuck at 0 releases, the check not reaching its end).
+- **Results at 16a5230b79:**
+  - Lines S (`SIX_NO_READER=1`): **11/11**.
+  - Plain image tree: **35/35**.
+  - From nothing image tree: **5/5**.
+  - With Python: **31/31**, from nothing **31/31** (the new line included).
+  - Refusals: **35/35**.
+  - All exit 0. `check_b104_checkpoint.ts` was not re-run: the change is inside `loadProgramOnly`, which the checkpoint does not call (it passed at cd90d252d1).
+- **What held, per the breaker:** markers in another workspace or for another program are ignored; two stops in a row with and without a reader end at a clean run's exact counts; a crash right after `finished` carries on and releases.
+
 **Which staging state the proof covers (Lead 21, comment 7860358509).** Every check above loads "staging's content as it stands" with the six loaded **where a reader is installed**: the library holds the Visitor visa's forms and irm0002e, and the Visitor visa's draft has its forms. Staging's image has never had Python. If the six were loaded on staging without a reader, the state is different. The image-tree check with the six also loaded without Python (fa6f4adbaa, a probe for that run only) shows it:
 - the six's load stops at its first program;
 - the streams still release;

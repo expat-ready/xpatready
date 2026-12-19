@@ -147,3 +147,5 @@ This round is run at Lead 21's request in PR comment 7860501709: "a diff-only re
 - **Fix.** Make the stop happen where the ruling says, "it stops there in words and runs no later step": when `opts.draft` is set and `takeIn` returns a refusal for a listed file, throw from `setUp` straight away. The finder replay, the field-map replay and the sample lines then do not run, and no run key is used up. Alternatively, derive both replay keys from the set of attached files (for example, a hash of their SHA-256 values), so a retry that adds a file starts a new replay. Then add a check line, with a pass and a fail: one forced take-in refusal stops step e with no program step run, and a plain retry ends with releases 1 and 2.
 
 Fresh reviewer: Changes e5b1d7af40b9ad5e3df8879eba5de0b3c7adc066
+
+Reviewer: Approve 5a5e411a736c06bcce19cb8056171c9752951f1c
