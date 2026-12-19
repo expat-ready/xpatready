@@ -31,6 +31,29 @@ Title: runtime: SE-5b — the staging reset loads the Visitor visa program (rele
 4. CI green and a fresh reviewer's Approve on the full head; the Lead reads the diff.
 Stop after 3 tries on any step, then "Question for the tech lead".
 
+**Lead 21's round 3 (comment 7860501709): a draft with no forms, the narrowed refusal, a dry run that says one thing.** The stored reading is not widened (no (A), no (C)): the real answer for staging is the form reader there (STAGING-READER), and step e must work the day it arrives.
+- **A draft that lacks any of its listed sources** (`samples/wave1.json`, `listedSources`, `lackingSources`): this is the state a six loaded without a reader leaves.
+  - **With a reader installed**, step e sets the draft up again through the six's own load: `loadSix` with `draft`, the same `setUp` and its intake-and-read, now the one method `takeIn`, shared and not copied. `setUp` reuses the existing combination instead of creating one and takes in only the files the draft lacks; the finder and field-map replays then run for it, under their own run keys. Then the program steps go on.
+  - If a file still cannot be attached, step e stops there, in words, and runs no program step.
+  - **With no reader installed**, it refuses before any write: "…the Visitor visa's draft lacks N of its listed files…".
+  - Matching is by `officialFile` or by the manifest's SHA-256, so a guide the intake stored under another name counts.
+  - Taking in the files alone was not enough: at f2f35b1d18 the release then stopped on unmapped forms. That is why the whole of the six's set-up runs for the draft.
+- **The failed-reading refusal is narrowed to irm0002e.pdf**, as the breaker advised (r2-m1): no program step reads another form again.
+- **The dry run says one thing:** when a real run would refuse, only the refusal line is printed for the Visitor visa. When the draft lacks files and a reader is installed, its line says "a real run takes in the N listed files its draft lacks (…), then carries on from it".
+- **Tests (lines S, `SIX_NO_READER=1 bash tests/check_se5b_image_tree.sh`: the six and the streams loaded without Python):**
+  - (a) No reader: refused, nothing written, one dry-run line.
+  - (b) A reader present for step e: the draft takes in its files, then releases 1 and 2; Visitor visa `startable: true`; the five streams and the other five combinations unchanged; no person added.
+  - (c) A second run changes nothing.
+  - Each line has its fail: (a) fails with the missing-files check removed (mutation 2180184ae7: the step then refuses for the library reason, so the line fails), and (b) failed at f2f35b1d18 (files taken in, no set-up).
+  - Also new: another form's failed reading no longer refuses; irm0002e's failed reading still does (after line 9's stop).
+- **Results at 42572eb0d4:**
+  - Lines S: **8/8**.
+  - Plain image tree (no Python): **35/35**.
+  - `SE5B_FROM_NOTHING=1` image tree: **5/5**.
+  - With Python: the check **31/31**, from nothing **30/30**.
+  - Refusals: **35/35**.
+  - All exit 0. b104 on a fresh isolated copy: see below.
+
 **Which staging state the proof covers (Lead 21, comment 7860358509).** Every check above loads "staging's content as it stands" with the six loaded **where a reader is installed**: the library holds the Visitor visa's forms and irm0002e, and the Visitor visa's draft has its forms. Staging's image has never had Python. If the six were loaded on staging without a reader, the state is different. The image-tree check with the six also loaded without Python (fa6f4adbaa, a probe for that run only) shows it:
 - the six's load stops at its first program;
 - the streams still release;
@@ -122,10 +145,10 @@ Not in this PR: 5a, 5c, any workflow file, any deploy, any staging run (the run 
   - My recommendation: the breaker's narrowing (only irm0002e.pdf, RECOGNISED or READ_FAILED), in a follow-up commit with its own review, if the Lead wants it. Today's rule refuses too much, never too little, and nothing is written.
 
 **Questions** (each with a recommendation):
-1. **Staging's library (Lead 21's three steps, comment issuecomment-7860405225).**
+1. **Staging's library (Lead 21's three steps, comment issuecomment-7860405225): ruled by Lead 21 (comment 7860501709): no (A), no (C); the form reader on staging is STAGING-READER, and this PR's round 3 makes step e work on that state the day it arrives.**
    - Staging got `provincial_nominees` from the six (only `samples/wave1.json` makes it; staging-reset never does). That was most likely a demo-route call before DEMO-OFF (#5518, 7 Dec). The staging image has never had Python.
    - The image-tree check with the six also loaded without Python stops at the six's first program. It leaves the Structure, the six's combinations, a Visitor visa draft with no forms, and a library with no form editions.
    - On that state step e refuses before any write ("the library does not hold irm0002e.pdf's official file"), and the staging dry run would say so.
    - Making it load there needs (A) stored readings for every Visitor visa form plus recognition by exact SHA-256 in place of the intake's identity read, (B) Python in the image (ruled out), or (C) a release import (a new row).
    - Recommendation: one staging dry run to see the real state first; then (A) as a follow-up PR if the Lead agrees its scope. This PR is unchanged.
-2. **Which earlier failed readings block step e** (round 2 above). Recommendation: only irm0002e.pdf, in a follow-up commit if wanted.
+2. **Which earlier failed readings block step e:** ruled, narrowed to irm0002e.pdf in round 3.
