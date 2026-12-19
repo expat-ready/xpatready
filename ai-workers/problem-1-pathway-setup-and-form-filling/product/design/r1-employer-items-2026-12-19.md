@@ -54,3 +54,6 @@ P-992 (10 Dec) says all the LMIA rows stay Must. So the five rows marked plain "
 2. **Then:** CS-98e, AG17-PACK, AG17-5, CP9-4.
 3. **Then:** CS-98s2, CS-98s3a, AG17-2a. After them the rest, in the order of "Waits on".
 Database changes (AG17-1, AG17-QNR, AG17-RETAINER, CS-98s3b) go one at a time.
+
+## With retail first (P-1121, added 07:17 IST)
+Two or three corporate lanes until about 29 Dec, then four: the last item lands about Sun 3 Jan, so **the plan stays Mon 11 Jan 2027**. A date to promise needs more than two days behind that: **Sat 16 Jan**.

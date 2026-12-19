@@ -532,3 +532,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Re-score part 1 done:** GJ1, 2, 3, 10, 13 not proven through the screens. Three questions answered on https://github.com/expat-ready/xpatready/pull/7864. Its Maple note is step 5a of the walk.
 * In the queue: https://github.com/expat-ready/xpatready/pull/7792 and https://github.com/expat-ready/xpatready/pull/7852 about 08:10, https://github.com/expat-ready/xpatready/pull/7793 09:07, https://github.com/expat-ready/xpatready/pull/7826 (UI-3b) 09:25, https://github.com/expat-ready/xpatready/pull/7786 (UI-4b) 10:10. https://github.com/expat-ready/xpatready/pull/7779 (UI-10) has a new head, checks running. https://github.com/expat-ready/xpatready/pull/7854 waits for its reviewer.
 * **Staging during Maple (10:00 to 12:00):** UI-4b's estimate is inside it. Ask at 09:30 that nothing deploys then.
+
+## 07:17 IST, 19 Dec (Lead 21): P-1121, retail first
+* Order of the journeys: `design/retail-journeys-order-2026-12-19.md`. The re-score lane was asked to do GJ5, 12, 9, 11 today.
+* CORP-HIDE-RETAIL: `night/briefs/2026-12-19-4.md`, needs the founder's yes today to make Sunday 12:00. CS-98d's brief now keeps it out of the queue until Sun 20:00.
+* https://github.com/expat-ready/xpatready/pull/7779 (UI-10): causes posted for batch 7837, the phone rule ruled (UI-6 wins); rejoins when its checks finish.
