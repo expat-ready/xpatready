@@ -2,11 +2,13 @@
 // test them (tests/check_qa1078_join_kept.ts) and workspace.tsx re-exports them as before.
 import { parsePath, type NavigationType } from "react-router-dom";
 
+/** UI-10 (P-1063): at most 12 record tabs; the view (below) is not counted. */
 export const TAB_CAP = 12;
-/** `view` (SETTINGS-NO-TAB, UI-SHELL-POLISH F11, P-1063): the one tab a menu's settings or My account link shows its page in;
- *  the tab row never draws it while it shows such a page, so those pages replace the view and make no tab. */
-export type Tab = { id: string; path: string; title: string; nav: number; type: NavigationType; scroll: number; state?: unknown; view?: boolean;
-  /** Review N2 on #7572: opened by the person's own Ctrl/Cmd- or middle-click; never taken over as the view tab. */ asked?: boolean };
+/** UI-10 (concept UI-SHELL-POLISH §11.4, P-1063, superseding PF-31's "menu links open or focus a tab"): only records (a case,
+ *  a client, a lead) open as tabs. Every other page (Home, a list, Tasks, settings, My account) shows in the one view: a tab
+ *  the row never draws, whose page a menu click replaces. `pinned`: kept first and never closed to make room. `used`: when
+ *  it was last shown (the least recently used unpinned tab makes room for a 13th). */
+export type Tab = { id: string; path: string; title: string; nav: number; type: NavigationType; scroll: number; state?: unknown; pinned?: boolean; used?: number };
 /** The item a tab shows: its address without query or hash ("/platform/offices/abc"). Two tabs never share one. */
 export const itemOf = (path: string) => { const p = parsePath(path).pathname || "/"; return p.length > 1 ? p.replace(/\/+$/, "") : p; };
 /** Each id once, the first kept (QA-1078: a list saved with one id twice is read as the first of them). */
@@ -59,5 +61,55 @@ export function isSettingsPage(path: string): boolean {
   const p = norm(path);
   return SETTINGS_EXACT.includes(p) || SETTINGS_PREFIXES.some((s) => p === s || p.startsWith(`${s}/`));
 }
-/** A tab the row leaves out: the view tab while it shows a settings or My account page. */
-export const offRow = (t: Tab) => !!t.view && isSettingsPage(t.path);
+
+/** UI-10: the record an address belongs to, or null for any other page. A case with all its pages (/cases/<id>/review),
+ *  a client (/clients/<id>, and a client's cases /cases/clients/<login>) and a lead (/front-office/leads/<id>). */
+const RECORDS: readonly [RegExp, RecordKind][] = [
+  [/^\/cases\/clients\/[^/]+/i, "client"],
+  [/^\/cases\/(?!clients(?:\/|$))[^/]+/i, "case"],
+  [/^\/clients\/(?!lmia-files(?:\/|$))[^/]+/i, "client"],   // breaker S3: an LMIA file (/clients/lmia-files/<id>) is no client
+  [/^\/front-office\/leads\/[^/]+/i, "lead"],
+];
+export type RecordKind = "case" | "client" | "lead";
+export function recordOf(path: string): { key: string; kind: RecordKind } | null {
+  const p = itemOf(path);
+  for (const [re, kind] of RECORDS) { const m = p.match(re); if (m) return { key: m[0].toLowerCase(), kind }; }
+  return null;
+}
+export const isRecord = (path: string) => recordOf(path) !== null;
+/** The same record (any of its pages), or else the same page. */
+export const sameItem = (a: string, b: string) => { const ra = recordOf(a), rb = recordOf(b); return ra || rb ? !!ra && !!rb && ra.key === rb.key : itemOf(a) === itemOf(b); };
+/** A tab the row leaves out: the view (any tab not on a record). */
+export const offRow = (t: Tab) => !isRecord(t.path);
+/** Where a record's tab goes when it closes and nothing else is open: its list. */
+export const listOf = (path: string) => { const r = recordOf(path); return r?.kind === "lead" ? "/front-office/leads" : r && /^\/clients\//i.test(itemOf(path)) ? "/clients" : "/cases"; };
+/** The row's order: pinned tabs first, each group in the order opened. */
+export const rowOf = (ts: Tab[]) => { const r = ts.filter((t) => !offRow(t)); return [...r.filter((t) => t.pinned), ...r.filter((t) => !t.pinned)]; };
+/** One view at most: every record tab stays, and of the other tabs those in `keep` (mounted ones), else the first. */
+export function oneView(ts: Tab[], keep: ReadonlySet<string> = new Set()): Tab[] {
+  const views = ts.filter(offRow), kept = views.filter((t) => keep.has(t.id)), stay = new Set((kept.length ? kept : views.slice(0, 1)).map((t) => t.id));
+  return ts.filter((t) => !offRow(t) || stay.has(t.id));
+}
+/** The tab that makes room for a 13th: the least recently used record tab that is not pinned, not shown and has no unsaved
+ *  changes (null: none may go). */
+export function roomFrom(ts: Tab[], active: string, unsaved: (t: Tab) => boolean): Tab | null {
+  const can = ts.map((t, i) => [t, i] as const).filter(([t]) => !offRow(t) && !t.pinned && t.id !== active && !unsaved(t));
+  can.sort(([a, i], [b, j]) => (a.used ?? -1) - (b.used ?? -1) || i - j);
+  return can[0]?.[0] ?? null;
+}
+/** A record tab's label (P-1063): "Client · case number" for a case once its client is known, "Lead · name" for a lead;
+ *  any other tab keeps the name its page gives. */
+export function recordTitle(path: string, title: string | null, caseClient?: { client: string; number: string } | null): string | null {
+  const r = recordOf(path);
+  if (r?.kind === "case" && caseClient?.client && caseClient.number) return `${caseClient.client} · ${caseClient.number}`;
+  if (r?.kind === "lead" && title && title !== "Lead" && !title.startsWith("Lead · ")) return `Lead · ${title}`;
+  return title;
+}
+/** How many of the row's tabs fit (the rest fold into "+N"): widths in row order, the room, the "+N" button's width. */
+export function fitCount(widths: number[], room: number, more: number, gap = 4): number {
+  const total = widths.reduce((a, w) => a + w + gap, 0);
+  if (total <= room) return widths.length;
+  let used = 0, n = 0;
+  for (const w of widths) { if (used + w + gap > room - more) break; used += w + gap; n++; }
+  return Math.max(1, n);
+}

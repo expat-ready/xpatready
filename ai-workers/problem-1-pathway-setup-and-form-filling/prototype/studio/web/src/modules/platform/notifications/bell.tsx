@@ -163,7 +163,9 @@ export function NotificationBell() {
     <>
       <Button ref={btn} variant="ghost" size="sm" className="relative" aria-label={name} title={name} onClick={() => setOpen(true)} data-notifications-bell data-unread-count={count}>
         <Bell aria-hidden className="size-4" />
-        {badge ? <span aria-hidden className="absolute -right-1 -top-1 min-w-[1.25rem] rounded-full bg-primary px-1 text-center text-xs font-semibold leading-5 text-primary-foreground" data-notifications-badge>{badge}</span> : null}
+        {/* UI-4b (UI-SHELL-POLISH §2.2, §13 G7; BIC-19: red stays for errors): an unread dot in brand blue; the count is in the
+            button's name ("Notifications, 2 unread"), and in the dot's hidden text for a reader of the page's text. */}
+        {badge ? <span aria-hidden className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-surface-raised" data-notifications-badge><span className="sr-only">{badge}</span></span> : null}
       </Button>
       <span role="status" aria-live="polite" className="sr-only" data-notifications-live>{said}</span>
       <BellPanel open={open} onOpenChange={setOpen} returnFocus={() => btn.current} onOpen={() => void q.refetch()} />

@@ -1,0 +1,17 @@
+PASS  QA-290 (1): every Sample firm e-mail passes the product's e-mail rule (4 read; refused: none) — {"emails":["representative@sample-firm.example.com","second.representative@sample-firm.example.com","front.office@sample-firm.example.com","representative@sample-solo.example.com"]}
+PASS  QA-290 (2): the office country reaches a case as the form prints it (canada, canada → Canada) — {"countries":["canada","canada"],"shown":["Canada"]}
+PASS  QA-188 (a): Client A is refused GET /releases (answers 403) — {"status":403}
+PASS  QA-188 control: the case officer still reads GET /releases (answers 200)
+FAIL  QA-188 (b): the case officer's /activity holds no configuration line (32 of 200; first: "Configuration author loaded the configured checkpoint in 134.8 s: 12 rows done, 0 partly, ") — {"status":200,"entities":["configured checkpoint","configuration","form line","form","library section","proposals","masters draft","option map"]}
+FAIL  QA-273: the solo firm's representative reads no library line in /activity (5 of 200; entities library section, library field, library placement_fills) — {"status":200}
+PASS  setup: a Visitor visa case opens — {"id":"e2a54cb1-1e0a-4785-9470-a73f5e58c145","team":{"firm":{"key":"sample-firm","name":"Sample immigration firm","solo":false},"stand_in":{"id":"SI-9","words":"Today: the firm and its people as the platform keeps them (sign-up, invitations, licence records). 
+FAIL  QA-155: requesting the waiting line "Adoption or guardianship papers" answers 404 "No such checklist line.", never "No such checklist line." — {"status":404,"words":"No such checklist line."}
+PASS  QA-222: row 10 names its problems in whole words (174 characters; cut pieces: none) — {"shows":"Release 1 of Visitors › Visitor visa, Study permits › Study permit › Outside Canada, Work permits › Employer-specific work permit › With an LMIA – inside Canada, Provincial nominees › Express Entry stream, Family sponsorship › Spouse or common-law pa
+PASS  QA-205: IMM 5475 carries one edition label across 3 tables (reads IMM 5475 (05-2021)) — ["IMM 5475 (05-2021)"]
+PASS  QA-205: IRM 0002 carries one edition label across 3 tables (reads IRM 0002 (03-2021)) — ["IRM 0002 (03-2021)"]
+PASS  QA-205: no library file carries two edition labels (none) — []
+PASS  setup: Reset to the six — {"status":201}
+PASS  QA-216: after Reset to the six no finder line is a failed step inviting a live run while forms are attached (6 combinations; failed: none) — {"bad":[]}
+(run on the copy's commit unknown)
+
+11/14 passed

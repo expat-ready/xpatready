@@ -1,0 +1,19 @@
+PASS  QA-541 fail: an unreadable phone ("Fix number") is not merged into the agreement (client.phone null) — null
+PASS  QA-541 pass: a readable phone is merged as kept — "+1 416 555 0100"
+PASS  QA-759 pass (system catalogue): 9,999 letters + one emoji publishes (no body refusal) — []
+PASS  QA-759 fail (system catalogue): 10,000 letters + one emoji is refused on the body, naming 10001 characters — [{"code":"INVALID","field":"body","reason":"The message is 10001 characters; at most 10000."}]
+PASS  QA-759 pass (system draft): the draft takes 9,999 letters + one emoji — "ok"
+PASS  QA-759 fail (system draft): 10,000 letters + one emoji is refused on body — [["body"]]
+PASS  QA-759 pass (firm template): 9,999 letters + one emoji passes the publish body and its refusals — {"parse":true}
+PASS  QA-759 fail (firm template): 10,001 letters is still refused on its field, naming the limit — "The message is 10001 characters; at most 10000."
+PASS  QA-914 fail: a retry after the audit line and before done.json writes one money_export.created line in all (not two) — {"first":"a crash before done.json (stand-in)","created":1,"keys":["money-exports/00000000-0000-4000-8000-0000000000e1/request.json","money-exports/00000000-0000-4000-8000-0000000000e1/invoices.csv","money-exports/00000000-0000-4000-8000-0000000000e1/failed.js
+PASS  QA-618 stand-in: the solo firm has no marketing wording before the switch, and a web form — {"before":0,"forms":200,"body":{"publicOrigin":"http://localhost:31528","forms":[{"id":"42d89bd6-8ffa-45c5-9ec9-d16ef768d044","name":"Website enquiry form","enabled":false,"allowedSites":[],"publicToken":"6hBnoQUbgcemnmq_h-cdNz5CEY1F_iGR","hostedUrl":"http://l
+PASS  QA-618 fail: switching the web form on with no wording yet answers 200 and the form is on (never 422 NO_CONSENT_WORDING) — {"status":200,"body":{"id":"42d89bd6-8ffa-45c5-9ec9-d16ef768d044","name":"Website enquiry form","enabled":true,"allowedSites":[],"publicToken":"6hBnoQUbgcemnmq_h-cdNz5CEY1F_iGR","hostedUrl":"http://localhost:31528/front-office/web-form/6hBnoQUbgcemnmq_h-cdNz5C
+PASS  QA-618 pass: the firm now has its one Sample wording, linked to the form — 1
+PASS  QA-869 fail: six identical 'off' changes at once (5 rounds): one answers changed: true and one audit line is written, each round — []
+PASS  QA-603 fail: after the firm is renamed, the Messages read names the From the message was written with, not the new name — {"lead":201,"person":"aa83651e-542a-4f74-95ff-0ed30c14bf57","status":200,"mine":{"id":"9bdbd693-928f-4c04-b6f6-caa367d8511c","purpose":null,"class":"TRANSACTIONAL","channel":"EMAIL","address":"b…@example.com","state":"QUEUED","stateReason":null,"fromName":"Sam
+PASS  QA-188 fail: Client A and Client B get 403 on GET /api/releases (it names authors, submitters and approvers) — {"p":403,"q":403}
+PASS  QA-188 pass: the case officer and the configuration author still read it (200) — {"o":200,"a":200}
+
+16/16 passed
+PASS  bulk Minor lane A: 0 failed

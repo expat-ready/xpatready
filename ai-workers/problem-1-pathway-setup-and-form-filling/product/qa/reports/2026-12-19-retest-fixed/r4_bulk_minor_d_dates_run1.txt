@@ -1,0 +1,17 @@
+PASS  QA-922 pass: an acceptance at 01:34 UTC on 9 Dec reads "8 Dec 2026, 20:34" in Toronto (the firm's evening, not the next day) — "8 Dec 2026, 20:34"
+PASS  QA-922 pass: September is "Sep" and the zone is named once ("Toronto time", "UTC")
+PASS  QA-922 fail: the page never writes acceptedAt with a bare toLocaleString(), and the route answers the firm's zone
+PASS  QA-1365 pass: a sign-in at 11:54 UTC on 16 Dec reads "16 Dec 2026, 06:54" in Toronto; none reads "Never" — "16 Dec 2026, 06:54"
+PASS  QA-1365 fail: Team and its invitation panel never write a date with toLocaleString(); the staff list answers the firm's zone and the page names it
+PASS  QA-873 pass: a scheduled banner ended before its start reads as cancelled before it started
+PASS  QA-873 fail: a banner ended after it started, or that ran to its end, is not called cancelled
+PASS  QA-873: History writes "Cancelled before it started" and "Was to start" for such a row, not its collapsed window
+PASS  QA-1310 pass: Home's Needs you and Today cards name the zone as its Tasks card does ("Toronto time") — "Toronto time"
+PASS  QA-1310 fail: never "America/Toronto" beside "Toronto time" on one page, for any zone — ["St Johns time","UTC"]
+PASS  QA-1251 pass: an open-cases Preview reads "Import 1 case" and "Import 0 cases" — "Import 1 case"
+PASS  QA-1251 pass: the People target still reads "Import 1 person" / "Import 3 people" with its merge note
+PASS  QA-1251 fail: an open-cases Preview shows no people merge note (a case row never merges)
+PASS  QA-841: TK7 takes 22023 (no "localtime" in the server's zone files) as a refusal of the localtime row, and only that row
+PASS  QA-1280: DW14's "later" day starts after the latest planted line (+60 s), so a run at 23:59 UTC still finds none — {"next":"lastDay","from":"60_000","lastPlanted":60000}
+
+15/15 passed

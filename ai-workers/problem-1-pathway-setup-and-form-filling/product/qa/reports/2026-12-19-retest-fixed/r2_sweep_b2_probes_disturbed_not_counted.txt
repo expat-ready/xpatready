@@ -1,0 +1,17 @@
+PASS  QA-290 (1): every Sample firm e-mail passes the product's e-mail rule (4 read; refused: none) — {"emails":["representative@sample-firm.example.com","second.representative@sample-firm.example.com","front.office@sample-firm.example.com","representative@sample-solo.example.com"]}
+PASS  QA-290 (2): the office country reaches a case as the form prints it (canada, canada → Canada) — {"countries":["canada","canada"],"shown":["Canada"]}
+PASS  QA-188 (a): Client A is refused GET /releases (answers 403) — {"status":403}
+PASS  QA-188 control: the case officer still reads GET /releases (answers 200)
+FAIL  QA-188 (b): the case officer's /activity holds no configuration line (145 of 145; first: "Configuration author loaded the sample starting point in 12.4 s: 6 combinations (5 Retail,") — {"status":200,"entities":["sample inputs","document type","form","form line","AI work","form finder","configuration row","category"]}
+PASS  QA-273: the solo firm's representative reads no library line in /activity (0 of 145; entities none) — {"status":200}
+FAIL  setup: a Visitor visa case opens — {"type":"https://expatready.local/problems/409","title":"Conflict","status":409,"detail":"\"Visitor visa\" has no released version yet: a case opens only on a released configuration.","message":"\"Visitor visa\" has no released version yet: a case opens only o
+PASS  QA-155: the officer's list shows 0 waiting line(s), none with an id to act on (status 404) — {"n":0}
+QA-222: not read (the copy already held the checkpoint; run on a fresh copy)
+PASS  QA-205: IMM 5475 carries one edition label across 3 tables (reads IMM 5475 (05-2021)) — ["IMM 5475 (05-2021)"]
+PASS  QA-205: IRM 0002 carries one edition label across 3 tables (reads IRM 0002 (03-2021)) — ["IRM 0002 (03-2021)"]
+PASS  QA-205: no library file carries two edition labels (none) — []
+PASS  setup: Reset to the six — {"status":201}
+PASS  QA-216: after Reset to the six no finder line is a failed step inviting a live run while forms are attached (6 combinations; failed: none) — {"bad":[]}
+(run on the copy's commit unknown)
+
+11/13 passed
