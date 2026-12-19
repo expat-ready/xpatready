@@ -507,3 +507,13 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Not blocked:** the Maple set-up at 10:00 (steps 1 to 6; film lines 15, 19, 27, 28), Google, Stripe. **Blocked:** film scenes 6 to 10 (the case), so lines 7, 18 and 20 in part, and SEC-3. The recount did not name this gap and neither had I.
 * **Fix: SE-5b** (Visitor visa program, releases 1 and 2, added to the staging reset), shaped 13 Dec, never started. Brief `night/briefs/2026-12-19-1.md`. Then: founder's word for the dry run and the real run; then Maple's people open the family case by hand (P-1096).
 * **Fallback, the founder's call:** scenes 6 to 10 filmed on the local golden copy (the script allows "golden copy and staging"; P-1045 says staging).
+
+## 06:45 IST, 19 Dec (Lead 21): the 06:38 check
+* **First employer/LMIA brief:** `night/briefs/2026-12-19-2.md` (CS-98d, submit and decide; two PRs). The desk asks the founder for the lane.
+* https://github.com/expat-ready/xpatready/pull/7826 (UI-3b): round 4 Approve posted (staged, P-911; I read the change) and "Batch failures covered" for run 50413813915 (3 failures, all its own, fixed). Waits on 6 last checks.
+* https://github.com/expat-ready/xpatready/pull/7786 (UI-4b): approved on its head; 24 checks to finish, then it queues first.
+* https://github.com/expat-ready/xpatready/pull/7779 (UI-10): parts 2, 8, 9 red; its lane is on `check_runtime_r1c`. Needs the fix, results, a fresh Approve, then my batch line (batch 7837).
+* https://github.com/expat-ready/xpatready/pull/7854 (c95): read in full, sound; waits on its 10 runs and a fresh reviewer.
+* https://github.com/expat-ready/xpatready/pull/7792 in the queue, about 08:22. https://github.com/expat-ready/xpatready/pull/7848 about 07:14. https://github.com/expat-ready/xpatready/pull/7852 about 08:29. https://github.com/expat-ready/xpatready/pull/7793: only the re-run part still going.
+* Test lanes told: GJ-RESCORE uses QA-1520 to 1539, QA-RETEST-FIXED QA-1540 to 1559. https://github.com/expat-ready/xpatready/pull/7856 (re-score) is queued before its report is in: asked to make it a draft.
+* Still owed today: the triage of the 17 employer items with no line.
