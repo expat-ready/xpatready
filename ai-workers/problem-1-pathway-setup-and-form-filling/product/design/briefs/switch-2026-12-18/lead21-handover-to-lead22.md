@@ -813,3 +813,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **#7779 merged 15:40** (46e4a78d17). The other film PRs merge cleanly with it, one merge base each.
 * **#7732 red on parts (20)** (run 50469805129, job 155728306160). Its lane was told: cause on the PR by 16:00; if a fix is needed, one push by 16:45 that also carries FILM-DEMO-LABEL and joins main; if by chance, push nothing and show the evidence. New time 19:00, only with that push.
 * Desk's times: #7890 17:30, #7889 19:00, #7732 19:00, #7789 19:30; cut 20:00.
+
+## 15:47 IST, Sat 19 Dec (check lw80 ended 15:46, exit 81; nothing new)
+* **Main's full run on bfc0b18cb6 (50469159814) is green, part 14 included:** the mail check's deadlock did not repeat. Run 50471148212 on 19703bb6da still going.
+* **#7732's red:** check_ui1a_shell_tokens T6 read the old scroll-spacing rule; the PR changed it on purpose. Check updated; one push by 16:45 with FILM-DEMO-LABEL and main joined. Then the Lead reads the difference and posts the line.
+* **#7789:** reviewer approved 2439725eaa with no findings; its lane was told at 15:48 to post the held line. #7889 and #7890 running, none red.
