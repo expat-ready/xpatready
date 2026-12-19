@@ -15,3 +15,18 @@ Rule: P-1100, every step through the screens. Source: `qa/reports/2026-12-19-qa-
 Total about 8.5 lane-days; the longest chain is GJ3, 3 days plus review and qa. NO-TRIGGER-OFF-SQL and HUMAN-ONBOARDING-JOURNEY are the rows these belong to; no new rows are needed except PF-6sb's start.
 
 **Date:** all five of part 1 failed the strict check, so the four still to be checked will probably need work too. Plan **Tue 29 Dec**, commit **Thu 31 Dec** for all 14. Sat 26 Dec holds only if the strict check of GJ5, 9, 11 and 12 finds nothing large; known tonight.
+
+## Update 07:56 IST, after the strict check of GJ5, 9, 11 and 12 (https://github.com/expat-ready/xpatready/pull/7870)
+None of the four is proven. Each is test work, with no missing screen. Rulings: GJ5 claims recording a milestone, not the staff "Tell the client" update; GJ9 may keep one labelled attacker helper; GJ12 needs one small app row (the demo clock reaches the chase job).
+
+| Journey | Size (lane-days, Lead's estimate) |
+|---|---|
+| GJ5 | 1.5 |
+| GJ9 | 1.5 |
+| GJ11 | 1.5 |
+| GJ12, with the clock row | 1.5 |
+
+* Left in all: about 13.5 lane-days (7.5 from the table at the top, 6 here). The longest chain is still GJ3: 3 days, plus review and the final check.
+* **Started today:** GJ13, then GJ1, in the open journey lane (briefs 5 and 6). GJ10 waits for the founder's start (brief 7).
+* **Dates hold: plan Tue 29 Dec, commit Thu 31 Dec**, if three lanes work on journeys from Monday. With two lanes it is about Sun 3 Jan.
+* Layout risk: GJ13 low to medium (the case's Team panel, Leads), GJ1 low (our console and the configurator), GJ10 medium (the client page). So every PR opens only after tonight's 20:00 cut and is re-run on the new layout.

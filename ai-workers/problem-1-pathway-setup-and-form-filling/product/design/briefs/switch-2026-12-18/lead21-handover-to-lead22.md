@@ -553,3 +553,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * CS-98d's branch exists (claude/runtime-cs98d-decision), no PR, as asked. CORP-HIDE-RETAIL: no branch yet. Order: 7826, 7786, then 7779 and 7789, then the switch; a layout PR that misses 20:00 no longer holds the switch. It also touches `settings-hub.ts` (as 7786 and 7789 do).
 * Staging deploys on every app merge; UI-4b may land inside the Maple window.
 * The morning page is final: `night/morning-2026-12-19.md`.
+
+## 07:56 IST, 19 Dec (Lead 21): the desk's six questions of 07:55
+* **Retest lane** (https://github.com/expat-ready/xpatready/pull/7858): six answers posted there. Goes on with the 12 walks and the 13 rows on branch `claude/qa-retest-fixed-1219b`.
+* **Journey lane** (https://github.com/expat-ready/xpatready/pull/7870): three answers posted. Goes on with GJ13, then GJ1 (briefs `night/briefs/2026-12-19-5.md`, `-6.md`). **GJ10 (`-7.md`) needs the founder's typed start.** No PR body from these before 20:00.
+* **UI-10** https://github.com/expat-ready/xpatready/pull/7779: needs no founder step; reviewer-gate is green (the app read the review). It joins the queue when its checks finish.
+* **Bugs:** 210 open rows on main; 19 of them close when https://github.com/expat-ready/xpatready/pull/7858 merges. To reach 50 by Sat 9 Jan with 8 new a day: about 14 to 18 closed a day = 3 fix lanes and 1 retest lane from Monday. The past fix batches closed 4 to 9 rows per PR. The Lead rules the 14 "Ambiguity" and "Conflict" rows in one batch, no lane needed.
+* Film 1 bugs: QA-1305, QA-1306, QA-1309, QA-1310; QA-1304 ruled closed (its chips are hidden while recording, and must show otherwise).
