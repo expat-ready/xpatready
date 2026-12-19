@@ -407,7 +407,22 @@ try {
   ok("review p2 N1 pass: after J's re-application was withdrawn, a later Re-apply from J opens a second new file, two links to J",
     wN.status === 200 && r.status === 201 && r.body?.case?.id !== N && count(`select count(*) from corp_case_link where to_case_id = '${J}' and kind = 'REAPPLICATION_OF'`) === 2 && count(`select count(*) from runtime_case where client_id = '${CA}'`) === before2 + 1, [wN.status, r.status, r.body?.case?.id]);
   r = await api(TA, "POST", `${D(J)}/reapply`, { copyFromPrevious: true, idempotencyKey: `reapply-${run}-1`, job: { hourlyWageMinor: 9999 } });
-  ok("break p2 S3 fail: the same key with other job details → 409 IDEMPOTENCY_KEY_REUSED, never the old file silently", r.status === 409 && r.body?.code === "IDEMPOTENCY_KEY_REUSED", r.body);
+  ok("break p2 S3 fail: the same key with other job details while J's re-application is open → 409 REAPPLICATION_OPEN, never the open file silently", r.status === 409 && r.body?.code === "REAPPLICATION_OPEN", r.body);
+  const nJob = sql(`select hourly_wage_minor from corp_job where case_id = '${N}'`);
+  r = await api(TA, "POST", `${D(H)}/reapply`, { copyFromPrevious: true, idempotencyKey: `reapply-${run}-1` });
+  ok("fresh I1 fail: J's key sent on a Re-apply from H never answers J's re-application N, and N gets no link to H",
+    r.status < 300 && r.body?.case?.id !== N && count(`select count(*) from corp_case_link where from_case_id = '${N}'`) === 1 && sql(`select hourly_wage_minor from corp_job where case_id = '${N}'`) === nJob, [r.status, r.body?.case?.id]);
+  // Fresh I2: refused, reopened, closed again → Re-apply is allowed (only an OPEN reopened file is refused).
+  const Rz = await open();
+  await submit(Rz);
+  await api(TA, "POST", `${D(Rz)}/decision`, { outcome: "REFUSED", decidedOn: today });
+  await api(TA, "POST", `/runtime/cases/${Rz}/close`, { reason: "Sample: refused" });
+  await api(TA, "POST", `/runtime/cases/${Rz}/reopen`, { reason: "Sample: reopened" });
+  const rzOpen = await api(TA, "POST", `${D(Rz)}/reapply`, { copyFromPrevious: true });
+  const rzClose = await api(TA, "POST", `/runtime/cases/${Rz}/close`, { reason: "Sample: closed again" });
+  r = await api(TA, "POST", `${D(Rz)}/reapply`, { copyFromPrevious: true });
+  ok("fresh I2 pass: a refused file reopened is refused while open (409), and once closed again Re-apply opens a linked file (201)",
+    rzOpen.status === 409 && rzClose.status === 200 && r.status === 201 && count(`select count(*) from corp_case_link where to_case_id = '${Rz}' and kind = 'REAPPLICATION_OF'`) === 1, [rzOpen.status, rzClose.status, r.status, r.body?.code]);
   r = await api(TA, "POST", `${D(R2)}/reapply`, { copyFromPrevious: true });
   ok("break p2 S2 fail: a withdrawn file that was reopened (live again) → 409 NOT_REAPPLICABLE, nothing opened", r.status === 409 && r.body?.code === "NOT_REAPPLICABLE" && /reopened/.test(r.body?.detail), r.body);
   await fixed.set(new Date());   // back to today (the reminder checks above moved the clock months ahead)

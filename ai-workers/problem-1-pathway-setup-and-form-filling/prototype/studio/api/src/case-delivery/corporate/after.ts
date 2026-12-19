@@ -19,6 +19,7 @@
 // No immigration value is typed here. US$0.
 import { HttpException, Inject, Injectable } from "@nestjs/common";
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { Audit, Db, Workspace } from "../../core.ts";
 import { caseScope, caseScopeWhere } from "../../case-access.ts";
@@ -180,7 +181,7 @@ export class CorporateAfter {
       const { c, f, today } = await this.locked(tx, ctx, caseId, false);
       const contacts = await tx.corpOfficerContact.findMany({ where: { caseId: c.id }, orderBy: [{ at: "asc" }, { createdAt: "asc" }] });
       const d = await tx.caseDecision.findFirst({ where: { caseId: c.id, kind: "DECISION" }, orderBy: [{ recordedAt: "desc" }, { id: "desc" }], select: { outcome: true, decidedOn: true } });
-      const why = await this.reapplyReason(tx, c.id);
+      const why = await this.reapplyReason(tx, c.id, c.status);
       const links = await tx.corpCaseLink.findMany({ where: { kind: "REAPPLICATION_OF", OR: [{ fromCaseId: c.id }, { toCaseId: c.id }] }, select: { fromCaseId: true, toCaseId: true, createdAt: true } });
       return {
         caseId: c.id,
@@ -215,11 +216,12 @@ export class CorporateAfter {
   }
 
   /** Why this file cannot be re-applied from (null: it can). AG-17-41: after a refusal or a withdrawal. */
-  private async reapplyReason(tx: Tx, caseId: string): Promise<string | null> {
+  private async reapplyReason(tx: Tx, caseId: string, status: string): Promise<string | null> {
     const d = await tx.caseDecision.findFirst({ where: { caseId }, orderBy: [{ recordedAt: "desc" }, { id: "desc" }], select: { kind: true, outcome: true, recordedAt: true } });
-    if (!d || !(d.kind === "WITHDRAWAL" || (d.kind === "DECISION" && d.outcome === "REFUSED"))) return "Re-apply follows a refusal or a withdrawal.";
-    // Break p2 S2: a file reopened after its refusal or withdrawal is live work again, so no second live file is opened from it.
-    const reopened = await tx.moduleEvent.count({ where: { type: "case.reopened", subjectId: caseId, occurredAt: { gt: d.recordedAt } } });
+    if (!d || !(d.kind === "WITHDRAWAL" || (d.kind === "DECISION" && d.outcome === "REFUSED"))) return "Re-apply follows a refusal or a withdrawal, and this file has none.";
+    // Break p2 S2, fresh I2: a file reopened after its refusal or withdrawal is live work again while it stays open, so no
+    // second live file is opened from it; once closed again it may be re-applied from.
+    const reopened = status === "OPEN" && (await tx.moduleEvent.count({ where: { type: "case.reopened", subjectId: caseId, occurredAt: { gt: d.recordedAt } } })) > 0;
     if (reopened) return "This file was reopened after its refusal or withdrawal, so it is live again: carry on in it, or withdraw it first.";
     return null;
   }
@@ -235,33 +237,41 @@ export class CorporateAfter {
     const b = parsed(CorpReapplyBody, body);
     const old = await this.run(async (tx) => {
       const { c, f } = await this.locked(tx, ctx, caseId, false);
-      const why = await this.reapplyReason(tx, c.id);
-      if (why) conflict(`${why} This file has none.`, "NOT_REAPPLICABLE");
+      const why = await this.reapplyReason(tx, c.id, c.status);
+      if (why) conflict(why, "NOT_REAPPLICABLE");
       if (!b.copyFromPrevious && !b.job) refuse("job", "Give the new file's job details, or copy them from this file.", "JOB_REQUIRED");
       // Review p2 N2: the stream is looked up only when it is copied.
       const combo = b.copyFromPrevious ? await tx.combination.findFirst({ where: { combinationKey: f.job.stream, workspaceId: await this.ws.id(), retiredAt: null }, select: { id: true } }) : null;   // break p2 C2
       if (b.copyFromPrevious && !combo) conflict("This file's stream is no longer released, so it cannot be copied. Open a new LMIA file instead.", "STREAM_NOT_RELEASED");
-      // Review p2 N1, r2 I1: without a key, a re-application of this file that is still open is the answer (a retry after
-      // a lost answer, or a second click); once every one is closed, the default key counts them, so a later Re-apply
-      // opens another file, and a crash before the link replays the same opening.
+      // Review p2 N1, r2 I1, fresh I1: one live re-application per file. While one is open it is the answer (a retry after
+      // a lost answer, a second click), whatever the key; once every one is closed, the default key counts them, so a later
+      // Re-apply opens another file, and a crash before the link replays the same opening.
       const linked = (await tx.corpCaseLink.findMany({ where: { toCaseId: c.id, kind: "REAPPLICATION_OF" }, select: { fromCaseId: true } })).map((l) => l.fromCaseId);
       const live = linked.length ? await tx.case.findFirst({ where: { id: { in: linked }, firmId: ctx.firmId, status: "OPEN" }, orderBy: { createdAt: "asc" }, select: { id: true } }) : null;
       return { c, f, combinationId: combo?.id ?? null, closed: linked.length - (live ? 1 : 0), live: live?.id ?? null };
     });
-    if (!b.idempotencyKey && old.live) return { ...(await this.setup.file(ctx, old.live)), created: false, reapplicationOf: { caseId: old.c.id, caseNumber: old.c.caseNumber }, copied: b.copyFromPrevious };
     const j = old.f.job;
     const copied = { locationId: j.locationId, occupationRef: j.occupationRef, hourlyWageMinor: j.hourlyWageMinor, wageCurrency: j.wageCurrency, hoursPerWeek: Number(j.hoursPerWeek), overtimeRule: j.overtimeRule, duties: j.duties,
       positionsRequested: j.positionsRequested, expectedStart: day(j.expectedStart), durationMonths: j.durationMonths, ...(old.combinationId ? { combinationId: old.combinationId } : {}),
       ...(j.streamReason ? { streamReason: j.streamReason } : {}), ...(j.prevailingWageSource ? { prevailingWageMinor: j.prevailingWageMinor ?? undefined, prevailingWageSource: j.prevailingWageSource } : {}),
       ...(j.workforceTotal !== null && j.workforceLowWage !== null ? { workforce: { total: j.workforceTotal, lowWage: j.workforceLowWage } } : {}) };
     // Recruitment (channels, candidates) is never copied: a new file starts its advertising clock at "not started" (BR-8).
-    const open = { ...(b.copyFromPrevious ? copied : {}), ...(b.job ?? {}), clientActor: old.c.clientActorId, idempotencyKey: b.idempotencyKey ?? `reapply:${old.c.id}:${old.closed + 1}` };
+    // Fresh I1: a caller's key is scoped to this earlier file (hashed to fit the opening's key), so it never replays a
+    // file opened from another one.
+    const key = b.idempotencyKey ? `reapply:${old.c.id}:${createHash("sha256").update(b.idempotencyKey).digest("hex").slice(0, 40)}` : `reapply:${old.c.id}:${old.closed + 1}`;
+    const open = { ...(b.copyFromPrevious ? copied : {}), ...(b.job ?? {}), clientActor: old.c.clientActorId, idempotencyKey: key };
+    const want = open as Record<string, unknown>;
+    // Break p2 S3: an answer that is an existing file with other job details is refused, never given silently.
+    const differs = (got: Record<string, unknown>) => ["locationId", "occupationRef", "hourlyWageMinor", "wageCurrency", "hoursPerWeek", "overtimeRule", "positionsRequested", "duties", "expectedStart", "durationMonths", "combinationId"]
+      .some((k) => k in want && k in got && String(want[k]) !== String(got[k]));
+    if (old.live) {
+      const live = await this.setup.file(ctx, old.live);
+      if (differs(live.job as Record<string, unknown>)) conflict(`A re-application of this file is open (${live.case.caseNumber}) with other job details; nothing new was opened. Change that file, or withdraw it first.`, "REAPPLICATION_OPEN");
+      return { ...live, created: false, reapplicationOf: { caseId: old.c.id, caseNumber: old.c.caseNumber }, copied: b.copyFromPrevious };
+    }
     const opened = await this.setup.openFile(ctx, old.c.clientId, open);
     const newId = opened.case.id;
-    // Break p2 S3: a key that answered an existing file with other job details is refused, never replayed silently.
-    const want = open as Record<string, unknown>, got = opened.job as Record<string, unknown>;
-    const differs = !opened.created && ["locationId", "occupationRef", "hourlyWageMinor", "positionsRequested", "duties", "expectedStart", "durationMonths"].some((k) => k in want && String(want[k]) !== String(got[k]));
-    if (differs) conflict("This idempotency key already opened a re-application with other job details; nothing new was opened. Use a new key.", "IDEMPOTENCY_KEY_REUSED");
+    if (!opened.created && differs(opened.job as Record<string, unknown>)) conflict("This idempotency key already opened a re-application with other job details; nothing new was opened. Use a new key.", "IDEMPOTENCY_KEY_REUSED");
     await this.run(async (tx) => {
       await tx.$queryRaw`select id from runtime_case where id = ${newId}::uuid and firm_id = ${ctx.firmId}::uuid for update`;
       const had = await tx.corpCaseLink.findFirst({ where: { fromCaseId: newId, toCaseId: old.c.id, kind: "REAPPLICATION_OF" }, select: { id: true } });
