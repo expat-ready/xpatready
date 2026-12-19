@@ -708,3 +708,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * AREA-MENU-NARROW is not released. Old name "ExpatReady" is still in billing emails, audit lines and staff words: a row for Monday.
 * Private removal: decision P-1122, reader brief `night/briefs/2026-12-19-21.md` (PS-1R), lane CORP-HIDE-RETAIL asked by message. Founder marks it ready and merges it by Sun 22:00; then the two pure deletion PRs.
 * The Mac's temp folder was cleared: the helper scripts and the local clone of expat-ready/private there are gone; private-sync.sh makes the clone again.
+
+## 13:24 IST, Sat 19 Dec: the case tabs and the user menu are in Film 1 (founder, through Desk 7, 13:24)
+* **Replaces the "#7732 no" line above.** Founder: "Don't make compromise case tabs ... especially everything from the user menu and the case tab". Cuts: #7786, #7779 and #7789 keep Sat 20:00 IST; #7732 is merged, live on staging and walked by **Sun 20 Dec 12:00 IST**. Tell the desk at 18:00 if it is slipping, with the cause.
+* Merge order #7786, #7779, #7789. #7779 pushes now with #7786's head inside (its lane resolves check_tab_row.ts); #7789 then takes #7779's head (its lane resolves check_tab_row.ts, check_pf31_multitab_browser.ts, frame.tsx, menu-drawer.tsx). **Each holds its Approve line until the one before has merged**, because it carries that code.
+* #7732 shares no file with those three and waits for none; only web/src/runtime/cases.tsx is shared with #7889 and merges cleanly. Its lane pushes now and starts a fresh reviewer on the difference since 0893eb9496 (approved and read by Lead 21 there).
+* check_se2_picker_session_browser and check_ir2a_sample_ribbon_browser: the UI-2 lane runs them on main alone, first answer on #7732 by 14:15; red on main means its own fix PR, first in line.
+* The founder typed "Mark all three ready" to the desk: #7886, #7890, #7889.
+* Lanes write on track or not at 17:45 on #7789 and #7732.
