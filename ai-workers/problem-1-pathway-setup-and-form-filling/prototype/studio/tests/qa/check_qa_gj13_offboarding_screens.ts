@@ -239,7 +239,7 @@ try {
     await until(() => slots(who) === "1");
   }
   await shot(p, "u6-case-team");
-  await dlg.getByRole("button", { name: "Close" }).last().click();
+  await p.keyboard.press("Escape"); await dlg.waitFor({ state: "detached", timeout: 15_000 });
   const onCombo = sql(`select coalesce((select c.combination_key from runtime_case k join combination c on c.id = k.combination_id where k.id = '${caseId || randomUUID()}'), '')`);
   ok("U6 set-up: Cases › Open a case on the released Visitor visa, then the case's Case team › Assign a case officer: the leaver, then the colleague; underneath one open slot each",
     !!vvOption && !!caseId && onCombo === "vv.single" && slots(L) === "1" && slots(C) === (BREAK === "u6" ? "2" : "1"), { vvOption, onCombo, caseId, leaver: slots(L), colleague: slots(C) });
@@ -349,10 +349,11 @@ try {
   const w9 = await body(pb);
   const leaked = [PRINCIPAL, REF, L.name, C.name].filter((s) => w9.includes(s));
   const notFound9 = await pb.locator("[data-not-found]").isVisible().catch(() => false);
+  const nfWords = notFound9 ? (await pb.locator("[data-not-found]").innerText()).replace(/\s+/g, " ") : w9.slice(0, 300);
   await shot(pb, "o9-other-firm");
   ok("o9 (S7 between firms) fail: sample-solo's Owner, signed in on the card, opens the Sample firm's case address: the not-found page, nothing of the case shows, every case read their browser made answered other than 200",
     leaked.length === (BREAK === "o9" ? 1 : 0) && notFound9 && bCalls.length > 0 && bCalls.every((c) => c.status !== 200),
-    { leaked, notFound9, words: (await pb.locator("[data-not-found]").innerText().catch(() => w9.slice(0, 300))).replace(/\s+/g, " "), calls: bCalls.slice(0, 6) });
+    { leaked, notFound9, words: nfWords, calls: bCalls.slice(0, 6) });
   ok("no page error during the walk", errs.length === 0, errs.slice(0, 5));
 } catch (e) {
   ok("the walk ran to its end", false, String(e).slice(0, 500));
