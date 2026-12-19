@@ -95,7 +95,7 @@ async function openAccountSection(page, path, opts = {}) {
     // load, 19 Dec): a person opens it again, so the helper does too, at most twice more.
     for (let i = 0; ; i++) {
       try { await page.locator(`${USER_MENU} [data-account-section="${path}"]`).click({ ...opts, timeout: i < 2 ? 10_000 : (opts.timeout ?? 30_000) }); return; }
-      catch (e) { if (i >= 2) throw e; await closeUserMenu(page).catch(() => undefined); await openUserMenu(page, opts.timeout); }
+      catch (e) { if (i >= 2) throw e; console.log(`shell: the user menu closed before ${path} was chosen; opened again (${i + 1})`); await closeUserMenu(page).catch(() => undefined); await openUserMenu(page, opts.timeout); }
     }
   }
   if (await page.locator(WIDE).isVisible()) await page.locator(`${WIDE} [data-account-section="${path}"]`).click(opts);

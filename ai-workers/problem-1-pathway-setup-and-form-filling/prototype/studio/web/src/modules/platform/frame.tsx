@@ -323,10 +323,9 @@ export function PlatformFrame({ crumbs = [], back = null, area, keepsPage = fals
           </div> : null}</>}>
         <AccountMenu me={pageWho} small /></MenuDrawer> : null}
       // UI-4b (concept §2.2 Phone; the tech lead's question on #7786, recommendation taken): below 768 px Find's button and Help
-      // leave the header for the drawer (Find's box still opens across the header); the bell, the name and Sign out stay. Since
+      // leave the header for the drawer (Find's box still opens across the header); the bell and the user menu stay. Since
       // UI-3b every signed-in page has the side menu, an area's page too (its own menu stays above the page), so every one has the drawer.
-      controls={pageWho ? <>{findOn ? <div className={cn("contents", drawerOn && "max-md:[&_[data-find-open]]:hidden max-md:[&>[data-find]]:-mr-2")} data-find-slot><FindBox /></div> : null}{findOn ? <NotificationBell /> : null}{helpOn ? <div className={cn("contents", drawerOn && "max-md:[&>[data-help-button]]:hidden")}><HelpButton /></div> : null}{/* QA-1331: below 640 px the name sits above Sign out (it was squeezed to one letter beside it), cut at Sign out's width
-          with the whole name in its tip; from 640 px the wrapper is display: contents, so the row is as before. */}
+      controls={pageWho ? <>{findOn ? <div className={cn("contents", drawerOn && "max-md:[&_[data-find-open]]:hidden max-md:[&>[data-find]]:-mr-2")} data-find-slot><FindBox /></div> : null}{findOn ? <NotificationBell /> : null}{helpOn ? <div className={cn("contents", drawerOn && "max-md:[&>[data-help-button]]:hidden")}><HelpButton /></div> : null}{/* UI-3a: the user menu holds the person's name, My account and Sign out at every width. */}
         <UserMenu name={personWords(pageWho)} role={roleWords(pageWho.roles)} keys={pageWho.keys} onSignOut={() => void signOut()} leaving={leaving} /></> : null}
       menu={pageWho ? <AccountMenu me={pageWho} /> : null}>
       {who && pending.checked && !pending.terms ? <><PlatformBanner /><HoldBanner me={who} /><TrialBanner me={who} /></> : null}

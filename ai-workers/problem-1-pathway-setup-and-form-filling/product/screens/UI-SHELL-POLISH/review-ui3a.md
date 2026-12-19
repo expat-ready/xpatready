@@ -160,3 +160,64 @@ Persona: the Sample firm's Owner on a phone, 390×844.
 There were no page errors, and nothing was written, so there was no data underneath to read. Round 1's table stands for everything else. Feedback and state stays 1: J4's drawer agrees with its button. **Journey score: 9½/10, pass.** Not tested: a real screen reader, a real phone, and an intended user walking it unaided (D17 and D20 stay with the founder).
 
 Verdict: Approve a882b9cacf52ef6b42413f95e44d1aecd55294d0
+
+## Fresh reviewer: the branch's own difference (c067be02fc → 1e412702d6)
+Head reviewed: `1e412702d63f28de2417e3b64b875c5e022ab3ea`. This reviewer had no earlier round on this PR (REVIEW.md §6, fresh reviewer). Scope: only this branch's own difference, `git diff c067be02fc79fb663ada8a96af9aa428c3242b84 HEAD`. c067be02fc is origin/main merged with UI-10 (the tab row, #7779) at 9520afcb27, so UI-4b's (#7786) and UI-10's own code is left out; they are reviewed elsewhere. Earlier rounds were read for context only, and the whole own difference was judged afresh. This is not a risky PR under REVIEW §5: no money, permissions, schema, CI or merge rules. It changes 5 web files in `modules/platform/`, plus tests and records.
+
+**Summary: 0 Important, 3 Nit, 0 Pre-existing.**
+
+### What was checked, and what held
+* **`menu-drawer.tsx:49-70`: the drawer is drawn only while its tab is shown.** `drawn = open && shown` is what the hook returns as `open`, so the button (`aria-expanded`, its words), the panel and both effects all read the same value. When a tab hides, the effect cleanup (`:107`) gives back `overflow` and `inert`. UI-4b's rules are kept:
+  * A same-page replace is not a move (`:37-42`).
+  * A link click in the drawer closes it (`:115`).
+  * A plain click on a header link closes it (`:100-101`, removed in cleanup). This also covers the page already shown, which the router makes a replace.
+  * Radix's menu handles Escape in the capture phase and calls `preventDefault` first, so an Escape that closes the user menu over the open drawer leaves the drawer open (`:96` checks `defaultPrevented`).
+* **`frame.tsx`: one user menu, Sign out at every width, no My account entries in the side menu or drawer.**
+  * `<UserMenu …/>` appears once, in `controls` (`:330`), and `Frame` draws `controls` once (`components/frame.tsx:226`).
+  * The account group is filtered out of `navSections` (`:171`). No Work entry carries the `account` group (`release-one-menu.ts`), so nothing is dropped from both menus.
+  * The button is at least 44 × 44 px at every width (`user-menu.tsx:476`).
+* **`tests/lib/shell.cjs:91-104`: the `openAccountSection` retry.** It is bounded: at most 3 clicks, the first two with 10 s each and the last with the caller's timeout. Each reopen goes through `openUserMenu`, which is idempotent.
+  * It cannot hide a lasting defect. If the entry never takes a click, the third try throws the real error. `inUserMenu` has already proved the entry is in the menu, so the retry never covers a missing entry.
+  * What it does absorb is a menu closed by the page that is mounting from the last click. Under UI-10 a menu click mounts a fresh view tab with its own header. That is a real but brief glitch, and a person would simply open the menu again. Nit 3 asks for it to be visible when it happens.
+* **`check_tab_row.ts` (UI-10's tab row) adaptations: they still test what they claim.**
+  * R1: the side menu's and the user menu's entries are merged and each user-menu entry is opened from Home as a person would (`:169-176`). They count toward `all`, and the same `bad.length === 0` and `>= 12` guards apply.
+  * R2: the Ctrl-click on Calendar goes through `openAccountSection` with the modifier, so the click still carries Ctrl.
+  * P1 at 390: each user-menu entry is opened with the drawer closed. `entries` still has to include Calendar and Email.
+* **`check_ui1b_crumbs_browser.ts:231-236`: the check got stricter, not weaker.** The page's top is now measured from the lower of the header and a shown tab row, and it must be no more than 24 px below it (that limit is new). An empty strip (`height 0`) is ignored.
+* **Other checks.** The other checks that now go through the user menu (PF-6a DW8, CL-A, QA-1302, PF-4br W7 and W10, FO-3s5, FO-3v, PF-19ms, PF-18s, BK-384, QA-1315, CORP-NAV and QA-1331) keep their intent. None can pass with an empty list. CORP-NAV now *requires* that Tab lands on the Corporate group's toggle first (`toggleFirst &&`).
+* **Static runs on this head.** eslint on the 5 web files and `shell.cjs`: clean. `typecheck.mjs`: web 0 errors, api 15 known, PASS. `check_ui3a_user_menu_rules.ts`: 19/19.
+
+### Findings
+1. **Nit: a comment broken in the middle of a word (garbled comment).** At `tests/check_adopt05_nav_shell_browser.ts:110` the UI-3a note was pasted inside "BASICS-SWEEP-ROLES". The comment now reads "// BASIC; UI-3a: … M2)S-SWEEP-ROLES R-1 …". Fix: `// BASICS-SWEEP-ROLES R-1: a keyed entry only for its key's holders; UI-3a: My account's entries are in the user menu, not the side menu (check_ui3a_user_menu_browser M2)`.
+2. **Nit: comments describe the header as it was before UI-3a (stale comment).** `web/src/modules/platform/frame.tsx:326` says "the bell, the name and Sign out stay". `:328-329` describes QA-1331's wrapper ("the name sits above Sign out … the wrapper is display: contents"), but that wrapper was removed. Fix: one line, for example "the bell and the user menu (the avatar; name and role beside it from 1024 px; Sign out inside) stay", and drop the QA-1331 wrapper text.
+3. **Nit: the retry is silent (flake hidden from the log).** If the user menu closes under the click at `tests/lib/shell.cjs:100-103`, the helper reopens it and the run looks clean. If that started to happen on every page change, which a person would feel, no check would show it. Fix: print one line per retry, for example `console.log(\`note  openAccountSection: reopened the user menu for ${path} (try ${i + 2})\`)`. Then a rising count shows up in CI logs. The retry and its limit stay as they are.
+
+### Journey test (reviewer role)
+I ran an isolated copy on :4448 (screens' ports; `AI_LIVE=off PLATFORM_IDENTITY=local`, the web build matching this head's `web/src`), at US$0, and stopped it afterwards. :4400 was never used. Persona: the Sample firm's Owner. Script: `/tmp/claude-0/s/055750421295/scratchpad/journey-ui3a.cjs`. There were no page or console errors. Nothing was written, so there was no data underneath to read.
+* **J1 (1440, mouse): avatar, then Calendar.** The menu shows the four groups in the concept's order, and the side menu has 0 My account links. Calendar opens with no new tab, and the menu is closed afterwards. It took 432 ms. Passed.
+* **J2 (1440, keyboard): Sign out.** 7 Tabs reach the user-menu button. Enter opens the menu, End moves to "Sign out", and Enter goes to the front door `/`. Passed.
+* **J3 (390): the drawer.** A tap on "Open menu" straight after Home loads opens it. It has no My account entry, and Corporate starts closed. The header's home link, pressed on Home, closes it. Passed.
+* **J4 (390): drawer open, then Availability from the user menu.** Sign out is inside the screen (127 to 373 of 390). The new page scrolls (scrollY 500), with no lock left and no drawer drawn. Passed.
+* **J5 (390): Back.** It returns to Home with the drawer closed and the button reading closed. Passed.
+* **J6 (1024 and 320): the user-menu button.** It is whole and at least 44 px. There is no sideways scroll, and Sign out is visible once the menu opens. Passed.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | J1, J2, J4 |
+| Next step obvious | 1 | the name and role on the button from 1024 px; the avatar below |
+| Plain words | 1 | group names; "Sign out", "Signing out…" |
+| Feedback and state | 1 | `aria-expanded` on both buttons agrees with what is drawn (J3, J5) |
+| Correct data | 1 | entries = `userMenuGroups(keys)` (UI-3a M2), and the rules check 19/19 |
+| Error recovery | 1 | Back and the hidden tab leave no lock (J4, J5) |
+| Accessibility and sizes | 1 | keyboard path (J2); 44 px at 320 to 1440; axe is covered by the UI-3a suite (M5) |
+| Speed | 1 | 432 ms for an entry; Sign out under 100 ms to the door |
+| Visual quality | 1 | no sideways scroll at 320, 390, 1024 and 1440 |
+| Trust and sources | 1 | no AI on these screens; Sample data |
+
+**Journey score: 10/10, pass.** Not tested: a real screen reader, a real phone, and an intended user walking it unaided (D17 and D20 stay with the founder). I did not run axe myself; the suite's M5 covers it.
+
+### Questions (left out, for the Lead's rows)
+* `DEFAULT_OPEN.reports` (`user-menu-groups.ts:424`): there is no Reports group in `NAV_GROUPS`, because Reports sits in Work. So "Reports starts closed" (concept §2.1) has no effect today. Whether Reports should become its own group is a concept question, not a bug in this PR.
+* The earlier rounds' open items stay where they were put: break m1, m2 and m4, and one fold state shared by the drawer and the side column.
+
+Fresh reviewer: Approve 1e412702d63f28de2417e3b64b875c5e022ab3ea
