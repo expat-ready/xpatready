@@ -117,6 +117,23 @@ try {
     ok(`UI-3a M2 @${w}: the ${w < 768 ? "phone drawer" : "side menu"} holds no My account entry`, side.length > 0 && !side.some((s) => accountPaths.includes(s!)), side);
     if (w < 768) await p.keyboard.press("Escape");
     ok(`UI-3a M2 @${w}: the header has no Sign out button of its own`, (await p.locator("header").getByRole("button", { name: "Sign out" }).count()) === 0);
+    if (w < 768) {
+      // Break report M1 (ee6c49191a): with the phone drawer open, a user-menu entry opens its page in a new workspace tab;
+      // the hidden tab's drawer kept the page's scroll lock (html overflow hidden) and Availability could not scroll.
+      const to = accountPaths.includes("/account/availability") ? "/account/availability" : accountPaths[0]!;
+      await p.locator("header [data-menu-button]").click(); await p.locator("[data-menu-drawer]").waitFor();
+      await p.locator(BUTTON).click(); await p.locator(MENU).waitFor();
+      await p.locator(`${MENU} [data-account-section="${to}"]`).click();
+      await p.waitForURL((u) => u.pathname === to, { timeout: 20_000 });
+      await p.waitForFunction(() => document.documentElement.scrollHeight > window.innerHeight + 200, null, { timeout: 20_000 }).catch(() => {});
+      await p.waitForFunction(() => document.documentElement.style.overflow !== "hidden", null, { timeout: 5_000 }).catch(() => {});
+      const st = await p.evaluate(() => ({ overflow: document.documentElement.style.overflow, inert: [...document.querySelectorAll<HTMLElement>("[data-drawer-inert]")].filter((e) => e.inert && e.getClientRects().length > 0).length,
+        drawers: [...document.querySelectorAll<HTMLElement>("[data-menu-drawer]")].filter((e) => e.getClientRects().length > 0).length, height: document.documentElement.scrollHeight }));
+      await p.mouse.move(195, 600); await p.mouse.wheel(0, 600);
+      const moved = await p.waitForFunction(() => window.scrollY > 0, null, { timeout: 5_000, polling: 50 }).then(() => true, () => false);
+      ok(`UI-3a B-M1 @${w}: an entry chosen in the user menu while the phone drawer is open leaves no scroll lock: the new page scrolls and takes clicks`,
+        st.overflow !== "hidden" && st.inert === 0 && st.drawers === 0 && moved, { to, ...st, moved, scrollY: await p.evaluate(() => window.scrollY) });
+    }
     await p.context().close();
   }
 

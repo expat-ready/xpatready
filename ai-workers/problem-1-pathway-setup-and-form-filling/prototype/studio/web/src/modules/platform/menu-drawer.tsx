@@ -8,6 +8,7 @@ import * as React from "react";
 import { useLocation } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTabActive } from "@/components/workspace";
 
 /** The words of the menu button, open and closed (the test reads them). */
 export const MENU_WORDS = { open: "Open menu", close: "Close menu" } as const;
@@ -30,6 +31,10 @@ export function useMenuDrawer() {
   const { key } = useLocation();
   const first = React.useRef(true);
   React.useEffect(() => { if (first.current) { first.current = false; return; } setOpen(false); }, [key]);
+  // UI-3a break report M1: a tab hidden with its drawer open (a user-menu entry opens a new workspace tab) closes the drawer,
+  // as MenuRoot closes a menu (PF-31): a hidden tab never keeps the page's scroll lock or makes the shown tab inert.
+  const shown = useTabActive();
+  React.useEffect(() => { if (!shown) setOpen(false); }, [shown]);
   // Wider than a phone (the side column is back): the drawer is never left open behind it.
   React.useEffect(() => {
     if (!open) return;
