@@ -220,3 +220,16 @@ What held:
   7 form lines, 7 forms DRAFTED.
 
 Breaker: Changes 5a5e411a736c06bcce19cb8056171c9752951f1c
+
+r5 (5a5e411a73..688f234830, image tree):
+- r4-M1 held. From nothing with a reader, stopped after the take-in: the next no-reader run is refused with nothing
+  changed, and the dry run gives one line. The next reader run sets the draft up again, releases 1 and 2, startable; the
+  run after that changes nothing.
+- A stop before the take-in held too: the marker is left unfinished and the Visitor visa is not here. No reader: refused
+  "not here yet". Reader: loads to releases 1 and 2.
+- The release-two carry ignores a planted unfinished marker and finishes with no reader. The from-nothing R line passed
+  5/5.
+- minor: after a stop in the load from nothing, the refusal says the draft "was being set up again" (it was being loaded
+  from nothing).
+
+Breaker: Approve 688f234830ee4a7d9262fa7aa4558d2db1e5d8ca

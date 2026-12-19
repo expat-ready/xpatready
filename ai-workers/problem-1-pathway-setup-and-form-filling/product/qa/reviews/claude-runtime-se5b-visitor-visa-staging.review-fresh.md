@@ -149,3 +149,7 @@ This round is run at Lead 21's request in PR comment 7860501709: "a diff-only re
 Fresh reviewer: Changes e5b1d7af40b9ad5e3df8879eba5de0b3c7adc066
 
 Reviewer: Approve 5a5e411a736c06bcce19cb8056171c9752951f1c
+
+Round after Approve (diff only, `git diff 5a5e411a73..688f234830`, code 16a5230b79): break r4-M1 is closed. From nothing, `loadProgramOnly` now writes a `started` line before `loadSix` and a `finished` line after it, so a stop between the take-in and the replays is set up again by the next run, with attempt-numbered keys (or refused with no reader). Release-two runs and the demo's own loads write no line. Checked at 688f234: `SE5B_FROM_NOTHING=1` with Python 31/31 (the new line passes; without the fix it fails because no marker is written; line 9 and the third run then finish from the re-set-up draft); `SIX_NO_READER=1` image tree 11/11. No new finding.
+
+Reviewer: Approve 688f234830ee4a7d9262fa7aa4558d2db1e5d8ca
