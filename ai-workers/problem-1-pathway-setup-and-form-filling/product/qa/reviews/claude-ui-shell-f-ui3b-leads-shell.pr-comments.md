@@ -45,3 +45,10 @@ Reviewer: Approve ae3d086b7001f20cfe54f85ca08b98d8e1010af8
 
 **Verdict: Approve** (no open Important) for ae3d086b7001f20cfe54f85ca08b98d8e1010af8.
 
+
+Reviewer: Approve eaa26abfec1e375955062144630b76faceb5dc18
+(Round 4, a fresh reviewer. Scope: the change since 8b757f0139, the merge of main 79ca422458 plus eaa26abfec: one line in frame.tsx and two tests. Result: 0 Important, 1 Nit, 0 Pre-existing. Runs on fresh copies: ui3b 37/37, tab_row 25/25, pf30s 101/101, and pf30s again with CPU slowdown 6, 101/101. The queue batch's three failures:
+* check_tab_row S5: the area menu had lost the staff menu's data-workspace-open="menu" wrapper, so Lead assignment took the lead's tab. Fixed with a display: contents wrapper; L7 widths unchanged (472/728/896 px).
+* check_ui3b L1: UI-1b's parentsOf drops "Sales" and the page, so Leads has no trail. L1 now checks the h1 and that no trail repeats Sales or Leads.
+* check_pf30s onSales: now waits for a trail link into /front-office/, which /home never has.
+Nit 1 (follow-up): L1 could assert an empty trail, crumb === "", rather than no Sales or Leads word.)
