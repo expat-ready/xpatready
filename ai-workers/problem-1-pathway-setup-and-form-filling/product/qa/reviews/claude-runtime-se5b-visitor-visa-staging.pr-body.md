@@ -31,6 +31,14 @@ Title: runtime: SE-5b — the staging reset loads the Visitor visa program (rele
 4. CI green and a fresh reviewer's Approve on the full head; the Lead reads the diff.
 Stop after 3 tries on any step, then "Question for the tech lead".
 
+**Which staging state the proof covers (Lead 21, comment 7860358509).** Every check above loads "staging's content as it stands" with the six loaded **where a reader is installed**: the library holds the Visitor visa's forms and irm0002e, and the Visitor visa's draft has its forms. Staging's image has never had Python. If the six were loaded on staging without a reader, the state is different. The image-tree check with the six also loaded without Python (fa6f4adbaa, a probe for that run only) shows it:
+- the six's load stops at its first program;
+- the streams still release;
+- the Visitor visa has 0 form lines (only `guide-5256.html` attached);
+- the library holds no form edition and not irm0002e.
+
+There step e **refuses before any write**, with nothing written (counts `5/11/0/22/252` before and after): "…no form reader is installed here (the staging image has no Python) and the library does not hold irm0002e.pdf's official file… Nothing was changed." **Only a dry run on staging tells which of the two states staging is in.** Its line `Visitor visa program: a real run refuses it before any write: …` appears only in the second state. On the second state this PR loads nothing; what would make it load there is the open question below.
+
 **Checks and results** (live AI off, US$0; at 08e0ba342d and after):
 - **After Lead 21's ruling, at 49797831f4:** `tests/check_se5b_image_tree.sh` (the image's tree, no `.tools`, so no Python while step e runs) gave **32/32, exit 0**. The proofs:
   - (a) Step e passed end to end with no Python. Any Python call there would fail with ENOENT. Step 030's job is `STORED`, and its audit line says "no reader ran here".
