@@ -24,8 +24,27 @@ Branch note: the lane's brief named two branches (UI-2, UI-3b), both merged. The
 * `check_ij2_firm_from_platform`, `check_case_rq03_second_case`, `check_csd1u_staff_door`, `check_fo98c_company_case_browser`, plus the suites `run-suites.sh --changed` picks.
 * Fresh reviewer and a breaker on permissions; their lines staged as P-911 says.
 
+## What was built (head 4b6b3e780b)
+* `platform/identity/session/case-person.ts` **`staffCaseUser(db, firmId, staffId)`**: the one helper. Active staff of the session's firm, roles from live grants, keys from those roles (as `authenticate` reads them, so a role ended since sign-in counts at once), in `staffActorOf`'s shape. An `actor_id` that names no firm's Sample staff person (a client login) is refused, as CS-D1u B6 asks.
+* The four doors use it: `prospect-won.ts` and `open-for-client.ts` (`OpenDoor`/`ClientDoor` take `caseUser()` instead of `actorOf(actorId)`), `documents/staff-door.ts` (and it now asks the upload right first, so a Read only person hears about their role), `case-delivery/corporate/setup.ts`. Same NO_CASE_USER refusal when there is no such person.
+* **The same lookup, after opening:** the representative a signed retainer names was looked up by `actor_id`, so an invited representative was dropped and the firm's default used. Now their case-side id (IJ-2 `caseIdOfStaff`); the offer read finds them by either id (`clients.ts`).
+* **Offer card, person:** `GET clients/:id/offer` gives `programs` when the offer names none (the list `programsForCompany` gives the company card and New case); the card shows "Program" with "Choose a program" and checks it first. The server answers a person's opening with no program PROGRAM_REQUIRED (422) and an employer's program CLIENT_KIND_MISMATCH (409), as New case does; nothing is written.
+* **Cases page:** `web/src/runtime/open-case-door.ts` `openCaseDoorOf(useLocalCopy())`: local → the panel (and `?open=` opens it only there); not local → a link to Clients with "Open a case from the client's page."; unknown yet → nothing.
+* Not changed: createCase and its SIMULATED_PERSON_REFUSED rule, the permission keys of every route, the walls, the conflict check, licence and plan checks. No migration.
+* **Changed for Sample people:** their case person at these four doors is now a staff person with the same id (`user-R`…), duties from their keys and their staff name, as IJ-1 already makes them on every case page. So an audit line written by these doors names the staff member (e.g. "Jordan Reyes uploaded …" instead of "Case officer uploaded …").
+
 ## Results
-(to come)
+* New `tests/check_r172_self_serve_case_door_browser.ts`:
+  * **26/26 on a fresh copy** (`run-suites.sh --only`). The firm signs up, the Owner saves a licence and invites a Case Manager. The Case Manager adds a lead on Leads (Add a lead); it is engaged, conflict-checked and converted through the API. On the client's page the Case Manager chooses the program, opens the case and uploads a PDF on a checklist line (Received, stored as their staff id). They then add a family member and send the portal invitation.
+  * Read only and another firm's staff are refused at the offer door, New case, the upload door and the LMIA door (403/404). PROGRAM_REQUIRED is refused too.
+  * **On origin/main 59e64d1878: 13 passed, 5 failed, exit 1.** The card says it cannot open, the offer door answers 409 NO_CASE_USER and New case answers OFFER_OPEN.
+* `check_ij2_firm_from_platform` 17/17, `check_case_rq03_second_case` 38/38, `check_fo98c_company_case_browser` 38/38, `check_ij1_session_actor` 45/45.
+* `check_csd1u_staff_door`: two expectations change on purpose. DW3: a sign-in with the upload right and no actor id is now let in (the fix). DW1: the audit line names the staff member. Re-run below.
+* `npm run typecheck`: no new type errors.
+* Not covered by the browser check: an LMIA file opened by an invited person (needs a company with a work location; the door's change is the same helper call). Another firm at the LMIA door is refused by its body check first, so that wall is left to CS-98's suites.
+* Rule 4 is proved by the pure function: no isolated copy runs with a configuration that is not local.
+
+(more to come: changed suites, reviewer, breaker)
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
