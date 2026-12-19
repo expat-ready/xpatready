@@ -12,7 +12,8 @@
 //   M5 (F2) "the menu is sticky": with the page scrolled 600 px the column's top stays under the header;
 //   M6 (G14) "hub group labels 14/600": the settings hub's menu beside Team, at 1440, draws its group labels 14 px / 600 and
 //      its current section in the selected tint at 600;
-//   M7 "at 390 the menu rows keep their look" (the drawer is UI-4/UI-3): no icon in the narrow rows;
+//   M7 at 390 (UI-4b, #7786, amends UI-2's "the menu rows keep their look"): no menu rows above the page; the menu is in the
+//      drawer the header's "Open menu" opens, drawn as the side column (an icon per entry), with no sideways scroll;
 //   M8 axe-core (WCAG 2.0/2.1/2.2 A and AA): 0 serious or critical on Home, Team and Settings at 1440 and 390.
 // Sample firm and Sample staff only; US$0, no model call, live AI off. Shots (deviceScaleFactor 1) to SHOTS if set.
 //   zsh studio/tools/isolated.sh screens_ui2 4451 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_ui2_menu_look_browser.ts 4451
@@ -132,8 +133,11 @@ try {
     const { c, p } = await signedIn(b, 390);
     for (const [name, path] of PAGES.slice(0, 3)) {
       await open(p, path);
-      const small = await p.evaluate(() => { const s = document.querySelector("[data-staff-menu-small]"); return { shown: !!s && (s as HTMLElement).offsetParent !== null, icons: s ? s.querySelectorAll("svg").length : -1, sw: document.documentElement.scrollWidth }; });
-      ok(`UI-2 M7: ${name} at 390: the menu rows are drawn, with no icon, no sideways scroll`, small.shown && small.icons === 0 && small.sw === 390, small);
+      const rows = await p.locator("main [data-staff-menu-small]").count();
+      await p.locator("header [data-menu-button]").click(); await p.locator("[data-menu-drawer] [data-staff-menu-small]").waitFor({ timeout: 5_000 });
+      const small = await p.evaluate(() => { const s = document.querySelector("[data-menu-drawer] [data-staff-menu-small]"); const links = s ? [...s.querySelectorAll("[data-nav-group] > div > a")] : []; return { shown: !!s && (s as HTMLElement).offsetParent !== null, links: links.length, icons: links.filter((a) => a.querySelector("svg")).length, sw: document.documentElement.scrollWidth }; });
+      await p.locator("header [data-menu-button]").click();
+      ok(`UI-2 M7 (UI-4b): ${name} at 390: no menu rows above the page; the drawer's menu has an icon per entry, no sideways scroll`, rows === 0 && small.shown && small.links > 0 && small.icons === small.links && small.sw === 390, { rows, ...small });
       const axe = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       const bad = axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
       ok(`UI-2 M8: ${name} at 390: axe finds 0 serious or critical`, bad.length === 0, bad.map((v) => `${v.id}: ${v.nodes.length}`));
