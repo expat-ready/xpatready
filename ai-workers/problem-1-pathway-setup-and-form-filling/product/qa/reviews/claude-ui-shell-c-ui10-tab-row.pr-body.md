@@ -217,6 +217,12 @@ On 5da72170 merged with main eb021cd2: rq07b 25/25, `check_tab_row.ts` 68/68, `c
 * **Review round 13 (fresh reviewer, diff 245fdec1..f602d6ef): Block**, 2 Important, 1 Nit, all fixed: I1 a tab's focus (`focusTab`) scrolled a case page back up to the row, so a scrolled case tab lost its place: now `focus({ preventScroll: true })`, new step R13 (it fails without the fix); I2 this bullet claimed shortcuts that do not exist: corrected above; N1 `--ws-top` stayed at 93 px once the row had scrolled away: now the row's foot or the header when the row is not sticky.
 * **Review round 12 (fresh reviewer, diff 829808a0..245fdec1, the R3 test line): Approve**, 0 Important, 1 Nit (R3 could use R2's stricter form). Not posted separately: the head moved on for the IR-6 fix; round 13 covers it.
 
+## Merged with UI-4b (#7786) and main, on the tech lead's word (19 Dec 13:25 IST)
+UI-4b goes first, so this branch now carries #7786's head `b6943ef2` and current main. It must not land before #7786. One conflict, in `tests/check_tab_row.ts`: UI-4b edited main's older S2 at 390; this branch rewrote that file. Resolved by keeping UI-10's version and carrying UI-4b's drawer step (`header [data-menu-button]` opens the phone menu) into P1 at 390.
+* **On the merge** (fresh copy each): `check_tab_row.ts` 69/69 (four times, across UI-4b heads 42de9931, 583564a0 and b6943ef2), `check_pf31_multitab_browser.ts` 78/78 (×3), `check_ui1b_crumbs_browser.ts` 47/47 (×3), `check_adopt13_settings_hub_browser.ts` 45/45 (×3), `check_as2cs_share_browser.ts` 51/51 (×2).
+* **CI `parts (7)` on 8e66297a:** `check_as2cs_share_browser.ts` S3 (the pop-up stayed blank within 15 s). Not reproduced: 51/51 on main, on this branch merged with main, and twice on the UI-4b merge. This branch doesn't touch the share code.
+* **The 187 px scroll-restore drift:** the same on main, so not this PR's (tech lead, 19 Dec). Logged as a Minor for after Monday.
+
 ## Question for the tech lead
 Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?
 
