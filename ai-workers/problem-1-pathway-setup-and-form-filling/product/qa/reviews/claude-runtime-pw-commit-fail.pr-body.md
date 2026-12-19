@@ -26,7 +26,9 @@ What could break: the unknown-outcome branch is shared; its existing lines (Cogn
 * The new test against main's `change-password.ts`: **38/41, exit 1**, the three new lines FAIL (`DriverAdapterError: commit refused for the check`, no session ended, no line). On the branch: **41/41, exit 0**.
 
 ## Checks
-* Filled in after step 4.
+* `run-suites.sh --changed origin/main..HEAD` chose 97 suites (3 files changed); stopped at the 580 s foreground limit after 14 suites, no FAIL before the stop. As `/next` §4 says, the touched files' suites ran by their usage lines: `run-suites.sh --only "check_qa1420_change_password.ts check_qa1420_change_password_browser.ts"` **exit 0** (41/41, 22/22). The PR's check runs the rest.
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413, the same as the base.
+* No walk at 1440 px: the change is a server failure path a person cannot trigger by screens; the browser suite (22/22) walks My account › Profile › Change password unchanged.
 
 ## Review
 * Filled in after the review rounds.
