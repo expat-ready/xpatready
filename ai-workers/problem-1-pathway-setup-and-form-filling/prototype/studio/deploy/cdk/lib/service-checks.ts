@@ -178,6 +178,25 @@ export function roleFindings(t: Template, stage: string): string[] {
   if (s.get("APP_DATABASE_URL") !== app) out.push(`service's APP_DATABASE_URL is ${json(s.get("APP_DATABASE_URL"))}, not the app role's address`);
   for (const [n, v] of s) if (v === owner && n !== "DATABASE_URL") out.push(`service's ${n} holds the owner's address`);
   for (const [n, v] of s) if (v?.startsWith("(generated")) out.push(`service's ${n} holds the database admin's secret`);
+  out.push(...adminSecretUseFindings(t));
+  return out;
+}
+
+/** RDS-ROTATION-INSIGHTS (review I2): RDS now holds the admin password in a secret only the database names
+ *  (`Fn::GetAtt [<db>, MasterUserSecret.SecretArn]`), so `secretName` cannot see it. No resource or output may point at
+ *  it: not a task's secret, not a role's or a key's policy, nothing. People read it by hand in an emergency only. */
+export function adminSecretUseFindings(t: Template): string[] {
+  const out: string[] = [], dbs = new Set(all(t, "AWS::RDS::DBInstance").map(([id]) => id));
+  const walk = (x: unknown, where: string): void => {
+    if (Array.isArray(x)) return x.forEach((y) => walk(y, where));
+    if (!x || typeof x !== "object") return;
+    const o = x as Record<string, unknown>, ga = o["Fn::GetAtt"];
+    const [id, attr] = Array.isArray(ga) ? ga : typeof ga === "string" ? ga.split(/\.(.*)/) : [];
+    if (typeof id === "string" && dbs.has(id) && typeof attr === "string" && /^MasterUserSecret/i.test(attr)) out.push(`${where} reads the database admin's secret (${id}.${attr})`);
+    for (const v of Object.values(o)) walk(v, where);
+  };
+  for (const [id, r] of Object.entries((t.Resources ?? {}) as Record<string, Res>)) walk(r, id);
+  walk((t as { Outputs?: unknown }).Outputs, "an output");
   return out;
 }
 

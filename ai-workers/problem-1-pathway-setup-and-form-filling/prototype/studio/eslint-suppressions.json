@@ -880,11 +880,6 @@
       "count": 1
     }
   },
-  "deploy/cdk/lib/checks.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "deploy/cdk/lib/secrets-proof.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
