@@ -30,7 +30,7 @@ import { looksLikeLink, WORDS } from "../web/src/modules/front-office/video/cont
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { autoConfirm } from "./lib/confirm-dialog.ts";   // IR-15: the app's own confirm dialog
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { accountSection } = shell;
+const { accountSectionCount } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4447), process.argv[3] ?? "xr_studio_fo3vb"];
@@ -103,11 +103,11 @@ let failed = 0;
 try {
   // ---------------------------------------------------------------------------------------------- V1
   const p = await tab(TOFF); const sent = puts(p); await open(p);
-  const entry = accountSection(p, "/account/video");
+  const entryCount = await accountSectionCount(p, "/account/video");
   ok("FO-3v 1b V1 pass: the Case Officer sees the Video entry in My account, once; it needs no key (ACCOUNT_SECTIONS key null)",
-    await entry.count() === 1 && ACCOUNT_SECTIONS.filter((s) => s.path === "/account/video" && s.key === null).length === 1
+    entryCount === 1 && ACCOUNT_SECTIONS.filter((s) => s.path === "/account/video" && s.key === null).length === 1
       && await p.getByRole("heading", { level: 1, name: "Video" }).count() === 1 && await p.getByRole("textbox", { name: WORDS.label, exact: true }).count() === 1,
-    { entry: await entry.count(), h1: await p.getByRole("heading", { level: 1, name: "Video" }).count(), field: await p.getByRole("textbox", { name: WORDS.label, exact: true }).count() });
+    { entry: entryCount, h1: await p.getByRole("heading", { level: 1, name: "Video" }).count(), field: await p.getByRole("textbox", { name: WORDS.label, exact: true }).count() });
   ok("FO-3v 1b V1: the Case Officer holds no video or booking-configure key (so the entry is not shown by a key)", !coKeys.some((k) => /video|booking-event-type:configure/.test(k)), coKeys.filter((k) => /booking/.test(k)));
   ok("FO-3v 1b V1: with no link saved the page says Video bookings get \"Your join link will follow.\" and offers no choice",
     (await field(p).inputValue()) === "" && await p.locator("[data-video-none]").count() === 1 && await p.locator("[data-video-choice]").count() === 0 && await p.locator("[data-video-clear]").count() === 0);

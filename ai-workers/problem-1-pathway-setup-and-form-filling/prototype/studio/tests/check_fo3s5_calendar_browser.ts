@@ -21,6 +21,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
+import shell from "./lib/shell.cjs"; // UI-3a: My account's entries are in the user menu (UI-SHELL-TESTS)
 
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const launchLib = createRequire(import.meta.url)("../acceptance/lib/launch-options.cjs") as { chromiumOptions: (o: Record<string, unknown>) => Record<string, unknown> };
@@ -65,7 +66,7 @@ try {
   await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(hostEmail); await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
   await p.goto(`${BASE}/account`); await p.waitForLoadState("networkidle").catch(() => undefined);
-  ok("FO-3s5: My account lists Calendar, which opens the section", (await p.getByRole("link", { name: "Calendar", exact: true }).count()) >= 1);
+  ok("FO-3s5: My account lists Calendar, which opens the section", (await shell.accountSectionCount(p, "/account/calendar")) >= 1);   // UI-3a: in the user menu
   await p.goto(`${BASE}/account/calendar`); await p.locator("[data-calendar-state]").first().waitFor({ timeout: 20_000 });
   const v0 = await axe(p); await shot(p, "01-not-connected-1440");
   ok("FO-3s5: Not connected, with the concept's intro and one Connect Google (Microsoft hidden, R1.43-later); no WCAG 2.2 A/AA violation",

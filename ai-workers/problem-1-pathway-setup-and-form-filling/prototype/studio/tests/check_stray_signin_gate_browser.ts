@@ -34,6 +34,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
+const { signOutViaUserMenu } = shell;
 
 const NAME = process.argv[2] ?? "signingate", PORT = Number(process.argv[3] ?? 4583);
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -261,7 +263,7 @@ try {
     await p.goto(`${BASE}${at}`);
     const shown = await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
     await p.route("**/api/platform/session/sign-out", async (r) => { await new Promise((res) => setTimeout(res, 2_000)); await r.continue().catch(() => undefined); });
-    await p.getByRole("button", { name: "Sign out", exact: true }).first().click();
+    await signOutViaUserMenu(p);   // UI-3a: Sign out is in the header's user menu
     let sawPicker = 0, sawSimulated = false;
     for (let i = 0; i < 25; i++) { sawPicker = Math.max(sawPicker, await p.locator("[data-person-picker]").count()); sawSimulated ||= /\(simulated\)|Acting as/.test(await words(p)); await p.waitForTimeout(100); }
     // SIGNIN-LANDING (R1.80, P-1073; amends G6): an explicit Sign out opens the front door `/`, no longer the card in place.
