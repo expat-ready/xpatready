@@ -13,7 +13,24 @@ Title: runtime: PS-1R REQUIREMENTS-READER — the requirements tracer and task-s
 
 **Not in this PR:** deleting any `domain/requirements-*` folder (the next, pure deletion PR).
 
-**Checks and results:** filled in below as they run.
+**Also changed (not in the brief's Touches, needed for its Done when):** `tools/check-docs.sh`. With both copies gone it reported `MISSING LINK … BACKLOG.md: domain/requirements-2026-11-02/01-techno-functional/03-Doc-1-Platform-Foundation.md` (rows PF-8cf, PF-8s, PF-4pa cite a file in a copy). It now takes a path under `domain/requirements-<date>/` as moved to the private repository, as it already does for moved records (PS-1b). The rows keep their words.
+
+**The index's head line.** The brief asks for three columns only. The index also has the head line `# requirements-YYYY-MM-DD` (the copy's folder name; `--render` and `--gaps` print it, so without it `--render` would change) and the column line. Both are matched exactly, and the tests refuse any other line.
+
+**Checks and results** (this cloud copy, 19 Dec). The scratch checkout is a worktree at this branch's head with both `domain/requirements-*` folders removed and `XR_REQUIREMENTS` unset. "main's tracer" means origin/main's `trace-requirements.py` run in this checkout with the copy present (today's result).
+* `python3 -I tools/test_trace_requirements.py`: 32 tests OK, exit 0 (2 skipped on the scratch checkout: the two that need a copy). With the copy present, 32 OK, none skipped.
+* Scratch checkout, no copy:
+  * `trace-requirements.py --render`: exit 0. The written MVP-CHECKLIST.md is byte for byte the one main's tracer writes with the copy.
+  * `--check <main's BACKLOG.md>`: exit 1, the same output byte for byte as main's tracer with the copy (rows already on main: BK-14 … PF-3; not this PR's).
+  * `--gaps`: exit 0, the same output as main's.
+  * `--cite AG-6-4 AG-2-84 SA-2-1`: exit 0, `AG-6-4@374fb7a9, AG-2-84@ce158491, SA-2-1@011d988a`, the same as main's.
+  * `--brief PF-116`: exit 0, five team ids, each with "text is in the private copy; the Lead puts it in your brief".
+  * `task-spec.py PF-116`: exit 0.
+  * `XR_REQUIREMENTS=<the 2026-12-08 copy> trace-requirements.py --brief PF-116`: exit 0, the same text byte for byte as main's `--brief` with the copy. `task-spec.py PF-116` the same way: exit 0.
+  * `check-docs.sh`: exit 0 (exit 1 before the change above).
+  * `source-check.py --brief` on a brief stating "IMM 5257" with `Source: AG-6-4@374fb7a9`: exit 0 with no copy here. The same brief with no Source line: exit 1. `source-check.py` is unchanged (brief item 6).
+* Real checkout, copy present: `--render`, `--check`, `--gaps`, `--cite` and `--brief` give the same output as main's tracer; `check-docs.sh` exit 0.
+* `sync-requirements.sh` with no target: exit 2; with `../domain` (inside the repository): exit 2, "refusing … it is inside this public repository"; with a folder outside: it passes the guard and stops at the missing name list, exit 1 (the list is on the Mac only).
 
 Duplicate check: origin/main f1eb0db6e8 (19 Dec). Open PRs naming trace-requirements: only https://github.com/expat-ready/xpatready/pull/7669 (records: a requirements copy 2026-12-18). If it merges first, the index must be rewritten from that copy (`--index`); the committed-index test says so ("stale: run tools/trace-requirements.py --index").
 
