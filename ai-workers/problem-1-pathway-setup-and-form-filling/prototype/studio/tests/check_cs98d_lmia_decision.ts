@@ -5,13 +5,13 @@
 // On an isolated copy, through an in-process app on the copy's database, as tests/check_cs98c_recruitment.ts: PF-4's local
 // sign-in and guard, the case firm door, the Runtime, the corporate feature and the case's own close routes. The rule
 // tables are test fixtures (Sample, made-up codes), never an immigration value. No browser, no model call (US$0).
-//   zsh studio/tools/isolated.sh rt_cs98d 4698 start && tsx studio/tests/check_cs98d_lmia_decision.ts 4698 xr_studio_rt_cs98d
+//   zsh studio/tools/isolated.sh rt_cs98d 4694 start && tsx studio/tests/check_cs98d_lmia_decision.ts 4694 xr_studio_rt_cs98d
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { client, recorder } from "./runtime/api.ts";
 
-const PORT = Number(process.argv[2] ?? 4698), DBN = process.argv[3] ?? "xr_studio_rt_cs98d";
+const PORT = Number(process.argv[2] ?? 4694), DBN = process.argv[3] ?? "xr_studio_rt_cs98d";
 if (PORT === 4400 || DBN === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
 process.env.DATABASE_URL = `postgresql://xr_studio@127.0.0.1:54329/${DBN}`;
 for (const k of ["PLATFORM_IDENTITY", "PLATFORM_ENVIRONMENT", "PLATFORM_SAMPLE_SEED", "PLATFORM_LOCAL_SECRET"]) delete process.env[k];
