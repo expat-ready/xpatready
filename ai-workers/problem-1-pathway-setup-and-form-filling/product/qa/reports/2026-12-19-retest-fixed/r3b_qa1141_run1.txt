@@ -1,0 +1,2 @@
+PASS  QA-1141: after Enter on "Add an entry" focus is in the new entry, not the page — part 14, focus INPUT
+PASS  QA-1141: after Enter on "Remove" focus is on "Keep" in the confirm — focus BUTTON:Keep

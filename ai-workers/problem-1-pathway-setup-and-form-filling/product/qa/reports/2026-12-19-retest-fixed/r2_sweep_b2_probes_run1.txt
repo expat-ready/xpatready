@@ -1,0 +1,17 @@
+PASS  QA-290 (1): every Sample firm e-mail passes the product's e-mail rule (4 read; refused: none) — {"emails":["representative@sample-firm.example.com","second.representative@sample-firm.example.com","front.office@sample-firm.example.com","representative@sample-solo.example.com"]}
+PASS  QA-290 (2): the office country reaches a case as the form prints it (canada, canada → Canada) — {"countries":["canada","canada"],"shown":["Canada"]}
+PASS  QA-188 (a): Client A is refused GET /releases (answers 403) — {"status":403}
+PASS  QA-188 control: the case officer still reads GET /releases (answers 200)
+FAIL  QA-188 (b): the case officer's /activity holds no configuration line (2 of 200; first: "Configuration author loaded the finished story in 251.8 s: 4 stages done, 5 partly, 0 wait") — {"status":200,"entities":["finished story","configured checkpoint"]}
+FAIL  QA-273: the solo firm's representative reads no library line in /activity (1 of 33; entities library section) — {"status":200}
+PASS  setup: a Visitor visa case opens — {"id":"d06d9419-9fc5-498b-a044-ffd6986b63b3","team":{"firm":{"key":"sample-firm","name":"Sample immigration firm","solo":false},"stand_in":{"id":"SI-9","words":"Today: the firm and its people as the platform keeps them (sign-up, invitations, licence records). 
+FAIL  QA-155: requesting the waiting line "Adoption or guardianship papers" answers 404 "No such checklist line.", never "No such checklist line." — {"status":404,"words":"No such checklist line."}
+QA-222: not read (the copy already held the checkpoint; run on a fresh copy)
+PASS  QA-205: IMM 5475 carries one edition label across 3 tables (reads IMM 5475 (05-2021)) — ["IMM 5475 (05-2021)"]
+PASS  QA-205: IRM 0002 carries one edition label across 3 tables (reads IRM 0002 (03-2021)) — ["IRM 0002 (03-2021)"]
+PASS  QA-205: no library file carries two edition labels (none) — []
+PASS  setup: Reset to the six — {"status":201}
+PASS  QA-216: after Reset to the six no finder line is a failed step inviting a live run while forms are attached (6 combinations; failed: none) — {"bad":[]}
+(run on the copy's commit unknown)
+
+10/13 passed

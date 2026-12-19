@@ -1,0 +1,24 @@
+PASS  setup: the local copy answers /api/health/ready
+PASS  setup: the configured sample is loaded and the Visitor visa is released
+PASS  control (local): the dialog's body on the persona route opens a case with a new client (201; the body is valid and the door is open locally)
+PASS  control (local, QA-896 Q2): the simulated person alone reads the case it opened (200)
+PASS  setup: the same copy restarts with PLATFORM_ENVIRONMENT=production and answers /api/health/ready
+PASS  setup: the copy runs as production (its readiness answer names it, or the local sign-in door is closed)
+PASS  QA-621 (production, since IJ-3): the persona route POST /api/runtime/cases is refused 401 ACTOR_HEADER_REFUSED
+PASS  QA-621 (production): the refused persona opening writes nothing (no client, no case)
+PASS  QA-621 (production): the persona route is refused even when it names an existing client (the door, not the branch)
+PASS  QA-621 (production): Demo › Sample case is closed (404, DEMO-OFF) and writes nothing
+PASS  QA-896 (production, since IJ-3): the simulated person alone cannot read a case (401 ACTOR_HEADER_REFUSED, nothing of the case)
+PASS  QA-896 (production, since IJ-3): the case list with only a simulated person is refused (401 ACTOR_HEADER_REFUSED)
+PASS  QA-896 (production, since IJ-3): a made-up staff session is refused 401
+PASS  QA-621 (production): the signed-in door (open-case from a won client) asks for a staff session; the simulated header gives nothing (401)
+PASS  sweep: a case_client row is written only by api/src/clients.ts (newClient), api/src/case-clients/prospect-won.ts (a won prospect) and api/src/case-clients/import-client.ts (a people import's client row)
+PASS  sweep (QA-625): in the migrations, case_client is inserted only by the trigger function case_client_for_case (a case written without a client, so behind runtime_case's own writer) and CSK-1's one-off backfill; runtime_case by none
+PASS  sweep: newClient is called only by api/src/runtime.ts (Runtime.createCase)
+PASS  sweep: runtime_case is written only by api/src/runtime.ts (Runtime.createCase)
+PASS  sweep: createCase's callers are the persona route, openCaseFromOffer (runtime.ts, through prospect-won.ts's door) and openCaseForClient (RQ-03, through open-for-client.ts's door), the LMIA file's opening (CS-98b, case-delivery/corporate/setup.ts), Demo › Sample case and the story (sample-case.ts) only
+PASS  sweep: the LMIA file's opening (CS-98b) passes a staff:<id> actor word to createCase and runs its gate (offer, else clearanceOfParty) before and inside the opening
+PASS  sweep: openCaseFromOffer and openCaseForClient (RQ-03) are the only callers that pass a staff:<id> actor word to createCase (the gate's one way through in production), and the second asks FO-13c's gate
+PASS  sweep: `prospect.won` is raised (written to the outbox) only by winProspect, after FO-13c's clearForWin
+
+22 passed, 0 failed
