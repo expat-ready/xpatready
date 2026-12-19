@@ -10,7 +10,7 @@
 //      and on the page grey, and the focus ring on both; fail: the old edge (neutral-300) is 1.8:1 and is caught;
 //   T5 the heading font is Inter for now (P-1081: no font files; UI-FONT puts Proxima Nova first later);
 //   T6 focus and scroll padding (G3, G4): index.css draws :focus-visible with --focus-ring (2 px solid, 2 px offset) and
-//      pads the scroller by --scroll-pad (header 56 + 56 = 112 px), the case page's --case-jump still first.
+//      pads the scroller by --scroll-pad (header 56 + 56 = 112 px), or below the open-items row (--ws-top) when that is lower, the case page's --case-jump still first.
 // Reads files only: no server, no model call (US$0).
 //   tsx studio/tests/check_ui1a_shell_tokens.ts
 import { readFileSync } from "node:fs";
@@ -112,7 +112,8 @@ ok("UI-1a T5: the heading font is Inter for now (--font-heading is --font-sans; 
 // T6
 ok("UI-1a T6: :focus-visible draws --focus-ring (2 px solid, ring colour) at --focus-offset (2 px)", /:focus-visible\s*\{\s*outline:\s*var\(--focus-ring\);\s*outline-offset:\s*var\(--focus-offset\);/.test(indexCss)
   && light["--focus-ring"] === "2px solid var(--color-ring)" && light["--focus-offset"] === "2px");
-ok("UI-1a T6: the scroller pads by the case page's --case-jump, else --scroll-pad (56 + 56 = 112 px; WCAG 2.4.11, C43)", /html, main \{ scroll-padding-top: var\(--case-jump, var\(--scroll-pad\)\); \}/.test(indexCss)
+// UI-9 (#7732): never less than --scroll-pad, and below the open-items row (--ws-top, #7779) when that row sticks taller.
+ok("UI-1a T6: the scroller pads by the case page's --case-jump, else --scroll-pad or the open-items row's bottom + 16 px, whichever is lower on screen (56 + 56 = 112 px at least; WCAG 2.4.11, C43)", /html, main \{ scroll-padding-top: var\(--case-jump, max\(var\(--scroll-pad\), calc\(var\(--ws-top, 0px\) \+ 1rem\)\)\); \}/.test(indexCss)
   && light["--scroll-pad"] === "calc(var(--header-h) + 56px)");
 
 process.exit(summary() ? 1 : 0);
