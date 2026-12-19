@@ -396,11 +396,16 @@ try {
   r = await api(TA, "POST", `${D(H)}/reapply`, { copyFromPrevious: true });
   ok("review p2 I3b pass: after a crash before the link (500, the new file opened, no link), the retry answers that same file and writes one link",
     crashed.status === 500 && linksH0 === 0 && r.status < 300 && r.body?.case?.id === orphan && count(`select count(*) from corp_case_link where to_case_id = '${H}' and kind = 'REAPPLICATION_OF'`) === 1, [crashed.status, linksH0, r.status, r.body?.case?.id, orphan]);
-  // Review p2 N1: a later Re-apply from the same file (no key) opens another file, as the read's can: true says.
+  // Review p2 r2 I1: a keyless repeat while J's re-application is open answers it (a retry after a lost answer)...
   const before2 = count(`select count(*) from runtime_case where client_id = '${CA}'`);
   r = await api(TA, "POST", `${D(J)}/reapply`, { copyFromPrevious: true });
-  ok("review p2 N1 pass: a later Re-apply from J opens a second new file (never silently the first one), two links to J",
-    r.status === 201 && r.body?.case?.id !== N && count(`select count(*) from corp_case_link where to_case_id = '${J}' and kind = 'REAPPLICATION_OF'`) === 2 && count(`select count(*) from runtime_case where client_id = '${CA}'`) === before2 + 1, [r.status, r.body?.case?.id]);
+  ok("review p2 r2 I1 fail (never a second live file): a keyless Re-apply from J while its re-application is open answers that file, one link, no new case",
+    r.status < 300 && r.body?.case?.id === N && r.body?.created === false && count(`select count(*) from corp_case_link where to_case_id = '${J}' and kind = 'REAPPLICATION_OF'`) === 1 && count(`select count(*) from runtime_case where client_id = '${CA}'`) === before2, [r.status, r.body?.case?.id]);
+  // ...and once that file is withdrawn, a later Re-apply opens another (review p2 N1).
+  const wN = await api(TA, "POST", `/runtime/cases/${N}/withdraw`, { reason: "Sample: re-application withdrawn", withdrawnOn: today });
+  r = await api(TA, "POST", `${D(J)}/reapply`, { copyFromPrevious: true });
+  ok("review p2 N1 pass: after J's re-application was withdrawn, a later Re-apply from J opens a second new file, two links to J",
+    wN.status === 200 && r.status === 201 && r.body?.case?.id !== N && count(`select count(*) from corp_case_link where to_case_id = '${J}' and kind = 'REAPPLICATION_OF'`) === 2 && count(`select count(*) from runtime_case where client_id = '${CA}'`) === before2 + 1, [wN.status, r.status, r.body?.case?.id]);
   r = await api(TA, "POST", `${D(J)}/reapply`, { copyFromPrevious: true, idempotencyKey: `reapply-${run}-1`, job: { hourlyWageMinor: 9999 } });
   ok("break p2 S3 fail: the same key with other job details → 409 IDEMPOTENCY_KEY_REUSED, never the old file silently", r.status === 409 && r.body?.code === "IDEMPOTENCY_KEY_REUSED", r.body);
   r = await api(TA, "POST", `${D(R2)}/reapply`, { copyFromPrevious: true });
@@ -411,8 +416,8 @@ try {
     r.status === 201 && vjobs.jobs.filter((j) => j.name === VALIDITY_JOB && j.key.includes(M2)).length === 2 && !vjobs.jobs.some((j) => j.key.includes(M2.toUpperCase())), vjobs.jobs.filter((j) => j.key.toLowerCase().includes(M2)).map((j) => j.key));
   v = await after(J);
   const vN = await after(N);
-  ok("AG-17-41 pass: each file's read names the other (re-applied as / re-application of); the withdrawn file H may be re-applied from too",
-    v.body?.reapply?.reappliedAs?.includes(N) && vN.body?.reapply?.reapplicationOf?.includes(J) && (await after(H)).body?.reapply?.can === true && vN.body?.reapply?.can === false, [v.body?.reapply, vN.body?.reapply]);
+  ok("AG-17-41 pass: each file's read names the other (re-applied as / re-application of); the withdrawn files H and N may be re-applied from too",
+    v.body?.reapply?.reappliedAs?.includes(N) && vN.body?.reapply?.reapplicationOf?.includes(J) && (await after(H)).body?.reapply?.can === true && vN.body?.reapply?.can === true, [v.body?.reapply, vN.body?.reapply]);
 } catch (e) {
   ok("the check ran to its end without an exception", false, String((e as { stderr?: string }).stderr ?? (e as Error)?.stack ?? e).slice(0, 1500));
 } finally {

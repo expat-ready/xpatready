@@ -162,3 +162,56 @@ Fix: one pass-and-fail pair for each.
 * Also worth asking: AG-17-37 asks for "a dated task for the file owner". It is met only by the summary's "Answer the officer" item, owned by STAFF, with no person named and no notification. Is that enough, or does it need a case task for the owner?
 
 Verdict: Changes 87e4414c8a3a7d2dfc49b39c7745d6257a951faa
+
+## Part 2, round 2 (dbeb16df)
+
+Commit `dbeb16df153d5126b7d0630b274d0ebee75943ec`, branch `claude/runtime-cs98d-after`. Under root `REVIEW.md` §round 2 I read only `git diff 87e4414c8a..dbeb16df15`. Files: `corporate/after.ts`, `after-checks.ts`, `routes.ts`, `tests/check_cs98d_lmia_decision.ts`, `tests/check_csw3_firm_scope.ts` and `questions-pr2.md`. I skipped the records in the diff (break report, this file). This is still a **risky PR**, because it adds permission-gated routes.
+
+**1 Important, 0 Nit, 0 Pre-existing**
+
+### Runs (isolated copy on port 4431, database `xr_studio_rt_cs98d`; never :4400; US$0)
+* `tests/check_cs98d_lmia_decision.ts 4431 xr_studio_rt_cs98d`: **72/72 passed** in one clean run. Nothing else was using port 4431. The other `check_cs98d` processes belonged to the suite run on its own ports.
+* Census `tests/fixtures/csw3/csw3-spike.sh census`: **88** files. This matches `now.length === 88` and SETS_FIRM 15 in `check_csw3_firm_scope.ts`.
+* Journey: not run. The diff has no `web/` file and no screen.
+
+### Round-1 findings
+* **I1 (firm-wall census): fixed.**
+  * `check_csw3_firm_scope.ts:1298` puts `case-delivery/corporate/after` on SETS_FIRM. The count is 88 and SETS_FIRM is 15, with the history clause added.
+  * `check_cs98d…:378-379` runs the same reminder job with firm B's id and expects 0 told. This test can catch a real failure, for two reasons. `ValidityReminders.run` (`after.ts:121-146`) does not skip a key it has already sent, and the fixed clock is still at `first.runAt`. So without the `firmId` filter on the case read, the run would tell the team a second time.
+* **I2 (stale waiver): fixed.**
+  * `after-checks.ts:27-31`: the fingerprint now holds `{requirement, lastEnd}` for each missing requirement.
+  * `check_cs98d…:313-324` runs the sequence: acknowledge, read again (same fingerprint, passed), post again (no warning), end again (open, new fingerprint).
+* **I3 (claims without tests): fixed.**
+  * (a) `check_cs98d…:344-346` gives the pure `validityOf` a Sample row: the end date is set, there are no reminders, and the words say so.
+  * (b) `check_cs98d…:399-409` makes the second `run` transaction throw. That is the link transaction, because `beforeCommit` runs in each `run`, at `after.ts:153`. The request gets 500, the new file is opened and has no link. The retry answers the same file and writes one link.
+  * (c) Covered by the I2 test above.
+* **I4 (left-out copy parts): answered.** `questions-pr2.md`, Question for the tech lead 4, names the questionnaire answers and the employer documents. The `after.ts:79-82` header now points to it.
+* **N1 (key too wide): changed, but the change brings in I1 below.**
+* **N2 (check in the wrong branch): fixed** at `after.ts:241-242`.
+* **N3 (two clocks): kept as a Note** in `questions-pr2.md`. Accepted, since it is the same pattern as part 1.
+* **The breaker's findings:**
+  * S1: fixed at `routes.ts:91`, test at `:419-422`.
+  * S2: fixed at `after.ts:221-223`, test at `:417-418`. I checked that `case-close.ts:221` writes `EVENT.CASE_REOPENED` to `module_event` with the stored id as `subjectId`.
+  * S3: fixed at `after.ts:112-115`, test at `:415-416`.
+  * C2: fixed. `retiredAt: null`; I checked the field exists at `pathways.prisma:85`.
+  * C4: fixed (`after.ts:57`).
+  * C3 and C5: Notes. C1 and C6: left as they are, which is the breaker's call.
+* **Question for the tech lead 5 (officer task) and Question 6 (fee step):** worded right, and both are for the tech lead.
+
+### Findings (only in this diff)
+**I1 (Important; bug class: idempotency lost on retry, which brings back a duplicate; root cause).** `after.ts:98` and `:109`: the default key is now `reapply:<id>:<links + 1>`, and the link count is read before opening.
+* Suppose a keyless Re-apply finishes (file and link are both committed) and its answer is lost. The retry, with the same body and no key, then reads `done = 1`, builds the key `reapply:<id>:2` and opens a **second live file** from one refusal.
+* The header at `after.ts:79-80` claims the opposite: "a retry after a lost answer … answers the same new file". That holds only for a crash before the link.
+* The new test `check_cs98d…:410-414` ("a later Re-apply from J opens a second new file") is exactly this retry. It makes a keyless repeat open another file, and nothing marks it as later rather than repeated.
+* Round 1's default `reapply:<id>` was safe here. N1 was a Nit, and its fix now makes a duplicate client file on an ordinary network retry.
+* Fix: make the default key change only when the earlier re-application can no longer be the answer. For example, `reapply:<id>:<count of REAPPLICATION_OF files to this file that are closed> + 1`: a lost-answer retry, while the new file is open, replays it, and once that file is withdrawn or closed a new Re-apply opens another. Alternatively, have the route require a caller `idempotencyKey`, and keep `reapply:<id>` as the no-key default. Correct the header comment either way.
+* Test:
+  * a keyless Re-apply, then the same request again: same file, one link, no new case;
+  * close the new file, then a keyless Re-apply: a second file and two links (the current `:410-414` test, moved after a close).
+
+### Verdict
+Every round-1 Important (I1 to I3 fixed, I4 answered) and the breaker's S1 to S3 are closed. Under REVIEW.md §5 (risky PR), the new I1 above is open and comes from this diff. After round 2 an open Important is a Block, and the tech lead decides (no round 3 without the `Lead allows round 3:` line).
+
+To fix: I1 (the default Re-apply key must replay a finished re-application on retry; correct the header comment; the two tests above).
+
+Verdict: Block dbeb16df153d5126b7d0630b274d0ebee75943ec

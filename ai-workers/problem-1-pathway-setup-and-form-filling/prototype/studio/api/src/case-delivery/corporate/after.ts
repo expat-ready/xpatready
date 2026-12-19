@@ -226,8 +226,9 @@ export class CorporateAfter {
 
   /** POST …/corporate/reapply (AG-17-41): a new LMIA file for the same employer, on the current release, linked to this
    *  one. The opening is CorporateSetup.openFile's (its checks, conflict gate and case.opened); the link is written after
-   *  it. The idempotency key defaults to the earlier file and its count of re-applications, so a retry after a lost
-   *  answer (or a crash before the link) answers the same new file and the link is written once. Copied: the job details
+   *  it. Without a key, a re-application of this file that is still open is answered (a retry after a lost answer, a
+   *  second click); otherwise the key defaults to the earlier file and its count of closed re-applications, so a crash
+   *  before the link replays the same opening and the link is written once, and a later Re-apply opens another file. Copied: the job details
    *  and the number of positions; not yet the questionnaire answers and employer documents AG-17-41 also names
    *  (questions-pr2.md, Question 4). 201 with the new file. */
   async reapply(ctx: StaffContext, caseId: string, body: unknown) {
@@ -240,18 +241,21 @@ export class CorporateAfter {
       // Review p2 N2: the stream is looked up only when it is copied.
       const combo = b.copyFromPrevious ? await tx.combination.findFirst({ where: { combinationKey: f.job.stream, workspaceId: await this.ws.id(), retiredAt: null }, select: { id: true } }) : null;   // break p2 C2
       if (b.copyFromPrevious && !combo) conflict("This file's stream is no longer released, so it cannot be copied. Open a new LMIA file instead.", "STREAM_NOT_RELEASED");
-      // Review p2 N1: the default key counts the re-applications already linked, so a retry (or a second click before
-      // the first one finished) answers the same new file, and a later Re-apply opens another.
-      const done = await tx.corpCaseLink.count({ where: { toCaseId: c.id, kind: "REAPPLICATION_OF" } });
-      return { c, f, combinationId: combo?.id ?? null, done };
+      // Review p2 N1, r2 I1: without a key, a re-application of this file that is still open is the answer (a retry after
+      // a lost answer, or a second click); once every one is closed, the default key counts them, so a later Re-apply
+      // opens another file, and a crash before the link replays the same opening.
+      const linked = (await tx.corpCaseLink.findMany({ where: { toCaseId: c.id, kind: "REAPPLICATION_OF" }, select: { fromCaseId: true } })).map((l) => l.fromCaseId);
+      const live = linked.length ? await tx.case.findFirst({ where: { id: { in: linked }, firmId: ctx.firmId, status: "OPEN" }, orderBy: { createdAt: "asc" }, select: { id: true } }) : null;
+      return { c, f, combinationId: combo?.id ?? null, closed: linked.length - (live ? 1 : 0), live: live?.id ?? null };
     });
+    if (!b.idempotencyKey && old.live) return { ...(await this.setup.file(ctx, old.live)), created: false, reapplicationOf: { caseId: old.c.id, caseNumber: old.c.caseNumber }, copied: b.copyFromPrevious };
     const j = old.f.job;
     const copied = { locationId: j.locationId, occupationRef: j.occupationRef, hourlyWageMinor: j.hourlyWageMinor, wageCurrency: j.wageCurrency, hoursPerWeek: Number(j.hoursPerWeek), overtimeRule: j.overtimeRule, duties: j.duties,
       positionsRequested: j.positionsRequested, expectedStart: day(j.expectedStart), durationMonths: j.durationMonths, ...(old.combinationId ? { combinationId: old.combinationId } : {}),
       ...(j.streamReason ? { streamReason: j.streamReason } : {}), ...(j.prevailingWageSource ? { prevailingWageMinor: j.prevailingWageMinor ?? undefined, prevailingWageSource: j.prevailingWageSource } : {}),
       ...(j.workforceTotal !== null && j.workforceLowWage !== null ? { workforce: { total: j.workforceTotal, lowWage: j.workforceLowWage } } : {}) };
     // Recruitment (channels, candidates) is never copied: a new file starts its advertising clock at "not started" (BR-8).
-    const open = { ...(b.copyFromPrevious ? copied : {}), ...(b.job ?? {}), clientActor: old.c.clientActorId, idempotencyKey: b.idempotencyKey ?? `reapply:${old.c.id}:${old.done + 1}` };
+    const open = { ...(b.copyFromPrevious ? copied : {}), ...(b.job ?? {}), clientActor: old.c.clientActorId, idempotencyKey: b.idempotencyKey ?? `reapply:${old.c.id}:${old.closed + 1}` };
     const opened = await this.setup.openFile(ctx, old.c.clientId, open);
     const newId = opened.case.id;
     // Break p2 S3: a key that answered an existing file with other job details is refused, never replayed silently.
