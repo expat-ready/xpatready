@@ -2,7 +2,7 @@ Title: records: FILM1-RECOUNT (R1.80) — final for the 08:00 IST read: FILM-1-R
 
 Records only: the audit file and this body. No app code, no tools, no workflows. US$0, no paid call, nothing dispatched, nothing labelled or merged.
 
-**What.** Version 3, the final version, of `ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/audits/film1-ready-2026-12-19.md`, written Sat 19 Dec 06:2x IST against main 79ca422458. Versions 1 (11 of 30) and 2 (10 of 30) merged as #7796 and #7813.
+**What.** Version 3, the final version, of `ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/audits/film1-ready-2026-12-19.md`, written Sat 19 Dec 06:1x IST against main 79ca422458. Versions 1 (11 of 30) and 2 (10 of 30) merged as #7796 and #7813.
 
 **Count: 10 of 30 green** (lines 2, 4, 8, 10, 11, 12, 14, 16, 22, 30). What changed overnight:
 * Line 3 dropped (since version 1). qa's roles sweep (#7798) still sees QA-1340 on a local copy of main, while #7756's retest closed it. Lines 1 and 3 wait on one Lead ruling (question 4 in the file).
