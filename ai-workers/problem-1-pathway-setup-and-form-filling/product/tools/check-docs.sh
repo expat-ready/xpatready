@@ -208,6 +208,8 @@ PY
       # A575: the desk skill is the founder's text word for word; these two names are files on the Mac beside the desk.
       case "${f#$ROOT/}:$ref" in .claude/skills/desk/SKILL.md:account-switch-2026-12-02.md|.claude/skills/desk/SKILL.md:founder-desk-inbox.md) continue;; esac
       [ -f "$PH/$ref" ] || [ -f "$ROOT/$ref" ] || [ -f "$(dirname "$f")/$ref" ] || [ -f "$PH/domain/$ref" ] || [ -f "$PH/../$ref" ] && continue
+      # A requirements copy's file lives in the private repository (P-1122, PS-1R): records keep naming it as it was.
+      case "$ref" in domain/requirements-[0-9]*/*) continue;; esac
       # A moved record (PS-1b) is looked up where the records are; with none here (CI, builders) it is taken as moved.
       m=${ref#product/}
       case "$m" in history/*|lanes/*|inbox/*|reports/*|ops/*|STATE.md|RESUME-ON-NEW-ACCOUNT.md|SECOND-MAC.md)
