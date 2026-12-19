@@ -222,7 +222,8 @@ export const OFFER_REFUSED = {
  *  a step inside its transaction, and how to refuse. */
 export type OpenDoor<A> = {
   db: Reader & Pick<Tx, "platformFirm">; workspaceId: string;
-  actorOf(actorId: string | null): A | null;
+  /** R1.72: the signed-in staff member as the case person (case-person.ts staffCaseUser); null: none active in the firm. */
+  caseUser(): Promise<A | null>;
   createCase(actor: A, body: unknown, inTx: (tx: Tx, opened: { id: string; caseNumber: string; combinationId: string }) => Promise<void>): Promise<unknown>;
   clientTypeOf(tx: Tx, combinationId: string): Promise<"INDIVIDUAL" | "CORPORATE">;
   audit: AuditPort<Tx>;
@@ -242,8 +243,7 @@ export async function openCaseFromOffer<A>(door: OpenDoor<A>, ctx: { staffId: st
   const find = (q: Reader) => q.caseClient.findFirst({ where: { id, workspaceId: door.workspaceId, firmKey: ctx.firmKey } });
   const client = (await find(door.db)) ?? notFound();
   const offer = refuse(await offerOf(door.db, client));
-  const staff = await door.db.platformStaff.findFirst({ where: { firmId: ctx.firmId, id: ctx.staffId }, select: { actorId: true } });
-  const actor = door.actorOf(staff?.actorId ?? null) ?? door.problem(409, "Not possible now", "Your sign-in is not linked to a case user yet, so a case cannot be opened from here.", { code: "NO_CASE_USER" });
+  const actor = (await door.caseUser()) ?? door.problem(409, "Not possible now", "Your sign-in is not linked to a case user yet, so a case cannot be opened from here.", { code: "NO_CASE_USER" });
   const b = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
   const { clientId: _c, idempotencyKey: _k, principalContactId, ...given } = b;
   // FO-98c (BR-1, BR-2, BR-3): a won company's principal applicant is one of its live contacts, named by person id, never
@@ -258,11 +258,16 @@ export async function openCaseFromOffer<A>(door: OpenDoor<A>, ctx: { staffId: st
     door.problem(422, "Choose a contact", "A company's case takes its principal applicant from the company's contacts, never a typed name. Nothing was opened.", { code: "PRINCIPAL_FROM_CONTACTS", fields: { principalContactId: "Choose the principal applicant from the company's contacts." } });
   if (company && principalContactId === undefined)
     door.problem(422, "Choose the principal applicant", NOT_A_CONTACT, { code: "PRINCIPAL_NOT_A_CONTACT", fields: { principalContactId: "Choose the principal applicant from the company's contacts." } });
-  if (company && !given.combinationId && !offer.combinationId)
+  // R1.72 (QA-1548): a person's offer with no program asks for one too (a lead added by hand names none), as a company's.
+  if (!given.combinationId && !offer.combinationId)
     door.problem(422, "Choose a program", "Choose the program this case is for. Nothing was opened.", { code: "PROGRAM_REQUIRED", fields: { combinationId: "Choose a program." } });
   // BR-3, before the opening's own checks (a Corporate program that is not startable would otherwise answer its 409 first).
   const programId = (given.combinationId ?? offer.combinationId) as string | null;
-  if (company && programId && typeof programId === "string" && UUID.test(programId) && (await door.clientTypeOf(door.db as unknown as Tx, programId)) === "CORPORATE")
+  const corporateProgram = !!programId && typeof programId === "string" && UUID.test(programId) && (await door.clientTypeOf(door.db as unknown as Tx, programId)) === "CORPORATE";
+  // R1.72: a person's chosen program is held to RQ-04's rule here too, in New case's words (open-for-client.ts break M2).
+  if (!company && corporateProgram)
+    door.problem(409, "Not this client's kind of case", "This client is a person; this application is for an employer. Open it for the employer's client. Nothing was opened.", { code: "CLIENT_KIND_MISMATCH", fields: { combinationId: "Choose a program for a person." } });
+  if (company && corporateProgram)
     door.problem(422, "Not a program for this case", "This program is the employer's own application, whose principal applicant is the company; it opens from the LMIA file, not from here. Choose the worker's program. Nothing was opened.", { code: "PROGRAM_NOT_OFFERED", fields: { combinationId: "Choose the worker's program." } });
   const contact = company ? (await contactOf(door.db)) ?? door.problem(422, "Not one of the company's contacts", NOT_A_CONTACT, { code: "PRINCIPAL_NOT_A_CONTACT", fields: { principalContactId: "Choose the principal applicant from the company's contacts." } }) : null;
   // The opening's own limits (2 to 120): a name outside them is asked for (a person client), or refused (a contact's).

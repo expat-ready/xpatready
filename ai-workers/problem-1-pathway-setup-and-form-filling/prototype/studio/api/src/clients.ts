@@ -170,6 +170,8 @@ export class Clients {
       combination: combination ? { id: combination.id, label: combination.label } : null,
       principalName: company ? null : principalNameOf(c.displayName),
       ...(company ? { company } : {}),
+      // R1.72 (QA-1548): a person client's offer with no program offers the same startable list to choose from.
+      ...(!company && !combination ? { programs: await this.programsForCompany() } : {}),
       representative: rep ? { staffId: rep.id, name: rep.displayName } : null,
       wonVia: o.wonVia ?? "CONVERTED", prospectNumber: prospect?.number || null,
     } });
