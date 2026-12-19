@@ -1,0 +1,21 @@
+FAIL  QA-1304 no "Stand-in" chip on the family case, recording off @1440  (4 chip(s))
+PASS  QA-1305 the case's tab title names the case number @1440  (C-2026-00001 · ExpatReady)
+PASS  QA-1305 the case page's top does not name the case by its reference @1440
+PASS  QA-1305 Activity names no case by a short id (log loaded: 50 case mentions) @1440
+FAIL  QA-1305 the Cases list names the family case by its number only, no reference under it @1440  (C-2026-00001 SAMPLE-VV-FAMILY-1)
+PASS  QA-1305 a client's page address carries no actor id @1440  (/clients/4019238d-9241-45f8-b886-a87c669fe646)
+FAIL  QA-1304 no "Stand-in" chip on the family case, recording off @390  (4 chip(s))
+PASS  QA-1305 the case's tab title names the case number @390  (C-2026-00001 · ExpatReady)
+PASS  QA-1305 the case page's top does not name the case by its reference @390
+PASS  QA-1305 Activity names no case by a short id (log loaded: 48 case mentions) @390
+FAIL  QA-1305 the Cases list names the family case by its number only, no reference under it @390  (C-2026-00001 SAMPLE-VV-FAMILY-1)
+PASS  QA-1305 a client's page address carries no actor id @390  (/clients/4019238d-9241-45f8-b886-a87c669fe646)
+FAIL  QA-1309 every firm shows an Account manager, not "None" (recording on) @1440  (None Change / None Change / None Change)
+FAIL  QA-1309 every firm shows an Account manager, not "None" (recording on) @390  (None Change / None Change / None Change)
+FAIL  QA-1306 the client's own-link page gives a way to contact the firm (an email, phone or link; the client portal's footer is web/src/modules/portal/frame.tsx:73, words only) @1440  (no footer, no mailto or tel link)
+PASS  QA-1305 the client reads no case reference @1440
+FAIL  QA-1306 the client's own-link page gives a way to contact the firm (an email, phone or link; the client portal's footer is web/src/modules/portal/frame.tsx:73, words only) @390  (no footer, no mailto or tel link)
+PASS  QA-1305 the client reads no case reference @390
+INFO  QA-1310 date shapes seen: case:iso:"2026-12-19" · case:dayMonTime:"19 Dec, 01:06" · case:monDayYear:"Dec 18, 2026" · activity:dayMonTime:"19 Dec, 01:16" · cases:monDayYear:"Dec 19, 2026" · home:dayMonTime:"18 Dec, 23:59" · console:dayMonTime:"19 Dec, 01:16"
+FAIL  QA-1310 one date shape across the walk (Cases, case, Activity, Home, Configurator, console, portal)  (3 shapes: iso, dayMonTime, monDayYear)
+10 passed, 9 failed (each FAIL is an open part)
