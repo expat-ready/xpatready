@@ -25,3 +25,9 @@ At most 4 app-code PRs in review, 2 of them journeys; no new polish, corporate s
 
 ## 4. Counting
 The five counted journeys (GJ4, 6, 8, 14, 15) were not in the 19 Dec strict re-score (GJ1, 2, 3, 5, 9-13). Their checks hold database or API writes (for example j_22 sets the payment hold by SQL; the GJ14 set-up opens and files by API). Judge them once by P-1100 before any freeze; the count may fall below 5. Size 0.5, reading and runs.
+
+## 5. Added 20:00 IST: the missing money screens (FO-7s4, R1.96 and GJ6)
+* **FO-7s4 was not in this order, nor in the last forecast** (F-20261218T1302Z: its plan has no FO-7s4 row and starts from "proven 110/110"). The requirements are all Must for Release 1 (AG-6-23, AG-6-75, AG-6-76; triage 8 Dec).
+* **Place:** part 1 (refund a payment, reverse an entry, write off) goes directly after GJ13 and GJ12, in its own lane, before GJ9 and GJ10: it repairs R1.96 and is also the missing screen of golden journey 6. Part 2 (payment plan and the client's schedule) follows in series; the brief says both parts share the invoice page.
+* **Size (Lead's judgement, not measured):** part 1 one lane-day, part 2 one lane-day, plus about half a day of qa. Money: the Lead reads every difference, a breaker runs, founder-visible screens follow the approved FO-7s0 concept. Autopay belongs to FO-7p and is not in this size.
+* **Before a start:** the brief design/briefs/FO-7s4.md is from 16 Nov and must be refreshed (the credit note panel and the trust refund have since been built).
