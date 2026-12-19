@@ -6,7 +6,9 @@
 //      Verify now answers; then three more pages by the menu (Settings, Home, My account) and a reload of the last one:
 //      on each the Owner is still signed in, no /api call answered 401, and no "Please sign in again" shows.
 //   T1 fail (the check is not blind): the same walk with the Trust page's live read answered 401 SESSION_REVOKED (stood
-//      in) ends the session at once: the page after it shows the sign-in card, as staging's audit saw.
+//      in, in the browser only) ends the session in the page at once: the page after it shows the sign-in card.
+//   T2 the leading suspect for staging, on local code: the same Owner signs in in a second browser while the first is on
+//      Trust; the first browser's next call answers 401 SIGNED_IN_ELSEWHERE and it shows the sign-in card (AG-1-55).
 // Sample rows only; US$0, no model call; live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh runtime_sdt 4431 start PLATFORM_IDENTITY=local PLATFORM_SECRET_BOX_KEYS=1:cGY0YnItd2ViLXJlZnJlc2gtc2FtcGxlLWtleS0zMmI= PLATFORM_SECRET_BOX_KEY_VERSION=1 && tsx studio/tests/check_session_drop_trust_browser.ts 4431 xr_studio_runtime_sdt
 import { createHmac, randomInt } from "node:crypto";
@@ -79,8 +81,9 @@ async function signInOnCard(p: Page, email: string, secret: Buffer | null): Prom
   await p.getByRole("button", { name: "Next", exact: true }).click();
   await p.locator('[data-step="set-up"], [data-step="code"]').first().waitFor({ timeout: 15_000 });
   const s = secret ?? unbase32((await p.locator("[data-set-up-key] [aria-hidden]").innerText()).replace(/\s/g, ""));
+  const code = await nextCode(s);   // may wait for the next 30-second step: the answer's wait starts after it
   const answer = p.waitForResponse((r) => r.url().endsWith("/api/platform/session/sign-in/code"), { timeout: 15_000 });
-  await p.locator("[data-code-field]").fill(await nextCode(s));
+  await p.locator("[data-code-field]").fill(code);
   await p.locator("[data-password-sign-in] form button[type=submit]").click();
   const got = await answer;
   if (got.status() !== 200) throw new Error(`STOP  the code step answered ${got.status()} for ${email}`);
@@ -102,6 +105,8 @@ try {
   // ------------------------------------------------------------------- T1 pass: Trust, then three pages and a reload
   const ctx = await newContext(), p = await ctx.newPage(), seen = watch(p);
   const secret = await signInOnCard(p, email, null);
+  const revocations = () => sql(`select count(*) from platform_session_revocation r join platform_staff s on s.id = r.staff_id where s.actor_id = 'user-R'`);
+  const revokedAtSignIn = revocations();
   ok("T1: the Owner is signed in from the sign-in card (a remembered session: refresh cookie, token in memory)", await signedInAs(p, email) && (await ctx.cookies(`${BASE}/api/platform/session/refresh`)).some((c) => c.name === "xr_staff_refresh"));
   await openTrust(p);
   await p.locator("[data-trust-walled], [data-trust-live-failed]").first().waitFor({ timeout: 30_000 });
@@ -116,17 +121,21 @@ try {
     ["Settings (side menu)", async () => { await openHub(p); }],
     ["Home (side menu)", async () => { await staffMenuLink(p, HOME).first().click(); await p.waitForURL((u) => new URL(u).pathname === HOME, { timeout: 30_000 }); }],
     ["My account (side menu)", async () => { await openAccountSection(p, ACCOUNT); await p.waitForURL((u) => new URL(u).pathname === ACCOUNT, { timeout: 30_000 }); }],
-    ["My account, reloaded (a new load: the refresh cookie)", async () => { await p.reload(); }],
+    ["My account, reloaded (a new load: the refresh cookie)", async () => {
+      const refreshed = p.waitForResponse((r) => r.url().endsWith("/api/platform/session/refresh"), { timeout: 30_000 });
+      await p.reload();
+      ok("T1: the reload asked for its token with the refresh cookie, and got one (200)", (await refreshed).status() === 200);
+    }],
   ];
   for (const [name, go] of pages) {
     await go();
-    await p.waitForLoadState("networkidle").catch(() => undefined);
+    await p.waitForLoadState("networkidle", { timeout: 30_000 });   // a timeout throws: the walk fails loudly, never skips a late 401
     ok(`T1: after Trust, ${name}: still signed in as the Owner, no "Please sign in again"`, await signedInAs(p, email) && (await againShown(p)) === 0, p.url());
   }
   const refused = seen.filter((s) => s.status === 401);
   ok("T1: no /api call of the whole walk answered 401", refused.length === 0, refused);
   ok("T1: the walk's own calls reached the Trust routes and the pages after it", seen.some((s) => s.path === "/api/platform/trust/live" && s.status === 200) && seen.filter((s) => s.path === "/api/platform/me" && s.status === 200).length >= 2, seen.length);
-  ok("T1: the session at the server is the one signed in (no revocation was written by the walk)", sql(`select count(*) from platform_session_revocation r join platform_staff s on s.id = r.staff_id where s.actor_id = 'user-R' and r.revoked_at > now() - interval '10 minutes' and r.reason <> 'another-device'`) === "0");
+  ok("T1: the walk wrote no revocation of any kind for the Owner (another-device included): as many as right after the sign-in", revocations() === revokedAtSignIn, { before: revokedAtSignIn, after: revocations() });
   await ctx.close();
 
   // ------------------------------------------------------------------- T1 fail: a 401 on Trust's live read ends it
@@ -135,11 +144,30 @@ try {
   ok("T1 fail setup: the Owner is signed in again in a new browser", await signedInAs(f, email));
   await f.route("**/api/platform/trust/live", (r) => r.fulfill({ status: 401, contentType: "application/problem+json", body: JSON.stringify({ title: "Sign in again", status: 401, detail: "This session was ended. Sign in again.", code: "SESSION_REVOKED" }) }));
   await openTrust(f);
-  ok("T1 fail: a 401 on Trust's live read (stood in) ends the session on the spot: the sign-in card shows, as the staging audit saw", await outCard(f), fseen.filter((s) => s.status === 401));
+  ok("T1 fail: a 401 stood in on Trust's live read (in the browser only) ends the session in the page: the sign-in card shows", await outCard(f), fseen.filter((s) => s.status === 401));
   await f.unroute("**/api/platform/trust/live");
   await f.goto(`${BASE}${HOME}`);
-  ok("T1 fail: the page after it is not signed in (the detector above would have caught it)", !(await signedInAs(f, email, 3_000)));
+  ok("T1 fail: the page after it shows the sign-in card, not the Owner (the detector above would have caught it)", await outCard(f) && (await signOutControl(f).count()) === 0);
   await fctx.close();
+
+  // ------------------------------------------------------------------- T2: the leading suspect, on local code
+  // One session at a time (AG-1-55): a second sign-in as the same Owner, in another browser, while the first is on Trust.
+  const actx = await newContext(), a = await actx.newPage(), aseen = watch(a);
+  await signInOnCard(a, email, secret);
+  await openTrust(a);
+  await a.locator("[data-trust-walled]").waitFor({ timeout: 30_000 });
+  ok("T2 setup: the Owner is signed in and on Trust in browser A", await signedInAs(a, email));
+  const bctx = await newContext(), b = await bctx.newPage();
+  await signInOnCard(b, email, secret);
+  ok("T2 setup: the same Owner signs in in browser B", await signedInAs(b, email));
+  const refusedA = a.waitForResponse((r) => new URL(r.url()).pathname.startsWith("/api/") && r.status() === 401, { timeout: 30_000 });
+  await a.locator("[data-trust-walls-again]").click();   // A's next call, still on Trust
+  const r401 = await refusedA, code = ((await r401.json().catch(() => ({}))) as { code?: string }).code;
+  ok("T2: A's next call after B's sign-in answers 401 SIGNED_IN_ELSEWHERE, on the Trust page (what the audit describes, with a cause that is not Trust)", code === "SIGNED_IN_ELSEWHERE", { path: new URL(r401.url()).pathname, code });
+  const elsewhere = await a.locator("[data-signed-in-elsewhere]").waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  ok("T2: browser A then shows \"Signed in elsewhere\" (\"You signed in on another device.\") and is no longer the Owner", elsewhere && (await a.locator("[data-signed-in-elsewhere]").innerText()).includes("You signed in on another device.") && (await signOutControl(a).count()) === 0, aseen.filter((s) => s.status === 401));
+  ok("T2: browser B, the newer sign-in, is still signed in", await signedInAs(b, email));
+  await actx.close(); await bctx.close();
   ok("no page error in either walk", errors.length === 0, errors.slice(0, 3));
 } catch (e) { failed++; console.error("FAIL ", (e as Error)?.stack ?? e); }
 finally { await browser.close(); }
