@@ -6,8 +6,8 @@
 //       and finishes: one plat_file (STAFF, SCANNING, the original's sha256), one case_document on the line with the same
 //       sha256, the line Received, one audit line naming the staff member; a chunk sent at a wrong offset → 409.
 //   SL2 a repeated finish (an empty PATCH at the end, then HEAD) → the same file id, no second plat_file row or document.
-//   SL3 another firm's staff member → 404 at creation, nothing staged (one bridged to this firm's case user: 403 since R1.72; the
-//       door's own firm check); an unknown line id → 404; a line marked Not applicable → 409 in words, nothing staged; a
+//   SL3 another firm's staff member → 404 at creation, nothing staged (one bridged to this firm's case user: 403 since R1.72, refused
+//       before the door; a valid sample-solo case person, no actor id, with the upload right: 404, nothing stored, the firm wall); an unknown line id → 404; a line marked Not applicable → 409 in words, nothing staged; a
 //       version other than the line's → 409 in words; a Received line takes a replacement (201).
 //   SL4 bytes of no allowed kind behind a .pdf name → PF-F4's words at the finish, no row, the line unchanged.
 //   CLIENT_LINK door (api/src/documents/client-link-door.ts), the person's own link (C6.16):
@@ -33,6 +33,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
+import { staffCaseUser } from "../api/src/platform/identity/session/case-person.ts";
+import { holdsKey } from "../api/src/platform/identity/catalogue.ts";
+import { CASE_UPLOAD_KEY } from "../api/src/documents/staff-door.ts";
 import { client, recorder } from "./runtime/api.ts";
 
 const PORT = Number(process.argv[2] ?? 4436), DBNAME = process.argv[3] ?? "xr_studio_csd1d", NAME = DBNAME.replace(/^xr_studio_/, "");
@@ -159,6 +162,21 @@ try {
   // R1.72: the door reads the signed-in staff member's own case user (staffCaseUser), and a case user of another firm is
   // none of theirs, so the bridged session is refused before the line is looked up (403, as check_csd1u's bridge).
   ok("CS-D1 SL3 fail (the door's firm check): a sample-solo session bridged to a sample-firm case user → 403 \"not linked to a case user\", nothing staged", !!tCross && cross.status === 403 && /not linked to a case user/.test(cross.text) && !idOf(cross) && fileRows() === filesX, { signedIn: !!tCross, status: cross.status, text: cross.text });
+  // R1.72 (Lead 21 on #7889, labelled test data): the wall between firms with a VALID case person of sample-solo. Its Owner
+  // with no actor id (as an invited person) is let in by their staff id: they pass the door's earlier gates (the upload
+  // right in their firm; staffCaseUser answers a runtime case user with the case duty), so the 404 on a sample-firm line
+  // is the firm wall (the line's case reached in the person's firm, then the door's own firm check), never the person
+  // gate. Restored after.
+  const soloFirm = sql(`select id from platform_firm where key = 'sample-solo'`);
+  rawSql(`update platform_staff set actor_id = null where id = '${soloStaff}'`);
+  const soloGate = await staffCaseUser(db, soloFirm, soloStaff), soloRight = await holdsKey(db, soloFirm, soloStaff, CASE_UPLOAD_KEY);
+  const tSolo = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-solo", email: sql(`select email from platform_staff where id = '${soloStaff}'`), secondStep: true }) }).then((r) => r.json()).then((j: { token?: string }) => j.token ?? "").catch(() => "");
+  const filesW = fileRows(), docsW = Number(sql(`select count(*) from case_document`)), wall = await create(STAFF_UPLOADS, tSolo, "STAFF", L3.id, 1000, { version: String(L3.version) });
+  rawSql(`update platform_staff set actor_id = '${OTHER}' where id = '${soloStaff}'`);
+  ok("CS-D1 SL3 pass (the firm wall's person): sample-solo's Owner with no actor id passes the door's person gates (upload right; staffCaseUser: runtime, case duty, known by their staff id)",
+    soloRight && !!soloGate && soloGate.area === "runtime" && (soloGate.duties as readonly string[]).includes("case") && soloGate.id === soloStaff.toLowerCase(), { soloRight, gate: soloGate && { id: soloGate.id, area: soloGate.area, duties: soloGate.duties } });
+  ok("CS-D1 SL3 fail (the firm wall): that valid sample-solo case person asking to upload to a sample-firm checklist line → 404 at creation, nothing staged or stored",
+    !!tSolo && wall.status === 404 && !idOf(wall) && fileRows() === filesW && Number(sql(`select count(*) from case_document`)) === docsW, { signedIn: !!tSolo, status: wall.status, text: wall.text });
 
   // SL5 (review I1 on #4484): the door's check again with the bytes. A line marked Not applicable after the upload opened
   // and before its last byte → 409 in words at the finish: no plat_file row, no document, the line unchanged, the staging
