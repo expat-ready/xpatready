@@ -1,15 +1,15 @@
 // MAIL-LOOK (founder's ask, 19 Dec, through Lead 21): our own invitation, set-password and sign-up verification emails
 // look finished: a proper button whose address is the link shown under it as a small fallback, the firm's logo when set,
-// one product name ("Expat Ready", P-984). Each rule has a pass and a fail. No server, no model call, US$0:
+// one product name ("ExpatReady", one word: P-926, the founder 19 Dec P-1123). Each rule has a pass and a fail. No server, no model call, US$0:
 //   L1 the layout: an email with an action draws one button (its href = the fallback link's href and words); without one,
 //      no button, no fallback, and every line of the words is in the body (a firm email without a button is unchanged).
 //   L2 the logo: drawn when the brand has one, absent when not.
 //   L3 escaping: a firm name, a label and a link with HTML in them are text, never markup (L7: no button for a non-http link); MailAction refuses a
-//      javascript: link and a label on two lines.
+//      label or a link on two lines.
 //   L4 the HTML body leaves out the link's own line (the plain-text part keeps it); a long sentence keeps its words.
 //   L5 the four emails: sign-up verification (local and Cognito), the Owner invitation and the team invitation (same words
-//      and button), the set-password email, our own staff's invite: subject and words say "Expat Ready", never
-//      "ExpatReady"; each carries its button with the very link the words carry; the verification code stays in the words.
+//      and button), the set-password email, our own staff's invite: subject and words say "ExpatReady", never
+//      "Expat Ready"; each carries its button with the very link the words carry; the verification code stays in the words.
 //   L6 pictures at 390 and 600 px of each email (product/screens/MAIL-LOOK/design/after/).
 // Run from prototype/: tsx --tsconfig studio/api/tsconfig.json studio/tests/check_mail_look.ts
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,6 +20,7 @@ import launchLib from "../acceptance/lib/launch-options.cjs";
 import { fakeMail } from "../ports/mail.ts";
 import { MailAction, PLATFORM_ACCOUNT_NAME, PLATFORM_BRAND_NAME } from "../ports/messages.ts";
 import { PASSWORD_KEPT } from "../api/src/platform/firms/signup.ts";
+import { BROKEN_MAIL } from "../api/src/front-office/calendar/health.job.ts";
 import { emailLayout } from "../api/src/platform/messages/layout/email-layout.ts";
 import { bodyWithoutLink } from "../api/src/platform/messages/layout/link-text.ts";
 import { NEUTRAL_COLOUR } from "../api/src/platform/branding/branding.ts";
@@ -39,7 +40,7 @@ const visible = (html: string) => unescape(html.replace(/<head>[\s\S]*?<\/head>/
 
 const firm = { name: "Sample Northwind Immigration", colour: "#1f4e79", footer: "12 Sample Street, Toronto ON\nLicence text (Sample)", logoUrl: null };
 const URL1 = "https://app.example.com/invitation#t=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde";
-const words = { subject: "You are invited to join Sample Northwind Immigration", text: `Hello Sample Person,\n\nYou are invited to join Sample Northwind Immigration on Expat Ready.\nOpen your invitation: ${URL1}\nIt works for 72 hours. If you did not expect this, ignore this email.` };
+const words = { subject: "You are invited to join Sample Northwind Immigration", text: `Hello Sample Person,\n\nYou are invited to join Sample Northwind Immigration on ExpatReady.\nOpen your invitation: ${URL1}\nIt works for 72 hours. If you did not expect this, ignore this email.` };
 
 // ------------------------------------------------------------------------------------------- L1
 const withBtn = await emailLayout(firm, { ...words, action: { label: "Open your invitation", url: URL1 } });
@@ -61,7 +62,7 @@ ok("MAIL-LOOK L2 fail: without a logo, no image at all; the firm's name is the h
 
 // ------------------------------------------------------------------------------------------- L3
 const evil = "Sample <b>Bold</b> & \"Co\" <script>alert(1)</script>";
-const esc = await emailLayout({ ...firm, name: evil }, { subject: `Join ${evil}`, text: `You are invited to join ${evil} on Expat Ready.\nOpen your invitation: ${URL1}`, action: { label: "Open <i>it</i>", url: `${URL1}&x="><b>` } });
+const esc = await emailLayout({ ...firm, name: evil }, { subject: `Join ${evil}`, text: `You are invited to join ${evil} on ExpatReady.\nOpen your invitation: ${URL1}`, action: { label: "Open <i>it</i>", url: `${URL1}&x="><b>` } });
 ok("MAIL-LOOK L3 pass: a firm name with HTML is shown as text (escaped), never as markup", esc.includes("&lt;b&gt;Bold&lt;/b&gt;") && !esc.includes("<b>Bold") && !esc.includes("<script>alert") && visible(esc).includes(evil));
 ok("MAIL-LOOK L3 pass: a label and a link with HTML in them stay text and attribute values", !esc.includes("<i>it</i>") && esc.includes("Open &lt;i&gt;it&lt;/i&gt;") && !/href="[^"]*"><b>/.test(esc));
 ok("MAIL-LOOK L3 fail: MailAction refuses a label on two lines, an empty label and a link on two lines",
@@ -77,9 +78,9 @@ ok("MAIL-LOOK L3 fail: MailAction refuses a label on two lines, an empty label a
 
 // ------------------------------------------------------------------------------------------- L4
 ok("MAIL-LOOK L4 pass: the HTML body leaves out a short lead-in line with the link; the plain words keep it",
-  bodyWithoutLink(words.text, URL1) === "Hello Sample Person,\n\nYou are invited to join Sample Northwind Immigration on Expat Ready.\nIt works for 72 hours. If you did not expect this, ignore this email." && count(visible(withBtn), URL1) === 1);
+  bodyWithoutLink(words.text, URL1) === "Hello Sample Person,\n\nYou are invited to join Sample Northwind Immigration on ExpatReady.\nIt works for 72 hours. If you did not expect this, ignore this email." && count(visible(withBtn), URL1) === 1);
 ok("MAIL-LOOK L4 pass: a long sentence ending in the link keeps its words, with a full stop; a link alone on its line goes",
-  bodyWithoutLink(`Set your password to sign in to Sample Firm on Expat Ready: ${URL1}\nThis link works for 60 minutes.`, URL1) === "Set your password to sign in to Sample Firm on Expat Ready.\nThis link works for 60 minutes." && bodyWithoutLink(`Hello,\n\n${URL1}\n\nBye.`, URL1) === "Hello,\n\nBye.");
+  bodyWithoutLink(`Set your password to sign in to Sample Firm on ExpatReady: ${URL1}\nThis link works for 60 minutes.`, URL1) === "Set your password to sign in to Sample Firm on ExpatReady.\nThis link works for 60 minutes." && bodyWithoutLink(`Hello,\n\n${URL1}\n\nBye.`, URL1) === "Hello,\n\nBye.");
 ok("MAIL-LOOK L4 fail: a text without the link is unchanged", bodyWithoutLink(words.text, "https://other.example/x") === words.text);
 
 // ------------------------------------------------------------------------------------------- L5
@@ -91,13 +92,13 @@ await new CognitoSignUp(noAdmin, NOW, mail).register({ email: "owner.cognito@exa
 for (const [who, to] of [["local", "owner.local@example.com"], ["Cognito", "owner.cognito@example.com"]] as const) {
   const m = mail.inbox(to).at(-1) as (ReturnType<typeof mail.inbox>[number] & { action?: { label: string; url: string } }) | undefined;
   const code = /verification code is (\d{6})/.exec(m?.text ?? "")?.[1] ?? "";
-  ok(`MAIL-LOOK L5 pass (sign-up, ${who}): subject "Your Expat Ready verification code"; the button "Confirm your email" is the words' own link; the code is in the words`,
-    m?.subject === "Your Expat Ready verification code" && m?.action?.label === "Confirm your email" && m.action.url === link(code) && !!code && m.text.includes(link(code)), m);
-  ok(`MAIL-LOOK L5 fail (sign-up, ${who}): no "ExpatReady" in its subject or words`, !!m && !/ExpatReady/.test(`${m.subject}\n${m.text}`));
+  ok(`MAIL-LOOK L5 pass (sign-up, ${who}): subject "Your ExpatReady verification code"; the button "Confirm your email" is the words' own link; the code is in the words`,
+    m?.subject === "Your ExpatReady verification code" && m?.action?.label === "Confirm your email" && m.action.url === link(code) && !!code && m.text.includes(link(code)), m);
+  ok(`MAIL-LOOK L5 fail (sign-up, ${who}): no "Expat Ready" in its subject or words`, !!m && !/Expat Ready/.test(`${m.subject}\n${m.text}`));
 }
 const sp = setPasswordMail("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "person@example.com", "Sample Firm", "https://app.example.com/set-password#h=abc");
-ok("MAIL-LOOK L5 pass (set-password): its button \"Set your password\" is the words' own link; \"Expat Ready\" in the words",
-  sp.action.label === "Set your password" && sp.action.url === "https://app.example.com/set-password#h=abc" && sp.text.includes(sp.action.url) && /on Expat Ready/.test(sp.text) && !/ExpatReady/.test(`${sp.subject}${sp.text}`));
+ok("MAIL-LOOK L5 pass (set-password): its button \"Set your password\" is the words' own link; \"ExpatReady\" in the words",
+  sp.action.label === "Set your password" && sp.action.url === "https://app.example.com/set-password#h=abc" && sp.text.includes(sp.action.url) && /on ExpatReady/.test(sp.text) && !/Expat Ready/.test(`${sp.subject}${sp.text}`));
 // The Owner invitation (first-owner.ts), the team invitation (identity/service.ts) and our own staff's invite
 // (system-identity/invites.ts) build their words inline next to a transaction: their source is read here (the suites
 // check_pf4bs_callback, check_pf19r_senders and check_pf117_invites send them for real).
@@ -106,26 +107,26 @@ const owner = src("identity/session/first-owner.ts"), team = src("identity/servi
 ok("MAIL-LOOK L5 pass (Owner and team invitations): each sends \"Open your invitation\" with the invitation link its words carry",
   /const invite = link\(`\/invitation#t=\$\{token\}`\);[^\n]*\n[^\n]*action: \{ label: "Open your invitation", url: invite \}/.test(owner) && /Open your invitation: \$\{invite\}/.test(owner)
   && /const invite = publicLink\(`\/invitation#t=\$\{token\}`\);[^\n]*\n[^\n]*action: \{ label: "Open your invitation", url: invite \}/.test(team) && /Open your invitation: \$\{invite\}/.test(team));
-ok("MAIL-LOOK L5 pass (our staff's invite): \"Set your password\" (or \"Set a new password\" on reactivation) with the link its words carry; subject \"Your Expat Ready staff invite\"",
-  /action: \{ label: kind === "REACTIVATE" \? "Set a new password" : "Set your password", url: link \}/.test(staff) && /subject: "Your Expat Ready staff invite"/.test(staff) && /"", link, ""/.test(staff));
+ok("MAIL-LOOK L5 pass (our staff's invite): \"Set your password\" (or \"Set a new password\" on reactivation) with the link its words carry; subject \"Your ExpatReady staff invite\"",
+  /action: \{ label: kind === "REACTIVATE" \? "Set a new password" : "Set your password", url: link \}/.test(staff) && /subject: "Your ExpatReady staff invite"/.test(staff) && /"", link, ""/.test(staff));
 const issueBody = staff.slice(staff.indexOf("async issue("), staff.indexOf("const inTx"));
 const inviteFn = team.slice(team.indexOf("private async emailInvitation("), team.indexOf("One person's invitation checks"));
-ok("MAIL-LOOK L5 fail: no \"ExpatReady\" in the words of the Owner invitation, the team invitation, the set-password email or our staff's invite",
-  !/ExpatReady/.test(issueBody) && !/ExpatReady/.test(inviteFn) && !/ExpatReady/.test(owner) && issueBody.length > 200 && inviteFn.length > 200);
-ok("MAIL-LOOK L5 pass: a platform account email's layout and its From name show \"Expat Ready\"; so does the sign-up's kept-password line (Lead 21)", PLATFORM_BRAND_NAME === "Expat Ready" && PLATFORM_ACCOUNT_NAME === "Expat Ready" && /Expat Ready/.test(PASSWORD_KEPT) && !/ExpatReady/.test(PASSWORD_KEPT));
+ok("MAIL-LOOK L5 fail: no \"Expat Ready\" in the words of the Owner invitation, the team invitation, the set-password email or our staff's invite",
+  !/Expat Ready/.test(issueBody) && !/Expat Ready/.test(inviteFn) && !/Expat Ready/.test(owner) && issueBody.length > 200 && inviteFn.length > 200);
+ok("MAIL-LOOK L5 pass: a platform account email's layout and its From name show \"ExpatReady\"; so do the sign-up's kept-password line and the calendar-reconnect email (the founder, 19 Dec: one word in every email)", PLATFORM_BRAND_NAME === "ExpatReady" && PLATFORM_ACCOUNT_NAME === "ExpatReady" && /ExpatReady/.test(PASSWORD_KEPT) && !/Expat Ready/.test(PASSWORD_KEPT) && !/Expat Ready/.test(`${BROKEN_MAIL.subject}\n${BROKEN_MAIL.text("https://x.example/c")}`) && /ExpatReady/.test(BROKEN_MAIL.text("https://x.example/c")));
 
 // ------------------------------------------------------------------------------------------- L6 pictures
 mkdirSync(SHOTS, { recursive: true });
 const signupMail = mail.inbox("owner.local@example.com").at(-1) as unknown as { subject: string; text: string; action: { label: string; url: string } };
 const platform = { name: PLATFORM_BRAND_NAME, colour: NEUTRAL_COLOUR, footer: null, logoUrl: null };
-const staffText = ["Hello Sample Support Person,", "", "You have been invited to Expat Ready's staff console. Set your password and your second step to finish.", "", "https://app.example.com/system/accept-invite#token=" + "S".repeat(43), "", "This link works once and expires at 2026-12-22 06:00 UTC (72 hours).", "If you did not expect this email, ignore it."].join("\n");
+const staffText = ["Hello Sample Support Person,", "", "You have been invited to ExpatReady's staff console. Set your password and your second step to finish.", "", "https://app.example.com/system/accept-invite#token=" + "S".repeat(43), "", "This link works once and expires at 2026-12-22 06:00 UTC (72 hours).", "If you did not expect this email, ignore it."].join("\n");
 const shots: [string, string][] = [
   ["signup-verification", await emailLayout(platform, signupMail, false)],
   // The picture's logo is a Sample drawing inline (an example domain's picture would not load here).
   ["team-invitation-logo", await emailLayout({ ...firm, logoUrl: `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="48"><rect width="96" height="48" rx="6" fill="#1f4e79"/><text x="48" y="31" font-family="Arial" font-size="16" fill="#fff" text-anchor="middle">SAMPLE</text></svg>').toString("base64")}`, logoWidth: 96, logoHeight: 48 }, { ...words, action: { label: "Open your invitation", url: URL1 } })],
   ["team-invitation-no-logo", withBtn],
   ["set-password", await emailLayout(firm, { subject: sp.subject, text: sp.text, action: sp.action })],
-  ["staff-invite", await emailLayout(platform, { subject: "Your Expat Ready staff invite", text: staffText, action: { label: "Set your password", url: "https://app.example.com/system/accept-invite#token=" + "S".repeat(43) } }, false)],
+  ["staff-invite", await emailLayout(platform, { subject: "Your ExpatReady staff invite", text: staffText, action: { label: "Set your password", url: "https://app.example.com/system/accept-invite#token=" + "S".repeat(43) } }, false)],
 ];
 const browser = await chromium.launch(launchLib.launchOptions());
 try {

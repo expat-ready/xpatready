@@ -34,7 +34,7 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const DEAD = "This sign-up link doesn't work. It may have been used or expired. Ask us for a new one.";
 const TERMS_REQUIRED = "Please accept the terms to continue.";
 const PASS_WORDS = "Correct-horse-pf5si-9!";   // Sample sign-up password
-const VERIFY = "Your Expat Ready verification code";
+const VERIFY = "Your ExpatReady verification code";
 const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();

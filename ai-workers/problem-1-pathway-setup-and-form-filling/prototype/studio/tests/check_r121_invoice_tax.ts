@@ -67,7 +67,7 @@ async function firm(tag: string): Promise<Firm> {
   const pub = await j("GET", "/api/public/plans"); await wait(3300);
   await j("POST", "/api/public/signup", { email, password: "Correct-horse-9!", firmName: `Sample Tax ${tag} ${run}`, countryCode: "CA", planCode: "team", acceptedTerms: (pub.body.terms ?? []).map((t: { id: string }) => t.id), formStamp: pub.body.formStamp });
   let mail: { subject: string; body: string } | undefined;
-  for (let i = 0; i < 75 && !mail; i++) { await wait(200); mail = ((await j("GET", `/api/demo/platform-inbox?address=${encodeURIComponent(email)}`)).body.messages ?? []).find((m: { subject: string }) => m.subject === "Your Expat Ready verification code"); }
+  for (let i = 0; i < 75 && !mail; i++) { await wait(200); mail = ((await j("GET", `/api/demo/platform-inbox?address=${encodeURIComponent(email)}`)).body.messages ?? []).find((m: { subject: string }) => m.subject === "Your ExpatReady verification code"); }
   const m = mail?.body.match(/sign-up\/verify#token=([A-Za-z0-9_-]{43})&code=(\d{6})/);
   const made = m ? await j("POST", "/api/public/signup/verify", { token: m[1], code: m[2] }) : { status: 0, body: {} };
   if (!made.body.firmKey) throw new Error(`STOP  no firm from the sign-up door (${tag}): the check needs it`);

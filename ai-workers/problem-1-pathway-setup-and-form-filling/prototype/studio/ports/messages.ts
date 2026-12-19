@@ -21,10 +21,10 @@ export const PLATFORM_FROM = "messages@mail.expatready.example";
 export const DAILY_CAP = { TRIAL: 50, ACTIVE: 2000 } as const;
 export const HELD_DAILY_LIMIT = "daily limit";
 /** PF-19p: the sender name of a platform account message. */
-export const PLATFORM_ACCOUNT_NAME = "Expat Ready";   // MAIL-LOOK (Lead 21, 19 Dec): the inbox and the email show one name
-/** MAIL-LOOK (P-984): the product's name as a platform account email's layout shows it (its header and "Sent by" line). The
- *  sender name above reads the same (Lead 21 on the MAIL-LOOK PR); two constants, so either can change alone. */
-export const PLATFORM_BRAND_NAME = "Expat Ready";
+export const PLATFORM_ACCOUNT_NAME = "ExpatReady";   // MAIL-LOOK: one word, as on every screen (P-926; the founder, 19 Dec, P-1123)
+/** MAIL-LOOK (P-926, P-1123): the product's name as a platform account email's layout shows it (its header and "Sent by" line). The
+ *  sender name above reads the same word (the founder, 19 Dec); two constants, so either can change alone. */
+export const PLATFORM_BRAND_NAME = "ExpatReady";
 /** Sample (PF-19p): platform.account_mail_from's default, the From and Reply-To of platform account messages. */
 export const PLATFORM_ACCOUNT_FROM_SAMPLE = "no-reply@expatready.com";
 

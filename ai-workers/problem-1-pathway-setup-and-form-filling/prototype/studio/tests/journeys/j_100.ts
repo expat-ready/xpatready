@@ -69,7 +69,7 @@ try {
   await sp.locator("[data-signup-check]").waitFor({ timeout: 20_000 });
   ok("R1.100 W0 (screen): ticked (the tick names the three current versions), Start free trial answers Check your email", shown.length === 3 && posts === 1 && (await sp.locator("[data-signup-sent-to]").innerText()) === se, shown);
   let smail: { subject: string; body: string } | undefined;
-  for (let i = 0; i < 75 && !smail; i++) { await wait(200); smail = (await inbox(se)).find((m) => m.subject === "Your Expat Ready verification code"); }
+  for (let i = 0; i < 75 && !smail; i++) { await wait(200); smail = (await inbox(se)).find((m) => m.subject === "Your ExpatReady verification code"); }
   const slink = smail?.body.match(/\/sign-up\/verify#token=[A-Za-z0-9_-]{43}&code=\d{6}/)?.[0];
   if (!slink) throw new Error("STOP  no verification link in the screen sign-up's inbox");
   await sp.goto(`${BASE}${slink}`); await sp.locator("[data-signup-confirm]").click();
@@ -103,7 +103,7 @@ try {
   ok("R1.100 W2: a sign-up that accepts all three current versions is answered 'check your email'", valid.status === 202 && valid.body.status === "check-email", valid.body);
   let mails: { subject: string; body: string }[] = [];
   for (let i = 0; i < 50 && mails.length === 0; i++) { await wait(200); mails = await inbox(email); }
-  const mail = mails.find((m) => m.subject === "Your Expat Ready verification code");
+  const mail = mails.find((m) => m.subject === "Your ExpatReady verification code");
   const link = mail?.body.match(/sign-up\/verify#token=([A-Za-z0-9_-]{43})&code=(\d{6})/);
   ok("R1.100 W2 (QA-481): the verification email reaches the inbox the person reads, with the 6-digit code and the link", !!mail && !!link && mail.body.includes(`Your verification code is ${link[2]}.`), mails.map((m) => m.subject));
   ok("R1.100 W2: the pending sign-up keeps all three accepted versions", sql(`select array_length(terms_version_ids, 1) from platform_signup_pending where email = '${email}' and used_at is null`) === "3");
@@ -120,11 +120,11 @@ try {
   ok("R1.100 W3: one acceptance per current version is stored with who (the Owner), when, and which version", terms.every((t) => stored.includes(`${t.kind}@${t.version}@true@true`)) && stored.split(",").length === 3, stored);
   ok("R1.100 W3: the acceptance has its audit line", sql(`select count(*) from audit_event where action = 'platform.terms.accepted' and firm_id = (select id from platform_firm where key = '${firmKey}')`) === "1");
   // The door's other email (PF-5v part 2): signing up again with the same address answers the same, and the person's
-  // inbox gets "You already have an Expat Ready account" (it went to PF-0p's fakeMail before, read by no one).
+  // inbox gets "You already have an ExpatReady account" (it went to PF-0p's fakeMail before, read by no one).
   const again = await j("POST", "/api/public/signup", form);
   let already = false;
-  for (let i = 0; i < 50 && !already; i++) { await wait(200); already = (await inbox(email)).some((m) => m.subject === "You already have an Expat Ready account"); }
-  ok("R1.100 W3 (PF-5v part 2): signing up again with the Owner's address answers the same and the inbox gets 'You already have an Expat Ready account'; no second pending sign-up", again.status === 202 && already && sql(`select count(*) from platform_signup_pending where email = '${email}' and used_at is null`) === "0");
+  for (let i = 0; i < 50 && !already; i++) { await wait(200); already = (await inbox(email)).some((m) => m.subject === "You already have an ExpatReady account"); }
+  ok("R1.100 W3 (PF-5v part 2): signing up again with the Owner's address answers the same and the inbox gets 'You already have an ExpatReady account'; no second pending sign-up", again.status === 202 && already && sql(`select count(*) from platform_signup_pending where email = '${email}' and used_at is null`) === "0");
   ok("R1.100 W3 (review M1 of #2456): that email is our platform account email, not the firm's: no outbox row of the firm, so the public form never spends the firm's daily cap", sql(`select count(*) from msg_outbox where address = '${email}' and firm_id is null`) === "2" && sql(`select count(*) from msg_outbox where firm_id = (select id from platform_firm where key = '${firmKey}')`) === "0");
 
   // ------------------------------------------------------------------------- W4: sign in, not asked again, shown

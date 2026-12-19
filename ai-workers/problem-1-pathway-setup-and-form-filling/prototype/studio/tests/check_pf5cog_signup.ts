@@ -146,8 +146,8 @@ try {
   // -------------------------------------------------------------- (5) breaker: an existing email, the password rule
   const before = mail.sent.length;
   await signUp(OWNER);
-  ok("PF-5cog (5) fail: a sign-up for an email that already has an account sends \"You already have an Expat Ready account\", never a code, and calls no Cognito",
-    mail.sent.length === before + 1 && mail.sent.at(-1)?.subject === "You already have an Expat Ready account" && !/verification code/.test(mail.sent.at(-1)?.text ?? ""), mail.sent.at(-1));
+  ok("PF-5cog (5) fail: a sign-up for an email that already has an account sends \"You already have an ExpatReady account\", never a code, and calls no Cognito",
+    mail.sent.length === before + 1 && mail.sent.at(-1)?.subject === "You already have an ExpatReady account" && !/verification code/.test(mail.sent.at(-1)?.text ?? ""), mail.sent.at(-1));
   const WEAK = "weak@maple-pf5cog.example.com", weakBefore = mail.sent.length;
   const weak = await problemOf(async () => door.signUp(await form(WEAK, { password: "correct horse battery staple" }), ip()));
   ok("PF-5cog (5) fail: a password the pool would refuse (no capital, no digit) is answered on the form with the rule's words, before any email",
@@ -175,7 +175,7 @@ try {
   await admin.setFirstPassword({ staffId: "", subject: ou!.sub, email: OTHER }, PASSWORD);
   const beforeSet = mail.sent.length;
   await signUp(OTHER);
-  ok("PF-5cog (5) fail (round 1, finding 1): once the password is set, signing up again is \"already have an account\" (no link)", mail.sent.length === beforeSet + 1 && mail.sent.at(-1)?.subject === "You already have an Expat Ready account");
+  ok("PF-5cog (5) fail (round 1, finding 1): once the password is set, signing up again is \"already have an account\" (no link)", mail.sent.length === beforeSet + 1 && mail.sent.at(-1)?.subject === "You already have an ExpatReady account");
   // A copy whose link cannot be made (no secret box): never "Sign in", the words to sign up again.
   const noBox = new CognitoIdentityAdmin(cognitoConfig.cognito, { now: () => clock.now().getTime(), requestHandler: fake.requestHandler as never, credentials: { accessKeyId: KEY_ID, secretAccessKey: SECRET } });
   const doorC = new FirmSignUp(db, portsOf(new CognitoSignUp(noBox, () => clock.now(), mail)));

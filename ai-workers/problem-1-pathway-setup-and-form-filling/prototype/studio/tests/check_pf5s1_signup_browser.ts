@@ -3,7 +3,7 @@
 // main (no fake API), the local identity stand-in and the demo inbox. A pass and a fail each:
 //   DW1 Pricing → Start free trial (plan carried) → Sign up → Check your email → the inbox's link → Confirm: one firm,
 //       its Owner and three acceptances; opening the link changes nothing until Confirm (M1); the Owner signs in; the
-//       same email again → the same screen and "You already have an Expat Ready account" in the inbox.
+//       same email again → the same screen and "You already have an ExpatReady account" in the inbox.
 //   DW2 the tick unticked → "Please accept the terms to continue." on the tick, no request leaves the page, nothing
 //       stored; a version published while the page is open → the door refuses, the page shows its words on the tick,
 //       clears the tick and lists the new version; ticked again → Check your email.
@@ -42,7 +42,7 @@ async function mailOf(address: string, subject: string, count = 1) {
   throw new Error(`STOP  no "${subject}" (${count}) in the inbox of ${address}`);
 }
 const linkOf = (body: string) => { const m = body.match(/\/sign-up\/verify#token=[A-Za-z0-9_-]{43}&code=(\d{6})/); if (!m) throw new Error("STOP  no verification link in the email"); return { path: m[0], code: m[1] }; };
-const VERIFY = "Your Expat Ready verification code";
+const VERIFY = "Your ExpatReady verification code";
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED }));
 const errors: string[] = [], hosts = new Set<string>(), urls: string[] = [];
 let signupPosts = 0;
@@ -159,8 +159,8 @@ try {
   const p2 = await newPage();
   await p2.goto(`${BASE}/sign-up`); await p2.locator("[data-signup-agree]").waitFor({ timeout: 20_000 });
   await fill(p2, email, `Sample Screens Firm again ${run}`); await p2.locator("[data-signup-agree]").check(); await submit(p2); await checkScreen(p2);
-  await mailOf(email, "You already have an Expat Ready account");
-  ok("PF-5s1 DW1 (G7): the same email again → the same Check your email screen, and the inbox gets 'You already have an Expat Ready account'; still one firm", firms(email) === "1");
+  await mailOf(email, "You already have an ExpatReady account");
+  ok("PF-5s1 DW1 (G7): the same email again → the same Check your email screen, and the inbox gets 'You already have an ExpatReady account'; still one firm", firms(email) === "1");
 
   // ------------------------------------------------------------------------------------------------- DW2: the terms tick
   const e2 = `owner2.pf5s1.${run}@example.com`;

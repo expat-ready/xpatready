@@ -47,7 +47,7 @@ export class CognitoSignUp implements SignUpIdentity {
     const text = `Someone asked to sign up "${input.firmName}" with this email address.\nYour verification code is ${code}.\nOr open this link to confirm: ${link}\nThe code lasts 24 hours. If you did not ask for this, ignore this email: nothing is set up without the code.`;
     // Sent before the door stores its pending row (LocalSignUp's order, review m1 of #2456): a store that then fails
     // leaves a link that answers "not valid any more", and the person signs up again.
-    await this.mail.send({ platformAccount: true, to: input.email, replyTo: "no-reply@expatready.com", subject: "Your Expat Ready verification code", text, action: { label: "Confirm your email", url: link }, class: "TRANSACTIONAL", templateKey: "platform.signup.verification", idempotencyKey: `signup:${PREFIX}:${id}` });
+    await this.mail.send({ platformAccount: true, to: input.email, replyTo: "no-reply@expatready.com", subject: "Your ExpatReady verification code", text, action: { label: "Confirm your email", url: link }, class: "TRANSACTIONAL", templateKey: "platform.signup.verification", idempotencyKey: `signup:${PREFIX}:${id}` });
     return { subject };
   }
 

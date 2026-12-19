@@ -40,7 +40,7 @@ const email = `owner.qa6464.${run}@example.com`;
 const pub = await api("GET", "/public/plans", {}); await wait(3300);
 await api("POST", "/public/signup", {}, { email, password: "Correct-horse-9!", firmName: `Sample QA6464 Firm ${run}`, countryCode: "CA", planCode: "team", acceptedTerms: (pub.body.terms ?? []).map((t: { id: string }) => t.id), formStamp: pub.body.formStamp });
 let mail: { subject: string; body: string } | undefined;
-for (let i = 0; i < 75 && !mail; i++) { await wait(200); mail = ((await api("GET", `/demo/platform-inbox?address=${encodeURIComponent(email)}`, {})).body.messages ?? []).find((m: { subject: string }) => m.subject === "Your Expat Ready verification code"); }
+for (let i = 0; i < 75 && !mail; i++) { await wait(200); mail = ((await api("GET", `/demo/platform-inbox?address=${encodeURIComponent(email)}`, {})).body.messages ?? []).find((m: { subject: string }) => m.subject === "Your ExpatReady verification code"); }
 const m = mail?.body.match(/sign-up\/verify#token=([A-Za-z0-9_-]{43})&code=(\d{6})/);
 const made = m ? await api("POST", "/public/signup/verify", {}, { token: m[1], code: m[2] }) : { status: 0, body: {} };
 const key: string = made.body?.firmKey ?? "";

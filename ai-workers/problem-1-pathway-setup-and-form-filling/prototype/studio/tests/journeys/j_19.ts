@@ -16,7 +16,7 @@
 //       that names no period stores the default 'MONTHLY' (W2b, by the public door).
 //   W2b: a second sign-up by the public door with no period: its subscription's billing_period is 'MONTHLY'.
 //   W3 (once): signing up again with the same, now verified, email answers the same "check your email" (no account
-//       enumeration) and the person's inbox gets "You already have an Expat Ready account"; no second pending sign-up,
+//       enumeration) and the person's inbox gets "You already have an ExpatReady account"; no second pending sign-up,
 //       no second firm. A Confirm link used twice makes no second firm.
 //   W4 (trial): the Owner signs in on screen with the firm key; the billing read (GET /api/platform/billing, by API with
 //       the Owner's session; no billing screen is in Release 1's parts here) shows the plan, TRIAL and the stored trial end (US$0: Stripe is not set up on the copy, so Stripe's own trial end, card and Checkout are not shown).
@@ -46,7 +46,7 @@ const j = async (method: string, path: string, body?: unknown, token?: string): 
   const t = await r.text(); let b: unknown = t; try { b = JSON.parse(t); } catch { /* text */ } return { status: r.status, body: b };
 };
 const inbox = async (address: string) => ((await j("GET", `/api/demo/platform-inbox?address=${encodeURIComponent(address)}`)).body.messages ?? []) as { subject: string; body: string }[];
-const VERIFY = "Your Expat Ready verification code", ALREADY = "You already have an Expat Ready account";
+const VERIFY = "Your ExpatReady verification code", ALREADY = "You already have an ExpatReady account";
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
 const errors: string[] = [];
@@ -143,7 +143,7 @@ try {
   let already: { subject: string; body: string } | undefined;
   for (let i = 0; i < 50 && !already; i++) { await wait(200); already = (await inbox(email)).find((m) => m.subject === ALREADY); }
   ok("R1.19 W3: signing up again with the verified email answers the same 'check your email' (no account enumeration)", second.status === 202 && second.body.status === "check-email", second.body);
-  ok("R1.19 W3: the refusal reaches the person in words: 'You already have an Expat Ready account' in their inbox", !!already, already?.body.slice(0, 200));
+  ok("R1.19 W3: the refusal reaches the person in words: 'You already have an ExpatReady account' in their inbox", !!already, already?.body.slice(0, 200));
   ok("R1.19 W3: no second pending sign-up and still exactly one firm", sql(`select count(*) from platform_signup_pending where email = '${email}' and used_at is null`) === "0" && firmsOf() === "1" && sql(`select count(*) from platform_firm where operating_name = 'Second ${firmName}'`) === "0");
 
   // ------------------------------------------------------------------------------------------ W4: the trial, signed in

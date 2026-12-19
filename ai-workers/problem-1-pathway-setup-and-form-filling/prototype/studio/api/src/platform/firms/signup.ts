@@ -55,7 +55,7 @@ export const ACCEPTED = "If this email can be used, we have sent a message to it
 export const ALREADY = "You already have an account. Sign in.";
 export const TAX_NOTE = "+ applicable taxes";
 /** PF-5cog (break B2): the verify answer when this email's sign-in account already had a password of its own. */
-export const PASSWORD_KEPT = "This email already had an Expat Ready sign-in password, so it stays: sign in with that password, not the one typed on this sign-up.";
+export const PASSWORD_KEPT = "This email already had an ExpatReady sign-in password, so it stays: sign in with that password, not the one typed on this sign-up.";
 /** PF-5cog: the verify answer when the Owner still needs a password and no link could be made. */
 export const SIGN_UP_AGAIN = "Your firm is set up, but we could not make your password link just now. Sign up again with the same email: we will email you a link to choose your password.";
 const ACTOR = "system:sign-up";
@@ -242,7 +242,7 @@ export class FirmSignUp {
       }
       // PF-5v part 2 (review M1 of #2456): our own platform account email (PF-19p), never the firm's: as the firm's it
       // would go From the firm, and anyone repeating the public form would spend the firm's daily email cap.
-      await this.ports.mail.send({ platformAccount: true, to: email, replyTo: "no-reply@expatready.com", subject: "You already have an Expat Ready account", text: `${ALREADY}\n${this.ports.appUrl}/account`, class: "TRANSACTIONAL", templateKey: "platform.signup.already_have_account" });
+      await this.ports.mail.send({ platformAccount: true, to: email, replyTo: "no-reply@expatready.com", subject: "You already have an ExpatReady account", text: `${ALREADY}\n${this.ports.appUrl}/account`, class: "TRANSACTIONAL", templateKey: "platform.signup.already_have_account" });
       return;
     }
   }
@@ -410,7 +410,7 @@ export class FirmSignUp {
     try {
       const url = await this.ports.identity.handOff(firmKey, email);
       const name = firmName.replace(/[\r\n]+/g, " ").slice(0, 120);
-      await this.ports.mail.send({ platformAccount: true, to: email, replyTo: "no-reply@expatready.com", subject: `Set your password for ${name}`.slice(0, 200), action: { label: "Set your password", url: `${this.ports.appUrl}${url}` }, text: `Your email is confirmed and ${name} is set up on Expat Ready.\nChoose your password here: ${this.ports.appUrl}${url}\nThis link works for 60 minutes. If it has expired, sign up again with this email and we will send a new one.`, class: "TRANSACTIONAL", templateKey: "platform.signup.set_password" });
+      await this.ports.mail.send({ platformAccount: true, to: email, replyTo: "no-reply@expatready.com", subject: `Set your password for ${name}`.slice(0, 200), action: { label: "Set your password", url: `${this.ports.appUrl}${url}` }, text: `Your email is confirmed and ${name} is set up on ExpatReady.\nChoose your password here: ${this.ports.appUrl}${url}\nThis link works for 60 minutes. If it has expired, sign up again with this email and we will send a new one.`, class: "TRANSACTIONAL", templateKey: "platform.signup.set_password" });
       return url;
     } catch (e) { console.warn(`[sign-up] set-password link not sent: ${e instanceof Error ? e.name : "error"}`); return null; }
   }

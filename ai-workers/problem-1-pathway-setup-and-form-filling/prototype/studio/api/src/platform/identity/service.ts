@@ -475,7 +475,7 @@ export class PlatformIdentity implements OnModuleInit {
       const firm = await this.db.platformFirm.findUnique({ where: { id: actor.firmId }, select: { operatingName: true } });
       const invite = publicLink(`/invitation#t=${token}`);   // MAIL-LOOK: also the email's button
       const sent = await this.mail.send({ firmId: actor.firmId, to, replyTo: SYSTEM_REPLY_TO, class: "TRANSACTIONAL", templateKey: "identity.invitation", action: { label: "Open your invitation", url: invite }, subject: `You are invited to join ${firm?.operatingName ?? "your firm"}`.replace(/[\r\n]+/g, " ").slice(0, 200),
-        text: `${name ? `Hello ${name},\n\n` : ""}You are invited to join ${firm?.operatingName ?? "a firm"} on Expat Ready.\nOpen your invitation: ${invite}\nIt works for 72 hours. If you did not expect this, ignore this email.` });
+        text: `${name ? `Hello ${name},\n\n` : ""}You are invited to join ${firm?.operatingName ?? "a firm"} on ExpatReady.\nOpen your invitation: ${invite}\nIt works for 72 hours. If you did not expect this, ignore this email.` });
       return heldOf(sent) ? { emailed: true, emailHeld: HELD_DAILY_LIMIT } : { emailed: true };
     } catch { return { emailed: false }; }
   }
