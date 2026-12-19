@@ -27,6 +27,10 @@
 // own, under the person's row lock, a `password-unconfirmed` revocation at now (or the latest sign-in, if later) that ends
 // every session, this one too (so a sign-in racing it cannot outlive it), and one line `platform.staff.password_change_unconfirmed`.
 // A refusal Cognito answered with a 4xx changed nothing.
+// PASSWORD-CHANGE-COMMIT-FAIL (Lead 21's diff read of #7741): any failure after the provider's change returned (our own
+// commit: a constraint, a lost connection, the transaction's limit) takes the same fail-safe path, since the provider has
+// the new password while our revocation and line rolled back: every session ends, one `password_change_unconfirmed` line
+// (why: commit-failed), and the same 503 PASSWORD_CHANGE_UNCONFIRMED words (the new password is the one that works).
 // Breaker B1: a sign-in elsewhere takes only the person's row (service.ts recordSignIn), so the change locks that row too
 // (as PlatformSession.endSessions) and reads the newest revocation again under it: a session ended meanwhile → 401
 // SESSION_REVOKED, nothing changed. A current password no password can be (over 256 characters, or a space at either end:
@@ -165,6 +169,7 @@ export class StaffPasswordChange {
     if (passwordBreaksRule(next)) return ruleBroken();
     if (next.normalize("NFC") === current.normalize("NFC")) return fieldError("newPassword", CHANGE_WORDS.same);
     if (!this.tries.take(actor.staffId, this.clock.now())) return tooMany();
+    let changed = false;   // the provider took the new password: from here on, a failure is the fail-safe path
     try {
       await this.session.inFirm(actor, async (tx) => {
         const me = await tx.platformStaff.findFirst({ where: firmScope(actor.firmId, { id: actor.staffId }), select: { email: true } });
@@ -178,6 +183,7 @@ export class StaffPasswordChange {
           before: null, after: { sessionsEnded: "password-changed" } });   // never a field named like a password (ports/audit.ts SECRET_FIELD)
         roomForProvider(tx);
         await this.port.change({ staffId: actor.staffId, firmId: actor.firmId, firmKey: actor.firmKey, email: me.email, token }, current, next);
+        changed = true;
       });
     } catch (e) {
       const code = codeOf(e);
@@ -185,7 +191,9 @@ export class StaffPasswordChange {
         await withFirm(actor.firmId, () => this.db.$transaction((tx) => auditStaff(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId),
           action: "platform.staff.password_change_refused", entityKey: actor.staffId, summary: "a staff member's password change was refused (wrong current password)",
           detail: { staffId: actor.staffId, why: "wrong current password" }, before: null, after: null })));
-      } else if (code === "PASSWORD_CHANGE_UNCONFIRMED") {
+      } else if (code === "PASSWORD_CHANGE_UNCONFIRMED" || changed) {
+        const why = code === "PASSWORD_CHANGE_UNCONFIRMED" ? "provider outcome unknown" : "commit-failed";
+        if (why === "commit-failed") console.warn("password-change: the provider changed the password, then our commit failed; every session is ended");
         // Fail safe (review r1 I1): the password may have changed, so the other sessions end all the same, with one line.
         // Breaker r2 N2: its own longer waits (Prisma's 5 s default lost it to a sign-in holding the row), the try given back either way.
         try { await withFirm(actor.firmId, () => this.db.$transaction(async (tx) => {
@@ -194,10 +202,13 @@ export class StaffPasswordChange {
           const last = (await tx.platformStaff.findFirst({ where: firmScope(actor.firmId, { id: actor.staffId }), select: { lastSignInAt: true } }))?.lastSignInAt?.getTime() ?? 0;
           await tx.platformSessionRevocation.create({ data: { firmId: actor.firmId, staffId: actor.staffId, revokedAt: new Date(Math.max(this.clock.now(), last, Math.round(actor.authTime * 1000))), reason: "password-unconfirmed" } });
           await auditStaff(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), action: "platform.staff.password_change_unconfirmed", entityKey: actor.staffId,
-            summary: "a staff member's password change could not be confirmed by the sign-in service; every session of theirs was ended to be safe", detail: { staffId: actor.staffId, via: this.port.via },
+            summary: why === "commit-failed" ? "a staff member's password was changed by the sign-in service but our record of it failed; every session of theirs was ended to be safe"
+              : "a staff member's password change could not be confirmed by the sign-in service; every session of theirs was ended to be safe",
+            detail: { staffId: actor.staffId, via: this.port.via, ...(why === "commit-failed" ? { why } : {}) },
             before: null, after: { sessionsEnded: "password-unconfirmed" } });
         }, { maxWait: 10_000, timeout: 20_000 })); }
         finally { this.tries.give(actor.staffId); }
+        if (why === "commit-failed") return unconfirmed();   // never the raw database error: the person is told what happened
       } else this.tries.give(actor.staffId);   // not a wrong password (busy, a rule, the session ended): the try is given back
       throw e;
     }
