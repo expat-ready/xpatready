@@ -251,7 +251,19 @@ class ProblemErrors implements ExceptionFilter {
 }
 
 @Module({ controllers: [FieldScopeController, DocumentProvidersController, TeamController, StudioController, SourcesController, DemoController, AiController, ProgramsController, FormsController, RuntimeController, CaseFormsController, ReviewQueueController, FormProgressController, Screen02Controller, ReviewProposalsController, ChecklistsController, FormMastersController, StructureController, FormLibraryController, RunsController, WorkspaceController, FactSourcesController, StartSetupController, PersonChecklistsController, WhoFillsController, DocumentSuppliesController, DocumentSetsController, MustVerifyController, LibrarySourcesController, OfficialPagesController, LinesBulkController, PqrDraftsController, DraftQdController, RuleFactsController], providers: [FieldScopes, DocumentProviders, LinesBulk, PqrDrafts, DraftQd, FormProgressService, OfficialPagesService, FactSources, PersonChecklists, FormMasters, WhoFills, DocumentSupplies, DocumentSets, MustVerify, LibrarySources, { provide: APP_GUARD, useClass: ConfigReadGuard }, WorkspaceViews, PeopleFromGuide, Db, Workspace, Audit, StartSetup, Studio, Sources, Intake, Fill, Demo, Ai, Programs, Forms, Runtime, Team, CaseForms, ReviewQueueService, Screen02, ReviewProposals, Impact, Checklists, Lifecycle, Structure, Finder, FormLibrary, UploadRuns, Runs, RuleFacts] })
-class AppModule {}
+export class AppModule {}
+
+/** SE-5b: the whole service's modules with no HTTP server listening (no port, no route reachable): the staging reset's program step
+ *  (tools/staging-reset.ts step e) calls the screens' own services in its one-off task, as the demo routes' services
+ *  cannot be reached off a local copy (DEMO-OFF). Its importer sets STUDIO_APP_CONTEXT=1 before importing this file, so
+ *  main() does not start a server; every other importer (deploy/container-entry.mjs, tsx api/src/main.ts) is unchanged. */
+export async function appContext() {
+  await registerFeatures(AppModule);
+  // An HTTP adapter is made (some guards need one at start, PF-113) but nothing listens: init() only, never listen().
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ["error", "warn"] });
+  await app.init();
+  return app;
+}
 
 async function main() {
   const port = Number(process.env.STUDIO_PORT ?? 4400);
@@ -283,4 +295,4 @@ async function main() {
   await app.listen(port, "127.0.0.1");
   console.log(`Product Studio on http://localhost:${port}`);
 }
-void main();
+if (process.env.STUDIO_APP_CONTEXT !== "1") void main();

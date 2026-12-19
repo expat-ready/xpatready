@@ -23,10 +23,19 @@
 //      released is left as it is. That server is the whole service, so while it runs it also works staging's background
 //      jobs (its pg-boss worker and schedules), as a second service task would (review N1; unlike first-owner.ts, which
 //      runs no job worker).
+//   e. SE-5b (R1.80): the Visitor visa program (vv.single) with releases 1 and 2, made by the configured checkpoint's own
+//      program steps (api/src/demo.ts loadProgramOnly, PROGRAM_STEPS: Visitor visa only) through the screens' own
+//      services, as the same three Sample content staff: each one's session is checked by the app's own sign-in check
+//      (SystemIdentity.authenticate, then the auto-logout check, as the Studio door does) and they act as themselves
+//      (contentActorOf), never a simulated person. The demo routes that run the checkpoint answer 404 off a local copy
+//      (DEMO-OFF), so this task calls the same services in its own process (main.ts appContext: the service's modules,
+//      no HTTP server). Program content only: no firm, person, client or case. Saved AI answers replay; no model call.
+//      Already released twice: nothing is done. Here in any other state: refused before any write, for a person to look.
 // Not done here (P-951 makes the Mac demo's reset an offline backup only; DEMO-OFF, Lead 43 on #5518): no configuration
 // is emptied and no case is deleted; the six are not reloaded. A stream that cannot load because staging has no
 // Provincial nominees program says so (exit 1) and nothing else is changed by that stream.
-// --dry-run: the refusals, then reads only (which Sample firms and streams are there); writes nothing.
+// --dry-run: the refusals, then reads only (which Sample firms and streams are there, and where the Visitor visa
+// stands); writes nothing.
 // Exit 0 done (or, dry, would do), 2 refused, 1 a step failed (its words name it). Prints no key, token or secret. US$0.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { request } from "node:http";
@@ -92,6 +101,7 @@ export type ResetSteps = {
   /** b: their front office. */ frontOffice: () => Promise<string>;
   /** c: their seed settings. */ settings: () => Promise<string>;
   /** d: the five streams; returns each stream's line and how many did not load. */ streams: () => Promise<{ lines: string[]; bad: number }>;
+  /** e: the Visitor visa program with releases 1 and 2; its lines (it throws when it cannot load). */ program: () => Promise<string[]>;
   /** --dry-run: what is there now (reads only). */ survey: () => Promise<string[]>;
 };
 export type ResetResult = { code: 0 | 1 | 2; lines: string[] };
@@ -101,7 +111,7 @@ export async function stagingReset(facts: TaskFacts, a: ResetArgs, steps: () => 
   const why = stagingResetRefusal(facts, a);
   if (why) return { code: 2, lines: [why] };
   const s = steps(), lines: string[] = [];
-  if (a.dryRun) return { code: 0, lines: [...await s.survey(), "Dry run: a real run would seed the Sample firms, their front office and settings, and load the five provincial streams as the three Sample content staff (their sessions, never a simulated person). Nothing was written."] };
+  if (a.dryRun) return { code: 0, lines: [...await s.survey(), "Dry run: a real run would seed the Sample firms, their front office and settings, load the five provincial streams, and load the Visitor visa program with releases 1 and 2 (unless it is here already), as the three Sample content staff (their sessions, never a simulated person). Nothing was written."] };
   for (const [name, step] of [["Sample firms", s.firms], ["front office", s.frontOffice], ["settings", s.settings]] as const) {
     try { lines.push(`${name}: ${await step()}`); }
     catch (e) { lines.push(`FAIL ${name}: ${e instanceof Error ? e.message.slice(0, 300) : "error"} (the steps after it did not run)`); return { code: 1, lines }; }
@@ -112,7 +122,11 @@ export async function stagingReset(facts: TaskFacts, a: ResetArgs, steps: () => 
   try { st = await s.streams(); }
   catch (e) { lines.push(`FAIL provincial streams: ${e instanceof Error ? e.message.split("\n")[0].slice(0, 300) : "error"}`); return { code: 1, lines }; }
   lines.push(...st.lines, `provincial streams: ${st.bad ? `${st.bad} not loaded` : "all loaded"}`);
-  return { code: st.bad ? 1 : 0, lines };
+  if (st.bad) { lines.push("Visitor visa program: not run (a provincial stream did not load first)"); return { code: 1, lines }; }
+  // SE-5b: step e, after d; its failure is named and the lines of a-d are kept.
+  try { lines.push(...await s.program()); }
+  catch (e) { lines.push(`FAIL Visitor visa program: ${e instanceof Error ? e.message.split("\n")[0].slice(0, 400) : "error"}`); return { code: 1, lines }; }
+  return { code: 0, lines };
 }
 
 // ---- the real steps (only in the task; the test gives its own) ----
@@ -198,6 +212,43 @@ export function sessionCall(port: number, sessions: ContentSessions, host = "127
   });
 }
 
+/** SE-5b: the program the staging reset's step e loads (the six's Visitor visa). */
+export const PROGRAM_KEY = "vv.single";
+/** What step e needs of the service's modules (main.ts appContext gives them; a test gives its own app). */
+export type ProgramApp = { get: <T>(cls: unknown, opts?: { strict: boolean }) => T };
+/** SE-5b step e: the three content staff from their own sessions (the Studio door's checks), then the Visitor visa's
+ *  content through Demo.loadProgramOnly as them. A session that is not the right person's is refused in words. */
+export async function loadProgram(app: ProgramApp, sessions: ContentSessions): Promise<string[]> {
+  const { SystemIdentity } = await import("../api/src/platform/system-identity/service.ts");
+  const { SYSTEM_SESSION_POLICY } = await import("../api/src/platform/system-identity/keys.ts");
+  const { contentActorOf } = await import("../api/src/platform/system-identity/content-staff.ts");
+  const { Demo } = await import("../api/src/demo.ts");
+  const identity = app.get<InstanceType<typeof SystemIdentity>>(SystemIdentity, { strict: false });
+  let policy: { check: (s: never, b: boolean, r: (c: string) => Promise<void>) => Promise<unknown> } | null = null;
+  try { policy = app.get(SYSTEM_SESSION_POLICY, { strict: false }); } catch { policy = null; }   // PF-116, when this app serves it (as the door)
+  const people: Partial<Record<keyof ContentSessions, Awaited<ReturnType<typeof contentActorOf>>>> = {};
+  for (const role of ["author", "reviewer", "approver"] as const) {
+    const staff = await identity.authenticate(sessions[role]).catch((e: unknown) => { throw new Error(`the ${role}'s session was refused by the sign-in check: ${e instanceof Error ? e.message.slice(0, 200) : "refused"}`); });
+    if (staff.email.trim().toLowerCase() !== CONTENT_EMAIL_OF[role]) throw new Error(`the ${role}'s session is another person's, not the Sample content ${role}'s`);
+    if (policy) await policy.check(staff as never, false, async () => undefined).catch((e: unknown) => { throw new Error(`the ${role}'s session was refused by the auto-logout check: ${e instanceof Error ? e.message.slice(0, 200) : "refused"}`); });
+    people[role] = contentActorOf(staff);
+  }
+  const demo = app.get<InstanceType<typeof Demo>>(Demo, { strict: false });
+  const r = await demo.loadProgramOnly({ author: people.author!, sme: people.reviewer!, approver: people.approver! }, PROGRAM_KEY);
+  const label = r.state.label ?? PROGRAM_KEY;
+  if (!r.loaded) return [`Visitor visa program: ${label} already here with ${r.state.releases} releases; nothing changed`];
+  const refused = r.rows.filter((x) => x.status !== "done").map((x) => `row ${x.row} ${x.status}${x.why ? `: ${x.why.slice(0, 160)}` : ""}`);
+  if (r.state.releases < 2 || !r.state.released) throw new Error(`${label} has ${r.state.releases} release${r.state.releases === 1 ? "" : "s"}${r.state.released ? "" : ", none released now"}, not 2 (${refused.join("; ").slice(0, 300) || "no row said why"})`);
+  return [`Visitor visa program: ${label} released (releases 1 and 2, ${r.rows.length} checkpoint rows${refused.length ? `; not done: ${refused.join("; ").slice(0, 300)}` : ""})`];
+}
+
+/** The service's modules in this process, no HTTP server (main.ts appContext; STUDIO_APP_CONTEXT=1 keeps main() off). */
+async function programApp() {
+  process.env.STUDIO_APP_CONTEXT = "1";
+  const { appContext } = await import("../api/src/main.ts");
+  return appContext();
+}
+
 type SessionsDb = { platSystemStaff: Pick<PrismaClient["platSystemStaff"], "updateMany"> };
 /** Ends the three Sample content staff's sessions now (the guard refuses a session that started at or before this). */
 export async function endContentSessions(db: SessionsDb, now = new Date()): Promise<number> {
@@ -231,6 +282,11 @@ export function realSteps(db: PrismaClient, url: string, sessions: ContentSessio
       } finally { child.kill("SIGTERM"); }
       return { lines, bad };
     },
+    program: async () => {
+      if (typeof sessions === "string") throw new Error(sessions);   // never a simulated person
+      const app = await programApp();
+      try { return await loadProgram(app, sessions); } finally { await app.close(); }
+    },
     survey: async () => {
       const firms = await db.platformFirm.findMany({ where: { key: { in: (await import("../api/src/platform/seed-sample-firms.ts")).sampleFirmKeys() } }, select: { key: true } });
       const released: string[] = [];
@@ -239,7 +295,12 @@ export function realSteps(db: PrismaClient, url: string, sessions: ContentSessio
         const n = ids.length ? await db.configRelease.count({ where: { combinationId: { in: ids }, status: "RELEASED" } }) : 0;
         released.push(`${name}: ${file.label} ${n ? "released" : "not released"}`);
       }
-      return [`Sample firms here: ${firms.map((f) => f.key).sort().join(", ") || "none"}`, ...released];
+      // SE-5b: where the Visitor visa stands (read only, as Demo.programState reads it)
+      const vv = await db.combination.findFirst({ where: { combinationKey: PROGRAM_KEY }, select: { id: true, label: true } });
+      const vvReleases = vv ? await db.configRelease.count({ where: { combinationId: vv.id } }) : 0;
+      const vvLive = vv ? await db.configRelease.count({ where: { combinationId: vv.id, status: "RELEASED" } }) : 0;
+      const vvLine = !vv ? "Visitor visa program: not here (a real run loads it with releases 1 and 2)" : vvReleases >= 2 && vvLive ? `Visitor visa program: ${vv.label} here with ${vvReleases} releases (a real run changes nothing)` : `Visitor visa program: ${vv.label} here with ${vvReleases} release${vvReleases === 1 ? "" : "s"}${vvLive ? "" : ", none released now"}, not 2 (a real run refuses it, for a person to look)`;
+      return [`Sample firms here: ${firms.map((f) => f.key).sort().join(", ") || "none"}`, ...released, vvLine];
     },
   };
 }

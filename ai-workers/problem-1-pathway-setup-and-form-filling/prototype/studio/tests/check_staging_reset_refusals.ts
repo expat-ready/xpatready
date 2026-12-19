@@ -25,6 +25,7 @@ function recorder() {
   const steps = (): ResetSteps => { built++; return {
     firms: async () => { calls.push("firms"); return "ok"; }, frontOffice: async () => { calls.push("frontOffice"); return "ok"; },
     settings: async () => { calls.push("settings"); return "ok"; }, streams: async () => { calls.push("streams"); return { lines: [], bad: 0 }; },
+    program: async () => { calls.push("program"); return ["Visitor visa program: ok"]; },
     survey: async () => { calls.push("survey"); return []; },
   }; };
   return { calls, steps, built: () => built };
@@ -50,7 +51,7 @@ ok("account or role not readable → refused", /Refused \(account\)/.test(stagin
 // ---- the staging task passes ----
 {
   const r = recorder(), out = await stagingReset(staging, args, r.steps);
-  ok("pass: the staging task's own facts run every step in order, exit 0", out.code === 0 && r.calls.join(",") === "firms,frontOffice,settings,streams", { out, calls: r.calls });
+  ok("pass: the staging task's own facts run every step in order, exit 0", out.code === 0 && r.calls.join(",") === "firms,frontOffice,settings,streams,program", { out, calls: r.calls });
   const d = recorder(), dry = await stagingReset(staging, { ...args, dryRun: true }, d.steps);
   ok("pass: --dry-run only reads (survey), writes nothing, exit 0", dry.code === 0 && d.calls.join(",") === "survey" && /Nothing was written/.test(dry.lines.at(-1) ?? ""), { dry, calls: d.calls });
   const out2 = await stagingReset(staging, args, () => ({ ...recorder().steps(), frontOffice: async () => { throw new Error("no such table"); } }));
@@ -62,6 +63,14 @@ ok("account or role not readable → refused", /Refused \(account\)/.test(stagin
   const out = await stagingReset(staging, args, () => ({ ...recorder().steps(), streams: async () => { throw new Error("the service's server stopped while starting (exit 1)\nCommand failed: node -e postgresql://u:SECRET@h/db"); } }));
   ok("I1: a streams failure exits 1 with its own words, the earlier steps' lines kept", out.code === 1 && out.lines.length === 4 && /^FAIL provincial streams: the service's server stopped while starting/.test(out.lines[3]) && /^settings:/.test(out.lines[2]), out);
   ok("I1: nothing after the message's first line (a command line, an address) is shown", !/SECRET|postgresql:/.test(JSON.stringify(out)), out);
+}
+// SE-5b: step e (the Visitor visa program) runs after d; its failure is named with the lines of a-d kept; a stream that
+// did not load stops the run before it
+{
+  const out = await stagingReset(staging, args, () => ({ ...recorder().steps(), program: async () => { throw new Error("the author's session was refused by the sign-in check\nstack"); } }));
+  ok("SE-5b: a program failure exits 1 with its own first line, the earlier steps' lines kept", out.code === 1 && /^FAIL Visitor visa program: the author's session was refused/.test(out.lines.at(-1) ?? "") && /^provincial streams: all loaded/.test(out.lines.at(-2) ?? "") && !/stack/.test(JSON.stringify(out)), out);
+  const r = recorder(), bad = await stagingReset(staging, args, () => ({ ...r.steps(), streams: async () => { r.calls.push("streams"); return { lines: ["FAIL bc"], bad: 1 }; } }));
+  ok("SE-5b: a stream not loaded stops the run before step e (exit 1, said)", bad.code === 1 && !r.calls.includes("program") && /Visitor visa program: not run/.test(bad.lines.at(-1) ?? ""), { bad, calls: r.calls });
 }
 // review N2: the read door takes one select only
 ok("N2: one select passes the read door", readOnlySql("select count(*) from config_release where status='RELEASED'") !== null);

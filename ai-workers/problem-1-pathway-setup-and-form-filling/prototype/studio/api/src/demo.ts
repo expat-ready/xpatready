@@ -17,7 +17,7 @@ import { LEDGER_DIR } from "../../../p2/policy.ts";
 import { Ai } from "./ai.ts";
 import { ACTORS, Audit, Db, fail, isDemoWorkspace, need, PROTOTYPE, ROOT, SOLUTION, STUDIO, VAR, VAR_ROOT, Workspace, type Actor } from "./core.ts";
 import { FEATURES_DIR, featureSteps } from "./features.ts";
-import type { CheckpointContext, CheckpointRow, CheckpointStep } from "./features/checkpoint/_context.ts";
+import type { CheckpointContext, CheckpointRow, CheckpointStep, SixLoaded } from "./features/checkpoint/_context.ts";
 import { RELEASE, SAMPLES } from "./features/checkpoint/_constants.ts";
 import { Intake } from "./intake.ts";
 import { Finder } from "./finder.ts";
@@ -105,6 +105,19 @@ const lmiaDropDocuments = (): { document_type: string; why: string }[] => {
 };
 type SampleFile = { pathways: { key: string; label: string; type: "INDIVIDUAL" | "CORPORATE"; description: string }[]; programs: { pathway: string; key: string; label: string; description: string; categories: SampleNode[] }[] };
 
+/** SE-5b: the configured checkpoint's steps that make a program's content (its forms, questions, rules, documents and
+ *  releases 1 and 2), in their order. Every other step is left out of the program load: 010 (a held file, a demo of the
+ *  intake), 020 and 075 (rows only), 115 (the Sample route), 120, 125, 140, 150, 200 and 210 (cases), 170 (a new edition
+ *  after release 2), and any step added later until it is named here. */
+export const PROGRAM_STEPS = ["030-irm0002.ts", "040-field-map-review.ts", "045-form-field-gates.ts", "050-named-document-types.ts", "060-sections-from-forms.ts", "070-library-approvals.ts", "080-form-setup.ts", "085-conditional-filings.ts", "090-row-seven.ts", "095-questionnaire.ts", "097-who-fills.ts", "098-asked-beside.ts", "100-form-roles.ts", "105-stage-one.ts", "107-client-words.ts", "110-release-one.ts", "130-release-two.ts"] as const;
+export type ProgramState = { key: string; here: boolean; label: string | null; releases: number; released: boolean; forms: number };
+/** SE-5b: the six's sample file cut to the one combination `key` (its pathway, program and category). */
+function onlyOf(sample: SampleFile, key: string): SampleFile {
+  const has = (n: SampleNode): boolean => n.setup?.key === key || (n.subcategories ?? []).some(has);
+  const programs = sample.programs.map((p) => ({ ...p, categories: p.categories.filter(has).map((c) => ({ ...c, subcategories: (c.subcategories ?? []).filter(has) })) })).filter((p) => p.categories.length);
+  if (!programs.length) throw new Error(`The six have no combination ${key}.`);
+  return { pathways: sample.pathways.filter((x) => programs.some((p) => p.pathway === x.key)), programs };
+}
 /** C10.2: GET /demo/status `checkpoint`, by the audit line each load writes (Reset removes them). */
 const CHECKPOINT_OF: Record<string, "finished_story" | "configured"> = { "finished story": "finished_story", "configured checkpoint": "configured" };
 /** C10.2: the finished story's job, as GET /demo/status `story` shows it. */
@@ -365,15 +378,22 @@ export class Demo implements OnModuleInit {
    *  answer replayed through the one door (insertProposals) as waiting proposals. No live AI call, no release, no
    *  library row written directly: the library fills only when people accept and a second person approves (PL-16c:
    *  IRCC's cited country lists, official values from IMM 5257 (09-2023) per P-170, the one listed P-149 exception). */
-  private async loadSix(actor: Actor, workspaceId: string, t0: number, log: string[], opts: { swap?: Record<string, string> } = {}) {
-    const sample = JSON.parse(readFileSync(SAMPLES_SIX, "utf8")) as SampleFile;
+  private async loadSix(actor: Actor, workspaceId: string, t0: number, log: string[], opts: { swap?: Record<string, string>; only?: string } = {}) {
+    // SE-5b: `only` loads one of the six (its pathway, program and category; names already there are used, never made
+    // twice), for the staging reset's program step (loadProgramOnly); without it the six load exactly as before.
+    const sample = opts.only ? onlyOf(JSON.parse(readFileSync(SAMPLES_SIX, "utf8")) as SampleFile, opts.only) : JSON.parse(readFileSync(SAMPLES_SIX, "utf8")) as SampleFile;
+    const made0 = opts.only ? new Set((await this.db.programDef.findMany({ where: { workspaceId }, select: { id: true } })).map((x) => x.id)) : null;
+    const nodeOf = async (b: Parameters<Studio["createNode"]>[1]) => {
+      const had = opts.only && b.key ? await this.db.programDef.findFirst({ where: { workspaceId, programNodeKey: b.key }, select: { programNodeKey: true, label: true } }) : null;
+      return had ?? this.studio.createNode(actor, b);
+    };
     // C10.1: where the load's time goes, step by step (seconds per kind of step, summed), returned with the result.
     const timings: Record<string, number> = {};
     const timed = async <T>(step: string, f: () => Promise<T>): Promise<T> => { const t = Date.now(); try { return await f(); } finally { timings[step] = Math.round(((timings[step] ?? 0) + (Date.now() - t) / 1000) * 10) / 10; } };
     let nodes = 0;
     const made: { id: string; label: string; page: string | null; missing: { code: string; why: string }[]; files: number; absent: string[]; lines?: SixLines }[] = [];
     for (const p of sample.pathways) {
-      await this.studio.createNode(actor, { kind: "PATHWAY", label: p.label, key: p.key, clientType: p.type, description: p.description, sourceBasis: "ILLUSTRATIVE" });
+      await nodeOf({ kind: "PATHWAY", label: p.label, key: p.key, clientType: p.type, description: p.description, sourceBasis: "ILLUSTRATIVE" });
       nodes++;
       log.push(`pathway "${p.label}" (${p.type === "CORPORATE" ? "Corporate" : "Retail"}, Sample)`);
     }
@@ -402,14 +422,14 @@ export class Demo implements OnModuleInit {
         log.push(`  ${path}: ${sources.length - absent.length - refused.length} official files through the form intake${out.length ? `; Not found · Upload PDF: ${out.join(", ")}` : ""}`);
       };
       for (const p of sample.programs) {
-        const prog = await this.studio.createNode(actor, { kind: "PROGRAM", label: p.label, parentKey: p.pathway, key: p.key, description: p.description, sourceBasis: "ILLUSTRATIVE" });
+        const prog = await nodeOf({ kind: "PROGRAM", label: p.label, parentKey: p.pathway, key: p.key, description: p.description, sourceBasis: "ILLUSTRATIVE" });
         nodes++;
         log.push(`program "${prog.label}" (Sample)`);
         for (const cat of p.categories) {
-          const node = await this.studio.createNode(actor, { kind: "STREAM", label: cat.label, parentKey: prog.programNodeKey, key: cat.key, sourceBasis: "ILLUSTRATIVE", allowedLocations: cat.locations, linkLabel: cat.link });
+          const node = await nodeOf({ kind: "STREAM", label: cat.label, parentKey: prog.programNodeKey, key: cat.key, sourceBasis: "ILLUSTRATIVE", allowedLocations: cat.locations, linkLabel: cat.link });
           nodes++;
           for (const sub of cat.subcategories ?? []) {
-            const leaf = await this.studio.createNode(actor, { kind: "CATEGORY", label: sub.label, parentKey: node.programNodeKey, key: sub.key, sourceBasis: "ILLUSTRATIVE", allowedLocations: sub.locations, linkLabel: sub.link });
+            const leaf = await nodeOf({ kind: "CATEGORY", label: sub.label, parentKey: node.programNodeKey, key: sub.key, sourceBasis: "ILLUSTRATIVE", allowedLocations: sub.locations, linkLabel: sub.link });
             nodes++;
             if (sub.setup) await setUp(leaf, `${p.label} › ${cat.label} › ${sub.label}`, sub.setup as SixSetup);
           }
@@ -417,12 +437,16 @@ export class Demo implements OnModuleInit {
         }
       }
     } finally { endReadAhead(); }
-    await this.db.programDef.updateMany({ where: { workspaceId }, data: { createdBy: SAMPLE_CREATOR } });
-    // The sample family stays: preview test data, never configuration (plan "Technical choices").
+    await this.db.programDef.updateMany({ where: { workspaceId, ...(made0 ? { id: { notIn: [...made0] } } : {}) }, data: { createdBy: SAMPLE_CREATOR } });
+    // The sample family stays: preview test data, never configuration (plan "Technical choices"). SE-5b: made once.
     const fam = sampleFamilyFacts();
+    const had = opts.only ? await this.db.sampleProfile.findFirst({ where: { workspaceId, profileKey: "client-a-family" }, select: { label: true } }) : null;
+    if (had) log.push(`sample profile "${had.label}": already here`);
+    else {
     const prof = await this.db.sampleProfile.create({ data: { workspaceId, profileKey: "client-a-family", label: "Client A family (existing sample record, made-up)", basis: "expected/p5-case-c1.json: made-up family prepared by the Lead; confirmed facts for previews and the PDF proof; never an AI result, never sent to a model", people: fam.people } });
     await this.db.sampleFact.createMany({ data: fam.facts.map((f) => ({ workspaceId, profileId: prof.id, personId: f.personId, canonicalFieldKey: f.key, row: f.row, value: f.value as Prisma.InputJsonValue, status: "confirmed", source: f.source })) });
     log.push(`sample profile "${prof.label}": ${fam.facts.length} confirmed facts for ${fam.people.length} people`);
+    }
     const filled = await timed("library forms and guides", () => this.finder.fillSample(workspaceId));
     const guides = await linkSampleGuides(this.db, workspaceId);
     log.push(`library forms: ${filled.pages} canada.ca pages recorded, what IRCC accepts set for ${filled.accepts}; IRCC guides linked as sources: ${guides}`);
@@ -457,7 +481,7 @@ export class Demo implements OnModuleInit {
     const words = await timed("client wording and country lists (PL-16c)", () => seedReleaseContent(this.db, workspaceId));
     log.push(`client wording: ${words.drafted + words.redrafted} drafted for a person to accept; country lists ${words.lists.length ? words.lists.join(", ") : "unchanged"} (PL-16c)`);
     const missing = made.flatMap((c) => [...c.absent.map((f) => ({ combination: c.label, code: f, why: "No saved copy." })), ...c.missing.map((m) => ({ combination: c.label, code: m.code, why: m.why }))]);
-    await this.audit.log(workspaceId, actor.id, "loaded", "sample inputs", null, `${actor.name} loaded the sample starting point in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${made.length} combinations (5 Retail, 1 Corporate Sample), ${nodes} names in the Structure, official files through the form intake, the form finder replayed (US$0), ${proposals} AI proposals waiting for review; nothing released`, { log });
+    await this.audit.log(workspaceId, actor.id, "loaded", "sample inputs", null, `${actor.name} loaded the sample starting point in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${made.length} combinations ${opts.only ? `(only ${opts.only}, Sample)` : "(5 Retail, 1 Corporate Sample)"}, ${nodes} names in the Structure, official files through the form intake, the form finder replayed (US$0), ${proposals} AI proposals waiting for review; nothing released`, { log });
     return { ok: true, sample: "six", seconds: (Date.now() - t0) / 1000, combinations: made.map((m) => ({ id: m.id, label: m.label, files: m.files })), finder, drafts: { replayed: replay.length, proposals_waiting: proposals, waiting_for_draft_with_ai: [...new Set(waiting)], status: drafts.status }, lines_by_hand: byHand, missing, cost_usd: 0, timings, log };
   }
 
@@ -512,20 +536,69 @@ export class Demo implements OnModuleInit {
     const person = (id: string) => ACTORS.find((a) => a.id === id)!;
     const timings: Record<string, number> = { ...six.timings };
     const rows: CheckpointRow[] = [];
-    Object.assign(ctx, {
-      six, author: person("user-A"), sme: person("user-C"), approver: person("user-B"),
-      timed: async <T>(step: string, f: () => Promise<T>): Promise<T> => { const t = Date.now(); try { return await f(); } finally { timings[step] = Math.round(((timings[step] ?? 0) + (Date.now() - t) / 1000) * 10) / 10; } },
-      said: (e: unknown) => { const r = e instanceof HttpException ? (e.getResponse() as { detail?: string; message?: string | string[] }) : null; return String((r && typeof r === "object" ? r.detail ?? [r.message].flat().join("; ") : null) ?? (e as Error).message).slice(0, 400); },
-      row: (r: CheckpointRow) => { rows.push(r); log.push(`  row ${r.row} ${r.title}: ${r.status}${r.why ? ` (${r.why.slice(0, 200)})` : ""}`); },
-    });
+    await this.giveSteps(ctx, six, { author: person("user-A"), sme: person("user-C"), approver: person("user-B") }, timings, rows);
     log.push("configured checkpoint (C10.1): each DEMO.md row through the screens' services");
-    ctx.keyOf = new Map((await this.db.combination.findMany({ where: { workspaceId }, select: { id: true, combinationKey: true } })).map((x) => [x.id, x.combinationKey]));
-    ctx.vvId = six.combinations.find((c) => ctx.keyOf.get(c.id) === "vv.single")?.id;
     for (const s of this.steps) await s.run(ctx);
     rows.sort((a, b) => Number(a.row) - Number(b.row));
     const count = (s: CheckpointRow["status"]) => rows.filter((r) => r.status === s).length;
     await this.audit.log(workspaceId, actor.id, "loaded", "configured checkpoint", null, `${actor.name} loaded the configured checkpoint in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${count("done")} rows done, ${count("partial")} partly, ${count("waiting")} waiting, ${count("not built yet")} not built yet`);
     return { ...six, sample: "configured", seconds: (Date.now() - t0) / 1000, checkpoint: rows, ...ctx.result, timings, log };
+  }
+
+  /** What every checkpoint step is given once the six (or one of them) are loaded: the people who act, the timer, the
+   *  refusal's words, the row writer, each combination's key and the Visitor visa's id. */
+  private async giveSteps(ctx: CheckpointContext, six: SixLoaded, people: { author: Actor; sme: Actor; approver: Actor }, timings: Record<string, number>, rows: CheckpointRow[]) {
+    Object.assign(ctx, {
+      six, ...people,
+      timed: async <T>(step: string, f: () => Promise<T>): Promise<T> => { const t = Date.now(); try { return await f(); } finally { timings[step] = Math.round(((timings[step] ?? 0) + (Date.now() - t) / 1000) * 10) / 10; } },
+      said: (e: unknown) => { const r = e instanceof HttpException ? (e.getResponse() as { detail?: string; message?: string | string[] }) : null; return String((r && typeof r === "object" ? r.detail ?? [r.message].flat().join("; ") : null) ?? (e as Error).message).slice(0, 400); },
+      row: (r: CheckpointRow) => { rows.push(r); ctx.log.push(`  row ${r.row} ${r.title}: ${r.status}${r.why ? ` (${r.why.slice(0, 200)})` : ""}`); },
+    });
+    ctx.keyOf = new Map((await this.db.combination.findMany({ where: { workspaceId: ctx.workspaceId }, select: { id: true, combinationKey: true } })).map((x) => [x.id, x.combinationKey]));
+    ctx.vvId = six.combinations.find((c) => ctx.keyOf.get(c.id) === "vv.single")?.id;
+  }
+
+  /** SE-5b (read only): where a program of the six stands in this workspace: whether its combination is here, how many
+   *  releases it has (each version, the superseded ones included), whether one is released now, and its form lines. The staging reset's dry run says it; loadProgramOnly reads it first. */
+  async programState(key: string): Promise<ProgramState> {
+    const workspaceId = await this.ws.id();
+    const c = await this.db.combination.findFirst({ where: { workspaceId, combinationKey: key }, select: { id: true, label: true } });
+    if (!c) return { key, here: false, label: null, releases: 0, released: false, forms: 0 };
+    const [releases, live, forms] = await Promise.all([this.db.configRelease.count({ where: { combinationId: c.id } }), this.db.configRelease.count({ where: { combinationId: c.id, status: "RELEASED" } }), this.db.combinationForm.count({ where: { combinationId: c.id } })]);
+    return { key, here: true, label: c.label, releases, released: live > 0, forms };
+  }
+
+  /** SE-5b (R1.80; the staging reset's program step, tools/staging-reset.ts step e): one program's content, the Visitor
+   *  visa (vv.single) with releases 1 and 2, made by the configured checkpoint's own program steps (PROGRAM_STEPS) through
+   *  the screens' own services, as the three people given: on staging, the three Sample content staff, each from their
+   *  own signed-in session (never a simulated person). Program content only: no firm, person, client or case (the steps
+   *  that open a case are not program steps). Saved AI answers replay as in the checkpoint; no model call, US$0. Runs
+   *  where Sample content releases (the demo workspace, as staging's task is). Already released twice: nothing is done.
+   *  Here in any other state (a draft, one release, a part load): refused before any write, for a person to look. */
+  async loadProgramOnly(people: { author: Actor; sme: Actor; approver: Actor }, key: string) {
+    need(people.author, "author"); need(people.sme, "sme"); need(people.approver, "approve");
+    if (!isDemoWorkspace()) fail(DEMO_ONLY, HttpStatus.CONFLICT);
+    if (key !== "vv.single") fail(`Only the Visitor visa (vv.single) loads this way (SE-5b); not ${key}.`);
+    if (this.loading) fail("A sample load, a reset or the finished story is already running: wait for it to finish.", HttpStatus.CONFLICT);
+    this.loading = true;
+    try {
+      const before = await this.programState(key);
+      if (before.here && before.releases >= 2 && before.released) return { loaded: false, state: before, rows: [] as CheckpointRow[], log: [`${before.label}: already here with ${before.releases} releases; nothing changed`] };
+      if (before.here) fail(`${before.label} (${key}) is here with ${before.releases} release${before.releases === 1 ? "" : "s"}${before.releases && !before.released ? " (none released now)" : ""} and ${before.forms} form line${before.forms === 1 ? "" : "s"}, not the two releases this step makes: a person looks at it first. Nothing was changed.`, HttpStatus.CONFLICT);
+      const workspaceId = await this.ws.id(), t0 = Date.now(), log: string[] = [];
+      const steps = PROGRAM_STEPS.map((f) => this.steps.find((s) => (s as { file?: string }).file === f) ?? fail(`The checkpoint has no step ${f}: the program step cannot run.`, HttpStatus.INTERNAL_SERVER_ERROR));
+      const ctx = { actor: people.author, workspaceId, t0, log, db: this.db, audit: this.audit, result: {},
+        get: <T>(cls: new (...a: never[]) => T) => this.moduleRef.get(cls, { strict: false }), settled: (id: string) => this.settled(id) } as CheckpointContext;
+      const six = await this.loadSix(people.author, workspaceId, t0, log, { only: key });
+      const timings: Record<string, number> = { ...six.timings }, rows: CheckpointRow[] = [];
+      await this.giveSteps(ctx, six, people, timings, rows);
+      log.push(`program content (SE-5b): ${key} through the configured checkpoint's program steps`);
+      for (const s of steps) await s.run(ctx);
+      await applySampleFormRoles(this.db, workspaceId);
+      const after = await this.programState(key);
+      await this.audit.log(workspaceId, people.author.id, "loaded", "program content", key, `${people.author.name} loaded ${after.label}'s content in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${after.releases} releases (SE-5b, the configured checkpoint's program steps; Sample)`);
+      return { loaded: true, state: after, rows: rows.sort((a, b) => Number(a.row) - Number(b.row)), log, timings };
+    } finally { this.loading = false; }
   }
 
   /** Waits for a background run (form finder or AI batch) to end; a run still going after 3 minutes is reported as such.
