@@ -544,7 +544,9 @@ function CasePage() {
   // K13 (break m7): "Answer in the Agent view" (eligibility) lands on the Agent view, not the top of the case page. IR-6
   // (BR-6): any section's address (#forms, #agent-view …) lands there once the panels above it have drawn.
   const { hash } = useLocation(), loaded = !!view.data;
-  useWhere(view.data ? [{ label: "Cases", to: "/cases" }, { label: view.data.case.case_number }] : null); // BK-3: the frame's line names the case; F-10 (QA-1305): by its number
+  // BK-3: the frame's line names the case; F-10 (QA-1305): by its number. UI-9: an unknown tab names nothing here, so the frame
+  // says what the address is ("Cases › Case › No such page") over the not-found body below.
+  useWhere(view.data && tab ? [{ label: "Cases", to: "/cases" }, { label: view.data.case.case_number }] : null);
   useJumpOnLoad(loaded, hash);
   useOldAnchors(id!, tab ?? "overview"); // UI-9: IR-6's #documents-style addresses land on their tab
   useTabScroll(id!, tab ?? "overview", loaded); // UI-9: each tab keeps its scroll
