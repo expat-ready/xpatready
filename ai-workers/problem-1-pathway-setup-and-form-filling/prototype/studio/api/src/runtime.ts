@@ -34,6 +34,7 @@ import { openCaseForClient } from "./case-clients/open-for-client.ts"; // RQ-03
 import { CaseLinks } from "./case-links.ts"; // RQ-07 part 2
 import { auditEvent } from "./platform/audit/audit-event.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "./platform/identity/keys.ts";
+import { staffCaseUser } from "./platform/identity/session/case-person.ts";
 import { offLocal } from "./demo-off.ts";   // IJ-3: QA-621's production gate widened to every copy that is not local
 import { aiLive } from "./sources.ts";
 import { FIRM_RECORD, openingTeam, REPRESENTATIVE, representativeAnswers, USES_REPRESENTATIVE, type Member } from "../../engine/runtime/team.ts";
@@ -314,8 +315,7 @@ export class Runtime {
   /** FO-8: the staff member's "Open a case?" click on a client made from a won prospect (case-clients/prospect-won.ts). */
   async openCaseFromOffer(ctx: StaffContext, clientId: string, body: unknown = {}) {
     const b = parse(OpenCaseFromOffer, body);   // CS-V1: read through its schema before anything else
-    const actorOrNone = (id: string | null) => { try { return id ? actorOf(id) : null; } catch { return null; } };
-    return openCaseFromOffer<Actor>({ db: this.db, workspaceId: await this.ws.id(), actorOf: actorOrNone, audit: auditEvent, problem,
+    return openCaseFromOffer<Actor>({ db: this.db, workspaceId: await this.ws.id(), caseUser: () => staffCaseUser(this.db, ctx.firmId, ctx.staffId), audit: auditEvent, problem,
       createCase: (actor, b, inTx) => this.createCase(actor, b, inTx, `staff:${ctx.staffId}`),   // J-72: a signed-in request's lines name its staff member
       clientTypeOf: async (tx, combinationId) => ((await groupOfCombination(tx, combinationId)) === "corporate" ? "CORPORATE" : "INDIVIDUAL") }, ctx, clientId, b);
   }
@@ -323,8 +323,7 @@ export class Runtime {
   /** RQ-03 (AG-7-78 r3, AG-7-1 r1(b)): a signed-in staff member's "New case" for an existing client (case-clients/open-for-client.ts). */
   async openCaseForClient(ctx: StaffContext, clientId: string, body: unknown = {}) {
     const b = parse(NewCaseForClient, body);   // CS-V1: read through its schema before anything else
-    const actorOrNone = (id: string | null) => { try { return id ? actorOf(id) : null; } catch { return null; } };
-    return openCaseForClient<Actor>({ db: this.db, workspaceId: await this.ws.id(), actorOf: actorOrNone, audit: auditEvent, problem,
+    return openCaseForClient<Actor>({ db: this.db, workspaceId: await this.ws.id(), caseUser: () => staffCaseUser(this.db, ctx.firmId, ctx.staffId), audit: auditEvent, problem,
       createCase: (actor, b, inTx) => this.createCase(actor, b, inTx, `staff:${ctx.staffId}`),   // the production guard's way through: a signed-in staff member
       clientTypeOf: async (tx, combinationId) => ((await groupOfCombination(tx, combinationId)) === "corporate" ? "CORPORATE" : "INDIVIDUAL"),
       // RQ-07 part 2: "New case from this case" links through part 1's own rules (case-links.ts).

@@ -8,8 +8,12 @@
 //   DW2 another firm's staff member (sample-solo's Owner) asking for this firm's case → 404 at creation, nothing staged;
 //       this firm's Owner is let in.
 //   DW3 a staff member without agent/document:create (labelled test data: the second representative's roles ended and
-//       Read only given), a sign-in linked to no case user, or to a client login (B6) → 403 in words, nothing staged;
-//       a sample-solo session bridged to a sample-firm case user → 404 (the door's own firm check); with roles back → 201.
+//       Read only given), or a sign-in linked to a client login (B6) → 403 in words, nothing staged; a sign-in with no actor
+//       id (invited, signed up) is let in by its staff id (R1.72);
+//       a sample-solo session bridged to a sample-firm case user → 403 (refused before the door: linked to another firm's
+//       person, R1.72); a valid sample-solo case person (no actor id, upload right, staffCaseUser answers) → 404, nothing
+//       stored (the firm wall); the door's own firm check called directly (the case read stubbed to answer another
+//       firm's case or line) refuses, and lets the same call through for the person's own firm; with roles back → 201.
 //   DW4 a type with its own checklist line → refused in the multipart route's words, nothing staged or stored; the kind
 //       with no line is let in (DW1).
 //   DW5 bytes of no allowed kind behind a .pdf name → PF-F4's words at the finish, no plat_file row, no document; a PDF
@@ -32,6 +36,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
+import { staffCaseUser } from "../api/src/platform/identity/session/case-person.ts";
+import { holdsKey } from "../api/src/platform/identity/catalogue.ts";
+import { CASE_UPLOAD_KEY, caseStaffDoor } from "../api/src/documents/staff-door.ts";
 import { client, recorder } from "./runtime/api.ts";
 
 const PORT = Number(process.argv[2] ?? 4433), DBNAME = process.argv[3] ?? "xr_studio_csd1u", NAME = DBNAME.replace(/^xr_studio_/, "");
@@ -102,8 +109,10 @@ try {
   ok("CS-D1u DW1 pass: one case_document version, current, with no checklist line, the stored bytes' sha256, uploaded by the case user the sign-in is linked to; the file on disk is the original",
     docRows() === before.docs + 1 && d1[1] === "true" && d1[2] === sha(bytes1) && d1[3] === OFFICER && d1[4] === "none" && d1[6] === "application/pdf" && d1[7] === "invitation.pdf" && !!onDisk && existsSync(onDisk) && sha(readFileSync(onDisk)) === sha(bytes1), d1);
   const staffId = sql(`select id from platform_staff where actor_id = '${OFFICER}'`);
-  ok("CS-D1u DW1 pass: one audit line \"uploaded\" for the document, naming the signed-in staff member (staff:<id>) and no checklist line",
-    sql(`select count(*) || '|' || max(actor) || '|' || max(summary) from audit_event where action = 'uploaded' and entity = 'case document' and entity_key = '${d1[0]}'`).startsWith(`1|staff:${staffId}|Case officer uploaded Letter of invitation (Sample)`), sql(`select actor || ' ' || summary from audit_event where entity_key = '${d1[0]}'`));
+  // R1.72: the case person is the signed-in staff member (case-person.ts staffCaseUser), so the line names them by name.
+  const staffName = sql(`select display_name from platform_staff where id = '${staffId}'`);
+  ok("CS-D1u DW1 pass: one audit line \"uploaded\" for the document, naming the signed-in staff member (staff:<id>, their name) and no checklist line",
+    sql(`select count(*) || '|' || max(actor) || '|' || max(summary) from audit_event where action = 'uploaded' and entity = 'case document' and entity_key = '${d1[0]}'`).startsWith(`1|staff:${staffId}|${staffName} uploaded Letter of invitation (Sample)`), sql(`select actor || ' ' || summary from audit_event where entity_key = '${d1[0]}'`));
 
   // --------------------------------------------------------------------------- DW2: another firm's staff → 404
   const files2 = fileRows(), docs2 = docRows();
@@ -126,18 +135,54 @@ try {
   rawSql(`update platform_staff set actor_id = null where id = '${rep2}'; update platform_role_grant set ended_at = null, ended_by = null, end_reason = null where staff_id = '${rep2}' and role <> 'READ_ONLY'; update platform_role_grant set ended_at = now(), ended_by = 'CS-D1u test (Sample)', end_reason = 'Sample: roles back' where staff_id = '${rep2}' and role = 'READ_ONLY'`);
   const tUnlinked = await signIn(REP2, "sample-firm", sql(`select email from platform_staff where id = '${rep2}'`));
   const unlinked = tUnlinked ? await create(tUnlinked, bytes1.length) : null;
-  ok("CS-D1u DW3 fail: a sign-in with the upload right but linked to no case user → 403 in words at creation", unlinked?.status === 403 && /not linked to a case user/.test(unlinked.text), { status: unlinked?.status, text: unlinked?.text });
+  // R1.72 (QA-1547): a person with the upload right and no actor id (invited, signed up) is the case person by their staff id.
+  ok("CS-D1u DW3 pass (R1.72): a sign-in with the upload right and no actor id (as an invited person) is let in at creation (201)", !!unlinked && unlinked.status === 201 && staged(idOf(unlinked)), { status: unlinked?.status, text: unlinked?.text });
   // B6 (labelled test data): the sign-in linked to a client login is no staff case user → 403 in the same words.
   rawSql(`update platform_staff set actor_id = '${CLIENT}' where id = '${rep2}'`);
   const tAsClient = await signIn(REP2, "sample-firm", sql(`select email from platform_staff where id = '${rep2}'`)), asClient = await create(tAsClient, bytes1.length);
   ok("CS-D1u DW3 fail (B6): a sign-in linked to a client login (not a firm staff case user) → 403 in words, nothing staged", asClient.status === 403 && /not linked to a case user/.test(asClient.text) && !idOf(asClient), { status: asClient.status, text: asClient.text });
-  // Review 6 (labelled test data): the door's own firm check. sample-solo's Owner's sign-in linked to a sample-firm case
-  // user: Runtime.reach lets that user in, so only the door's check (the case's platform firm is the session's) refuses.
+  // Review 6 (labelled test data): sample-solo's Owner's sign-in linked to a sample-firm case user. Since R1.72 the person
+  // gate refuses it (staffCaseUser: linked to another firm's person), before any case is read.
   const soloStaff = sql(`select id from platform_staff where actor_id = '${OTHER}'`);
   rawSql(`update platform_staff set actor_id = null where id = '${rep2}'; update platform_staff set actor_id = '${REP2}' where id = '${soloStaff}'`);
   const tCross = await signIn(OTHER, "sample-solo", sql(`select email from platform_staff where id = '${soloStaff}'`)), cross = await create(tCross, bytes1.length);
-  ok("CS-D1u DW3 fail (the door's firm check): a sample-solo session bridged to a sample-firm case user → 404, nothing staged", !!tCross && cross.status === 404 && !idOf(cross), { status: cross.status, text: cross.text });
+  // R1.72 (review P1, break F2): the case person now refuses a link to another firm's Sample person before the door's own
+  // firm check is reached (case-person.ts staffCaseUser): 403 in words, nothing staged.
+  ok("CS-D1u DW3 fail (another firm's case user): a sample-solo session bridged to a sample-firm case user → 403 in words, nothing staged", !!tCross && cross.status === 403 && /not linked to a case user/.test(cross.text) && !idOf(cross), { status: cross.status, text: cross.text });
   rawSql(`update platform_staff set actor_id = '${OTHER}' where id = '${soloStaff}'; update platform_staff set actor_id = '${REP2}' where id = '${rep2}'`);
+  // R1.72 (Lead 21 on #7889, labelled test data): the wall between firms with a VALID case person of sample-solo. Its
+  // Owner with no actor id (as an invited person) is let in by their staff id: they pass the door's earlier gates
+  // (agent/document:create in their firm, staffCaseUser answers a runtime case user with the case duty), so the 404 on
+  // sample-firm's case is the firm wall, never the person gate. What answers it is the database's row rule (runtime_case:
+  // firm_id = platform_session_firm(), CS-W4): the case read in sample-solo's firm finds nothing, before Runtime.reach's
+  // firm checks and the door's own (probes on #7889); the door's own check is proved by the direct call below. Restored after.
+  const soloFirm = sql(`select id from platform_firm where key = 'sample-solo'`);
+  rawSql(`update platform_staff set actor_id = null where id = '${soloStaff}'`);
+  const soloGate = await staffCaseUser(db, soloFirm, soloStaff), soloRight = await holdsKey(db, soloFirm, soloStaff, CASE_UPLOAD_KEY);
+  const tSolo = await signIn(OTHER, "sample-solo", sql(`select email from platform_staff where id = '${soloStaff}'`));
+  const filesW = fileRows(), docsW = docRows(), wall = tSolo ? await create(tSolo, bytes1.length) : null;
+  rawSql(`update platform_staff set actor_id = '${OTHER}' where id = '${soloStaff}'`);
+  ok("CS-D1u DW3 pass (the firm wall's person): sample-solo's Owner with no actor id passes the door's person gates (upload right; staffCaseUser: runtime, case duty, known by their staff id)",
+    soloRight && !!soloGate && soloGate.area === "runtime" && (soloGate.duties as readonly string[]).includes("case") && soloGate.id === soloStaff.toLowerCase(), { soloRight, gate: soloGate && { id: soloGate.id, area: soloGate.area, duties: soloGate.duties } });
+  ok("CS-D1u DW3 fail (the firm wall, the database row rule answers first): that valid sample-solo case person asking to upload to sample-firm's case → 404 at creation, nothing staged or stored",
+    !!tSolo && wall?.status === 404 && !idOf(wall) && fileRows() === filesW && docRows() === docsW, { signedIn: !!tSolo, status: wall?.status, text: wall?.text });
+  // R1.72 (Lead 21 on #7889): the door's OWN firm check, called directly. Through the API a valid person of another firm
+  // is turned away before it (the case read in their own firm finds nothing: the probes on #7889), so the step calls the
+  // door itself: a valid sample-solo person (the gates above) and a case read that answers sample-firm's case (a stub of
+  // CaseDocuments.caseUploadTarget / CaseChecklists.lineUploadTarget, the one thing changed). The door must refuse (null:
+  // the rail's 404); the same call with sample-solo's own firm on the case is let through, so the refusal is the firm check.
+  rawSql(`update platform_staff set actor_id = null where id = '${soloStaff}'`);
+  const caseOf = (firmKey: string) => ({ c: { id: caseId, firmKey }, who: { subjectId: person }, documentType: "letter_of_invitation" });
+  const lineOf = (firmKey: string) => ({ ...caseOf(firmKey), row: { subjectId: person }, id: "00000000-0000-4000-8000-000000000001", member: { key: "letter_of_invitation" } });
+  const doorWith = (firmKey: string) => caseStaffDoor({ db, documents: { caseUploadTarget: async () => caseOf(firmKey) } as never, checklists: { lineUploadTarget: async () => lineOf(firmKey), uploadable: () => undefined } as never });
+  const ctxSolo = { firmId: soloFirm, actorId: soloStaff } as never;
+  const direct = async (firmKey: string, lineId?: string) => { try { return await doorWith(firmKey).authorize(ctxSolo, { caseId, subjectId: person, documentType: "letter_of_invitation", ...(lineId ? { lineId } : {}) } as never); } catch (e) { return { threw: String((e as Error).message ?? e) }; } };
+  const [dCase, dLine, dOwnCase, dOwnLine] = [await direct("sample-firm"), await direct("sample-firm", "00000000-0000-4000-8000-000000000001"), await direct("sample-solo"), await direct("sample-solo", "00000000-0000-4000-8000-000000000001")];
+  rawSql(`update platform_staff set actor_id = '${OTHER}' where id = '${soloStaff}'`);
+  ok("CS-D1u DW3 fail (the door's own firm check, called directly): a valid sample-solo case person and a case, or a checklist line, of sample-firm → refused by the door (null, the rail's 404)",
+    dCase === null && dLine === null, { dCase, dLine });
+  ok("CS-D1u DW3 pass (the door's own firm check, called directly): the same person and the same call with sample-solo on the case, or the line, is let through (a target)",
+    !!dOwnCase && typeof dOwnCase === "object" && (dOwnCase as { caseId?: string }).caseId === caseId && !!dOwnLine && (dOwnLine as { lineId?: string }).lineId === "00000000-0000-4000-8000-000000000001", { dOwnCase, dOwnLine });
   const tRep2 = await signIn(REP2), rep2Ok = await create(tRep2, bytes1.length);
   ok("CS-D1u DW3 pass: the same person with their Case manager role back and their case user linked is let in (201)", rep2Ok.status === 201, rep2Ok.status);
 

@@ -12,12 +12,14 @@ import { AnyStaff, staffOf, type StaffContext } from "../identity/keys.ts";
 import { BRAND_COLOUR } from "../branding/branding.ts";
 import { IMAGE_SETTING } from "../branding/image-setting.ts";
 import { seatLimitOf } from "../entitlements/limits.ts";
+import { trialPending } from "../billing/account.ts";
 
 /** The key Plan and billing's tax numbers write asks (api/src/platform/billing/routes.ts, PUT billing/tax-numbers). */
 const TAX_NUMBERS_KEY = "agent/subscription:cancel";
-export type FirmReadyKey = "branding" | "team" | "hours" | "web-form" | "retainer" | "import" | "billing";
+export type FirmReadyKey = "trial" | "branding" | "team" | "hours" | "web-form" | "retainer" | "import" | "billing";
 /** The items in the order Home shows them, each with the key its page's write route asks (null: everyone's own). */
 export const FIRM_READY_ITEMS: ReadonlyArray<{ key: FirmReadyKey; needs: string | null }> = [
+  { key: "trial", needs: "agent/subscription:update-card" },       // TRIAL-START (R1.19, QA-1545): POST billing/start-trial; shown only while it is needed
   { key: "branding", needs: "agent/settings:edit" },               // PF-13 PUT /api/platform/branding (R1.23)
   { key: "team", needs: "agent/staff:manage" },                    // PF-4 POST staff/invitations (R1.20)
   { key: "hours", needs: null },                                   // FO-3a own availability, @AnyStaff (R1.41)
@@ -44,6 +46,13 @@ export class FirmReadiness {
     const want = new Set(which), f = firmScope(firmId).firmId;
     const read = async (k: FirmReadyKey, q: () => Promise<boolean>) => [k, want.has(k) ? await q() : false] as const;
     const pairs = await Promise.all([
+      // TRIAL-START: done once the firm's free trial has started, by the start-trial door's own test (account.ts
+      // trialPending: a PROVISIONING firm whose live subscription is TRIAL with no Stripe subscription). Never a flag.
+      read("trial", async () => {
+        const firm = await this.db.platformFirm.findFirst({ where: ownFirm(f), select: { status: true } });
+        const sub = await this.db.platformSubscription.findFirst({ where: firmScope(f, { status: { not: "ENDED" as const } }), orderBy: { createdAt: "desc" }, select: { status: true, stripeSubscriptionId: true } });
+        return !(firm && sub && trialPending(firm.status, sub));
+      }),
       // A logo AND a main colour set (a cleared one is stored as null, so a null value is not done).
       read("branding", async () => {
         const keys = [IMAGE_SETTING.logo.key, BRAND_COLOUR.key];
@@ -100,7 +109,8 @@ export class FirmReadiness {
     let mine = itemsFor(s.keys).map((i) => i.key);
     if (mine.includes("team") && await this.oneSeat(s.firmId)) mine = mine.filter((k) => k !== "team");
     const done = await this.check(s.firmId, s.staffId, mine, { taxNumbers: s.keys.includes(TAX_NUMBERS_KEY) });
-    const items = mine.map((key) => ({ key, done: done[key] }));
+    // TRIAL-START: the trial's line is shown only while the firm needs it (a started trial is not a step to tick).
+    const items = mine.filter((key) => key !== "trial" || !done.trial).map((key) => ({ key, done: done[key] }));
     return { items, done: items.filter((i) => i.done).length, total: items.length };
   }
 }

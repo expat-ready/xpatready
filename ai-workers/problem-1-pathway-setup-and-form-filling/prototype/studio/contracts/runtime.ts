@@ -79,6 +79,9 @@ export const ClientOfferView = z.union([
      *  chosen from `contacts` (BR-1), never the company's name. `programs`: what a case may open on when the offer names
      *  no program (released, startable, not of a Corporate pathway, BR-3); null when the offer names one. */
     company: z.strictObject({ contacts: z.array(CompanyContact), programs: z.array(z.strictObject({ id: z.string(), label: z.string() })).nullable() }).optional(),
+    /** R1.72 (QA-1548): a PERSON client's offer that names no program: what a case may open on (the same list as the
+     *  company's and New case's). Absent when the offer names one, and for a company (its list is under `company`). */
+    programs: z.array(z.strictObject({ id: z.string(), label: z.string() })).optional(),
   }) }),
   z.strictObject({ offer: z.null(), reason: z.enum(OFFER_GONE), detail: z.string() }),
 ]);

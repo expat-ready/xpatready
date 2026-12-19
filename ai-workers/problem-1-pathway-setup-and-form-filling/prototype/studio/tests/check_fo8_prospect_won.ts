@@ -266,8 +266,17 @@ try {
   const boClient = clientOf(bo.id), race = await Promise.all([0, 1].map(() => openCase(boClient, TR, { clientActor: "user-P", representative: "user-R", caseOfficers: ["user-O"], combinationId: VV })));
   ok("FO-8 DW3 fail: two calls at once open one case (one 201, one 409 OFFER_USED; the refused one's case and number are rolled back)",
     race.map((r) => r.status).sort().join() === "201,409" && race.find((r) => r.status === 409)?.body?.code === "OFFER_USED" && casesOf(boClient) === 1 && opened(bo.id) === 1, race.map((r) => [r.status, r.body?.code ?? r.body?.detail]));
-  const noInterest = await onProspectWon(db, event(cy.id), deps), unchosen = await openCase(noInterest!.clientId);
-  ok("FO-8 DW3 fail: a prospect interested in no service pre-fills no combination: the call asks for one (400 on combinationId), nothing opened", unchosen.status === 400 && /combination/i.test(JSON.stringify(unchosen.body)) && casesOf(noInterest!.clientId) === 0, [unchosen.status, unchosen.body]);
+  // R1.72 (SELF-SERVE-CASE-DOOR): a missing program is the offer's state, not a malformed body, so it is answered like a
+  // company's (422 PROGRAM_REQUIRED, "Choose a program", on combinationId); a malformed body stays 400 (CS-V1 above).
+  // "Nothing opened" is proved three ways: no case, the client row unchanged, the offer still open.
+  const noInterest = await onProspectWon(db, event(cy.id), deps), cyClient = noInterest!.clientId;
+  const clientRow = async () => JSON.stringify(await db.caseClient.findUnique({ where: { id: cyClient } }));
+  const cyBefore = await clientRow(), unchosen = await openCase(cyClient), cyAfter = await clientRow();
+  const cyRow = await db.caseClient.findUniqueOrThrow({ where: { id: cyClient }, select: { id: true, firmId: true, prospectId: true, displayName: true, displayKind: true } });
+  const cyOffer = await offerOf(db, cyRow);
+  ok("FO-8 DW3 fail: a prospect interested in no service pre-fills no combination: the call asks for one (422 PROGRAM_REQUIRED on combinationId, \"Choose a program\"); nothing opened: no case, the client unchanged, the offer still open",
+    unchosen.status === 422 && unchosen.body?.code === "PROGRAM_REQUIRED" && /combinationId/.test(JSON.stringify(unchosen.body?.fields ?? {})) && casesOf(cyClient) === 0 && cyAfter === cyBefore && cyOffer?.state === "OPEN" && cyOffer.combinationId === null,
+    [unchosen.status, unchosen.body, cyOffer?.state, cyAfter === cyBefore]);
   const offerOfAna = () => offerOf(db, { id: anaClient, firmId: A, prospectId: ana.id, displayName: "Ana Sample", displayKind: "PERSON" });
   const shown = await offerOfAna();
   sql(`set session_replication_role = replica; update combination set retired_at = now() where id = '${VV}'`);

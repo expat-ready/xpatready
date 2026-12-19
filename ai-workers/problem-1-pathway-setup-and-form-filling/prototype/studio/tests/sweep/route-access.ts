@@ -105,6 +105,8 @@ export const ACCESS: Access[] = [
   { path: "/sign-up", plane: "public", key: null, why: "web/src/modules/platform/signup/signup-page.tsx" },
   { path: "/sign-up/verify", plane: "public", key: null, why: "web/src/modules/platform/signup/verify-page.tsx:19" },
   { path: "/sign-up/invited", plane: "public", key: null, why: "web/src/modules/platform/signup/invited-page.tsx" },
+  { path: "/sign-up/trial-started", plane: "firm", key: null, why: "web/src/modules/platform/routes.tsx (to /settings/billing?trial=started: Stripe's success address, TRIAL-START)" },
+  { path: "/sign-up/trial", plane: "firm", key: null, why: "web/src/modules/platform/routes.tsx (to /settings/billing: Stripe's cancel address, TRIAL-START)" },
   { path: "/settings/billing", plane: "firm", key: null, why: "web/src/modules/platform/saas/billing-page.tsx:200 (any staff opens it; its plan section needs agent/subscription:pay: a section, not the page)" },
   { path: "/platform/offices", plane: "firm", key: "agent/settings:edit", refused: "[data-offices-refused]", why: "web/src/modules/platform/settings/offices-page.tsx:52,67" },
   { path: "/platform/offices/:id", plane: "firm", key: "agent/settings:edit", sample: "select '/platform/offices/' || t.id from platform_office t join platform_firm f on f.id = t.firm_id where f.key = 'sample-firm' limit 1", fallback: `/platform/offices/${NO_ID}`, refused: "[data-offices-refused]", why: "web/src/modules/platform/settings/offices-page.tsx:67" },

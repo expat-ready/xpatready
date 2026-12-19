@@ -4,7 +4,8 @@
 import * as React from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, Plus, TriangleAlert, UserPlus } from "lucide-react";
-import { api, ApiError, getActor, isSessionPerson, personChosen, setActor, useAction, useActorId, useApi, useToast } from "@/lib/api";
+import { api, ApiError, getActor, isSessionPerson, personChosen, setActor, useAction, useActorId, useApi, useLocalCopy, useToast } from "@/lib/api";
+import { OPEN_FROM_CLIENT, openCaseDoorOf } from "./open-case-door";   // R1.72
 import { Button, Dialog, Field, Input, Notice, Panel, Pill, Select, Table } from "@/components/ui/controls";
 import { sureOr } from "@/components/ui/confirm-dialog";   // UI-8: closing with typed values asks first
 import { Skeleton } from "@/components/ui/skeleton";
@@ -230,6 +231,8 @@ function CaseList() {
   const token = useStaffToken();
   // SALES-ROLE: a signed-in person who sees the list but may not open a case (no agent/case:show) is offered no opening.
   const meNow = useMe(), listOnly = !!token && !!meNow.data && !meNow.data.keys.includes("agent/case:show");
+  // R1.72: off a local copy the panel's door always refuses, so the button goes to Clients (open-case-door.ts).
+  const door = openCaseDoorOf(useLocalCopy());
   // The at-risk list needs agent/case:show, so a list-only person is not asked it (no 403 on each load; reviewer nit 5).
   const risk = useQuery({ queryKey: ["pf", "at-risk", token], enabled: !!token && !!meNow.data && !listOnly, retry: false, queryFn: () => staffApi<AtRiskList>("/runtime/at-risk") });
   const atRisk = new Map((risk.data?.cases ?? []).map((c) => [c.caseId, c]));
@@ -266,7 +269,8 @@ function CaseList() {
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h1 className="text-2xl font-semibold">Cases</h1><p className="text-sm text-text-muted">Each case works from one released configuration, frozen when the case opens.</p></div>
-        {listOnly ? null : <Button onClick={() => setOpen(true)}><Plus aria-hidden />Open a case</Button>}
+        {listOnly || !door ? null : door === "panel" ? <Button onClick={() => setOpen(true)}><Plus aria-hidden />Open a case</Button>
+          : <div className="flex flex-col items-end gap-1" data-open-case-door="clients"><Button asChild><Link to="/clients"><Plus aria-hidden />Open a case</Link></Button><p className="text-sm text-text-muted">{OPEN_FROM_CLIENT}</p></div>}
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <form role="search" className="w-full max-w-md" onSubmit={(e) => e.preventDefault()}>
@@ -295,7 +299,7 @@ function CaseList() {
             <td className="hidden whitespace-nowrap md:table-cell">{opened(c.created_at)}</td>
           </tr>))}</Table>}
       {rows.length && !onlyAtRisk ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted"><span role="status" data-case-count>{rows.length} {kindWord(kind)}case{rows.length === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{rows.some((c) => !c.filings) ? <span data-none-yet-note>"None yet": a case's applications appear once it is prepared.</span> : null}{next ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button> : null}</div> : null}
-      {open ? <NewCaseDialog close={close} initial={asked} /> : null}
+      {open && door === "panel" ? <NewCaseDialog close={close} initial={asked} /> : null}
     </div>
   );
 }

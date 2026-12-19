@@ -6,9 +6,11 @@
 // shape every case route already takes (core.ts StaffActor), with duties from keys (keys.ts dutiesOf). A session that is
 // not valid is read as none (null), as QA-896's door reads it. Test: tests/check_ij1_session_actor.ts.
 import { HttpException, HttpStatus } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import type { Db, StaffActor } from "../../../core.ts";
 import { firmScope, withFirm } from "../../firm-scope.ts";
-import { dutiesOf, type StaffContext } from "../keys.ts";
+import { simulatedFirmKey } from "../../../firms.ts";
+import { dutiesOf, FIRM_KEY, type StaffContext } from "../keys.ts";
 import type { PlatformIdentity } from "../service.ts";
 
 /** The words of each role in the person's role line (the role keys are PF-3's; our own words). */
@@ -41,4 +43,23 @@ export async function casePersonOf(identity: PlatformIdentity, db: Db, token: st
   try { s = await identity.authenticate(token); } catch (e) { if (e instanceof HttpException && e.getStatus() === HttpStatus.UNAUTHORIZED) return null; throw e; }
   const row = await withFirm(s.firmId, () => db.platformStaff.findFirst({ where: firmScope(s.firmId, { id: s.staffId }), select: { displayName: true, actorId: true } }));
   return row ? staffActorOf(s, row) : null;
+}
+
+/** SELF-SERVE-CASE-DOOR (R1.72; QA-1547): the case person of a staff door (open a case from the offer, New case, a staff
+ *  upload, an LMIA file) is the signed-in staff member, read in the session's own firm: active, roles from live grants,
+ *  keys from those roles (as PF-4's authenticate reads them, so a role ended since sign-in counts at once), in IJ-1's shape
+ *  (staffActorOf). A Sample person keeps the simulated id (actor_id); a person who signed up or was invited has none and
+ *  is known by their staff id (IJ-2's caseIdOfStaff). Null when the firm has no such active staff member. The doors' own
+ *  checks (keys, walls, conflict check, licence, plan limit) are unchanged. */
+export async function staffCaseUser(db: Db | Prisma.TransactionClient, firmId: string, staffId: string): Promise<StaffActor | null> {
+  if (typeof staffId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(staffId)) return null;
+  const s = await db.platformStaff.findFirst({ where: firmScope(firmId, { id: staffId.toLowerCase(), status: "ACTIVE" as const }),
+    select: { id: true, firmId: true, displayName: true, actorId: true, firm: { select: { key: true } }, grants: { where: { endedAt: null }, select: { role: true } } } });
+  if (!s) return null;
+  // CS-D1u B6: an actor id that names no Sample staff person of this same firm (a client login, a configuration person,
+  // another firm's person: review P1, break F2) is a broken link, not a case person: refused as before.
+  if (s.actorId && simulatedFirmKey({ id: s.actorId }) !== s.firm.key) return null;
+  const roles = s.grants.map((g) => g.role);
+  const keys = roles.length ? (await db.platformRolePermission.findMany({ where: { role: { in: roles } }, select: { permissionKey: true } })).map((k) => k.permissionKey).filter((k) => FIRM_KEY.test(k)) : [];
+  return staffActorOf({ staffId: s.id, firmId: s.firmId, firmKey: s.firm.key, roles, keys: [...new Set(keys)].sort() }, s);
 }
