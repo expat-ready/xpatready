@@ -140,7 +140,9 @@ try {
   const soloStaff = sql(`select id from platform_staff where actor_id = '${OTHER}'`);
   rawSql(`update platform_staff set actor_id = null where id = '${rep2}'; update platform_staff set actor_id = '${REP2}' where id = '${soloStaff}'`);
   const tCross = await signIn(OTHER, "sample-solo", sql(`select email from platform_staff where id = '${soloStaff}'`)), cross = await create(tCross, bytes1.length);
-  ok("CS-D1u DW3 fail (the door's firm check): a sample-solo session bridged to a sample-firm case user → 404, nothing staged", !!tCross && cross.status === 404 && !idOf(cross), { status: cross.status, text: cross.text });
+  // R1.72 (review P1, break F2): the case person now refuses a link to another firm's Sample person before the door's own
+  // firm check is reached (case-person.ts staffCaseUser): 403 in words, nothing staged.
+  ok("CS-D1u DW3 fail (another firm's case user): a sample-solo session bridged to a sample-firm case user → 403 in words, nothing staged", !!tCross && cross.status === 403 && /not linked to a case user/.test(cross.text) && !idOf(cross), { status: cross.status, text: cross.text });
   rawSql(`update platform_staff set actor_id = '${OTHER}' where id = '${soloStaff}'; update platform_staff set actor_id = '${REP2}' where id = '${rep2}'`);
   const tRep2 = await signIn(REP2), rep2Ok = await create(tRep2, bytes1.length);
   ok("CS-D1u DW3 pass: the same person with their Case manager role back and their case user linked is let in (201)", rep2Ok.status === 201, rep2Ok.status);

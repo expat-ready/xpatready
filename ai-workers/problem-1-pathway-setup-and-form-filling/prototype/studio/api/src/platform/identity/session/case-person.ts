@@ -56,9 +56,9 @@ export async function staffCaseUser(db: Db | Prisma.TransactionClient, firmId: s
   const s = await db.platformStaff.findFirst({ where: firmScope(firmId, { id: staffId.toLowerCase(), status: "ACTIVE" as const }),
     select: { id: true, firmId: true, displayName: true, actorId: true, firm: { select: { key: true } }, grants: { where: { endedAt: null }, select: { role: true } } } });
   if (!s) return null;
-  // CS-D1u B6: an actor id that names no firm's Sample staff person (a client login, a configuration person) is a broken
-  // link, not a case person: refused as before. (Which firm is the session's: the doors check the case's firm themselves.)
-  if (s.actorId && !simulatedFirmKey({ id: s.actorId })) return null;
+  // CS-D1u B6: an actor id that names no Sample staff person of this same firm (a client login, a configuration person,
+  // another firm's person: review P1, break F2) is a broken link, not a case person: refused as before.
+  if (s.actorId && simulatedFirmKey({ id: s.actorId }) !== s.firm.key) return null;
   const roles = s.grants.map((g) => g.role);
   const keys = roles.length ? (await db.platformRolePermission.findMany({ where: { role: { in: roles } }, select: { permissionKey: true } })).map((k) => k.permissionKey).filter((k) => FIRM_KEY.test(k)) : [];
   return staffActorOf({ staffId: s.id, firmId: s.firmId, firmKey: s.firm.key, roles, keys: [...new Set(keys)].sort() }, s);
