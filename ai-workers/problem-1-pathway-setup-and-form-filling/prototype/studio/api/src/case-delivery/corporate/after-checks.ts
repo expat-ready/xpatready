@@ -24,8 +24,11 @@ export function afterSubmissionWarningsOf(f: { open: boolean; submittedOn: strin
   const missing = f.requirements.filter((r) => r.activeUntilDecision && !f.channels.some((c) => r.kinds.includes(c.kind) && posted(c, f.today)));
   if (!missing.length) return [];
   const kinds = [...new Set(missing.flatMap((r) => r.kinds))].sort();
+  // Review p2 I1 (I2): each requirement's latest end date is in the fingerprint, so an acknowledgement holds while this
+  // lapse lasts and a later lapse (posted again, then ended again) is a new warning, never one already passed.
+  const lapses = missing.map((r) => ({ requirement: r.key, lastEnd: f.channels.filter((c) => r.kinds.includes(c.kind)).map((c) => c.endOn ?? "").sort().at(-1) || null })).sort((a, b) => a.requirement.localeCompare(b.requirement));
   return [warn("NO_CHANNEL_ACTIVE", "MAJOR", `The advertising rules for this stream require a channel to stay posted until the decision, and none is posted now (${kinds.join(", ")}${missing.some((r) => r.sample) ? "; Sample rule" : ""}). Post it again, or record why.`,
-    { requirements: missing.map((r) => r.key).sort(), sample: missing.some((r) => r.sample) })];
+    { requirements: lapses, sample: missing.some((r) => r.sample) })];
 }
 
 type Validity = SnapRules["validity"][number];

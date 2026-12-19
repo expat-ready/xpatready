@@ -77,3 +77,88 @@ The diff adds no key and changes no permission check. The new lock is scoped to 
 S1 (the case's general withdraw and close check the firm, not CS-K3 visibility; pre-existing on the general routes), S2/S3 and Q1 (reopening an LMIA file leaves its positions Not approved or Lapsed), Q2 (CASE_LINKED and WORKING on close) and Q3 (decision correction, AG-17-88) each still need a row from the Lead. In the run, the reopened R2 file shows `can.decide: true` on the LMIA read with 0 positions waiting, and it can only end in a refusal. That is the Q1 symptom, not something the diff added.
 
 Verdict: Approve f7885bd63b3ed01f9f095c3304886de8c6862b81
+
+## Part 2, round 1 (87e4414c)
+
+Commit `87e4414c8a3a7d2dfc49b39c7745d6257a951faa`, branch `claude/runtime-cs98d-after`. I read only `git diff 64319841..87e4414c8a`, which is PR 2 on top of PR 1's head. Files: `corporate/after.ts`, `after-checks.ts`, `summary.ts`, `routes.ts`, `features/case-corporate.ts`, the part 2 block of `tests/check_cs98d_lmia_decision.ts`, `MODULE.cases.rows/CS-98d.md` and `screens/CS-98d/questions-pr2.md`. I treat this PR as risky: it adds new permission-gated routes, and the brief names money. So every Important below must be fixed, or closed with a one-line reason, before Approve (REVIEW.md §5).
+
+**4 Important, 3 Nit, 0 Pre-existing**
+
+### Runs (isolated copy on port 4431, database `xr_studio_rt_cs98d`; never :4400; US$0)
+* `tests/check_cs98d_lmia_decision.ts 4431 xr_studio_rt_cs98d`: one clean run gave **63/63 passed**. I ran an unchanged scratch copy, with only the failure detail widened.
+  * The first run gave 61/63. Later runs failed from the first check with 401 `SIGNED_IN_ELSEWHERE`.
+  * The cause was another `run-suites.sh --only check_cs98b… check_cs98d…` process running on the same copy at the same time. It signs in the same Sample users, so each run's sessions knocked out the other's.
+  * This is the environment, not the code. Do not run two suites on one copy at once.
+* The census `bash tests/fixtures/csw3/csw3-spike.sh census` now lists **88** case-side files. `api/src/case-delivery/corporate/after.ts` is new on that list (see I1).
+* Journey: not run. The diff has no `web/` file and no screen (the brief says API only).
+
+### Findings
+**I1 (Important; bug class: firm-wall census not updated).** `after.ts` queries case tables, and its job entry `ValidityReminders.run` (`after.ts:121-139`) runs outside a request, under `withFirm`.
+* The CS-W3 census in `tests/check_csw3_firm_scope.ts` (the check that every case-side file names its firm) is not updated:
+  * `after.ts` is not on PROVEN or SETS_FIRM (`:1298`).
+  * The count is still `now.length === 87` (`:1312`).
+* `check_csw3_firm_scope` therefore fails on this head. It runs nightly and in every merge-queue batch (`product/tools/risk-suites.tsv`), so this PR's own suites will not show the failure.
+* Fix: add a `"case-delivery/corporate/after"` entry to SETS_FIRM, written the way `recruitment-reminders` is. It should say the job runs in its job's firm, reads the file by id and that firm, and that `check_cs98d` proves another firm's job tells nobody. Raise the count to 88 and add the clause "88 with CS-98d part 2's after".
+* A test for that last claim does not exist yet: add a job whose `firmId` is firm B, expecting 0 told.
+
+**I2 (Important; bug class: stale waiver covers a new fact).** `after-checks.ts:26-27`: NO_CHANNEL_ACTIVE (the "no channel posted after submission" MAJOR) has a fingerprint of `{requirements, sample}` only.
+* The good part: an acknowledgement holds day after day while the same lapse lasts. Nothing in the detail moves with today.
+* The problem: the same acknowledgement also covers every later lapse. Suppose staff acknowledge lapse 1 with a reason, then post the channel again, then let it lapse again a month later. The new lapse comes back as already passed, and AG-17-38's MAJOR is never shown open again.
+* `advertising-clock.ts:160` takes the opposite rule ("a waiver never covers another applicant").
+* Fix: put each missing requirement's latest channel end date (null when none was ever posted) into the detail. It does not change while one lapse lasts, and it changes on a new lapse.
+* Test: acknowledge, read again (still passed), post again and end it, read again (open).
+
+**I3 (Important; bug class: claim the tests do not prove).** Three behaviours the PR states have no test that would fail without them:
+* (a) `after-checks.ts:61`: "a Sample row arms no reminder". No fixture has a Sample validity row. G has no validity row at all.
+* (b) `after.ts:224-227`: "a retry … answers the same new file and the link is written once". `:369` only replays after the link exists. Nothing covers a crash between `openFile` and the link transaction (`:246` → `:248`): new file opened, no link, then a retry. Run the link transaction through a seam that throws once, as `CorporateAfter.beforeCommit` allows, then retry and expect one file and one link.
+* (c) The NO_CHANNEL_ACTIVE acknowledgement holds on a later read (the brief's "a pass must hold"). Nothing acknowledges it. `:311` only re-posts the channel.
+
+Fix: one pass-and-fail pair for each.
+
+**I4 (Important; bug class: left-out work not named, REVIEW.md §1, P-582).** AG-17-41 says "Copy from a previous LMIA" copies "job details, positions, answers, employer documents".
+* `after.ts:240-245` copies job details and the number of positions only, and its header (`:6`) narrows the requirement to that without saying so.
+* `questions-pr2.md` does not name answers or employer documents.
+* Fix: add a Question for the tech lead 4 naming the two left-out parts, or copy them.
+
+**N1 (Nit; bug class: idempotency key too wide).** `after.ts:245`: the default key is `reapply:<earlier id>`.
+* Take a second Re-apply from the same refused file, for example after the first new file was itself withdrawn, or one sent with different `job` fields. It silently answers the first new file (`created: false`).
+* The reason: `createCase`'s fingerprint holds the combination, client, client actor and name, not the job.
+* Meanwhile `GET …/after` still shows `reapply.can: true` on the earlier file.
+* Fix: return 409 when the default key replays a file that is now closed, or include the job in the key. At the least, show `reappliedAs` in `can`/`why`.
+
+**N2 (Nit; bug class: check in the wrong branch).** `after.ts:235-236`: STREAM_NOT_RELEASED ("cannot be copied") is checked even when `copyFromPrevious` is false and the body's `job` names its own combination. Move it inside the copy branch.
+
+**N3 (Nit; bug class: two clocks).** `after.ts:167`: `view` reads the validity state with `new Date()`, while `ValidityReminders` uses RECRUITMENT_CLOCK, which is the demo clock under `CLOCK_FIXTURE=on`. On a local copy started with the fixture, the clock shown and the reminders disagree. PR 1's `decision.ts` does the same, so this only keeps an existing pattern.
+
+### Choices the caller asked me to judge
+* **Reusing NOTIFICATION_KIND.CASE_MILESTONE_DEADLINE:** acceptable. A new kind needs a `web/` label, which the brief forbids. Note it in the row's card or PR as an X-row, so the validity reminder gets its own kind and label later.
+* **Re-apply in two transactions:** the order is right.
+  * `createCase` takes the firm's advisory lock and replays an existing key, so two clicks make one file.
+  * The link transaction locks the new case row, checks whether the link exists, and the database's `@@unique([fromCaseId, toCaseId, kind])` backs that up.
+  * After a crash, a retry with the default key replays and writes the missing link.
+  * The remaining gaps are I3(b), which is a test, and N1.
+  * A caller-supplied key that changes between attempts would still make a second file. That is the caller's choice.
+* **Keys:** fine. agent/case:submit for officer contact (US-22 groups it with the submission), agent/case:create for Re-apply (it opens a file), agent/case:show for the read. Tested: 403 for the Case Officer, 404 for firm B on contact and Re-apply.
+* **ValidityReminders.run stale checks:** sound. Each run checks:
+  * the payload, and the job's firm against the case's firm;
+  * that today's `planOf` still gives this exact key: open file, latest DECISION approved, same decision id, same end date, same run time in the firm's zone;
+  * that the day has not passed.
+  * Closed, corrected and re-dated files tell nobody (tested for closed). A job that runs after reopen still fires if the key still stands, which is correct.
+* **Dates:**
+  * `addMonths` uses UTC calendar arithmetic, clamps the day to the month's end (31 Jan + 1 → 28/29 Feb) and handles year roll-over.
+  * Reminder days are `addDays(endsOn, -n)` on calendar dates, then `zonedInstant(day, REMINDER_TIME, zone)`.
+  * `today` is the firm's day from `deadlineDay`.
+  * `@db.Date` values are read as UTC days. Nothing found.
+* **Effect on PR 1:**
+  * `decide` is unchanged. The route arms reminders only after the decision commits, and a failure is logged without undoing the decision.
+  * The new SUBMITTED item `advertising_kept` and the officer item's DONE-after-decision do not feed `computedStep` once the file is submitted (`step.ts` uses recorded events from submission on).
+  * The Set-up warnings item excludes AFTER_CODES.
+  * PR 1's 40 checks still pass in the 63/63 run.
+
+### The builder's questions (questions-pr2.md)
+* Q1 (fee table) and Q3 (root-cause column) are right. CS-98r's rule file has no fee table, and no column holds the root cause. Each needs a migration, so stopping was the brief's rule.
+* Q2 (a separate `ClientMoneyFeeOfferPort`) follows the port file's own rule on new needs. It touches the money lane's shared file, so asking is right.
+* Add the copy gap from I4.
+* Also worth asking: AG-17-37 asks for "a dated task for the file owner". It is met only by the summary's "Answer the officer" item, owned by STAFF, with no person named and no notification. Is that enough, or does it need a case task for the owner?
+
+Verdict: Changes 87e4414c8a3a7d2dfc49b39c7745d6257a951faa

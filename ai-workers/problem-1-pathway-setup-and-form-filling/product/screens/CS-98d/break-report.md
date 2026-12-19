@@ -97,3 +97,65 @@ Same harness (in-process app as the check, database `xr_studio_rt_cs98d`, copy :
 - **DECIDED_IN_FUTURE.** It uses the firm's day: `decidedOn` 2026-12-19 (UTC today, the firm's tomorrow) gives 422 `DECIDED_IN_FUTURE`, 9999-12-31 the same, and 2026-12-18 gives 201. Submitting on the firm's tomorrow gives 422 `SUBMITTED_IN_FUTURE`. A decision before the submission gives 422 `DECIDED_BEFORE_SUBMISSION`.
 - **Upper-case ids.** The case id in upper case works for submit, view, decide (with upper-case position ids: 201, the right positions marked) and the general withdraw.
 - **Permissions.** user-O on submit, decide, withdraw, close, reopen and general decide: 403 `MISSING_PERMISSION`. On the corporate and general views: 200 (read). user-S on all 8 routes: 404 `NOT_FOUND`. Nothing was written.
+
+## Part 2, round 1 (87e4414c)
+
+Diff attacked: `64319841..87e4414c8a` (officer contact, the "no channel posted" MAJOR, the validity clock and its reminders, Re-apply). API only. The harness is the same: an in-process app built as `tests/check_cs98d_lmia_decision.ts`, with the part 2 fixture stream, on `xr_studio_rt_cs98d` (copy :4431), with new fixtures per run, a FakeClock and fake jobs and notifications, and no model calls (US$0). The scratch script was not committed. It ran at 03:2x UTC, when the firm's day (America/Toronto) was 2026-12-18. Lines are at 87e4414c, under `prototype/studio/api/src/`. Grades: Must, Should, Could.
+
+**Must:** none.
+
+**Should**
+- **P2-S1. A decision sent with an upper-case case id arms reminders that never fire.** The decide handler passes the raw path id to `afterDecision(id)` (`case-delivery/corporate/routes.ts:91`). `sync` builds the job key and payload from that id (`after.ts:80`, `:114`). The job's `run` then compares that key with the plan for the stored lower-case id (`:129`), so the keys never match and it returns 0. Reproduction: a submitted file on the cited stream, then `POST /runtime/cases/<ID IN UPPER CASE>/corporate/decision {"outcome":"APPROVED",…}` gives 201. Two jobs are queued with keys `corp-validity:8AF6AB6E-…`. `planOf(id)` gives `corp-validity:8af6ab6e-…`. `run(job)` gives **0 people told** for both jobs. The same decision sent with a lower-case id tells 4. Nothing re-arms it later, so the validity end passes with no reminder. Part 1 round 2 made upper-case ids a supported path. The fix is to use `out.decision`'s case id, or to lower-case the id.
+- **P2-S2. Re-apply is offered and works on a file that is OPEN again.** `reapplyReason` reads only the newest `case_decision` row (`after.ts:218-222`) and never looks at `status` or at a reopen. Reproduction 1: withdraw a file (200), reopen it (200). `GET …/after` gives `reapply.can:true`, and `POST …/reapply {"copyFromPrevious":true}` gives **201**. The earlier file stays OPEN and can still be submitted and decided, so one employer now has two live LMIA files for the same job. Reproduction 2: refuse a file, close it, reopen it, then Re-apply gives **201** in the same way. AG-17-41 says "after refusal or withdrawal". A reopened file is no longer refused or withdrawn in any sense the user sees.
+- **P2-S3. A second Re-apply from the same file silently drops the new job details.** The default key is `reapply:<earlier case id>` (`after.ts:245`). `openFile` replays by key alone, without comparing the body (`case-delivery/corporate/setup.ts:213`). Reproduction: Re-apply from a refused file (201, file N1). Then send `{"copyFromPrevious":true,"job":{"hourlyWageMinor":9999,"positionsRequested":7}}`. The answer is **201** with `created:false`: file N1 again, with the old wage and 2 positions. It also happens on a real path. A withdrawn file is reopened, submitted and refused again. A Re-apply with a different job (`copyFromPrevious:false`, a new wage, 1 position) answers the first re-application, still holding its old job. The caller gets a 201 that looks like a success. A body that differs should give 409 (as the `IDEMPOTENCY_KEY_REUSED` rule in part 1 does), or the key should include the decision id.
+
+**Could**
+- **P2-C1. Different keys open several files from one refusal.** Two concurrent Re-applies with `idempotencyKey` `key-…1` and `key-…2`, and then a third, open **3 files with 3 `REAPPLICATION_OF` links** to one refused file. The plain double click is safe (see What held). Nothing limits a refusal to one re-application.
+- **P2-C2. A retired stream gives the wrong words.** `after.ts:235` finds the combination by key without `retiredAt`, so `STREAM_NOT_RELEASED` never fires for a retired stream. Reproduction: set `retired_at` on the stream, then Re-apply gives 400 `REASON_REQUIRED` ("say why you chose this stream"). The plain answer would be "no longer released".
+- **P2-C3. Lead times that have already passed are dropped with no catch-up.** `validityRemindersOf` keeps only `on >= today` (`after.ts:85`), and `sync` skips a time already passed (`:113`). Reproduction: submitted 2026-03-01, approved with decision date 2026-03-25. The clock is RUNNING and ends 2026-12-25, with reminders on 11-25 and 12-18. **0 jobs** are queued, so nobody is ever reminded of an end date 7 days away. A decision recorded on a reminder day after 09:00 also loses that day's reminder. This is consistent with AG-13-14 ("a day passed tells nobody"), but a letter is often entered late. Product to decide.
+- **P2-C4. The officer contact text has loose limits.** `respondBy: "9999-12-31"` gives 201, and "Answer the officer" is then due 9999-12-31. A `channel` of only zero-width spaces (U+200B) gives 201. `by: "Officer \u202Egnp.exe"` (a right-to-left override) gives 201. `badText` blocks control characters only (`after.ts:46-47`).
+- **P2-C5. Two clocks.** `locked` takes today from `new Date()` (`after.ts:167`), which the view and officer contact use. The reminder plan uses the injected clock (`:101`, `:113`; the demo clock under `CLOCK_FIXTURE=on`). On a copy with the fixture clock, the clock state the view shows and the reminders armed are computed on different days.
+- **P2-C6. Re-apply's field errors name the opening's fields.** `{"copyFromPrevious":false,"job":{}}` gives 400 with `fields: {locationId}` rather than `job.locationId`, so a form cannot map the error to the panel's `job` field.
+
+**What held**
+- **Keys and firm walls.**
+  - user-S (sample-solo) gets **404** on `GET after`, `POST officer-contacts` and `POST reapply`. A bad body from user-S gives 400 before the firm lookup, the same as part 1's C2, and nothing leaks.
+  - cs98b-ro (Read only) gets 403 on Re-apply.
+  - user-O (Case Officer) gets 200 on `GET after` and 403 `MISSING_PERMISSION` on officer contact.
+  - user-O **holds `agent/case:create`** (seed `prisma/migrations/20261114015002_pf3_platform_tables/migration.sql:576`), so Re-apply gives 201. This is correct: US-23 is the Case Officer's story ("When I choose 'Re-apply', Then a new file starts…", AG-17 v0.17 :1174). Not a finding.
+- **Re-apply bodies.**
+  - Both bodies are strict: an extra top-level key and `job.firmId` both give 400.
+  - `job.clientActor` and `job.idempotencyKey` are overwritten: the new case has actor `user-P` and the given key.
+  - These give 400: another firm's `locationId` (INVALID), a non-corporate `combinationId` (NOT_CORPORATE), 501 positions, and `duties` of 100,000 characters.
+  - Another corporate stream of the workspace is accepted, as a new file on that stream.
+- **Re-apply state and concurrency.**
+  - These give 409 `NOT_REAPPLICABLE`: an unsubmitted file, an approved file, and the new open file itself.
+  - 4 concurrent Re-applies with the default key give one new file and one link, and all 4 answers name the same file.
+- **A crash between the opening and the link.** The file was opened with key `reapply:<id>` and no link, as if the link step had died. A Re-apply then answers that same file (`created:false`) and writes exactly one link and one audit line.
+- **Reminders.**
+  - A job given another firm's id tells 0. A firm id in upper case tells 2 (it is normalised). A payload that does not parse tells 0.
+  - On a closed file the job tells 0. After a reopen, a job still in the future tells again, which is correct.
+  - A second `sync` queues nothing.
+  - There is no LMIA decision correction (the general route answers `USE_LMIA_DECISION`), so "a job after a correction" cannot happen yet.
+- **Date edges.**
+  - `addMonths` clamps correctly: 31 Jan + 1 gives 28 Feb (29 Feb in 2028), 31 May + 9 gives 28 Feb, 29 Feb + 12 gives 28 Feb.
+  - 09:00 America/Toronto gives 14:00Z before the March and November changes and 13:00Z in between, both sides correct.
+- **Officer contact.**
+  - These give 422 with the field named: `on` before the submission (`CONTACT_BEFORE_SUBMISSION`), in the future (`CONTACT_IN_FUTURE`), and `respondBy` before `on`.
+  - These give 400: 2026-02-30, year +275760, 2001 characters, a NUL, whitespace only, an extra `firmId`, and an array body.
+  - 2000 Japanese characters and 1500 emoji give 201. An upper-case case id gives 201. 3 concurrent posts write 3 rows.
+  - A decided file gives 409 `ALREADY_DECIDED`, and its "Answer the officer" item becomes DONE. A withdrawn file gives 409 `CASE_CLOSED`. A withdrawn and reopened file, submitted and undecided, accepts the contact, which agrees with its `can.logContact`.
+- **NO_CHANNEL_ACTIVE.** These cases were checked:
+  - A channel that ends today counts as posted.
+  - A channel that starts tomorrow, or no channel at all, raises one MAJOR.
+  - `warnings/NO_CHANNEL_ACTIVE/acknowledge` with its fingerprint gives 200, and the warning then shows as passed.
+
+**The money questions (`questions-pr2.md`), judged:** all three are accurate and properly asked.
+- Q1: `contracts/library-corporate-rules.ts:41` TABLES has no fee table. Option (c), a fee line saying "not known" until there is a table, keeps every value out of the code.
+- Q2: `ports/client-money.ts:202-216` already sets the pattern: a new port interface beside `ClientMoneyPort`, because a required method would break every literal of that port. The proposed `ClientMoneyFeeOfferPort` follows it, and the lane's sign-off is correctly named.
+- Q3: `REFUSAL_ROOT_CAUSE` exists only as an answer list (`prisma/schema/library-corporate-rules.prisma:38`), and no column stores the chosen code. Option (a) is right.
+- Gap: none of the three mentions US-24's "Fee: awaiting request" item, or its MAJOR when a due date passes unpaid. That item needs no fee amount, so it could be built now.
+
+**About the code tested:** every run used the committed `87e4414c` code; the new cases' keys were `reapply:<id>`. After the last run (03:24 UTC), an uncommitted edit appeared in this working tree: `after.ts`, with the default key `reapply:<id>:<links+1>` and the stream lookup done only on copy, and `after-checks.ts`, with lapse end dates in the fingerprint. I did not test it.
+- From reading it: P2-S3's "later Re-apply answers the old file" would be fixed. A changed body sent under the same count would still be replayed silently.
+- P2-S1, S2 and C1 to C6 are untouched by it.

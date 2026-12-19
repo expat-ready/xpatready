@@ -45,7 +45,7 @@ const day = (d: Date) => d.toISOString().slice(0, 10);   // utc-day: @db.Date co
 
 const badText = (s: string) => [...s].some((ch) => { const n = ch.charCodeAt(0); return (n < 32 && n !== 9 && n !== 10 && n !== 13) || n === 127; });
 const plain = (max: number) => z.string().trim().min(1, "Fill this in.").max(max, `At most ${max} characters.`).refine((s) => !badText(s), "Plain text only.");
-const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A real date as YYYY-MM-DD.").refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && day(new Date(`${d}T00:00:00Z`)) === d && d >= "1900-01-01", "A real date as YYYY-MM-DD.");
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A real date as YYYY-MM-DD.").refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && day(new Date(`${d}T00:00:00Z`)) === d && d >= "1900-01-01" && d <= "2100-12-31", "A real date as YYYY-MM-DD.");   // break p2 C4: no year 9999
 
 /** POST …/corporate/officer-contacts (AG-17-37). `channel` is how the officer reached the firm, in words (the pack has
  *  no answer list for it yet). */
@@ -216,15 +216,20 @@ export class CorporateAfter {
 
   /** Why this file cannot be re-applied from (null: it can). AG-17-41: after a refusal or a withdrawal. */
   private async reapplyReason(tx: Tx, caseId: string): Promise<string | null> {
-    const d = await tx.caseDecision.findFirst({ where: { caseId }, orderBy: [{ recordedAt: "desc" }, { id: "desc" }], select: { kind: true, outcome: true } });
+    const d = await tx.caseDecision.findFirst({ where: { caseId }, orderBy: [{ recordedAt: "desc" }, { id: "desc" }], select: { kind: true, outcome: true, recordedAt: true } });
     if (!d || !(d.kind === "WITHDRAWAL" || (d.kind === "DECISION" && d.outcome === "REFUSED"))) return "Re-apply follows a refusal or a withdrawal.";
+    // Break p2 S2: a file reopened after its refusal or withdrawal is live work again, so no second live file is opened from it.
+    const reopened = await tx.moduleEvent.count({ where: { type: "case.reopened", subjectId: caseId, occurredAt: { gt: d.recordedAt } } });
+    if (reopened) return "This file was reopened after its refusal or withdrawal, so it is live again: carry on in it, or withdraw it first.";
     return null;
   }
 
   /** POST …/corporate/reapply (AG-17-41): a new LMIA file for the same employer, on the current release, linked to this
    *  one. The opening is CorporateSetup.openFile's (its checks, conflict gate and case.opened); the link is written after
-   *  it. The idempotency key defaults to one per earlier file, so a retry (or a second click) answers the same new file
-   *  and the link is written once. 201 with the new file. */
+   *  it. The idempotency key defaults to the earlier file and its count of re-applications, so a retry after a lost
+   *  answer (or a crash before the link) answers the same new file and the link is written once. Copied: the job details
+   *  and the number of positions; not yet the questionnaire answers and employer documents AG-17-41 also names
+   *  (questions-pr2.md, Question 4). 201 with the new file. */
   async reapply(ctx: StaffContext, caseId: string, body: unknown) {
     const b = parsed(CorpReapplyBody, body);
     const old = await this.run(async (tx) => {
@@ -232,19 +237,27 @@ export class CorporateAfter {
       const why = await this.reapplyReason(tx, c.id);
       if (why) conflict(`${why} This file has none.`, "NOT_REAPPLICABLE");
       if (!b.copyFromPrevious && !b.job) refuse("job", "Give the new file's job details, or copy them from this file.", "JOB_REQUIRED");
-      const combo = await tx.combination.findFirst({ where: { combinationKey: f.job.stream, workspaceId: await this.ws.id() }, select: { id: true } });
-      if (!combo) conflict("This file's stream is no longer released, so it cannot be copied. Open a new LMIA file instead.", "STREAM_NOT_RELEASED");
-      return { c, f, combinationId: combo!.id };
+      // Review p2 N2: the stream is looked up only when it is copied.
+      const combo = b.copyFromPrevious ? await tx.combination.findFirst({ where: { combinationKey: f.job.stream, workspaceId: await this.ws.id(), retiredAt: null }, select: { id: true } }) : null;   // break p2 C2
+      if (b.copyFromPrevious && !combo) conflict("This file's stream is no longer released, so it cannot be copied. Open a new LMIA file instead.", "STREAM_NOT_RELEASED");
+      // Review p2 N1: the default key counts the re-applications already linked, so a retry (or a second click before
+      // the first one finished) answers the same new file, and a later Re-apply opens another.
+      const done = await tx.corpCaseLink.count({ where: { toCaseId: c.id, kind: "REAPPLICATION_OF" } });
+      return { c, f, combinationId: combo?.id ?? null, done };
     });
     const j = old.f.job;
     const copied = { locationId: j.locationId, occupationRef: j.occupationRef, hourlyWageMinor: j.hourlyWageMinor, wageCurrency: j.wageCurrency, hoursPerWeek: Number(j.hoursPerWeek), overtimeRule: j.overtimeRule, duties: j.duties,
-      positionsRequested: j.positionsRequested, expectedStart: day(j.expectedStart), durationMonths: j.durationMonths, combinationId: old.combinationId,
+      positionsRequested: j.positionsRequested, expectedStart: day(j.expectedStart), durationMonths: j.durationMonths, ...(old.combinationId ? { combinationId: old.combinationId } : {}),
       ...(j.streamReason ? { streamReason: j.streamReason } : {}), ...(j.prevailingWageSource ? { prevailingWageMinor: j.prevailingWageMinor ?? undefined, prevailingWageSource: j.prevailingWageSource } : {}),
       ...(j.workforceTotal !== null && j.workforceLowWage !== null ? { workforce: { total: j.workforceTotal, lowWage: j.workforceLowWage } } : {}) };
     // Recruitment (channels, candidates) is never copied: a new file starts its advertising clock at "not started" (BR-8).
-    const open = { ...(b.copyFromPrevious ? copied : {}), ...(b.job ?? {}), clientActor: old.c.clientActorId, idempotencyKey: b.idempotencyKey ?? `reapply:${old.c.id}` };
+    const open = { ...(b.copyFromPrevious ? copied : {}), ...(b.job ?? {}), clientActor: old.c.clientActorId, idempotencyKey: b.idempotencyKey ?? `reapply:${old.c.id}:${old.done + 1}` };
     const opened = await this.setup.openFile(ctx, old.c.clientId, open);
     const newId = opened.case.id;
+    // Break p2 S3: a key that answered an existing file with other job details is refused, never replayed silently.
+    const want = open as Record<string, unknown>, got = opened.job as Record<string, unknown>;
+    const differs = !opened.created && ["locationId", "occupationRef", "hourlyWageMinor", "positionsRequested", "duties", "expectedStart", "durationMonths"].some((k) => k in want && String(want[k]) !== String(got[k]));
+    if (differs) conflict("This idempotency key already opened a re-application with other job details; nothing new was opened. Use a new key.", "IDEMPOTENCY_KEY_REUSED");
     await this.run(async (tx) => {
       await tx.$queryRaw`select id from runtime_case where id = ${newId}::uuid and firm_id = ${ctx.firmId}::uuid for update`;
       const had = await tx.corpCaseLink.findFirst({ where: { fromCaseId: newId, toCaseId: old.c.id, kind: "REAPPLICATION_OF" }, select: { id: true } });

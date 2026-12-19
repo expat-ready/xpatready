@@ -88,7 +88,7 @@ export class CorporateDecisionController {
   @Post("decision") @PermissionKeys("agent/case:record-decision")
   async decide(@Req() r: R, @Param("id") id: string, @Body() b: unknown) {
     const out = await this.svc.decide(staffOf(r), idOf(id, "LMIA file"), b);
-    if (out.decision.outcome === "APPROVED") await this.after.afterDecision(id);   // CS-98d part 2: arm the validity reminders once committed
+    if (out.decision.outcome === "APPROVED") await this.after.afterDecision(id.toLowerCase());   // break p2 S1: the stored id's case   // CS-98d part 2: arm the validity reminders once committed
     return out;
   }
 }

@@ -45,7 +45,7 @@ const { factsOf } = await import("../api/src/case-delivery/corporate/summary.ts"
 const { stepOf } = await import("../api/src/case-delivery/corporate/step.ts");
 const { CaseClose } = await import("../api/src/case-close.ts");
 const { CorporateAfter, ValidityReminders, VALIDITY_JOB } = await import("../api/src/case-delivery/corporate/after.ts");
-const { addMonths } = await import("../api/src/case-delivery/corporate/after-checks.ts");
+const { addMonths, validityOf } = await import("../api/src/case-delivery/corporate/after-checks.ts");
 const { FakeClock } = await import("../ports/clock.ts");
 const { fakeJobs } = await import("../ports/jobs.ts");
 const { fakeNotifications } = await import("../ports/notifications.ts");
@@ -310,6 +310,18 @@ try {
   v = await after(M1);
   ok("AG-17-38 fail (no warning when posted): with the channel posted again the MAJOR is gone", v.body?.warnings?.length === 0, v.body?.warnings);
   channel(M2, longAgo, weekAgo);
+  // Review p2 I1 (I2, I3c): an acknowledgement holds on a later read while the lapse lasts; a new lapse is a new warning.
+  let nw = (await after(M2)).body?.warnings ?? [];
+  r = await api(TA, "POST", `${D(M2)}/warnings/NO_CHANNEL_ACTIVE/acknowledge`, {});
+  const nwb = (await after(M2)).body?.warnings ?? [];
+  ok("review p2 I2 pass: the MAJOR is acknowledged in one click (200) and stays passed on a later read while the same lapse lasts",
+    nw.length === 1 && !nw[0].passed && r.status === 200 && nwb.length === 1 && !!nwb[0].passed && nwb[0].fingerprint === nw[0].fingerprint, [nw, r.status, nwb]);
+  channel(M2, weekAgo, null);
+  const back = (await after(M2)).body?.warnings ?? [];
+  sql(`update corp_recruitment_channel set end_on = '${yesterday}' where case_id = '${M2}' and end_on is null`);
+  nw = (await after(M2)).body?.warnings ?? [];
+  ok("review p2 I2 fail: posted again and then ended again, the warning is open again (a new lapse, never covered by the old acknowledgement)",
+    back.length === 0 && nw.length === 1 && !nw[0].passed && nw[0].fingerprint !== nwb[0].fingerprint, [back, nw]);
 
   // ---------------------------------------------------------------------------------------------- validity clock and its reminder (AG-17-40)
   const fixed = new FakeClock(new Date());
@@ -329,6 +341,9 @@ try {
   ok("AG-17-40 fail: the closing warning does not stay once decided (no NO_CHANNEL_ACTIVE after the decision)", v.body?.warnings?.length === 0, v.body?.warnings);
   r = await api(TA, "GET", `${D(G)}/after`);
   ok("AG-17-40 fail: a stream whose release has no validity rule reads \"not known\" and arms no job", r.body?.validity?.state === "NOT_KNOWN" && /not known/i.test(r.body?.validity?.words) && !vjobs.jobs.some((j) => j.key.includes(G)), r.body?.validity);
+  const sampleClock = validityOf([{ ...RULES2[0], validity: [{ ...S2, length: 9, unit: "MONTHS", reminder_days: [30, 7] }] }] as never, K2, today, today);
+  ok("review p2 I3a fail: a Sample validity row gives the end date but arms no reminder (P-412 F13 (b)), and says so",
+    sampleClock.state === "RUNNING" && sampleClock.endsOn === addMonths(today, 9) && sampleClock.sample === true && sampleClock.reminders.length === 0 && /Sample rule: no reminder/.test(sampleClock.words), sampleClock);
   const team = sql(`select count(*) from case_team_member t join platform_staff s on s.actor_id = t.user_id and s.firm_id = '${FA}' where t.case_id = '${M1}' and t.ended_at is null and t.role in ('OFFICER', 'LEAD_REPRESENTATIVE')`);
   const first = keys.sort((a, b) => a.runAt.getTime() - b.runAt.getTime())[0];
   const n0 = notes.sent().length;
@@ -340,6 +355,8 @@ try {
   const told = notes.sent().slice(n0);
   ok("AG-17-40 pass (reminder fires once at the lead time, fixed clock): nothing a minute before; at the 30-day lead time the officer and lead representative are told once each (kind case-milestone-deadline, item the file)",
     early === 0 && Number(team) >= 1 && told.length === Number(team) && told.every((n) => n.kind === "case-milestone-deadline" && n.item.kind === "case" && n.item.id === M1) && vjobs.jobs.find((j) => j.key === first.key)?.status === "done", { early, team, told });
+  const FB = sql(`select id from platform_firm where key = 'sample-solo'`);
+  ok("CS-W3 (review p2 I1) fail: the same reminder job carrying firm B's id tells nobody", !!FB && (await vr.run({ ...vjobs.jobs.find((j) => j.key === first.key)!, firmId: FB })) === 0, FB);
   const again = await vr.sync(M1);
   ok("AG-17-40 fail (never twice): syncing again queues no job for a key already used", again.length === 0 && vjobs.jobs.filter((j) => j.key === first.key).length === 1, again);
   r = await api(TA, "POST", `/runtime/cases/${M1}/close`, { reason: "Sample: work done" });
@@ -359,15 +376,39 @@ try {
   r = await api(TB, "POST", `${D(J)}/reapply`, { copyFromPrevious: true });
   ok("AG-17-41 fail: firm B's staff on firm A's refused file → 404", r.status === 404, r.status);
   const casesBefore = count(`select count(*) from runtime_case where client_id = '${CA}'`);
-  r = await api(TA, "POST", `${D(J)}/reapply`, { copyFromPrevious: true });
+  r = await api(TA, "POST", `${D(J)}/reapply`, { copyFromPrevious: true, idempotencyKey: `reapply-${run}-1` });
   const N = r.body?.case?.id as string;
   ok("AG-17-41 pass (re-apply creates a new file linked to the earlier one): 201, a new LMIA file with J's job copied (occupation, wage, 4 Requested positions), no channel copied, one REAPPLICATION_OF link to J, one audit line",
     r.status === 201 && !!N && N !== J && r.body?.reapplicationOf?.caseId === J && sql(`select hourly_wage_minor || ':' || occupation_ref || ':' || positions_requested from corp_job where case_id = '${N}'`) === sql(`select hourly_wage_minor || ':' || occupation_ref || ':' || positions_requested from corp_job where case_id = '${J}'`)
       && positions(N).every((p) => p === "REQUESTED:-") && positions(N).length === 4 && count(`select count(*) from corp_recruitment_channel where case_id = '${N}'`) === 0
       && count(`select count(*) from corp_case_link where from_case_id = '${N}' and to_case_id = '${J}' and kind = 'REAPPLICATION_OF'`) === 1 && audits(N, "lmia_file.reapplied") === 1 && count(`select count(*) from runtime_case where client_id = '${CA}'`) === casesBefore + 1, [r.status, r.body?.code, N]);
-  r = await api(TA, "POST", `${D(J)}/reapply`, { copyFromPrevious: true });
-  ok("AG-17-41 fail (never two files from one click): the same Re-apply again answers the same new file, still one link and one new case",
+  r = await api(TA, "POST", `${D(J)}/reapply`, { copyFromPrevious: true, idempotencyKey: `reapply-${run}-1` });
+  ok("AG-17-41 fail (never two files from one request): the same Re-apply again with its key answers the same new file, still one link and one new case",
     r.status < 300 && r.body?.case?.id === N && count(`select count(*) from corp_case_link where to_case_id = '${J}' and kind = 'REAPPLICATION_OF'`) === 1 && count(`select count(*) from runtime_case where client_id = '${CA}'`) === casesBefore + 1, [r.status, r.body?.case?.id]);
+  // Review p2 I3b: a crash between the opening and the link; the retry answers the same new file and links it once.
+  const svcA = app.get(CorporateAfter);
+  let calls = 0;
+  Object.assign(svcA, { beforeCommit: async () => { if (++calls === 2) throw new Error("test: crash before the link commits"); } });
+  const crashed = await api(TA, "POST", `${D(H)}/reapply`, { copyFromPrevious: true });
+  delete (svcA as unknown as { beforeCommit?: unknown }).beforeCommit;
+  const orphan = sql(`select id from runtime_case where client_id = '${CA}' and id not in (select from_case_id from corp_case_link) order by created_at desc limit 1`);
+  const linksH0 = count(`select count(*) from corp_case_link where to_case_id = '${H}'`);
+  r = await api(TA, "POST", `${D(H)}/reapply`, { copyFromPrevious: true });
+  ok("review p2 I3b pass: after a crash before the link (500, the new file opened, no link), the retry answers that same file and writes one link",
+    crashed.status === 500 && linksH0 === 0 && r.status < 300 && r.body?.case?.id === orphan && count(`select count(*) from corp_case_link where to_case_id = '${H}' and kind = 'REAPPLICATION_OF'`) === 1, [crashed.status, linksH0, r.status, r.body?.case?.id, orphan]);
+  // Review p2 N1: a later Re-apply from the same file (no key) opens another file, as the read's can: true says.
+  const before2 = count(`select count(*) from runtime_case where client_id = '${CA}'`);
+  r = await api(TA, "POST", `${D(J)}/reapply`, { copyFromPrevious: true });
+  ok("review p2 N1 pass: a later Re-apply from J opens a second new file (never silently the first one), two links to J",
+    r.status === 201 && r.body?.case?.id !== N && count(`select count(*) from corp_case_link where to_case_id = '${J}' and kind = 'REAPPLICATION_OF'`) === 2 && count(`select count(*) from runtime_case where client_id = '${CA}'`) === before2 + 1, [r.status, r.body?.case?.id]);
+  r = await api(TA, "POST", `${D(J)}/reapply`, { copyFromPrevious: true, idempotencyKey: `reapply-${run}-1`, job: { hourlyWageMinor: 9999 } });
+  ok("break p2 S3 fail: the same key with other job details → 409 IDEMPOTENCY_KEY_REUSED, never the old file silently", r.status === 409 && r.body?.code === "IDEMPOTENCY_KEY_REUSED", r.body);
+  r = await api(TA, "POST", `${D(R2)}/reapply`, { copyFromPrevious: true });
+  ok("break p2 S2 fail: a withdrawn file that was reopened (live again) → 409 NOT_REAPPLICABLE, nothing opened", r.status === 409 && r.body?.code === "NOT_REAPPLICABLE" && /reopened/.test(r.body?.detail), r.body);
+  await fixed.set(new Date());   // back to today (the reminder checks above moved the clock months ahead)
+  r = await api(TA, "POST", `${D(M2.toUpperCase())}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 2 });
+  ok("break p2 S1 pass: an approval sent with the file's id in upper case arms its reminders under the stored id",
+    r.status === 201 && vjobs.jobs.filter((j) => j.name === VALIDITY_JOB && j.key.includes(M2)).length === 2 && !vjobs.jobs.some((j) => j.key.includes(M2.toUpperCase())), vjobs.jobs.filter((j) => j.key.toLowerCase().includes(M2)).map((j) => j.key));
   v = await after(J);
   const vN = await after(N);
   ok("AG-17-41 pass: each file's read names the other (re-applied as / re-application of); the withdrawn file H may be re-applied from too",
