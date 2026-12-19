@@ -29,9 +29,10 @@ All five send plain text only through MailPort → MessagesMail → MessagePort.
    * Firm emails without an action (byte for byte the same branch of the layout).
    * Escaping: every value is a React text node or attribute.
 3. **The five emails pass their own link as the action:** "Confirm your email", "Open your invitation" (Owner and team), "Set your password", and for our staff's invite "Set your password" / "Set a new password".
-4. **One name:**
-   * "Expat Ready" in the subjects and words of the sign-up verification and our staff's invite (they said "ExpatReady"). The firm emails already say "Expat Ready".
-   * A platform account email's layout header and "Sent by" line read "Expat Ready" (`PLATFORM_BRAND_NAME`). This is for every platform account email: one product name.
+4. **One name: "ExpatReady", one word, in every email** (the founder, 19 Dec, P-1123; this replaces the earlier "Expat Ready"):
+   * The From name (`PLATFORM_ACCOUNT_NAME`), and a platform account email's layout header and "Sent by" line (`PLATFORM_BRAND_NAME`).
+   * The subjects and words of the sign-up verification, the "already have an account" email, our staff's invite, the invitations and set-password emails, and the calendar's broken-connection email.
+   * Not changed: screen text (DOORLESS, the WhatsApp screen lines), the fake mailbox and calendar pages, and the calendar PRODID.
    * Not renamed: screens, sign-in keys, the passkey name, the authenticator label.
 5. **The logo:** firm emails already draw the firm's logo when set (`emailBrandOf`). Platform account emails have no firm, so no logo.
 
@@ -42,12 +43,18 @@ All five send plain text only through MailPort → MessagesMail → MessagePort.
   * a firm name, label and link with HTML shown as text; a `javascript:` link or a bare word draws no button (L7);
   * the HTML body's link line;
   * each email's subject, words and button;
-  * no "ExpatReady";
+  * no "Expat Ready" in any email (L5, which also checks the calendar's broken-connection email);
   * pictures at 390 and 600 px in `product/screens/MAIL-LOOK/design/after/`.
-* The email suites: pf5v, pf5cog, pf19r, pf19r_every_sender, pf19p, pf13, pf117, pf4bs, pf4c and pl10. Tests that matched the old subjects now read "Your Expat Ready …".
+* The email suites: pf5v, pf5cog, pf19r, pf19r_every_sender, pf19p, pf13, pf117, pf4bs, pf4c and pl10. Tests that matched the subjects read "Your ExpatReady …".
 
 ## Questions for the tech lead
-1. The **sender name** of platform account emails stays "ExpatReady" (`PLATFORM_ACCOUNT_NAME`, the From display name), because the brief says the sender does not change. Should it read "Expat Ready" too? It is one constant.
+1. ~~The **sender name** of platform account emails: "ExpatReady" or "Expat Ready"?~~ **Answered:** the founder chose "ExpatReady", one word, for every email (P-1123). P-1123 has no row in `product/DECISIONS.md` yet; it needs a records PR.
+
+## Results (head 0d109feabb, main 46e4a78d17 joined)
+* gates, static sweeps, plain words: green; typecheck: no new errors.
+* mail_look 24/24, pf19r_every_sender 23, pf19r_senders 27, pf19p 68, pf5v 28, pf5cog 25, pf5s1 54/54, pl10 81, ij2 32, fo3s4 70, pf117 (invites 38, staff 61/61, handover 34), qa1077 (22, 6).
+* Round 4 (fresh Opus reviewer, whole head 0d109feabb): **Approve**, 0 Important, 3 nits (a stale comment in `link-text.ts`, this body's wording, now rewritten, and a step label in `check_mail_look.ts`). Record: `screens/MAIL-LOOK/review-4.md`.
+* Still left out, as before: the "new code" email of #7817 needs the button; round 1's N2 (the button after the closing line).
 
 ## Results (head 1c48921f4f)
 **What changed after the plan** (review and suites):
