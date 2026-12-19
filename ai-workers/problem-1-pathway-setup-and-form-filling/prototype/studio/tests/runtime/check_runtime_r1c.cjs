@@ -405,7 +405,9 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   }
 
   // ── 4. R1d: forms filled from declared and confirmed answers (P-411); never overwritten (RT-13…RT-16)
-  await o.goto(`${BASE}/cases/${caseId}`); await idle(o);
+  // UI-9: Prepare application is on the Forms tab; the Agent view (the person tabs) on People. A tab link swaps the panel.
+  const toTab = async (key) => { await o.locator(`[data-case-tabs] [data-case-tab="${key}"]`).first().click(); await o.locator(`[data-case-tabs] [aria-current=page][data-case-tab="${key}"]`).waitFor(); await idle(o); };
+  await o.goto(`${BASE}/cases/${caseId}/forms`); await idle(o);
   const forms = o.locator("section", { has: o.getByRole("heading", { name: "Prepare application", exact: true }) });
   const imm = forms.getByRole("listitem").filter({ has: o.getByRole("heading", { name: /IMM 5257 for Sample Applicant C/ }) });
   step("forms (QA-301): IMM 5257 for the principal says what a copy made now writes, \"Declared or confirmed answers\", and what blocks filing", await shows(imm.getByText(/Declared or confirmed answers for \d+ of \d+ form fields/)) && await shows(forms.getByText("The forms to file, filled from declared and confirmed answers.")) && await shows(imm.getByText(/facts? to answer or confirm before filing|Facts confirmed/)));
@@ -448,6 +450,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   // says it for the principal's education in the Agent view, then confirms the section.
   const edu = o.locator("section").filter({ has: o.getByRole("heading", { name: "Education history" }) }).filter({ hasText: "for Sample Applicant C" });
   step("M3 agent: the blocking list names the empty group (\"Entries in … : add them, or say none apply\")", await shows(imm.getByText(/Entries in "Education history": add them, or say none apply \(Sample Applicant C\): not answered/)));
+  await toTab("people");
   await o.getByRole("tab", { name: /^Sample Applicant C(?!'s )/ }).click();
   await edu.getByRole("button", { name: "None apply" }).click();
   step("M3 agent pass (P-72): the officer's \"none apply\" waits for Confirm section", await shows(edu.getByText("None apply", { exact: true })) && await shows(edu.getByText("Entered by staff · to confirm", { exact: true })));
@@ -456,6 +459,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await edu.getByRole("button", { name: /Confirm section/ }).click(); await idle(o);
   step("M3 agent pass: Confirm section confirms it", await shows(edu.getByText("Confirmed", { exact: true })));
   await state(o, "case-view-group-none-apply", [1440]);
+  await toTab("forms");
   // C4.4 part 2 (P-47 tier 2): the visit still ends before it starts, and a fired section check keeps IMM 5257 from being
   // ready to file, in its words; the officer puts the dates in order (saving was never blocked, P-71).
   {
@@ -523,12 +527,14 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   await lockBtn.click();
   step("forms RT-16 pass: locking asks first, then shows the copy as Filed", await shows(imm.getByText("Filed", { exact: true })) && await gone(imm.getByRole("button", { name: "Filed" })));
   step("review M5 pass: after locking, the focus is on the form's heading, not lost to the page", await eventually(() => focused(imm.getByRole("heading", { name: /IMM 5257 for Sample Applicant C/ }))));
+  await toTab("people");
   await o.getByRole("tab", { name: /^The application/ }).click();
   await visitSec.getByRole("button", { name: /^Edit When will the visit end/ }).click();
   const endEdit2 = o.getByRole("dialog").getByRole("group", { name: /visit end/ });
   await endEdit2.getByLabel("Day").fill("30"); await endEdit2.getByLabel("Month").fill("7");
   await o.getByRole("dialog").getByRole("button", { name: "Save" }).click(); await gone(o.getByRole("dialog"));
   await visitSec.getByRole("button", { name: /Confirm section/ }).click(); await idle(o);
+  await toTab("forms");
   step("forms RT-15 pass: after the visit end changes, the filed copy is stale, names the fact and keeps its file", await shows(imm.getByText(/Stale · Filed/)) && await shows(imm.getByText(/Facts changed after this copy was locked; the locked file is kept as it was\. Added, changed or removed: When will the visit end\?/)));
   await state(o, "forms-stale", [1440, 1024]);
   await imm.getByRole("button", { name: "Generate a new copy" }).click();
@@ -545,7 +551,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   // also timed inside the page (pointer down to the heading); the two must agree, so the measure times the app.
   const settled = (p) => p.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity), undefined, { timeout: WAIT });
   const best = async (p, view, reset) => { await reset(); await view(); const all = []; for (let i = 0; i < 3; i++) { await reset(); await settled(p); const t = Date.now(); await view(); all.push(Date.now() - t); } return { ms: Math.min(...all), all }; };
-  const caseView = (p) => async () => { await p.goto(`${BASE}/cases/${caseId}`); await p.getByRole("heading", { name: "Application details" }).waitFor(); };
+  const caseView = (p) => async () => { await p.goto(`${BASE}/cases/${caseId}/people`); await p.getByRole("heading", { name: "Application details" }).waitFor(); };
   const inPage = [];
   const personTab = (p) => async () => {
     await p.evaluate(() => { window.__tab0 = null; addEventListener("pointerdown", () => { window.__tab0 = performance.now(); }, { capture: true, once: true }); });
