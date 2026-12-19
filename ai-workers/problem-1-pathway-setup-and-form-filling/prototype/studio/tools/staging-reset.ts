@@ -332,15 +332,17 @@ export function realSteps(db: PrismaClient, url: string, sessions: ContentSessio
       const vvLine = vv && vvOthers && !(vvReleases >= 2 && vvLive) ? `Visitor visa program: ${vv.label} here, worked on by someone other than the three content staff (a real run refuses it, for a person to look)` : !vv ? "Visitor visa program: not here (a real run loads it with releases 1 and 2)" : vvReleases >= 2 && vvLive ? `Visitor visa program: ${vv.label} here with ${vvReleases} releases (a real run changes nothing)` : vvRetired ? `Visitor visa program: ${vv.label} here, retired (a real run refuses it, for a person to look)` : vvReleases === 0 ? `Visitor visa program: ${vv.label} here as a draft with no release${vvSubmitted ? " (a submission waiting)" : " and no submission"} (a real run carries on from it to releases 1 and 2, unless someone else worked on it)` : vvReleases === 1 && vvLive ? `Visitor visa program: ${vv.label} here with release 1 only (a real run makes release 2, unless someone else worked on it)` : `Visitor visa program: ${vv.label} here with ${vvReleases} release${vvReleases === 1 ? "" : "s"}${vvLive ? "" : ", none released now"} (a real run refuses it, for a person to look)`;
       // review I1: undecided work the program steps would decide makes a real run wait (refused before any write)
       const ws = await db.workspace.findUnique({ where: { key: process.env.STUDIO_WORKSPACE_KEY || "demo" }, select: { id: true } });
-      const { lackingSources, storedReadingProblem, undecidedWork } = await import("../api/src/demo.ts");
+      const { draftSetUp, lackingSources, storedReadingProblem, undecidedWork } = await import("../api/src/demo.ts");
       const author = await db.platSystemStaff.findFirst({ where: { email: CONTENT_EMAIL_OF.author }, select: { id: true } });   // the step's own author: their waiting changes are its own
       const waits = ws && !(vvReleases >= 2 && vvLive) ? await undecidedWork(db as never, ws.id, author ? `ourstaff:${author.id.toLowerCase()}` : undefined) : [];
       // fresh review I1, break M1 and M2: with no form reader installed, what would start it anyway makes a real run refuse first
       const noReader = ws && !readerInstalled() && !(vvReleases >= 2 && vvLive) && !(vvReleases === 1 && vvLive) ? await storedReadingProblem(db as never, ws.id, vv?.id ?? null) : null;
       // Lead 21 on #7865: the dry run says one thing; a refusal by the step's own state test (vvLine) comes first, as in a real run
       const lacking = vv && vvReleases === 0 && !noReader ? await lackingSources(db as never, vv.id) : [];
+      const unfinished = vv && ws && vvReleases === 0 && !noReader && !lacking.length ? (await draftSetUp(db as never, ws.id)).unfinished : false;
       const vvSays = noReader && !/a real run refuses it/.test(vvLine) ? `Visitor visa program: a real run refuses it before any write: no form reader is installed here and ${noReader}`
-        : lacking.length && /a real run carries on from it/.test(vvLine) ? vvLine.replace("a real run carries on from it", `a real run takes in the ${lacking.length} listed files its draft lacks (${lacking.join(", ")}), then carries on from it`) : vvLine;
+        : lacking.length && /a real run carries on from it/.test(vvLine) ? vvLine.replace("a real run carries on from it", `a real run takes in the ${lacking.length} listed files its draft lacks (${lacking.join(", ")}), then carries on from it`)
+        : unfinished && /a real run carries on from it/.test(vvLine) ? vvLine.replace("a real run carries on from it", "a real run sets its draft up again (its last set-up stopped before it finished), then carries on from it") : vvLine;
       return [`Sample firms here: ${firms.map((f) => f.key).sort().join(", ") || "none"}`, ...released, vvSays, ...(waits.length ? [`Visitor visa program: a real run waits (refused before any write) while this undecided work is here: ${waits.join("; ")}`] : [])];
     },
   };

@@ -88,6 +88,7 @@ const { IDENTITY_PORT, PlatformIdentity } = await import("../api/src/platform/id
 const { SystemIdentity } = await import("../api/src/platform/system-identity/service.ts");
 const { contentActorOf } = await import("../api/src/platform/system-identity/content-staff.ts");
 const { checkedInventoryProblem, readerInstalled } = await import("../api/src/sources.ts");
+const { Ai } = await import("../api/src/ai.ts");
 const { inventoryOf } = await import("../api/src/demo-read-ahead.ts");
 const { PY, ROOT } = await import("../api/src/core.ts");
 const { Demo } = await import("../api/src/demo.ts");
@@ -176,12 +177,28 @@ try {
     const batchesH = sql(`select count(*) from ai_batch where idempotency_key like '%draft-taken-in%'`), relH = sql(`select count(*) from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`);
     sql(`delete from intake_item where id = '${held}'`);   // test setup: the person decided it
     ok("S. (b) a lacking file the intake does not attach stops step e in words before the finder and field-map replays (no run key used, no release)", /could not be attached \(imm5257e\.pdf: Already waiting for a person.*No later step ran/.test(saidH) && batchesH === batches0 && relH === "0", { saidH: saidH.slice(0, 400), batches0, batchesH, relH });
+    // break r3-M1: a set-up again that stops between its take-in and its field-map replay (here the replay's launch throws
+    // once, as a stopped task would) leaves every file attached; with no reader the next run refuses it before any write
+    // ("stopped before it finished"), and with a reader the retry sets it up again and finishes (below)
+    const ai = app.get(Ai, { strict: false }) as { launch: (...a: unknown[]) => Promise<unknown> };
+    const launch = ai.launch.bind(ai);
+    ai.launch = async () => { ai.launch = launch; throw new Error("stopped on purpose before the field-map replay (test)"); };
+    const saidM = await reset.loadProgram(app, sessions).then((x) => `ran: ${x.join(" | ")}`, (e: Error) => e.message);
+    ai.launch = launch;
+    const lackM = sql(`select count(*) from source_attachment a join combination c on c.id = a.combination_id where c.combination_key = 'vv.single'`);
+    unlinkSync(toolsLink);
+    const cm = counts(), dryM = (await steps.survey()).filter((l) => l.startsWith("Visitor visa program:"));
+    const saidM2 = await reset.loadProgram(app, sessions).then(() => "ran", (e: Error) => e.message);
+    ok("S. (b) a set-up stopped between its take-in and its replays: with no reader, the next run refuses it before any write; the dry run says so, once", /stopped on purpose before the field-map replay/.test(saidM) && /no form reader is installed here.*draft was being set up again and stopped before it finished.*Nothing was changed/.test(saidM2) && counts() === cm && dryM.length === 1 && /a real run refuses it before any write: .*stopped before it finished/.test(dryM[0]), { saidM: saidM.slice(0, 300), lackM, saidM2, dryM });
+    symlinkSync(readerTools, toolsLink);
+    const dryR = (await steps.survey()).filter((l) => l.startsWith("Visitor visa program:"));
+    ok("S. (b) with the reader back, the dry run says a real run sets the draft up again (once)", dryR.length === 1 && /a real run sets its draft up again \(its last set-up stopped before it finished\)/.test(dryR[0]), dryR);
     const dryB = await steps.survey(), others0 = others(), streamsB = streamsPrint(), people0 = people();
     const saidB = await reset.loadProgram(app, sessions).then((x) => x.join(" | "), (e: Error) => `refused: ${e.message}`);
     const relB = sql(`select coalesce(string_agg(r.version || '#' || r.status, ';' order by r.version), '') from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`);
     const formsB = sql(`select count(*) from combination_form f join combination c on c.id = f.combination_id where c.combination_key = 'vv.single'`);
     ok("S. (b) a reader present for step e: the dry run says it takes in the draft's listed files first; step e takes them in, then releases 1 and 2",
-      readerInstalled() && vvLines(dryB).length === 1 && /a real run takes in the \d+ listed files its draft lacks/.test(vvLines(dryB)[0]) && /^Visitor visa program: Visitor visa released \(releases 1 and 2/.test(saidB) && /^1#SUPERSEDED;2#RELEASED$/.test(relB) && Number(formsB) >= 3, { dryB: vvLines(dryB), saidB: saidB.slice(0, 600), relB, formsB });
+      readerInstalled() && vvLines(dryB).length === 1 && /a real run (takes in the \d+ listed files its draft lacks|sets its draft up again)/.test(vvLines(dryB)[0]) && /^Visitor visa program: Visitor visa released \(releases 1 and 2/.test(saidB) && /^1#SUPERSEDED;2#RELEASED$/.test(relB) && Number(formsB) >= 3, { dryB: vvLines(dryB), saidB: saidB.slice(0, 600), relB, formsB });
     const openB = await openable();
     ok("S. (b) the firm's openable lists \"Visitor visa\" with startable: true", vvStartable(openB), openB);
     ok("S. (b) the five streams and the other five combinations unchanged; no case, client, party, firm staff or firm added", streamsPrint() === streamsB && others() === others0 && people() === people0, { streams: [streamsB, streamsPrint()], others: [others0, others()] });

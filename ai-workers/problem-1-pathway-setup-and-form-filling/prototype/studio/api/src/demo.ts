@@ -119,10 +119,11 @@ type SampleFile = { pathways: { key: string; label: string; type: "INDIVIDUAL" |
  *  step 030 takes the committed reading of irm0002e.pdf only when its SHA-256 holds (checkedInventoryProblem); the intake
  *  starts the reader for a file the library does not hold (intake.ts, read_form_identity.py); and the replayed AI draft
  *  starts it again for a form whose reading failed (Sources.runDraftStep). Also the dry run's read. */
-export async function storedReadingProblem(db: Pick<Db, "formEdition" | "sourceAttachment">, workspaceId: string, combinationId: string | null): Promise<string | null> {
+export async function storedReadingProblem(db: Pick<Db, "formEdition" | "sourceAttachment" | "auditEvent">, workspaceId: string, combinationId: string | null): Promise<string | null> {
   if (!combinationId) return "the Visitor visa is not here yet, and loading it from nothing reads its official forms";
   const lacking = await lackingSources(db, combinationId);
   if (lacking.length) return `the Visitor visa's draft lacks ${lacking.length} of its listed files (${lacking.join(", ")}), and taking them in reads them`;
+  if ((await draftSetUp(db, workspaceId)).unfinished) return "the Visitor visa's draft was being set up again and stopped before it finished, and finishing it reads its forms";
   const problem = checkedInventoryProblem("irm0002e.pdf");
   if (problem) return problem;
   const sha = (JSON.parse(readFileSync(inventoryOf("irm0002e.pdf"), "utf8")) as { summary: { sha256: string } }).summary.sha256;
@@ -131,6 +132,16 @@ export async function storedReadingProblem(db: Pick<Db, "formEdition" | "sourceA
   const failed = await db.sourceAttachment.findFirst({ where: { combinationId, officialFile: "irm0002e.pdf", status: "READ_FAILED" }, select: { id: true } });
   if (failed) return "the reading of irm0002e.pdf failed before, and the step would start the reader again for it";
   return null;
+}
+
+/** SE-5b (break r3-M1 on #7865): setting a draft up again is marked by a "started" and a "finished" line in the trail
+ *  (entity "program draft set-up"); a "started" with no "finished" after it is a set-up that stopped partway (between its
+ *  take-in and its replays), which the next run sets up again. `attempts` numbers the replays' run keys, so each attempt
+ *  replays afresh. */
+export const DRAFT_SET_UP = "program draft set-up";
+export async function draftSetUp(db: Pick<Db, "auditEvent">, workspaceId: string, key = "vv.single"): Promise<{ attempts: number; unfinished: boolean }> {
+  const lines = await db.auditEvent.findMany({ where: { workspaceId, entity: DRAFT_SET_UP, entityKey: key, action: { in: ["started", "finished"] } }, orderBy: { at: "asc" }, select: { action: true } });
+  return { attempts: lines.filter((l) => l.action === "started").length, unfinished: lines.at(-1)?.action === "started" };
 }
 
 /** SE-5b (Lead 21 on #7865): the Visitor visa's listed official files (samples/wave1.json) not attached to its draft. A
@@ -431,7 +442,7 @@ export class Demo implements OnModuleInit {
    *  answer replayed through the one door (insertProposals) as waiting proposals. No live AI call, no release, no
    *  library row written directly: the library fills only when people accept and a second person approves (PL-16c:
    *  IRCC's cited country lists, official values from IMM 5257 (09-2023) per P-170, the one listed P-149 exception). */
-  private async loadSix(actor: Actor, workspaceId: string, t0: number, log: string[], opts: { swap?: Record<string, string>; only?: string; draft?: string } = {}) {
+  private async loadSix(actor: Actor, workspaceId: string, t0: number, log: string[], opts: { swap?: Record<string, string>; only?: string; draft?: string; attempt?: number } = {}) {
     // SE-5b (Lead 21 on #7865): with `draft` (and `only`), that combination's existing draft is set up again in place of
     // a new one: setUp takes in only the listed files it lacks, and the rest of the load (the finder replay, its own
     // run key; the field-map replay) runs for it as for a new one.
@@ -512,7 +523,7 @@ export class Demo implements OnModuleInit {
     for (const c of made) {
       if (!c.page) { finder.push({ combination: c.label, status: "NO_PAGE", message: "No canada.ca application page: an employer files it online (Sample)." }); continue; }
       const plan = await this.finder.plan(c.id, { mode: "replay", pageUrl: c.page });
-      const run = await this.finder.launch(actor, c.id, { mode: "replay", pageUrl: c.page, planSha256: plan.plan_sha256, idempotencyKey: `sample-six-finder-${c.id}${opts.draft ? "-draft-taken-in" : ""}` });
+      const run = await this.finder.launch(actor, c.id, { mode: "replay", pageUrl: c.page, planSha256: plan.plan_sha256, idempotencyKey: `sample-six-finder-${c.id}${opts.draft ? `-draft-taken-in-${opts.attempt ?? 1}` : ""}` });
       const done = await timed("form finder replay", () => this.settled(run.id));
       finder.push({ combination: c.label, status: done.status, message: done.message ?? "" });
       log.push(`  form finder (saved AI answers, US$0) on ${c.label}: ${done.status.toLowerCase()}${done.message ? `: ${done.message.slice(0, 200)}` : ""}`);
@@ -524,7 +535,7 @@ export class Demo implements OnModuleInit {
     const waiting = plan.targets.filter((t) => t.action !== "reuse_saved_output" && t.action !== "skip").map((t) => t.source);
     let drafts: { status: string; message: string } = { status: "NONE", message: "No saved AI answer matched these forms." };
     if (replay.length) {
-      const b = await this.ai.launch(actor, { scope: { kind: "catalogue", ids: made.map((m) => m.id) }, mode: "REPLAY", idempotencyKey: `sample-six-drafts-${workspaceId}${opts.draft ? `-${opts.only}-draft-taken-in` : ""}`, planSha256: plan.plan_sha256 });
+      const b = await this.ai.launch(actor, { scope: { kind: "catalogue", ids: made.map((m) => m.id) }, mode: "REPLAY", idempotencyKey: `sample-six-drafts-${workspaceId}${opts.draft ? `-${opts.only}-draft-taken-in-${opts.attempt ?? 1}` : ""}`, planSha256: plan.plan_sha256 });
       drafts = await timed("field-map replay (review queue)", () => this.settled(b.id!));
     }
     const proposals = await this.db.proposalItem.count({ where: { workspaceId, status: "waiting" } });
@@ -708,10 +719,17 @@ export class Demo implements OnModuleInit {
       // replays), in place of a new one; a file still not attached stops the step there, in words, before any program step.
       // (With no reader installed this was refused above, before any write.)
       const lacking = carry?.from === "draft" ? await lackingSources(this.db, carry.six.combinations[0].id, key) : [];
-      if (lacking.length) log.push(`${carry!.six.combinations[0].label}: its draft lacks ${lacking.length} of its listed files (${lacking.join(", ")}); set up again by the six's own load`);
-      const six = carry && !lacking.length ? carry.six : await this.loadSix(people.author, workspaceId, t0, log, { only: key, ...(lacking.length ? { draft: carry!.six.combinations[0].id } : {}) });
-      const still = lacking.length ? await lackingSources(this.db, six.combinations[0].id, key) : [];
+      // break r3-M1: a set-up again that stopped partway (all files attached, its replays not run) is set up again too
+      const marks = carry?.from === "draft" ? await draftSetUp(this.db, workspaceId, key) : { attempts: 0, unfinished: false };
+      const again = lacking.length > 0 || marks.unfinished;
+      if (again) {
+        log.push(`${carry!.six.combinations[0].label}: ${lacking.length ? `its draft lacks ${lacking.length} of its listed files (${lacking.join(", ")})` : "its draft's last set-up stopped before it finished"}; set up again by the six's own load`);
+        await this.audit.log(workspaceId, people.author.id, "started", DRAFT_SET_UP, key, `${people.author.name} started setting up ${carry!.six.combinations[0].label}'s draft again (attempt ${marks.attempts + 1}; SE-5b; Sample)`);
+      }
+      const six = carry && !again ? carry.six : await this.loadSix(people.author, workspaceId, t0, log, { only: key, ...(again ? { draft: carry!.six.combinations[0].id, attempt: marks.attempts + 1 } : {}) });
+      const still = again ? await lackingSources(this.db, six.combinations[0].id, key) : [];
       if (still.length) fail(`The Visitor visa program step stops: its draft lacked ${lacking.length} of its listed files and ${still.length} could not be attached (${still.join(", ")}; ${(six as { missing?: { code: string; why: string }[] }).missing?.map((m) => `${m.code}: ${m.why}`).join("; ").slice(0, 300) ?? ""}). No program step ran.`, HttpStatus.CONFLICT);
+      if (again) await this.audit.log(workspaceId, people.author.id, "finished", DRAFT_SET_UP, key, `${people.author.name} finished setting up ${six.combinations[0].label}'s draft again (attempt ${marks.attempts + 1}; SE-5b; Sample)`);
       const timings: Record<string, number> = { ...six.timings }, rows: CheckpointRow[] = [];
       await this.giveSteps(ctx, six, people, timings, rows);
       ctx.only = { combinationId: six.combinations[0].id };
