@@ -44,3 +44,16 @@ FAIL  1024 px: the overview cards' links are each at least 24 × 24 px (WCAG 2.5
 * At scrollY 378 after the 1440 → 1024 resize, the focused ⓘ in the notice is probably scrolled out of view while its tooltip stays open. That would be WCAG 2.4.11 (focus not obscured), triggered only by a window resize. I did not measure it. If you want it tracked, it needs its own row.
 
 Reviewer: Changes 14e3060635e3b79a0a4171505096b9f10fd980e5
+
+## Round 2 (diff only, P-277: `git diff 14e3060635..136a5ef9bb`)
+Full head reviewed: `136a5ef9bb5c530c521237dbcb68b15389c8e81c`. Diff: the test file (2 hunks), the PR body, and this review file.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+* **I1 (size guard counted links and matched one): fixed.** `tests/check_c95_release_update_browser.ts:67-70` now names its targets: `[data-overview-how]` (`web/src/runtime/case-overview.tsx:43`), `[data-case-details] > summary` (the `FoldOut` renders `<details {...rest}>` with `<summary>` as a direct child, `web/src/components/fold-out.tsx:25-26`, and the attribute is passed at `case-overview.tsx:104`), the overview links, and `[data-overview-notes]` (`case-overview.tsx:89`). The `>= 2` count is gone. The guard cannot pass vacuously, because "How this is worked out" and the Details summary must both be present. Zero-width (hidden) links are filtered out, which is right for the notes link inside the closed Details. The mutation in the PR body (`min-h-6` removed, both guard lines red at h 20, axe green) shows the guard catches what axe does not.
+* **Nit (shadow-root target crash): fixed.** `:86` has `.catch(() => null)` on each probe, so a failed probe cannot hide the `FAIL axe:` line.
+* **Nothing new broke.** One run on a fresh isolated copy (port 4470, live AI off, US$0): **67/67 passed**, exit 0. Both 24 × 24 lines passed, at 1440 and 1024, and `axe: notice: no WCAG 2.2 A/AA violation` passed. The overlap between `[data-overview-how]` and `[data-case-section='overview'] a` lists one link twice. That does no harm, and it is not raised.
+
+Journey score: n/a (no screen change).
+
+Reviewer: Approve 136a5ef9bb5c530c521237dbcb68b15389c8e81c
