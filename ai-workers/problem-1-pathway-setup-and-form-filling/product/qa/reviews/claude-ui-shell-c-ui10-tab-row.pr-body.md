@@ -182,6 +182,12 @@ The tech lead found it (comment on this PR, 19 Dec): `check_case_rq07b_links_pag
 ## Review round 9 (fresh reviewer, diff since ad9e32de, head dd4406e2): **Approve**, 0 Important, 2 Nit
 Nits: list `lead-owner.tsx` in the sweep, and say which sweep fixes have no step. Both are done in the sweep list above. Record: `qa/reviews/` r9.
 
+## Review round 10 (fresh reviewer, diff since dd4406e2, head a97304c8): **Approve**, 0 Important, 2 Nit, 1 Pre-existing
+* N1 `runtime/clients.tsx:279`: "New case from this case" with a half-filled New case panel already open on the client tab rebuilds the panel, so its fields are cleared. Before, the link was lost instead; kept as a trade, for the tech lead.
+* N2 `components/workspace.tsx:510`: a tab with unsaved work, shown again after the person changed, is not refreshed later once saved (each request already goes as the current person). Kept, for the tech lead.
+* P1 `runtime/clients.tsx:475-487` (pre-existing): the New case panel never reports unsaved work to the workspace. For a later row.
+Record: `qa/reviews/` r10, `Reviewer: Approve a97304c8bda45442e97bff79e3bb7f2dc5541820`.
+
 ## The other queue failures on draft #7837 (shards 13, 17, 24, 46), checked one by one
 The tech lead named rq07b. I ran each of the other failed shards on plain main and on main merged with this branch:
 * **bk3_frame_browser (shard 24):** passes on the merged code (431/431). Not this branch: the queue run's failure did not come back.
