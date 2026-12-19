@@ -598,13 +598,16 @@ export class Demo implements OnModuleInit {
     const ours = new Set([people.author.id, people.sme.id, people.approver.id]);
     const rels = await this.db.configRelease.findMany({ where: { combinationId: c.id }, select: { authorId: true, submitterId: true, approverId: true } });
     const subs = await this.db.reviewSubmission.findMany({ where: { combinationId: c.id }, select: { submittedBy: true } });
-    const others = [...rels.flatMap((r) => [...r.authorId.split(","), r.submitterId, r.approverId]), ...subs.map((x) => x.submittedBy)].map((x) => x.trim()).filter((x) => x && !ours.has(x));
+    // review r2 I1: a field-map item on its forms decided by anyone else is a person's work on the draft too
+    const files = (await this.db.sourceAttachment.findMany({ where: { combinationId: c.id }, select: { id: true } })).map((a) => a.id);
+    const runs = files.length ? (await this.db.draftingJob.findMany({ where: { attachmentId: { in: files } }, select: { id: true } })).map((j) => j.id) : [];
+    const decided = await this.db.proposalItem.findMany({ where: { OR: [{ combinationId: c.id }, ...(runs.length ? [{ runId: { in: runs } }] : [])], decidedBy: { not: null } }, select: { decidedBy: true }, distinct: ["decidedBy"] });
+    const others = [...rels.flatMap((r) => [...r.authorId.split(","), r.submitterId, r.approverId]), ...subs.map((x) => x.submittedBy), ...decided.map((d) => d.decidedBy ?? "")].map((x) => x.trim()).filter((x) => x && !ours.has(x));
     if (state.retired || others.length || (state.releases === 1 && !state.released) || state.releases > 1)
       return { refused: `${was}${others.length ? `, worked on by ${[...new Set(others)].length} other ${[...new Set(others)].length === 1 ? "person" : "people"}` : ""}: not a state this step made or carries on from, so a person looks at it first. Nothing was changed.` };
     const node = await this.db.programDef.findUnique({ where: { id: c.programDefId }, select: { parentNodeKey: true } });
     const parent = node?.parentNodeKey ? await this.db.programDef.findFirst({ where: { workspaceId, programNodeKey: node.parentNodeKey }, select: { label: true } }) : null;
-    const files = await this.db.sourceAttachment.count({ where: { combinationId: c.id } });
-    const six: SixLoaded = { combinations: [{ id: c.id, label: parent ? `${parent.label} › ${c.label}` : c.label, files }], drafts: { waiting_for_draft_with_ai: [] }, lines_by_hand: [], timings: {} };
+    const six: SixLoaded = { combinations: [{ id: c.id, label: parent ? `${parent.label} › ${c.label}` : c.label, files: files.length }], drafts: { waiting_for_draft_with_ai: [] }, lines_by_hand: [], timings: {} };
     return { from: state.releases === 1 ? "release two" : "draft", six };
   }
 

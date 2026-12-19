@@ -168,6 +168,14 @@ try {
   failOnce("095-questionnaire.ts");
   const stop1 = await reset.loadProgram(app, sessions).then((l) => l.join(" "), (e: Error) => e.message);
   ok("9. a run stopped in a middle step (095) fails in words and leaves no release", /stopped on purpose in 095-questionnaire\.ts/.test(stop1) && vvRel() === "", { stop1, rel: vvRel() });
+  // review r2 I1: a field-map item on its forms decided by someone else is a person's work: refused before any write
+  const item = sql(`select p.id || '|' || p.status || '|' || coalesce(p.decided_by, '') || '|' || coalesce(p.decided_at::text, '') from proposal_item p join drafting_job j on j.id = p.run_id join source_attachment a on a.id = j.attachment_id join combination c on c.id = a.combination_id where c.combination_key = 'vv.single' order by p.id limit 1`);
+  const [itemId, itemStatus, itemBy, itemAt] = item.split("|");
+  sql(`update proposal_item set status = 'accepted', decided_by = 'ourstaff:00000000-0000-4000-8000-000000000001', decided_at = now() where id = '${itemId}'`);   // test setup: another person decided it
+  const cp = counts(), dryP = await steps.survey();
+  const personSaid = await reset.loadProgram(app, sessions).then((l) => l.join(" "), (e: Error) => e.message);
+  ok("9. a field-map item on its forms decided by someone else: refused in words, nothing written; the dry run says so", !!itemId && /worked on by 1 other person.*Nothing was changed/.test(personSaid) && counts() === cp && dryP.some((l) => /worked on by someone other than the three content staff/.test(l)), { personSaid, dryP });
+  sql(`update proposal_item set status = '${itemStatus}', decided_by = ${itemBy ? `'${itemBy}'` : "null"}, decided_at = ${itemAt ? `'${itemAt}'` : "null"} where id = '${itemId}'`);   // test setup: taken back
   failOnce("130-release-two.ts");
   const stop2 = await reset.loadProgram(app, sessions).then((l) => l.join(" "), (e: Error) => e.message);
   ok("9. the next run carries on from that draft; stopped in release 2's step, release 1 is out", /stopped on purpose in 130-release-two\.ts/.test(stop2) && vvRel() === "1#RELEASED", { stop2, rel: vvRel() });
