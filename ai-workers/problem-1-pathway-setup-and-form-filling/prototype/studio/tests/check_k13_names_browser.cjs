@@ -112,7 +112,10 @@ const oldIn = (t) => OLD.filter(([re]) => re.test(t)).map(([re, why]) => `${why}
   const c = (await api("/runtime/cases", { method: "POST", data: { combinationId: vv, reference: ref, clientActor: "user-P", principal: { displayName: "Sample Client A" }, representative: "user-R", caseOfficers: ["user-O"] } })).body;
   if (!c?.id) { console.error("STOP  the case could not be opened", JSON.stringify(c).slice(0, 300)); process.exit(2); }
   await visit("cases", "/cases", "user-O");
-  const staff = await visit("case as staff", `/cases/${c.id}`, "user-O");
+  // UI-9: the case page is seven tabs, each its own address: every one is walked (the Agent view is on People, Prepare
+  // application heads Forms), as the one long page was.
+  let staff = await visit("case as staff", `/cases/${c.id}`, "user-O");
+  for (const [tab, slug] of [["People", "people"], ["Documents", "documents"], ["Forms", "forms"], ["Review", "findings"], ["Submission and fees", "submission"], ["Notes", "notes"]]) staff += await visit(`case as staff, ${tab}`, `/cases/${c.id}/${slug}`, "user-O");
   step("K13 pass: the case names its staff view \"Agent view\"", /Agent view/.test(staff), staff.slice(0, 200));
   step("K13 pass: the case's part where staff prepare what gets filed reads \"Prepare application\" (P-272)", /Prepare application/.test(staff));
   await visit("case eligibility", `/cases/${c.id}/eligibility`, "user-O");

@@ -67,7 +67,7 @@ await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a),
 const panel = () => p.locator("[data-submission]");
 const block = (g: string) => panel().locator(`[data-fees="${g}"]`);
 const text = async (loc: Locator) => (await loc.innerText()).replace(/\s+/g, " ").trim();
-const open = async (id: string, g: string) => { await p.goto(`${BASE}/cases/${id}`); await block(g).waitFor({ timeout: 60_000 }); await p.waitForTimeout(300); };
+const open = async (id: string, g: string) => { await p.goto(`${BASE}/cases/${id}/submission`); await block(g).waitFor({ timeout: 60_000 }); await p.waitForTimeout(300); };
 let n = 0;
 async function state(name: string, where = "[data-submission]") {
   n++; const base = `B5-${String(n).padStart(2, "0")}-${name}`;

@@ -211,7 +211,7 @@ await main("C7.8", "Add a library form to one filing", async () => {
     const c2 = await openCase(vv, FAMILY);
     await prepare(c2.id);
     const pg = await w.open(c2.officer, 1440);
-    await pg.goto(`/cases/${c2.id}`); await w.settle(pg, "case page");
+    await pg.goto(`/cases/${c2.id}/forms`); await w.settle(pg, "case page"); // UI-9: Add a form is on the Forms tab
     await pg.getByRole("button", { name: /Add a form to .*filing/ }).first().click();
     await pg.getByRole("combobox").fill(blank?.form ?? ""); await pg.locator(`[data-addable="${blank?.form}"]`).waitFor({ timeout: 15_000 });
     await pg.waitForFunction((f) => document.querySelectorAll("[data-addable]")[0]?.getAttribute("data-addable") === f, blank?.form, { timeout: 15_000 });

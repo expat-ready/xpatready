@@ -147,13 +147,17 @@ try {
     await p.locator("table").first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(800);
     const list = chromeIn(await words(p));
     await p.screenshot({ path: join(SHOTS, `ir1-s8-cases-${shot}-1440.png`) });
+    // UI-9 (UI-SHELL-POLISH §11.3): the case page's sections are tabs; the case page is read on Overview, Submission on its tab.
     await p.goto(`${BASE}/cases/${caseId}`);
-    await p.locator("[data-submission] [data-submission-group]").first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(800);
+    await p.locator("#overview").waitFor({ timeout: 60_000 }); await p.waitForTimeout(800);
     const casePage = chromeIn(await words(p));
     await p.screenshot({ path: join(SHOTS, `ir1-s8-case-${shot}-1440.png`) });
+    await p.locator("[data-case-tab=submission]").click();
+    await p.locator("[data-submission] [data-submission-group]").first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(800);
     await p.locator("[data-submission]").scrollIntoViewIfNeeded();
     const submission = chromeIn(await p.locator("[data-submission]").innerText());
     await p.screenshot({ path: join(SHOTS, `ir1-s10-submission-${shot}-1440.png`) });
+    await p.locator("[data-case-tab=overview]").click(); await p.locator("#overview").waitFor({ timeout: 30_000 });
     // The officer's hand-off to the case's client (Client A or B, lib/simulated-people.ts).
     const hand = p.locator(`[data-handoff-to="user-P"] [data-handoff-button], [data-handoff-to="user-Q"] [data-handoff-button]`).first();
     const client = (await hand.count()) ? await hand.evaluate((e) => e.closest("[data-handoff-to]")?.getAttribute("data-handoff-to") ?? null) : null;

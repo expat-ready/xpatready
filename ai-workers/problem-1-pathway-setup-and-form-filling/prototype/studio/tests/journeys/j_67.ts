@@ -118,7 +118,7 @@ try {
   await signInStaff(ctx, BASE, c.officer);   // CS-D1 part 3: the line's upload rail takes the staff sign-in
   const page = await ctx.newPage();
   const shot = (name: string, width = 1440) => page.locator("[data-documents-panel]").screenshot({ path: join(SHOTS, `${name}-${width}.png`) });   // the panel only: the case page is 12,000 px tall
-  const open = async () => { await page.goto(`/cases/${c.id}`); await page.locator("[data-documents-panel]").waitFor({ timeout: 30_000 }); await page.locator(`[data-line="${first.id}"]`).waitFor({ timeout: 30_000 }); };
+  const open = async () => { await page.goto(`/cases/${c.id}/documents`); await page.locator("[data-documents-panel]").waitFor({ timeout: 30_000 }); await page.locator(`[data-line="${first.id}"]`).waitFor({ timeout: 30_000 }); };
   const row = page.locator(`[data-line="${first.id}"]`), error = row.locator("[data-line-error]");
   const choose = (f: File) => row.locator("[data-upload-input]").setInputFiles({ name: f.name, mimeType: "application/octet-stream", buffer: Buffer.from(f.bytes) });
   /** A file chosen on the line and refused: the words under the line, its state and files as they were, nothing stored. */

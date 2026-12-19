@@ -66,7 +66,7 @@ const open = async (w: number, h: number, query = "") => {
   await p.goto(`${BASE}/cases/${c.id}${query}`);
   await p.locator("#overview").waitFor({ timeout: 60_000 });
   await p.locator("[data-overview-next]:not([data-overview-next=loading])").waitFor({ timeout: 60_000 });
-  await p.locator("#forms-h").waitFor({ timeout: 60_000 }); await p.waitForTimeout(1200);
+  await p.locator("[data-case-tabs] [aria-current=page]").waitFor({ timeout: 60_000 }); await p.waitForTimeout(1200);
   await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(200);
   return { p, errs, close: () => ctx.close() };
 };
@@ -75,7 +75,7 @@ const filledInView = (p: Page) => p.evaluate(() => [...document.querySelectorAll
   .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && /(^|\s)bg-primary(\s|$)/.test(e.className); })
   .map((e) => ({ text: (e.textContent ?? "").trim(), primary: e.matches("[data-case-header] [data-case-primary]") })));
 const axe = async (p: Page, name: string) => {
-  const v = (await new AxeBuilder({ page: p }).include("[data-case-header]").include("[data-case-index]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations
+  const v = (await new AxeBuilder({ page: p }).include("[data-case-header]").include("[data-case-tabs]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations
     .filter((x) => x.impact === "serious" || x.impact === "critical");
   ok(`UI-6 D6 axe: ${name}: no serious or critical WCAG 2.2 A/AA violation in the header and the tab row`, v.length === 0, v.map((x) => `${x.id}: ${x.nodes.map((n) => n.target.join(" ")).join(", ")}`));
 };
@@ -107,14 +107,14 @@ try {
   const d = await open(1440, 900), p = d.p;
   // One selector list, no inner named function (tsx names those with a helper the page does not have).
   const geo = await p.evaluate(() => {
-    const [idx, hdr, ov] = ["[data-case-index]", "[data-case-header]", "#overview"].map((s) => document.querySelector(s)?.getBoundingClientRect() ?? null);
+    const [idx, hdr, ov] = ["[data-case-tabs]", "[data-case-header]", "#overview"].map((s) => document.querySelector(s)?.getBoundingClientRect() ?? null);
     return { idx: idx && { top: Math.round(idx.top), bottom: Math.round(idx.bottom) }, hdrBottom: hdr && Math.round(hdr.bottom), ovTop: ov && Math.round(ov.top), h: innerHeight };
   });
   ok("UI-6 D1 pass: at 1440 × 900 the record tabs end inside the first viewport (before: y 841–886 on main)", !!geo.idx && geo.idx.bottom <= geo.h && geo.idx.top > 0, geo);
   ok("UI-6 D1 pass: the tabs come right after the header and before the Overview", !!geo.idx && geo.hdrBottom !== null && geo.ovTop !== null && geo.idx.top >= geo.hdrBottom && geo.idx.bottom <= geo.ovTop, geo);
 
   ok("UI-6 D1 pass: at the top of the page the current tab is Overview (before: Notes, the page's end read while its panels loaded)",
-    (await p.locator("[data-case-index] [aria-current=location]").getAttribute("data-case-index-link")) === "overview");
+    (await p.locator("[data-case-tabs] [aria-current=page]").getAttribute("data-case-tab")) === "overview");
   ok("UI-6 setup: with no government step open, the card's state is the client's (no button by the rule)", (await d2(p, "the client answers")) === "client-answers");
   await d.close();
   // A government step due yesterday: the rule's step is "Answer … overdue" with its button (as IR-6's walk sets it).
@@ -126,8 +126,8 @@ try {
   // (before the fix: Notes, read from 0 × 0 boxes and never read again).
   const rec1 = await open(1440, 900, "?recording=on");
   ok("UI-6 D1 pass (recording mode, as filmed): at the top of the page the current tab is Overview",
-    (await rec1.p.locator("[data-case-index] [aria-current=location]").getAttribute("data-case-index-link")) === "overview",
-    await rec1.p.locator("[data-case-index] [aria-current=location]").getAttribute("data-case-index-link"));
+    (await rec1.p.locator("[data-case-tabs] [aria-current=page]").getAttribute("data-case-tab")) === "overview",
+    await rec1.p.locator("[data-case-tabs] [aria-current=page]").getAttribute("data-case-tab"));
   await rec1.close();
   // D5: More actions (user-O holds case create and edit on the Sample firm).
   const more = p2.locator("[data-case-more]");
@@ -148,8 +148,8 @@ try {
   for (const [w, h] of [[390, 844], [375, 812], [320, 700]]) {
     const m = await open(w, h), q = m.p;
     const r = await q.evaluate(() => {
-      const row = document.querySelector<HTMLElement>("[data-case-index-row]")!, idx = document.querySelector("[data-case-index]")!.getBoundingClientRect();
-      return { sw: document.documentElement.scrollWidth, w: innerWidth, scrolls: row.scrollWidth > row.clientWidth, fade: !!document.querySelector("[data-case-index-fade=right]"), idxBottom: Math.round(idx.bottom), h: innerHeight };
+      const row = document.querySelector<HTMLElement>("[data-case-tabs] ul")!, idx = document.querySelector("[data-case-tabs]")!.getBoundingClientRect();
+      return { sw: document.documentElement.scrollWidth, w: innerWidth, scrolls: row.scrollWidth > row.clientWidth, fade: !!document.querySelector("[data-case-tabs-more]"), idxBottom: Math.round(idx.bottom), h: innerHeight };
     });
     ok(`UI-6 D3 pass: at ${w} px no sideways page scroll (scrollWidth = width; before at 320: 342)`, r.sw <= r.w, r);
     ok(`UI-6 D3 pass: at ${w} px the tab row scrolls on its own and fades at its right edge`, r.scrolls && r.fade, r);
@@ -164,8 +164,8 @@ try {
     ok(`UI-6 D4 pass: at ${w} px each header action is a full-width row of at least 44 px, primary first`,
       !!acts.wrap && [acts.prim, acts.more].filter(Boolean).every((x) => x!.l === acts.wrap!.l && x!.r === acts.wrap!.r && x!.h >= 44) && (!acts.prim || !acts.more || acts.prim.t < acts.more.t), acts);
     if (w === 375) {
-      await q.locator("[data-case-index-link=notes]").click(); await q.waitForTimeout(900);
-      const seen = await q.evaluate(() => { const row = document.querySelector<HTMLElement>("[data-case-index-row]")!.getBoundingClientRect(), a = document.querySelector("[data-case-index-link=notes]")!.getBoundingClientRect(); return { rowL: Math.round(row.left), rowR: Math.round(row.right), aL: Math.round(a.left), aR: Math.round(a.right), left: !!document.querySelector("[data-case-index-fade=left]") }; });
+      await q.locator("[data-case-tab=notes]").click(); await q.waitForURL(/\/notes$/); await q.waitForTimeout(900);
+      const seen = await q.evaluate(() => { const row = document.querySelector<HTMLElement>("[data-case-tabs] ul")!.getBoundingClientRect(), a = document.querySelector("[data-case-tab=notes]")!.getBoundingClientRect(), l = document.querySelector<HTMLElement>("[data-case-tabs-fade=left]"); return { rowL: Math.round(row.left), rowR: Math.round(row.right), aL: Math.round(a.left), aR: Math.round(a.right), left: !!l && getComputedStyle(l).opacity === "1" }; });
       ok("UI-6 D3 pass: at 375 px the picked last tab (Notes) is scrolled into the row's view, and the row now fades at its left", seen.aL >= seen.rowL - 1 && seen.aR <= seen.rowR + 1 && seen.left, seen);
       await q.evaluate(() => window.scrollTo(0, 0)); await q.waitForTimeout(300);
       await axe(q, "375 px");

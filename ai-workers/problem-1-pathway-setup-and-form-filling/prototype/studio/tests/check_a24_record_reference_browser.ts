@@ -39,7 +39,7 @@ const errors: string[] = []; p.on("pageerror", (e) => errors.push(String(e)));
 await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a), officer);
 /** Opens the case, then Record the submission…, and reads each "Our reference" box in the dialog. */
 async function ourReferences(id: string, shot: string): Promise<string[]> {
-  await p.goto(`${BASE}/cases/${id}`);
+  await p.goto(`${BASE}/cases/${id}/submission`); // UI-9: Record the submission is on the Submission tab
   const button = p.getByRole("button", { name: "Record the submission…" }).first();
   await button.waitFor({ timeout: 60_000 });
   await button.click();

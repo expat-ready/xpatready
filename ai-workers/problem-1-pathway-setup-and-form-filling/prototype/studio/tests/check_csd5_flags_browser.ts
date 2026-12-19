@@ -82,7 +82,7 @@ async function openFlags() {
 }
 
 try {
-  await p.goto(`${BASE}/cases/${c.id}`); await line().waitFor({ timeout: 60_000 }); await settle();
+  await p.goto(`${BASE}/cases/${c.id}/documents`); await line().waitFor({ timeout: 60_000 }); await settle();   // UI-9: the checklist is the Documents tab
   ok("CS-D7: before any flag, the person has no translation line", await p.locator("[data-translation-line]").count() === 0);
   await openFlags();
   ok("CS-D7 panel: the line's menu opens \"Document flags…\" by keyboard; the dialog says notarisation comes from the document type and the expiry date is missing", /Not required \(from the document type\)/.test(await p.locator("[data-flag-notarisation-now]").innerText()) && /enter the date/.test(await p.locator("[data-flag-warnings]").innerText()));

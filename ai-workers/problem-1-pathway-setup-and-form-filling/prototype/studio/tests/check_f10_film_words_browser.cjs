@@ -53,8 +53,17 @@ const body = async (p) => p.locator("body").innerText();
         // Every fold open, so the words checked are the whole page's (opened in the page: one call, no click per fold).
         await p.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
         await p.waitForTimeout(600);
-        const t = await body(p), title = await p.title();
-        const top = t.split("\n").slice(0, 15).join(" ");
+        const title = await p.title(), overview = await body(p);
+        const top = overview.split("\n").slice(0, 15).join(" ");
+        // UI-9: the case is seven tabs (the fees and their basis on Submission); the words checked are every tab's,
+        // each opened by its address (so it is the only panel drawn), every fold open, as the one long page was.
+        let t = overview;
+        for (const tab of ["people", "documents", "forms", "findings", "submission", "notes"]) {
+          await p.goto(`${BASE}/cases/${family}/${tab}`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
+          await p.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+          await p.waitForTimeout(600);
+          t += "\n" + await body(p);
+        }
         if (rec === "on") {
           ok(`QA-1304 pass: no decision number, "US$0" or "Paying is not built" on the case while recording @${w}`, !/P-\d{2,4}|US\$0|Paying is not built/.test(t), (t.match(/P-\d{2,4}|US\$0|Paying is not built/g) || []).join(", "));
           ok(`QA-1305 pass: the place line and the tab name the case ${number}, not ${reference} @${w}`, /^C-\d{4}-\d{5}$/.test(number) && top.includes(number) && title.includes(number) && !title.includes(reference ?? "\u0000"), title);
@@ -89,7 +98,7 @@ const body = async (p) => p.locator("body").innerText();
     // QA-1306: one send as the officer, then the client's link at 390 px; the code from the demo inbox.
     for (const rec of ["on", "off"]) {
       const c = await ctxAt(b, 1440, { actor: "user-O", recording: rec }); const p = await c.newPage(); p.on("dialog", (d) => d.accept());
-      await p.goto(`${BASE}/cases/${family}`, { waitUntil: "networkidle" });
+      await p.goto(`${BASE}/cases/${family}/people`, { waitUntil: "networkidle" }); // UI-9: own links (Send…) are on the People tab
       await p.getByRole("button", { name: /^(Send…|Send to a new address…)$/ }).first().click();
       const dlg = p.locator('[role="dialog"]'); const dlgText = await dlg.innerText();
       if (rec === "on") ok("QA-1306 pass: the Send dialog says nothing about a prototype while recording", !/prototype/i.test(dlgText));

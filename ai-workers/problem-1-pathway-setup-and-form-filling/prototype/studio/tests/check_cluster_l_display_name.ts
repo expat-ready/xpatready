@@ -96,9 +96,11 @@ try {
     await sel.selectOption({ label: spouse });
     await dlg.getByLabel("Your reference (optional)").fill(`CL-L-${Date.now().toString(36)}`); await dlg.getByLabel("Principal applicant's name").fill("Sample Principal S");
     await dlg.getByRole("button", { name: /^Open the case$/ }).click(); await s.waitForURL(/\/cases\/[0-9a-f-]{36}$/); await s.waitForLoadState("networkidle");
+    const caseAt = new URL(s.url()).pathname;
+    await s.locator('[data-case-tabs] [data-case-tab="people"]').first().click(); // UI-9: People and filings is on the People tab
     await s.getByRole("button", { name: /^Add sponsor$/ }).click();
     const add = s.getByRole("dialog"); await add.waitFor(); await add.getByLabel(/^Name/).fill("Sample Sponsor S"); await add.getByRole("button", { name: /^Add$/ }).click();
-    await s.waitForTimeout(1500); spouseUrl = new URL(s.url()).pathname;
+    await s.waitForTimeout(1500); spouseUrl = caseAt;
   }
   await s.context().close();
 
@@ -108,20 +110,24 @@ try {
     const fam = await caseUrl(p, "C-2026-00001");
     ok(`setup at ${w} px: the configured family case C-2026-00001 is listed`, !!fam);
     if (fam) {
-      await p.goto(BASE + fam); await p.waitForLoadState("networkidle"); await p.getByRole("heading", { name: "Prepare application", exact: true }).waitFor(); await p.waitForTimeout(1000);
+      // UI-9: Prepare application is the Forms tab, Submission to IRCC the Submission tab.
+      await p.goto(`${BASE}${fam}/forms`); await p.waitForLoadState("networkidle"); await p.getByRole("heading", { name: "Prepare application", exact: true }).waitFor(); await p.waitForTimeout(1000);
       const prep = await text(p, "Prepare application");
       const adds = await p.getByRole("button", { name: /^Add a form to .*['’]s filing$/ }).allInnerTexts();
       ok(`QA-1114 at ${w} px: Prepare application names the family by Sample name (Priya Raman), never "Client A"`, /Priya Raman/.test(prep) && !BAD.test(prep), prep.match(BAD)?.[0]);
       ok(`QA-1114 at ${w} px: every "Add a form to …'s filing" names a person of the case`, adds.length > 0 && adds.every((t) => /^Add a form to [A-Z][\w-]+(?: [A-Z][\w-]+)+['’]s filing$/.test(t) && !BAD.test(t)), adds);
+      await axe(p, w, "Prepare application");
+      await p.goto(`${BASE}${fam}/submission`); await p.waitForLoadState("networkidle"); await p.getByRole("heading", { name: "Submission to IRCC", exact: true }).waitFor(); await p.waitForTimeout(1000);
       const sub = await text(p, "Submission to IRCC");
       ok(`QA-1114 at ${w} px: Submission to IRCC never names "Client A" or "A person"`, !BAD.test(sub), sub.slice(0, 300));
-      await axe(p, w, "Prepare application"); await axe(p, w, "Submission to IRCC");
+      await axe(p, w, "Submission to IRCC");
     }
     if (spouseUrl) {
-      await p.goto(BASE + spouseUrl); await p.waitForLoadState("networkidle"); await p.getByRole("heading", { name: "Prepare application", exact: true }).waitFor(); await p.waitForTimeout(1000);
+      await p.goto(`${BASE}${spouseUrl}/submission`); await p.waitForLoadState("networkidle"); await p.getByRole("heading", { name: "Submission to IRCC", exact: true }).waitFor(); await p.waitForTimeout(1000);
       const body = (await p.locator("body").innerText()).replace(/\s+/g, " ");
       const opens = body.match(/Opens once every filing is Ready to file: [^.]*\./)?.[0] ?? "no line";
       ok(`QA-412a at ${w} px: Record the submission names the sponsor's filing "Sample Sponsor S", never "A person"`, /Sample Sponsor S \(Not started\)/.test(opens) && !BAD.test(opens), opens);
+      await p.goto(`${BASE}${spouseUrl}/forms`); await p.waitForLoadState("networkidle"); await p.getByRole("heading", { name: "Prepare application", exact: true }).waitFor(); await p.waitForTimeout(1000);
       const adds = await p.getByRole("button", { name: /^Add a form to .*['’]s filing$/ }).allInnerTexts();
       ok(`QA-412b at ${w} px: Prepare application offers "Add a form to Sample Sponsor S's filing", never "this's filing"`, adds.some((t) => /Sample Sponsor S['’]s filing/.test(t)) && !adds.some((t) => BAD.test(t)), adds);
       await axe(p, w, "Prepare application");

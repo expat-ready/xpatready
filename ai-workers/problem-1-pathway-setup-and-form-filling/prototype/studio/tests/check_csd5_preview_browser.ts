@@ -119,7 +119,7 @@ try {
   const net: string[] = []; page.on("request", (r) => { const u = new URL(r.url()).pathname; if (/preview-link|document-previews|\/documents\/[^/]+\/file/.test(u)) net.push(`${r.method()} ${u}`); });
   const panel = page.locator("[data-document-preview]");
   const row = (l: Line) => page.locator(`[data-line="${l.id}"]`);
-  const go = async () => { await page.goto(`/cases/${c.id}`); await row(L1).waitFor({ timeout: 30_000 }); };
+  const go = async () => { await page.goto(`/cases/${c.id}/documents`); await row(L1).waitFor({ timeout: 30_000 }); };
   const ready = async () => { await page.locator('[data-preview-state="ready"]').waitFor({ timeout: 20_000 }); await page.waitForFunction(() => !document.querySelector("[data-preview-area][aria-busy]") && (document.querySelector("[data-preview-canvas]") as HTMLCanvasElement | null)?.width! > 0, undefined, { timeout: 20_000 }); };
   const openFile = async (doc: string) => { net.length = 0; await page.locator(`[data-preview-open="${doc}"]`).click(); };
   const closePanel = async () => { await page.keyboard.press("Escape"); await panel.waitFor({ state: "detached", timeout: 10_000 }); };

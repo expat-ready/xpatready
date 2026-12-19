@@ -63,7 +63,7 @@ export const ACCESS: Access[] = [
   // ---------------------------------------------------------------- nested routers (runtime/cases.tsx, runtime/clients.tsx; review r1 I4)
   { path: "/cases/clients", plane: "studio", key: null, why: "web/src/runtime/cases.tsx:89 (to /cases) (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/cases/clients/:clientKey", plane: "studio", key: null, url: "/cases/clients/user-P", why: "web/src/runtime/cases.tsx:90, :335 (a Sample client person) (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
-  { path: "/cases/:id", plane: "studio", key: null, sample: "select '/cases/$CASE'", why: "web/src/runtime/cases.tsx:91 (inside App.tsx's KnownPerson) (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
+  { path: "/cases/:id/:tab?", plane: "studio", key: null, sample: "select '/cases/$CASE'", why: "web/src/runtime/cases.tsx:95 (inside App.tsx's KnownPerson; UI-9: the case page and its tabs, one route) (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/cases/:id/questionnaire", plane: "studio", key: null, sample: "select '/cases/$CASE/questionnaire'", why: "web/src/runtime/cases.tsx:92 (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/cases/:id/eligibility", plane: "studio", key: null, sample: "select '/cases/$CASE/eligibility'", why: "web/src/runtime/cases.tsx:94 (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },
   { path: "/cases/:id/review", plane: "studio", key: null, sample: "select '/cases/$CASE/review'", why: "web/src/runtime/cases.tsx:94 (open on Local by design: IR-12 BR-4; refused off Local, IJ-3)" },

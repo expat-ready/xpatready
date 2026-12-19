@@ -180,7 +180,7 @@ p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.t
 await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a), officer);
 const settle = async () => { await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !document.querySelector(".animate-spin"), null, { timeout: 90_000 }); await p.waitForTimeout(200); };
 const rowOf = (form: string) => p.locator("li", { has: p.getByRole("heading", { name: `${form} for ${PERSON}`, exact: true }) });
-await p.goto(`${BASE}/cases/${c.id}`); await p.locator("#forms-h").waitFor({ timeout: 60_000 }); await rowOf("IMM 5257").waitFor({ timeout: 60_000 }); await settle();
+await p.goto(`${BASE}/cases/${c.id}/forms`); await p.locator("#forms-h").waitFor({ timeout: 60_000 }); await rowOf("IMM 5257").waitFor({ timeout: 60_000 }); await settle();
 const press = async (sel: ReturnType<Page["locator"]>) => { await sel.focus(); await p.keyboard.press("Enter"); };
 const axe = async (label: string, include: string) => {
   // WCAG 2.5.3 label in name is turned on too (off by default in axe; C9.2 and B88 turn it on, merge batch #6053).

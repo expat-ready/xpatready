@@ -10,7 +10,11 @@ export type Where = { crumbs: Crumb[]; back?: { to: string; label: string } | nu
 const HOME = { to: "/content", label: "Content" };
 const LIBRARY: Record<string, string> = { fields: "Fields", sections: "Sections", documents: "Document types", forms: "Forms", checks: "Checks", rules: "Rules" };
 const REVIEW_ITEM: Record<string, string> = { proposals: "Proposals", change: "Library change", batch: "Library items from one decision", merge: "Merge", held: "Held file", edition: "New edition", "form-fields": "Form fields" };
-const CASE_PAGE: Record<string, string> = { questionnaire: "Client questionnaire", eligibility: "Eligibility", review: "Review", "representative-review": "Representative's review", sheet: "Answer sheet" };
+// UI-9: the case page's tabs are its own addresses (/cases/:id/documents …): each is named by its tab ("Cases › Case ›
+// Documents"), Back to the case. /cases/:id/overview is the Overview tab. The Review tab is /findings; /review stays the run.
+// Kept in step with runtime/case-tabs-rules.ts CASE_TABS by tests/check_ui9_case_tabs.ts (this file has no imports).
+const CASE_TAB_PAGE: Record<string, string> = { overview: "Overview", people: "People", documents: "Documents", forms: "Forms", findings: "Review", submission: "Submission and fees", notes: "Notes" };
+const CASE_PAGE: Record<string, string> = { ...CASE_TAB_PAGE, questionnaire: "Client questionnaire", eligibility: "Eligibility", review: "Review", "representative-review": "Representative's review", sheet: "Answer sheet" };
 
 /** The line from the address alone: every route of App.tsx and runtime/cases.tsx has its words here. */
 export function whereFromAddress(area: Area, path: string): Where {

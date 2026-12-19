@@ -109,7 +109,7 @@ try {
   p.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/runtime/document")) asked.push(`${r.method()} ${u.pathname}`); });
   p.on("download", () => { downloads++; });
   const row = p.locator(`[data-line="${line?.id}"]`);
-  await p.goto(`/cases/${caseA}`);
+  await p.goto(`/cases/${caseA}/documents`);
   await row.filter({ hasText: FILE }).waitFor({ timeout: 30_000 }).catch(() => undefined);
   const name = row.getByRole("button", { name: `Preview ${FILE}` });
   const hasName = (await name.count()) === 1;
@@ -181,7 +181,7 @@ try {
   // ---------------------------------------------------------------------------------------------- W6 keyboard only
   let kbOpen = false, kbBack = false;
   if (hasName) {
-    await p.goto(`/cases/${caseA}`); await row.filter({ hasText: FILE }).waitFor({ timeout: 30_000 }).catch(() => undefined);
+    await p.goto(`/cases/${caseA}/documents`); await row.filter({ hasText: FILE }).waitFor({ timeout: 30_000 }).catch(() => undefined);
     for (let i = 0; i < 200; i++) { await p.keyboard.press("Tab"); if (await p.evaluate((n) => document.activeElement?.getAttribute("aria-label") === n, `Preview ${FILE}`)) break; }
     await p.keyboard.press("Enter");
     kbOpen = await region.waitFor({ timeout: 10_000 }).then(() => true, () => false);
@@ -193,7 +193,7 @@ try {
   // ---------------------------------------------------------------------------------------------- W7 sizes, axe
   for (const w of [400, 1024, 1440]) {
     await p.setViewportSize({ width: w, height: 900 });
-    await p.goto(`/cases/${caseA}`); await row.filter({ hasText: FILE }).waitFor({ timeout: 30_000 }).catch(() => undefined);
+    await p.goto(`/cases/${caseA}/documents`); await row.filter({ hasText: FILE }).waitFor({ timeout: 30_000 }).catch(() => undefined);
     const open = hasName && await name.click().then(() => region.waitFor({ timeout: 15_000 })).then(() => true, () => false);
     const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     const axe = open ? (await new AxeBuilder({ page: p }).include("[role=dialog]").withTags(TAGS).analyze()).violations.map((v) => `${v.id}(${v.nodes.length})`) : ["no panel"];
@@ -205,7 +205,7 @@ try {
   // ---------------------------------------------------------------------------------------------- W8 R1.69's first step
   await p.setViewportSize({ width: 1440, height: 900 });
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, REP);
-  await p.goto(`/cases/${caseA}`); await row.filter({ hasText: FILE }).waitFor({ timeout: 30_000 }).catch(() => undefined);
+  await p.goto(`/cases/${caseA}/documents`); await row.filter({ hasText: FILE }).waitFor({ timeout: 30_000 }).catch(() => undefined);
   const dialog = p.getByRole("dialog");
   await row.locator("[data-line-menu]").first().click().catch(() => undefined); await p.locator('[data-action="file-details"]').click().catch(() => undefined);
   await dialog.locator("[data-document-reads], [data-sign-in-card]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);

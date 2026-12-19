@@ -67,7 +67,7 @@ async function shot(name: string, scope: string) {
 try {
   // 1. The way in: Prepare application's Online line, by keyboard.
   await as(OFFICER);
-  await p.goto(`${BASE}/cases/${c.id}`);
+  await p.goto(`${BASE}/cases/${c.id}/forms`); // UI-9: Prepare application is the Forms tab
   const line = p.locator(`[data-online-form="IMM 5257"]`);
   await line.locator("[data-sheet-link]").first().waitFor({ timeout: 45_000 });
   const links = line.locator("[data-sheet-link]");
@@ -147,7 +147,7 @@ try {
   // The ONLINE filter: a form moved to PDF upload loses its link on the Online line (the other person's stays).
   const pv = (await prepare(c.id)).p;
   const moved = await call("PATCH", `/runtime/items/${SPOUSE_ITEM}/channel`, { channel: "PDF_UPLOAD", version: pv?.version }, OFFICER);
-  await p.goto(`${BASE}/cases/${c.id}`); await p.locator(`[data-online-form="IMM 5257"] [data-sheet-link]`).first().waitFor({ timeout: 45_000 }); await settle();
+  await p.goto(`${BASE}/cases/${c.id}/forms`); await p.locator(`[data-online-form="IMM 5257"] [data-sheet-link]`).first().waitFor({ timeout: 45_000 }); await settle();
   ok("QA-317 (fail): the spouse's IMM 5257 moved to PDF upload has no sheet link; the principal's stays", moved.status === 200 && await p.locator("[data-sheet-link]").count() === 1 && await p.locator(`[data-sheet-link="${SPOUSE_ITEM}"]`).count() === 0 && await p.locator(`[data-sheet-link="${ITEM}"]`).count() === 1, moved.status);
 
   // 4. Refusals, in the server's words.

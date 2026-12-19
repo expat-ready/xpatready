@@ -63,8 +63,10 @@ const shot = async (p, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: 
     await dlg.getByLabel("Principal applicant's name").fill("Sample Client A");
     await dlg.getByRole("button", { name: "Open the case" }).click();
     await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
+    const caseId = p.url().split("/").pop();
+    await p.locator('[data-case-tab="people"]').click(T); await p.waitForURL(/\/people$/, T);   // UI-9: People is its own tab
     await p.getByRole("heading", { name: "People and filings" }).waitFor(T);
-    return p.url().split("/").pop();
+    return caseId;
   };
   const addButtons = async () => (await p.locator("[data-add-role]").evaluateAll((bs) => bs.map((b) => `${b.getAttribute("data-add-role")}|${(b.textContent ?? "").trim()}`)));
   const formsOf = async (id) => (await api(`/runtime/cases/${id}/forms`)).body?.forms ?? [];
@@ -101,6 +103,7 @@ const shot = async (p, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: 
     const after = await formsOf(id), mine = after.filter((f) => f.subject_id === sponsor?.subject_id).map((f) => f.form);
     ok("B115 pass (data): IMM 1344 and IMM 5532 are on the case for the sponsor", mine.includes("IMM 1344") && mine.includes("IMM 5532"), after.map((f) => `${f.form}:${f.person}`));
     const panel = p.locator("section[aria-labelledby=forms-h]");
+    await p.locator('[data-case-tab="forms"]').click(T); await p.waitForURL(/\/forms$/, T);   // UI-9: Prepare application is on Forms
     for (const form of ["IMM 1344", "IMM 5532"]) {
       await panel.getByText(form, { exact: false }).first().waitFor(T);
       ok(`B115 pass (screen): ${form} appears on Prepare application`, (await panel.getByText(form, { exact: false }).count()) > 0);
@@ -109,6 +112,7 @@ const shot = async (p, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: 
 
     // A second sponsor: the release allows at most 1. QA-433 (MINOR-BATCH-B): the screen says so before any click (the
     // button is disabled with the reason beside it); the server still refuses a second one in words, nothing added.
+    await p.locator('[data-case-tab="people"]').click(T); await p.waitForURL(/\/people$/, T);   // back to the people
     const add2 = p.getByRole("button", { name: "Add sponsor", exact: true });
     await p.locator("[data-add-full]").getByText(/at most 1 sponsor/).waitFor(T);
     ok("B115 fail (screen): with its one sponsor, Add sponsor is disabled and says the release allows 1", await add2.isDisabled());

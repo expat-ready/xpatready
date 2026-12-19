@@ -5,8 +5,8 @@
 // app are the ones that ship: (1) the case page's own read answers a case with no body (the page crashes) → "Case page";
 // (2) the forms read answers 500 (Prepare application shows its error) → "Forms", the case page itself still passing;
 // (3) the web app's script is missing (every page blank) → the first screen, "Content"; (4) a read of the
-// case page answers 404 (no script error, no 5xx: only the page's own error notice says so) → "Case page", "the page
-// shows" (review M1); (5) the database down → "Health"; (6) a copy that accepts and never answers → "Health" within the
+// case page answers 404 (no script error, no 5xx: only the page's own error notice says so) → "Forms" (UI-9: Ready to
+// file, whose read it is, is on the case's Forms tab), "the page shows" (review M1); (5) the database down → "Health"; (6) a copy that accepts and never answers → "Health" within the
 // wait (review M2). No button is pressed, live AI is off; US$0, no model call.
 //   zsh studio/tools/isolated.sh m4smoke 4433 start && tsx studio/tests/check_m4_demo_smoke.ts 4433 xr_studio_m4smoke
 import { spawn, spawnSync } from "node:child_process";
@@ -91,8 +91,9 @@ try {
 
   mode = "notice";
   const n = await smoke(via);
-  ok("M4 fail (a case-page read answers 404: only the page's error notice shows it): the walk names the Case page and quotes the notice",
-    n.code === 1 && /SMOKE FAIL: broke at Case page \(/.test(n.out) && /the page shows "[^"]*could not be loaded/.test(n.out) && !/a script error|a server error/.test(n.out), tail(n.out));
+  // UI-9: Ready to file, whose read this breaks, is on the case's Forms tab: the walk passes the Overview and names Forms.
+  ok("M4 fail (a case-page read answers 404: only the page's error notice shows it): the walk names the case's Forms tab and quotes the notice",
+    n.code === 1 && /PASS {2}Case page \(/.test(n.out) && /SMOKE FAIL: broke at Forms \(/.test(n.out) && /the page shows "[^"]*could not be loaded/.test(n.out) && !/a script error|a server error/.test(n.out), tail(n.out));
 
   // The database down: the copy's own health (M1) is the first thing the walk reads.
   mode = "none";

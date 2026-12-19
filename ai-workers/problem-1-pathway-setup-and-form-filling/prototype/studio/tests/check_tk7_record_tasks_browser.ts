@@ -146,9 +146,10 @@ try {
   const clientRows = await pc.locator("[data-record-task]").evaluateAll((els) => els.map((e) => e.getAttribute("data-record-task")));
   await pc.locator("[data-record-task-add]").click(); await pc.locator("[data-add-task-title]").fill(`Book the call ${tag}`); await pc.keyboard.press("Enter");
   const clientAdded = await said(pc);
-  const pk = await tab(tR, 1440, "user-O"); await panelAt(pk, `/cases/${KASE}`);
+  // UI-9: the case's tasks are on Submission and fees.
+  const pk = await tab(tR, 1440, "user-O"); await panelAt(pk, `/cases/${KASE}/submission`);
   const caseRows = await pk.locator("[data-record-task]").evaluateAll((els) => els.map((e) => e.getAttribute("data-record-task")));
-  const pn = await tab(null, 1440, "user-O"); await panelAt(pn, `/cases/${KASE}`);
+  const pn = await tab(null, 1440, "user-O"); await panelAt(pn, `/cases/${KASE}/submission`);
   const noSession = await pn.locator("[data-record-tasks-no-session]").count(), noRows = await pn.locator("[data-record-task]").count();
   ok("TK7-3 BR-9: the client page lists its task and Add a task (sent with Enter) puts one on the client; the case page lists the case's task; fail: with no firm staff sign-in the case page offers it inline and lists nothing",
     clientRows.includes(onClient.id) && !clientRows.includes(onCase.id) && clientAdded === "Task added." && sql(`select count(*) from plat_task where host_type = 'case_client' and host_id = '${CL}' and title = 'Book the call ${tag}'`) === "1"

@@ -70,7 +70,7 @@ await main("C6.12 breadth", "Filings and fees: the parts C6.12 is Partial for", 
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, OFFICER);
     const pg = await ctx.newPage();
-    await pg.goto(`http://localhost:${PORT}/cases/${c.id}`);
+    await pg.goto(`http://localhost:${PORT}/cases/${c.id}/submission`);   // UI-9: the fees are on Submission and fees
     await pg.waitForLoadState("networkidle", { timeout: 30_000 }); // throws on a time-out (a wait fails loudly)
     await pg.getByText(/Sample Client A/).first().waitFor({ timeout: 30_000 });
     const page = (await pg.locator("body").innerText()).replace(/\s+/g, " ");

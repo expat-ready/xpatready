@@ -186,6 +186,8 @@ try {
   await section(page).locator("[data-gov-session-lost]").waitFor({ timeout: 15_000 });
   ok("CS-DL3 DW11 fail (break m2): the sign-in ended elsewhere while Record a step was open: the section says it was not sent and nothing was recorded",
     out.status < 300 && /^Record a step was not sent: nothing was recorded\./.test(await section(page).locator("[data-gov-session-lost]").innerText()) && rows() === n0, out.status);
+  // UI-9: the staff sign-in form this walk uses is "Decision and closing"'s, on the Submission and fees tab.
+  await page.locator("[data-case-tab=submission]").click();
   const card = page.locator("[data-case-decision]");
   await card.getByLabel("Firm key").fill("sample-firm"); await card.getByLabel("Work email").fill(sql(`select email from platform_staff where actor_id = 'user-R'`));
   await card.getByRole("button", { name: "Sign in", exact: true }).click();

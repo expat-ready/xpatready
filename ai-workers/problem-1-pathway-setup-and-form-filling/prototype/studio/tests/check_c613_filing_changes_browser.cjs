@@ -52,7 +52,7 @@ const yearsAgo = (y) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYea
   const focusOn = (fn, arg = null) => p.waitForFunction(fn, arg, { timeout: 5000 }).then(() => true, () => false);
   const shot = async (n) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, `${n}.png`), fullPage: false }); } };
   try {
-    await p.goto(`${BASE}/cases/${id}`);
+    await p.goto(`${BASE}/cases/${id}/people`);
     const section = p.locator("section[data-people-filings]");
     await section.getByRole("heading", { name: "People and filings" }).waitFor(T);
     await section.locator("tr", { hasText: "Sample Child A2" }).getByText("Own application").waitFor(T);

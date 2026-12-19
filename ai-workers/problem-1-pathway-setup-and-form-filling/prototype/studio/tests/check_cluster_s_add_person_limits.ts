@@ -42,8 +42,11 @@ async function openCase(p: Page, which: RegExp, ref: string): Promise<string> {
   await dlg.getByLabel("Principal applicant's name").fill("Sample Client A");
   await dlg.getByRole("button", { name: "Open the case" }).click();
   await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/, T);
+  const id = p.url().split("/").pop()!;
+  // UI-9: People and filings is on the People tab (its address is kept by the reloads below).
+  await p.locator('[data-case-tabs] [data-case-tab="people"]').first().click(T);
   await p.getByRole("heading", { name: "People and filings" }).waitFor(T);
-  return p.url().split("/").pop()!;
+  return id;
 }
 const addPerson = (caseId: string, role: string, name: string) => call("POST", `/runtime/cases/${caseId}/people`, { role, displayName: name, idempotencyKey: randomUUID() });
 

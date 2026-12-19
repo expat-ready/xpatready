@@ -71,7 +71,7 @@ const blockOn = (pg: Page) => pg.locator(`[data-sign-block="${it?.id}"]`);
 const block = () => blockOn(p);
 const rowOf = (pg: Page, form: string, person: string) => pg.locator("li", { has: pg.getByRole("heading", { name: `${form} for ${person}`, exact: true }) });
 const open = async (pg: Page = p, caseId = c.id) => {
-  await pg.goto(`${BASE}/cases/${caseId}`); await pg.locator("[data-readiness]").waitFor({ timeout: 60_000 });
+  await pg.goto(`${BASE}/cases/${caseId}/forms`); await pg.locator("[data-readiness]").waitFor({ timeout: 60_000 });
   await pg.locator("[data-sign-block] [data-step]").first().waitFor({ timeout: 60_000 }).catch(() => null); await settle(pg);
 };
 const press = async (loc: Locator, pg: Page = p) => { await loc.focus(); await pg.keyboard.press("Enter"); await settle(pg); };
@@ -231,6 +231,8 @@ ok("C8.1-12 fail-guard: the screen offers no \"sign for the client\" action", (a
 await state("done");
 
 // ---------------------------------------------------------------- C8.2's first step
+await p.locator("[data-case-tab=submission]").click(); await p.waitForURL(/\/submission$/);   // UI-9: Submission and fees is its own tab
+await p.locator("[data-submission]").first().waitFor({ timeout: 60_000 });
 const recordBtn = p.locator("[data-submission]").getByRole("button", { name: /^Record the submission/ }).first();
 ok("C8.2 pass: \"Record the submission\" is enabled once the filing is Ready to file and IMM 5476 is uploaded", await recordBtn.isEnabled().catch(() => false));
 

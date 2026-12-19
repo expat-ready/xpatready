@@ -84,7 +84,7 @@ async function walk(label: string, ctxOpts: Parameters<typeof browser.newContext
   const page: Page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(`${label}: ${e.message}`));
   const ids: string[] = []; page.on("response", (r) => { if (r.request().method() === "POST" && r.url().endsWith(UPLOADS) && r.status() === 201) ids.push((r.headers()["location"] ?? "").split("/").pop() ?? ""); });
-  await page.goto(`/cases/${caseId}`);
+  await page.goto(`/cases/${caseId}/documents`);   // UI-9: the documents are on their tab
   const add = page.locator(`[data-other-documents="${person}"] [data-other-upload="letter_of_invitation"]`);
   await add.waitFor({ timeout: 60_000 });
   await add.scrollIntoViewIfNeeded();
@@ -194,7 +194,7 @@ try {
   const ctx6 = await browser.newContext({ viewport: { width: 1024, height: 800 }, baseURL: BASE, colorScheme: "light", reducedMotion: "reduce", deviceScaleFactor: 2 });
   await ctx6.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, OFFICER);
   const p6 = await ctx6.newPage(); p6.on("pageerror", (e) => errors.push(`1024: ${e.message}`));
-  await p6.goto(`/cases/${caseId}`);
+  await p6.goto(`/cases/${caseId}/documents`);
   const add6 = p6.locator(`[data-other-documents="${person}"] [data-other-upload="letter_of_invitation"]`);
   await add6.waitFor({ timeout: 60_000 });
   const onAdd = () => add6.evaluate((e) => e === document.activeElement);
@@ -280,7 +280,7 @@ try {
   const ctx7 = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: BASE, colorScheme: "light", reducedMotion: "reduce", deviceScaleFactor: 2 });
   await ctx7.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, OFFICER);
   const p7 = await ctx7.newPage(); p7.on("pageerror", (e) => errors.push(`W7: ${e.message}`));
-  await p7.goto(`/cases/${caseId}`);
+  await p7.goto(`/cases/${caseId}/documents`);
   const row7 = `[data-line="${line7.id}"]`, uploadItem = () => p7.locator("[role=menuitem][data-action=upload]");
   await p7.locator(`${row7} [data-line-menu]`).waitFor({ timeout: 60_000 });
   await p7.locator(`${row7} [data-line-menu]`).click(); await uploadItem().click();   // signed out: the sign-in shows on the line

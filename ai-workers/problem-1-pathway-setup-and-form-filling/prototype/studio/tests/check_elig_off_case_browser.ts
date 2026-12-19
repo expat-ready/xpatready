@@ -31,15 +31,18 @@ const gated = () => !!sql("select 1 from config_release r join combination c on 
 /** What a person must not read on a case (P-1095 (3), AG07-D49): the check's names, its three outcomes, a score. */
 const WORDS = /eligib|case check|\bqualif|can't tell yet|can’t tell yet|\bscores?\b|pass mark/i;
 
-/** The case page with every section drawn: the lazy sections open after the Overview's reads, or when scrolled to. */
-async function caseDrawn(p: Page, caseId: string) {
+/** UI-9: the case page is seven tabs, each its own address; a person must not read the check on any of them. */
+const TABS = ["overview", "people", "documents", "forms", "review", "submission", "notes"] as const;
+/** One tab of the case with every section drawn: the lazy sections open after the case's reads, or when scrolled to. */
+async function tabDrawn(p: Page, caseId: string, key: (typeof TABS)[number]) {
   await p.locator("[data-case-title]").waitFor({ timeout: 30_000 });
-  await p.locator('[data-case-section="submission"]').waitFor({ timeout: 30_000 });
+  if (key === "overview") ok(`setup: the case page is the case's own (${caseId.slice(0, 8)})`, p.url().endsWith(`/cases/${caseId}`), p.url());
+  else await p.locator(`[data-case-tabs] [data-case-tab="${key}"]`).first().click();
+  await p.locator(`[data-case-tabs] [aria-current=page][data-case-tab="${key}"]`).waitFor({ timeout: 30_000 });
   for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, 4000); await p.waitForTimeout(400); }
   await p.waitForLoadState("networkidle");
   await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: 30_000 });
   await p.waitForTimeout(800);
-  ok(`setup: the case page is the case's own (${caseId.slice(0, 8)})`, p.url().endsWith(`/cases/${caseId}`), p.url());
 }
 
 await main("ELIG-OFF-CASE", "No eligibility check on a case; the lead's assessment keeps its engine", async () => {
@@ -63,10 +66,15 @@ await main("ELIG-OFF-CASE", "No eligibility check on a case; the lead's assessme
     await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a), OFFICER);
 
     // 1. The case: no card, no link, no tab, no word, no score.
+    // UI-9: every tab in turn (each opened tab stays drawn, so the counts below read all seven), its words read while shown.
     await p.goto(`${BASE}/cases/${c.id}`);
-    await caseDrawn(p, c.id);
-    await p.screenshot({ path: join(SHOTS, "case-1440.png"), fullPage: true });
-    const text = (await p.locator("main").innerText()) ?? "";
+    let text = "";
+    for (const key of TABS) {
+      await tabDrawn(p, c.id, key);
+      if (key === "overview") await p.screenshot({ path: join(SHOTS, "case-1440.png"), fullPage: true });
+      text += `\n[${key}]\n${(await p.locator("main").innerText()) ?? ""}`;
+    }
+    ok("setup: all seven tabs of the case were opened and drawn", (await p.locator("[data-case-tab-panel]").count()) === TABS.length, await p.locator("[data-case-tab-panel]").count());
     ok("ELIG-OFF-CASE pass: the case page shows no case check card (section[aria-labelledby=eligibility])", (await p.locator("section[aria-labelledby=eligibility]").count()) === 0);
     const links = await p.locator('a[href*="/eligibility"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")));
     ok("ELIG-OFF-CASE pass: no link or tab on the case leads to /eligibility", links.length === 0, links);

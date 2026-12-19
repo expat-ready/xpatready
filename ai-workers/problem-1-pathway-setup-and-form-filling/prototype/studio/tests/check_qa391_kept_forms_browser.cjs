@@ -56,7 +56,7 @@ let failed = 0; const ok = (name, pass, detail) => { if (!pass) failed++; consol
   // The screen, at 1440 px, as the case officer.
   const b = await chromium.launch(require("../acceptance/lib/launch-options.cjs").chromiumOptions({ headless: true })); const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 } });   // LR-183: the shared browser rule
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch {} }, OFFICER);
-  const p = await ctx.newPage(); await p.goto(`${base}/cases/${fam.id}`);
+  const p = await ctx.newPage(); await p.goto(`${base}/cases/${fam.id}/forms`); // UI-9: Prepare application is the Forms tab
   await p.locator("li[data-row-form]").first().waitFor({ timeout: 60_000 });
   await p.locator("[data-not-applying]").first().waitFor({ timeout: 30_000 });
   const rows = await p.locator("li[data-row-form]").evaluateAll((els) => els.map((e) => ({ key: e.getAttribute("data-row-form"), text: e.innerText.replace(/\s+/g, " "), generate: [...e.querySelectorAll("button")].some((x) => /Generate (a new copy|a copy)/.test(x.textContent ?? "")), kept: e.querySelectorAll("[data-copy-kept]").length, why: e.querySelector("[data-not-applying]")?.textContent ?? null })));

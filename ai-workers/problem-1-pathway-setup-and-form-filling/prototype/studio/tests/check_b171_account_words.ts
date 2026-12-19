@@ -75,7 +75,7 @@ await main("B171", "every IRCC account in words on the case, the answer sheet an
     const page = await ctx.newPage();
     await page.goto(BASE); await page.evaluate((a) => localStorage.setItem("xr-actor", a), c.officer);
     const settle = async () => { await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !document.querySelector(".animate-spin"), null, { timeout: 30_000 }); await page.waitForTimeout(300); };
-    await page.goto(`${BASE}/cases/${c.id}`);
+    await page.goto(`${BASE}/cases/${c.id}/documents`);
     const head = page.locator("[data-item-channels] [data-portal]");
     await head.waitFor({ timeout: 30_000 }); await settle();
     const caseLine = await head.innerText();
@@ -102,7 +102,7 @@ await main("B171", "every IRCC account in words on the case, the answer sheet an
     ok("setup: the Visitor visa case is Ready to file, its combination now on the PR Portal", !!p && p.filings.length > 0 && p.filings.every((x) => x.status === "ready_to_file") && p.portal === "PR_PORTAL", p?.filings.map((x) => x.status));
     await page.evaluate((a) => localStorage.setItem("xr-actor", a), f.officer!);
     const panel = page.locator("[data-submission]");
-    await page.goto(`${BASE}/cases/${r.id}`); await panel.locator("[data-submission-group]").first().waitFor({ timeout: 30_000 }); await settle();
+    await page.goto(`${BASE}/cases/${r.id}/submission`); await panel.locator("[data-submission-group]").first().waitFor({ timeout: 30_000 }); await settle();
     const btn = panel.getByRole("button", { name: "Record the submission…" });
     await btn.focus(); await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog"); await dialog.waitFor({ timeout: 10_000 }); await page.waitForTimeout(250);
@@ -113,7 +113,7 @@ await main("B171", "every IRCC account in words on the case, the answer sheet an
     const fl = p!.filings[0], g = p!.groups[0];
     const rec = await call("PATCH", `/runtime/groups/${g.id}/record`, { filings: [{ filing: fl.id, our_reference: "SAMPLE-B171", submitted_on: inDays(0), application_number: "V300000171", fee_receipt: "SAMPLE-RECEIPT" }], ucis: [{ subject: fl.applicants[0].subject, uci: "1111-1711" }], version: p!.version }, f.officer!);
     ok("setup: the submission is recorded through the PR Portal", rec.status < 300 && sql(`select portal from filing_record where filing_id='${fl.id}'`) === "PR_PORTAL", { status: rec.status, body: rec.body?.detail });
-    await page.goto(`${BASE}/cases/${r.id}`); await panel.locator("[data-submission-group]").first().waitFor({ timeout: 30_000 }); await settle();
+    await page.goto(`${BASE}/cases/${r.id}/submission`); await panel.locator("[data-submission-group]").first().waitFor({ timeout: 30_000 }); await settle();
     await panel.getByText(/Submitted on/).first().waitFor({ timeout: 30_000 });
     const recorded = await panel.innerText();
     await panel.scrollIntoViewIfNeeded(); await page.screenshot({ path: join(SHOTS, "04-recorded-pr-portal-1440.png") });

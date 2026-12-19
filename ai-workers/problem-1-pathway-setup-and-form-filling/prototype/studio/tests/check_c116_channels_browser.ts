@@ -45,7 +45,7 @@ const panel = () => p.locator("[data-item-channels]");
 const row = (subject: string, form: string) => panel().locator(`[data-channel-person="${subject}"] [data-form="${form}"]`);
 const dialog = () => p.getByRole("dialog");
 const settle = async () => { await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]') && !document.querySelector(".animate-spin"), null, { timeout: 30_000 }); await p.waitForTimeout(300); };
-const open = async () => { await p.goto(`${BASE}/cases/${c.id}`); await panel().locator("[data-channel-item]").first().waitFor({ timeout: 30_000 }); await settle(); };
+const open = async () => { await p.goto(`${BASE}/cases/${c.id}/documents`); await panel().locator("[data-channel-item]").first().waitFor({ timeout: 30_000 }); await settle(); };
 const press = async (loc: ReturnType<Page["locator"]>) => { await loc.focus(); await p.keyboard.press("Enter"); };
 let n = 0;
 async function state(name: string, scope = "[data-item-channels]") {
@@ -157,7 +157,9 @@ try {
   const k5707 = forms.forms.find((x) => x.form === "IMM 5707" && x.subject_id === K);
   ok("pass (API): a child's forms are untouched by the change (no IMM 5707 for Child A1)", !k5707);
   const formsPanel = p.locator("section[aria-labelledby=forms-h]");
+  await p.locator("[data-case-tab=forms]").click(); await p.waitForURL(/\/forms$/);   // UI-9: Prepare application is on Forms
   const rowText = await formsPanel.locator("li").filter({ hasText: /IMM 5707 for Sample Client A/ }).first().innerText();
+  await p.locator("[data-case-tab=documents]").click(); await p.waitForURL(/\/documents$/);   // back to the channels
   ok("C11.6 (review M2, screen): Prepare application no longer marks Client A's IMM 5707 \"Copy, not for filing\"", !/Copy, not for filing/.test(rowText) && !/filed Online/.test(rowText), rowText);
 
   // 6. Back to the default (review M1): the row reads "The combination's default", with no "Changed from".

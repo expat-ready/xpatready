@@ -138,6 +138,8 @@ try {
   let prospectId = "", retainerId = "", signLink = "";
   const CLIENT_EMAIL = "daniel.haddad@example.com";
 
+  // UI-9: open a case tab by its tab when the page has tabs (an older build has none: nothing to click).
+  const tab = async (key: string) => { const t = p.locator(`[data-case-tab="${key}"]`).first(); if ((await t.count()) && (await t.getAttribute("aria-current")) !== "page") { await t.click(); await p.waitForTimeout(800); } };
   /** One step per scene number; each films its clicks and returns notes. A scene number with no step fails the run. */
   const steps: Record<number, () => Promise<string[]>> = {
     1: async () => {
@@ -209,14 +211,16 @@ try {
       return [];
     },
     9: async () => {
+      await tab("documents");   // UI-9: the case page's sections are tabs with their own addresses
       const docs = p.locator("[data-case-section]").filter({ hasText: "Documents" }).first();
       if (await docs.count()) { await docs.scrollIntoViewIfNeeded(); await hold(2_500); }
-      await p.locator("#review").scrollIntoViewIfNeeded(); await hold(3_500);
+      await tab("review"); await p.locator("#review").scrollIntoViewIfNeeded(); await hold(3_500);
       const replayed = await p.getByText(/Replayed|replayed: US\$0/).count();
       return [replayed ? `the replayed AI words show (${replayed})` : "no replayed AI review on the family case: the script's scene 9 fallback (Rules findings only) applies"];
     },
     10: async () => {
-      await p.locator("#review").scrollIntoViewIfNeeded(); await hold(2_000);
+      await tab("review"); await p.locator("#review").scrollIntoViewIfNeeded(); await hold(2_000);
+      await tab("submission");
       const sub = p.locator("[data-submission]"); await sub.first().waitFor({ timeout: 30_000 }); await sub.first().scrollIntoViewIfNeeded(); await hold(3_500);
       return [];
     },

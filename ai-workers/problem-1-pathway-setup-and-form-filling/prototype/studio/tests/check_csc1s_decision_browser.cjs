@@ -77,7 +77,7 @@ const OWNER = "representative@sample-firm.example.com", OFFICER = "user-o@sample
     const sideways = async () => p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     await p.goto(BASE); await p.evaluate(() => { try { localStorage.setItem("xr-actor", "user-O"); sessionStorage.removeItem("xr-staff-session"); } catch { /* ignore */ } });
     const panel = p.locator("[data-case-decision]");
-    const openCasePage = async (id) => { await p.goto(`${BASE}/cases/${id}`); await panel.waitFor({ timeout: 60000 }); };
+    const openCasePage = async (id) => { await p.goto(`${BASE}/cases/${id}/submission`); await panel.waitFor({ timeout: 60000 }); }; // UI-9: the decision is on Submission and fees
     const dialog = p.getByRole("dialog");
     const toastGone = async () => p.waitForTimeout(150);
 

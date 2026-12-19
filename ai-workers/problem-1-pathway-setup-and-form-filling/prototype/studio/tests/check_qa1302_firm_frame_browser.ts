@@ -116,6 +116,7 @@ try {
       const sent: { actor?: string; session: boolean }[] = [];
       p.on("request", (r) => { if (r.method() === "POST" && /\/api\/runtime\/cases\/[^/]+\/forms\/.+\/generate$/.test(r.url())) sent.push({ actor: r.headers()["x-actor"], session: !!r.headers()["x-staff-session"] }); });
       p.on("dialog", (d) => void d.accept());
+      await p.locator('[data-case-tabs] [data-case-tab="forms"]').first().click(); // UI-9: the form copies are on the Forms tab
       await p.getByRole("button", { name: "Generate a new copy" }).first().click();
       for (const until = Date.now() + 30_000; Date.now() < until && !sent.length;) await p.waitForTimeout(250);
       await p.waitForTimeout(2500);

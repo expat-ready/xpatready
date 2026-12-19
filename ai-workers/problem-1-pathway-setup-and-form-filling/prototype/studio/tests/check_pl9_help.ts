@@ -185,7 +185,9 @@ try {
   // ---------------------------------------------------------------------------------------------- the case and set-up screens
   const cs = await context({ actor: officer });
   await cs.p.goto(`${BASE}/cases/${kase.id}`); await tip(cs.p, "case-overview", "Case");
+  await cs.p.goto(`${BASE}/cases/${kase.id}/forms`); // UI-9: Prepare application is the Forms tab
   await tip(cs.p, "form-status", "Case, Prepare application");
+  await cs.p.goto(`${BASE}/cases/${kase.id}/submission`); // UI-9: Submission to IRCC is the Submission tab
   await tip(cs.p, "submission", "Case, Submission");
   // The questionnaire is the client's own page (staff are sent to the case page), so it is opened as the case's client.
   const clientActor = one(`select client_actor_id from runtime_case where id = '${kase.id}'`);

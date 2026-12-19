@@ -27,7 +27,7 @@ await main("C6.4", "Documents panel on the case page (screen, 1440 px)", async (
     const page = await w.open(officer, 1440);
     // CS-D1 part 3: the line's upload goes through the staff door, which needs the officer's staff session.
     if (!(await signInStaff(page.context(), BASE, officer))) throw new Error("the officer could not sign in (start the copy with PLATFORM_IDENTITY=local)");
-    const open = async (id = c.id) => { await page.goto(`/cases/${id}`); await w.settle(page, "the case page"); await page.locator("[data-documents-panel]").waitFor({ timeout: 20_000 }); };
+    const open = async (id = c.id) => { await page.goto(`/cases/${id}/documents`); await w.settle(page, "the case page"); await page.locator("[data-documents-panel]").waitFor({ timeout: 20_000 }); };
     /** What the panel shows, per person: line labels and state words, the received count, the waiting lines. */
     const shown = (p: Page) => p.evaluate(() => [...document.querySelectorAll("[data-documents-person]")].map((s) => ({
       subject: s.getAttribute("data-documents-person"),
@@ -126,6 +126,8 @@ await main("C6.4", "Documents panel on the case page (screen, 1440 px)", async (
     const answerBy = async (m: { key: string; on: "case" | "person"; subject: string | null }, pick: number, who = wp2!.subject, lineage = wl2!.lineage) => {
       const anchor = `a-${m.on === "case" ? c.caseSubject : m.subject ?? who}-${m.key.replace(/[^a-z0-9_]/gi, "-")}`;
       const link = page.locator(`[data-documents-person="${who}"] [data-waiting-line="${lineage}"] [data-answer-first="${m.key}"]`).first();
+      // UI-9: after an answer the page is on People (the Agent view); the panel's next link is on Documents, reached by its tab (no reload).
+      if (await link.count() && !(await link.isVisible())) { await page.locator('[data-case-tab="documents"]').first().click(); await link.waitFor({ state: "visible", timeout: 10_000 }); }
       if (await link.count()) await link.click(); else await page.evaluate((h) => { window.location.hash = h; }, anchor);
       const row = page.locator(`[id="${anchor}"]`);
       await row.getByRole("button", { name: /^(Add|Edit) / }).click();

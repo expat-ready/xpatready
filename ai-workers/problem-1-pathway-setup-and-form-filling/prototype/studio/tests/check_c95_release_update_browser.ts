@@ -221,10 +221,12 @@ ok("BR-9: the client never sees the notice or the panel", (await notice().count(
   ok("QA-1241 fail (unchanged refusal): a copy being filled still refuses the move (409 fill_running), nothing changed", queued && num(`select count(*) from form_instance where case_id='${gfam}' and status<>'GENERATED'`) === 0 && busy?.refused?.code === "fill_running" && busyMove.status === 409 && busyMove.body?.code === "fill_running" && gpins() === pins0 && audits() === audits0, { code: busy?.refused?.code, status: busyMove.status });
 
   // By screens: the panel says which filings move and which stay; Move is on (it was off, with "Can't move").
-  await as(OFFICER); await p.goto(`${BASE}/cases/${gfam}`); await notice().waitFor({ timeout: 60_000 });
+  // UI-9: Ready to file is on the Forms tab, the release notice on Overview.
+  await as(OFFICER); await p.goto(`${BASE}/cases/${gfam}/forms`);
   const kiranReady = () => p.locator(`[data-readiness-filing="${kiran?.id}"]`);
   await kiranReady().waitFor({ timeout: 60_000 }); await settle();
   ok("QA-1241 setup (by screens): Ready to file shows Kiran's line \"Adopt update to the current edition\" before the move", /Adopt update to the current edition/.test(await kiranReady().innerText()));
+  await p.locator("[data-case-tab=overview]").click(); await notice().waitFor({ timeout: 60_000 });
   await press(p.locator("[data-release-open]")); await p.locator("[data-release-filings]").waitFor({ timeout: 60_000 }); await settle();
   const movesText = await p.locator("[data-release-moves]").allInnerTexts(), staysText = await p.locator("[data-release-stays]").allInnerTexts();
   ok("QA-1241 pass (by screens): the panel lists Kiran's filing as moving to Release 8 and each submitted filing as \"Stays on Release 7, filed <day>\"",
@@ -259,7 +261,7 @@ ok("BR-9: the client never sees the notice or the panel", (await notice().count(
   const did = Object.values(l1.last_move?.effects ?? {}).map(names).join(" ");
   ok("QA-1241 fail: what the move did (Prepare's list after it) names Kiran's work only, never a submitted filing's", /Kiran Raman/.test(did) && !/Priya|Arjun|Meera/.test(did), did);
   ok("QA-1241 pass: Ready to file no longer asks Kiran's filing to adopt the update (no expired-edition line, no \"Adopt update\")", !kLines.some((w) => w.code === "edition_expired" || w.code === "edition_superseded" || w.code === "release_update" || /Adopt update/.test(w.words)), kLines.map((w) => `${w.code}: ${w.words.slice(0, 80)}`));
-  await p.goto(`${BASE}/cases/${gfam}`); await kiranReady().waitFor({ timeout: 60_000 }); await settle();
+  await p.goto(`${BASE}/cases/${gfam}/forms`); await kiranReady().waitFor({ timeout: 60_000 }); await settle();
   ok("QA-1241 pass (by screens): Ready to file shows no \"Adopt update\" for Kiran, and the notice is gone", !/Adopt update/.test(await kiranReady().innerText()) && (await notice().count()) === 0);
   await state("family-after-move", "main", [1440]);
   const line = sql(`select summary from audit_event where action='moved_release' and entity_key='${gfam}' order by at desc limit 1`) ?? "";

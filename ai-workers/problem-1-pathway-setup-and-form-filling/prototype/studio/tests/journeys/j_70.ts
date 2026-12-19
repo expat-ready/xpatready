@@ -153,7 +153,7 @@ const saveFlags = async () => { await p.locator("[data-flags-save]").click(); aw
 
 let doc = "", otherDoc = "";
 try {
-  await p.goto(`${BASE}/cases/${c.id}`); await line(passLine?.id).waitFor({ timeout: 60_000 }); await settle();
+  await p.goto(`${BASE}/cases/${c.id}/documents`); await line(passLine?.id).waitFor({ timeout: 60_000 }); await settle();
   // The officer uploads the passport on its line (C6.4, merged): the line's hidden file input, as "Upload a file…" fills it.
   const upload = async (l: Line | undefined, name: string) => {
     await line(l?.id).locator("[data-upload-input]").setInputFiles({ name, mimeType: "application/pdf", buffer: Buffer.from(textPdf(["SYNTHETIC SPECIMEN - MADE-UP TEST DOCUMENT - NOT VALID", `Sample synthetic ${name} (J-70)`])) });

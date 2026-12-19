@@ -85,6 +85,7 @@ try {
 
   // ------------------------------------------------------------------ k1 the decision, by screens
   await openCasePage(X);
+  await page.locator("[data-case-tab=submission]").click(); // UI-9: the decision is on Submission and fees
   const panel = page.locator("[data-case-decision]");
   await panel.locator("[data-act='decide']").waitFor({ timeout: 60_000 });
   await panel.locator("[data-act='decide']").click();
@@ -107,6 +108,7 @@ try {
   const steps = () => Number(one(`select count(*) from case_milestone where case_id = '${X}' and milestone_key = 'status_expiry'`));
   const openSteps = () => Number(one(`select count(*) from case_milestone where case_id = '${X}' and milestone_key = 'status_expiry' and cancelled_at is null`));
   const recAt = one(`select to_char(recorded_at, 'US') from case_decision where id = '${D}'`);
+  await page.locator("[data-case-tab=overview]").click(); // UI-9: Government steps are on Overview
   const offer = page.locator(`[data-gov-steps] [data-gov-add-expiry="${D}"]`); await offer.waitFor({ timeout: 30_000 });
   ok("GJ14-FIX e1 pass: Government steps offers \"Add status expiry…\" on the approved decision (recorded by the dialog, recorded_at with microseconds)",
     (await offer.innerText()).includes("Add status expiry") && (await page.locator("[data-gov-expiry-offer]").count()) === 1, { recordedAtMicros: recAt });

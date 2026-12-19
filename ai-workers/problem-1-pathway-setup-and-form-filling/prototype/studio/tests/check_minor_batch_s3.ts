@@ -72,7 +72,7 @@ await main("MINOR-BATCH-S3", "QA-347, QA-354, QA-356, QA-370, QA-371, QA-372, QA
   const w = await walker(`http://127.0.0.1:${PORT}`);
   try {
     const p = await w.open("user-O", 1440);
-    await p.goto(`/cases/${c.id}`); await w.settle(p, "case");
+    await p.goto(`/cases/${c.id}/documents`); await w.settle(p, "case"); // UI-9: "How each form is filed" is on Documents
     const why = p.locator(`[data-channel-item][data-form="${fills}"] [data-channel-why]`).first();
     await why.waitFor({ timeout: 30_000 });
     const t = (await why.innerText()).trim();

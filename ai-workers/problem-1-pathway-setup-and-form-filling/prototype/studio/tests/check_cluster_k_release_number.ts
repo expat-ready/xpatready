@@ -90,7 +90,7 @@ try {
     await ctx.addInitScript((t) => { localStorage.setItem("xr-actor", "user-O"); if (t) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
     const p = await ctx.newPage(); const errs: string[] = [];
     p.on("pageerror", (e) => errs.push(e.message));
-    await p.goto(`${BASE}/cases/${caseId}`);
+    await p.goto(`${BASE}/cases/${caseId}/notes`); // UI-9: the timeline is on the Notes tab; the pill stays in the header
     const pill = p.locator("[data-case-release]").first();
     // The pill sits in the header's fold of IDs (attached, shown when opened): its words are read either way.
     await pill.waitFor({ state: "attached", timeout: 60_000 });

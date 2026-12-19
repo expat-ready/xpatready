@@ -95,7 +95,7 @@ try {
   await p.unroute(`**/runtime/cases/${family}/prepare`);
 
   // S3b: a percentage back beside the state (as on origin/main before R1.82): the step fails, worded.
-  await casePage(p); await p.locator("[data-figure]").first().waitFor({ timeout: 30_000 });
+  await p.goto(`${BASE}/cases/${family}/forms`); await p.locator("[data-figure]").first().waitFor({ timeout: 30_000 });   // UI-9: the figure is on Forms
   await p.evaluate(() => document.querySelectorAll("[data-figure], [data-case-figure]").forEach((e) => { const s = document.createElement("span"); s.textContent = " 77%"; e.appendChild(s); }));
   const bare = await scene10();
   check("S3b", bare.verdict === "FAIL" && /^Error: scene 10: the case's readiness "Not ready" with what is blocking it, and no percentage, is not in the window/.test(bare.failed) && /"Not ready/.test(bare.failed),

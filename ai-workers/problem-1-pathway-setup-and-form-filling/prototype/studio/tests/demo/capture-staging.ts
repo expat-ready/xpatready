@@ -68,7 +68,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type BrowserContext, type Page } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
-import { askedOnce, missingScreen, sceneVerdict, scenesOf } from "./scene-screens.ts";
+import { askedOnce, caseTab, missingScreen, sceneVerdict, scenesOf } from "./scene-screens.ts";
 import shell from "../lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
 const { signOutViaUserMenu } = shell;
 
@@ -501,13 +501,15 @@ async function run(): Promise<number> {
       return [];
     },
     9: async () => {
+      await caseTab(p, "submission");   // UI-9: Submission is its own tab
       const w = p.locator("[data-prepared-reviewed]").first();
       if (!(await w.waitFor({ timeout: 30_000 }).then(() => true, () => false))) missing("Submission's \"Prepared by · Reviewed by\" on the case (no filing prepared and reviewed yet)");
       await w.evaluate((e) => e.scrollIntoView({ block: "center" })); await hold(4_000);
       return [];
     },
     10: async () => {
-      await p.locator("#review").scrollIntoViewIfNeeded(); await hold(2_000);
+      await caseTab(p, "review"); await p.locator("#review").scrollIntoViewIfNeeded(); await hold(2_000);   // UI-9: Review, then Submission, are tabs
+      await caseTab(p, "submission");
       const sub = p.locator("[data-submission]").first();
       if (!(await sub.waitFor({ timeout: 30_000 }).then(() => true, () => false))) missing("a Submission section with a filing on the case");
       await sub.scrollIntoViewIfNeeded(); await hold(3_500);

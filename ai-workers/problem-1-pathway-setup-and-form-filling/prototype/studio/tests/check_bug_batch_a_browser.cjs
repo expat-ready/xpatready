@@ -72,7 +72,7 @@ const shot = async (p, name, at) => { for (const w of [1440, 390]) { await p.set
     const staff = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await staff.addInitScript(() => { localStorage.setItem("xr-actor", "user-O"); });
     const o = await staff.newPage(); o.on("pageerror", (e) => errors.push(e.message));
-    await o.goto(`${BASE}/cases/${id}`);
+    await o.goto(`${BASE}/cases/${id}/people`);
     const panel = o.locator("section", { has: o.getByRole("heading", { name: "Own links and privacy" }) });
     const row = panel.locator(`[data-person="${S}"]`);
     await row.getByText(/Taken back /).first().waitFor(T);

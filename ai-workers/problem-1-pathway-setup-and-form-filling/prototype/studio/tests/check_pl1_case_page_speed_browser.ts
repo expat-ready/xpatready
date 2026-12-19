@@ -89,8 +89,14 @@ ok("PL1-D1 fail: no section below the Overview reads anything before the Overvie
   { overview_reads_done_ms: readsDone, early: early.map((x) => `${x.url.replace(/[0-9a-f-]{36}/g, ":id")} @${x.start}`), sections: sectionCalls.length });
 const prepares = c.filter((x) => /\/prepare(\?|$)/.test(x.url)).length;
 ok("PL1-D2 fail: the page reads /prepare once (one shared read for the Overview and every panel)", prepares === 1, prepares);
-const drawn = await sample!.p.evaluate(() => ({ loading: document.querySelectorAll("[data-case-section-loading]").length, forms: !!document.querySelector("#forms-h"), notes: !!document.querySelector("#notes"), agent: document.querySelectorAll("#agent-view [data-case-section-loading]").length }));
-ok("PL1-D3 pass: once loaded, every section is drawn (no skeleton left; Forms, Notes and the Agent view are on the page)", drawn.loading === 0 && drawn.forms && drawn.notes && drawn.agent === 0, drawn);
+// UI-9 (UI-SHELL-POLISH §11.3): the sections are tabs; the Overview tab draws its own (Steps), each other tab when opened.
+const sp = sample!.p, tabTo = async (k: string) => { await sp.locator(`[data-case-tab=${k}]`).click(); await sp.waitForFunction(() => document.querySelectorAll("[data-case-tab-panel]:not([hidden]) [data-case-section-loading]").length === 0, null, { timeout: 30_000 }).catch(() => {}); };
+const overviewLoading = await sp.evaluate(() => document.querySelectorAll("[data-case-section-loading]").length);
+await tabTo("forms"); const forms = await sp.locator("#forms-h").waitFor({ timeout: 30_000 }).then(() => 1, () => 0);
+await tabTo("notes"); const notes = await sp.locator("#notes").waitFor({ timeout: 30_000 }).then(() => 1, () => 0);
+await tabTo("people"); await sp.locator("#agent-view").waitFor({ timeout: 30_000 }).catch(() => {}); await sp.waitForTimeout(1500);
+const drawn = { overviewLoading, forms: forms === 1, notes: notes === 1, agent: await sp.evaluate(() => document.querySelectorAll("#agent-view [data-case-section-loading]").length) };
+ok("PL1-D3 pass (UI-9): once loaded, the Overview tab has no skeleton left; Forms, Notes and the Agent view draw on their tabs", drawn.overviewLoading === 0 && drawn.forms && drawn.notes && drawn.agent === 0, drawn);
 await sample!.p.close();
 
 // 4. D3: a slow Overview read: each section waits on its skeleton, then draws.
@@ -102,11 +108,13 @@ await sample!.p.close();
   await p.goto(`${BASE}/cases/${caseId}`);
   await p.locator("[data-case-section-loading]").first().waitFor({ timeout: 30_000 });
   const skeletons = await p.locator("[data-case-section-loading]").evaluateAll((els) => els.map((e) => ({ label: e.getAttribute("aria-label"), role: e.getAttribute("role") })));
-  ok("PL1-D3 pass: while the Overview reads, each section below shows its skeleton (role=status, \"Loading <section>\")",
-    skeletons.length >= 8 && skeletons.every((x) => x.role === "status" && /^Loading /.test(x.label ?? "")), skeletons.map((x) => x.label));
+  // UI-9: on the Overview tab the section below the Overview is Steps; the other tabs draw when opened.
+  ok("PL1-D3 pass: while the Overview reads, each section below it on its tab shows its skeleton (role=status, \"Loading <section>\")",
+    skeletons.length >= 1 && skeletons.every((x) => x.role === "status" && /^Loading /.test(x.label ?? "")), skeletons.map((x) => x.label));
   const formsEarly = await p.locator("#forms-h").count();
   ok("PL1-D3 fail: the Forms panel is not drawn while the Overview still reads", formsEarly === 0, formsEarly);
   release();
+  await p.locator("[data-case-tab=forms]").click();   // UI-9: Forms is its own tab
   await p.locator("#forms-h").waitFor({ timeout: 30_000 });
   await p.waitForFunction(() => document.querySelectorAll("[data-case-section-loading]").length === 0, null, { timeout: 30_000 });
   ok("PL1-D3 pass: once it answers, every section draws (no skeleton left)", true);

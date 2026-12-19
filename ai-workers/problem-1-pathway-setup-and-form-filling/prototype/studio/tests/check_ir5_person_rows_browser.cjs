@@ -54,7 +54,7 @@ const NUMBER = "V300000501", ON = "2026-12-06";
   await ctx.addInitScript(() => { localStorage.setItem("xr-actor", "user-O"); });
   const p = await ctx.newPage();
   try {
-    await p.goto(`${BASE}/cases/${id}`);
+    await p.goto(`${BASE}/cases/${id}/people`);
     const section = p.locator("section[data-people-filings]");
     await section.getByRole("heading", { name: "People and filings" }).waitFor(T);
     await section.locator("[data-recorded-note]").waitFor(T);
