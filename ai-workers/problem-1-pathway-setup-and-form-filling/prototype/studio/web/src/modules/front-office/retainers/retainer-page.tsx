@@ -153,6 +153,8 @@ function RetainerBody({ id }: { id: string }) {
         <Pill tone={s.tone} title={s.tip}><span data-retainer-status>{s.label}</span></Pill>
         <span className="text-sm text-text-muted" data-version>Version {r.version.n}</span>
         {r.prospect ? r.mayChange ? <Link to={`/front-office/prospects/${r.prospect.id}`} className="text-sm text-text-link hover:underline">{r.prospect.number}</Link> : <span className="text-sm text-text-muted">{r.prospect.number}</span> : null}
+        {/* INVOICE-BUILDER (FO-7s1 part 2): a signed retainer starts a draft invoice with its fee rows */}
+        {(r.status === "SIGNED" || r.status === "SIGNED_OFFLINE") && can(me, "agent/invoice:create") ? <Link to={`/money/invoices?retainer=${encodeURIComponent(r.id)}`} className="ml-auto text-sm font-medium text-text-link hover:underline" data-retainer-invoice>Make an invoice</Link> : null}
       </header>
       {draft && r.versions.some((x) => x.sentAt) ? <Notice tone="warn" title={`Version ${r.version.n} is not sent yet: ${client} cannot sign until you send it.`} /> : null}
       {r.status === "SENT" || r.status === "VIEWED" ? <Notice tone="info" title={`Waiting for ${client} to sign version ${r.version.n}.`}>{mayEdit ? "Edit makes a new version; the sent one stays as it was and the new one is sent again." : null}</Notice> : null}

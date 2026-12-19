@@ -3,6 +3,8 @@
 // address. Columns: Number (or "Draft"), Bill to, Issued, Due, Total, Balance due, Status chip. Each amount in its own currency
 // and no total row (BR-4). 50 a page, "Show more" (FO-7q's keyset). Who lacks agent/invoice:list sees a plain refusal.
 // Bill to and Case read FO-7q part 3's names (#3306). Not here yet: search by number or party, and the party and case filters.
+// INVOICE-BUILDER (FO-7s1 part 2): one primary "New invoice" for a person holding agent/invoice:create, opening NewInvoicePanel;
+// `?retainer=<id>` (the signed retainer page's link) opens it on that retainer.
 import * as React from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
@@ -13,7 +15,8 @@ import { PlatformFrame, usePlatformStaff } from "@/modules/platform/frame";
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { TrustQuestion } from "../trust/question";   // FO-7s3a part 2: the Owner's question, inline at the top of the Money area
-import { anyFilter, billToWord, day, filtersOf, LIST_KEY, money, Page, queryOf, STATUS_HINT, STATUS_TONE, STATUSES, type Filters } from "./contract";
+import { NewInvoicePanel } from "./new-invoice";
+import { anyFilter, billToWord, CREATE_KEY, day, filtersOf, LIST_KEY, money, Page, queryOf, STATUS_HINT, STATUS_TONE, STATUSES, type Filters } from "./contract";
 import { NoAccess } from "@/components/ui/no-access";
 
 function ListBody() {
@@ -30,9 +33,16 @@ function ListBody() {
     getNextPageParam: (last) => last.next,
   });
   const [more, setMore] = React.useState(f.overdue);
+  const mayCreate = me.keys.includes(CREATE_KEY), retainerId = params.get("retainer");
+  const [creating, setCreating] = React.useState(!!retainerId && mayCreate), [opens, setOpens] = React.useState(0), newOpener = React.useRef<HTMLButtonElement>(null), h1 = React.useRef<HTMLHeadingElement>(null);
+  const closeNew = (o: boolean) => { setCreating(o); if (!o && retainerId) { const next = new URLSearchParams(params); next.delete("retainer"); setParams(next, { replace: true }); } };
   const header = (
     <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} />
-      <div><h1 className="text-2xl font-semibold">Invoices</h1><p className="mt-1 text-sm text-text-muted">Each amount is in its invoice's own currency.</p></div><TrustQuestion />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><h1 ref={h1} tabIndex={-1} className="text-2xl font-semibold outline-none">Invoices</h1><p className="mt-1 text-sm text-text-muted">Each amount is in its invoice's own currency.</p></div>
+        {mayCreate ? <Button ref={newOpener} className="max-sm:h-11" onClick={() => { setOpens((n) => n + 1); setCreating(true); }} data-new-invoice>New invoice</Button> : null}
+      </div><TrustQuestion />
+      {mayCreate ? <NewInvoicePanel key={opens} open={creating} onOpenChange={closeNew} retainerId={retainerId} returnFocus={() => newOpener.current ?? h1.current} /> : null}
     </header>
   );
   if (!allowed) return <div className="flex flex-col gap-4">{header}<NoAccess need={LIST_KEY} data-invoices-refused /></div>;
