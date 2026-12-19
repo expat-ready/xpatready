@@ -25,6 +25,8 @@ What changed: one entry and its source quote in a test's list of Cognito calls A
 Why: the password change added by QA-1420 is one of those calls, so the deploy test wrongly asked for an IAM grant for it.
 What could break: nothing in the app; the deploy test goes green again.
 
+**Also in this PR (Lead 21's second ask):** the qa report `product/qa/reports/after-merge-2026-12-19-1107.md`. Nightly walk j_19 (run 50412764114: 23 PASS, 1 FAIL) was fixed by #7848; re-run twice on today's main bdaccca5e3 with `tests/journeys/walk.mjs j_19`: 24 PASS, 0 FAIL, exit 0, both times.
+
 **Questions** (each with your recommendation): none.
 
 **Done when:** `deploy-synth` is green on this PR; per Lead 21, not to merge before Monday's film take unless the tech lead says so.
