@@ -197,8 +197,8 @@ function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
     const head = home
       ? <>{headLink(s, home)}<NavGroupToggle label={s.group.label} open={open} current={current} controls={listId} onToggle={(o) => nav.set(s.group.id, o)} chevronOnly /></>
       : <NavGroupToggle label={s.group.label} open={open} current={current} controls={listId} onToggle={(o) => nav.set(s.group.id, o)} />;
-    return <nav aria-label={label} key={s.group.id} className={cn(i && "mt-3", home && "grid grid-cols-[max-content_max-content_1fr] items-center gap-x-1")} data-nav-group={s.group.id} data-nav-group-open={open ? "open" : "closed"}>{head}
-      <div id={listId} hidden={!open} className={cn("mt-1 flex flex-col gap-1", home && "col-span-3")}>{body(s).map(link)}</div></nav>;
+    return <nav aria-label={label} key={s.group.id} className={cn(i && "mt-3", home && "grid grid-cols-[max-content_1fr] items-center gap-x-1")} data-nav-group={s.group.id} data-nav-group-open={open ? "open" : "closed"}>{head}
+      <div id={listId} hidden={!open} className={cn("mt-1 flex flex-col gap-1", home && "col-span-full")}>{body(s).map(link)}</div></nav>;
   };
   const demoBox = "rounded-lg border border-dashed border-border";
   // DEMO-MENU: off a local copy /api/demo is a 404 and the Sample firm's pages are not there: no Demo group.

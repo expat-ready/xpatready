@@ -324,3 +324,31 @@ Not rerun: no screen code changed since fefd382200. **Journey score: 10/10, pass
 **Verdict: Approve**
 
 Fresh reviewer: Approve 2439725eaa778fda91081dceaa3563a4ac83bb99
+
+## Round: fresh reviewer, diff only, 2439725eaa..5ae8768a29 (HEAD 2de20a7743 merges main 45416b3440)
+
+**1 Important, 0 Nit, 0 Pre-existing**
+
+Scope: `git diff 2439725eaa 5ae8768a29 -- …/studio/web/src/modules/platform/frame.tsx`, the only app change. The rest of the merge is main and is reviewed elsewhere.
+
+### Findings
+1. **Important: layout regression (symptom fix).** At `studio/web/src/modules/platform/frame.tsx:200`, the nav grid is `grid-cols-[max-content_max-content_1fr]`. That puts the chevron (`NavGroupToggle chevronOnly`) in a column only as wide as the button, so its `ml-auto` (`nav-group-toggle.tsx:35`) has no free space to absorb. The chevron moves from the right edge of the side menu to just beside "Work", out of line with the chevrons of the other groups (Clients and cases, Corporate, Firm), which stay on the right. Measured on an isolated copy (:4791, `/cases`), comparing the new layout with the old `flex items-center gap-1` wrapper rebuilt in the DOM. Boxes are x,y,w,h:
+   * At 1440 and 1024: the chevron moves from 203,97,32,32 to 68,97,32,32.
+   * At 375 (drawer): the chevron moves from 255,242 to 68,242.
+   * The Work link (12,97,52,32) and the first list entry (12,133,223,36; at 375, 12,278,275,36) do not move.
+   * **Failure scenario:** a user at any width sees Work's chevron in the middle of the row, not in the right-hand column where every other group's chevron sits. This breaks the ruling that "nothing shifts".
+   * **Fix:** use `grid-cols-[max-content_1fr]` on the nav, and `col-span-full` (or `col-span-2`) on the list in place of `col-span-3`. I checked this in the DOM: with only the template changed to `max-content 1fr`, the chevron goes back to the right edge (x 199). The 4 px left over comes from the third column that `col-span-3` creates, which `col-span-full` removes.
+
+### The tech lead's ruling, checked
+* Link name: the first element is `A` with the name "Work". That matches what `check_demo_ready_nav.ts` reads via `firstElementChild`. Pass.
+* Chevron: `aria-label="Work entries"`, `aria-expanded` changes true to false when pressed, and `aria-controls` points to the list's id. Pass.
+* Target size: the link is 52x32 and the chevron is 32x32, both at least 24 px. Pass.
+* Keyboard: the link is a native link. With the chevron focused, Enter collapses the list (aria-expanded goes true to false). Pass.
+* No shift at 1440, 1024 and 375: **fail for the chevron** (finding 1). The link and the first entry do not move.
+* `hidden` list inside the grid: when collapsed, the computed display is `none` and the box is 0x0, and the nav shrinks to 32 px high. Tailwind 4's preflight `[hidden]` rule is `!important`, so it beats `.flex`. Pass.
+* eslint `frame.tsx`: clean. The isolated copy ui3arev was stopped afterwards. :4400 was never used.
+
+### Journey test
+Not rerun as a full journey, because this diff touches only the side-menu header row. I reran the parts of the Work group a journey depends on: the link, the chevron by keyboard, collapse and expand, at 3 widths. All work, and only the chevron's position is wrong. **Journey score: 8/10.** The 2 points are lost to the misplaced chevron, which is visible on every staff page.
+
+**Verdict: Block.** To fix: finding 1.
