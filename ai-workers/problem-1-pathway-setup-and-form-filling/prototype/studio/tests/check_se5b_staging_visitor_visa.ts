@@ -25,6 +25,8 @@
 //   8. (review I3, Done when 2) on this copy the Sample firm's signed-in Owner opens a Visitor visa case for a family
 //      through the screens' own calls (the client's offer, open-case, add spouse and child) and the case then has its
 //      forms (IMM 5257 among them) and its questions per person (the Agent view's questionnaire).
+//   9. (Lead 21 on #7865) a run that stops halfway is finished by the next run (a middle step fails once, then release
+//      2's step fails once after release 1; the third run ends with two releases); someone else's submission refuses it.
 // SE5B_FROM_NOTHING=1 skips 6 (the step from an empty workspace: the six's Visitor visa only, loadSix's `only`).
 // Mutation (named in the PR): stagingReset without step e (or loadProgram returning early) → line 2's openable line fails.
 // No AWS, no network beyond 127.0.0.1, no model call (saved AI answers replay), US$0.
@@ -156,9 +158,26 @@ try {
   ok("4. no sessions: step e fails in words, never a simulated person, nothing written", /no content staff sessions were given/.test(none) && counts() === c0, none);
 
   // 2. step e
-  const p0 = people(), t0 = Date.now();
+  // 9. (Lead 21 on #7865, ask 1) a run that stops halfway is finished by the next run: a middle step (095) fails once,
+  //    then release 2's step (130) fails once after release 1 went out; the third run ends with two releases. A
+  //    submission by anyone but the three content staff makes it refuse, for a person to look.
+  const p0 = people();
+  const demoSteps = (app.get(Demo, { strict: false }) as unknown as { steps: { file?: string; run: (c: unknown) => Promise<void> }[] }).steps;
+  const failOnce = (file: string) => { const st = demoSteps.find((x) => x.file === file)!, run = st.run; st.run = async () => { st.run = run; throw new Error(`stopped on purpose in ${file} (test)`); }; };
+  const vvRel = () => sql(`select coalesce(string_agg(r.version || '#' || r.status, ';' order by r.version), '') from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`);
+  failOnce("095-questionnaire.ts");
+  const stop1 = await reset.loadProgram(app, sessions).then((l) => l.join(" "), (e: Error) => e.message);
+  ok("9. a run stopped in a middle step (095) fails in words and leaves no release", /stopped on purpose in 095-questionnaire\.ts/.test(stop1) && vvRel() === "", { stop1, rel: vvRel() });
+  failOnce("130-release-two.ts");
+  const stop2 = await reset.loadProgram(app, sessions).then((l) => l.join(" "), (e: Error) => e.message);
+  ok("9. the next run carries on from that draft; stopped in release 2's step, release 1 is out", /stopped on purpose in 130-release-two\.ts/.test(stop2) && vvRel() === "1#RELEASED", { stop2, rel: vvRel() });
+  const cs = counts(), other = sql(`insert into review_submission (id, workspace_id, combination_id, draft_sha256, submitted_by, status, change_summary) select gen_random_uuid(), c.workspace_id, c.id, 'se5b-test', 'ourstaff:00000000-0000-4000-8000-000000000000', 'SUBMITTED', '[]' from combination c where c.combination_key = 'vv.single' returning id`);
+  const otherSaid = await reset.loadProgram(app, sessions).then((l) => l.join(" "), (e: Error) => e.message);
+  ok("9. a submission by someone else on it: refused in words for a person to look, nothing written", /worked on by 1 other person.*Nothing was changed/.test(otherSaid) && counts() === cs && vvRel() === "1#RELEASED", otherSaid);
+  sql(`delete from review_submission where id = '${other}'`);   // test setup: that person's work taken back
+  const t0 = Date.now();
   const lines = await reset.loadProgram(app, sessions);
-  ok(`2. step e loads the Visitor visa with releases 1 and 2 (${Math.round((Date.now() - t0) / 1000)} s)`, /^Visitor visa program: Visitor visa released \(releases 1 and 2/.test(lines[0] ?? "") && FROM_NOTHING !== /carried on from the six's own draft/.test(lines[0] ?? ""), lines);
+  ok(`2. 9. the third run finishes it: releases 1 and 2, carried on from release 1 (${Math.round((Date.now() - t0) / 1000)} s)`, /^Visitor visa program: Visitor visa released \(releases 1 and 2, carried on from release 1/.test(lines[0] ?? ""), lines);
   ok("6. the five streams' releases and forms are unchanged by step e", streamsPrint() === streams0, { before: streams0, after: streamsPrint() });
   const othersAfter = sql(`select count(*) from proposal_item p join drafting_job j on j.id = p.run_id join source_attachment a on a.id = j.attachment_id join combination c on c.id = a.combination_id where c.combination_key <> 'vv.single' and p.status = 'waiting'`);
   ok(`6. the six's other programs' field-map drafts stay waiting for a person (${othersAfter}; review I1: step 040 decides only the Visitor visa's own)`, FROM_NOTHING || (Number(othersAfter) > 0 && othersAfter === othersBefore), { othersBefore, othersAfter });

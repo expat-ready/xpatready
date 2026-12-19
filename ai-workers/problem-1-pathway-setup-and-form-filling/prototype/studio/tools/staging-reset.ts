@@ -257,7 +257,7 @@ export async function loadProgram(app: ProgramApp, sessions: ContentSessions): P
   // the release rows (9: release 2, 10: release 1) first: they say why a release did not go out
   const refused = r.rows.filter((x) => x.status !== "done").sort((a, b) => Number(["9", "10"].includes(b.row)) - Number(["9", "10"].includes(a.row))).map((x) => `row ${x.row} ${x.status}${x.why ? `: ${x.why.slice(0, 300)}` : ""}`);
   if (r.state.releases < 2 || !r.state.released) throw new Error(`${label} has ${r.state.releases} release${r.state.releases === 1 ? "" : "s"}${r.state.released ? "" : ", none released now"}, not 2 (${refused.join("; ").slice(0, 600) || "no row said why"})`);
-  return [`Visitor visa program: ${label} released (releases 1 and 2${r.from === "the six's draft" ? ", carried on from the six's own draft that was here" : ""}, ${r.rows.length} checkpoint rows${refused.length ? `; not done: ${refused.join("; ").slice(0, 300)}` : ""})`];
+  return [`Visitor visa program: ${label} released (releases 1 and 2${r.from === "nothing" ? "" : `, carried on from ${r.from === "release 1" ? "release 1, which was here" : "the draft with no release that was here"}`}, ${r.rows.length} checkpoint rows${refused.length ? `; not done: ${refused.join("; ").slice(0, 300)}` : ""})`];
 }
 
 /** The service's modules in this process, no HTTP server (main.ts appContext; STUDIO_APP_CONTEXT=1 keeps main() off). */
@@ -319,11 +319,12 @@ export function realSteps(db: PrismaClient, url: string, sessions: ContentSessio
       const vvLive = vv ? await db.configRelease.count({ where: { combinationId: vv.id, status: "RELEASED" } }) : 0;
       const vvSubmitted = vv ? (await db.reviewSubmission.count({ where: { combinationId: vv.id } })) > 0 : false;
       const vvRetired = vv ? !!(await db.combination.findUnique({ where: { id: vv.id }, select: { retiredAt: true } }))?.retiredAt : false;
-      const vvLine = !vv ? "Visitor visa program: not here (a real run loads it with releases 1 and 2)" : vvReleases >= 2 && vvLive ? `Visitor visa program: ${vv.label} here with ${vvReleases} releases (a real run changes nothing)` : vvReleases === 0 && !vvSubmitted && !vvRetired ? `Visitor visa program: ${vv.label} here as a draft with no release and no submission (a real run carries on from it to releases 1 and 2)` : `Visitor visa program: ${vv.label} here with ${vvReleases} release${vvReleases === 1 ? "" : "s"}${vvLive ? "" : ", none released now"}${vvSubmitted ? ", submitted" : ""}${vvRetired ? ", retired" : ""}, not 2 (a real run refuses it, for a person to look)`;
+      const vvLine = !vv ? "Visitor visa program: not here (a real run loads it with releases 1 and 2)" : vvReleases >= 2 && vvLive ? `Visitor visa program: ${vv.label} here with ${vvReleases} releases (a real run changes nothing)` : vvRetired ? `Visitor visa program: ${vv.label} here, retired (a real run refuses it, for a person to look)` : vvReleases === 0 ? `Visitor visa program: ${vv.label} here as a draft with no release${vvSubmitted ? " (a submission waiting)" : " and no submission"} (a real run carries on from it to releases 1 and 2, unless someone else worked on it)` : vvReleases === 1 && vvLive ? `Visitor visa program: ${vv.label} here with release 1 only (a real run makes release 2, unless someone else worked on it)` : `Visitor visa program: ${vv.label} here with ${vvReleases} release${vvReleases === 1 ? "" : "s"}${vvLive ? "" : ", none released now"} (a real run refuses it, for a person to look)`;
       // review I1: undecided work the program steps would decide makes a real run wait (refused before any write)
       const ws = await db.workspace.findUnique({ where: { key: process.env.STUDIO_WORKSPACE_KEY || "demo" }, select: { id: true } });
       const { undecidedWork } = await import("../api/src/demo.ts");
-      const waits = ws && !(vvReleases >= 2 && vvLive) ? await undecidedWork(db as never, ws.id) : [];
+      const author = await db.platSystemStaff.findFirst({ where: { email: CONTENT_EMAIL_OF.author }, select: { id: true } });   // the step's own author: their waiting changes are its own
+      const waits = ws && !(vvReleases >= 2 && vvLive) ? await undecidedWork(db as never, ws.id, author ? `ourstaff:${author.id.toLowerCase()}` : undefined) : [];
       return [`Sample firms here: ${firms.map((f) => f.key).sort().join(", ") || "none"}`, ...released, vvLine, ...(waits.length ? [`Visitor visa program: a real run waits (refused before any write) while this undecided work is here: ${waits.join("; ")}`] : [])];
     },
   };
