@@ -82,7 +82,7 @@ for (const w of [1440, 390]) {
     else ok(`QA-1392 (4) fail-side: Add a person still says "Sample names only in the prototype", ${at}`, /Sample names only in the prototype/.test(at4), at4.slice(0, 300));
     const bioText = bio ? (await ad.locator("[data-biometrics-waits]").innerText()).trim() : "";
     if (rec === "on") bioOn = bioText;
-    else ok(`QA-1392 (4): the biometrics line is the same with recording on and off ("${bioText}"), @${w}`, bioOn === bioText, { on: bioOn, off: bioText });
+    else ok(`QA-1392 (4): the biometrics line is the same with recording on and off ("${bioText}"), @${w}`, bioText !== "" && bioOn === bioText, { on: bioOn, off: bioText });
     ok(`QA-1392: no sideways page scroll, ${at}`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     await c.close();
   }
