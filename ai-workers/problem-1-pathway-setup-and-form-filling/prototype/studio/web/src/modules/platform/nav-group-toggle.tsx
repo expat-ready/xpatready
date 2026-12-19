@@ -2,7 +2,7 @@
 // and closes the group (aria-expanded, aria-controls; Enter and Space as any button), with its chevron; the choice is kept
 // in this browser (localStorage, user-menu-groups.ts NAV_OPEN_KEY) and the group of the current page always stays open.
 import * as React from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { FoldArrow } from "@/components/fold-out";   // BK-2: the one fold-out arrow (right closed, down open)
 import { cn } from "@/lib/utils";
 import { groupOpen, NAV_OPEN_KEY, readOpen, toggled } from "./user-menu-groups";
 
@@ -29,22 +29,20 @@ export function useNavOpen(current: string | null) {
  *  chevron; `controls` is the id of the group's list. The current page's group cannot close (its button says so). */
 export function NavGroupToggle({ label, open, current, controls, onToggle, chevronOnly = false }: { label: string; open: boolean; current: boolean; controls: string; onToggle: (open: boolean) => void;
   /** The group's name is drawn beside it (Work's link to Home): the button is the chevron alone, named "<group> entries". */ chevronOnly?: boolean }) {
-  const Icon = open ? ChevronDown : ChevronRight;
   if (chevronOnly) return (
     <button type="button" aria-expanded={open} aria-controls={controls} aria-label={`${label} entries`} aria-disabled={current && open ? true : undefined}
       onClick={() => { if (!(current && open)) onToggle(!open); }} data-nav-group-toggle={open ? "open" : "closed"}
       className="ml-auto inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-text-muted outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50">
-      <Icon aria-hidden className="size-4" />
+      <FoldArrow open={open} className="size-4" />
     </button>
   );
   return (
-    <button type="button" aria-expanded={open} aria-controls={controls} aria-disabled={current && open ? true : undefined}
-      title={current && open ? `${label}: the page you are on is in this group` : undefined}
+    <button type="button" aria-expanded={open} aria-controls={controls} aria-disabled={current && open ? true : undefined} title={current && open ? `${label}: the page you are on is in this group` : undefined}
       onClick={() => { if (!(current && open)) onToggle(!open); }} data-nav-group-toggle={open ? "open" : "closed"} data-nav-group-head={current ? "current" : ""}
       className={cn("flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left font-heading text-sm font-semibold outline-none hover:bg-text/5 focus-visible:ring-[3px] focus-visible:ring-ring/50",
         current ? "text-text-link before:size-1.5 before:shrink-0 before:rounded-full before:bg-primary before:content-['']" : "text-text")}>
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <Icon aria-hidden className="size-4 shrink-0 text-text-muted" />
+      <FoldArrow open={open} className="size-4 text-text-muted" />
     </button>
   );
 }

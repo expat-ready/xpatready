@@ -11,7 +11,7 @@ import { MenuRoot } from "@/components/ui/menu-root";
 import { cn } from "@/lib/utils";
 import { avatarLetters, userMenuGroups } from "./user-menu-groups";
 
-const ITEM = "flex min-h-9 cursor-pointer items-center rounded-md px-3 text-sm text-text outline-none select-none data-[highlighted]:bg-text/5 data-[highlighted]:text-text-link data-[disabled]:opacity-50";
+const ITEM = "flex min-h-9 cursor-pointer items-center rounded-lg px-3 text-sm text-text outline-none select-none data-[highlighted]:bg-text/5 data-[highlighted]:text-text-link data-[disabled]:opacity-50";
 
 export function UserMenu({ name, role, keys, onSignOut, leaving = false }: { name: string; /** The person's role words ("Owner · Representative"). */ role: string;
   keys: readonly string[]; onSignOut: () => void; /** Sign out is in progress. */ leaving?: boolean }) {
