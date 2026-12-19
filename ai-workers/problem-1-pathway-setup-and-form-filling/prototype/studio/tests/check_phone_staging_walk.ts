@@ -157,7 +157,7 @@ try {
   ok("W1 workflow_dispatch has the input phone (boolean, default false) right after film; the triggers as before",
     /\n {2}workflow_dispatch:\n {4}inputs:\n {6}film:\n {8}description: [^\n]+\n {8}type: boolean\n {8}default: false\n {6}phone:\n {8}description: [^\n]+\n {8}type: boolean\n {8}default: false\n/.test(code)
     && /^on:\n {2}workflow_run:\n {4}workflows: \[deploy\]\n {4}types: \[completed\]\n {4}branches: \[main\]\n {2}workflow_dispatch:\n/m.test(code) && !/pull_request|\bpush:|schedule:/.test(code));
-  const fp = code.indexOf('if [ "$FILM" = true ] && [ "$PHONE" = true ]'), sec = code.indexOf("--secret-id");
+  const fp = code.indexOf('kinds=0; for k in "$FILM" "$PHONE" '), sec = code.indexOf("--secret-id");
   ok("W2 --phone is passed only under PHONE=true from the environment; film with phone is an error before the secret is read",
     /\n {10}PHONE: \$\{\{ inputs\.phone \}\}\n/.test(code) && (code.match(/--phone/g) ?? []).length === 1 && /if \[ "\$PHONE" = true \]; then\n[^\n]*check_r15_staging_walk\.ts "\$URL" --phone \|/.test(code) && fp > 0 && sec > fp);
   const perms = code.match(/permissions: [^\n]+/g) ?? [], secrets = code.match(/secrets\.[A-Za-z_]+|--secret-id \S+/g) ?? [];
