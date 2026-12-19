@@ -43,6 +43,11 @@ export type CheckpointContext = {
    *  the workspace's waiting work (040's field-map drafts) then decides only this program's own (the files of its
    *  combination, read when the step runs: 030 adds one). */
   only?: { combinationId: string };
+  /** SE-5b (Lead 21's ruling on #7865): set only by the staging reset's program step. Where no reader is installed (the
+   *  staging image has no Python), step 030 takes the reading already committed for its official file
+   *  (Sources.readCheckedInventory, same SHA-256 checked) in place of starting the reader; where the reader is installed it
+   *  runs as always, with no fallback if it fails. */
+  storedReading?: boolean;
   /** C10.2: "finished" when Demo › Load the finished story runs this checkpoint (its steps 125 and 200 run only then). */
   story?: "finished";
 };

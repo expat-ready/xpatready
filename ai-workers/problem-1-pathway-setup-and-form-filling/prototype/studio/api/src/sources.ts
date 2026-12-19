@@ -33,7 +33,7 @@ import { cleanLabel, labelProblem } from "../../contracts/programs.ts";
 import { START } from "../../contracts/start-setup.ts";
 import { ACTORS, Audit, Db, fail, need, NODE, OFFICIAL, PROTOTYPE, PY, ROOT, SOLUTION, starterOf, STUDIO, VAR, VAR_ROOT, Workspace, type Actor } from "./core.ts";
 import { forgetDeletion } from "./library-deletions.ts";
-import { readForm } from "./demo-read-ahead.ts";
+import { inventoryOf, readForm } from "./demo-read-ahead.ts";
 const ACTOR_BY_ID = (id: string) => ACTORS.find((a) => a.id === id) ?? ACTORS[0];
 /** The library revision a comparison was made against: every definition key, version and status. A different revision
  *  at apply time means the comparison is stale (D280). */
@@ -122,6 +122,23 @@ function endOrphanLaunches() {
  *  on its main path or in the job's progress words). */
 export const DRAFT_MODEL = "claude-opus-5-5";
 
+/** SE-5b: is the form reader (Python, core.ts PY) installed here? The staging image has none (studio/Dockerfile). */
+export const readerInstalled = () => existsSync(PY);
+
+/** SE-5b: where the committed reading of an official file stands: null when the official file on disk and the reading's
+ *  summary have the same SHA-256 (and the reading names that file), else why not, in words. */
+export function checkedInventoryProblem(officialFile: string): string | null {
+  const invFile = inventoryOf(officialFile);
+  const inv = existsSync(invFile) ? (JSON.parse(readFileSync(invFile, "utf8")) as { summary?: { file?: string; sha256?: string }; fields?: unknown; groups?: unknown }) : null;
+  if (!inv?.summary || !inv.fields || !inv.groups) return `no reading is committed for ${officialFile}`;
+  const rel = String(inv.summary.file ?? "");
+  if (!/^official-sources\/ircc\/[a-z0-9/_-]+\.pdf$/i.test(rel) || basename(rel) !== officialFile) return `the committed reading of ${officialFile} names another file`;
+  const onDisk = join(SOLUTION, rel), fileSha = existsSync(onDisk) ? createHash("sha256").update(readFileSync(onDisk)).digest("hex") : null;
+  if (!fileSha) return `the official file ${officialFile} is missing`;
+  if (fileSha !== inv.summary.sha256) return `the committed reading of ${officialFile} is for another version of it (SHA-256: the official file ${fileSha.slice(0, 12)}, the reading ${String(inv.summary.sha256 ?? "none").slice(0, 12)})`;
+  return null;
+}
+
 @Injectable()
 export class Sources {
   constructor(@Inject(Db) private readonly db: Db, @Inject(Workspace) private readonly ws: Workspace, @Inject(Audit) private readonly audit: Audit) {
@@ -190,6 +207,31 @@ export class Sources {
   /** The file name a form's drafting job is known by: the official file's, or for a form approved in the product its
    *  checksum's (job ids studio-fieldmap-approved-<12 hex>, which the launcher is started for with the approved folder). */
   draftName(a: { officialFile: string | null; sha256: string }) { return a.officialFile ?? `approved-${a.sha256.slice(0, 12)}.pdf`; }
+
+  /** SE-5b (Lead 21's ruling on #7865, 19 Dec): the reading already committed for an official file
+   *  (prototype/p1/inventory/<file>.inventory.json), used in place of starting the reader. Called only by the staging
+   *  reset's program step (Demo.loadProgramOnly, through CheckpointContext.storedReading, step 030) where no reader is
+   *  installed (the staging image has no Python); no route calls it, and `read` above is unchanged. Used only when the
+   *  official file on disk, the inventory's summary and the attachment all have the same SHA-256; otherwise refused in
+   *  words before anything is written. The job row and the audit line say no reader ran. */
+  async readCheckedInventory(actor: Actor, attachmentId: string) {
+    need(actor, "author");
+    const a = await this.db.sourceAttachment.findUniqueOrThrow({ where: { id: attachmentId } });
+    if (!(a.recognised && a.officialFile)) fail("Only a file of the official library has a reading already checked for it.");
+    if (a.kind !== "Form") fail("This is a checklist or instructions, not a fillable form; it is kept as a source.");
+    const problem = checkedInventoryProblem(a.officialFile!);
+    if (problem) fail(`${problem[0].toUpperCase()}${problem.slice(1)}: the reader has to read it (it is not installed here). Nothing was written.`, HttpStatus.CONFLICT);
+    const invFile = inventoryOf(a.officialFile!);
+    const sum = (JSON.parse(readFileSync(invFile, "utf8")) as { summary: Record<string, unknown> & { sha256: string; pdf?: { pages?: number }; barcode_fields?: unknown[] } }).summary;
+    if (a.sha256 !== sum.sha256) fail(`The committed reading of ${a.officialFile} is not for this attachment (SHA-256: the attachment ${a.sha256.slice(0, 12)}, the official file and the reading ${sum.sha256.slice(0, 12)}): the reader has to read it. Nothing was written.`, HttpStatus.CONFLICT);
+    const summary = { ...Object.fromEntries(["file", "sha256", "fields_total", "entry_fields_bound", "entry_fields_in_shipped_data", "required_fields", "choice_fields_with_options", "repeat_groups_dynamic", "row_groups_fixed", "presence_changing_scripts", "template_ns"].map((k) => [k, sum[k] ?? null])), pages: sum.pdf?.pages ?? null, barcodes: (sum.barcode_fields ?? []).length } as Record<string, unknown>;
+    const inventoryFile = relative(SOLUTION, invFile), said = "the reading already checked for this exact file was used; no reader ran here";
+    await this.db.sourceAttachment.update({ where: { id: a.id }, data: { status: "READ", statusDetail: `Read (${said}): ${summary.entry_fields_bound} form fields, ${summary.required_fields} required, ${summary.choice_fields_with_options} with answer lists, ${summary.row_groups_fixed} repeating rows, ${summary.barcodes} barcodes. Next: draft its field map with AI.`, inventoryFile, inventorySummary: summary as never } });
+    await this.db.formEdition.updateMany({ where: { workspaceId: a.workspaceId, sha256: a.sha256, inventoryFile: null }, data: { inventoryFile } });
+    await this.db.draftingJob.create({ data: { workspaceId: a.workspaceId, combinationId: a.combinationId, attachmentId, kind: "read_form", mode: "STORED", status: "COMPLETED", message: `${summary.entry_fields_bound} form fields: ${said} (SHA-256 ${a.sha256.slice(0, 12)} matched the official file and the reading; no AI).`, detail: { ok: true, status: said, inventory_file: inventoryFile, summary } as never, startedBy: actor.id, finishedAt: new Date() } });
+    await this.audit.log(a.workspaceId, actor.id, "read", "form", a.officialFile, `${actor.name} read ${a.edition}: ${said} (${summary.entry_fields_bound} form fields, SHA-256 ${a.sha256.slice(0, 12)})`);
+    return { ok: true, summary, stored: true as const };
+  }
 
   async read(actor: Actor, attachmentId: string) {
     need(actor, "author");

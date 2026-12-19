@@ -26,7 +26,7 @@ import { Intake } from "./intake.ts";
 import { Finder } from "./finder.ts";
 import { SAMPLE_CREATOR } from "./lifecycle.ts";
 import { linkSampleGuides } from "./guide-sources.ts";
-import { Sources } from "./sources.ts";
+import { checkedInventoryProblem, readerInstalled, Sources } from "./sources.ts";
 import { readFormsAhead } from "./demo-read-ahead.ts";
 import { Studio } from "./studio.ts";
 import { draftSourceProblems } from "./source-register.ts";
@@ -639,6 +639,12 @@ export class Demo implements OnModuleInit {
       const undecided = await undecidedWork(this.db, workspaceId, people.author.id);
       if (undecided.length) fail(`The Visitor visa program step waits: this workspace has undecided work that the checkpoint's steps would decide for someone else (${undecided.join("; ")}). A person decides it on its own page first. Nothing was changed.`, HttpStatus.CONFLICT);
       const names = carry?.from === "release two" ? PROGRAM_STEPS.filter((f) => f === RELEASE_TWO_STEP) : PROGRAM_STEPS;
+      // Lead 21's ruling on #7865: where no reader is installed (the staging image has no Python), step 030 takes the reading
+      // already committed for irm0002e.pdf, only when the official file and that reading have the same SHA-256; checked here,
+      // before any write, so a mismatch stops the step with nothing written
+      const stored = names.some((f) => f.startsWith("030-")) && !readerInstalled();
+      const storedProblem = stored ? checkedInventoryProblem("irm0002e.pdf") : null;
+      if (storedProblem) fail(`The Visitor visa program step stops: no form reader is installed here and ${storedProblem}, so the reading cannot be taken from it. Nothing was changed.`, HttpStatus.CONFLICT);
       const steps = names.map((f) => this.steps.find((s) => (s as { file?: string }).file === f) ?? fail(`The checkpoint has no step ${f}: the program step cannot run.`, HttpStatus.INTERNAL_SERVER_ERROR));
       const ctx = { actor: people.author, workspaceId, t0, log, db: this.db, audit: this.audit, result: {},
         get: <T>(cls: new (...a: never[]) => T) => this.moduleRef.get(cls, { strict: false }), settled: (id: string) => this.settled(id) } as CheckpointContext;
@@ -647,6 +653,7 @@ export class Demo implements OnModuleInit {
       const timings: Record<string, number> = { ...six.timings }, rows: CheckpointRow[] = [];
       await this.giveSteps(ctx, six, people, timings, rows);
       ctx.only = { combinationId: six.combinations[0].id };
+      ctx.storedReading = true;
       // run alone, step 130 reads what 110 records when release 1 goes out and the section names 060 reads first
       if (carry?.from === "release two") { releaseOne(ctx).visitor = true; sections(ctx).heldNames = readHeldSectionNames(); }
       log.push(`program content (SE-5b): ${key} through the configured checkpoint's program steps`);
