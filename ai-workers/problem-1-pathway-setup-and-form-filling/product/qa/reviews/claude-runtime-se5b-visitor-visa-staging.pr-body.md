@@ -15,7 +15,7 @@ Title: runtime: SE-5b — the staging reset loads the Visitor visa program (rele
 
 **Done when** (brief `night/briefs/2026-12-19-1.md`, SE-5b):
 1. A check starts a copy that behaves like staging (`PLATFORM_ENVIRONMENT=test`), runs the new step, and `GET /api/runtime/openable` then lists Visitor visa with `startable: true`; without the step the same check fails on that line. Test: `tests/check_se5b_staging_visitor_visa.ts` lines 1 and 2.
-2. On that copy a firm's signed-in staff member opens a Visitor visa case for a family on screen, and the case shows its forms and its questions. Test: the walk (to come).
+2. On that copy a firm's signed-in staff member opens a Visitor visa case for a family on screen, and the case shows its forms and its questions. Test: the walk below (one difference said plainly: the walk runs on a local copy, see "The walk").
 3. A second run changes nothing (`tests/check_se5b_staging_visitor_visa.ts` line 3); `tests/check_staging_reset_refusals.ts` and `tests/qa/check_qa908_demo_streams.ts` still pass.
 4. CI green and a fresh reviewer's Approve on the full head; the Lead reads the diff.
 Stop after 3 tries on any step, then "Question for the tech lead".
@@ -24,6 +24,14 @@ Stop after 3 tries on any step, then "Question for the tech lead".
 - `tests/check_se5b_staging_visitor_visa.ts`: 13/13, exit 0 (a scratch database migrated with every migration; the whole service in process on `PLATFORM_ENVIRONMENT=test`; Cognito test key sets, no AWS). Lines: (1) before the step openable has no startable Visitor visa and the dry run says "not here"; (4) the approver's session given as the author's, a firm pool's token as the reviewer's, and no sessions are each refused in words, nothing written; (2) step e: 2 releases (1 SUPERSEDED, 2 RELEASED), every author, submitter and approver an `ourstaff:` id, openable lists "Visitor visa" `startable: true`, no case, client, party, firm staff or firm added; (3) a second run says "already here with 2 releases; nothing changed" and the release, combination, form-line, name and audit counts are unchanged, the dry run says "here with 2 releases".
 - `tests/check_staging_reset_refusals.ts`: 33/33, exit 0 (new: step e runs after d; its failure is named with a to d's lines kept; a stream not loaded stops the run before e).
 - Local isolated copy `se5b` (:4611, `PLATFORM_ENVIRONMENT=local`): the same load, release 2 released, openable `startable: true`.
+
+**The walk (Done when 2), 1440 px, headless Chromium, exit 0.** On the local isolated copy `se5b` (:4611) where `Demo.loadProgramOnly` loaded the Visitor visa as the three seeded Sample content staff (`ourstaff:` people; the same service step e calls). The Sample firm's Owner (a Sample persona) signed in (local stand-in session in the browser's own session store):
+1. A Sample lead taken to a client by the front office's own routes (engage, conflict check "no conflict", Convert to client); the lead row and a "Visitor visa (Sample service)" on the program are test setup, as `tests/journeys/j_62.ts` makes them.
+2. Clients › the client's page: the card "Open a case?" offers Program "Visitor visa", principal Morgan Sample → **Open the case** → toast "Case C-2026-0000n opened", the case page "Morgan Sample · Visitor visa".
+3. People and filings → **Add spouse or partner (travelling)** "Riley Sample" → **Add child (travelling)** "Jamie Sample": 3 filings; the case is "Morgan Sample family · Visitor visa"; `case_participant` roles principal, spouse_or_partner, child (and case).
+4. Forms ("Prepare application"): IMM 5257, IMM 5257 SCH1, IMM 5476, IMM 5409, IMM 5645, IMM 5475, IMM 5484, each with its facts to answer and who signs.
+5. Agent view (the case's questions): tabs The representative (6 missing), The application (18 missing), Morgan Sample, Riley Sample, Jamie Sample (83 missing each), with sections such as Contact information and Section B: appointment of representative.
+No page error. Why a local copy and not the `PLATFORM_ENVIRONMENT=test` copy: a browser sign-in on that copy needs a Cognito sign-in page, which only AWS has; the test copy proves the same release is startable through the firm's own Cognito session (`openable`, Done when 1), and the walk proves the case opens on screen with its forms and questions.
 
 Mutation: `loadProgram` returning before `Demo.loadProgramOnly` (step e loads nothing) → `tests/check_se5b_staging_visitor_visa.ts` 9 passed, 4 failed, exit 1 (the two-releases line, the openable `startable: true` line, both line-3 lines).
 

@@ -1,0 +1,2 @@
+Entry points: SE-5b (R1.80): `Demo.loadProgramOnly(people, "vv.single")` and `Demo.programState(key)` (`demo.ts`): the Visitor visa's content with releases 1 and 2 by the configured checkpoint's program steps (`PROGRAM_STEPS`), as the people given; called only by the staging reset's step e (`tools/staging-reset.ts` loadProgram, through `main.ts` appContext), never by a route.
+Tests: tests/check_se5b_staging_visitor_visa.ts, tests/check_staging_reset_refusals.ts
