@@ -96,7 +96,8 @@ try {
   await menu("Cases").click(); await p.waitForURL(/\/cases$/); const onCases = await place(p);
   const tabs = (await p.locator("[data-ws-tab]").allTextContents()).map((s) => s.trim());
   ok("BASICS-NAV R3 (UI-10): after Clients and Cases from the menu, no open-item tab: each replaced the page", tabs.length === 0, tabs);
-  ok("BASICS-NAV R3: Cases' place line ends \"Cases\", never \"Clients and cases\"", onCases.trail.at(-1) === "Cases", onCases);
+  // UI-1b: the trail lists the parents only, so the place line's last item is now the page's place name.
+  ok("BASICS-NAV R3: Cases' place line ends \"Cases\", never \"Clients and cases\"", onCases.place === "Cases" && !onCases.trail.includes("Clients and cases"), onCases);
   await p.screenshot({ path: join(SHOTS, "owner-tabs-clients-cases@1440.png") });
   await p.context().close();
   ok("BASICS-NAV: no page error on the way", errs.length === 0, errs.slice(0, 3));
