@@ -43,8 +43,8 @@ await main("C7.10", "Readiness figure per filing; the case shows its lowest (Vis
   let gP = figOf(v, fP);
   ok("C7.10-3 fail (BR-1, BR-4): a new case's filing, facts not yet answered, is Not ready and under 100, and the figure agrees with its C7.6 lines",
     !!gP && gP.state === "not_ready" && gP.score < 100 && readinessOf(v, fP)?.ready === false && agrees(v, gP), brief(gP));
-  ok("C7.10-4 pass (BR-2, BR-7): the rule is shown in words (rounded down; a pass counts as done; what is not counted here) and the counted items name the forms, the facts and the representative's review",
-    !!gP && /rounded down/.test(gP.rule) && /passed with a reason, or a finding closed with a reason, counts as done/.test(gP.rule) && /retainer/.test(gP.rule) && ["form", "facts", "review"].every((k) => gP!.items.some((i) => i.kind === k)) && gP.items.filter((i) => i.kind === "form").every((i) => /for /.test(i.label)),
+  ok("C7.10-4 pass (BR-2, BR-7): the rule is shown in words (the three states, never a percentage (R1.82); a pass counts as done; what is not counted here) and the counted items name the forms, the facts and the representative's review",
+    !!gP && /^Not ready: .* Attention: .* Ready: /.test(gP.rule) && !/%|rounded/.test(gP.rule) && /passed with a reason, or a finding closed with a reason, counts as done/.test(gP.rule) && /retainer/.test(gP.rule) && ["form", "facts", "review"].every((k) => gP!.items.some((i) => i.kind === k)) && gP.items.filter((i) => i.kind === "form").every((i) => /for /.test(i.label)),
     { rule: gP?.rule, kinds: gP?.items.map((i) => i.kind) });
   const low = v?.case_figure, figs = v?.figures ?? [];
   const minState = ORDER[Math.min(...figs.map((g) => ORDER.indexOf(g.state)))], minScore = Math.min(...figs.map((g) => g.score));

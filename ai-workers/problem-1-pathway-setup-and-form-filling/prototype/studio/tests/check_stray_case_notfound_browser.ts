@@ -10,7 +10,7 @@
 //         representative-review/1, sheet/x), and for an id of the right shape that names no case;
 //   pass: "Back to cases" opens the case list;
 //   fail side (the guard must not hide a real page): a real case opens as before for the officer and the Owner, its
-//         eligibility page too; the case's own client keeps "This page is for the case officer" on the case address;
+//         its old eligibility address lands on the case (ELIG-OFF-CASE, P-1095 (3)); the case's own client keeps "This page is for the case officer" on the case address;
 //   api:  a malformed id answers 404 "No such case." before any query (on main: the database's refusal, "it may have been
 //         removed by a reset"); a real case still answers 200.
 // Mutation (the PR body): the guard taken off the `:id` route → every "/cases/<x> shows Page not found" line fails.
@@ -111,8 +111,10 @@ for (const s of STATES) {
   const index = await p.locator("[data-case-tabs]"  /* UI-9: the case page's tab row (was IR-6's index) */).waitFor({ timeout: 30_000 }).then(() => true, () => false);
   ok(`QA-1343 fail side (${s.name}): a real case opens as before (its page, not Page not found)`, index && (await p.locator("[data-not-found]").count()) === 0 && (await p.locator("[data-known-case]").isVisible()), { index, reads: api.length });
   await p.goto(`${BASE}/cases/${real.id}/eligibility`);
+  // ELIG-OFF-CASE (P-1095 (3)): the eligibility page is switched off on the case; its old address lands on the case itself.
+  const landed = await p.waitForURL((u) => u.pathname === `/cases/${real.id}`, { timeout: 15_000 }).then(() => true, () => false);
   await p.waitForLoadState("networkidle");
-  ok(`QA-1343 fail side (${s.name}): the real case's eligibility page opens as before`, (await p.locator("[data-not-found]").count()) === 0 && !/could not be opened/.test(await p.locator("body").innerText()));
+  ok(`QA-1343 fail side (${s.name}): the real case's old eligibility address lands on the case (ELIG-OFF-CASE), never Page not found`, landed && (await p.locator("[data-not-found]").count()) === 0 && !/could not be opened/.test(await p.locator("body").innerText()), p.url());
   await ctx.close();
 }
 

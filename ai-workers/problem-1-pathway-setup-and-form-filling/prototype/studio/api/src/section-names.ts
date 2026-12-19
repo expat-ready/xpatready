@@ -21,7 +21,8 @@ export function heldSectionNames(raw: { sections: HeldSectionName[] }): Map<stri
 export const readHeldSectionNames = () => heldSectionNames(JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "samples", "section-names.json"), "utf8")) as { sections: HeldSectionName[] });
 /** The name a person gives this held section (its form edition and first form field), or null: it stays waiting. */
 export const nameOfHeld = (names: Map<string, HeldSectionName>, form: string | null, firstField: string | undefined) => (form && firstField ? names.get(keyOf(form, firstField)) ?? null : null);
-/** The reason on the naming edit: where the words come from, always marked (AGENTS.md rule 4). */
+/** The reason on the naming edit: where the words come from, always marked (AGENTS.md rule 4). QA-1313: in plain words,
+ *  never how the sample was loaded ("the sample loader through the person's naming step"). */
 export const namedReason = (s: HeldSectionName) => s.basis === "printed"
-  ? `Named by the sample loader through the person's naming step, from the words the form prints, "${s.printed}" (${s.form}, page ${s.page}) (Sample); rename it on Shared library if a person words it better.`
-  : `Named by the sample loader through the person's naming step, in a person's words built from the form's own captions (${s.form}, page ${s.page}) (Sample, Unconfirmed: expert); rename it on Shared library if a person words it better.`;
+  ? `Named from the words the form prints, "${s.printed}" (${s.form}, page ${s.page}) (Sample); rename it on Shared library if a person words it better.`
+  : `Named in a person's words built from the form's own captions (${s.form}, page ${s.page}) (Sample, Unconfirmed: expert); rename it on Shared library if a person words it better.`;

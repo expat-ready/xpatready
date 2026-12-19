@@ -14,6 +14,7 @@ import { PlatformFrame } from "@/modules/platform/frame";   // QA-1302: the firm
 import { CASE_OFFICER, isCasePerson, isClientPerson, isFirmStaff, PEOPLE as ALL_PEOPLE, personOf, STUDIO_AUTHOR } from "@/lib/simulated-people"; // BK-4a
 import { byPerson, caseWords, noRetryOnRefusal, Questionnaire, tabHash, toConfirmByTab, useCaseView, useCaseWhere, type CanAdd, type CaseInfo, type CasePerson } from "./questionnaire";
 import { FormsPanel } from "./forms";
+import { addPersonBiometricsLine } from "./cluster-s"; // CL-S QA-248
 import { ItemChannels } from "./item-channels"; // C11.6
 import { FindingsPanel } from "./findings";
 import { ReviewPage } from "./review";
@@ -29,7 +30,6 @@ import { ROLE_WORDS } from "@/modules/front-office/sales/contract"; // FO-98c: c
 import { EmployerLinkFor, EmployerLinkLine } from "./employer";
 import { KindFilter, kindOf, kindWord, useListKind, type ListKind } from "./kind-filter";   // CORP-FILTERS (P-1040)
 import { EarlierFactsCard } from "./earlier-facts";
-import { EligibilityCard, EligibilityPage } from "./eligibility";
 import { clientOf, PeopleAndFilings } from "./filing-changes"; // C6.13, A24-3
 import { ReleaseNotice } from "./release-update"; // C9.5
 import { EarlierStages, earlierOf, StageStrip } from "./stages"; // C6.17
@@ -77,6 +77,12 @@ const ROLE: Record<string, string> = { case: "Application", principal: "Principa
 /** B115: a role the words above do not name (the sponsor) is shown in the release's own words. */
 const roleOf = (p: CasePerson) => ROLE[p.role] ?? p.role_label ?? p.role.replace(/_/g, " ");
 
+/** ELIG-OFF-CASE: /cases/:id/eligibility (the old case check page) → /cases/:id, keeping any query and section address. */
+function ToCase() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate to={{ pathname: pathname.replace(/\/eligibility\/?$/, ""), search, hash }} replace />;
+}
+
 /** QA-1302: the case area's routes, the same in both frames. */
 function CaseRoutes() {
   return (
@@ -88,7 +94,10 @@ function CaseRoutes() {
           keeps the page and each visited tab mounted (its scroll and what was opened). Named pages below outrank it. */}
       <Route path=":id/:tab?" element={<KnownCase><CasePage /></KnownCase>} />
       <Route path=":id/questionnaire" element={<KnownCase><ClientPage /></KnownCase>} />
-      <Route path=":id/eligibility" element={<KnownCase><EligibilityPage /></KnownCase>} />
+      {/* ELIG-OFF-CASE (P-1095 (3), CR-283; AG07-D49 "No eligibility or score on a case"): the case check is switched off on
+          the case; its old address moves to the case's own address, /cases/:id, whose KnownCase answers as for any case address
+          (an unknown id: Page not found there; a malformed id: KnownCase here, before the move). */}
+      <Route path=":id/eligibility" element={<KnownCase><ToCase /></KnownCase>} />
       <Route path=":id/review" element={<KnownCase><ReviewPage /></KnownCase>} />
       <Route path=":id/representative-review" element={<KnownCase><RepresentativeReviewLatest /></KnownCase>} />
       <Route path=":id/representative-review/:round" element={<KnownCase><RepresentativeReviewPage /></KnownCase>} />
@@ -663,8 +672,7 @@ function CasePage() {
       <CaseTab tab="documents" current={tab} seen={seen.of === id ? seen.tabs : new Set(tab ? [tab] : [])}>
       <div id="documents" tabIndex={-1} className="space-y-5 outline-none" data-case-section="documents">
         <LazySection open={open} label="Documents"><DocumentsPanel caseId={c.id} caseSubject={c.people.find((p) => p.role === "case")?.subject_id ?? ""} nameOf={nameOf} />
-        <ItemChannels caseId={c.id} />
-        <EligibilityCard caseId={c.id} people={c.people} /></LazySection>
+        <ItemChannels caseId={c.id} /></LazySection>
       </div>
         <NextTab caseId={c.id} from="documents" />
       </CaseTab>
@@ -724,11 +732,16 @@ function AddPersonDialog({ caseId, line, close }: { caseId: string; line: CanAdd
   const key = React.useMemo(() => crypto.randomUUID(), []); // one person per dialog, however often Add is pressed (QA-28)
   const add = useAction(() => api(`/runtime/cases/${caseId}/people`, { method: "POST", json: { role, displayName: name, idempotencyKey: key } }), { success: `${line.label} added: their questions are now asked`, invalidate: [["runtime"]], onDone: close });
   const submit = () => add.mutate(undefined, { onError: (e) => setError(e instanceof ApiError ? e.field("displayName") ?? e.message : e.message) });
+  // QA-248 (CL-S): only a name is asked, so say that their biometrics step waits for the date of birth (the page's own
+  // prepare read, cached under the same key; no new request).
+  const prep = useApi<{ items?: { kind: string }[] }>(["runtime", "view", caseId, "prepare"], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
+  const bio = addPersonBiometricsLine(role, prep.data?.items);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`Add ${/^[aeiou]/i.test(line.label) ? "an" : "a"} ${lower(line.label)}`} description="Within the limits of this case's release. Their questions are added to the Client questionnaire at once."
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button busy={add.isPending} onClick={submit}>Add</Button></>}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <Field label="Name" hint="Sample names only in the prototype" error={error}><Input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} autoFocus /></Field>
+        {/* QA-248 review Nit 2: the biometrics line is in the hint, so the Name input's aria-describedby reads it too */}
+        <Field label="Name" hint={<>Sample names only in the prototype{bio ? <>.{" "}<span className="mt-1 block text-sm" data-biometrics-waits>{bio}</span></> : null}</>} error={error}><Input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} autoFocus /></Field>
         <button type="submit" hidden />
       </form>
     </Dialog>

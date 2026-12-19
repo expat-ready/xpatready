@@ -108,7 +108,8 @@ export class CaseTimeline {
           where a.workspace_id = ${c.workspaceId}::uuid   -- review m2: a case's lines are in its workspace (the index)
             and (a.case_id = ${c.id}::uuid or (a.case_id is null and (a.entity_key = ${c.id} or strpos(lower(a.summary), ${short}) > 0)))
             and not (a.entity = 'case note' and a.action = 'case.note.added')
-            and not (a.entity = 'case document' and a.action = any(${ACCESS}::text[]))) t
+            and not (a.entity = 'case document' and a.action = any(${ACCESS}::text[]))
+            and a.entity not in ('assessment', 'assessment_override')) t   -- ELIG-OFF-CASE (P-1095 (3)): no case check line on a case; kept in the audit log
         where true ${after(f, "audit", actors)}
         order by t.us desc, t.id collate "C" desc limit ${take}`;
       // Lines before AUD-1m's case_id: case-feed.ts's rule decides (the case it names is this one), never another firm's.
@@ -192,7 +193,8 @@ export class CaseTimeline {
         where a.workspace_id = ${c.workspaceId}::uuid   -- review m2: a case's lines are in its workspace (the index)
           and (a.case_id = ${c.id}::uuid or (a.case_id is null and (a.entity_key = ${c.id} or strpos(lower(a.summary), ${short}) > 0)))
           and not (a.entity = 'case note' and a.action = 'case.note.added')
-          and not (a.entity = 'case document' and a.action = any(${ACCESS}::text[]))) t
+          and not (a.entity = 'case document' and a.action = any(${ACCESS}::text[]))
+          and a.entity not in ('assessment', 'assessment_override')) t   -- ELIG-OFF-CASE: the same rows as the audit source above
       where true ${after(f, "audit", actors)}
       order by t.us desc, t.id collate "C" desc offset ${take - 1} limit 1`;
     return r ? { us: BigInt(r.us), source: "audit", id: r.id } : null;

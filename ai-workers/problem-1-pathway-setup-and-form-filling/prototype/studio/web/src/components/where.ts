@@ -71,3 +71,30 @@ export function backOf(w: Where): { to: string; label: string } | null {
   const above = [...w.crumbs.slice(0, -1)].reverse().find((c) => c.to);
   return above ? { to: above.to!, label: above.label } : null;
 }
+
+/** UI-1b: the staff menu's group words (modules/platform/nav-config.ts NAV_GROUPS). They are written here, not imported, so
+ *  the frame keeps the menu config out of every page's first load (check_adopt04_chunks.ts); check_ui1b_crumbs_browser.ts
+ *  fails when the two lists differ. */
+export const MENU_GROUPS: ReadonlySet<string> = new Set(["Work", "Clients and cases", "Corporate", "Firm", "My account"]);
+/** An area's own name at the head of its trail (the Sales frame's "Sales", sales-frame.tsx) is not a page either: it opens Leads,
+ *  which has its own name. */
+export const AREA_WORDS: ReadonlySet<string> = new Set(["Sales"]);
+
+/** UI-1b (UI-SHELL-POLISH concept §2.3, §13 G8; P-1079; Carbon breadcrumb [C3]): the crumbs a page shows are its parents
+ *  only. The title names the current page, so the last crumb goes when it is the page itself (it links nowhere); a menu
+ *  group (`groups`: "Work", "Clients and cases"; and any crumb that links nowhere, "Shared library", "History") is not a
+ *  page, and a crumb linking to this very address adds nothing, so neither is drawn. A top-level page is left with none.
+ *  A combination's levels all link: each is a parent and stays, but the last when it has the title's words (`title`). */
+export function parentsOf(crumbs: Crumb[], pathname: string, groups: ReadonlySet<string> = MENU_GROUPS, title?: string): Crumb[] {
+  const above = crumbs.length && !crumbs[crumbs.length - 1].to ? crumbs.slice(0, -1) : crumbs;
+  const bare = (x: string) => x.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
+  const here = bare(pathname);
+  const kept = above.filter((c) => !!c.to && c.to !== pathname && !(bare(c.to) === here && !/[?#]/.test(c.to)) && !groups.has(c.label) && !AREA_WORDS.has(c.label));
+  // Two crumbs may open the same address and both stay: a combination opened from the list has "Content" and "Retail" both
+  // opening that list (UI-1b, check_screen01: Back to Content keeps the view). "Sales" (Sales › Leads) goes as an area word.
+  const once = kept;
+  // The title names the page: a last crumb with the title's own words is the page, even when it links (a combination's last
+  // level opens the list filtered to it), so it goes (review round 1, I3; Carbon: "should not include the current page").
+  const named = title?.trim();
+  return named && once.length && once[once.length - 1].label.trim() === named ? once.slice(0, -1) : once;
+}

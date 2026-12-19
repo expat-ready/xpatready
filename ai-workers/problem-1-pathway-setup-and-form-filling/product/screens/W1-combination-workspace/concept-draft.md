@@ -20,7 +20,7 @@ A content publisher opens one combination and, in setup order, picks its forms f
 **C. Four tabs: Overview · Setup · Preview · Review and release** with Forms, Questions and Documents stacked on one long Setup page with jump links. Consequences: fewest tabs, but a very long page, no room for the preview beside the questions (EXPERIENCE §2.4), and scroll position fights with drawers.
 
 ## 4. Business rules (each: one pass and one fail test, §8)
-BR-1 Route `/c/:id/:tab` with the option-A tabs; old links redirect (`sources` → `forms`, `configuration?area=documents` → `documents`, `…questions` → `questionnaires`); unknown tab → Overview. (Screen 03 BR-1, amended.)
+BR-1 Route `/c/:id/:tab` with the option-A tabs; old links redirect (`sources` → `forms`, `configuration?area=documents` → `documents`, `…questions` → `questionnaires`); unknown tab → Overview. (Screen 03 BR-1, amended.) Amended by QA-1344 (BUG-BATCH-B): an unknown tab shows "Page not found" with "Back to Content"; no tab still opens Overview.
 BR-2 Overview has no add or edit control; every missing item names one action and links to the tab where the viewer's role can take it (EXPERIENCE §2.5; recheck X2).
 BR-3 A form line is added only by picking an approved edition from the Form library. The API refuses a file body (415) and a held or unapproved edition (409 "Waiting for approval in the Form library"). (P-103, P-80.)
 BR-4 One line per form number per combination; a second pick of the same form is refused with "Already in this combination". The line follows the library's current edition.

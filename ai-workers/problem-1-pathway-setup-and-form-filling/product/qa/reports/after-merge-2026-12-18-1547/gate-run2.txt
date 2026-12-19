@@ -1,0 +1,103 @@
+PASS  setup: the copy answers /api/health/ready
+PASS  setup: the Sample firm's Owner signs in locally (their email read back)
+PASS  G1 (staging, signed out) /cases: the firm's sign-in card at the same address, "Sign in to open Cases", no simulated person
+PASS  G1 (staging, signed out) /cases/: the firm's sign-in card at the same address, "Sign in to open Cases", no simulated person
+PASS  G1 (staging, signed out) /Cases: the firm's sign-in card at the same address, "Sign in to open Cases", no simulated person
+PASS  G1 (staging, signed out) /cases/clients: the firm's sign-in card at the same address, "Sign in to open Cases", no simulated person
+PASS  G1 (staging, signed out) /cases/809b85d4-05cc-4867-9928-5d9c0e59e014: the firm's sign-in card at the same address, "Sign in to open Cases", no simulated person
+PASS  G1 (staging, signed out) /cases/809b85d4-05cc-4867-9928-5d9c0e59e014/eligibility: the firm's sign-in card at the same address, "Sign in to open Cases", no simulated person
+PASS  G1 (staging, signed out) /cases/809b85d4-05cc-4867-9928-5d9c0e59e014/review: the firm's sign-in card at the same address, "Sign in to open Cases", no simulated person
+PASS  G1 (staging, signed out) /cases/809b85d4-05cc-4867-9928-5d9c0e59e014/questionnaire: the firm's sign-in card at the same address, "Sign in to open Cases", no simulated person
+PASS  G1 (staging, signed out) /content: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /content/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /review: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /review/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /release: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /release/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /releases: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /releases/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /structure: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /structure/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /start: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /start/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /library/fields: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /library/fields/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /library/sections: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /library/sections/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /library/documents: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /library/documents/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /library/forms: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /library/forms/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /library/checks: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /library/checks/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /library/rules: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /library/rules/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /ai: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /ai/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /activity: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /activity/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /review/proposals: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G1 (staging, signed out) /review/proposals/: the firm's sign-in card at the same address, "Sign in to open Content", no simulated person
+PASS  G8 (staging, signed out) /cases?open=93bdc580-cd2e-4ffa-8bfa-9f205d97c3e7: the firm's sign-in card, never "Simulated people work only on a local copy", no simulated person
+PASS  G8 (staging, signed out) /cases/clients/user-P: the firm's sign-in card, never "Simulated people work only on a local copy", no simulated person
+PASS  G8 (staging, signed out) /clients: the firm's sign-in card, never "Simulated people work only on a local copy", no simulated person
+PASS  G8 (staging, signed out) /clients/60c7c35a-e064-46b0-aa68-4ec10b5aa5a1: the firm's sign-in card, never "Simulated people work only on a local copy", no simulated person
+PASS  G1 (the demo status answers 503, signed out) /cases: the firm's sign-in card, "Sign in to open Cases", no simulated person
+PASS  G1 (the demo status answers 503, signed out) /content: the firm's sign-in card, "Sign in to open Content", no simulated person
+PASS  G1 (the demo status answers 502, signed out) /cases: the firm's sign-in card, "Sign in to open Cases", no simulated person
+PASS  G1 (the demo status answers 502, signed out) /content: the firm's sign-in card, "Sign in to open Content", no simulated person
+PASS  G1 (the demo status answers 500, signed out) /cases: the firm's sign-in card, "Sign in to open Cases", no simulated person
+PASS  G1 (the demo status answers 500, signed out) /content: the firm's sign-in card, "Sign in to open Content", no simulated person
+PASS  G1 (the demo status answers 403 text/html, signed out) /cases: the firm's sign-in card, "Sign in to open Cases", no simulated person
+PASS  G1 (the demo status answers 403 text/html, signed out) /content: the firm's sign-in card, "Sign in to open Content", no simulated person
+PASS  G1 (the demo status answers 429, signed out) /cases: the firm's sign-in card, "Sign in to open Cases", no simulated person
+PASS  G1 (the demo status answers 429, signed out) /content: the firm's sign-in card, "Sign in to open Content", no simulated person
+PASS  G1 (the demo status answers 200 text/html, signed out) /cases: the firm's sign-in card, "Sign in to open Cases", no simulated person
+PASS  G1 (the demo status answers 200 text/html, signed out) /content: the firm's sign-in card, "Sign in to open Content", no simulated person
+PASS  G1 (the demo status answers 204, signed out) /cases: the firm's sign-in card, "Sign in to open Cases", no simulated person
+PASS  G1 (the demo status answers 204, signed out) /content: the firm's sign-in card, "Sign in to open Content", no simulated person
+PASS  G2 setup: the card's password door asks the Owner to set up an authenticator (a fresh copy)
+PASS  G2 (staging) signed in on the card at /cases/809b85d4-05cc-4867-9928-5d9c0e59e014/eligibility: the same address opens in the firm's frame (the person's name, no picker, no card)
+PASS  G8 (staging, signed in) /cases › Open a case: the dialog opens with its released combinations, never "Simulated people work only on a local copy"
+PASS  G8 (staging, signed in) /cases/clients/user-P › Open a case for …: the dialog opens, never "Simulated people work only on a local copy"
+PASS  G8 (staging, signed in) /clients (and a client's New case, when the copy holds a client): never "Simulated people work only on a local copy"
+      G8 detail: {"casesClients":{"frame2":true,"offered":true,"dialog2":true,"path":"/cases/clients/user-P","refused":false,"picker":0,"acting":false},"clients":{"frame3":true,"hasClient":false,"panel":null,"path":"/clients","refused":false,"picker":0,"acting":false}}
+      G8: calls refused as staging would (signed out and signed in so far): []
+PASS  G8 (staging, signed in) back at /cases/809b85d4-05cc-4867-9928-5d9c0e59e014/eligibility in the firm's frame before G7
+PASS  G3 (staging) signed in on the card at /content: /content stays, in the firm's frame, with "Content is not one of your firm's pages" and Go to your home
+PASS  G4 (staging, the Owner signed in) /content: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /content/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /review: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /review/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /release: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /release/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /releases: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /releases/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /structure: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /structure/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /start: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /start/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /library/fields: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /library/fields/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /library/sections: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /library/sections/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /library/documents: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /library/documents/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /library/forms: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /library/forms/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /library/checks: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /library/checks/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /library/rules: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /library/rules/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /ai: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /ai/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /activity: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /activity/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /review/proposals: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G4 (staging, the Owner signed in) /review/proposals/: the firm's frame (their name), Content not offered, no simulated Configuration author
+PASS  G6 (staging, break M1) Sign out on /cases/809b85d4-05cc-4867-9928-5d9c0e59e014, the server slow to answer: never the simulated case area, nothing stored; then the front door / (SIGNIN-LANDING)
+PASS  G7 (staging, break M2) the session ended elsewhere while a case page was open: the case area stays (no gate card), no simulated person
+PASS  G5 (local) /cases signed out: the simulated case area as before (the person picker), no sign-in card
+PASS  G5 (local) /content: the Content area as before (Content home), no sign-in card
+
+99/99 passed

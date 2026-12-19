@@ -110,8 +110,8 @@ const hdr = await at("[data-case-header]");
 ok("IR-6 S1, S5 (UI-6 order; UI-9): the header, then the tab row, then the Overview with its people cards", hdr > 0 && hdr < order.idx && order.idx < order.ov && order.ov < order.people, { hdr, ...order });
 ok("IR-6 S1: the Overview is in the first screen at 1440 px", (await topOf(p, "#overview")) < 900);
 const fig = prep?.case_figure;
-const ring = await p.locator("[data-overview-ring]").getAttribute("data-overview-ring");
-ok("IR-6 BR-2 pass: the ring draws the server's lowest figure, and the counts are the filings' states from /prepare", !!fig && ring === String(fig.score) && (await p.locator("#overview [data-overview-counts]").innerText()).trim() === figureCounts(prep.figures ?? []), { ring, fig, counts: figureCounts(prep.figures ?? []) });
+const ovState = await p.locator("#overview [data-overview-readiness]").getAttribute("data-overview-readiness"), ovText = await p.locator("#overview [data-overview-readiness]").innerText();
+ok("IR-6 BR-2 pass (R1.82): the Overview shows the server's lowest state with what blocks it, never a percentage, and the counts are the filings' states from /prepare", !!fig && ovState === fig.state && !/%/.test(ovText) && (await p.locator("[data-overview-ring]").count()) === 0 && (await p.locator("#overview [data-overview-counts]").innerText()).trim() === figureCounts(prep.figures ?? []), { ovState, ovText, fig, counts: figureCounts(prep.figures ?? []) });
 ok("IR-6 BR-2 fail: no percentage is worked out on the page: the case's readiness line is the server's (one data-case-figure, in the Overview)", (await p.locator("[data-case-figure]").count()) === 1 && (await p.locator("#overview [data-case-figure]").count()) === 1);
 const next0 = (await p.locator("[data-overview-next]").innerText()).replace(/\s+/g, " ");
 ok("IR-6 BR-3: the client still owes answers: the Next step says so, with no button (the hand-off is the card's); one \"Next\" on the page",

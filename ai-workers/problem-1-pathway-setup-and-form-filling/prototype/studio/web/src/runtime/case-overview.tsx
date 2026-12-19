@@ -1,6 +1,6 @@
 // IR-6 (concept screens/IR-6/concept.md §1 S1, §3 BR-1 to BR-8, §4): the case page's Overview, the first thing on the page.
 // Three cards at 1440 px (readiness ring · next step · deadline); PL-22-K5: the people cards and the client questionnaire
-// card under them, the IDs and the rest of the old header in Details. Every value is the server's: the ring is the lowest filing's figure from /prepare (C7.10),
+// card under them, the IDs and the rest of the old header in Details. Every value is the server's: the readiness chip is the lowest filing's state from /prepare (C7.10; R1.82: a state, never a percentage),
 // the counts are the filings' own states, the next step is the client card's rule (client-card.ts) plus a closed case and
 // a government step due, the deadline is the stages read's (stage deadline and open steps with the server's days left).
 // Each card draws its own loading, empty and error state (BIC-18); no filled button in the Overview: the case header's
@@ -13,7 +13,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { staffApi, useStaffToken } from "@/modules/platform/session";
 import { noRetryOnRefusal } from "./questionnaire";
-import { FIGURE_STATE, CaseReadinessPill, type CaseFigure, type Figure } from "./readiness-figure";
+import { CaseReadinessPill, type CaseFigure, type Figure } from "./readiness-figure";
 import { useCaseNotes } from "./case-notes";
 import { dueWords } from "./milestones";
 import { figureCounts, type Due, type NextStep } from "./case-overview-rules";
@@ -24,26 +24,19 @@ const CARD = "flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-sur
 const day = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 type PrepareView = { derived: boolean; why?: string; filings: { id: string; label: string }[]; figures?: Figure[]; case_figure?: CaseFigure | null };
 
-/** BR-2: the ring draws the server's lowest figure; the counts are the filings' states as words. Never 0 % on an error. */
+/** BR-2 (R1.82): the server's lowest state, with what blocks it; the counts are the filings' states as words. No percentage. */
 function ReadinessCard({ caseId }: { caseId: string }) {
   const q = useApi<PrepareView>(["runtime", "view", caseId, "prepare"], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
   const v = q.data, c = v?.case_figure, figures = v?.figures ?? [];
   const counts = figureCounts(figures);
   let body: React.ReactNode;
-  if (q.isLoading) body = <div className="flex items-center gap-3" data-overview-readiness="loading"><Skeleton className="size-16 rounded-full" /><Skeleton className="h-4 w-40" /></div>;
+  if (q.isLoading) body = <div className="flex items-center gap-3" data-overview-readiness="loading"><Skeleton className="h-6 w-48 rounded-full" /><Skeleton className="h-4 w-40" /></div>;
   else if (q.isError || !v) body = <div className="text-sm" data-overview-readiness="error"><p className="text-text-muted">Readiness could not be read.</p><Button size="sm" variant="secondary" className="mt-1.5" onClick={() => void q.refetch()}>Retry</Button></div>;
   else if (!v.derived) body = <p className="text-sm text-text-muted" data-overview-readiness="none">{v.why ?? "Readiness is shown once the case has filings."}</p>;
   else if (!c) body = <p className="text-sm" data-overview-readiness="all-submitted">{figures.length ? "All applications submitted" : "No filing to count yet"}{counts ? <span className="block text-text-muted" data-overview-counts>{counts}</span> : null}</p>;
   else {
-    const s = FIGURE_STATE[c.state], r = 26, len = 2 * Math.PI * r, label = v.filings.find((f) => f.id === c.score_filing)?.label ?? "a filing";
-    const stroke = c.state === "ready" ? "var(--color-text-ok)" : c.state === "attention" ? "var(--color-primary)" : "var(--color-warn)";
     body = (
       <div className="flex items-center gap-3" data-overview-readiness={c.state}>
-        <svg viewBox="0 0 64 64" className="size-16 shrink-0" role="img" aria-label={`Readiness ${c.score}%, ${s.words}: lowest of the filings not yet submitted, ${label}`} data-overview-ring={c.score}>
-          <circle cx="32" cy="32" r={r} fill="none" stroke="currentColor" strokeWidth="6" className="text-border" />
-          {c.score > 0 ? <circle cx="32" cy="32" r={r} fill="none" stroke={stroke} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(len * c.score) / 100} ${len}`} transform="rotate(-90 32 32)" /> : null}
-          <text x="32" y="36" textAnchor="middle" className="fill-current text-sm font-semibold tabular-nums" aria-hidden>{c.score}%</text>
-        </svg>
         <div className="min-w-0 text-sm">
           <CaseReadinessPill caseId={caseId} />
           {counts ? <p className="mt-1 text-text-muted" data-overview-counts>{counts}</p> : null}

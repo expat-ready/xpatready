@@ -105,7 +105,7 @@ try {
   await axe("J-S1 own booking by its link", bf); await shot(bf, "billing-own-booking-1440");
   ok("FO-3st1 J-S1 pass: a Billing and finance host (no list key) opens their own booking by its link, sees the detail and answers attendance (Attended saved)", answered === "COMPLETED", { answered });
   await go(bf, `/front-office/bookings/${others.id}`);
-  const bfOther = await bf.getByText("This booking is not available.").waitFor({ timeout: 15_000 }).then(() => 1, () => 0);
+  const bfOther = await bf.getByText("Booking not found", { exact: true })  /* QA-1346 (d) */.waitFor({ timeout: 15_000 }).then(() => 1, () => 0);
   ok("FO-3st1 J-S1 fail: they have no Bookings menu entry and no calendar (the plain refusal), and another host's booking by its link is not available", bfMenu === 0 && bfRefused && bfOther === 1, { bfMenu, bfRefused, bfOther });
   const co = await as(C.email);
   await go(co, "/front-office/bookings");
@@ -195,7 +195,7 @@ try {
   await co.locator("[data-grid]").waitFor({ timeout: 20_000 });
   const [seeOther, seeOwn] = [await co.locator(`[data-block="${onColleague.id}"]`).count(), await co.locator(`[data-block="${cHosts.id}"]`).count()];
   await go(co, `/front-office/bookings/${onColleague.id}`);
-  const byLink = await co.getByText("This booking is not available.").waitFor({ timeout: 15_000 }).then(() => 1, () => 0);
+  const byLink = await co.getByText("Booking not found", { exact: true })  /* QA-1346 (d) */.waitFor({ timeout: 15_000 }).then(() => 1, () => 0);
   ok("FO-3st1 J-S9 fail: a Case Officer on own only with the list key does not see a booking on a colleague's lead (not in Team, not by its link)", seeOther === 0 && byLink === 1, { seeOther, byLink });
   ok("FO-3st1 J-S9 pass: they see the one they host on that lead", seeOwn === 1, { seeOwn });
   await setting(EVERYONE_SEES_ALL.key, true);

@@ -13,7 +13,7 @@ import { type Problem } from "./contract";
 import { COPY } from "./copy";
 import { PageHeading } from "./frame";
 import { HOME, PortalCase, ReadFailed, UpdateList, instantWords, usePortalStream } from "./home-page";
-import { portalApi } from "./session";
+import { keepAcrossStay, portalApi } from "./session";
 import type { SignedIn } from "./states";
 import { StillNeededList } from "@/runtime/still-needed";
 import { STILL_NEEDED_WORDS, type StillNeeded } from "../../../../contracts/still-needed";
@@ -41,11 +41,11 @@ export function NotFound({ firmKey, firm, title = HOME.notFoundTitle }: { firmKe
 export function CasePage(s: SignedIn) {
   const { firmKey, token, me } = s;
   const { id = "" } = useParams();
-  const one = useQuery({ retry: false, refetchOnWindowFocus: true, queryKey: ["portal", firmKey, "case", id, token],
+  const one = useQuery({ retry: false, refetchOnWindowFocus: true, placeholderData: keepAcrossStay, queryKey: ["portal", firmKey, "case", id, token],
     queryFn: async () => PortalCase.parse(await portalApi(`/cases/${encodeURIComponent(id)}`, { token })) });
   // The case's own updates are read only once the case is known to be the client's (no second call for a wrong id).
   const stream = usePortalStream(s, one.data?.caseId, one.isSuccess);
-  const needed = useQuery({ retry: false, refetchOnWindowFocus: true, enabled: one.isSuccess, queryKey: ["portal", firmKey, "still-needed", one.data?.caseId, token],
+  const needed = useQuery({ retry: false, refetchOnWindowFocus: true, placeholderData: keepAcrossStay, enabled: one.isSuccess, queryKey: ["portal", firmKey, "still-needed", one.data?.caseId, token],
     queryFn: async () => (await portalApi(`/cases/${encodeURIComponent(one.data!.caseId)}/still-needed`, { token })) as StillNeeded });
   if (one.isPending) return <Loading label={COPY.loading} rows={3} />;
   if (one.isError) {

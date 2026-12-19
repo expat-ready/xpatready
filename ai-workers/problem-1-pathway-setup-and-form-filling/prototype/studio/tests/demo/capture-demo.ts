@@ -7,7 +7,7 @@
 // At each scene: a screenshot, the page's visible words checked for IR-1's demo chrome strings (the CHROME list of
 // tests/check_ir1_recording_browser.ts, read from that file so the two cannot drift), no page error, and the scene's
 // expected screen shown (QA-1361, tests/demo/scene-screens.ts: a missing screen fails the scene; check_film_scene7.ts).
-// Scene 10 also checks the case's readiness reads "Not ready" and a percentage, as a pattern (check_film_scene10.ts).
+// Scene 10 also checks the case's readiness reads "Not ready" with what is blocking it and no percentage (R1.82), as a pattern (check_film_scene10.ts).
 // No set-up is added before filming: the golden copy carries the firm's retainer template ("Standard retainer"), and
 // scene 4 picks it by name (QA-1360: a second template uploaded here left "Prepare retainer" with nothing chosen).
 // Out (git-ignored): studio/var/demo-capture/<stamp>/ video.webm, NN-<scene>.png, capture.json (per scene: PASS|FAIL, url,
@@ -202,7 +202,7 @@ try {
       await who.waitFor({ timeout: 30_000 }); await who.evaluate((e) => e.scrollIntoView({ block: "center" })); await hold(4_000);
       return [`Prepared by · Reviewed by: ${(await who.innerText()).trim()}`];
     },
-    10: async () => readinessFrame(p, hold),   // FILM-SCENE10-READINESS-ASSERT: "Not ready" and a percentage first, then Submission
+    10: async () => readinessFrame(p, hold),   // FILM-SCENE10-READINESS-ASSERT: "Not ready" with what blocks it (no percentage) first, then Submission
     11: async () => {
       await go("/trust", () => p.getByRole("heading").first().waitFor({ timeout: 30_000 })); await hold(3_000);
       await go("/platform/trust", () => p.getByRole("button", { name: /Verify now/ }).first().waitFor({ timeout: 30_000 }));

@@ -9,10 +9,11 @@
 //    adult on the case, then the family member opens the emailed link (/link#t=…), asks for a code, enters it, and sees
 //    "Your questions": one part at a time, "Why we ask" beside a question, the part's saved state. Nothing is answered
 //    (the golden copy's answers stay as they are); the link and code mails are read from the demo inbox (SI-20).
-//  * readinessFrame (FILM-SCENE10-READINESS-ASSERT, R1.80): scene 10 first shows the case's readiness, "Not ready" and
-//    then a percentage, in the window (the script's "Not ready · 77%"), then the Submission section. The figure is
-//    matched as a pattern (READINESS), never as today's number, so a change in the Sample data does not break the film;
-//    a frame without it fails the step with a worded line (readinessMissing). Check: tests/check_film_scene10.ts.
+//  * readinessFrame (FILM-SCENE10-READINESS-ASSERT, R1.80; R1.82, founder P-1095 (2)): scene 10 first shows the case's
+//    readiness, "Not ready" with what is blocking it and no percentage, in the window (the script's "Not ready · Blocking:
+//    The representative's review"), then the Submission section. Matched as a pattern (READINESS), never as today's items,
+//    so a change in the Sample data does not break the film; a frame without it, or with a percentage, fails the step with
+//    a worded line (readinessMissing). Check: tests/check_film_scene10.ts.
 import type { Page } from "playwright";
 
 /** The script's scenes table: number, scene, URL (product/design/demo-script-2026-12.md, "## Scenes"; moved here from
@@ -89,10 +90,11 @@ export async function missingScreen(p: Page, n: number, ms = 10_000): Promise<st
   return (await s.seen(p).catch(() => false)) ? null : `expected screen missing: ${s.what} (at ${p.url()})`;
 }
 
-/** Scene 10's readiness: "Not ready", then a percentage (FigureRow's pill and figure, web/src/runtime/readiness-figure.tsx,
- *  read "Not ready\nReadiness\n77%"; the case header's pill "Not ready · 77%"). Any figure from 0 to 100 matches. */
-export const READINESS = /\bNot ready\s*(?:·\s*)?(?:Readiness\s*)?(?:100|\d{1,2})%/;
-/** null when a readiness figure reading "Not ready" and a percentage is in the window; else what the frame lacks. */
+/** Scene 10's readiness (R1.82): "Not ready", then what is blocking it ("Blocking: …"), and no percentage anywhere in the
+ *  row (FigureRow, web/src/runtime/readiness-figure.tsx: "Not ready Blocking: The representative's review 7 of 9 done";
+ *  the case's chip "Not ready (filing)" then "Blocking: …"). Whatever items block, it matches. */
+export const READINESS = /^(?![\s\S]*%)[\s\S]*\bNot ready[\s\S]*?Blocking: \S/;
+/** null when a readiness row reading "Not ready" with what blocks it, and no percentage, is in the window; else what the frame lacks. */
 export async function readinessMissing(p: Page, ms = 10_000): Promise<string | null> {
   await caseTab(p, "forms");   // UI-9: the readiness figure is on Forms (Ready to file)
   const fig = p.locator("[data-figure]").filter({ hasText: READINESS }).first();
@@ -101,7 +103,7 @@ export async function readinessMissing(p: Page, ms = 10_000): Promise<string | n
     if (inWindow) return null;
   }
   const seen = (await p.locator("[data-figure]").allInnerTexts().catch(() => [] as string[])).map((t) => t.split("\n").slice(0, 3).join(" ").trim());
-  return `scene 10: the case's readiness "Not ready" with a percentage is not in the window (readiness figures on the page: ${seen.length ? seen.map((t) => `"${t}"`).join(", ") : "none"}; at ${p.url()})`;
+  return `scene 10: the case's readiness "Not ready" with what is blocking it, and no percentage, is not in the window (readiness figures on the page: ${seen.length ? seen.map((t) => `"${t}"`).join(", ") : "none"}; at ${p.url()})`;
 }
 /** Scene 10's step: the readiness figure in the window and checked, then the Submission section (as the script says). */
 export async function readinessFrame(p: Page, hold: (ms?: number) => Promise<void>): Promise<string[]> {

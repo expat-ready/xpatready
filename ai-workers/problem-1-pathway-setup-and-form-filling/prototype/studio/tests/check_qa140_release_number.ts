@@ -1,11 +1,12 @@
 // QA140-RELEASE-NUMBER (R1.80; P-1024; bug QA-140): one release, one number. The Studio names a release by its content
 // pack's number ("Released as Release 2"); a case on that release names it the same way wherever the case prints its
-// release: the header's release pill, the case check tab's line and each case check run. The internal counter
+// release: the header's release pill and each case check run (the case check tab is switched off on the case:
+// ELIG-OFF-CASE, P-1095 (3); its old address lands on the case). The internal counter
 // (`config_release.version`) stays internal. A pass and a fail per place, on an isolated copy it sets up when empty
 // (the Visitor visa release, then the M3 setup that releases its Sample gates).
 // So the two numbers always differ here, the case's release is moved for this check onto a pack number that is not its
 // internal counter when they happen to match (a Sample pack row, restored at the end whatever happened). API, then the
-// case page and its case check tab in a real browser at 1440 and 375 px with axe. Rules only, no model call (US$0).
+// case page (and the old case check address) in a real browser at 1440 and 375 px with axe. Rules only, no model call (US$0).
 //   zsh studio/tools/isolated.sh qa140 4486 start && tsx studio/tests/check_qa140_release_number.ts 4486 xr_studio_qa140
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -74,16 +75,12 @@ await main("R1.80 QA140-RELEASE-NUMBER", "One release, one number: the case name
         ok(`R1.80 pass (browser ${width} px): the case header's release pill reads "${want}"`, pillText.includes(want), pillText);
         ok(`R1.80 fail (browser ${width} px): the case page never prints the internal counter as a release`, !wrong.test((await p.locator("main").innerText()) ?? ""), (await p.locator("main").innerText()).match(wrong)?.[0]);
         await axe(p, `the case page (${width} px)`);
+        // ELIG-OFF-CASE (P-1095 (3)): the case check tab is switched off on the case; its old address lands on the case,
+        // and no case check run line is printed there (the runs keep their release label in the API, above).
         await p.goto(`${BASE}/cases/${c.id}/eligibility`);
-        const head = p.locator("[data-case-check-release]");
-        await head.waitFor({ timeout: 30_000 });
-        await p.locator("[data-run-release]").first().waitFor({ timeout: 30_000 });
-        const runTexts = await p.locator("[data-run-release]").allTextContents();
-        ok(`R1.80 pass (browser ${width} px): the case check tab names the case's release "${want}"`, (await head.textContent()) === want, await head.textContent());
-        ok(`R1.80 pass (browser ${width} px): each case check run names "${want}"`, runTexts.length > 0 && runTexts.every((t) => t === want), runTexts);
-        const tab = (await p.locator("main").innerText()) ?? "";
-        ok(`R1.80 fail (browser ${width} px): the case check tab never prints the internal counter as a release`, !wrong.test(tab), tab.match(wrong)?.[0]);
-        await axe(p, `the case check tab (${width} px)`);
+        const landed = await p.waitForURL((u) => u.pathname === `/cases/${c.id}`, { timeout: 30_000 }).then(() => true, () => false);
+        await p.locator("[data-case-title]").waitFor({ timeout: 30_000 });
+        ok(`R1.80 ELIG-OFF-CASE (browser ${width} px): the old case check address lands on the case, with no case check release line or run line`, landed && (await p.locator("[data-case-check-release], [data-run-release]").count()) === 0, p.url());
         ok(`R1.80 (browser ${width} px): no page error`, errs.length === 0, errs);
         await ctx.close();
       }
