@@ -93,7 +93,7 @@ async function pageAs(t: string | null): Promise<Page> {
 const officer = await pageAs(null);
 await officer.goto(`${BASE}/front-office/leads`); await officer.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 30_000 });
 await officer.getByLabel("Firm key").fill("sample-firm"); await officer.getByLabel("Work email").fill(O.email); await officer.keyboard.press("Enter");
-await officer.getByRole("heading", { name: "Leads" }).waitFor({ timeout: 20_000 });
+await officer.getByRole("heading", { name: "Leads", exact: true }).waitFor({ timeout: 20_000 });
 tok.O = await officer.evaluate(() => (JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}") as { token?: string }).token ?? "");
 ok("J-6 P1-W2 setup: the Case Officer signs in through the sign-in card (keyboard Enter) and lands on Leads", !!tok.O);
 
@@ -138,7 +138,7 @@ async function ownVersusAll(world: "ROLE" | "SETTING" | "NO RULE", shoot: boolea
   }
   if (shoot) await shot(officer, `P1-W3-${world.toLowerCase()}-wrong-lead-by-url-1440`);
   if (world === "ROLE") {
-    await officer.goto(`${BASE}/front-office/leads?view=unassigned`); await officer.getByRole("heading", { name: "Leads" }).waitFor({ timeout: 20_000 }); await officer.waitForTimeout(400);
+    await officer.goto(`${BASE}/front-office/leads?view=unassigned`); await officer.getByRole("heading", { name: "Leads", exact: true }).waitFor({ timeout: 20_000 }); await officer.waitForTimeout(400);
     const chip = { unassignedChip: await officer.locator('[data-chip="unassigned"]').count(), pressed: await officer.locator('[data-chip][aria-pressed="true"]').getAttribute("data-chip"), rows: names(await rowsOn(officer)) };
     out.push(["P1-W3 screen, wrong role by URL: the Case Officer typing ?view=unassigned gets no Unassigned chip, lands on Mine and sees no unassigned lead", chip.unassignedChip === 0 && chip.pressed === "mine" && !chip.rows.U, chip]);
     if (shoot) await shot(officer, "P1-W3-role-unassigned-by-url-1440");

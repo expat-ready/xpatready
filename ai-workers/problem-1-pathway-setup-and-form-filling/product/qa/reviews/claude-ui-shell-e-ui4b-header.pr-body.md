@@ -102,3 +102,8 @@ Breaker: yes (keyboard, focus return, drawer at 390), with the fresh reviewer.
 * H5 changed with it: at 390 an area page (Money) now has the drawer, Find and Help leave its header, and the drawer holds the side menu. (The old H5 asserted no drawer there, which UI-3b made untrue.)
 * Two of main's checks read the narrow menu on an area page at 390, which is now in the closed drawer: `check_ui3b_leads_shell_browser.ts` L4 and `check_nav_home_fix_browser.ts` 1. Both now open it first (`shell.openPhoneMenu` / `waitForStaffMenu`).
 * Runs on the merged copy: UI-3b 37/37, NAV-HOME-FIX 35/35, UI-4b header 30/30 and rules 24/24, UI-A2 7/7, UI-1b 47/47, UI-2 43/43, ADOPT-05 43/43, ADOPT-03 88/88, CORP-NAV 44/44, QA-1302 32/32, QA-876 3/3, TAB-ROW 25/25, FILM-FIRM-PAGES 24/24, PF-6a 52/52, PF-30s 101/101, FO-4 47/47, CL-A 31/31.
+
+## Full CI on 42de993124: `walk j_6` red (main moved it), fixed in 35ea8f2c1f
+* `getByRole("heading", { name: "Leads" })` is a loose match. Since UI-5 merged, the empty unassigned queue draws a second heading, "No unassigned leads", so the match finds two (strict mode). Now matched exactly in j_6 (lines 96, 141), j_26 (lines 93, 160) and j_36. Local walks: j_6 63/0, j_26 18/0, j_36 31/0. `check_fo4_sales_browser.ts` has the same loose match but is green (47/47), so it is left as is.
+
+Batch failures covered: `shard (45)` (merge queue on d12d7aa773: UI-A2's Tasks pill read at 390 in the closed drawer; fixed by opening it with `shell.openPhoneMenu`, UI-A2 7/7) and `walk j_6` (on 42de993124: the loose "Leads" heading match, fixed in 35ea8f2c1f).
