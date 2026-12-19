@@ -818,3 +818,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Main's full run on bfc0b18cb6 (50469159814) is green, part 14 included:** the mail check's deadlock did not repeat. Run 50471148212 on 19703bb6da still going.
 * **#7732's red:** check_ui1a_shell_tokens T6 read the old scroll-spacing rule; the PR changed it on purpose. Check updated; one push by 16:45 with FILM-DEMO-LABEL and main joined. Then the Lead reads the difference and posts the line.
 * **#7789:** reviewer approved 2439725eaa with no findings; its lane was told at 15:48 to post the held line. #7889 and #7890 running, none red.
+
+## 15:54 IST, 19 Dec: order of work after the film
+* `design/order-after-film-2026-12-19.md` (asked by desk 7; a recommendation, starts nothing). Owed by Lead 21: GJ1 rulings 1-3, QA-1059 ruling, GJ12 chase-clock row, staging bug-walk brief, briefs for bug lanes A, B, C.
+* Found: the five counted journeys were never in the strict re-score; their checks hold SQL or API writes. Told the desk.
+* The founder corrected the private plan (via desk): nothing is decided; the parallel set-up is prepared first.
