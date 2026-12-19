@@ -114,3 +114,5 @@ Round 2 (diff since 420f55b5e7): Approve e4369f628d, 1 Nit (fixed in efdcb00f94,
     * Measured on a fresh copy: the chevron is back at the row's right edge (203,97 at 1440 and 1024; 255,242 at 375), and the link and first entry have not moved.
     * The first try of this fix (`max-content max-content 1fr`) moved the chevron. A diff-only reviewer blocked it, and it is fixed.
   * Main 45416b3440 is joined (clean).
+* TAB-ROW P1 (390) on the merged head: the shared helper's `inUserMenu` now counts an entry absent only while the menu is open and drawn. A menu that vanished is opened again (at most twice more), and every reopen is logged. TAB-ROW 69/69.
+  * Found on the way: at 390 the user menu sometimes closes by itself just after a page change; the run logged 3 reopens. Question for the tech lead: a follow-up row to find what redraws the header after a move.

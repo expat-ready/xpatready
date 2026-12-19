@@ -81,10 +81,22 @@ const visibleAccountSection = (page, path) => page.locator(`[data-account-sectio
 /** Whether the entry sits in the user menu (it opens the menu to look; leaves it open when it is there). */
 async function inUserMenu(page, path, timeout) {
   if (!(await page.locator(USER_MENU_BUTTON).count())) return false;
-  await openUserMenu(page, timeout);
-  if (await page.locator(`${USER_MENU} [data-account-section="${path}"]`).count()) return true;
-  await closeUserMenu(page);
-  return false;
+  // The menu's entries are drawn just after the menu itself, and a page still mounting can close the menu at any moment
+  // (TAB-ROW P1 at 390, 19 Dec). The entry counts as absent only when the menu is open, drawn, and does not hold it;
+  // a menu that vanished meanwhile is opened again, at most twice more.
+  for (let i = 0; ; i++) {
+    await openUserMenu(page, timeout);
+    const drawn = await page.locator(`${USER_MENU} [data-account-section]`).first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
+    if (await page.locator(`${USER_MENU} [data-account-section="${path}"]`).count()) return true;
+    const stillOpen = drawn && (await page.locator(`${USER_MENU} [data-account-section]`).count()) > 0;
+    if (stillOpen || i >= 2) {
+      const held = await page.locator(`${USER_MENU} [data-account-section]`).evaluateAll((els) => els.map((e) => e.getAttribute("data-account-section"))).catch(() => []);
+      if (held.length) console.log(`shell: the user menu does not hold ${path}; it holds ${held.join(", ")}`);
+      await closeUserMenu(page); return false;
+    }
+    console.log(`shell: the user menu closed while looking for ${path}; opened again (${i + 1})`);
+    await closeUserMenu(page).catch(() => undefined);
+  }
 }
 /** Opens a menu entry as a person does: from the user menu when it is a My account entry, else the side menu's entry
  *  (strict), else, below 768 px, the drawer's. `opts` go to the click (timeout, modifiers). */
