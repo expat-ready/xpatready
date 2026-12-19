@@ -19,7 +19,7 @@ Row GJ-RESCORE-SCREENS (R1.80), the GJ1 lane. Cloud qa lane, branch `claude/qa-g
 | No firm before Canada is open | API POST `/public/signup` only | **screens**: while Canada is Draft, the public Sign up page is filled and submitted; it reads "Please check the form / This country is not open for sign-up."; no firm made (SELECT) | SA1 S1 |
 | Our staff's two-step sign-in | local stand-in | **needs staging**: one of our staff signs in to the console with a real authenticator | none (staging) |
 
-**Refusal probes stay as API, outside GJ1's evidence:** C5.1-B1 to B3, B6 and B7 (now labelled "API break-it"), C5.1 part A (P-248's rule probes), C5.2's refusals 1 to 5, and Support's direct 403 (moved out: it is `tests/check_sa1_country.ts` C4).
+**Refusal probes stay as API, outside GJ1's evidence:** C5.1-B1 to B3, B6 and B7 (now labelled "API break-it"), C5.1 part A (P-248's rule probes; its passing API writes, among them a submit and approve and a shared release, are the state part B starts from: a precondition, and part B never picks part A's combinations), C5.2's refusals 1 to 5, and Support's direct 403 (moved out: it is `tests/check_sa1_country.ts` C4).
 
 ## Runs (19 Dec, fresh isolated copies, `PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`, live AI off)
 
@@ -49,7 +49,7 @@ The first sa1 break run (both breaks together) also stopped in step R at the rev
 
 ## Questions for the tech lead
 
-1. **Canada back to Draft has no screen.** The migration leaves Canada Active (`prisma/migrations/20261211053000_shared__sa1_country/migration.sql:74`), and `api/src/platform/countries/service.ts` only goes Draft → Active. So "while Canada is Draft" (S1, B2) needs `update plat_country set status='DRAFT'` (check `:54`, `:189`, back to Active `:215`). P-1100 bars raw SQL in set-up. Is this reset an allowed precondition (the world before launch), or does GJ1 need a fresh database that starts Draft, or a staging country that has never been activated?
+1. **Canada back to Draft has no screen.** The migration leaves Canada Active (`prisma/migrations/20261211053000_shared__sa1_country/migration.sql:74`), and `api/src/platform/countries/service.ts` only goes Draft → Active. So "while Canada is Draft" (S1, B2) needs `update plat_country set status='DRAFT'` (check `:54`, `:200`, back to Active `:229` in the `finally`). P-1100 bars raw SQL in set-up. Is this reset an allowed precondition (the world before launch), or does GJ1 need a fresh database that starts Draft, or a staging country that has never been activated?
 2. **j_120's two catalogue entries are made by API** (POST `/api/system/templates`, `j_120.ts` setup; the concept's Q3: no create screen in Release 1). This is a direct API write in set-up. Is it a precondition for GJ1's staff step, or must templates be left out of GJ1?
 3. **C5.2's set-up before the release is API** (requirements, source answers, submit, sign-offs: the refusal pack). Only its last step (Release) is a screen now, as the brief asked. GJ1's full screens path is C5.1 part B plus SA1 R. Is C5.2 still counted in GJ1's evidence, or only as a refusal pack?
 4. The configured checkpoint (loaded through Demo › Starting points) brings its own reviewed releases (`api/src/demo.ts:246`, "imported reviewed release"). Activation needs any published release. SA1 R checks that the newest one is the approver's screen release, not an imported one. Is a Demo load acceptable as the starting data, or must GJ1 start from "Nothing set up"?

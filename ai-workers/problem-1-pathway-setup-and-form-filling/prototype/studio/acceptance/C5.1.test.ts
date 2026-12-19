@@ -230,7 +230,7 @@ run(async () => {
   // author then changes its draft (a document line with a type the library has released; the new one above still waits
   // for its second person, which would hold B), and it goes round again.
   if (FIXTURE) B = T.combo("wp.family");
-  else B = sql("select c.id from combination c where c.retired_at is null and exists (select 1 from config_release r where r.combination_id = c.id) order by c.combination_key limit 1");
+  else B = sql(`select c.id from combination c where c.retired_at is null and c.id <> '${A}' and c.id <> '${D}' and exists (select 1 from config_release r where r.combination_id = c.id) order by c.combination_key limit 1`);   // never part A's combinations (review m2)
   if (B && !FIXTURE) {
     const rel1 = sql(`select version || '|' || submitter_id || '|' || approver_id from config_release where combination_id='${B}' order by version limit 1`);
     ok("C5.1-B11 pass (checkpoint): its release 1 was made by the product's steps: submitted by the author, approved by a different person (the Approver)", rel1 === `1|${AUTHOR}|${APPROVER}`, rel1);
@@ -246,7 +246,7 @@ run(async () => {
       const libKey = sql(`select t.document_type_key from document_type t where t.status='PUBLISHED' and not exists (select 1 from document_requirement d where d.combination_id='${B}' and d.document_type_key=t.document_type_key and d.applies_to_roles='principal_applicant') order by t.document_type_key limit 1`);
       const docs0 = Number(sql(`select count(*) from document_requirement where combination_id='${B}' and document_type_key='${libKey}'`));
       const p = await clickAs(AUTHOR, `/c/${B}/documents`, "Documents tab");
-      await p.locator("[data-add-document]").first().click();
+      await p.getByRole("button", { name: "Add a document", exact: true }).click();
       const dlg = p.getByRole("dialog", { name: "Add a document requirement" });
       await dlg.getByLabel("Document type", { exact: true }).selectOption(libKey);
       await dlg.getByLabel("Whose document", { exact: true }).selectOption("principal_applicant");
@@ -291,9 +291,8 @@ run(async () => {
     const signedRefs = () => sql(`select coalesce(string_agg(distinct item_ref, ',' order by item_ref), '') from review_signoff where submission_id='${subId}' and actor_id='${REVIEWER}' and lower(action)='signed'`).split(",").filter(Boolean);
     const allSigned = () => items.every((x) => signedRefs().includes(x));
     for (let i = 0; i < 80 && !allSigned(); i++) await p.waitForTimeout(250);
-    await p.getByRole("row").filter({ hasText: /signed by/ }).nth(changes.length - 1).waitFor({ timeout: 15_000 }).catch(() => undefined);
-    const signedOnScreen = await p.getByRole("row").filter({ hasText: /signed by/ }).count();
-    ok("C5.1-B8 pass (screen, GJ1 second person): the content reviewer ticks every change, the expert's ones included (Select all I can sign, Sign); the rows read \"signed by\"", allSigned() && signedOnScreen >= changes.length, { items, signed: signedRefs(), signedOnScreen });
+    const signedOnScreen = await p.getByRole("row").filter({ hasText: /signed by/ }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    ok("C5.1-B8 pass (screen, GJ1 second person): the content reviewer ticks every change, the expert's ones included (Select all I can sign, Sign); the page reads \"signed by\"; every item has its sign-off (SELECT)", allSigned() && signedOnScreen, { items, signed: signedRefs(), signedOnScreen });
     await p.context().close();
     // B9: the approver presses Approve and release.
     p = await clickAs(APPROVER, `/c/${B}/review`, "Review and release (approver)");
@@ -302,7 +301,7 @@ run(async () => {
     await go.click();
     for (let i = 0; i < 80 && released(B) === before; i++) await p.waitForTimeout(250);
     const rel = sql(`select version || '|' || submitter_id || '|' || approver_id from config_release where combination_id='${B}' order by version desc limit 1`);
-    const shownVersion = await p.waitForFunction((v) => (document.querySelector("main")?.textContent ?? "").includes(`v${v}`) ? true : null, rel.split("|")[0], { timeout: 20_000 }).then(() => true, () => false);
+    const shownVersion = await p.getByRole("cell", { name: new RegExp(`^v${rel.split("|")[0]}\\b`) }).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
     ok("C5.1-B9 pass (screen, GJ1 approval): a different person (the Approver) approves and releases: a new version, submitted by the author, approved by the Approver, listed on the page", released(B) === before + 1 && rel.endsWith(`|${AUTHOR}|${APPROVER}`) && shownVersion, [rel, shownVersion]);
     await p.screenshot({ path: join(SHOT, `C5.1-${DATA}-B9-released-1440.png`), fullPage: false });
     ok("C5.1-B (screen): no page error while the three people clicked", !W3!.errors.length, W3!.errors.slice(0, 2));

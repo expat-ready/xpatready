@@ -56,7 +56,7 @@ if (packs() !== 0) stop("this copy already has a published pack release (B2 need
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];
-const ctxAs = async (_email: string, width = 1440, height = 900, lateTimers = false): Promise<BrowserContext> => {
+const ctxAs = async (width = 1440, height = 900, lateTimers = false): Promise<BrowserContext> => {
   const c = await browser.newContext({ viewport: { width, height }, colorScheme: "light", reducedMotion: "reduce", deviceScaleFactor: 1, timezoneId: "UTC", locale: "en-GB" });
   // R1.84 race: zero-delay timers run 40 ms late, so the dialog's focus return (a setTimeout 0 after it unmounts) comes
   // after the next frame, the order a busy CI runner gave (focus left on the body, merge batch #6482 part 3).
@@ -84,7 +84,7 @@ const tabTo = async (p: Page, sel: string) => { for (let i = 0; i < 80; i++) { a
 
 try {
   // ------------------------------------------------------------------------------------------------ B1 one country
-  const co = await ctxAs(OWNER), po = await pageIn(co);
+  const co = await ctxAs(), po = await pageIn(co);
   await signIn(po, OWNER);
   ok("SA1 S0 pass (GJ1): our Platform Owner signs in on the console's card (no session injected)", (await po.locator("[data-system-who]").innerText().catch(() => "")).length > 0);
   await open(po);
@@ -109,7 +109,6 @@ try {
   await po.keyboard.press("Escape");
   await po.locator("[data-country-confirm]").waitFor({ state: "detached", timeout: 10_000 });
 
-  // ------------------------------------------------------------------------------------------------ B3 keyboard only, with a release
   // ------------------------------------------------------------------------------------------------ S1 sign-up while Draft
   const cu = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", deviceScaleFactor: 1, locale: "en-GB" }), pu = await pageIn(cu);
   const firms0 = sql("select count(*) from platform_firm"), WHO = `signup.sa1.${Date.now().toString(36)}@example.com`;
@@ -142,7 +141,7 @@ try {
     const B = sql("select c.id from combination c where c.retired_at is null and exists (select 1 from config_release r where r.combination_id = c.id) order by c.combination_key limit 1");
     const libKey = sql(`select t.document_type_key from document_type t where t.status='PUBLISHED' and not exists (select 1 from document_requirement d where d.combination_id='${B}' and d.document_type_key=t.document_type_key and d.applies_to_roles='principal_applicant') order by t.document_type_key limit 1`);
     p = await studio("user-A", `/c/${B}/documents`, "Documents tab");
-    await p.locator("[data-add-document]").first().click();
+    await p.getByRole("button", { name: "Add a document", exact: true }).click();
     const dlg = p.getByRole("dialog", { name: "Add a document requirement" });
     await dlg.getByLabel("Document type", { exact: true }).selectOption(libKey);
     await dlg.getByLabel("Whose document", { exact: true }).selectOption("principal_applicant");
@@ -158,20 +157,27 @@ try {
     for (let i = 0; i < 80 && !sub(); i++) await p.waitForTimeout(250);
     await p.context().close();
     if (!lineSaved || !submitOpen || !sub()) { ok("SA1 R pass (GJ1 publish by screens): the author's document line is saved and Submit for review goes through", false, { B, libKey, lineSaved, submitOpen, why, sub: sub() }); throw new Error("SA1 R: the author's steps did not go through"); }
+    const subId = sub(), rel0 = Number(sql(`select count(*) from config_release where combination_id='${B}'`));
+    const items = sql(`select coalesce(string_agg(c->>'kind' || '|' || (c->>'key'), ',' order by c->>'key'), '') from review_submission s, jsonb_array_elements(s.change_summary) c where s.id='${subId}'`).split(",").filter(Boolean);
     p = await studio("user-C", `/c/${B}/review`, "Review and release (content reviewer)");
     await p.getByRole("button", { name: "Select all I can sign" }).click();
     await p.getByRole("button", { name: /^Sign \d+$/ }).click();
-    await p.getByRole("row").filter({ hasText: /signed by/ }).first().waitFor({ timeout: 20_000 });
+    const signedRefs = () => sql(`select coalesce(string_agg(distinct item_ref, ','), '') from review_signoff where submission_id='${subId}' and actor_id='user-C' and lower(action)='signed'`).split(",").filter(Boolean);
+    for (let i = 0; i < 80 && !(items.length && items.every((x) => signedRefs().includes(x))); i++) await p.waitForTimeout(250);
+    const allSigned = items.length > 0 && items.every((x) => signedRefs().includes(x));
     await p.context().close();
     p = await studio("user-B", "/release", "Release page (approver)");
     await p.getByRole("button", { name: /^Release .+ as Release \d+$/ }).click();
     const published = await p.getByText(/^Release \d+ published$/).first().innerText({ timeout: 30_000 }).catch(() => "");
     await p.context().close();
     const last = sql("select version || '|' || approver_id || '|' || coalesce(summary->>'via', '-') from pack_version order by released_at desc, version desc limit 1");
-    ok("SA1 R pass (GJ1 publish by screens): the author's change is submitted, signed and released on the shared Release page by the approver; a new published pack release, by the approver, not imported", !!B && !!libKey && !!sub() && !!published && packs() === packs0 + 1 && /^\d+\|user-B\|/.test(last) && !/imported|SA1-COUNTRY/.test(last), { B, libKey, published, packs0, packs: packs(), last });
+    const relB = sql(`select count(*) || '|' || coalesce(max(submitter_id || '|' || approver_id) filter (where version = (select max(version) from config_release where combination_id='${B}')), '-') from config_release where combination_id='${B}'`);
+    ok("SA1 R pass (GJ1 publish by screens): the author's change is submitted, every item signed by the content reviewer, and released on the shared Release page by the approver: B has a new release (author, approver) and a new published pack release by the approver, not imported", !!libKey && allSigned && !!published && relB === `${rel0 + 1}|user-A|user-B` && packs() === packs0 + 1 && /^\d+\|user-B\|/.test(last) && !/imported|SA1-COUNTRY/.test(last), { B, libKey, items, signed: signedRefs(), published, relB, rel0, packs0, packs: packs(), last });
     ok("SA1 R: no page error on the Studio screens", W.errors.length === 0, W.errors.slice(0, 2));
   } finally { await W.close(); }
   await po.reload(); await po.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 30_000 });
+
+  // ------------------------------------------------------------------------------------------------ B3 keyboard only, with a release
   ok("SA1 B3 pass: with a published release the page says so", (await text(po, "[data-country-words]")).includes(C.releaseReady));
   await po.locator("body").click({ position: { x: 5, y: 5 } });
   const k1 = await tabTo(po, "[data-country-activate]"); await po.keyboard.press("Enter");
@@ -192,7 +198,7 @@ try {
 
   // ------------------------------------------------------------------------------------------------ B4 Support
   sql("update plat_country set status = 'DRAFT', activated_at = null, activated_by = null where code = 'CA' returning code");
-  const cs = await ctxAs(SUPPORT), ps = await pageIn(cs);
+  const cs = await ctxAs(), ps = await pageIn(cs);
   await signIn(ps, SUPPORT);
   await open(ps);
   const ro = await text(ps, "[data-country-read-only]"), btn = await ps.locator("[data-country-activate]").count();
@@ -204,7 +210,7 @@ try {
   await cs.close();
 
   // ------------------------------------------------------------------------------------------------ B3 again, the focus race
-  const cl = await ctxAs(OWNER, 1440, 900, true), pl = await pageIn(cl);
+  const cl = await ctxAs(1440, 900, true), pl = await pageIn(cl);
   await signIn(pl, OWNER);
   await open(pl);
   // and the read after activating answers 300 ms late, so the Activate button is still there when that focus return runs
@@ -217,10 +223,10 @@ try {
   const focusLate = await focusOn(pl, "countries-title");
   ok("SA1 B3 fail (R1.84 race): with the dialog's focus return after the next frame, the focus still ends on the heading, not the body", doneLate && shownLate && focusLate === "countries-title", { doneLate, shownLate, focusLate });
   await cl.close();
-  sql("update plat_country set status = 'ACTIVE', activated_at = now(), activated_by = 'seed:sa1_country' where code = 'CA' returning code");   // as the migration left it
 
   ok("SA1 no page errors in the browser", errors.length === 0, errors.slice(0, 3));
 } finally {
+  sql("update plat_country set status = 'ACTIVE', activated_at = now(), activated_by = 'seed:sa1_country' where code = 'CA' returning code");   // as the migration left it
   await browser.close();
 }
 process.exit(summary() ? 1 : 0);
