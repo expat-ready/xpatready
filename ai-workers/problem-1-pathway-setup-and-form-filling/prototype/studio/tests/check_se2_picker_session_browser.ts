@@ -81,7 +81,11 @@ try {
   const r = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await r.goto(`${BASE}/sign-in`);
   await r.locator("summary:has-text('More people')").first().click();
-  await r.getByRole("button", { name: /Case officer/ }).first().click();
+  // A person with no staff pages, and the card's own navigation awaited: since QA-1342 (17 Dec) the Case officer's card
+  // signs in to the firm first, so going on at once raced that sign-in (the staff Home, not the stand-in, about 1 run in 2).
+  await r.locator('[data-sign-in-as="user-B"]').first().click();
+  await r.waitForURL(/\/(content|start)$/, { timeout: 20_000 });
+  ok("SE-2 P4 setup: the card of a person with no staff pages leaves the tab with no staff session (so /home offers the stand-in)", !(await staffSession(r)));
   await r.goto(`${BASE}/home`);
   await r.locator("[data-stand-in-sign-in]").waitFor({ timeout: 20_000 });
   await r.getByLabel("Firm key").fill("sample-firm");

@@ -78,6 +78,8 @@ function OpenPanel({ clientId, company, close, returnFocus }: { clientId: string
         ...(f.prevailing.trim() ? { prevailingWageMinor: cents(f.prevailing) } : {}), ...(f.prevailingSource.trim() ? { prevailingWageSource: f.prevailingSource.trim() } : {}), ...(differs ? { streamReason: f.streamReason } : {}) };
       const made = await staffApi<{ case: { id: string } }>(`${base}/lmia-files`, { method: "POST", json: body });
       void qc.invalidateQueries({ queryKey: ["pf", "client"] });
+      // UI-10: the client page stays in its tab behind the file, so the panel closes first: Back never reopens a filled form.
+      close();
       navigate(filePath(made.case.id));
     } catch (e) {
       if (e instanceof StaffApiError) {
