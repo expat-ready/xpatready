@@ -18,6 +18,7 @@ import { createRequire } from "node:module";
 import { chromium, type Browser, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs";   // UI-4b: below 768 px the staff menu's rows are in the phone drawer
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4461);
@@ -100,7 +101,10 @@ async function main() {
     const narrow = await signedIn(b, 390), q = narrow.p;
     for (const [name, path, area] of PAGES) {
       await open(q, path);
+      // UI-4b (#7786): at 390 the rows are the phone drawer's content; "Open menu" opens it, and it is closed again for the rest.
+      await shell.openPhoneMenu(q);
       const rows = await links(q, "[data-staff-menu-small]");
+      await shell.closePhoneMenu(q);
       ok(`UI-3b L4: ${name} at 390: the staff menu's rows are there, Cases and Home among them`, ["/cases", "/home"].every((h) => rows.some((l) => l.href === h)), rows.map((l) => l.href));
       const head = await firmName(q);
       ok(`UI-3b L4: ${name} at 390: the header names the firm, not "${area}"`, head === firm, head);
