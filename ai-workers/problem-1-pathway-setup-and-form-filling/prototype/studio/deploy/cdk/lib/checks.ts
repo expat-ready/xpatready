@@ -3,7 +3,7 @@
 // so a check that cannot fail is caught. PF-8rc adds the backup checks (`backupFindings`, `vaultFindings`,
 // `bypassFindings`) and a whole-stack allowance for the ca-west-1 copy vault (`REGION_ALLOW`).
 import { BYPASS_ACTIONS, COPY_REGION, KEY_DESTROY_ACTIONS, RETENTION_DAYS } from "./backup.ts";
-import { SES_SEND_ACTIONS, SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
+import { SES_SEND_ACTIONS, SIGN_IN_ACTIONS, SOCIAL_SIGN_IN_ACTIONS, googleSignInSecretName, importedSecretName, microsoftSignInSecretName, templateStage } from "./service.ts";
 import { MALWARE_SCAN_ACTIONS, MALWARE_SCAN_SERVICE } from "./malware-scan.ts";
 import { WAF_REGION, WAF_STACK_TYPES, webAclArnPattern, webAclName, type Stage as WafStage, type WafMode } from "./waf.ts";
 type Resource = { Type: string; Properties?: Record<string, unknown> };
@@ -100,6 +100,18 @@ const withoutOnCallEmail = (t: Template, r: Resource): Resource => {
   const { Endpoint: _, ...rest } = p;
   return { ...r, Properties: rest };
 };
+/** SOCIAL-SIGN-IN (#7585 review, Important 1): the one dynamic reference outside RDS. An AWS::Cognito::UserPoolIdentityProvider
+ *  with its ProviderDetails.client_secret left out, when that value is exactly the reference, by bare name (never an ARN),
+ *  to this template's own stage's Google or Microsoft sign-in secret: it resolves in the stack's own account and region.
+ *  Every other place (Outputs, Parameters, another resource or property, another stage's name) is scanned as before. */
+const withoutSignInSecret = (t: Template, r: Resource): Resource => {
+  const stage = templateStage(t), d = r.Properties?.ProviderDetails as Record<string, unknown> | undefined;
+  if (r.Type !== "AWS::Cognito::UserPoolIdentityProvider" || !stage || !d) return r;
+  const ok = [googleSignInSecretName(stage), microsoftSignInSecretName(stage)].map((n) => `{{resolve:secretsmanager:${n}:SecretString:::}}`);
+  if (!ok.includes(d.client_secret as string)) return r;
+  const { client_secret: _, ...rest } = d;
+  return { ...r, Properties: { ...r.Properties, ProviderDetails: rest } };
+};
 /** AWS-WAF (break A2): a distribution with its WebACLId removed when that value is a stage's own web ACL ARN (in us-east-1
  *  by AWS's rule); every other setting of the distribution is scanned as before. */
 const withoutWebAcl = (r: Resource): Resource => {
@@ -111,7 +123,7 @@ const withoutWebAcl = (r: Resource): Resource => {
 };
 const regionsIn = (v: unknown, defaults: Record<string, string> = {}) => new Set((json(flatten(v, defaults)).match(REGION_RE) ?? []).map((r) => r.toLowerCase().replace(/^(.*-\d+).*$/, "$1")));
 /** True when a KMS key reference points at an AWS::KMS::Key defined in this template (not an alias such as aws/rds). */
-const ownKey = (t: Template, ref: unknown) => {
+export const ownKey = (t: Template, ref: unknown) => {
   const r = ref as { "Fn::GetAtt"?: [string, string]; Ref?: string } | undefined;
   const id = r?.["Fn::GetAtt"]?.[0] ?? r?.Ref;
   return !!id && t.Resources?.[id]?.Type === "AWS::KMS::Key";
@@ -146,7 +158,7 @@ export function regionFindings(stacks: SynthStack[], allow: RegionAllowance[] = 
       if (section !== "Rules") for (const why of opaque(s.template, s.template[section])) out.push(`${s.name} ${section}: ${why}, whose region the guard cannot read`);
     }
     for (const [id, r] of Object.entries(s.template.Resources ?? {})) {
-      const bare = withoutOnCallEmail(s.template, r); // PF-23c: both checks below read the same resource (review R2-M1)
+      const bare = withoutSignInSecret(s.template, withoutOnCallEmail(s.template, r)); // PF-23c (and SOCIAL-SIGN-IN): both checks below read the same resource (review R2-M1)
       for (const why of opaque(s.template, bare)) out.push(`${s.name}/${id} (${r.Type}): ${why}, whose region the guard cannot read`);
       // a dynamic reference split across Fn::Join parts is seen once the parts are joined (round 2, R2-3)
       if (!opaque(s.template, bare).length && /\{\{resolve:(?!secretsmanager:)/.test(json(flatten(r, d)))) out.push(`${s.name}/${id} (${r.Type}): a dynamic reference (joined from parts), whose region the guard cannot read`);
@@ -509,9 +521,10 @@ export const ECS_EXEC_ACTIONS = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGe
 // service's task role only, each statement exact (review M1)
 // PF-4bs: and calls the eight sign-in actions, held by service-checks.ts signInTaskFindings to the service's task role
 // and the staff pool's ARN only, exactly (and, on staging alone, two of them on the own-staff pool's ARN: SA7-AUTH-STG1)
+// SOCIAL-SIGN-IN: and links or deletes a provider user (SOCIAL_SIGN_IN_ACTIONS), held the same way
 // AUD-2c: and writes the audit archive with its own keep-until date, through the archive key (held by audit-archive.ts
 // archiveTaskFindings to the service's task role, the archive bucket and its key only, exactly)
-export const ECS_TASK_ACTIONS = ["ses:SendEmail", "ses:SendRawEmail", "s3:GetObject", "s3:PutObject", "s3:ListBucket", "kms:GenerateDataKey", "kms:Decrypt", "s3:GetObjectTagging", "s3:PutObjectRetention", "s3:GetObjectRetention", "kms:Encrypt", ...SIGN_IN_ACTIONS];
+export const ECS_TASK_ACTIONS = ["ses:SendEmail", "ses:SendRawEmail", "s3:GetObject", "s3:PutObject", "s3:ListBucket", "kms:GenerateDataKey", "kms:Decrypt", "s3:GetObjectTagging", "s3:PutObjectRetention", "s3:GetObjectRetention", "kms:Encrypt", ...SIGN_IN_ACTIONS, ...SOCIAL_SIGN_IN_ACTIONS];   // SOCIAL-SIGN-IN: held by signInTaskFindings to the staff pool, only beside its Social client
 // PF-F3g: GuardDuty's malware plan role, exactly its template's actions (held statement by statement to the documents
 // bucket and the data key by service-checks.ts malwareScanFindings)
 const SERVICE_ACTIONS: Record<string, string[]> = { "backup.amazonaws.com": ROLE_ACTIONS, "ecs-tasks.amazonaws.com": [], [MALWARE_SCAN_SERVICE]: MALWARE_SCAN_ACTIONS };
@@ -622,7 +635,7 @@ export const ESTATE_TYPES = ["AWS::Backup::BackupPlan", "AWS::Backup::BackupSele
   "AWS::RDS::DBParameterGroup", "AWS::RDS::DBSubnetGroup", "AWS::S3::Bucket", "AWS::S3::BucketPolicy", "AWS::SecretsManager::Secret", "AWS::SecretsManager::SecretTargetAttachment",
   // PF-8b: the service, its image, load balancer, firm addresses, mail and sign-in pools (each read by lib/service-checks.ts)
   "AWS::WAFv2::WebACL", "AWS::WAFv2::LoggingConfiguration", // AWS-WAF (lib/waf.ts; wafFindings)
-  "AWS::CertificateManager::Certificate", "AWS::Cognito::UserPool", "AWS::Cognito::UserPoolClient", "AWS::EC2::SecurityGroupEgress", "AWS::EC2::SecurityGroupIngress",
+  "AWS::CertificateManager::Certificate", "AWS::Cognito::UserPool", "AWS::Cognito::UserPoolClient", "AWS::Cognito::UserPoolDomain", "AWS::Cognito::UserPoolIdentityProvider", /* SOCIAL-SIGN-IN: socialFindings */ "AWS::EC2::SecurityGroupEgress", "AWS::EC2::SecurityGroupIngress",
   "AWS::ECR::Repository", "AWS::ECS::Cluster", "AWS::ECS::Service", "AWS::ECS::TaskDefinition", "AWS::ElasticLoadBalancingV2::Listener",
   "AWS::ElasticLoadBalancingV2::LoadBalancer", "AWS::ElasticLoadBalancingV2::TargetGroup", "AWS::Route53::HostedZone", "AWS::Route53::RecordSet", "AWS::SES::EmailIdentity",
   "AWS::Logs::LogGroup", "AWS::Logs::MetricFilter", "AWS::CloudWatch::Alarm", "AWS::SNS::Topic", "AWS::SNS::Subscription", // PF-23c: logs, alarms, the on-call topic

@@ -65,7 +65,7 @@ const breakGrant = (edit: (st: Record<string, any>, t: Template) => void) => { c
 
 test("PF-4bs fail: an eighth action, cognito-idp:*, the own-staff or clients pool, a joined ARN, every resource, a condition, a deny, or a missing action are caught", () => {
   const cases: [string, (st: Record<string, any>, t: Template) => void, string][] = [
-    ["an eighth action", (st) => { st.Action = [...st.Action, "cognito-idp:AdminDeleteUser"]; }, "not the sign-in grant"],
+    ["an eighth action", (st) => { st.Action = [...st.Action, "cognito-idp:AdminDisableUser"]; }, "not the sign-in grant"],   // SOCIAL-SIGN-IN: AdminDeleteUser joined the allow list (its own grant, beside the Social client only)
     ["cognito-idp:*", (st) => { st.Action = "cognito-idp:*"; }, "not the sign-in grant"],
     ["a glob", (st) => { st.Action = [...st.Action, "cognito-idp:Admin*"]; }, "not the sign-in grant"],
     ["the own-staff pool", (st, t) => { st.Resource = { "Fn::GetAtt": [poolId(t, "production", "own-staff"), "Arn"] }; }, "not the sign-in grant"],
@@ -83,7 +83,7 @@ test("PF-4bs fail: an eighth action, cognito-idp:*, the own-staff or clients poo
     assert.ok(f.some((l) => l.includes("lacks the sign-in grant")), `${name} leaves no exact grant: ${f.join("; ")}`);
   }
   // the estate's allow list refuses an action beyond the eight on any task role
-  for (const act of ["cognito-idp:AdminDeleteUser", "cognito-idp:*", "cognito-idp:ListUsers"]) {
+  for (const act of ["cognito-idp:AdminDisableUser", "cognito-idp:*", "cognito-idp:ListUsers"]) {   // SOCIAL-SIGN-IN: AdminDeleteUser is now on it (social-sign-in.test.ts holds where)
     const f = bypassFindings(swap(withDomain, "xr-production", (t) => { signInStatements(t)[0].Action.push(act); }));
     assert.ok(f.some((l) => l.includes(`allows ${act}, not on the allow list`)), act);
   }
