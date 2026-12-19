@@ -106,4 +106,11 @@ Not in this PR: 5a, 5c, any workflow file, any deploy, any staging run (the run 
 - m5 (a person's read on staging turns a good attachment to READ_FAILED): kept as the ruling asks; a person's route is unchanged. Step e then refuses it in words (M2) rather than failing halfway.
 - Results at 8af473a609: the plain image tree **34/34**; `SE5B_FROM_NOTHING=1` image tree **5/5**; with Python the check **31/31** and `SE5B_FROM_NOTHING=1` **30/30**; refusals **35/35**; all exit 0.
 
-**Questions:** none open. The Python question was ruled by Lead 21 on this PR (narrower option 3, above).
+**Round 2 on fa6f4adbaa544dac8300922d4902183611112760: fresh reviewer Approve (0 Important, 2 Nit), breaker Approve (no Major, one minor).** Both re-ran the no-Python image tree on that head (34/34; from nothing, 5/5). The breaker also tested M2 on the real sequence, not just a status set by SQL: a reader that is installed and fails, then a run with no reader, is refused in words, with nothing written, no new read job, the reader not started again and no stored reading taken. Left open for the Lead (code unchanged after both approvals, so they stand on this head):
+- Reviewer Nit 1: `storedReadingProblem` sits between `undecidedWork`'s doc comment and that function; a comment move only.
+- Reviewer Nit 2 and breaker r2-m1 point in opposite directions on which failed readings to count:
+  - The reviewer: also count a file attached and never read, which `runDraftStep` would read. That happens only after a crash between attaching and reading.
+  - The breaker: count only IRM 0002's attachment. A failed reading of another Visitor visa form (e.g. after a person clicks Read on staging) blocks step e, although no step reads that form again (the logging reader saw only `read_form.py irm0002e.pdf`).
+  - My recommendation: the breaker's narrowing (only irm0002e.pdf, RECOGNISED or READ_FAILED), in a follow-up commit with its own review, if the Lead wants it. Today's rule refuses too much, never too little, and nothing is written.
+
+**Questions:** one choice for the Lead: whether to narrow the failed-reading refusal (round 2 above). Otherwise none open. The Python question was ruled by Lead 21 on this PR (narrower option 3, above).

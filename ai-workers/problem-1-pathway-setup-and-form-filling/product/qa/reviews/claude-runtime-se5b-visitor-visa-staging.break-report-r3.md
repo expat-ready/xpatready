@@ -99,3 +99,52 @@ below, and the check's own R.(d)). So does any failed read in an earlier run. St
 - A partial write before the pre-check: the pre-check (demo.ts:649-651) comes before `loadSix` and every step. The bad
   JSON and checksum cases left counts unchanged. A "release two" resume skips 030 and the pre-check, and the image run's
   line 9 resume passed.
+
+---
+
+Breaker: Approve fa6f4adbaa544dac8300922d4902183611112760
+
+## Round 2: the fixes only (df0219702e..fa6f4adbaa)
+
+Scope: `Demo.storedReadingProblem` and its call in `loadProgramOnly` (demo.ts), the dry run's use of it (staging-reset.ts),
+and `checkedInventoryProblem`'s JSON and emptiness guards (sources.ts). Method: `git archive fa6f4adbaa…`, run through
+the image-tree script (no `.tools` during step e). The check is fa6f4's own copy of `check_se5b_staging_visitor_visa.ts`,
+plus a probe version of it (section 2 and later replaced). Stand-ins: a `python` that exits 3 (a reader that is installed
+and fails), and a `python` that logs each call and then runs the real reader. Scratch DBs were dropped by the checks'
+`finally`; none are left.
+
+Results:
+- fa6f4's check on the image tree: **34 passed, 0 failed, exit 0**. With `SE5B_FROM_NOTHING=1`: **5 passed, 0 failed,
+  exit 0** ("from nothing with no form reader: refused in words before any write; the dry run says a real run refuses it").
+- **M1 held.** From nothing with no reader, step e is refused before any write, and the dry run says so (above). The valid
+  carry-on path from the six's draft still ends with releases 1 and 2 and `openable` true. Proof (a) still holds: job
+  `STORED`, "no reader ran here".
+- **M2 held, on the real sequence (not only a status set by SQL).** Probe B: one run with a reader that is installed and
+  fails (`Reading failed`, irm0002e `READ_FAILED`, job `LOCAL#FAILED`, one call to the stand-in), then the next run with no
+  reader: `ERR The Visitor visa program step stops: no form reader is installed here ... and the reading of irm0002e.pdf
+  failed before, and the step would start the reader again for it. ... Nothing was changed.`, with `nothingWritten: true`
+  and `noNewReadJob: true`. The dry run gives the same line. The reader is not started again, there is no fallback to the
+  stored reading, and nothing is written.
+- **Library without irm0002e: held** (fa6f4's own line: refused in words, counts unchanged).
+- **m1 and m2: held.** Not valid JSON now gives "cannot be read (not valid JSON)". Empty `{}` or `[]` fields or groups now
+  give "no reading is committed". Both are worded lines, returned before any write.
+
+**r2-m1 minor: over-refusal. A READ_FAILED file of the Visitor visa other than irm0002e blocks step e, although step e
+never reads that file.** `storedReadingProblem` refuses on any READ_FAILED attachment of the combination (demo.ts, the
+`failed` lookup). Only step 030 launches an AI draft, and only on irm0002e's attachment. So only irm0002e's READ_FAILED
+starts the reader again (through `runDraftStep`).
+Proof, probe C:
+- (i) With imm5257_1e.pdf set to READ_FAILED (as a person's Read on staging leaves it) and no reader, the run is refused:
+  `... the reading of imm5257_1e.pdf failed before, and the step would start the reader again for it ... Nothing was
+  changed.`
+- (ii) The same state with the logging stand-in present, so the real reader is "installed". Step e ends `OK ... released
+  (releases 1 and 2, carried on from the draft ...)`, `openable: true`. The stand-in logged exactly one call:
+  `1 -I .../tools/read_form.py irm0002e.pdf`. Nothing read imm5257_1e. The run's own re-intake left it `IN_LIBRARY`.
+
+So the line's reason ("would start the reader again for it") is not true for that file. Its remedy ("A person loads it
+where a reader is installed first") has no place to happen on staging, where the image has no reader. A single person's
+Read on any Visitor visa form on staging therefore blocks step e for good. Nothing is written and the refusal is worded,
+so this is minor. Narrowing the check to irm0002e's attachment would match what the step actually reads.
+
+Not reader-related and out of scope for these fixes, noted only: IRM 0002 retired in the library, or held only as an older
+edition, still lets 030 leave it unattached and the run fail late. This is the same with or without a reader.

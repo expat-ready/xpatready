@@ -47,3 +47,57 @@ Not run as a scored journey. The diff changes no screen, and Done when 2's on-sc
 - The form fill and the PDF upload check on staging still need Python (`fill.ts`, `case-checklist.ts`), and so does the security change that would let the image carry a reader (environTripwire, `deploy/RUNBOOK-secrets.md` §1). Both are named in the PR body and in Lead 21's ruling as their own row. They need an X-row or register row if none exists yet.
 
 Fresh reviewer: Changes df0219702e2858e2a5513df1089a6acf5855300c
+
+---
+
+## Round 2 (diff only: `git diff df0219702e2858e2a5513df1089a6acf5855300c fa6f4adbaa544dac8300922d4902183611112760`)
+
+Fresh reviewer: Approve fa6f4adbaa544dac8300922d4902183611112760
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+This round reads only the commits since df0219702e: fa6df70386 and 34b65ed813 (the answers to round 1), then 8af473a609 (the breaker's M2, m1 and m2 from `break-report-r3.md`), then fa6f4adbaa. The last one is records only: the PR body's answers to the breaker, and `break-report-r3.md`. Its claims match my own runs. Nothing outside that diff is raised.
+
+### Round 1's findings
+- **Important 1 (write before refuse): fixed, at the root cause.**
+  - **The guard.** With no reader installed, and unless the run carries on from release 1 ("release two"), `Demo.loadProgramOnly` calls `storedReadingProblem` (`api/src/demo.ts:122`) before `undecidedWork` and before any write.
+  - **The cases it refuses, in words.** Each is a case where the run would start the reader anyway:
+    - the Visitor visa is not here;
+    - the committed IRM 0002 reading does not hold (`checkedInventoryProblem`);
+    - the library holds no edition with IRM 0002's SHA-256, so the intake would read it (`intake.ts:293`);
+    - a file of the Visitor visa has `READ_FAILED`, so `runDraftStep` would read it again.
+  - **The ruling still holds.** The same helper replaces the earlier pre-check that covered IRM 0002 alone. The ruling's "same SHA-256, else stop with nothing written" therefore still holds before any write.
+  - **The dry run uses the same helper.** It no longer promises "a real run loads it" when no reader is installed.
+- **Nit 1 (stale header) and Nit 2 (misplaced JSDoc): fixed** in fa6df70386.
+- **Nit 3 (the attachment SHA check comes after the attach): kept.** The PR body's reason is accepted: the check cannot be reached, because the pre-check has already compared the official file's SHA-256.
+
+### Does the fix refuse a case it should allow?
+No.
+- **No reader, the six's draft:** on the no-Python image tree it still carries on to releases 1 and 2.
+- **No reader, release 1 already out:** the run skips the guard on purpose, because step 130 alone reads no form. Line 9's third run proves this with no reader.
+- **A reader installed:** `readerInstalled()` is true and the guard is skipped entirely, so the demo and the Python path are unchanged.
+
+### What I ran (scratch databases on :54329, all dropped; never :4400; US$0)
+- **At 8af473a, `SE5B_FROM_NOTHING=1` image-tree check (no Python): 5 passed, 0 failed, exit 0.** Step e refuses in words with program and attachment counts unchanged, and the dry run says "a real run refuses it before any write".
+- **At 8af473a, plain image-tree check (no Python, the six's draft): 34 passed, 0 failed, exit 0.**
+  - New lines: a reading that failed earlier (`READ_FAILED`) is refused with nothing written, and the dry run says so; a library without IRM 0002's file is refused with nothing written.
+  - Lines R (a), (c) and (d), and lines 2, 3, 6, 8 and 9 all pass.
+- **How I ran them:** from a scratch copy of the tree script that uses 8af473a's own test file, because my working copy was at 34b65ed. fa6f4adbaa changes no code, so these results stand for it.
+- **Not rerun by me: the with-Python main check.** The guard and the new `checkedInventoryProblem` branches are not reached when a reader is installed. The builder reports 31/31 and 30/30 at 8af473a.
+- **At 34b65ed (the first answer):** the from-nothing tree gave 5/5 and the plain tree 32/32.
+
+### New findings (inside the diff)
+**N1. Nit: `api/src/demo.ts:111-122`.**
+- **What:** `storedReadingProblem` and its JSDoc were inserted between `undecidedWork`'s JSDoc (line 111) and `undecidedWork` itself (line 133). Two doc blocks now sit stacked on `storedReadingProblem`, and `undecidedWork` has none.
+- **Bug class:** misplaced doc comment. It is the same class as round 1's Nit 2, so it is referred to here rather than raised again.
+- **Fix:** move the "Review I1 (SE-5b): undecided work…" block down to just above `export async function undecidedWork`.
+
+**N2. Nit: `api/src/demo.ts:128`.**
+- **What:** the guard counts only `READ_FAILED`. `Sources.runDraftStep` (`sources.ts:426`) also starts the reader for a file that is still `RECOGNISED` (attached, never read).
+- **Why it is only a Nit:** this is not reachable in practice. The six read each file right after its intake, and step 030's stored reading sets `READ` before the replay is launched. A `RECOGNISED` Visitor visa file would remain only if a process died between the intake and the read.
+- **Bug class:** incomplete guard.
+- **Fix (optional):** use `status: { in: ["RECOGNISED", "READ_FAILED"] }` and leave out irm0002e.pdf, which 030 takes from the stored reading.
+
+Nothing in this diff loosens a rule. It does not touch environTripwire, demo-off, deploy or CI. Duties and session checks are unchanged. The guard only refuses more.
+
+Fresh reviewer: Approve fa6f4adbaa544dac8300922d4902183611112760
