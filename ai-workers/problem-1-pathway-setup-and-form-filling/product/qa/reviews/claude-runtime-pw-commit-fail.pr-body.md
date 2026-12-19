@@ -31,7 +31,12 @@ What could break: the unknown-outcome branch is shared; its existing lines (Cogn
 * No walk at 1440 px: the change is a server failure path a person cannot trigger by screens; the browser suite (22/22) walks My account › Profile › Change password unchanged.
 
 ## Review
-* Filled in after the review rounds.
+* Round 1, a fresh screen-reviewer on 9d68a6d554296cdd3454239e5317636127808ae7: **Approve**, 0 Important, 1 Nit, 1 Pre-existing (re-ran 41/41; main's `change-password.ts` with the branch's test 38/41). Breaker on the same head: **Approve**, 0 Blocker, 0 Major, 3 Minor (its probes: a lost connection at COMMIT, a sleep past the 12 s limit, i.e. P2028 as FIRM_BUSY, and the local stand-in port all took the fail-safe: 503, one revocation, one line). Notes not committed.
+  * Reviewer Nit 1 (no test for a coded failure after the change): the breaker's P2028/FIRM_BUSY probe showed the path holds; not added as a suite line (a 12.5 s sleep per run). Kept as stated.
+  * Reviewer Pre-existing 1 = breaker Minor 1 (the fail-safe's own transaction fails too → raw 500, sessions stay open): the same gap is on main's unknown-outcome path; the 503's words say "we signed you out everywhere", so the fix needs other words for "not signed out". Under Questions as a follow-up row.
+  * Breaker Minor 2 (the words say the service did not confirm, while here it did): the row asked for the existing path; under Questions (recommendation unchanged).
+  * Breaker Minor 3 (the log line does not name the failure's kind): left; the error class is the only safe extra, a follow-up row may add it.
+  * Both noted: a commit that succeeded with its acknowledgement lost records both lines and two revocations; safe, only noisy.
 
 Duplicate check: searched BACKLOG.md (only PASSWORD-CHANGE-COMMIT-FAIL names it), history/BACKLOG-done-*.md, open and closed PRs ("PASSWORD-CHANGE-COMMIT-FAIL": none; the one open PR touching `identity/session/`, #7700 AG1-RECOVER, touches `sign-in.ts`, `recover.ts`, `cognito-sign-in.ts`, not `change-password.ts`), main's code (the last `else` of the `catch` still there) and qa/BUGS.md; none.
 
@@ -47,5 +52,6 @@ Cost: US$0.
 
 Questions:
 * For the tech lead: the 503's words ("We couldn't confirm the change with the sign-in service …") are reused for commit-failed, as the row says; what the person must do is the same (sign in again, new password first). Recommendation: keep one message; the line's `why` tells the cases apart for the firm.
+* For the tech lead: a follow-up row PASSWORD-CHANGE-FAILSAFE-FAIL (runtime, identity): when the fail-safe transaction itself fails, answer a 503 whose words do not claim the sign-out, log "sessions NOT ended" with the error's class name, and test it with a trigger that refuses the fail-safe line. Recommendation: Should, before production (pre-existing on main).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
