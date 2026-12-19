@@ -467,7 +467,7 @@ try {
   ok("c8 (by screens): the Owner sets up payments on Money › Getting paid (stored)", paymentsSet && settingsRow === "1", { paymentsSet, settingsRow });
   const connect = cardSection.locator("[data-card-step]");
   let refusedCard = "";
-  if (await connect.count()) { await connect.click(); refusedCard = (await owner.locator("[data-card-refused]").innerText({ timeout: 20_000 }).catch(() => "")).trim(); }
+  if (await connect.waitFor({ timeout: 20_000 }).then(() => true, () => false)) { await connect.click(); refusedCard = (await owner.locator("[data-card-refused]").innerText({ timeout: 20_000 }).catch(() => "")).trim(); }
   await owner.screenshot({ path: join(SHOTS, "gj10-c8-card-payments.png"), fullPage: true });
   ok("c8 (by screens): on a local copy \"Connect with Stripe\" says card payments are not set up on this server (needs staging), in words", refusedCard.length > 10, refusedCard);
   blocked("c8 needs staging: card payments (Stripe Connect onboarding and the test card) cannot be connected on a local copy without SQL; not faked here");
