@@ -236,6 +236,10 @@ try {
     await r.setViewportSize({ width: w, height: 900 });
     const wide = await r.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), h = (await card.getByRole("button", { name: "Signed copy" }).boundingBox())?.height ?? 0;
     ok(`R1.54 FO-6ds r154 ${w} px: no sideways scroll on the prospect with the signed card${w === 375 ? "; Signed copy at least 44 px tall" : ""}`, wide <= 0 && (w !== 375 || h >= 44), { wide, h });
+    // UI-3a (#7789): the keyboard step above left the page scrolled, so at 1440 "Log a call" sat half under the sticky header,
+    // where the user menu's button now is (axe target-size, obscured). As in AG9-REQUEST (check_c617), axe reads the page from a
+    // set place: its top, the way it first shows.
+    await r.evaluate(() => window.scrollTo(0, 0));
     await axe(r, `the prospect page with the signed retainer card at ${w} px`); await shot(r, `card-signed-${w}`);
   }
   await r.setViewportSize({ width: 1440, height: 900 });

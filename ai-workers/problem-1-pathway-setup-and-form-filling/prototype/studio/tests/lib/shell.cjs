@@ -17,10 +17,12 @@
 const WIDE = "[data-staff-menu]";
 const NARROW = "[data-staff-menu-small]";
 const MENU_BUTTON = "header [data-menu-button]";   // UI-4b: the phone menu drawer's button
+const USER_MENU_BUTTON = "header [data-user-menu-button]";   // UI-3a: the user menu's button
+const USER_MENU = "[data-user-menu]";   // UI-3a: the open user menu
 /** The selectors themselves, for the few reads that need a string: an axe `include`, a query run inside the page
  *  (page.evaluate, waitForFunction) or a check's own helper that takes a box. Prefer the functions below. */
 const SEL = Object.freeze({
-  staffMenu: WIDE, staffMenuSmall: NARROW, menuButton: "header [data-menu-button]", userMenuButton: "header [data-user-menu-button]", userMenu: "[data-user-menu]",
+  staffMenu: WIDE, staffMenuSmall: NARROW, menuButton: MENU_BUTTON, userMenuButton: USER_MENU_BUTTON, userMenu: USER_MENU,
   where: "[data-where]", whereBack: "[data-where-back]", whereArea: "[data-where-area]", crumbPath: 'nav[aria-label="Path"]',
 });
 
@@ -28,8 +30,6 @@ const SEL = Object.freeze({
 // UI-3a: Sign out and the My account entries live in the user menu: the header's avatar button ([data-user-menu-button])
 // opens a menu ([data-user-menu]) holding the account groups ([data-account-section] links) and Sign out ([data-sign-out]).
 // The menu's content exists only while it is open.
-const USER_MENU_BUTTON = "header [data-user-menu-button]";
-const USER_MENU = "[data-user-menu]";
 /** The header's own Sign out button, in a frame that has no user menu (the Sales area's frame keeps one). */
 const headerSignOut = (page) => page.locator("header").getByRole("button", { name: "Sign out", exact: true });
 /** The control that offers Sign out: the header's user-menu button (one per signed-in firm page), or, in a frame with no
