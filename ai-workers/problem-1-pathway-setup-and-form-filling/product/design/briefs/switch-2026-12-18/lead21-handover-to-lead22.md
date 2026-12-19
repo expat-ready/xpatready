@@ -716,3 +716,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * check_se2_picker_session_browser and check_ir2a_sample_ribbon_browser: the UI-2 lane runs them on main alone, first answer on #7732 by 14:15; red on main means its own fix PR, first in line.
 * The founder typed "Mark all three ready" to the desk: #7886, #7890, #7889.
 * Lanes write on track or not at 17:45 on #7789 and #7732.
+
+## 13:27 IST, Sat 19 Dec: limits, two corrected briefs, the Mac runners
+* The founder marked #7886, #7890 and #7889 ready. #7889 waits for a place (limit 8 open product PRs). Asked through the desk: #7585 and #7591 back to draft (A640). `product/finish-list.txt`, which the check names, does not exist on main.
+* #7886 is red on one static sweep when joined with main; its lane fixes it first, then PS-1R.
+* #7779 pushed as f0a4484b5dd4b7e8ff1b229678b55fbeeb756d23 with #7786's head inside. The bot approves a head by itself, so it can queue without the lane's line: the Lead reads its difference (against b6943ef2c5) before that.
+* Briefs that pass the overlap rule: `night/briefs/2026-12-19-22.md` (STAGING-READER's Part 0 as its own page) and `-23.md` (the 19 bug walks, no bug-list edits; replaces -14). Parts 1 and 2 of -12 wait for #7039, #7057, #7585, #7588 and #6527; provisional, the page settles the order.
+* #7620 holds 22 bug rows of 17 Dec that are not on main (QA-1369, 1371-1374, 1380-1396); lane QA-AFTER-MERGE carries them over in a new PR; then the founder's yes to close #7620.
+* Mac runners: told the desk and the private-lab session that nothing of ours needs them.
