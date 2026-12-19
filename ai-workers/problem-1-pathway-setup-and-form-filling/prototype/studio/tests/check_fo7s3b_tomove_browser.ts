@@ -319,7 +319,8 @@ try {
   await p8.unroute("**/api/front-office/money/trust/to-move");
   await p8.route("**/api/front-office/money/trust/to-move", (r) => r.fulfill({ status: 404, contentType: "application/problem+json", body: JSON.stringify({ status: 404, title: "Not found", detail: "No trust record." }) }));
   await toMove(p8);
-  const off = await p8.locator("main").innerText();
+  // the page itself: since UI-3b the area's own menu (Money: Invoices, Payments, Trust …) sits inside <main>, beside the page
+  const off = await p8.locator("main [data-area-page], main:not(:has([data-area-page]))").first().innerText();
   ok("R1.58 FO-7s3b-2 T8 fail: trust not showing (the read's 404): \"This page is not available for your firm.\" and no trust word on the page",
     off.includes("This page is not available for your firm.") && !/trust/i.test(off), { off: off.slice(0, 300) });
   await p8.context().close();

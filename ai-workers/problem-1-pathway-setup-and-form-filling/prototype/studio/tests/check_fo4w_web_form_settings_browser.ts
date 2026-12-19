@@ -175,9 +175,9 @@ const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name
 
 const { ctx: oc, p: o } = await pageAs(tokens.owner);
 await o.goto(`${BASE}/front-office/leads`); await o.getByRole("heading", { name: "Leads", exact: true }).waitFor({ timeout: 30_000 });
-await o.getByRole("navigation", { name: "Sales" }).getByRole("link", { name: "Web form" }).click();
+await o.getByRole("navigation", { name: "Firm", exact: true }).getByRole("link", { name: "Web form" }).click();   // UI-3b: the staff menu's Firm entry
 await o.getByRole("heading", { name: "Web form", level: 1 }).waitFor({ timeout: 20_000 });
-ok("FO-4w: the Owner reaches Settings › Web form from the Sales menu", o.url().endsWith("/front-office/settings/web-form"));
+ok("FO-4w: the Owner reaches Settings › Web form from the staff menu (Firm, UI-3b)", o.url().endsWith("/front-office/settings/web-form"));
 const snippetBox = o.getByLabel("Snippet to paste into your page");
 ok("FO-4w: the snippet on the screen is embed/snippet.ts's text for this form; the hosted link is the form's page", await snippetBox.inputValue() === embedSnippet(BASE, token) && await o.getByLabel("Hosted form page").inputValue() === `${BASE}/front-office/web-form/${token}`);
 ok("FO-4w: with no site saved the screen says the snippet shows only the link until a site is saved", await o.getByText("Save your site above first").isVisible());
@@ -295,7 +295,7 @@ await noSideways("FO-4w settings at 375 px", s); await shot(s, "fo4w-04-375");
 // The Case Officer: no menu item; the page says who may.
 const { ctx: cc, p: c } = await pageAs(tokens.officer);
 await c.goto(`${BASE}/front-office/leads`); await c.getByRole("heading", { name: "Leads", exact: true }).waitFor({ timeout: 30_000 });
-const menuItem = await c.getByRole("navigation", { name: "Sales" }).getByRole("link", { name: "Web form" }).count();
+const menuItem = await c.locator('[data-staff-menu] a[href="/front-office/settings/web-form"], [data-sales-menu] a[href="/front-office/settings/web-form"]').count();   // UI-3b: no entry in either menu
 await c.goto(`${BASE}/front-office/settings/web-form`); await c.getByText("Owners and Admins only").waitFor({ timeout: 20_000 });
 ok("FO-4w fail: a Case Officer has no Web form menu item; the page says only an Owner or Admin can change it and shows no snippet", menuItem === 0 && await c.getByLabel("Snippet to paste into your page").count() === 0);
 await axe("FO-4w settings, Case Officer", c);

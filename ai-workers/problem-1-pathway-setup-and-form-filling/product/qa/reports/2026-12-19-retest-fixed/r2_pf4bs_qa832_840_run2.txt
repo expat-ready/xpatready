@@ -1,0 +1,5 @@
+PASS  QA-840 fail: the right code as "123 456" signs in (200), never "That code didn't work"
+PASS  QA-840 fail: the right code as a trailing space signs in (200), never "That code didn't work"
+PASS  QA-832 fail: the 5th wrong code says "Too many wrong codes. Start again.", not "That took too long."
+PASS  PF-4bs DW3 pass: keys whose window has passed are swept
+107 passed, 0 failed

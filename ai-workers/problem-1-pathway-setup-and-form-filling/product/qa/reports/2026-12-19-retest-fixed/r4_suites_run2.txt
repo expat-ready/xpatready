@@ -1,0 +1,7 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_bulk_minor_d_dates.ts | PASS | 1 s | 15/15 passed |
+| check_bulk_minor_e.ts | PASS | 0 s | 38/38 passed |
+| check_bulk_minor_l.ts | PASS | 1 s | 23/23 passed |
+| check_tk4_task_hosts.ts | PASS | 10 s | 24 passed, 0 failed |
+commit 31dba9cf5f · only the chosen suites ran (--changed ) · logs in /tmp/claude-0/s/525643341626/scratchpad/r4run2 · copies named rth2_*, ports +18000

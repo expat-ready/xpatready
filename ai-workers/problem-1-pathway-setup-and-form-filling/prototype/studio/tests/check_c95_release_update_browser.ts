@@ -32,7 +32,7 @@ const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, ".."
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "B145", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 let pass = 0, fail = 0;
-const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); return !!c; };
+const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 1200)}` : ""}`); return !!c; };
 const post = (path: string, body: unknown) => new Promise<{ status: number }>((done) => {
   const data = JSON.stringify(body);
   const rq = request({ host: "127.0.0.1", port: PORT, path: `/api${path}`, method: "POST", timeout: 1_200_000, headers: { "content-type": "application/json", "x-actor": AUTHOR, "content-length": Buffer.byteLength(data) } }, (r) => { r.resume(); r.on("end", () => done({ status: r.statusCode ?? 0 })); });
@@ -64,9 +64,27 @@ async function state(name: string, scope: string, widths = [1440, 1024]) {
     await p.setViewportSize({ width: w, height: w === 1440 ? 900 : 768 }); await p.waitForTimeout(250);
     await p.screenshot({ path: join(SHOTS, `C95-${String(n).padStart(2, "0")}-${name}-${w}.png`) });
     ok(`${w} px: ${name} has no sideways page scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    if (name === "notice") {   // review r1 I1: the same-style links beside "How this is worked out", named (not counted): the case header's
+      // Details fold-out, and, when the case shows them, the Deadline card's steps link and the notes link; each 24 × 24 px by its own box
+      const links = await p.locator("[data-overview-how], [data-case-details] > summary, [data-case-section='overview'] a, [data-overview-notes]").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: (e.textContent ?? "").trim().slice(0, 30), how: e.hasAttribute("data-overview-how"), details: e.tagName === "SUMMARY", w: Math.round(r.width), h: Math.round(r.height) }; }).filter((x) => x.w > 0));
+      ok(`${w} px: How this is worked out and the same-style links beside it are each at least 24 × 24 px (WCAG 2.5.8)`, links.some((x) => x.how) && links.some((x) => x.details) && links.every((x) => x.w >= 24 && x.h >= 24), links);
+    }
   }
+  // NIGHTLY 50412764114 (job 155543165568): axe judges the page from its top, as UI-1b (check_c44) and BK-3 (check_forms_s4) do. Left
+  // where the focus and the 1440 → 1024 resize put it (measured: scrollY 378, steady from 50 ms after the resize), the overview's
+  // "How this is worked out" link (y 78–102) sat half under the sticky section index (y 56–101): axe "partially obscured, 150.6 × 7.7 px".
+  // Which control straddles the bar's edge depends only on how tall the content above it is that run (the link's top was 78 in one
+  // run, 94 in the next), not on its own size, and the page had settled. At the top nothing sits under either bar. The notice's
+  // tooltip is portalled outside <main>, so this scope never scanned it.
+  await p.evaluate(() => window.scrollTo(0, 0)); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
   const v = (await new AxeBuilder({ page: p }).include(scope).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
-  ok(`axe: ${name}: no WCAG 2.2 A/AA violation`, v.length === 0, v.map((x) => `${x.id} (${x.nodes.length}): ${x.nodes[0]?.target}`));
+  // On a fail, say what axe measured (size, offset, what covers the target) and the target's box and what sits on its corners, so a nightly log shows the cause.
+  const boxes = v.length ? await Promise.all(v.flatMap((x) => x.nodes.slice(0, 2).map((nd) => p.evaluate((sel) => {
+    const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect();
+    const at = (x: number, y: number) => { const t = document.elementFromPoint(x, y); return t === el || el.contains(t) ? "self" : t ? `${t.tagName.toLowerCase()}${t.id ? "#" + t.id : ""}.${[...t.classList].slice(0, 4).join(".")}` : "none"; };
+    return { box: [r.x, r.y, r.width, r.height].map(Math.round), tl: at(r.x + 1, r.y + 1), br: at(r.right - 1, r.bottom - 1), vh: innerHeight, scrollY };
+  }, String(nd.target[0])).catch(() => null)))) : [];   // review r1 Nit: a target in a shadow root is not a plain selector
+  ok(`axe: ${name}: no WCAG 2.2 A/AA violation`, v.length === 0, v.map((x) => ({ rule: `${x.id} (${x.nodes.length}): ${x.nodes[0]?.target}`, why: x.nodes[0]?.failureSummary, data: [...(x.nodes[0]?.any ?? []), ...(x.nodes[0]?.none ?? [])].map((c) => c.data) })).concat(boxes as never[]));
   await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(150);
 }
 
