@@ -75,7 +75,7 @@ Branch note: the lane's brief named two branches (UI-2, UI-3b), both merged. The
   "Nothing opened" is now proved three ways: no case, the client row unchanged, and the offer still OPEN with no program.
 * **Part 15, `check_stray_signin_gate_browser` G8:** off a local copy, the Cases page's "Open a case" is a link to Clients with "Open a case from the client's page.", as the brief says. There is no panel, and never the refusal, the picker or "Acting as".
 * **Part 8, `check_csd1_doors` SL3:** a session bridged to another firm's case user is refused 403 "not linked to a case user" (staffCaseUser's same-firm rule, as in check_csd1u's bridge). Nothing is staged: no id, and the file count is unchanged.
-* **The filmed click path, proved in staging mode** by `check_r172_self_serve_case_door_browser` S1:
+* **The filmed click path, with the browser answered as staging answers** (the server is still a local copy) by `check_r172_self_serve_case_door_browser` S1:
   * The browser runs as staging: `/api/demo/status` answers 404, and every call carrying only `x-actor` is refused and counted; the count must stay at none.
   * By clicks: Cases › "Open a case" (the link and its line, no panel) → Clients › the won client → the client's page → its offer card › choose a program › "Open the case" → the case opens (URL `/cases/<id>`, written as the Case Manager) → a PDF is uploaded on a checklist line.
   * The lines are "R1.72 S1 pass (staging): on Cases…", "…Clients › the won client opens the client's page by a click", "R1.72 S1 pass (QA-1547): the Case Manager (no actor id) opens the case…" and "R1.72 S1 (staging): no call … refused".

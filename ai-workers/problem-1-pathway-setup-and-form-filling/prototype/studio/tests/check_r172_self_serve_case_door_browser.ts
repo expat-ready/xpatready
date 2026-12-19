@@ -1,6 +1,6 @@
 // R1.72 SELF-SERVE-CASE-DOOR (QA-1547 Blocker, QA-1548 Major; Lead 21's brief night/briefs/2026-12-19-19.md): staff of a
 // firm that signed up by itself open a case for a won client, and work on it. Each rule has a pass and a fail.
-//   S1 (browser, 1440, run as staging: not a local copy, simulated-person calls refused): a firm signs up (PF-5's public door); its Owner saves their licence record and invites a Case
+//   S1 (browser, 1440, the browser answered as staging answers: the server is still a local copy; /api/demo/status 404 and simulated-person calls refused in the browser): a firm signs up (PF-5's public door); its Owner saves their licence record and invites a Case
 //      Manager, who accepts (no actor id: they are known by their staff id). The Case Manager adds a lead BY HAND on Leads
 //      (Add a lead, which names no program); it is won (conflict check, Convert: FO-13c, through the API). On the client's
 //      page the offer card asks for the program (QA-1548): "Open the case" with none chosen says "Choose a program.";
