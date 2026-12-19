@@ -26,7 +26,7 @@ export const CALENDAR_HEALTH_QUEUE = "front_office.calendar_health", CALENDAR_HE
 const ACTOR = "system:calendar-health";
 export const BROKEN_MAIL = {
   subject: "Your calendar needs reconnecting",
-  text: (url: string) => `Expat Ready can no longer read or write your calendar: the connection was refused.\n\nUntil you reconnect it, your booking times use your Expat Ready hours only, and new bookings are not added to your calendar.\n\nTo reconnect, sign in and open My account, Calendar: ${url}/account/calendar`,
+  text: (url: string) => `ExpatReady can no longer read or write your calendar: the connection was refused.\n\nUntil you reconnect it, your booking times use your ExpatReady hours only, and new bookings are not added to your calendar.\n\nTo reconnect, sign in and open My account, Calendar: ${url}/account/calendar`,
 };
 
 type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];

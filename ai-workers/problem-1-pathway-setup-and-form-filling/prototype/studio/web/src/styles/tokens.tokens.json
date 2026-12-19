@@ -1418,6 +1418,10 @@
           "value": 1,
           "unit": "px"
         }
+      },
+      "button-radius": {
+        "$value": "{scale.radius.md}",
+        "$description": "MAIL-LOOK: the action button's corners"
       }
     },
     "space": {
@@ -1433,6 +1437,14 @@
       },
       "header-pad": {
         "$value": "{scale.space.md}"
+      },
+      "button-y": {
+        "$value": "{scale.space.sm}",
+        "$description": "MAIL-LOOK: the action button's padding, top and bottom"
+      },
+      "button-x": {
+        "$value": "{scale.space.lg}",
+        "$description": "MAIL-LOOK: the action button's padding, left and right"
       }
     }
   },

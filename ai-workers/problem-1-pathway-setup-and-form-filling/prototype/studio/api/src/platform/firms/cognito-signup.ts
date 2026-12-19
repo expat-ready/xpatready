@@ -43,10 +43,11 @@ export class CognitoSignUp implements SignUpIdentity {
     for (const [k, v] of this.held) if (v.until <= now) this.held.delete(k);
     if (this.held.size >= HELD_MAX) this.held.delete(this.held.keys().next().value!);   // oldest first: that person gets the set-password link
     this.held.set(id, { password: input.password, until });
-    const text = `Someone asked to sign up "${input.firmName}" with this email address.\nYour verification code is ${code}.\nOr open this link to confirm: ${input.link(code)}\nThe code lasts 24 hours. If you did not ask for this, ignore this email: nothing is set up without the code.`;
+    const link = input.link(code);   // MAIL-LOOK: also the email's button (LocalSignUp's words and button)
+    const text = `Someone asked to sign up "${input.firmName}" with this email address.\nYour verification code is ${code}.\nOr open this link to confirm: ${link}\nThe code lasts 24 hours. If you did not ask for this, ignore this email: nothing is set up without the code.`;
     // Sent before the door stores its pending row (LocalSignUp's order, review m1 of #2456): a store that then fails
     // leaves a link that answers "not valid any more", and the person signs up again.
-    await this.mail.send({ platformAccount: true, to: input.email, replyTo: "no-reply@expatready.com", subject: "Your ExpatReady verification code", text, class: "TRANSACTIONAL", templateKey: "platform.signup.verification", idempotencyKey: `signup:${PREFIX}:${id}` });
+    await this.mail.send({ platformAccount: true, to: input.email, replyTo: "no-reply@expatready.com", subject: "Your ExpatReady verification code", text, action: { label: "Confirm your email", url: link }, class: "TRANSACTIONAL", templateKey: "platform.signup.verification", idempotencyKey: `signup:${PREFIX}:${id}` });
     return { subject };
   }
 

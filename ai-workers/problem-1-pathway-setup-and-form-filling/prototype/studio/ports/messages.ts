@@ -21,13 +21,24 @@ export const PLATFORM_FROM = "messages@mail.expatready.example";
 export const DAILY_CAP = { TRIAL: 50, ACTIVE: 2000 } as const;
 export const HELD_DAILY_LIMIT = "daily limit";
 /** PF-19p: the sender name of a platform account message. */
-export const PLATFORM_ACCOUNT_NAME = "ExpatReady";
+export const PLATFORM_ACCOUNT_NAME = "ExpatReady";   // MAIL-LOOK: one word, as on every screen (P-926; the founder, 19 Dec, P-1123)
+/** MAIL-LOOK (P-926, P-1123): the product's name as a platform account email's layout shows it (its header and "Sent by" line). The
+ *  sender name above reads the same word (the founder, 19 Dec); two constants, so either can change alone. */
+export const PLATFORM_BRAND_NAME = "ExpatReady";
 /** Sample (PF-19p): platform.account_mail_from's default, the From and Reply-To of platform account messages. */
 export const PLATFORM_ACCOUNT_FROM_SAMPLE = "no-reply@expatready.com";
 
 const FieldName = z.string().regex(/^[a-z][a-z0-9_]*$/, "a field name (lower case, _)");
 export const TemplateKey = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/, "a dotted lower-case key").max(100);
-const Words = z.strictObject({ subject: z.string().trim().min(1).max(200).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a subject on one line"), text: z.string().min(1).max(100_000), html: z.string().min(1).max(500_000).optional() });
+/** MAIL-LOOK (founder, 19 Dec): an email's one action, drawn by the layout as a button whose address is the link shown
+ *  under it as a small fallback. The plain-text part is unchanged (it already carries the link); the HTML body leaves out
+ *  the text's lines that are only that link's sentence. A label is words on one line; the link is one line too, and only an absolute http(s) link becomes a
+ *  button (isButtonLink in layout/link-text.ts; any other link stays in the words). */
+export const MailAction = z.strictObject({ label: z.string().trim().min(1).max(60).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a label on one line"), url: z.string().min(1).max(2000).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a link on one line") });
+// MAIL-LOOK: a link that is not an absolute http(s) address never stops the email: the layout then draws no button and the
+// words keep the link as before (isButtonLink in layout/link-text.ts), so a misconfigured app address cannot block a sign-up.
+export type MailAction = z.infer<typeof MailAction>;
+const Words = z.strictObject({ subject: z.string().trim().min(1).max(200).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a subject on one line"), text: z.string().min(1).max(100_000), html: z.string().min(1).max(500_000).optional(), action: MailAction.optional() });
 const FromTemplate = z.strictObject({ templateKey: TemplateKey, values: z.record(FieldName, z.string().max(10_000)), language: z.enum(["en", "fr"]).default("en") });
 
 /** PF-19mi part 2 (R1.52; AG-10-9, AG-10-62 rule 3): a firm's EMAIL sent as one of its CONNECTED mailboxes (MailboxPort)
@@ -203,7 +214,7 @@ export function render(outboxId: string, m: AnySend, sender: { name: string; rep
   const base = { outboxId, channel: m.channel, class: m.class, to: normaliseAddress(m.channel, m.address), subject: words.subject, text: words.text };
   if (isPlatformAccount(m)) {
     if (typeof sender !== "string") throw new TypeError("render: a platform account message takes the platform's From address");
-    return { ...base, firmId: null, from: { name: PLATFORM_ACCOUNT_NAME, address: sender }, replyTo: sender, html: layout(PLATFORM_ACCOUNT_NAME, words.subject, words.text, words.html, false), attachments: [] };
+    return { ...base, firmId: null, from: { name: PLATFORM_ACCOUNT_NAME, address: sender }, replyTo: sender, html: layout(PLATFORM_BRAND_NAME, words.subject, words.text, words.html, false), attachments: [] };
   }
   if (typeof sender === "string") throw new TypeError("render: a firm's message takes its firm's sender");
   return {
