@@ -136,3 +136,65 @@ Journey test: not applicable. This PR changes no screen; it is a pipeline workfl
 **Verdict: Approve.** m1 to m3 are fixed and held by tests that fail without the code they guard. The workflow block is valid bash under `set -uo pipefail`. No Important is open. The three Nits can go in a follow-up or in this PR, at the builder's choice.
 
 Reviewer: Approve f1653b91a3beb67aa10e3ce22e22549be296de72
+
+## Round 3 (independent, full head)
+
+Reviewer: a new Claude session with a fresh context. It did not build this PR or write rounds 1 and 2. Head reviewed: `43c3f1ccd9afb017ceef538b0ecf25f8f04e074b`. I read the whole PR diff, `git diff c01ce8b87e..43c3f1ccd9`, plus `api/src/platform/billing/stripe-setup.ts` and `api/src/platform/billing/stripe.ts` (`ensurePortalConfiguration`) on `origin/main` (45416b3440, after #7890). The commits after `f1653b91a3` change records only (`review.md`, `pr-comments.md`), so the code is the code round 2 approved.
+
+**Summary: 0 Important, 1 Nit, 1 Pre-existing.** This is a risky-path PR (CI or merge rules: a workflow file), so the founder merges it. No Important is open (LR-133). I do not repeat the round-2 Nits; round-2 Nit 1 (the set-up writes plan by plan, with no transaction) is referred to below by number.
+
+### What I ran (offline, US$0, nothing on AWS, staging or Stripe, no secret used)
+
+From `prototype/studio`:
+* `tsx --tsconfig api/tsconfig.json tests/check_staging_reset_refusals.ts`: 35 passed, 0 failed, exit 0.
+* `tsx --tsconfig api/tsconfig.json tests/check_staging_reset_actor.ts`: 35 passed, 0 failed, exit 0.
+* `stripe-setup.ts --dry-run` (main's code, the same in this worktree apart from the lookup key), with the environment cleared:
+  * no key: "stripe set-up: refused — no key …", exit 2;
+  * `PLATFORM_STRIPE_SECRET_KEY=sk_live_…` (a fake): "a live key is refused: test-mode keys only", exit 2;
+  * `STRIPE_TEST_SECRET_KEY=sk_test_…` (a fake) with `PLATFORM_ENVIRONMENT=production`: refused, exit 2.
+  None of these runs builds a Stripe client, so no network call is made.
+
+### The six questions
+
+1. **Test keys only: holds.** The key is refused before any Stripe call, at three points in turn:
+   * the task's own refusals, `tools/staging-reset.ts:257` (`stagingResetRefusal`, `:61-65`): `PLATFORM_ENVIRONMENT` must be `test`, the account must be staging's, and the role must name staging and never prod. The set-up starts only after this, at `:259-263`;
+   * `stripe-setup.ts:178-179` (main): `keyProblem` (`:40-45`) refuses `sk_live_`/`rk_live_` and anything not matching `^(sk|rk)_test_[A-Za-z0-9]{8,255}$`, before `new Stripe(…)` (`:188`);
+   * `stripe-setup.ts:180`: `PLATFORM_ENVIRONMENT=production` is refused.
+   The key comes from the task definition's secret `PLATFORM_STRIPE_SECRET_KEY` (`deploy/cdk/lib/service.ts:72`), never from the command line.
+2. **No secret printed: holds.**
+   * The set-up prints the variable's name, never the key (`stripe-setup.ts:182`). Errors print only the class and a code matching `^[A-Za-z0-9_]{1,64}$` (`:196-199`).
+   * Its other lines hold price ids, lookup keys, cents, the portal configuration id and checklist text (`:189-195`).
+   * With the box ticked, nobody is signed in (`staging-reset-task.sh:125`) and the overrides carry no `environment` (`:154`). The child runs with `withoutSessions(process.env)` (`staging-reset.ts:261`).
+   * The summary grep (`staging-reset.yml:94`) adds only `stripe set-up|price |CONFLICT|CHECKLIST|portal configuration`, all from the lines above, and keeps the 12-digit mask. The new `echo` lines (`:94`, `:97`) print only fixed text and the two 0/1 flags.
+3. **Who can start it: `workflow_dispatch` only.** `staging-reset.yml:28-41` has no `push`, `pull_request`, `schedule` or `workflow_call`, so no other workflow can call it. It runs from main only: the job checks this (`:61`) and AWS enforces it (staging's role trusts `ref:refs/heads/main` alone). There is no GitHub `environment:` and no required reviewers, by design: an environment would change the OIDC subject (`:7-9`). So anyone with write access can dispatch it. See Pre-existing P1.
+4. **Dry run first: holds.**
+   * `dry_run` defaults to true (`:31-35`). `stripe_setup` defaults to false (`:36-40`).
+   * The dry run is passed on as `--dry-run` (`staging-reset.ts:57`; the refusals test checks it).
+   * The PR body, question (c), documents a dry run as the first step.
+   * In `setUpStripe` (main, `:102-117`), a dry run calls only `prices.list` and returns before `products.list`/`create`, `prices.create` and `ensurePortalConfiguration`. `applyToPlans` (`:163`) skips the `platform_plan` update. A dry run makes no Stripe write and no database write.
+5. **Nothing on staging without a person's start: holds, with P1.** No trigger runs it unattended, and a real run needs two choices away from the defaults (tick `stripe_setup`, untick `dry_run`). The concurrency group (`:42`) and the busy check for deploy and walk runs are unchanged. What "a person" means is enforced by process (the founder runs it; lanes run nothing on staging), not by code: P1.
+6. **Run twice: idempotent.**
+   * Prices are found again by `lookup_key` (`xr-plan-<code>-<interval>-v2`, main `:37`, `:105-108`), so a second run makes none. It reports `created: false` and writes the same ids again.
+   * Products: the product of a price that was found, else one found by `metadata.xr_plan`, else a new one (`:120-131`), with idempotency keys on products and prices (`:129`, `:135`).
+   * Portal configuration: found by its metadata tag before any create (`stripe.ts:26-29`).
+   * Webhooks: the script makes none, so none can be duplicated (PR body (b)).
+   * A changed amount under the same key is a conflict. Nothing is written and the run exits 1.
+   * One gap: a failure part-way leaves some plans written (round-2 Nit 1). A rerun repairs it.
+   * The reset path is unchanged by this PR; its rerun safety is as before.
+
+### Findings (round 3)
+
+1. **Nit: the PR body says the job "runs whichever `stripe-setup.ts` is on main". It runs the one in staging's deployed image.** Files: `product/qa/reviews/claude-staging-stripe-setup.pr-body.md` ("Run it after #7890 merges") and `staging-reset-task.sh:151` (the task uses the service's task definition, so the image is whatever was last deployed to staging).
+   * Bug class: an operator instruction that gives the wrong precondition.
+   * If staging was not redeployed after #7890 merged, a real run makes v1 prices and writes them. That costs nothing in test mode, but it is not the v2 that Lead 21 ruled. The price lines do not print the lookup key, so a dry run would not show this.
+   * Fix: in the PR body (c) and the workflow's header comment (`staging-reset.yml:20-24`), say "after a staging deploy that includes #7890". Or, cheaper, have the set-up's start line print the key version.
+2. **Pre-existing P1: no technical gate on who dispatches.** `staging-reset.yml:28-41` (no `environment:`, by design, `:7-9`). `.claude/settings.json` does not deny `gh workflow run`.
+   * Bug class: a permission enforced by process only.
+   * Any account with write access, including an agent lane's token, could dispatch `stripe_setup=true dry_run=false`. Before this PR the same was true of the Sample-data reset. The harm is bounded: Stripe test mode and staging's `platform_plan` price ids only.
+   * Fix (a follow-up, not this PR): a first job step that refuses unless `github.triggering_actor` is in a repository variable of allowed people, or a deny on `gh workflow run staging-*` for lanes.
+
+Journey test (`.claude/skills/journey-test/SKILL.md`): not applicable, with no score. This PR changes no screen: it changes a pipeline workflow, two tools and offline tests.
+
+**Verdict: Approve.** The live-key refusal comes before any call, nothing secret is printed, the only trigger is a manual dispatch from main, the dry run is the default and writes nothing, and a second run is idempotent. The Nit and P1 do not block. Run the dry run only after a staging deploy that includes #7890.
+
+Reviewer: Approve 43c3f1ccd9afb017ceef538b0ecf25f8f04e074b

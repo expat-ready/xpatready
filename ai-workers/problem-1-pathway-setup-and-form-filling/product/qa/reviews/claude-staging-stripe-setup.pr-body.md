@@ -11,7 +11,7 @@ With the box ticked, the same staging task runs the same refusals inside the tas
 * `tools/staging-reset.ts`: `--stripe-setup` is parsed. After `stagingResetRefusal` passes, the script runs the set-up as a child (`stripeSetupArgs`, with the content sessions removed from its environment), exits with the set-up's code, and does none of the reset's steps.
 * Two tests extended.
 
-The TRIAL-START lookup key v2 (`xr-plan-<code>-<interval>-v2`) is in #7890. This PR runs whichever `stripe-setup.ts` is on main. Run it after #7890 merges, so the prices are made under v2.
+The TRIAL-START lookup key v2 (`xr-plan-<code>-<interval>-v2`) is in #7890. The job runs the `stripe-setup.ts` in staging's deployed image (`staging-reset-task.sh` starts the staging service's own task definition), not the copy on main. #7890 merged on 19 Dec, but the first dry run must wait until staging has been deployed from a main that includes it. Otherwise the run makes v1 prices instead of v2 (round-3 reviewer's Nit).
 
 **Checks and results** (each command and its exit code):
 * `tsx tests/check_staging_reset_refusals.ts`: 35 passed, exit 0. New in round 2: the real process with `--stripe-setup` is refused before the set-up starts (production → exit 2 "Refused (environment)"; not an ECS task → exit 2 "Refused (account)"; no `stripe set-up:` line). New: `--stripe-setup` parses and passes the dry run on as `--dry-run`, and without `--dry-run` passes none. Fail cases: `--stripe-setup` alone (no expectations) and a misspelt `-stripe-setup` are refused. Without the flag the arguments are exactly as before.
@@ -68,6 +68,8 @@ What could break: nothing unless the box is ticked; then only staging's `platfor
   * m2: the job run with the box ticked: nobody signed in, no environment.
   * m3: the workflow's summary header names the set-up, and its exit-1 message speaks of the set-up, not of a reset step.
   * Also: the settings path in (b) corrected.
+
+**Follow-up (pre-existing, not this PR):** the manual start (`workflow_dispatch`, main only) has no environment and no required reviewer, by design, because an environment would break the AWS sign-in. So anyone with write access, an agent lane included, can start the reset, with or without this box. A real run needs both boxes changed from their defaults, but which person starts it rests on process, not code. Suggested fix: an allow-list of people checked at the start of the job (round-3 reviewer, P1).
 
 **Done when:** the input is on main (founder merge); a dry run on staging lists each plan's two prices with no conflict; a real run writes the price ids; and on staging a new firm's "Start free trial" reaches Stripe's page (the TRIAL-START staging walk).
 
