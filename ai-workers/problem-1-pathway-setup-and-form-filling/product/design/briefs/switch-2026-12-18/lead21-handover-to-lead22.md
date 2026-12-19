@@ -827,3 +827,7 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 ## 16:07 IST, 19 Dec: one records item for after the film take (Mon 21 Dec)
 * JOIN-RETIRE (desk 7, relaying the founder's typed words to private-lab: "Joining product with the partners team and merging, right? I'm not doing that work. You can remove that."). Read as code merging only: Release 1 scope and the founder's check of the partner team's product do not change.
 * Do: (1) a new decision row; (2) retire the live text: the Integration builder role in WAY-OF-WORKING.md, the P-520 to P-535 lines in RULES.md (read each one first: keep any that is not about merging code), the integration proof's timing log in the rules or the cto-review skill. Old decision rows stay. The skill file is agent settings: the founder merges that part.
+
+## 16:13 IST, 19 Dec: check lw82
+* #7890 is in the queue; #7789 6 checks left, #7889 19, none red; #7732 waits for its one push (by 16:45).
+* Two report-only reds on main, both older than today's film merges, for Monday: `deploy-synth` (assertion tests of the estate code; runs around the last pass: 5a127bea26 failure 2026-12-18T17:13:59Z;ec1e19bec3 success 2026-12-18T16:35:18Z; the real deploy of 46e4a78d17 passed) and `walks-stripe` j_91 (red since 18 Dec 07:09 IST; row J91-PORTAL).
