@@ -876,3 +876,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * #7732 pushed 19:04, f9ecb7c789: read in full, line posted. Red: walk j_77 (green on cde96d2254 and on main d1cc7e6b8e), not explained yet; its lane was asked 19:13. Misses 20:00; Sunday 09:00 waits on the founder.
 * Film words (P-1019): scenes 6 to 10 show "Sample" in six places. UI-2/UI-3b lane builds claude/film-sample-words (recording-only, data unchanged, no PR before #7732 is in) and proves the firm name "Maple & Harbour Immigration" (P-1050) set by clicks in Settings on the prepared copy; then a second walk for a seventh place. Desk and Lead read it as under the Sunday 12:00 cut, not P-1119's 20:00 (that is shell polish).
 * Desk agreed: hand-over to a fresh Lead tonight, after #7732 settles and the 21:00 bug count; the desk gets the founder's typed go.
+
+## 19:43 IST, 19 Dec: checks lw95, lw96
+* #7732, walk j_77 explained (numbers on the PR, 19:35): after Close, focus goes to the decision heading, clear of the bars; the receipt button above it sits under the sticky header, sometimes with a 9.8 px sliver showing, which axe calls too small. Not a page fault. Ruling: axe reads from the top, plus two new checks (heading and, on Shift+Tab, the button are wholly below the bars). One push after the f9ecb7c789 run ends; then read the difference, post the line, about two hours to merge.
+* Follow-up after the film: 112 suites and walks run axe on a case page without going to the top first; one shared helper (list on #7732).
+* #7789 live on staging, automatic staging walk green; qa's walk due. Film words: lane still proving on its copy, no branch pushed yet.
