@@ -248,7 +248,7 @@ try {
       const undoRight = await p.getByRole("button", { name: "Undo merge" }).first().evaluate((b) => b.getBoundingClientRect().right).catch(() => 9999);
       ok("FO-9s R7 fail (review r2 should): at 375 px the Merged tab's Undo merge is on screen (How and When sit under the names)", undoRight <= 375, undoRight);
     }
-    if (w === 375) ok("FO-9s R7: the phone's Sales links reach People to merge", (await p.getByRole("navigation", { name: "Sales pages" }).getByRole("link", { name: "People to merge" }).count()) === 1);
+    if (w === 375) ok("FO-9s R7: the phone's Sales links reach People to merge", (await p.getByRole("navigation", { name: "Sales", exact: true }).getByRole("link", { name: "People to merge" }).count()) === 1);
     await p.context().close();
   }
   ok("FO-9s part 2: no page error", errors.length === 0, errors);

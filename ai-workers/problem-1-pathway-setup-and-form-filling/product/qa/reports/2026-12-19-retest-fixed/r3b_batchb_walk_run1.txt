@@ -1,0 +1,7 @@
+FAIL  QA-288 the copies' Download buttons each have their own name @1440  (31 buttons, 4 repeated; e.g. "Download the copy of 19 Dec, 02:00: IMM 5257 for Priya Raman")
+PASS  QA-288 each Download name names a form (IMM …) and a person @1440  (Download the copy of 19 Dec, 02:00: IMM 5257 for Priya Raman | Download the copy of 19 Dec, 01:59: IMM 5257 for Priya Raman | Download the copy of 19 Dec, 02:00: IMM 5257 SCH1 for Priya Raman)
+SKIP  QA-386 no Paper filing recorded as submitted on this copy @1440: the pen block reads "Print and sign in pen To do Every fact it reads is confirmed. Make the copy, pre"
+FAIL  QA-288 the copies' Download buttons each have their own name @390  (31 buttons, 4 repeated; e.g. "Download the copy of 19 Dec, 02:00: IMM 5257 for Priya Raman")
+PASS  QA-288 each Download name names a form (IMM …) and a person @390  (Download the copy of 19 Dec, 02:00: IMM 5257 for Priya Raman | Download the copy of 19 Dec, 01:59: IMM 5257 for Priya Raman | Download the copy of 19 Dec, 02:00: IMM 5257 SCH1 for Priya Raman)
+SKIP  QA-386 no Paper filing recorded as submitted on this copy @390: the pen block reads "Print and sign in pen To do Every fact it reads is confirmed. Make the copy, pre"
+2 passed, 2 failed
