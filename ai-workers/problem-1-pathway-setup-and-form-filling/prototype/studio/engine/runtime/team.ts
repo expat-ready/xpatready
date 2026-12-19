@@ -25,7 +25,10 @@ export function cannotRepresent(firm: Firm, userId: string): string | null {
   if (!u) return "That person is not in your firm.";
   // AG1-LICENCE (AG-1-51): the status is read first, so a person who left is refused in words about leaving.
   if (u.left) return `${u.name} has left the firm, so cannot be the representative of record.`;
-  if (!u.duties.includes("represent") || !u.licence?.number || !u.licence.body) return `${u.name} is not a licensed representative, so cannot be the representative of record.`;
+  // SE2-TEAM-REFUSAL-WORDS (m2): a saved licence without the represent duty names the missing duty, not "not licensed".
+  const licensed = !!u.licence?.number && !!u.licence.body;
+  if (!u.duties.includes("represent") && licensed) return `${u.name} has a licence saved but does not hold the representative duty, so cannot be the representative of record.`;
+  if (!u.duties.includes("represent") || !licensed) return `${u.name} is not a licensed representative, so cannot be the representative of record.`;
   return null;
 }
 
@@ -57,7 +60,8 @@ export function openingTeam(firm: Firm, asked: { representative?: string; caseOf
 export function cannotAssign(firm: Firm, actorId: string): string | null {
   const u = userIn(firm, actorId);
   if (!u) return "Only your own firm's cases can be changed.";
-  if (!u.duties.includes("firm_admin")) return `Only the firm admin assigns the case team; ${u.name} works on the case.`;
+  // SE2-TEAM-REFUSAL-WORDS (m3): a person who left no longer works on the case, so the words say they left.
+  if (!u.duties.includes("firm_admin")) return u.left ? `Only the firm admin assigns the case team; ${u.name} has left the firm.` : `Only the firm admin assigns the case team; ${u.name} works on the case.`;
   return null;
 }
 
