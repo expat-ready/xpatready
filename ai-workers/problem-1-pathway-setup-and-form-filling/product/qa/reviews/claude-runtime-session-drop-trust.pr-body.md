@@ -51,6 +51,11 @@ What could break: nothing in the app; the check runs only on an isolated copy st
   * Nit 4 (the reload's refresh not asserted): fixed; the refresh answers 200.
   * Nit 5 (the revocation line left out `another-device`): fixed; all kinds are counted, before and after the walk.
   * The reviewer's questions: the expired token and step-up are now listed as "not walked, read only"; its suggestion, the second sign-in, is T2.
+* Round 2, a fresh screen-reviewer on 3cf407ac59ccf91c03ddc249f17429b199df7340, reading only the diff since 5bff71dd: **Approve**, 0 Important, 2 Nit, 0 Pre-existing (22/22 on a fresh copy, 58 s; journey score 8.5/10). Both round 1 Importants and all three Nits checked as fixed. Record: `product/qa/reviews/claude-runtime-session-drop-trust.review.md`.
+  * Nit 1 (the file's header says T2's first browser "shows the sign-in card"; it shows the "Signed in elsewhere" panel, which the check asserts): left, listed here. Fixing it would move the code head and need a third round.
+  * Nit 2 (T2's label says "on the Trust page" but asserts only the 401's code; the path is printed, and was `/api/platform/trust/live` in both runs): left, listed here for the same reason.
+  * Follow-up for the next change to this file: correct both Nits.
+* Step 4 on 3cf407ac59: `run-suites.sh --changed origin/main..HEAD` **exit 0** (the check 22/22); `graph.mjs --check` exit 0; `count-any.mjs` 413, the same as the base. origin/main merged in: already up to date (bd97aef89d).
 
 Duplicate check: searched BACKLOG.md (only SESSION-DROP-TRUST names it), history/BACKLOG-done-*.md, open and closed PRs ("SESSION-DROP-TRUST", "Trust" with "session"/"401": none on this drop), main's tests (`check_ir8_trust_browser.ts` hands the page a stand-in session and walks no page after Trust; `check_pf4br_web_refresh.ts` walks the refresh cookie but not Trust) and qa/BUGS.md (no bug on a Trust 401); none.
 
