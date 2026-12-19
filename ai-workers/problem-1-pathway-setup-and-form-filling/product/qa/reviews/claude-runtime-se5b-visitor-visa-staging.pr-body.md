@@ -1,6 +1,6 @@
 Title: runtime: SE-5b — the staging reset loads the Visitor visa program (releases 1 and 2) as staging's Sample content staff (R1.80)
 
-**Status (19 Dec, first push, 07:4x IST): what loads and what does not.** On a local isolated copy the new step loads the Visitor visa (`vv.single`) with release 1 (superseded) and release 2 (released) in about 17 seconds, and `GET /api/runtime/openable` then lists "Visitor visa · Release 2" with `startable: true`. Not yet shown: the same on a copy that behaves like staging (`PLATFORM_ENVIRONMENT=test`, our staff's Cognito sessions), the case opened on screen, and the second-run and refusal checks. Next push adds the check.
+**Status (19 Dec 07:2x IST): what loads and what does not.** Loads, on a copy that behaves like staging (`PLATFORM_ENVIRONMENT=test`, our staff's and the firms' sign-in on Cognito with a test key set): step e makes the Visitor visa (`vv.single`) with release 1 (superseded) and release 2 (released) in about 17 seconds, made by the three Sample content staff (their `ourstaff:` ids on both releases), and a Sample firm staff member's `GET /api/runtime/openable` then lists "Visitor visa" with `startable: true`; before the step it does not. A second run changes nothing. Nothing is missing for the configured set-up so far. Still to do: the case opened on screen (Done when 2), the suites, the reviewer.
 
 **What and why.** Staging has five released programs, all provincial streams, all assessment only, so no case can open there (deploy run 50414553425: "5 released combination(s), none ready for cases (0 startable)"). Film 1's scenes 6 to 10 and the load test SEC-3 need one program a case can open on. This adds step e to `tools/staging-reset.ts`, after step d: the Visitor visa program with releases 1 and 2, made by the configured checkpoint's own steps (Visitor visa only).
 
@@ -14,17 +14,20 @@ Title: runtime: SE-5b — the staging reset loads the Visitor visa program (rele
 **Plan.** (1) The step and its service, tried on a local copy (done). (2) A check on a copy that behaves like staging (`PLATFORM_ENVIRONMENT=test`, Cognito sessions with a test key set): the step, then `openable` lists the Visitor visa startable; without the step the same line fails; a second run changes nothing. (3) The refusal test and the provincial streams' check. (4) A walk: a firm's signed-in staff member opens a Visitor visa case for a family on screen and sees its forms and questions. (5) Reviewer, CI.
 
 **Done when** (brief `night/briefs/2026-12-19-1.md`, SE-5b):
-1. A check starts a copy that behaves like staging (`PLATFORM_ENVIRONMENT=test`), runs the new step, and `GET /api/runtime/openable` then lists Visitor visa with `startable: true`; without the step the same check fails on that line. Test: `tests/check_se5b_staging_visitor_visa.ts` (to come).
+1. A check starts a copy that behaves like staging (`PLATFORM_ENVIRONMENT=test`), runs the new step, and `GET /api/runtime/openable` then lists Visitor visa with `startable: true`; without the step the same check fails on that line. Test: `tests/check_se5b_staging_visitor_visa.ts` lines 1 and 2.
 2. On that copy a firm's signed-in staff member opens a Visitor visa case for a family on screen, and the case shows its forms and its questions. Test: the walk (to come).
-3. A second run changes nothing; `tests/check_staging_reset_refusals.ts` and `tests/qa/check_qa908_demo_streams.ts` still pass.
+3. A second run changes nothing (`tests/check_se5b_staging_visitor_visa.ts` line 3); `tests/check_staging_reset_refusals.ts` and `tests/qa/check_qa908_demo_streams.ts` still pass.
 4. CI green and a fresh reviewer's Approve on the full head; the Lead reads the diff.
 Stop after 3 tries on any step, then "Question for the tech lead".
 
 **Checks and results so far** (live AI off, US$0):
+- `tests/check_se5b_staging_visitor_visa.ts`: 13/13, exit 0 (a scratch database migrated with every migration; the whole service in process on `PLATFORM_ENVIRONMENT=test`; Cognito test key sets, no AWS). Lines: (1) before the step openable has no startable Visitor visa and the dry run says "not here"; (4) the approver's session given as the author's, a firm pool's token as the reviewer's, and no sessions are each refused in words, nothing written; (2) step e: 2 releases (1 SUPERSEDED, 2 RELEASED), every author, submitter and approver an `ourstaff:` id, openable lists "Visitor visa" `startable: true`, no case, client, party, firm staff or firm added; (3) a second run says "already here with 2 releases; nothing changed" and the release, combination, form-line, name and audit counts are unchanged, the dry run says "here with 2 releases".
 - `tests/check_staging_reset_refusals.ts`: 33/33, exit 0 (new: step e runs after d; its failure is named with a to d's lines kept; a stream not loaded stops the run before e).
-- Local isolated copy `se5b` (:4611): `loadProgramOnly` as the three seeded content staff: release 1 SUPERSEDED, release 2 RELEASED; `openable` → `startable: true`.
+- Local isolated copy `se5b` (:4611, `PLATFORM_ENVIRONMENT=local`): the same load, release 2 released, openable `startable: true`.
 
-Mutation: to come with the check (drop step e → the openable line fails).
+Mutation: `loadProgram` returning before `Demo.loadProgramOnly` (step e loads nothing) → `tests/check_se5b_staging_visitor_visa.ts` 9 passed, 4 failed, exit 1 (the two-releases line, the openable `startable: true` line, both line-3 lines).
+
+Found on the way (not this PR's to fix, said for the Lead): the dry run's existing line "Sample firms here: …" reads `platform_firm` with no firm scope, so on a walled database it says "none" even when the Sample firms are there (seen on the scratch copy). Step e's own line reads the configuration side and is right.
 
 **Explainer**
 What changed: the staging reset can now put the Visitor visa program, with its two releases, on staging, made by the same steps as the demo's configured checkpoint and done by staging's three Sample content staff.

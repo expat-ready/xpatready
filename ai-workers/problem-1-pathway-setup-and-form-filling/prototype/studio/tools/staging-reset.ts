@@ -237,8 +237,9 @@ export async function loadProgram(app: ProgramApp, sessions: ContentSessions): P
   const r = await demo.loadProgramOnly({ author: people.author!, sme: people.reviewer!, approver: people.approver! }, PROGRAM_KEY);
   const label = r.state.label ?? PROGRAM_KEY;
   if (!r.loaded) return [`Visitor visa program: ${label} already here with ${r.state.releases} releases; nothing changed`];
-  const refused = r.rows.filter((x) => x.status !== "done").map((x) => `row ${x.row} ${x.status}${x.why ? `: ${x.why.slice(0, 160)}` : ""}`);
-  if (r.state.releases < 2 || !r.state.released) throw new Error(`${label} has ${r.state.releases} release${r.state.releases === 1 ? "" : "s"}${r.state.released ? "" : ", none released now"}, not 2 (${refused.join("; ").slice(0, 300) || "no row said why"})`);
+  // the release rows (9: release 2, 10: release 1) first: they say why a release did not go out
+  const refused = r.rows.filter((x) => x.status !== "done").sort((a, b) => Number(["9", "10"].includes(b.row)) - Number(["9", "10"].includes(a.row))).map((x) => `row ${x.row} ${x.status}${x.why ? `: ${x.why.slice(0, 300)}` : ""}`);
+  if (r.state.releases < 2 || !r.state.released) throw new Error(`${label} has ${r.state.releases} release${r.state.releases === 1 ? "" : "s"}${r.state.released ? "" : ", none released now"}, not 2 (${refused.join("; ").slice(0, 600) || "no row said why"})`);
   return [`Visitor visa program: ${label} released (releases 1 and 2, ${r.rows.length} checkpoint rows${refused.length ? `; not done: ${refused.join("; ").slice(0, 300)}` : ""})`];
 }
 
