@@ -654,3 +654,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7732 red on parts 5, 9, 15, 18, 24: lane woken. https://github.com/expat-ready/xpatready/pull/7786: last check being fixed. https://github.com/expat-ready/xpatready/pull/7779: crumbs fault fixed, approved at a91320f406, new checks running; the 187 px drift is the same on main, so not its fault; my 14:00 ruling stands open. https://github.com/expat-ready/xpatready/pull/7871 in the queue.
 * Booking types on a phone (QA-1541, Major): AREA-MENU-NARROW, after Monday's take.
 * Maple staff accounts are used only through the desk.
+
+## 10:33 IST check, Sat 19 Dec
+* https://github.com/expat-ready/xpatready/pull/7786 (UI-4b): Lead read all code and tests at 42de993124, no objection; the read line waits for the next head, which adds only exact "Leads" heading matches in walks j_6, j_26 and j_36 (main's UI-5 made the loose match find two). Then: read the difference since 42de993124, post the line, and once approved and green send the desk the full commit for its one requeue.
+* Plans merged alone, no code: https://github.com/expat-ready/xpatready/pull/7883 (TRIAL-START) and https://github.com/expat-ready/xpatready/pull/7884 (SELF-SERVE-CASE-DOOR). Cause: a branch holding only product/qa files is opened as ready. Each lane opens a new draft PR for its code; the INVOICE-BUILDER lane is warned.
+* https://github.com/expat-ready/xpatready/pull/7732 (UI-9): 15 red parts; the lane has the list and is told to merge main first, then push once; it says by 18:00 if it cannot make 20:00.
+* Queue: https://github.com/expat-ready/xpatready/pull/7871 about 11:12, https://github.com/expat-ready/xpatready/pull/7879 about 11:30.
