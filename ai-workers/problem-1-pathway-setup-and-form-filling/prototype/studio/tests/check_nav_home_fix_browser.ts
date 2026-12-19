@@ -1,8 +1,8 @@
 // NAV-HOME-FIX (R1.80; founder report via desk 3, 17 Dec; P-1045; review I2 and break M1, M2, m3 on #7525): the ways home
 // that DEMO-READY's check (check_demo_ready_nav.ts) does not prove on their own.
-//   1. Sales (Leads, Pipeline) signed in: the menu's Elsewhere links go to Home, Clients and Cases at 1440 px (side column)
-//      and at 390 px (its own row named "Elsewhere", break m3), and a click on Cases opens the cases list.
-//   2. Sales signed out: no Elsewhere links, and the logo keeps the Sales sign-in page (/front-office/leads).
+//   1. Sales (Leads, Pipeline) signed in: since UI-3b the staff menu offers Home, Clients and Cases at 1440 px (side column)
+//      and at 390 px (its rows), and a click on Cases opens the cases list.
+//   2. Sales signed out: no Elsewhere links, the staff sign-in card, and the logo opens /home (UI-3b).
 //   3. The Studio logo follows the firm sign-in, not the simulated Studio person: signed in with any simulated person,
 //      /home (break M1); not signed in, /content (break M2: never a sign-in card with no way back).
 //   4. The side menu's "Work" heading is the menu's one /home link, highlighted (aria-current) on /home only.
@@ -12,7 +12,7 @@
 import { chromium, type Browser, type Page } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { staffMenu } = shell;
+const { staffMenu, SEL } = shell;
 
 const PORT = Number(process.argv[2] ?? 4494);
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -40,32 +40,30 @@ const label = (p: Page) => p.locator("header a[aria-label$=' home']").first().ge
 const named = async (p: Page, where: string) => { const [h, l] = [await logo(p), await label(p)];
   ok(`5 ${where}: the logo's name says where it goes`, h === "/home" ? l === "ExpatReady home" : l !== "ExpatReady home" && !!l, { href: h, name: l }); };
 
-// 1. Sales, signed in.
+// 1. Sales, signed in. UI-3b (UI-SHELL-POLISH F1): Leads and Pipeline are in the staff shell, so Home, Clients and Cases are the
+//    staff menu's own entries (the side column at 1440, its rows at 390), no longer the Sales frame's "Elsewhere" links.
 for (const width of [1440, 390]) {
   for (const to of ["/front-office/leads", "/front-office/pipeline"]) {
     const p = await tab(width, true); await open(p, to);
-    const box = width < 768 ? 'nav[aria-label="Elsewhere"]' : 'nav[aria-label="Sales"]';
-    const links = await p.locator(`${box} a[data-elsewhere-link]:visible`).evaluateAll((as) => as.map((a) => ({ text: (a.textContent ?? "").trim(), href: a.getAttribute("href") })));
-    ok(`1 Sales ${to} @${width}: Elsewhere shows Home, Clients and Cases${width < 768 ? ", in its own row named Elsewhere" : " in the side menu"}`,
-      JSON.stringify(links.map((l) => path(l.href))) === JSON.stringify(WANT) && JSON.stringify(links.map((l) => l.text)) === JSON.stringify(["Home", "Clients", "Cases"]), links);
-    if (width < 768) {
-      const inSales = await p.locator('nav[aria-label="Sales pages"] a[data-elsewhere-link]').count();
-      ok(`1 Sales ${to} @${width}: no Elsewhere link is read as a Sales page (break m3)`, inSales === 0, { inSalesPages: inSales });
-    }
+    const box = width < 768 ? SEL.staffMenuSmall : SEL.staffMenu;
+    const hrefs = await p.locator(`${box} a:visible`).evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+    ok(`1 Sales ${to} @${width}: the staff menu${width < 768 ? "'s rows" : ""} offer Home, Clients and Cases`, WANT.every((w) => hrefs.map(path).includes(w)), hrefs);
+    ok(`1 Sales ${to} @${width}: no Elsewhere links any more (UI-3b)`, (await p.locator("a[data-elsewhere-link]").count()) === 0, null);
     ok(`1 Sales ${to} @${width}: the logo opens /home`, (await logo(p)) === "/home", await logo(p));
     await named(p, `Sales ${to} @${width} signed in`);
     if (to === "/front-office/leads") {
-      await p.locator(`${box} a[data-elsewhere-link="/cases"]:visible`).first().click(); await p.waitForTimeout(1500);
-      ok(`1 Sales ${to} @${width}: a click on Elsewhere › Cases opens the cases list`, new URL(p.url()).pathname === "/cases", p.url().replace(BASE, ""));
+      await p.locator(`${box} a[href="/cases"]:visible`).first().click(); await p.waitForTimeout(1500);
+      ok(`1 Sales ${to} @${width}: a click on the menu's Cases opens the cases list`, new URL(p.url()).pathname === "/cases", p.url().replace(BASE, ""));
     }
     await p.context().close();
   }
 }
-// 2. Sales, signed out.
+// 2. Sales, signed out: the staff shell's sign-in card, whose logo opens /home as on every staff page (UI-3b; it was the
+//    Sales sign-in page while Sales had its own frame).
 {
   const p = await tab(1440, false); await open(p, "/front-office/leads");
   const n = await p.locator("a[data-elsewhere-link]").count();
-  ok("2 Sales signed out: no Elsewhere links, and the logo keeps the Sales sign-in page", n === 0 && (await logo(p)) === "/front-office/leads", { links: n, logo: await logo(p) });
+  ok("2 Sales signed out: no Elsewhere links, the sign-in card, and the logo opens /home", n === 0 && (await logo(p)) === "/home" && (await p.getByLabel("Firm key").count()) === 1, { links: n, logo: await logo(p) });
   await named(p, "Sales signed out");
   await p.context().close();
 }
