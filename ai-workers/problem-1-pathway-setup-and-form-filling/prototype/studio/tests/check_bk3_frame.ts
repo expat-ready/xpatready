@@ -27,13 +27,13 @@ const clientRoutes = paths(read("runtime/clients.tsx")).filter((p) => p !== "*")
 ok("BK-3: the routes are found (Studio, link page, inbox and the case area)", top.length >= 25 && caseRoutes.length >= 8, { top: top.length, cases: caseRoutes.length });
 
 /** A sample address for a route pattern: each :param becomes a value. */
-const sample = (p: string) => p.replace(/:tab/, "forms").replace(/:[a-zA-Z]+/g, "x1");
+const sample = (p: string) => p.replace(/:tab\??/, "forms").replace(/:[a-zA-Z]+/g, "x1"); // UI-9: the optional tab segment
 /** Which frame area a route opens in, and as whom. */
 const areaOf = (p: string): Area => (p === "/link" || p === "/inbox" || p === "/sign-in" ? "outside" : p.startsWith("/cases") ? "cases" : "studio"); // BK-4a: the sign-in page
 // BK-3 PR 3: a client page's address, for a client, is refused with no Back (it is not a case of theirs, challenge M2).
 const HOMES = new Set(["studio:/content", "cases:/cases", "outside:/link", "outside:/sign-in", "client:/cases", "client:/cases/x1/questionnaire", "client:/cases/clients", "client:/cases/clients/x1", "cases:/clients"]);
 /** Does an address open a route of the app (and not the not-found page)? */
-const known = [...top, ...caseRoutes, ...clientRoutes].map((p) => new RegExp(`^${p.replace(/:[a-zA-Z]+/g, "[^/]+")}$`));
+const known = [...top, ...caseRoutes, ...clientRoutes].map((p) => new RegExp(`^${p.replace(/\/:[a-zA-Z]+\?/g, "(?:/[^/]+)?").replace(/:[a-zA-Z]+/g, "[^/]+")}$`)); // UI-9: an optional segment (/cases/:id/:tab?) may be absent
 const opens = (to: string) => known.some((r) => r.test(to.split(/[?#]/)[0]));
 
 // The client too, on every case route (Client A can open any of them; only the questionnaire is theirs).

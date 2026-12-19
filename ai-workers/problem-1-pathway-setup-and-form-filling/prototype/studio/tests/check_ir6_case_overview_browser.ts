@@ -93,7 +93,7 @@ const settle = async (pg: Page) => { await pg.locator("[data-case-tabs]").waitFo
 const tabNow = (pg: Page) => pg.locator("[data-case-tabs] [aria-current=page]").getAttribute("data-case-tab");
 const tabTo = async (pg: Page, k: string) => { await pg.locator(`[data-case-tab=${k}]`).click(); await pg.waitForTimeout(800); };
 // UI-9: only the frame's 56 px bar is sticky now (the tab row scrolls with the page, §11.5 F3).
-const barsBottom = (_pg: Page) => Promise.resolve(56);
+const barsBottom = (pg: Page) => pg.evaluate(() => Math.round(document.querySelector("header")?.getBoundingClientRect().bottom ?? 56)); // measured, not assumed
 const topOf = (pg: Page, sel: string) => pg.evaluate((s) => document.querySelector(s)!.getBoundingClientRect().top, sel);
 const axe = async (pg: Page, name: string) => { const v = (await new AxeBuilder({ page: pg }).include("#overview").include("[data-case-tabs]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations; ok(`IR-6 axe: ${name}: no WCAG 2.2 A/AA violation in the Overview and the tab row`, v.length === 0, v.map((x) => `${x.id} (${x.nodes.length}): ${x.nodes[0]?.target}`)); };
 
@@ -145,7 +145,8 @@ const afterBack = { path: new URL(p.url()).pathname, tab: await tabNow(p) };
 ok("IR-6 S2 BR-6 (UI-9): \"How this is worked out\" opens Forms at Ready to file; Back returns to Overview",
   afterButton.path === `/cases/${id}/forms` && afterButton.hash === "#readiness-h" && afterButton.tab === "forms" && afterBack.path === `/cases/${id}` && afterBack.tab === "overview", { afterButton, afterBack });
 // Review round 2, N-4 (UI-9): an old #notes address opens the Notes tab.
-await p.goto(`${BASE}/cases/${id}#notes`); await settle(p); await p.waitForTimeout(800);
+// settle() would wait for #overview if it reads the tab row before the address moves to Notes (seen on 456f1869): wait for Notes.
+await p.goto(`${BASE}/cases/${id}#notes`); await p.locator("[data-case-tabs] [aria-current=page][data-case-tab=notes]").waitFor({ timeout: 60_000 }).catch(() => {}); await p.waitForTimeout(800);
 ok("IR-6 S3 BR-6 (UI-9): an old address #notes opens the Notes tab", (await tabNow(p)) === "notes" && new URL(p.url()).pathname === `/cases/${id}/notes`, p.url());
 
 // S3 (UI-9): an old section address on load opens its tab; Back between tabs.

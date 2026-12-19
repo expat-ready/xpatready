@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { backOf, whereFromAddress } from "../web/src/components/where.ts";
 import { CASE_TABS, CASE_TAB_SLUGS, TAB_SECTIONS, anchorOf, badgeWords, caseTabPath, currentSection, nextTabOf, oldAddress, scrollMemory, tabForAnchor, tabFromSegment } from "../web/src/runtime/case-tabs-rules.ts";
 
 const RUNTIME = join(dirname(fileURLToPath(import.meta.url)), "..", "web/src/runtime");
@@ -69,6 +70,11 @@ ok("UI-9 P-1060: the tab row never follows the page scroll (no window scroll lis
 ok("UI-9 G5: the tab row scrolls on its own and fades at the edge that has more", /overflow-x-auto/.test(tabs) && /data-case-tabs-fade/.test(tabs));
 ok("UI-9 §11.3: the sections are a vertical list named \"On this tab\", marked aria-current=location, never role=tab", /aria-label="On this tab"/.test(sections) && /"location"/.test(sections) && !/role="tab/.test(sections) && /flex-col/.test(sections));
 ok("UI-9 G12: Next is one secondary button", /variant="secondary"/.test(tabs) && /Next: /.test(tabs));
+
+// Bake check (static sweep check_bk3_frame on 456f1869): the frame's trail names each tab's address by its tab, never
+// "No such page", with Back to the case; where.ts (no imports) keeps its own copy of the names, held to CASE_TABS here.
+const trails = CASE_TABS.map((t) => { const w = whereFromAddress("cases", `/cases/x1/${t.slug || t.key}`); return { slug: t.slug || t.key, label: t.label, here: w.crumbs[w.crumbs.length - 1]?.label, back: backOf(w)?.to }; });
+ok("UI-9: the frame's trail names every tab's address by the tab's own label, Back to the case (/cases/x1)", trails.every((x) => x.here === x.label && x.back === "/cases/x1"), trails);
 
 console.log(`\n${pass} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
