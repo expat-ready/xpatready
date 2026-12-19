@@ -792,3 +792,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Main's mail check (part 14) is watched in runs 50469159814 and 50471148212; a second deadlock goes to the desk at once, with the cause.
 * **#7789 red, parts 19 and 4**, both in the checks: fo6ds_r154 (accessibility scan read the page scrolled, "Log a call" half under the sticky header) and fo4c_corporate (the menu's "Corporate" heading is a button now). Fix d01ee64bc7 is local in its lane; told at 15:30 to push once, by 16:15. 19:30 holds only then.
 * #7779 in the queue; #7732, #7889, #7890 full runs going, none red. #7889's staged approval names an old head: its reviewer must judge 8c9e3e2a14.
+
+## 15:36 IST, Sat 19 Dec
+* **#7889 new head e727a54461**: read (three suites, PR text, review record), line posted. Its full run started again.
+* **CS-98d's six questions answered** in screens/CS-98d/answers-pr2.md on this branch and sent to the lane.
+* **25 serious bug rows sorted** (1 Blocker, 3 Critical, 21 Major). Brief -23 now walks six merged fixes first; it still needs the founder's typed start. By the code, QA-1385 is covered by QA-1308's fix (#7278). QA-1392: the Open a case panel hides its build words while recording; two places do not: "Sample names only in the prototype" in Add a person on a case, and the "Demo release" pill on a case. One small row after the take, unless the script films them.
+* Part 14 passed in main run 50469159814 (desk): the deadlock did not repeat there.
