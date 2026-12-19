@@ -1,30 +1,35 @@
 Title: screens: R1.80 UI-SHELL-POLISH UI-3a — the user menu (My account and Sign out under the person's name) and collapsible menu groups
 
 ## Explainer
-What changed (so far): new parts, **not wired yet**: the user menu (`user-menu.tsx`: the avatar's letters, the person's name and role; it opens the person's own pages in four groups, then Sign out set apart; Radix's dropdown gives Enter to open, the arrow keys to move, Escape to close with focus back on the button), its pure rules (`user-menu-groups.ts`: the groups from account-sections.ts with the same key rules, the avatar's letters, and which side-menu group is open), and the collapsible group header (`nav-group-toggle.tsx`: `aria-expanded`, remembered in this browser, the current page's group always open). Nothing on screen changes until the wiring commit.
+What changed: the header's name and Sign out become **the user menu** (`user-menu.tsx`): the avatar's letters, the person's name and role, and a chevron; it opens the person's own pages in four groups (Your profile and hours, Connections, Notifications, Help and support), then Sign out set apart. Radix's dropdown gives Enter to open, the arrow keys to move and Escape to close, with focus back on the button. **My account leaves the side menu** (it keeps Work, Clients and cases, Corporate, Firm). The side menu's **groups fold** (`nav-group-toggle.tsx`): `aria-expanded`, remembered in this browser; the current page's group is always open; Corporate (and Reports, where shown) start closed (concept §2.1). At 390 px the header keeps the avatar only; the phone drawer has the same groups.
 Why: UI-SHELL-POLISH concept §2.1 ("Collapsible groups", "Fewer entries"), §2.2 (user menu), §8 row UI-3 (split UI-3a / UI-3b), P-1078, P-1107.
-What could break: nothing yet (new files only). After wiring: My account's entries and Sign out leave the side menu and the header for the user menu; every test that clicks them moves to the shared helpers in `tests/lib/`.
+What could break: tests that clicked My account in the side menu or the header's Sign out. They now go through the shared helpers in `tests/lib/shell.cjs` (`openUserMenu`, `signOutViaUserMenu`, `openAccountSection`, `waitForMenuFocus`); 16 checks were moved to them (list below).
 
 ## What and why
 Row **UI-3a** (lane F's UI-3 PR 2, taken by this lane: brief `product/night/briefs/2026-12-18-20.md` on the Lead's branch, and `design/briefs/switch-2026-12-18/lead17-speed-brief-UI-3.md` PR 2). Item: R1.80.
 
-**Start conditions:** UI-3a is wired only after UI-4b (`claude/ui-shell-e-ui4b-header`) has merged: both edit the header in `modules/platform/frame.tsx`. It uses UI-SHELL-TESTS' helpers in `tests/lib/` (`signOutViaUserMenu`, `openAccountSection`, `readStaffMenu`; lane D). Until then this branch holds new files and their tests only.
+**Built on UI-4b** (expat-ready/xpatready#7786, `claude/ui-shell-e-ui4b-header`, Approve on d12d7aa773; both edit the header in `modules/platform/frame.tsx`). Lead 21 (PR comment, 19 Dec): "You can start UI-3a while those checks run." Until UI-4b merges, this PR's diff also shows UI-4b's; main is merged in again once it has.
 
 Duplicate check: searched open PRs and branches (`account-sections.ts`, "user menu", "UI-3a", "UI-3b", "collapsible", `signOutViaUserMenu`), `BACKLOG*.md`, main's code (`modules/platform/`) and `qa/BUGS.md`, 18 Dec 20:2x IST on origin/main 05a5c7bc13ea; none (UI-3b, Leads in the one shell, is another lane's and touches `sales-frame.tsx`, `routes.tsx`, `nav-config.ts`).
 
-## Plan
-1. New files with their tests, unwired (this commit): `user-menu-groups.ts`, `user-menu.tsx`, `nav-group-toggle.tsx`, `tests/check_ui3a_user_menu_rules.ts`.
-2. After UI-4b merges: wire the user menu into the header (replacing the name and Sign out) and the toggles into the side column and the phone drawer in `modules/platform/frame.tsx`; My account leaves the side menu (`account-sections.ts` / `release-one-menu.ts` as needed); the helper bodies in `tests/lib/` and the tests the helpers did not cover.
-3. Browser check `tests/check_ui3a_user_menu_browser.ts` at 1440 and 390 (keyboard rules, remembered groups, Owner's menu with no scroll at 1440 × 900; fails on origin/main), axe journey, shots beside the mockups, breaker run (keyboard, focus, who sees which entry), fresh reviewer on the head.
+## Plan (done)
+1. New parts with their rules test: `user-menu-groups.ts`, `user-menu.tsx`, `nav-group-toggle.tsx`, `tests/check_ui3a_user_menu_rules.ts`.
+2. Wired into the header and the side column / phone drawer in `modules/platform/frame.tsx`; My account out of the side menu.
+3. Browser check `tests/check_ui3a_user_menu_browser.ts` at 1440 and 390; every affected check moved to the helpers; axe; shots; breaker; fresh reviewer.
 
-### Wiring draft (18 Dec, 18:1x UTC): `claude/ui-shell-f-ui3a-wiring-draft` (9836bcbc5b), on UI-4b's wiring draft; moves here after UI-4b merges
-* Wired: the user menu replaces the header's name and Sign out; My account leaves the side menu (it keeps Work, Clients, Firm, Reports, Corporate); the side menu's groups have toggles (Work keeps its Home link with a chevron beside it).
-* Decision taken (can be undone): the user menu is drawn inside the staff workspace (`DropdownMenu.Portal container`) and marked `data-workspace-open="menu"`, as the side menu is, so its entries open or focus the page's tab and Ctrl+click opens one behind (PF-31 T7 caught a browser tab before). `workspace.tsx` is untouched.
-* Fixed from the checks: the menu button's name is its words, not an aria-label (axe label-content-name-mismatch; WCAG 2.5.3); a race in PF-6a's keyboard step (End pressed before Radix moved focus to the first item).
-* Helpers (`tests/lib/shell.cjs`): Sign out and My account through the user menu (`openUserMenu`, `closeUserMenu`); a frame with no user menu (the Sales area's) keeps its own Sign out, so `signOutControl` and `signOutViaUserMenu` fall back to it.
-* Tests updated: QA-1331 (now the user menu's button at 320-1440 px), PF-6a DW6/DW8, PF-30s F10, PF-18s DW1, PF-31 T7, QA-1342, STRAY-SIGNIN-GATE, PF-4br, QA-1302 FF5, FO-3v V1, ADOPT-03.
-* Runs (fresh copies, `run-suites.sh --only` or the usage line): `check_ui3a_user_menu_browser.ts` 26/26 twice, exit 0; on origin/main exit 1 (no user menu). PF-31 76/76, PF-6a 52/52, QA-1331 24/24, ADOPT-13 45/45, FO-3v 35/35, PF-18s 30/30, PF-30s 101/101, QA-1342 59/59, SIGNIN-LANDING 22/22, STRAY-SIGNIN-GATE 99/99, TK6 19/19, ADOPT-03 22/22, AUD-4s 63/63, FO-3st2 53/53, FO-4 40/40, PF-4br 29/29, PF-5t 35/35, STAGING-NO-PICKER 17/17; journeys j_5 41, j_6 63, j_20 66, j_39 20, j_75 12, j_102 20, j_104 20, all exit 0.
-* Still to do on the final branch: axe journey, shots beside the mockups, breaker, fresh reviewer.
+Files of this row (beside UI-4b's): `web/src/modules/platform/{frame.tsx, user-menu.tsx, user-menu-groups.ts, nav-group-toggle.tsx}`; `tests/lib/shell.cjs`, `shell.d.cts`; `tests/check_ui3a_user_menu_{browser,rules}.ts`; checks moved to the helpers: ADOPT-03, ADOPT-05, CORP-NAV, FO-3v, PF-18s, PF-30s, PF-31, PF-4br, PF-6a, QA-1302, QA-1331, QA-1342, STRAY-SIGNIN-GATE, UI-1b, UI-2. Never touched: `components/frame.tsx`, `leads-page.tsx`, `home-page.tsx`, `add-lead-panel.tsx`, `lead-page.tsx`, `workspace.tsx`, `nav-config.ts`.
+
+Decisions taken (can be undone):
+* The user menu is drawn inside the staff workspace (`DropdownMenu.Portal container`) and marked `data-workspace-open="menu"`, as the side menu is, so its entries open or focus the page's tab and Ctrl+click opens one behind (PF-31 T7). `workspace.tsx` is untouched.
+* The menu button's name is its words, not an aria-label (axe label-content-name-mismatch; WCAG 2.5.3).
+* Work keeps its Home link as the group's own head, with the fold chevron beside it (the mockup draws Home as a row under Work); Reports sits where `nav-config.ts` puts it (another row's file).
+
+## Fixed from the checks (19 Dec)
+* BK-2 (a fold-out needs its arrow): the group toggles draw `<FoldArrow>`; PL-22c: the menu items' radius is a token (`rounded-lg`).
+* Keyboard race in the checks: Radix moves focus into a newly opened menu over a frame or two, and `react-roving-focus` 1.1.15 moves it for ArrowDown/End in a `setTimeout`. `shell.waitForMenuFocus` waits for the first; the UI-3a M1 and PF-6a DW8 reads wait for the second (up to 5 s; UI-3a M1 failed once under a 43-suite run before).
+* PF-4br W10 (two people in one browser): opening the menu on A's tab whose token ran out wakes it; the refresh brings C's cookie and A's tab ends itself ("Please sign in again", PF-4br review r1 I1) before Sign out can be pressed. The check now accepts either path and still asserts the fresh break's M1: no cookie sign-out from A's tab, C's cookie and mark kept (`pressed: false, ends: 0, cookie: true`).
+* CORP-NAV: Corporate starts closed, so the check opens it, and Tab from Clients and cases reaches the Corporate toggle, then Employers. ADOPT-05: the side menu's list leaves out the account entries (they are in the user menu now).
+* UI-1b C3 at 390: the crumbs sit at most 24 px below the header (the UI-4b push reviewer's Nit on d12d7aa773).
 
 ## Done when; stop after 3 tries on any one check
 * `tsx tests/check_ui3a_user_menu_rules.ts` exit 0 (U1 groups and keys, U2 avatar letters, G1 open groups).
@@ -34,17 +39,23 @@ Duplicate check: searched open PRs and branches (`account-sections.ts`, "user me
 Mutation: groupOpen without the current-group rule -> G1 fail case fails (18/19, exit 1)
 Mutation: userMenuGroups without visibleSections -> U1 fail case fails (18/19, exit 1)
 
-## Checks
-* `tsx tests/check_ui3a_user_menu_rules.ts`: exit 0, 19/19. `tsc -p web/tsconfig.json --noEmit`: exit 0. eslint on the new files: exit 0.
+## Checks (fresh isolated copies, `run-suites.sh --only`, on bee6784695 then ee6c49191a)
+* `check_ui3a_user_menu_browser.ts` 26/26 twice on ee6c49191a, exit 0 (plus once more with shots); on origin/main exit 1 (no user menu). `check_ui3a_user_menu_rules.ts` 19/19.
+* The pack (43 suites, bee6784695), exit 0 except UI-3a M1 (the roving-focus read, fixed in ee6c49191a): ADOPT-03 88/88, ADOPT-05 43/43, ADOPT-13 45/45, AUD-4s 63/63, BK-2 16/16, CORP-NAV 44/44, FO-3st2 53/53, FO-3v 35/35, FO-4 47/47, IR-3 19/19, NAV-HOME-FIX 33, PF-10s 21/21, PF-17 32/32, PF-18h 25/25, PF-18ns 29/29, PF-18s help 30/30, PF-18s notifications 40/40, PF-20s 52/52, PF-30s 101/101, PF-31 76/76, PF-4bp list 22/22, page 42/42, step-up 14/14, PF-4br 40/40, PF-5sp3 13/13, PF-5t 35/35, PF-6 93/93, PF-6a 52/52 (twice more on ee6c49191a), PF-6f 11/11, **PL-11 axe 250/250**, PL-22 28/0, PL-22b 20/0, QA-1302 32/0, QA-1331 24/24, QA-1342 59/59, SIGNIN-LANDING 22/22, STAGING-NO-PICKER 17/17, STRAY-SIGNIN-GATE 99/99, TK-6 19/19, UI-1b 47/47, UI-2 43/43, UI-4b header 30/30.
+* UI-3a M5: axe on the open user menu at 1440 and 390, 0 problems (inside the 26/26).
+* Journeys (`walk.mjs`, ee6c49191a): j_5 41, j_6 63, j_20 66, j_39 20, j_75 12, j_102 20, j_104 20 PASS, 0 FAIL each, all exit 0.
+* `typecheck.mjs`: no new type errors (15 known api, web 0).
+* Shots (not committed; on this copy for the reviewer): `ui3a-user-menu-open-1440.png`, `-390.png` beside `design/mockups/home-1440.png` and the header of `menu-open-390.png`: same header (avatar letters, name and role, chevron; avatar only at 390), same group heads and chevrons, Corporate closed. The user menu has no mockup of its own; it follows concept §2.2.
 
 ## On the demo
-Nothing yet (unwired).
+The header's right shows the person's avatar, name and role; one click opens their pages and Sign out. The side menu is shorter (no My account) and its groups fold.
 
 Cost: US$0 (live AI off).
 
 ## Questions
-None yet.
+None open.
 
-Docs read: none yet (Radix dropdown-menu is used as the case header already uses it; the version's docs are read before wiring)
+Docs read: @radix-ui/react-dropdown-menu@2.1.20 Root `modal`, Portal `container`, Content `onCloseAutoFocus`/`loop`, Item `onSelect` (the package's own types, `dist/index.d.ts` with `@radix-ui/react-menu`; radix-ui.com does not resolve from this cloud lane, getaddrinfo ENOTFOUND, 19 Dec)
+Docs read: @radix-ui/react-roving-focus@1.1.15 item key handling (`dist/index.mjs` line 191, `setTimeout(() => focusFirst(candidateNodes))`)
 
-Breaker: yes after wiring (keyboard, focus, who sees which entry).
+Breaker: due on this head (keyboard, focus, who sees which entry); then a fresh reviewer.
