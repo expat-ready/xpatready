@@ -1,0 +1,18 @@
+PASS  CP1-UPLOAD-STATE setup: a Sample case, the partner's own link opened with its code, three open lines of their own — {"caseId":"cd22d151-7e6f-4aaa-a28a-781d802a5205","session":true,"lines":3}
+PASS  CP1 U1: at 375 px, keyboard only, the upload button is reached by Tab and Enter; once stored the status line reads the checking words at once — {"reached":true,"atOnce":"Uploaded ✓ — we're checking it"}
+PASS  CP1 U1 (QA-847): once the list holds the file, the status line is empty and the file's own line (a polite live region) says the checking words: once, not twice — {"listed1":true,"status":""}
+PASS  CP1 U1: the file's own line reads the checking words too (or Sent once the scan already answered); focus is back on the upload button — {"fileWords1":"clean-mxtsusap.pdf · Uploaded ✓ — we're checking it","focusBack":true}
+PASS  CP1 U1: underneath, the file is not served while it is checked (409) — {"servedWhileChecking":409}
+PASS  CP1 U3/U4: the infected and the unreadable files show the checking words at once too — {"u3":"Uploaded ✓ — we're checking it","u4":"Uploaded ✓ — we're checking it","removed":true,"stateE0":"SCANNING"}
+PASS  CP1 U2-U4 underneath: the scan job answered: CLEAN, QUARANTINED, and SCAN_PENDING for the file it could not read — {"c":"CLEAN","b":"QUARANTINED","e":"SCAN_PENDING"}
+PASS  CP1 U2: without a reload the clean file reads "Sent ✓" on its own line (QA-847: the status line stays empty); the line is not reopened — {"file":"clean-mxtsusap.pdf · Sent ✓","status":""}
+PASS  CP1 U3: the EICAR file reopens its line ("Needed again") with the plain words asking for a new upload (said once), and an upload button is offered — "Passport information page copy Needed again infected-mxtsusap.pdf · Removed: this file could not be kept. Please upload it again. Upload a new file…"
+PASS  CP1 U3: underneath, the EICAR file is never served (409 while checked, 410 once removed) — {"servedB":409}
+PASS  CP1 U4: the file the scanner could not check keeps the checking words; its line is not reopened (no "Needed again", nothing removed) — "unreadable-mxtsusap.pdf · Uploaded ✓ — we're checking it"
+PASS  CP1 U5: at 375 px no sideways scroll — 0
+PASS  CP1 U5: at 1024 px the three states show (sent, removed, checking), no sideways scroll, axe finds no WCAG A/AA violation on the documents section — {"fit":0,"axe":[]}
+PASS  CP1 U5: at 1440 px the three states show (sent, removed, checking), no sideways scroll, axe finds no WCAG A/AA violation on the documents section — {"fit":0,"axe":[]}
+PASS  CP1 U6 (break M1): two ask-agains answered 503 during a slow upload on another line keep the list on screen, and the upload finishes and is stored — {"refused6":2,"listKept":true,"done6":true,"docR":"4bc87155-1225-425b-974c-c941ad778c2c","docB":"6bb42941-9865-4eaf-9589-2f1580d54cd2"}
+PASS  CP1 U5: no page error — []
+
+16/16 passed
