@@ -8,10 +8,10 @@
 //   U0 a released Visitor visa: when the copy has none, Content (signed out, acting as Configuration author) › Demo ›
 //      Load the configured checkpoint (ExpatReady's side; a firm cannot release a program, so this is its precondition);
 //   U1 the Owner signs in on the sign-in card;
-//   U2 two free seats: the Sample plan is full (4 of 4) and a local copy cannot change plan (no Stripe key), so the Owner
-//      deactivates two demo people who hold no work in this walk (Team › person › Deactivate, with a reason);
-//   U3 Team › Invite people: the leaver and the colleague (Case Manager each, with names); each accepts from the local
-//      inbox in their own browser, as tests/journeys/j_5.ts W1 does;
+//   U2 three free seats: the Sample plan is full (4 of 4) and a local copy cannot change plan (no Stripe key), so the Owner
+//      deactivates three demo people who hold no work in this walk (Team › person › Deactivate, with a reason);
+//   U3 Team › Invite people: the leaver and the colleague (Case Manager each) and a Billing and finance person, with
+//      names; each accepts from the local inbox in their own browser, as tests/journeys/j_5.ts W1 does;
 //   U4 the leaver's lead: Leads › Add lead, then the lead's Assign → the leaver;
 //   U5 the leaver's two tasks: the lead's Tasks › Add task, "Who has it" → the leaver, twice;
 //   U6 the case: Cases › Open a case (the released Visitor visa), then the case's Case team › Assign a case officer:
@@ -60,12 +60,12 @@ const lit = (s: string) => s.replace(/'/g, "''");
 const tag = randomUUID().slice(0, 4);
 const FIRM_A = { key: "sample-firm", owner: sql("select email from platform_staff where actor_id = 'user-R'") };
 const FIRM_B = { key: "sample-solo", owner: sql("select email from platform_staff where actor_id = 'user-S'") };
-// Two demo people with no work in this walk, deactivated by the Owner to free the two seats the invites need (U2).
-const FREE = ["user-O", "user-T"].map((a) => ({ email: sql(`select email from platform_staff where actor_id = '${a}'`) }));
-// Someone who stays active but may not take the leaver's work: the Sample firm's Admin and Billing person.
-const CANNOT = { name: sql("select display_name from platform_staff where actor_id = 'user-F'") };
+// Three demo people with no work in this walk, deactivated by the Owner to free the three seats the invites need (U2).
+const FREE = ["user-O", "user-T", "user-F"].map((a) => ({ email: sql(`select email from platform_staff where actor_id = '${a}'`) }));
 const L = { name: `Sample Leaver ${tag}`, email: `gj13-leaver-${tag}@sample-firm.example.com`, id: "" };
 const C = { name: `Sample Colleague ${tag}`, email: `gj13-colleague-${tag}@sample-firm.example.com`, id: "" };
+// Someone active who may not take the leaver's work: invited with Billing and finance only.
+const BF = { name: `Sample Billing ${tag}`, email: `gj13-billing-${tag}@sample-firm.example.com`, id: "" };
 const LEAD = { first: `Gjlead${tag}`, last: "Sample", email: `gj13-lead-${tag}@example.com`, id: "" };
 const TASKS = [`GJ13 leaver task 1 ${tag}`, `GJ13 leaver task 2 ${tag}`];
 const REF = `QA-GJ13-${tag}`, PRINCIPAL = `Sample Client GJ13 ${tag}`;
@@ -89,7 +89,6 @@ const signInOnCard = async (p: Page, firmKey: string, email: string) => {
   await p.getByLabel("Firm key").fill(firmKey); await p.getByLabel("Work email").fill(email); await p.keyboard.press("Enter");
   await p.locator("[data-staff-name]").waitFor({ timeout: 30_000 });
 };
-const tokenOf = (p: Page) => p.evaluate(() => (JSON.parse(sessionStorage.getItem("xr-staff-session") ?? "{}") as { token?: string }).token ?? "");
 const openPerson = async (p: Page, email: string, view = "") => {
   await p.goto(`${BASE}/platform/team${view}`); await p.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
   await p.locator(`[data-team-row="${email}"] button`).first().click(); await settle(p);
@@ -131,18 +130,18 @@ try {
   await signInOnCard(p, FIRM_A.key, FIRM_A.owner);
   const freed = [];
   for (const f of FREE) freed.push(await deactivate(p, f.email, "Frees a seat for the GJ13 walk (Sample)"));
-  ok("U1-U2 set-up: the Owner signs in on the card; Team › Deactivate frees two seats (two demo people with no work here)", freed.every(Boolean), { freed });
+  ok("U1-U2 set-up: the Owner signs in on the card; Team › Deactivate frees three seats (three demo people with no work here)", freed.every(Boolean), { freed });
 
   // ---------------------------------------------------------------- U3 invite the leaver and the colleague; each accepts
   await p.goto(`${BASE}/platform/team`); await p.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
   await p.locator("[data-invite-open]").click();
-  await p.locator("[data-add-row]").click();
-  for (const [i, who] of [L, C].entries()) {
+  await p.locator("[data-add-row]").click(); await p.locator("[data-add-row]").click();
+  for (const [i, [who, role]] of ([[L, "CASE_MANAGER"], [C, "CASE_MANAGER"], [BF, "BILLING_FINANCE"]] as const).entries()) {
     const row = p.locator(`[data-invite-row="${i + 1}"]`);
     await p.getByLabel(`Email, person ${i + 1}`).fill(who.email);
     await row.locator("[data-invite-name]").fill(who.name);
     for (const box of await row.locator("[data-role]:checked").all()) await box.uncheck();
-    await row.locator('[data-role="CASE_MANAGER"]').check();
+    await row.locator(`[data-role="${role}"]`).check();
   }
   await p.locator("[data-send-invites]").click();
   const inbox = async (address: string) => {
@@ -162,12 +161,13 @@ try {
     await b.waitForURL(/\/home$/, { timeout: 30_000 }); await b.locator("[data-staff-name]").waitFor({ timeout: 30_000 });
     return { page: b, link };
   };
-  const aL = await accept(L), aC = await accept(C);
-  L.id = staffId(L.email); C.id = staffId(C.email);
-  const joined = { leaver: !!aL.page && statusOf(L.id) === "ACTIVE", colleague: !!aC.page && statusOf(C.id) === "ACTIVE",
-    roles: sql(`select string_agg(g.role::text || ':' || s.email, ',' order by s.email) from platform_role_grant g join platform_staff s on s.id = g.staff_id where s.id in ('${L.id || randomUUID()}', '${C.id || randomUUID()}') and g.ended_at is null`) };
-  ok("U3 set-up: Team › Invite people (two rows, Case Manager, with names) → each opens the email's link from the local inbox in their own browser → Accept → signed in",
-    joined.leaver && joined.colleague && joined.roles === (BREAK === "u3" ? "OWNER" : [`CASE_MANAGER:${C.email}`, `CASE_MANAGER:${L.email}`].sort().join(",")), joined);
+  const aL = await accept(L), aC = await accept(C), aB = await accept(BF);
+  for (const who of [L, C, BF]) who.id = staffId(who.email);
+  const joined = { leaver: !!aL.page && statusOf(L.id) === "ACTIVE", colleague: !!aC.page && statusOf(C.id) === "ACTIVE", billing: !!aB.page && statusOf(BF.id) === "ACTIVE",
+    roles: sql(`select string_agg(g.role::text || ':' || s.email, ',' order by s.email) from platform_role_grant g join platform_staff s on s.id = g.staff_id where s.id in ('${L.id || randomUUID()}', '${C.id || randomUUID()}', '${BF.id || randomUUID()}') and g.ended_at is null`) };
+  ok("U3 set-up: Team › Invite people (three rows with names: the leaver and the colleague Case Manager, a Billing and finance person) → each opens the email's link from the local inbox in their own browser → Accept → signed in",
+    joined.leaver && joined.colleague && joined.billing && joined.roles === (BREAK === "u3" ? "OWNER" : [`BILLING_FINANCE:${BF.email}`, `CASE_MANAGER:${C.email}`, `CASE_MANAGER:${L.email}`].sort().join(",")), joined);
+  await aB.page?.context().close();
   if (!aL.page || !aC.page) throw new Error("STOP: the invitees could not join, nothing below can run");
   const pl = aL.page, pc = aC.page;
   await shot(pl, "u3-leaver-joined");
@@ -208,19 +208,25 @@ try {
   await p.getByRole("button", { name: "Open a case" }).first().click();
   const panel = p.locator("[data-open-case-panel]"); await panel.waitFor({ timeout: 30_000 });
   const program = panel.locator('[data-open-case-group="program"]').getByLabel("Program");
+  await program.locator("option", { hasText: /Visitor visa/ }).first().waitFor({ state: "attached", timeout: 30_000 }).catch(() => undefined);
   const vvOption = (await program.locator("option").allTextContents()).find((t) => /Visitor visa/.test(t));
   if (vvOption) await program.selectOption({ label: vvOption });
   await panel.getByLabel("Principal applicant's name").fill(PRINCIPAL);
   await panel.getByLabel(/Your reference/).fill(REF);
+  await shot(p, "u6-open-case");
   await p.locator("[data-open-case-submit]").click();
   const caseOf = () => sql(`select coalesce((select id::text from runtime_case where reference = '${lit(REF)}'), '')`);
   await until(() => !!caseOf(), 30_000); caseId = caseOf();
-  await p.goto(`${BASE}/cases/${caseId}`); await settle(p);
-  const teamTab = p.getByRole("tab", { name: /team/i });
-  if (await teamTab.count() && !(await p.locator("[data-case-team-open]").first().isVisible().catch(() => false))) await teamTab.first().click();
-  await p.locator("[data-case-team-open]").first().click();
+  await p.goto(`${BASE}/cases/${caseId}`); await settle(p); await shot(p, "u6-case");
+  if (process.env.DEBUG) console.log("DEBUG case", caseId, (await body(p)).slice(0, 1500));
+  // The case page may show its sections as tabs (#7732): the Case team button is opened from where it is visible.
+  const teamOpen = p.locator("[data-case-team-open]:visible").first();
+  // It sits in the case's Details fold-out ("IDs, client, team, …"), or under a tab once the page has tabs.
+  if (!(await teamOpen.isVisible().catch(() => false))) { const fold = p.locator('[data-case-details="closed"] summary'); if (await fold.count()) await fold.first().click(); }
+  if (!(await teamOpen.isVisible().catch(() => false))) { const tab = p.getByRole("tab", { name: /details|team/i }); if (await tab.count()) await tab.first().click(); }
+  await teamOpen.click();
   const dlg = p.getByRole("dialog", { name: "Case team" }); await dlg.waitFor({ timeout: 30_000 });
-  const slots = (who: typeof L) => sql(`select count(*) from case_team_member m join platform_staff s on s.actor_id = m.user_id where m.case_id = '${caseId}' and m.ended_at is null and s.id = '${who.id}'`);
+  const slots = (who: typeof L) => sql(`select count(*) from case_team_member m join platform_staff s on m.user_id in (coalesce(s.actor_id, ''), s.id::text, 'staff:' || s.id::text) where m.case_id = '${caseId}' and m.ended_at is null and s.id = '${who.id}'`);
   for (const who of [L, C]) {
     await dlg.getByLabel("Assign a case officer").waitFor({ timeout: 30_000 });
     await dlg.getByLabel("Assign a case officer").selectOption({ label: who.name });
@@ -245,11 +251,11 @@ try {
   const offered = await p.locator("[data-handover-to] option").allTextContents();
   const chosen = await p.locator("[data-handover-to]").inputValue();
   const hint = await p.getByText("Suggested:").first().textContent().catch(() => null);
-  const chosenOnCase = sql(`select count(*) from case_team_member m join platform_staff s on s.actor_id = m.user_id where m.case_id = '${caseId}' and m.ended_at is null and s.id = '${chosen || randomUUID()}'`) === "1";
+  const chosenOnCase = sql(`select count(*) from case_team_member m join platform_staff s on m.user_id in (coalesce(s.actor_id, ''), s.id::text, 'staff:' || s.id::text) where m.case_id = '${caseId}' and m.ended_at is null and s.id = '${chosen || randomUUID()}'`) !== "0";   // the Owner may hold two slots (representative and officer)
   await shot(p, "o1-dialog");
-  ok("o1 (S1) pass: Team › the leaver › Deactivate lists their open work (tasks 2, leads 1, cases 1), a colleague on their case pre-selected with why; fail: the leaver and a person who may not take it all (the Admin and Billing person) are not offered",
+  ok("o1 (S1) pass: Team › the leaver › Deactivate lists their open work (tasks 2, leads 1, cases 1), a colleague on their case pre-selected with why; fail: the leaver and a person who may not take it all (the Billing and finance person) are not offered",
     leaverSees && ["tasks:2", "leads:1", "cases:1"].every((k) => kinds.includes(k)) && chosenOnCase && chosen !== L.id && !!hint && offered.includes(C.name) && !offered.includes(L.name)
-      && !offered.includes(BREAK === "o1" ? C.name : CANNOT.name),
+      && !offered.includes(BREAK === "o1" ? C.name : BF.name),
     { leaverSees, kinds, chosenOnCase, hint, offered });
   await p.locator("[data-handover-to]").selectOption(C.id);
 
@@ -313,16 +319,13 @@ try {
     w6.includes(L.name) && offered6.length >= 1 && !offered6.includes(L.name) && statusOf(C.id) === "ACTIVE", { inInactive: w6.includes(L.name), offered6, colleague: statusOf(C.id) });
 
   // ---------------------------------------------------------------- o7 sizes and access
-  const tR = await tokenOf(p);
   for (const width of [1024, 1440]) {
-    const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
-    await ctx.addInitScript((tk) => { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: tk, expiresAt: Date.now() + 3_600_000 })); }, tR);   // the Owner's own tab, opened again at this width
-    const pw = await ctx.newPage(); pw.on("pageerror", (e) => errs.push(e.message));
-    await openPerson(pw, L.email, "?view=inactive");
-    const wide = await pw.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    const serious = (await new AxeBuilder({ page: pw }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} ${v.nodes[0]?.target?.join(" ")}`);
+    await p.setViewportSize({ width, height: 900 });   // the Owner's own tab, made narrower and wider
+    await openPerson(p, L.email, "?view=inactive");
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const serious = (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} ${v.nodes[0]?.target?.join(" ")}`);
+    await shot(p, `o7-${width}`);
     ok(`o7 pass: the Team page with the leaver's panel at ${width} px, no sideways scroll, axe 0 serious`, wide <= 1 && serious.length === 0, { wide, serious });
-    await ctx.close();
   }
 
   // ---------------------------------------------------------------- o8 the next capability's first step
@@ -341,7 +344,7 @@ try {
   const leaked = [PRINCIPAL, REF, L.name, C.name].filter((s) => w9.includes(s));
   await shot(pb, "o9-other-firm");
   ok("o9 (S7 between firms) fail: sample-solo's Owner, signed in on the card, opens the Sample firm's case address: a not-found state in words, nothing of the case shows, every case read their browser made answered other than 200",
-    leaked.length === (BREAK === "o9" ? 1 : 0) && /not found|can.t find|couldn.t find|no such|not available|no access|does not exist|doesn.t exist/i.test(w9) && bCalls.every((c) => c.status !== 200),
+    leaked.length === (BREAK === "o9" ? 1 : 0) && /not found|can.t find|couldn.t find|no such|not available|no access|does not exist|doesn.t exist/i.test(w9) && bCalls.length > 0 && bCalls.every((c) => c.status !== 200),
     { leaked, words: w9.slice(0, 300), calls: bCalls.slice(0, 6) });
   ok("no page error during the walk", errs.length === 0, errs.slice(0, 5));
 } catch (e) {
