@@ -698,3 +698,13 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * #7894 (nightly deploy-synth fix): read in full; stays a draft until the four firm fixes and the layout cut are through.
 * #7732 (case tabs): the lane is re-running its 27 failed suites; 10 pass, 0 fail so far.
 * qa round 15 (#7893): 96 of 110 Works rows name no firm made by sign-up in their evidence; qa names 7 firm-facing rows that fail for one: R1.37, R1.112, R1.52, R1.26, R1.72, R1.64, R1.56. Say this with the Works number every time.
+
+## 13:20 IST, Sat 19 Dec: after the Mac's restart (offline 11:23 to 13:14)
+* Read in full and lines posted: https://github.com/expat-ready/xpatready/pull/7786 (b6943ef2c5), https://github.com/expat-ready/xpatready/pull/7889 (2c3bdc5a97), https://github.com/expat-ready/xpatready/pull/7890 (82ce895373), https://github.com/expat-ready/xpatready/pull/7899 (43c3f1ccd9), https://github.com/expat-ready/xpatready/pull/7896 (f4a7bbe128; one last push, then a fresh reviewer).
+* Asked of the founder through the desk: Ready on #7886 (3d53727e2b), #7889, #7890. #7899 only after #7890; then a dry run and a real run of the Stripe set-up, each on his own yes.
+* #7786 left the queue at 11:35 on a phone-menu fault, fixed in its new head; checks running at 13:18, none red. It needs the founder's requeue yes (desk).
+* 20:00 cut: #7786 yes if queued by about 15:00, #7779 yes, #7789 yes but tight, **#7732 no** (told to the desk and the lane).
+* #7799 (this records PR) left the queue at 12:07: shard (45) red in batch #7898. Records only; the log is not readable from the Mac, cause not known.
+* AREA-MENU-NARROW is not released. Old name "ExpatReady" is still in billing emails, audit lines and staff words: a row for Monday.
+* Private removal: decision P-1122, reader brief `night/briefs/2026-12-19-21.md` (PS-1R), lane CORP-HIDE-RETAIL asked by message. Founder marks it ready and merges it by Sun 22:00; then the two pure deletion PRs.
+* The Mac's temp folder was cleared: the helper scripts and the local clone of expat-ready/private there are gone; private-sync.sh makes the clone again.
