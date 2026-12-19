@@ -6,7 +6,7 @@
 //      --color-text-link, 12 px / 600, 20 px high, at least 22 px wide, fully round, the number centred, and its text on
 //      its fill is at least 4.5:1 (WCAG 1.4.3); fail: the old filled pill (primary fill, white text) is caught by the
 //      same judge;
-//   T2 "and on a phone width": the same at 390, where the menu's entries are rows above the page;
+//   T2 "and on a phone width": the same at 390, where the menu is in the phone drawer (UI-4b) and is opened first;
 //   T3 the words stay: the pill's title and screen-reader text name what it counts, never a number alone (BR-12);
 //   T4 axe-core (WCAG 2.0/2.1/2.2 A and AA): 0 serious or critical on Home at 1440 and 390.
 // The badge read answers 3 unassigned tasks in the browser (no task written). Sample firm and Sample staff only; US$0, no model call, live AI off. Shots (deviceScaleFactor 1) to SHOTS if set.
@@ -15,6 +15,7 @@ import { createRequire } from "node:module";
 import { chromium, type Browser, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts (UI-4b: the phone drawer)
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4452);
@@ -61,6 +62,7 @@ const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 try {
   for (const width of [1440, 390]) {
     const { c, p } = await signedIn(b, width);
+    if (width < 768) await shell.openPhoneMenu(p);   // UI-4b: below 768 px the side menu is the drawer's content
     await p.locator("[data-tasks-badge]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
     const m = await measure(p);
     ok(`UI-A2 T${width === 1440 ? 1 : 2}: at ${width} the Tasks pill takes the info tint and link blue, 12/600, 20 px high, at least 22 px wide, round, centred, at least 4.5:1`, pillOk(m), m);

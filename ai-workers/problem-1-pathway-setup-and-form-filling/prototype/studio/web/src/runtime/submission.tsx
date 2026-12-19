@@ -18,7 +18,7 @@ import { MAX_DOCUMENT_BYTES, MAX_DOCUMENT_MB, mediaOf } from "../../../contracts
 import { ACCOUNT_WORDS, throughAccount } from "../../../contracts/forms";
 import { noRetryOnRefusal } from "./questionnaire";
 import { CaseFees, FeeBlock } from "./fees"; // C6.12 (B5): each submission's fees, from this same read
-import { filingWho } from "./minor-batch-b";   // MINOR-BATCH-B: QA-412
+import { atStart, filingDisplayName } from "../lib/display-name";   // CL-L: one display-name helper (QA-412, QA-1114)
 import { HelpTip } from "@/modules/platform/help/help-tip";   // PL-9: the "?" beside this step
 
 type Applicant = { subject: string; label: string; role: string; mode: string };
@@ -30,8 +30,10 @@ const STATUS: Record<string, { words: string; tone: string }> = {
   not_started: { words: "Not started", tone: "neutral" }, ready_to_file: { words: "Ready to file", tone: "info" }, submitted: { words: "Submitted", tone: "ok" },
 };
 const statusOf = (s: string) => STATUS[s.toLowerCase()] ?? { words: s.toLowerCase().replace(/_/g, " "), tone: "neutral" };
-/** QA-412: a co-filed sponsorship has no applicants; it is named by its owner, the sponsor. */
-const whoOf = (f: Filing) => filingWho(f, "A person");
+/** QA-412, CL-L: a co-filed sponsorship has no applicants; it is named by its owner, the sponsor (never "A person").
+ *  whoOf mid-sentence, WhoOf at the start of a sentence or a legend. */
+const whoOf = (f: Filing) => filingDisplayName(f);
+const WhoOf = (f: Filing) => atStart(filingDisplayName(f));
 // A calendar date is shown as the date it is, in any browser's time zone (break m on #924: UTC+14 showed the next day).
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-CA", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const when = (at: string) => new Date(at).toLocaleString("en-CA", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -178,7 +180,7 @@ function FeeReceipt({ f, r }: { f: Filing; r: RecordWithReceipts }) {
     try {
       const bad = await receiptProblem(file);
       if (bad) throw new Error(`${bad} Nothing was stored.`);
-      await sendReceipt(f.id, file); toast.push({ tone: "ok", text: `${whoOf(f)}’s fee receipt stored: the Transaction Approved page is kept with the record.` });
+      await sendReceipt(f.id, file); toast.push({ tone: "ok", text: `${WhoOf(f)}’s fee receipt stored: the Transaction Approved page is kept with the record.` });
       await qc.invalidateQueries({ queryKey: ["runtime", "view"] }); back();
     }
     catch (e) { setError((e as Error).message); requestAnimationFrame(() => document.getElementById(`${id}-error`)?.focus()); }
@@ -227,7 +229,7 @@ function RecordDialog({ caseId, view, group, close, recorded }: { caseId: string
       ucis: sent.map((p) => ({ subject: p.subject, uci: ucis[p.subject].trim() })), version: view.version } });
     // The record is saved and cannot be undone; a receipt refused now is named in the message and uploaded on the filing.
     const missed: string[] = [];
-    for (const f of fs) { const x = receipts[f.id]; if (x) await sendReceipt(f.id, x).catch((e: Error) => { missed.push(`${whoOf(f)}’s Transaction Approved page: ${e.message} Upload it again with “Upload the Transaction Approved page…” on ${whoOf(f)}’s filing.`); }); }
+    for (const f of fs) { const x = receipts[f.id]; if (x) await sendReceipt(f.id, x).catch((e: Error) => { missed.push(`${WhoOf(f)}’s Transaction Approved page: ${e.message} Upload it again with “Upload the Transaction Approved page…” on ${whoOf(f)}’s filing.`); }); }
     missedRef.current = missed;
     return { ...r, missed };
   },
@@ -247,7 +249,7 @@ function RecordDialog({ caseId, view, group, close, recorded }: { caseId: string
         {errors.form || errors.filings || errors.version ? <Notice tone="danger" title="Not recorded">{errors.form ?? errors.filings ?? errors.version}</Notice> : null}
         {fs.map((f, i) => (
           <fieldset key={f.id} className="space-y-3 rounded-lg border border-border p-3" data-record-filing={f.id}>
-            <legend className="px-1 text-sm font-semibold [overflow-wrap:anywhere]">{whoOf(f)}’s filing</legend>
+            <legend className="px-1 text-sm font-semibold [overflow-wrap:anywhere]">{WhoOf(f)}’s filing</legend>
             <Field label="Application number" hint="As on IRCC’s acknowledgement, like W123456789 (Sample pattern)" error={err(f.id, "application_number")}>
               <Input value={lines[f.id].application_number} maxLength={40} autoFocus={i === 0} autoComplete="off" spellCheck={false} onChange={(e) => set(f.id, "application_number", e.target.value)} />
             </Field>
@@ -284,7 +286,7 @@ function CorrectDialog({ caseId, filing, uci, close }: { caseId: string; filing:
   const title = uci ? `${uci.uci ? "Correct" : "Add"} ${uci.person}’s UCI` : "Correct a number";
   const now = uci ? uci.uci : filing.record?.application_number;
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={title} description={<>{whoOf(filing)}’s recorded filing. {now ? <>The {uci ? "UCI" : "number"} recorded now, <span className="font-mono">{now}</span>, stays in the history with your reason.</> : "It is added with your reason, in the history."}</>}
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={title} description={<>{WhoOf(filing)}’s recorded filing. {now ? <>The {uci ? "UCI" : "number"} recorded now, <span className="font-mono">{now}</span>, stays in the history with your reason.</> : "It is added with your reason, in the history."}</>}
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button busy={act.isPending} onClick={() => act.mutate()}>{uci ? (uci.uci ? "Correct the UCI" : "Add the UCI") : "Correct the number"}</Button></>}>
       <form ref={formRef} className="space-y-4" onSubmit={(e) => { e.preventDefault(); act.mutate(); }} data-correct-form>
         {errors.filing || errors.form || errors["uci.subject"] ? <Notice tone="danger" title="Not saved">{errors.filing ?? errors.form ?? errors["uci.subject"]}</Notice> : null}

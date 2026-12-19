@@ -1,0 +1,5 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_bulk_minor_messages_f.ts | PASS | 3 s | 12/12 passed |
+| check_minor_batch_b.ts | PASS | 1 s | 42/42 passed |
+commit b77cb96965 · only the chosen suites ran (--changed ) · logs in /tmp/claude-0/s/525643341626/scratchpad/r3run1 · copies named rtg1_*, ports +20000

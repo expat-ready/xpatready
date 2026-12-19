@@ -164,13 +164,15 @@ unread(2);
   ok("UI-4b H5 fail case: with the Sample band shown (recording off), the drawer starts under the header and Close menu still closes it", under && (await q.locator("[data-menu-drawer]").count()) === 0, { under });
   await q.context().close();
 }
-// H5 fail case (review I1 on 0202463293): a page with its own area menu (Money) has no drawer, so at 390 Find and Help stay
-// in the header there.
+// H5 (review I1 on 0202463293, updated with main's UI-3b): an area's page (Money) now has the staff side menu too (its own
+// menu above the page below 1280 px), so at 390 it has the drawer like every signed-in page: Find and Help leave its header,
+// and the drawer holds the side menu. (Before UI-3b it had no drawer and kept them in the header.)
 {
   const p = await at(390);
   await p.goto(`${BASE}/money/invoices?recording=on`, { waitUntil: "networkidle" }); await p.locator("main h1").first().waitFor({ timeout: 20_000 });
-  const a = { menu: await p.locator("header [data-menu-button]").count(), find: await p.locator("header [data-find-open]").isVisible(), help: await p.locator("header [data-help-button]").isVisible() };
-  ok("UI-4b H5 fail case: at 390 an area page (Money) keeps Find and Help in its header (it has no drawer)", a.menu === 0 && a.find && a.help, a);
+  const a = { menu: await p.locator("header [data-menu-button]").count(), find: await p.locator("header [data-find-open]").isVisible(), help: await p.locator("header [data-help-button]").isVisible(), side: false };
+  if (a.menu) { await p.locator("header [data-menu-button]").click(); a.side = await p.locator("[data-menu-drawer] [data-staff-menu-small]").first().isVisible({ timeout: 5_000 }).catch(() => false); }
+  ok("UI-4b H5: at 390 an area page (Money) has the drawer: Find and Help leave its header, the drawer holds the side menu", a.menu === 1 && !a.find && !a.help && a.side, a);
   await p.context().close();
 }
 // H1 fail case (review I2 on 0202463293): a very long firm name (up to 200 characters) wraps to at most 2 lines and never

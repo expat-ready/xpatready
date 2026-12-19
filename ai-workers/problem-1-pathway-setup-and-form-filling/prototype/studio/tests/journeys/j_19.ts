@@ -69,7 +69,10 @@ try {
   await p.locator(`[data-start="${plan}"]`).click();
   await p.locator("[data-signup]").waitFor({ timeout: 20_000 });
   const planLine = (await p.locator("[data-signup-plan-line]").innerText()).toLowerCase();
-  ok("R1.19 W1: Start free trial opens Sign up with that plan carried", planLine.includes(plan), planLine);
+  // PRICING-APPLY (#7610, P-1044): the line shows the plan's name ('team' is "Up to 4 users"), not its code; as
+  // check_pf5s1_signup_browser.ts:124. An empty name would match any line, so it must be read first.
+  const planName = sql(`select name from platform_plan where code = '${plan}'`).toLowerCase();
+  ok("R1.19 W1: Start free trial opens Sign up with that plan carried", planName.length > 0 && planLine.includes(planName), { planName, planLine });
   const period = "YEARLY";
   ok("R1.19 W1: the period chosen on Pricing (Yearly) is carried to Sign up", planLine.includes("yearly"), planLine);
   await p.getByLabel("Work email").fill(email); await p.getByLabel("Password").fill("Correct-horse-9!"); await p.getByLabel("Firm name").fill(firmName);

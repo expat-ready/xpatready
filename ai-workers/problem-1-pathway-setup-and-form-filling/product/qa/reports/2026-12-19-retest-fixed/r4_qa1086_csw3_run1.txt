@@ -1,0 +1,184 @@
+NOTICE:  database "xr_studio_csw3_mig_21799" does not exist, skipping
+PASS  CS-W3 DW2 (setup): as xr_app with no firm set, person_link, person_link_session and runtime_case read nothing (forced walls)
+PASS  CS-W3 DW2 pass: the link token's and the session token's hashes each give the firm of the link's case, with no firm set
+PASS  CS-W3 DW2 fail: an unknown, empty, null, wildcard or injected hash gives nothing, and a link hash is no session hash (and back)
+PASS  CS-W3 DW2 fail: the app cannot read the tables through the lookup's policy (a SELECT on person_link_session as xr_app is still empty)
+PASS  CS-W3 DW3 pass: a case's firm, and a client's firm when their cases are in one firm
+PASS  CS-W3 DW3 fail: an unknown case or client gives nothing
+PASS  CS-W3 DW3 fail (ruling 1): a client whose cases are in two firms gets cardinality_violation (21000), never one firm or a list
+PASS  CS-W3 DW8 pass: xr_case_lookup owns exactly the nine lookup functions (CS-W1's one, part 1's four, the reset's count and QA1076-DOOR's three), all in case_lookup
+PASS  CS-W3 DW8 pass: each is SECURITY DEFINER with search_path pinned, pg_temp last (pg_proc.proconfig)
+PASS  CS-W3 DW8 pass: it cannot log in, is no superuser, passes no wall and owns no table
+PASS  CS-W3 DW8 fail: it holds no INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES or table-wide SELECT anywhere
+PASS  CS-W3 DW8 pass: its only column SELECTs are the ones the lookups read, person_link.id among them
+PASS  CS-W3 DW8 pass: one role-only policy on each table the lookups read, for xr_case_lookup's reads only (beside CS-W4's firm wall on the two link tables, and on runtime_case since part 3b)
+PASS  QA1076-DOOR DW8 pass: filing, filing_item and review_round each have one role-only read policy for xr_case_lookup (case_lookup_read), and no other policy names it
+PASS  CS-W3 DW8 fail: no CREATE on public; PUBLIC holds no EXECUTE on any of the nine; xr_data's members do
+PASS  CS-W3 DW8 fail: the app's SET ROLE xr_case_lookup is refused, and signing in as it is refused
+PASS  CS-W3 DW1 pass (door): a staff request is tagged with that person's firm
+PASS  CS-W3 DW1 fail (door): a person with the case duty but no firm is refused the case list (403 NO_FIRM), never an empty 200; a case route is left untagged and answers as today (404 once walled)
+PASS  CS-W3 DW3 pass (door): a client with a case in the path gets that case's firm; without one, the firm of their cases
+PASS  CS-W3 DW3 fail (door, ruling 1): a client whose cases are in two firms gets 409 on a route with no case in its path
+PASS  CS-W3 DW3 fail (door, bk3 BR-1): on the case list a client is never looked up, tagged or refused by the door (never 409 or NO_FIRM), even with cases in two firms: the handler's own 403 answers
+PASS  CS-W3 DW1 fail (door): a firm id the caller typed (a header, a body field) is never read: the tag is the person's own firm
+PASS  CS-W3 door: an unknown person, a configuration route and a demo route are left as they are (no tag, no refusal)
+PASS  CS-W3 DW2 pass (door): a session route is tagged from its session only (a body token is never read there); a token door from the token's own hash
+PASS  CS-W3 DW2 fail (door, breaker m1): on open, code/send and code a stray or unknown session header never picks the firm; the body token does
+PASS  CS-W3 DW2 fail (door): a malformed token is never looked up and leaves the request untagged (the route's own 404 or 401 as today)
+PASS  CS-W3 DW9 fail (door): a request already carrying another firm is refused (404) and keeps its firm, never overwritten
+PASS  CS-W3 DW9 pass (door): the same firm already set passes and stays
+PASS  CS-W3 census pass: every case-side file that queries a case table is on ALLOW, PROVEN or SETS_FIRM, and each listed file still queries one (67 files at PF-121 part 1, 69 with CS-D1 part 3's re-upload ask and CS-X1, 70 with PF-11x's firm-sections, 69 since CS-W4 part 3c's health probe, 67 since CS-W4 part 3b's configuration counts: form-library, where-used, 68 with PL-2's golden check, 69 with AG7-IMPORTCASE's case-import, 70 with RQ-07's case-links, 71 with RQ-03's open-for-client, 72 with AG11-DOCCHASE's document chase, 73 with AG1-LEAVER's team-handover, 74 with SA1B-KEYDATES's case-status-expiry, 77 with CS-98b's LMIA set-up: case-delivery/corporate setup, summary and step, 78 with AG18-CASE's case-import-target, 79 with CP1-PORTAL-Q's portal questionnaire, 80 with AG18-PEOPLE's case-clients/import-client, 81 with SA1B-VALIDITY's document-validity, 82 with AG17-OFFER's job-offer, 83 with CS-98c's case-delivery/corporate/recruitment, 84 with CS-98c part 2's recruitment-reminders, 85 with SA5-CASE-FIELDS's case-template-records, 86 with CORP-NAV's case-delivery/corporate/employers)
+PASS  CS-W3 census pass (parts 2 to 4): ALLOW only shrinks: 69 at part 1's last count (CS-D1 part 3 and CS-X1 added two on main), 33 after parts 2 and 3, 29 after part 4's queue and notes, 25 after its deadline reminders, 20 after its trust money and money reports, 15 after its documents, 9 after clients and access, 4 after export and Studio (54 PROVEN, 11 SETS_FIRM), 55 PROVEN with PF-11x's firm-sections, 3 after CS-W4 part 3c (health), 0 after CS-W4 part 3b (party-search PROVEN, 56; form-library and where-used read no case table), 12 SETS_FIRM with PL-2's golden check, 57 PROVEN with AG7-IMPORTCASE's case-import, 58 with RQ-07's case-links, 59 with RQ-03's open-for-client, 13 SETS_FIRM with AG11-DOCCHASE's document chase, 60 PROVEN with AG1-LEAVER's team-handover, 61 with SA1B-KEYDATES's case-status-expiry, 64 with CS-98b's three LMIA set-up files, 65 PROVEN with AG18-CASE's case-import-target, 66 with CP1-PORTAL-Q's portal questionnaire, 67 with AG18-PEOPLE's case-clients/import-client, 68 with SA1B-VALIDITY's document-validity, 69 with AG17-OFFER's job-offer, 70 with CS-98c's recruitment, 14 SETS_FIRM with CS-98c part 2's recruitment-reminders, 71 PROVEN with SA5-CASE-FIELDS's case-template-records, 72 with CORP-NAV's employers; no file is on two lists
+PASS  CS-W3 census pass (part 2): no PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file sets its firm (withFirm)
+PASS  CS-W3 census fail (part 2): a start-up entry or a detached run added to a PROVEN file would be caught (the same test on a changed copy of runtime.ts)
+PASS  CS-W3 census fail (part 4, review r1 I1): a command-line main block added to a PROVEN file would be caught (the same test on a changed copy of runtime.ts)
+PASS  CS-W3 census fail: a new case-side file with an unscoped case query, not on the list, fails the census
+PASS  CS-W3 (setup): a case of each Sample firm opens before the walls
+PASS  CS-W3 (setup): the walls are on (7 case-side tables forced), and as xr_app with no firm set the cases read nothing
+PASS  CS-W3 DW1 pass: with the walls on, the firm's officer lists and reads the firm's case, and the solo representative theirs
+PASS  CS-W3 DW1 fail: the other firm's case is 404 ("No such case.") and never in the list
+PASS  CS-W3 DW1 fail: a person with no firm gets the door's 403 (NO_FIRM) on the case list, never an empty 200
+PASS  CS-W3 DW1 pass: with the walls on, the officer opens a case (the first write, party, goes through: the spike's cause 1 is gone)
+PASS  CS-W3 DW3 pass: the client reaches their own case with the walls on, and a route with no case in its path passes the door for their one firm (the handler's own answer, as today)
+PASS  CS-W3 DW3 fail: another person's case is still 404
+PASS  CS-W3 DW9 pass: with the walls on, "Send to …" and "Send me a code" work for the link's own case (PF-19r reads the case after the door set its firm)
+PASS  CS-W3 DW2 pass: the link session reads its own person's questions with the walls on
+PASS  CS-W3 DW2 fail: the session never reaches another firm's case (404), an unknown token is 404 and an unknown session 401, as today
+PASS  CS-W4 part 2 pass (demo inbox): the link's emails were listed with demo_message walled (token and code read), and the case's firm got case.demo.inbox lines
+PASS  CS-W4 part 2 fail (demo inbox): an address with no message lists nothing and writes no firm's line; as xr_app with no firm, demo_message reads nothing
+PASS  CS-W3 DW4 pass: 100 interleaved requests of the two firms each read their own firm's case (a swapped firm would read 404 under the walls)
+PASS  CS-W3 DW4 fail: interleaved requests for the other firm's case are each 404, never one that slipped through
+PASS  CS-W3 DW10 pass: with the walls on, the audit line of adding a person (a case route) carries its case id (core.ts caseIdOf reads the case as the door's firm)
+PASS  CS-W3 DW10 fail: the same read with no firm set finds no case (what caseIdOf would get without the door, so the line would lose its case id)
+PASS  CS-W3 DW3 fail (ruling 1): a client whose cases are in two firms gets 409 on a route with no case in its path, never an empty or mixed 200
+PASS  CS-W3 DW3 fail (bk3 BR-1): a client with cases in two firms asking the case list for their own, another client's or no one's cases gets 403 each time, never 409, never a list
+PASS  CS-W3 DW3 fail (bk3 BR-1): the refusal is word for word the same whether or not the cases asked for exist or are the client's (no hint)
+PASS  CS-W3 DW3 pass (ruling 1): that client still opens each of their cases by its own address
+PASS  CS-W3 DW5 pass (cases): with the walls on, every cases read answers for the firm's own case (200, or its own 409) (runtime, case-changes, team, case-stages, earlier-facts, employer-link, assessments)
+PASS  CS-W3 DW5 fail (cases): the same reads of the other firm's case are each 404, never its rows
+PASS  CS-W3 DW5 pass (forms): with the walls on, every forms read answers for the firm's own case (200, or its own 409) (fill-case, case-filings, filing-changes)
+PASS  CS-W3 DW5 fail (forms): the same reads of the other firm's case are each 404, never its rows
+PASS  CS-W3 DW5 pass (review): with the walls on, every review read answers for the firm's own case (200, or its own 409) (review-rounds, findings, filing-record, release-update)
+PASS  CS-W3 DW5 fail (review): the same reads of the other firm's case are each 404, never its rows
+PASS  CS-W3 DW5 pass (evidence-links): with the walls on, every evidence-links read answers for the firm's own case (200, or its own 409) (case-checklist, case-documents, document-review-counts, case-prepare, person-link)
+PASS  CS-W3 DW5 fail (evidence-links): the same reads of the other firm's case are each 404, never its rows
+PASS  CS-W3 DW5 pass (cases): an undo on the firm's own case reaches the case with the walls on (its own answer, never 404 or a server error; case-changes)
+PASS  CS-W3 DW5 fail (cases): an undo on the other firm's case is 404
+PASS  CS-W3 part 4 (setup): the queue, notes and deadline walls are on (5 more tables forced), and as xr_app with no firm set they read nothing
+PASS  CS-W3 part 4 pass (notes): with the walls on, the firm's officer adds a note on its own case and client, and reads the notes, the people and the note's versions (case-notes/service)
+PASS  CS-W3 part 4 fail (notes): the other firm's case and client notes are 404 both ways, and a note added on, or a pin of, the other firm's case is 404 and writes nothing
+PASS  CS-W3 part 4 pass (notes): with the walls on, the case's client reads its client-visible note on their case (clientNotesOf), and not the internal one
+PASS  CS-W3 part 4 pass (timelines): with the walls on, the case timeline and the person's timeline read for the firm's own case and client, and show the notes just added: the case note on both (the person's through its case part, with the case id) and the client note on the person's (case-notes/timeline, person-timeline)
+PASS  CS-W3 part 4 fail (timelines): the other firm's case timeline and person timeline are 404 both ways
+PASS  CS-W3 part 4 pass (queue): with the walls on, the firm's Unassigned cases list its own case with no officer, with its client's name and its government step's due date read under the walls, and only its own firm's cases (case-queue)
+PASS  CS-W3 part 4 fail (queue): the other firm never sees that case in its list, and its Take it on it is 404 and makes no officer
+PASS  CS-W3 part 4 pass (queue): Take it by the firm's officer makes them the case officer with the walls on (one team row, in the case's firm)
+PASS  CS-W3 part 4 pass (deadlines): with the walls on, each firm's officer records a government step on its own case and the firm reads it back (features/case-milestones)
+PASS  CS-W3 part 4 fail (deadlines): the other firm's steps are 404 both ways, and a step recorded on, or a cancel of, the other firm's case is 404 and writes nothing
+{"time":"2026-12-19T02:06:42.162Z","level":"info","event":"platform_bypass","use":"case_deadlines.sweep_list","method":"none"}
+PASS  CS-W3 part 4 pass (reminders sweep): run as xr_app with unscoped queries walled, the sweep arms both firms' steps, those reached through its own list included (written with no event), each armed as its own case's firm (case-deadlines/reminders)
+PASS  CS-W3 part 4 pass (reminders sweep): the list crossed the walls on its declared use, with one more platform.bypass line in each firm's trail
+{"time":"2026-12-19T02:06:42.281Z","level":"info","event":"platform_bypass","use":"case_deadlines.sweep_list","method":"none"}
+{"time":"2026-12-19T02:06:42.291Z","level":"warn","event":"case_deadlines_sweep_firm_skipped","firmId":"7b2d876a-dcca-4804-8f89-05a21c8da88f","reason":"bypass_not_recorded"}
+PASS  CS-W3 part 4 fail (reminders sweep, breaker F1): when firm B's bypass line cannot be written, firm B is skipped (nothing armed for its cases), firm A still is, and the run fails
+PASS  CS-W3 part 4 fail (reminders sweep): no reminder is ever armed with no firm or in another firm's scope (what main's sweep would do under the walls: its list query as xr_app with no firm reads no case)
+{"time":"2026-12-19T02:06:42.384Z","level":"info","event":"platform_bypass","use":"case_deadlines.at_risk_list","method":"none"}
+PASS  CS-W3 part 4 pass (at-risk sweep): run as xr_app with unscoped queries walled, the sweep marks each firm's passed step at risk, in that step's own firm, and writes a platform.bypass line in each firm's trail (case-deadlines/at-risk)
+PASS  CS-W3 part 4 pass (at-risk list): each firm's At-risk list answers with the walls on and shows its own case (features/case-at-risk)
+PASS  CS-W3 part 4 fail (at-risk list): neither firm's list shows the other firm's case
+PASS  CS-W3 part 4 pass (one case's marks): each firm reads its own case's mark, with the walls on (features/case-at-risk, PF-121 part 2)
+PASS  CS-W3 part 4 fail (one case's marks): the other firm's case is the one 404 and shows no mark
+{"time":"2026-12-19T02:06:42.595Z","level":"info","event":"platform_bypass","use":"case_deadlines.at_risk_list","method":"none"}
+PASS  CS-W3 part 4 fail (at-risk sweep): a second sweep, run through asJob as PlatformJobs runs it (no use is named after its queue, so only the listing is on the bypass), marks nothing again (one mark per step, never a second firm's)
+PASS  CS-W3 part 4 (setup, money): both test firms answer trust Yes, and each test case's client is linked to its own firm's front-office person
+PASS  CS-W3 part 4 pass (trust deposit): with the walls on, each firm's owner records a trust deposit on its own case for that case's client, and the entry carries the case (client-money/trust/service, visibility-adapter)
+PASS  CS-W3 part 4 fail (trust deposit): a deposit naming the other firm's case is 404 both ways and writes nothing
+PASS  CS-W3 part 4 pass (party search): with the walls on, each firm finds its own case's client by name, found only through the case's link (client-money/reads/parties)
+PASS  CS-W3 part 4 fail (party search): neither firm finds the other firm's client
+PASS  CS-W3 part 4 pass (dashboard): with the walls on, "Fees billed" for the day narrowed to the file owner counts the invoice on their case, in each firm (client-money/reports/metrics)
+PASS  CS-W3 part 4 fail (dashboard): narrowed to a person with no part in that case the figure answers and holds none of it, and narrowed to the other firm's staff each firm's figure answers and holds nothing of the other firm's
+PASS  CS-W3 part 4 pass (export): with the walls on, each firm's trust ledger export is built by the job in its own firm and names its own case's number on the deposit's row (client-money/reports/exports)
+PASS  CS-W3 part 4 fail (export): neither firm's export holds the other firm's deposit, and the other firm's export id is 404
+PASS  CS-W3 part 4 fail (money): the same case reads with no firm set find nothing (the case link of firm A's case, and user-O's cases as file owner)
+PASS  CS-W3 part 4 (setup, documents): the document walls are on (3 more tables forced), and as xr_app with no firm set they read nothing
+PASS  CS-W3 part 4 pass (documents, client link): with the walls on, each firm's person sends, opens and consents to their own link, and uploads a file for their own line through the CLIENT_LINK door: one case_document on the line, in the case's own firm (documents/client-link-door, features/case-document-door)
+PASS  CS-W3 part 4 pass (documents, client link): each person's link lists their own line with the walls on (GET /api/link/documents, features/case-document-door)
+PASS  CS-W3 part 4 fail (documents, client link): neither firm's link lists the other's line, and an upload naming the other firm's line is 404 both ways and stores nothing
+PASS  CS-W3 part 4 pass (documents, reads): each firm's owner reads its own document's "Read by" list (the document named back) and its file check answers for it with the stored file's sha256 (case-document-reads)
+PASS  CS-W3 part 4 fail (documents, reads): the other firm's document is 404 on both routes, both ways, and never named
+PASS  CS-W3 part 4 pass (documents, re-upload ask): run as xr_app in the scan job's firm, each firm's quarantined document asks its own person again, at their own link's address, in that firm (documents/reupload-ask)
+PASS  CS-W3 part 4 fail (documents, re-upload ask): firm A's document asked for in firm B's job (either firm named in the event) or with no firm finds no document and asks no one
+PASS  CS-W3 part 4 pass (documents, keep period): with the walls on, each firm's owner lists its own closed case past the keep period, holding the uploaded document (documents/keep-period)
+PASS  CS-W3 part 4 fail (documents, keep period): neither firm's list holds the other firm's case or document
+{"time":"2026-12-19T02:07:30.108Z","level":"info","event":"platform_bypass","use":"job:case_documents.keep_period_weekly","method":"none"}
+PASS  CS-W3 part 4 pass (documents, keep period weekly): run as xr_app on its declared use, the weekly run queues each firm's reminder, keyed and carrying that firm, with a platform.bypass line in each firm's trail
+PASS  CS-W3 part 4 pass (documents, keep period reminder): called with no job scope, each firm's reminder tells its own owner about its own past case, in its own firm (remind's withFirm)
+PASS  CS-W3 part 4 fail (documents, keep period reminder): no reminder names the other firm's case to a firm's staff, and the closed cases read with no firm read nothing (what remind would get without its firm)
+PASS  CS-W3 part 4 (setup, clients and access): case_task and review_finding are walled too (2 more tables forced), and as xr_app with no firm set they read nothing while the owner reads each firm's row
+PASS  CS-W3 part 4 pass (reports): with the walls on, each firm's owner reads its open cases by stage and its open review findings, each equal to the owner's own count of that firm's rows and above zero (case-reports, case-access)
+PASS  CS-W3 part 4 fail (reports): neither firm's figures hold the other's (neither equals both firms' counts together)
+PASS  CS-W3 part 4 pass (task hosts, badge): with the walls on, firm A's owner's badge counts its own unassigned cases, equal to the owner's count of firm A's and above zero (case-tasks-host unassignedCases)
+PASS  CS-W3 part 4 fail (task hosts, badge): firm B's owner's badge never counts firm A's unassigned case
+PASS  CS-W3 part 4 pass (task hosts): with the walls on, a task on firm A's own case and on its own client is named from the walled rows ("<case number> · <client>", the client's name) and linked to them (case-tasks-host cases, clients)
+PASS  CS-W3 part 4 fail (task hosts): a task on firm B's case or client, asked by firm A, is refused (404) and names nothing of B's
+PASS  CS-W3 part 4 pass (task hosts, after-filing items): with the walls on, each firm's case officer's My Tasks lists the after-filing item of its own case (case-tasks-host afterFiling, case_task walled)
+PASS  CS-W3 part 4 fail (task hosts, after-filing items): neither officer's list holds the other firm's item
+PASS  CS-W3 part 4 (setup, clients): as the app with no firm, the clients waiting for their link read nothing (so only a bypass use can list them)
+{"time":"2026-12-19T02:07:31.696Z","level":"info","event":"platform_bypass","use":"cases.prospect-won.catch-up","method":"none"}
+{"time":"2026-12-19T02:07:31.815Z","level":"info","event":"platform_bypass","use":"case_clients.link_waiting","method":"none"}
+PASS  CS-W3 part 4 pass (clients, catch-up): with the walls on, one poll lists the won prospects on its bypass use and makes each a linked client in its own firm (the person asked for in that firm), with a platform.bypass line in each firm's trail (case-clients/live, prospect-won)
+PASS  CS-W3 part 4 pass (clients, link jobs): the same poll lists the waiting clients on case_clients.link_waiting and queues each firm's link job with that firm, keyed on its waiting client, with a platform.bypass line in each firm's trail (case-clients/live)
+PASS  CS-W3 part 4 fail (clients, link jobs): no job is queued on the bypass or in a firm other than its own, and none names the other firm's client
+{"time":"2026-12-19T02:07:31.933Z","level":"info","event":"platform_bypass","use":"cases.prospect-won.catch-up","method":"none"}
+PASS  CS-W3 part 4 fail (clients, link jobs): a second poll within the check's wait lists nothing again (no job, no new line): the list runs at most once each CASE_CLIENT_LINK_CHECK_MS, not every poll
+{"time":"2026-12-19T02:07:31.936Z","level":"info","event":"platform_bypass","use":"cases.prospect-won.catch-up","method":"none"}
+{"time":"2026-12-19T02:07:31.938Z","level":"info","event":"platform_bypass","use":"case_clients.link_waiting","method":"none"}
+{"time":"2026-12-19T02:07:31.946Z","level":"warn","event":"case_clients_link_firm_skipped","firmId":"7b2d876a-dcca-4804-8f89-05a21c8da88f","reason":"bypass_not_recorded"}
+{"time":"2026-12-19T02:07:31.963Z","level":"error","event":"won_prospect_poll_failed","error":{"errorName":"BypassNotRecorded","status":500,"frames":["at touchFirm (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts:350:40)","at process.processTicksAndRejections (node:internal/process/task_queues:103:5)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts:398:49)","at async Proxy._transactionWithCallback (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:859:18)","at async touchEachFirm (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts:398:11)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-clients/live.ts:109:35)","at async <anonymous> (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts:303:87)","at async ProspectWonPoll.run (/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-clients/live.ts:107:23)"]}}
+PASS  CS-W3 part 4 fail (clients, link jobs): when firm B's platform.bypass line cannot be written, firm B's link job is not queued, firm A's still is, B's skip is logged and the run fails
+{"time":"2026-12-19T02:07:32.032Z","level":"info","event":"platform_bypass","use":"cases.prospect-won.catch-up","method":"none"}
+PASS  CS-W3 part 4 pass (clients, the command's each): run as the command runs it, the catch-up writes exactly one catch-up line per firm (firm A's two prospects, one line) and makes each prospect a client in its own firm, the person asked for in that firm (case-clients/prospect-won commandEach, review r2 R2-1)
+PASS  CS-W3 part 4 fail (clients, the command's each): outside the bypass use it writes no line and still runs the work only as the named firm
+PASS  CS-W3 part 4 pass (clients, the catch-up's command): the command lists on its declared use, writes a catch-up line to firm A's trail, and tries firm A's won prospect in firm A (case-clients/prospect-won, review r1 I1)
+PASS  CS-W3 part 4 pass (clients, link job): with the walls on, firm A's link job, in firm A, links firm A's waiting client (case-clients/client-link)
+PASS  CS-W3 part 4 fail (clients, link job): a job in firm A naming firm B links nothing (the walls hide B's clients), and firm B's client still waits
+PASS  CS-W3 part 4 pass (clients, link job): firm B's own job, in firm B, then links its client
+PASS  CS-W3 DW6 pass: with the walls on, each firm's form copy, queued side by side, is generated by the in-process queue in its own case's firm
+PASS  CS-W3 DW5 pass (review): a review run's plan is read for the firm's own case with the walls on (review-runs)
+PASS  CS-W3 DW5 fail (review): the other firm's case has no review plan (404)
+PASS  CS-W3 DW6 pass (the queue's step): a job runs in its case's firm, not in the firm of the request that started the drain
+{"time":"2026-12-19T02:07:34.904Z","level":"warn","event":"form_copy_no_firm","copyId":"00000000-0000-4000-8000-000000000901"}
+PASS  CS-W3 DW6 fail: a job whose case has no firm never runs, and its copy is marked failed (fill_copy_no_case_firm, NO_CASE_FIRM's words; CS-W4 part 3c)
+PASS  CS-W3 DW6 fail (the real lookup): case_firm_of_case gives no firm for an unknown case and the case's own firm for a known one
+PASS  CS-W3 part 4 (setup, export and Studio): the export and Studio walls are on (14 more tables forced, case_document possibly by the documents part), and as xr_app with no firm set they read nothing
+PASS  CS-W3 part 4 pass (person export): with the walls on, each firm's person export is built by the job in its own firm, and its case-side part holds that person's case (case-export/exporter)
+PASS  CS-W3 part 4 fail (person export): neither package holds the other firm's case, and an export of the other firm's person is 404 both ways
+PASS  CS-W3 part 4 pass (dashboard): with the walls on, each firm's "Open cases by stage" counts every open case of its own firm (case-reports)
+PASS  CS-W3 part 4 fail (dashboard): neither firm's figure holds the other firm's cases, and the same read with no firm set counts nothing
+PASS  CS-W3 part 4 pass (case count): with the walls on, the count on a transaction in the firm's scope (the case opening's and the downgrade check's shape) is that firm's whole active count (case-count)
+PASS  CS-W3 part 4 fail (case count): asked for the other firm's key inside a firm's scope it counts nothing, and with no firm set it counts nothing
+PASS  CS-W3 part 4 pass (case count, plan change): the downgrade check in the firm's scope names the firm's own active cases as used (PlanBookings.conflicts)
+PASS  CS-W3 part 4 fail (case count, plan change): the same check given the other firm's key in firm A's scope names no case in use
+PASS  CS-W3 part 4 pass (case count, system console): with the walls on, the console's figure for each firm is that firm's own active count, read on the declared FIRM_READ use with a platform.bypass line in that firm's trail (SystemFirms.one)
+PASS  CS-W3 part 4 fail (case count, system console): neither firm's figure is the two firms' sum, and a firm's own staff session cannot read the console (refused, no figures)
+PASS  CS-W3 part 4 pass (opening stages): with the walls on, a new case's CURRENT stage is written in its firm and listed for its firm's officer (routes-data writeOpeningStages)
+PASS  CS-W3 part 4 fail (opening stages): the other firm's representative gets 404 for that case's stages, and with no firm set the stage reads nothing
+PASS  CS-W3 part 4 pass (Sample validated copies): in the case's firm, each case's generated copies are read with their person's name (sample-validated copiesWithHash)
+PASS  CS-W3 part 4 fail (Sample validated copies): the same read in the other firm's scope, or with no firm set, finds no copy
+PASS  CS-W3 part 4 pass (finished story's validated file): called as the checkpoint calls it, with no firm set, it reads the case's copy in the case's own firm (sample-validated storyValidatedFile)
+PASS  CS-W3 part 4 fail (finished story's validated file): for a case that does not exist it finds no firm and no copy
+PASS  CS-W3 part 4 pass (activity feed): with the walls on, each firm's case officer sees the lines of its own firm's case (studio Studio.activity, which reads the firm's cases in that firm)
+PASS  CS-W3 part 4 fail (activity feed): neither officer sees a line of the other firm's case
+PASS  CS-W3 DW11 pass (CS-W4 part 3b, party-search): with the four case tables walled, each firm's officer finds its own case by its number through the find door
+PASS  CS-W3 DW11 fail (CS-W4 part 3b, party-search): searched by the other firm's case number, neither firm's officer is ever given the other firm's case (numbers are per firm, so the same number may find its own)
+PASS  CS-W3 W1 pass: with the walls on, both Sample firms side by side open a case, add a person, answer, have the person answer by link, read readiness and close it
+PASS  CS-W3 W1 fail: one firm's officer never reads the other firm's journey case (404)
+PASS  CS-W3 DW7 fail (why part 3): the reset's old way, one transaction with no firm, deletes no case at all with the walls on (it would leave every case)
+PASS  CS-W3 DW7 pass (setup): the fixture firm's case is on the demo's real Visitor visa combination
+PASS  CS-W3 DW7 fail (Lead 19's (A)): with another firm's case in the demo workspace, the reset answers 409 in plain words and every case, person, release and combination is still there
+PASS  CS-W3 DW7 fail: the count reads past the walls only as a count: the lookup is the one definer function, and xr_app alone sees no fixture case
+PASS  CS-W3 DW7 pass: with the fixture case removed, the demo reset runs per Sample firm and deletes every Sample case and person
+PASS  CS-W4 part party DW7 pass and fail (review r1 Important 1, breaker r1 M1): a person with no firm (with a name answer) in the demo workspace, which the walled app role cannot see, is deleted by the reset on its named bypass step with a trail line, and the reset does not fail
+PASS  CS-W3 DW7 fail: the fixture firm's person in the same workspace, and its case in another workspace, are still there
+
+166/166 passed
