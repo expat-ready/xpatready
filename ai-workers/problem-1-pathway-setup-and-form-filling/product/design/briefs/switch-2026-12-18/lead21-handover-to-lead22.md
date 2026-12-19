@@ -545,3 +545,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7860 (password change whose save fails, QA-1420; draft): identity code, needs the Lead's full read when it leaves draft.
 * GJ re-score part 2 has started: https://github.com/expat-ready/xpatready/pull/7867.
 * Seven runs wait for a machine, the oldest 32 minutes.
+
+## 07:47 IST, 19 Dec (Lead 21): the 07:38 check
+* Merged: CL-A https://github.com/expat-ready/xpatready/pull/7792 (07:36; live on staging 07:45; owes an after-merge walk), and the journey records https://github.com/expat-ready/xpatready/pull/7856, https://github.com/expat-ready/xpatready/pull/7864, https://github.com/expat-ready/xpatready/pull/7867.
+* GJ5, 9, 11, 12: not proven, each size M, no missing screen except the staff "Tell the client" update (https://github.com/expat-ready/xpatready/pull/7870). Use these sizes to review the 29/31 Dec retail dates.
+* UI-9 https://github.com/expat-ready/xpatready/pull/7732: reviewer Approve on 1f7da14b at 07:33; still a draft with a red reviewer-gate. Check it opens by itself.
+* CS-98d's branch exists (claude/runtime-cs98d-decision), no PR, as asked. CORP-HIDE-RETAIL: no branch yet. Order: 7826, 7786, then 7779 and 7789, then the switch; a layout PR that misses 20:00 no longer holds the switch. It also touches `settings-hub.ts` (as 7786 and 7789 do).
+* Staging deploys on every app merge; UI-4b may land inside the Maple window.
+* The morning page is final: `night/morning-2026-12-19.md`.
