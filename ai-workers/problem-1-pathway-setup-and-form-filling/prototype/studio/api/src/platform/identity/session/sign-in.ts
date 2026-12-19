@@ -105,6 +105,9 @@ export class LocalSignIn implements SignInPort {
     return { ok: true, step, session: randomBytes(24).toString("base64url"), username: person.staffId, ...(step === "set-up" ? { key: base32(this.secretOf(person.staffId)) } : {}) };
   }
   async code(a: { username: string; step: Step }, code: string): Promise<CodeAnswer> {
+    // TEAM-RESET-TWO-STEP break m1: a code-step attempt begun before an Owner or Admin reset the person ends with the
+    // reset (start again: the next sign-in asks for set-up), as the passkey door refuses a reset person (passkey-door.ts).
+    if (a.step === "code" && this.wasReset(a.username)) return { ok: false, why: "expired" };
     const s = this.secretOf(a.username), at = Math.floor(this.now() / 30_000), last = this.used.get(a.username) ?? -1;
     const hit = [at - 1, at, at + 1].find((t) => t > last && sameText(totp(s, t), code));
     if (hit === undefined) {

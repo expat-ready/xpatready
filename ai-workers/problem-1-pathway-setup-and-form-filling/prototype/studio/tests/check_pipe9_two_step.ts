@@ -126,7 +126,7 @@ async function main(): Promise<number> {
   await roomInStep();
   const p3 = await password(email);
   const oldStillWorks = p3.body?.step === "code" && (await answer(p3.body?.attempt, await code(key))).status < 300;
-  console.log(`KNOWN (not counted; row for the Lead): after the reset, the next sign-in asks for ${p3.body?.step ?? "?"}, and the old authenticator ${oldStillWorks ? "STILL signs in on the local stand-in (it derives the same key again; Cognito issues a new one)" : "no longer signs in"}`);
+  console.log(`KNOWN (not counted; row for the Lead): after the reset, the next sign-in asks for ${p3.body?.step ?? "?"}, and the old authenticator ${oldStillWorks ? "STILL signs in on the local stand-in (it derives the same key again; Cognito issues a new one)" : p3.body?.step === "set-up" ? "still finishes that set-up on the local stand-in, which shows the same key again (Cognito issues a new one)" : "no longer signs in"}`);
   return fail;
 }
 

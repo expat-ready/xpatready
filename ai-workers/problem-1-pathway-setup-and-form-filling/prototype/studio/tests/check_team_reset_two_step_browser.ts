@@ -12,6 +12,9 @@
 //        and "Finish set-up"), where before the reset it asked for a code;
 //   RT4  permissions: a Case Officer sees no button (Team itself is refused to them) and the door refuses them (403); an Admin sees
 //        no button on an Owner's panel and nobody on their own; the door refuses the Admin on an Owner (403);
+//   RT3b a code-step attempt begun before the reset is refused after it (401 ATTEMPT_EXPIRED; break m1);
+//   RT3c finishing set-up again clears the reset: the sign-in after it asks for a code only (review Nit 1);
+//   RT6  three clicks in one instant send one reset (break m3);
 //   RT5  axe-core WCAG 2.2 A/AA: no serious or critical violation with the dialog open at 1440 and 375; no page error.
 // The check fails with the button removed (RT1 cannot find [data-reset-two-step]: run in the PR body).
 // Sample firm and Sample people only. US$0, no model call; live AI off. Run from prototype/:
@@ -46,6 +49,13 @@ const local = async (actorId: string): Promise<string> => {
 };
 const now = () => Math.floor(Date.now() / 1000);
 /** Waits until at least 8 seconds are left in the current 30-second step, so a code made now is still good on arrival. */
+let lastStep = -1;
+/** otplib's code for `key` in a 30-second step after the last one this run used (the stand-in takes each step once), with room left in it. */
+const freshCode = async (key: string) => {
+  while (Math.floor(now() / 30) <= lastStep || 30 - (now() % 30) < 8) await new Promise((r) => setTimeout(r, 1000));   // Flaky-reason: TOTP steps are 30 seconds: waits for the clock, not for a retry
+  lastStep = Math.floor(now() / 30);
+  return generate({ secret: key, epoch: now() });
+};
 const roomInStep = async () => { const left = 30 - (now() % 30); if (left < 8) await new Promise((r) => setTimeout(r, (left + 1) * 1000)); };   // Flaky-reason: TOTP codes live in 30-second steps: wait out the end of a step
 
 // ------------------------------------------------------------------------------------------------ the copy: Sample people
@@ -57,7 +67,7 @@ const person = (key: string, role: string) => {
   rawSql(`insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), '${FA}', '${id}', '${role}', 'seed:trst')`);
   return { id, email, name: `Sample ${key} ${tag}`, actor: `trst-${key}-${tag}` };
 };
-const X = person("colleague", "CASE_OFFICER"), Y = person("other", "CASE_OFFICER");
+const X = person("colleague", "CASE_OFFICER"), Y = person("other", "CASE_OFFICER"), Z = person("thrice", "CASE_OFFICER");
 const idOf = (actor: string) => sql(`select id from platform_staff where actor_id = '${actor}' and firm_id = '${FA}'`);
 const OWNER = idOf("user-R"), ADMIN = idOf("user-F"), OFFICER = idOf("user-O");
 const audits = (id: string) => Number(sql(`select count(*) from audit_event where action = 'platform.staff.two_step_reset' and entity_key = '${id}'`));
@@ -67,7 +77,7 @@ ok("setup: the Sample firm, its Owner, Admin and Case Officer, and two new Sampl
 // The colleague sets up two-step through the real doors (otplib's code from the key shown), so the reset has something to reset.
 const setUp = await api(null, "/platform/session/sign-in", "POST", { email: X.email, password: LOCAL_SAMPLE_PASSWORD });
 await roomInStep();
-const first = await api(null, "/platform/session/sign-in/code", "POST", { attempt: setUp.body?.attempt, code: await generate({ secret: setUp.body?.key, epoch: now() }) });
+const first = await api(null, "/platform/session/sign-in/code", "POST", { attempt: setUp.body?.attempt, code: await freshCode(setUp.body?.key) });
 const xToken = first.body?.token as string | undefined;
 const before = await api(null, "/platform/session/sign-in", "POST", { email: X.email, password: LOCAL_SAMPLE_PASSWORD });
 ok("setup: the colleague set up two-step (otplib's code signs in) and their next sign-in asks for a code only",
@@ -137,6 +147,15 @@ try {
   const setUpShown = { step, key: await s.locator("[data-set-up-key]").count(), finish: await s.getByRole("button", { name: "Finish set-up" }).count() };
   ok("RT3 (R1.5): the colleague's next sign-in on the sign-in page asks to set up two-step again (the key and Finish set-up); before the reset it asked for a code only",
     before.body?.step === "code" && setUpShown.step === "set-up" && setUpShown.key === 1 && setUpShown.finish === 1, setUpShown);
+  // RT3b (break m1): the code-step attempt begun before the reset (`before`) ends with it, old key or not
+  const late = await api(null, "/platform/session/sign-in/code", "POST", { attempt: before.body?.attempt, code: await freshCode(setUp.body?.key) });
+  ok("RT3b (break m1): a sign-in begun before the reset cannot finish after it with the old authenticator (401 ATTEMPT_EXPIRED, no token)", late.status === 401 && late.body?.code === "ATTEMPT_EXPIRED" && !late.body?.token, late);
+  // RT3c (review Nit 1): finishing set-up again clears the reset: the sign-in after it asks for a code only
+  const again = await api(null, "/platform/session/sign-in", "POST", { email: X.email, password: LOCAL_SAMPLE_PASSWORD });
+  const done2 = await api(null, "/platform/session/sign-in/code", "POST", { attempt: again.body?.attempt, code: await freshCode(again.body?.key) });
+  const next = await api(null, "/platform/session/sign-in", "POST", { email: X.email, password: LOCAL_SAMPLE_PASSWORD });
+  ok("RT3c (R1.5): finishing set-up again signs in, and the sign-in after it asks for a code only (the reset is cleared, never set-up forever)",
+    again.body?.step === "set-up" && typeof done2.body?.token === "string" && next.body?.step === "code", { again: again.body?.step, done2: done2.status, next: next.body?.step });
 
   // RT4: permissions
   const tOfficer = await local("user-O"), tAdmin = await local("user-F");
@@ -155,6 +174,14 @@ try {
   const m = await tab(await local("user-R"), 375); await panel(m, Y.id); await m.locator("[data-reset-two-step]").click(); await m.getByRole("dialog").waitFor();
   const v = [...shot1440, ...await axe(m, "the reset dialog at 375")];
   ok("RT5 (WCAG 2.2): axe-core finds no serious or critical violation with the dialog open at 1440 and 375; no page error", v.length === 0 && errs.length === 0, { v, errs });
+
+  // RT6 (break m3): three clicks in the same instant send one reset (one audit line), not three
+  const q = await tab(await local("user-R")); await panel(q, Z.id); await q.locator("[data-reset-two-step]").click(); await q.getByRole("dialog").waitFor();
+  await q.locator("[data-act-verified]").check();
+  const posts: string[] = []; q.on("request", (r) => { if (r.method() === "POST" && /reset-two-step$/.test(r.url())) posts.push(r.url()); });
+  await q.evaluate(() => { const b = document.querySelector<HTMLButtonElement>("[data-act-confirm]")!; b.click(); b.click(); b.click(); });
+  const thrice = await toast(q, RESET_TWO_STEP.done(Z.name));
+  ok("RT6 (break m3): three clicks in one instant send one reset: one request, one audit line", thrice && posts.length === 1 && audits(Z.id) === 1, { thrice, posts: posts.length, audits: audits(Z.id) });
 } catch (e) {
   ok(`the walk ran to the end (${String(e).slice(0, 300)})`, false);
 } finally {

@@ -59,8 +59,9 @@ export const shownName = (s: { displayName: string; status: string }) => (s.stat
 
 /** TEAM-RESET-TWO-STEP (R1.5; brief 2026-12-19-17): who may see "Reset two-step" on a person's panel, by the door's own
  *  rules (api/src/platform/identity/session/service.ts resetTwoStep): the key agent/staff:manage, an Owner or Admin,
- *  never their own, an Owner's only by an Owner, an active person only. The door still decides; this only hides a button
- *  bound to be refused. Words from our own staff's console (modules/system/staff-contract.ts, PF-117). */
+ *  never their own, an Owner's only by an Owner; and, by the brief ("an active person's panel"), an active person only,
+ *  stricter than the door, which refuses only a deactivated person (a suspended one: the PR's Question). The door still
+ *  decides; this only hides a button bound to be refused. Words from our own staff's console (modules/system/staff-contract.ts, PF-117). */
 export function canResetTwoStep(me: { staffId: string; roles: readonly string[]; keys: readonly string[] }, p: { id: string; roles: readonly string[]; status: string }): boolean {
   if (!me.keys.includes("agent/staff:manage") || !(me.roles.includes("OWNER") || me.roles.includes("ADMIN"))) return false;
   if (p.id === me.staffId || p.status !== "ACTIVE") return false;

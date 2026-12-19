@@ -20,12 +20,13 @@ const failed = (e: unknown) => (e instanceof StaffApiError ? e.message : "Could 
 /** One confirmed action: its words, a reason when asked (1-200), and the server's answer. */
 function ActDialog({ act, onClose, run }: { act: Act | null; onClose: () => void; run: (a: Act, reason: string) => Promise<void> }) {
   const [reason, setReason] = React.useState(""), [error, setError] = React.useState<string | null>(null), [busy, setBusy] = React.useState(false), [ticked, setTicked] = React.useState(false);
+  const sending = React.useRef(false);   // TEAM-RESET-TWO-STEP break m3: one send at a time, before `busy` is drawn
   React.useEffect(() => { setReason(""); setError(null); setTicked(false); }, [act]);
-  const go = async () => { if (!act) return; if (act.verify && !ticked) { setError(RESET_TWO_STEP.tickFirst); return; } setBusy(true); setError(null); try { await run(act, reason); } catch (e) { setError(failed(e)); } finally { setBusy(false); } };
+  const go = async () => { if (!act || sending.current) return; if (act.verify && !ticked) { setError(RESET_TWO_STEP.tickFirst); return; } sending.current = true; setBusy(true); setError(null); try { await run(act, reason); } catch (e) { setError(failed(e)); } finally { sending.current = false; setBusy(false); } };
   return (
     <Dialog open={!!act} onOpenChange={(o) => { if (!o) onClose(); }} title={act?.title ?? ""} description={act?.words}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="destructive" busy={busy} onClick={() => void go()} data-act-confirm>{act?.button}</Button></>}>
-      {act?.verify ? <label className="mt-1 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4" checked={ticked} onChange={(e) => setTicked(e.target.checked)} data-act-verified />{act.verify}</label> : null}
+      {act?.verify ? <label className="mt-1 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4" checked={ticked} onChange={(e) => { setTicked(e.target.checked); setError(null); }} data-act-verified />{act.verify}</label> : null}
       {act?.reason ? <Field label="Reason (1 to 200 characters)"><Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} data-act-reason /></Field> : null}
       {error ? <Notice tone="danger" title="Not done" className="mt-3"><span data-act-error>{error}</span></Notice> : null}
     </Dialog>
