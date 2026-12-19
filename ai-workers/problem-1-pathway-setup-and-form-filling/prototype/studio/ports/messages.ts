@@ -33,7 +33,9 @@ export const TemplateKey = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)
 /** MAIL-LOOK (founder, 19 Dec): an email's one action, drawn by the layout as a button whose address is the link shown
  *  under it as a small fallback. The plain-text part is unchanged (it already carries the link); the HTML body leaves out
  *  the text's lines that are only that link's sentence. A label is words on one line; the link is http(s). */
-export const MailAction = z.strictObject({ label: z.string().trim().min(1).max(60).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a label on one line"), url: z.url({ protocol: /^https?$/ }).max(2000) });
+export const MailAction = z.strictObject({ label: z.string().trim().min(1).max(60).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a label on one line"), url: z.string().min(1).max(2000).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a link on one line") });
+// MAIL-LOOK: a link that is not an absolute http(s) address never stops the email: the layout then draws no button and the
+// words keep the link as before (isButtonLink in email-layout.ts), so a misconfigured app address cannot block a sign-up.
 export type MailAction = z.infer<typeof MailAction>;
 const Words = z.strictObject({ subject: z.string().trim().min(1).max(200).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a subject on one line"), text: z.string().min(1).max(100_000), html: z.string().min(1).max(500_000).optional(), action: MailAction.optional() });
 const FromTemplate = z.strictObject({ templateKey: TemplateKey, values: z.record(FieldName, z.string().max(10_000)), language: z.enum(["en", "fr"]).default("en") });
@@ -211,7 +213,7 @@ export function render(outboxId: string, m: AnySend, sender: { name: string; rep
   const base = { outboxId, channel: m.channel, class: m.class, to: normaliseAddress(m.channel, m.address), subject: words.subject, text: words.text };
   if (isPlatformAccount(m)) {
     if (typeof sender !== "string") throw new TypeError("render: a platform account message takes the platform's From address");
-    return { ...base, firmId: null, from: { name: PLATFORM_ACCOUNT_NAME, address: sender }, replyTo: sender, html: layout(PLATFORM_ACCOUNT_NAME, words.subject, words.text, words.html, false), attachments: [] };
+    return { ...base, firmId: null, from: { name: PLATFORM_ACCOUNT_NAME, address: sender }, replyTo: sender, html: layout(PLATFORM_BRAND_NAME, words.subject, words.text, words.html, false), attachments: [] };
   }
   if (typeof sender === "string") throw new TypeError("render: a firm's message takes its firm's sender");
   return {

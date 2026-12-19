@@ -18,15 +18,19 @@ const LOGO = Number.parseInt(T.size.logo, 10);
 const lines = (t: string, style: Record<string, string>) => t.split(/\n{2,}/).map((p, i) => h(Text, { key: i, style }, ...p.split("\n").flatMap((l, j) => j ? [h("br", { key: j }), l] : [l])));
 
 /** MAIL-LOOK: the text the HTML body shows when the email has an action (the button and the fallback under it carry the
- *  link). A line that is the link alone, or a short lead-in to it ("Open your invitation: <link>", at most 40 characters
- *  before it), is left out; a longer sentence ending in the link keeps its words and ends with a full stop ("Set your
- *  password to sign in to <firm> on Expat Ready."). A paragraph left empty goes. The plain-text part keeps every line. */
+ *  link). A line that is the link alone, or a short label for it (LINK_LABEL: "Open your invitation: <link>"), is left
+ *  out; a longer sentence ending in the link keeps its words and ends with a full stop ("Set your password to sign in to
+ *  <firm> on Expat Ready."). A label holding a digit is never dropped, so a code always stays in the words (review N1).
+ *  A paragraph left empty goes. The plain-text part keeps every line. */
+/** MAIL-LOOK: only an absolute http(s) address becomes a button (never javascript:, a path or a bare word). */
+export const isButtonLink = (url: string): boolean => URL.canParse(url) && /^https?:$/.test(new URL(url).protocol);
+const LINK_LABEL = /^[^\d]{0,40}$/u;
 export function bodyWithoutLink(text: string, url: string): string {
   const line = (l: string): string | null => {
-    const at = l.indexOf(url);
-    if (at < 0) return l;
-    const lead = l.slice(0, at).replace(/[\s:]+$/, ""), rest = l.slice(at + url.length).trim();
-    if (rest || lead.length > 40) return `${lead}${rest ? ` ${rest}` : /[.!?]$/.test(lead) ? "" : "."}`.trim() || null;
+    const [before, ...after] = l.split(url);
+    if (!after.length) return l;
+    const lead = before.replace(/[\s:]+$/, ""), rest = after.join(url).trim();
+    if (rest || !LINK_LABEL.test(lead)) return `${lead}${rest ? ` ${rest}` : /[.!?]$/.test(lead) ? "" : "."}`.trim() || null;
     return null;
   };
   return text.split(/\n{2,}/).map((p) => p.split("\n").map(line).filter((l): l is string => l !== null).join("\n")).filter((p) => p.trim()).join("\n\n");
@@ -42,7 +46,7 @@ export async function emailLayout(brand: EmailBrand, words: { subject: string; t
   if (brand.logoUrl) { const w = brand.logoWidth ?? LOGO, ht = brand.logoHeight ?? LOGO; header.push(h(Img, { key: "logo", src: brand.logoUrl, alt: brand.name, width: String(w), height: String(ht), style: { display: "block", width: `${w}px`, height: `${ht}px`, margin: `0 0 ${T.space.smallGap}` } })); }
   header.push(h(Text, { key: "name", style: { margin: "0", fontSize: T.size.title, fontWeight: "bold", color: T.color.text, fontFamily: FONT } }, brand.name));
   const small = { margin: `0 0 ${T.space.smallGap}`, fontSize: T.size.small, lineHeight: T.size.smallLine, color: T.color.muted, fontFamily: FONT };
-  const a = words.html === undefined ? words.action : undefined;
+  const a = words.html === undefined && words.action && isButtonLink(words.action.url) ? words.action : undefined;
   const body = words.html !== undefined ? h("div", { style: p, dangerouslySetInnerHTML: { __html: words.html } })
     : a ? [...lines(bodyWithoutLink(words.text, a.url), p),
       h(Section, { key: "action", style: { margin: `${T.space.smallGap} 0 ${T.space.gap}` } },

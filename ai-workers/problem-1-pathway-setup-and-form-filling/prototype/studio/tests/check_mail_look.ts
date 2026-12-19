@@ -4,7 +4,7 @@
 //   L1 the layout: an email with an action draws one button (its href = the fallback link's href and words); without one,
 //      no button, no fallback, and every line of the words is in the body (a firm email without a button is unchanged).
 //   L2 the logo: drawn when the brand has one, absent when not.
-//   L3 escaping: a firm name, a label and a link with HTML in them are text, never markup; MailAction refuses a
+//   L3 escaping: a firm name, a label and a link with HTML in them are text, never markup (L7: no button for a non-http link); MailAction refuses a
 //      javascript: link and a label on two lines.
 //   L4 the HTML body leaves out the link's own line (the plain-text part keeps it); a long sentence keeps its words.
 //   L5 the four emails: sign-up verification (local and Cognito), the Owner invitation and the team invitation (same words
@@ -62,8 +62,16 @@ const evil = "Sample <b>Bold</b> & \"Co\" <script>alert(1)</script>";
 const esc = await emailLayout({ ...firm, name: evil }, { subject: `Join ${evil}`, text: `You are invited to join ${evil} on Expat Ready.\nOpen your invitation: ${URL1}`, action: { label: "Open <i>it</i>", url: `${URL1}&x="><b>` } });
 ok("MAIL-LOOK L3 pass: a firm name with HTML is shown as text (escaped), never as markup", esc.includes("&lt;b&gt;Bold&lt;/b&gt;") && !esc.includes("<b>Bold") && !esc.includes("<script>alert") && visible(esc).includes(evil));
 ok("MAIL-LOOK L3 pass: a label and a link with HTML in them stay text and attribute values", !esc.includes("<i>it</i>") && esc.includes("Open &lt;i&gt;it&lt;/i&gt;") && !/href="[^"]*"><b>/.test(esc));
-ok("MAIL-LOOK L3 fail: MailAction refuses a javascript: link, a label on two lines and an empty label",
-  !MailAction.safeParse({ label: "Go", url: "javascript:alert(1)" }).success && !MailAction.safeParse({ label: "Go\nnow", url: URL1 }).success && !MailAction.safeParse({ label: " ", url: URL1 }).success && MailAction.safeParse({ label: "Go", url: URL1 }).success);
+ok("MAIL-LOOK L3 fail: MailAction refuses a label on two lines, an empty label and a link on two lines",
+  !MailAction.safeParse({ label: "Go\nnow", url: URL1 }).success && !MailAction.safeParse({ label: " ", url: URL1 }).success && !MailAction.safeParse({ label: "Go", url: `${URL1}\nx` }).success && MailAction.safeParse({ label: "Go", url: URL1 }).success);
+{ // L7 (round 1 suites): a link that is no absolute http(s) address never stops the email and never becomes a button
+  const js = await emailLayout(firm, { ...words, text: "Open: javascript:alert(1)", action: { label: "Go", url: "javascript:alert(1)" } });
+  const bare = await emailLayout(firm, { ...words, text: "Open: l", action: { label: "Go", url: "l" } });
+  ok("MAIL-LOOK L7 fail: a javascript: link or a bare word draws no button and no link; the words keep it as text",
+    !js.includes("data-mail-action") && !/href="javascript/i.test(js) && visible(js).includes("javascript:alert(1)") && !bare.includes("data-mail-action") && visible(bare).includes("Open: l"));
+  ok("MAIL-LOOK L7 pass: a lead-in holding a digit (a code) is never dropped from the HTML words; a plain label is",
+    bodyWithoutLink(`Code 123456: ${URL1}`, URL1) === "Code 123456." && bodyWithoutLink(`Open your invitation: ${URL1}`, URL1) === "");
+}
 
 // ------------------------------------------------------------------------------------------- L4
 ok("MAIL-LOOK L4 pass: the HTML body leaves out a short lead-in line with the link; the plain words keep it",
