@@ -1,0 +1,2 @@
+Tests: tests/check_film_demo_label_browser.ts
+Entry points: FILM-DEMO-LABEL (QA-1392, P-1019): while recording (`useRecording`, `lib/demo-chrome.ts`) the case page says no "Demo release" (the release pill in `cases.tsx`, the release notice and the "What changes for this case" panel in `release-update.tsx`) and the Add a person hint no "Sample names only in the prototype" (its biometrics line stays); recording off, unchanged.
