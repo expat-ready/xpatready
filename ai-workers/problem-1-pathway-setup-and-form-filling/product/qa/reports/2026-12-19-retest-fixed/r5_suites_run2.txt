@@ -1,0 +1,8 @@
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_cp1_upload_state_browser.ts | PASS | 170 s | 16/16 passed |
+| check_c45_supplies_browser.cjs | PASS | 70 s | 29/29 passed |
+| check_c616_privacy_browser.cjs | PASS | 55 s | 52/52 passed |
+| check_c83_review_browser.cjs | PASS | 93 s | 26/26 passed |
+| check_csnt1d_panel_browser.cjs | PASS | 169 s | 56 passed, 0 failed |
+commit 0878e51e98 · only the chosen suites ran (--changed ) · logs in /tmp/claude-0/s/525643341626/scratchpad/r5run2 · copies named rtj2_*, ports +42000

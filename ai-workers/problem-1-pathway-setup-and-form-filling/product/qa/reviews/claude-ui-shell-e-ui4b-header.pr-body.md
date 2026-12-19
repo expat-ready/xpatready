@@ -106,4 +106,7 @@ Breaker: yes (keyboard, focus return, drawer at 390), with the fresh reviewer.
 ## Full CI on 42de993124: `walk j_6` red (main moved it), fixed in 35ea8f2c1f
 * `getByRole("heading", { name: "Leads" })` is a loose match. Since UI-5 merged, the empty unassigned queue draws a second heading, "No unassigned leads", so the match finds two (strict mode). Now matched exactly in j_6 (lines 96, 141), j_26 (lines 93, 160) and j_36. Local walks: j_6 63/0, j_26 18/0, j_36 31/0. `check_fo4_sales_browser.ts` has the same loose match but is green (47/47), so it is left as is.
 
-Batch failures covered: `shard (45)` (merge queue on d12d7aa773: UI-A2's Tasks pill read at 390 in the closed drawer; fixed by opening it with `shell.openPhoneMenu`, UI-A2 7/7) and `walk j_6` (on 42de993124: the loose "Leads" heading match, fixed in 35ea8f2c1f).
+Batch failures covered: `shard (45)` (merge queue on d12d7aa773: UI-A2's Tasks pill read at 390 in the closed drawer; fixed by opening it with `shell.openPhoneMenu`, UI-A2 7/7), `walk j_6` (on 42de993124: the loose "Leads" heading match, fixed in 35ea8f2c1f) and `shard (39)` (merge queue on 42de993124: CORP-HIDE-RETAIL, new on main, read the narrow menu at 390 in the closed drawer; main merged in, and it now opens the drawer with `waitForStaffMenu`, 39/39).
+
+## Merge queue on 42de993124: `shard (39)` red, fixed
+* `check_corp_hide_retail.ts` (CORP-HIDE-RETAIL) came to main after this PR's last main merge. At 390 it waited for the staff menu's rows, which UI-4b puts in the drawer, closed until opened. Main merged in (no conflict); the check opens the drawer first (`shell.waitForStaffMenu`, narrow). CORP-HIDE-RETAIL 39/39, UI-4b header 30/30.
