@@ -4,10 +4,11 @@
 //   B1 (who) the Owner sees one "New invoice"; a person without agent/invoice:create sees no button (and the API answers 403);
 //   B2 (Bill to) typing a client's name finds the client (a won prospect's subject); a prospect that is not won is not found;
 //   B3 (typed draft) pick the client, Start draft → the draft's page; a double click on Start draft makes one draft;
-//   B4 (lines) a typed Fee line is added, with the server's tax and totals; a Government fee line shows no tax control and
-//       says why, and adds no tax (the server's line tax is 0);
+//   B4 (lines, the firm registered for tax) a taxable Fee line gets the server's tax (above 0), an unticked Fee none, and the
+//       totals shown are the server's; a Government fee line shows no tax control, says why, and gets no tax;
 //   B5 (from a signed retainer) its page offers "Make an invoice"; the panel shows its rows and the deposit row's words; Start
-//       draft copies the fee row and not the "On signing" deposit; an unsigned retainer's page offers no "Make an invoice";
+//       draft copies the fee row and not the "On signing" deposit; the deposit's words follow the trust state (trust off:
+//       billed later as a typed line; trust shows: request it from trust, with a link); an unsigned retainer's page offers none;
 //   B6 (to Paid) Issue invoice… → INV-…; Copy pay link; the client pays on the fake rail; the staff invoice reads Paid;
 //   K  keyboard to New invoice and through the panel; axe-core 0 serious; 390 and 1440 px with no sideways scroll.
 // Sample firm only; US$0, no Stripe key or call (the fake rail), live AI off. Screenshots (deviceScaleFactor 1) in
@@ -52,6 +53,10 @@ await seedSampleFirmsFrontOffice(db); await db.$disconnect();
 const A = sql(`select id from platform_firm where key = 'sample-firm'`), run = Date.now().toString(36).slice(-5);
 if (sql(`select count(*) from money_payment_settings where firm_id = '${A}'`) === "0") sql(`insert into money_payment_settings (firm_id, updated_by, updated_at) values ('${A}', 'seed:INVOICE-BUILDER', now())`);
 sql(`update money_payment_settings set operating_details = 'Interac e-Transfer to billing@sample-firm.example (Sample)' where firm_id = '${A}'`);
+// review I2: registered for tax, so a taxable line's rate is the province's (Sample HST), not 0; restored at the end
+const TAX_BEFORE = sql(`select tax_registered::text || '|' || coalesce(tax_number, '') from money_payment_settings where firm_id = '${A}'`);
+sql(`update money_payment_settings set tax_registered = true, tax_number = '123456789RT0001' where firm_id = '${A}'`);
+const restoreTax = () => { const [reg, num] = TAX_BEFORE.split("|"); sql(`update money_payment_settings set tax_registered = ${reg === "true"}, tax_number = ${num ? `'${num}'` : "null"} where firm_id = '${A}'`); };
 // the copy's fake rail pays only for an ACTIVE account (FO-7c2b part 2), as check_fo7s2_pay_browser.ts sets it
 sql(`insert into money_payment_account (firm_id, stripe_account_id, status, charges_enabled, payouts_enabled, updated_at) values ('${A}', 'acct_1SampleInvBuild', 'ACTIVE', true, true, now()) on conflict (firm_id) do update set stripe_account_id = excluded.stripe_account_id, status = 'ACTIVE', charges_enabled = true, payouts_enabled = true, updated_at = now()`);
 const TOWNER = await signIn("user-R");
@@ -70,19 +75,20 @@ const PP = sql(`insert into fo_person (id, firm_id, given_names, family_name, em
 sql(`set session_replication_role = replica; insert into fo_prospect (id, firm_id, number, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, created_by, updated_at) values (gen_random_uuid(), '${A}', 'P-8${Date.now()}', gen_random_uuid(), 'INDIVIDUAL', gen_random_uuid(), '${PP}', '${PP}', 'seed:INVOICE-BUILDER', now())`);
 const staffR = sql(`select id from platform_staff where firm_id = '${A}' and actor_id = 'user-R'`);
 // A retainer fixture (Sample), written as check_fo7w1_retainer_invoice.ts writes it (FO-5's checks prove its own path).
-const retainer = (status: string, rows: { label: string; amount: number; when: string }[]) => {
+const retainer = (status: string, rows: { label: string; amount: number; when: string }[], signer = PB) => {
   const R = sql(`select gen_random_uuid()`), V = sql(`select gen_random_uuid()`), Tm = sql(`select gen_random_uuid()`);
   sql(`set session_replication_role = replica;
-    insert into fo_retainer (id, firm_id, kind, prospect_id, signer_person_id, representative_staff_id, template_id, template_version, template_file_key, status, created_by, updated_at) values ('${R}', '${A}', 'RETAINER', gen_random_uuid(), '${PB}', '${staffR}', '${Tm}', 1, 'retainer-templates/${Tm}/v1.docx', '${status}', 'seed:INVOICE-BUILDER', now());
+    insert into fo_retainer (id, firm_id, kind, prospect_id, signer_person_id, representative_staff_id, template_id, template_version, template_file_key, status, created_by, updated_at) values ('${R}', '${A}', 'RETAINER', gen_random_uuid(), '${signer}', '${staffR}', '${Tm}', 1, 'retainer-templates/${Tm}/v1.docx', '${status}', 'seed:INVOICE-BUILDER', now());
     insert into fo_retainer_version (id, firm_id, retainer_id, n, merge_values, file_key, original_sha256, created_by) values ('${V}', '${A}', '${R}', 1, '{"client.name": "Client B ${NAME}"}', 'retainers/${R}/v1.pdf', repeat('b', 64), 'seed:INVOICE-BUILDER');
     ${rows.map((r, i) => `insert into fo_retainer_fee_row (id, firm_id, version_id, position, label, amount_minor, currency, "when") values (gen_random_uuid(), '${A}', '${V}', ${i + 1}, '${r.label}', ${r.amount}, 'CAD', '${r.when}');`).join("\n")}`);
   return R;
 };
 const RS = retainer("SIGNED", [{ label: "Deposit (Sample)", amount: 50000, when: "ON_SIGNING" }, { label: `Professional fee ${run} (Sample)`, amount: 150000, when: "WHEN_SUBMITTED" }]);
 const RU = retainer("SENT", [{ label: "Fee (Sample)", amount: 10000, when: "WHEN_DONE" }]);
+const RP = retainer("SENT", [{ label: "Fee (Sample)", amount: 10000, when: "WHEN_DONE" }], PP);   // break M1: its signer is a prospect, not won
 const drafts = () => Number(sql(`select count(*) from money_invoice where firm_id = '${A}' and person_id = '${PB}' and issued_at is null`));
 ok("INVOICE-BUILDER setup: a won client, a prospect that is not won, a signed and an unsent retainer, a staff member without the key, the fake rail's account ACTIVE",
-  !!PB && !!PP && !!RS && !!RU && noKeys.length > 0 && !noKeys.includes(CREATE) && sql(`select status from money_payment_account where firm_id = '${A}'`) === "ACTIVE", { NO_ACTOR });
+  !!PB && !!PP && !!RS && !!RU && !!RP && noKeys.length > 0 && !noKeys.includes(CREATE) && sql(`select status from money_payment_account where firm_id = '${A}'`) === "ACTIVE", { NO_ACTOR });
 
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
@@ -130,6 +136,8 @@ try {
   // ---------------------------------------------------------------------------------------------- B3: typed draft, one per double click
   await s.locator("[data-builder-search]").fill(NAME);
   await s.locator(`[data-builder-hit="Client B ${NAME}"]`).click();
+  await s.waitForTimeout(200);
+  ok("INVOICE-BUILDER K pass (review Nit 3): after a client is picked, the focus is on its Change button, not lost", await s.evaluate(() => document.activeElement?.hasAttribute("data-builder-party-change") ?? false));
   const before = drafts();
   await s.locator("[data-new-invoice-create]").dblclick();
   const D1 = await detail(s);
@@ -137,25 +145,29 @@ try {
   ok("INVOICE-BUILDER B3 pass: Start draft opens the new draft's page (Draft, Bill to the client)", (await s.locator("[data-invoice-number]").innerText()) === "Draft" && (await s.locator("[data-bill-to]").innerText()).includes(NAME));
   ok("INVOICE-BUILDER B3 fail: a double click on Start draft makes one draft, not two", drafts() === before + 1, { before, after: drafts() });
 
-  // ---------------------------------------------------------------------------------------------- B4: lines
-  await s.locator("[data-line-description]").fill(`Consultation ${run}`);
-  await s.locator("[data-line-unit]").fill("250.00");
-  await s.locator("[data-line-add]").click();
-  await s.locator('[data-line="FEE"]').waitFor({ timeout: 15_000 });
-  const d1 = (await api(TOWNER, "GET", `${M}/invoices/${D1}/detail`)).body?.invoice;
-  const totalShown = await s.locator("[data-total]").innerText();
-  ok("INVOICE-BUILDER B4 pass: a typed Fee line is added (CAD 250.00), and the total shown is the server's",
-    d1?.lines?.length === 1 && d1.lines[0].amountMinor === 25000 && totalShown === `CAD ${(d1.totalMinor / 100).toLocaleString("en-CA", { minimumFractionDigits: 2 })}`, { lines: d1?.lines, totalShown });
-  await s.locator("[data-line-kind]").selectOption("GOVERNMENT_FEE");
-  const govNoTax = (await s.locator("[data-line-taxable]").count()) === 0 && (await s.locator("[data-line-gov-hint]").innerText()) === "Government fees are never taxed.";
-  await s.locator("[data-line-description]").fill(`Processing fee ${run} (Sample)`);
-  await s.locator("[data-line-unit]").fill("155.00");
-  await s.locator("[data-line-add]").click();
-  await s.locator('[data-line="GOVERNMENT_FEE"]').waitFor({ timeout: 15_000 });
-  const d2 = (await api(TOWNER, "GET", `${M}/invoices/${D1}/detail`)).body?.invoice;
-  const gov = d2?.lines?.find((l: { kind: string }) => l.kind === "GOVERNMENT_FEE");
-  ok("INVOICE-BUILDER B4 fail: a Government fee line has no tax control and says why; the server adds no tax for it",
-    govNoTax && gov?.taxMinor === 0 && gov?.ratePpm === 0 && d2.taxMinor === d1.taxMinor, { govNoTax, gov, tax: [d1?.taxMinor, d2?.taxMinor] });
+  // ---------------------------------------------------------------------------------------------- B4: lines (registered for tax)
+  const shown = async () => ({ total: await s.locator("[data-total]").innerText(), rows: await s.locator("[data-line]").count() });
+  const cad = (m: number) => `CAD ${(m / 100).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const addLine = async (kind: string, text: string, qty: string, unit: string, taxable: boolean, rows: number) => {
+    await s.locator("[data-line-kind]").selectOption(kind);
+    await s.locator("[data-line-description]").fill(text);
+    await s.locator("[data-line-quantity]").fill(qty);
+    await s.locator("[data-line-unit]").fill(unit);
+    if (kind !== "GOVERNMENT_FEE" && (await s.locator("[data-line-taxable]").isChecked()) !== taxable) await s.locator("[data-line-taxable]").click();
+    await s.locator("[data-line-add]").click();
+    await s.waitForFunction((n) => document.querySelectorAll("[data-line]").length === n, rows, { timeout: 15_000 });
+  };
+  await addLine("FEE", `Consultation ${run}`, "2", "100.00", true, 1);
+  await addLine("FEE", `Translation ${run}`, "1", "50.00", false, 2);
+  const govNoTax = await (async () => { await s.locator("[data-line-kind]").selectOption("GOVERNMENT_FEE"); return (await s.locator("[data-line-taxable]").count()) === 0 && (await s.locator("[data-line-gov-hint]").innerText()) === "Government fees are never taxed."; })();
+  await addLine("GOVERNMENT_FEE", `Processing fee ${run} (Sample)`, "1", "155.00", true, 3);
+  const d = (await api(TOWNER, "GET", `${M}/invoices/${D1}/detail`)).body?.invoice;
+  const [taxed, plain, gov] = [0, 1, 2].map((i) => d?.lines?.[i]);
+  const seen = await shown();
+  ok("INVOICE-BUILDER B4 pass: a taxable Fee (2 × CAD 100.00) gets the server's tax, above 0; the totals shown are the server's",
+    taxed?.kind === "FEE" && taxed.amountMinor === 20000 && taxed.taxMinor > 0 && taxed.ratePpm > 0 && seen.total === cad(d.totalMinor) && d.totalMinor === d.subtotalMinor + d.taxMinor, { taxed, total: [seen.total, d?.totalMinor] });
+  ok("INVOICE-BUILDER B4 fail: an unticked Fee gets no tax, and a Government fee line has no tax control, says why and gets no tax (the invoice's tax is the taxable line's alone)",
+    plain?.taxMinor === 0 && plain.ratePpm === 0 && govNoTax && gov?.kind === "GOVERNMENT_FEE" && gov.taxMinor === 0 && gov.ratePpm === 0 && d.taxMinor === taxed.taxMinor, { plain, gov, govNoTax, tax: d?.taxMinor });
   axeAll.push(...(await serious(s)).map((x) => `draft-1440: ${x}`)); await shot(s, "draft-lines-1440");
   ok("INVOICE-BUILDER K pass: the draft page at 1440 px has no sideways scroll", !(await sideways(s)));
 
@@ -186,16 +198,38 @@ try {
   const offer = await s.locator("[data-retainer-invoice]").count();
   await s.locator("[data-retainer-invoice]").click();
   await s.locator("[data-builder-fees]").waitFor({ timeout: 20_000 });
-  const depositWords = await s.locator("[data-builder-deposit]").innerText();
+  const depositWords = await s.locator('[data-builder-deposit="no-trust"]').innerText().catch(() => "");
   const before5 = drafts();
   await s.locator("[data-new-invoice-create]").click();
   const D2 = await detail(s);
   const r2 = (await api(TOWNER, "GET", `${M}/invoices/${D2}/detail`)).body?.invoice;
   ok("INVOICE-BUILDER B5 pass: a signed retainer's page offers Make an invoice; the panel shows its rows; Start draft copies the fee row (CAD 1,500.00) and not the deposit",
-    offer === 1 && /not added here/.test(depositWords) && drafts() === before5 + 1 && r2?.lines?.length === 1 && r2.lines[0].amountMinor === 150000 && r2.currency === "CAD", { offer, lines: r2?.lines });
+    offer === 1 && /typed Fee line/.test(depositWords) && drafts() === before5 + 1 && r2?.lines?.length === 1 && r2.lines[0].amountMinor === 150000 && r2.currency === "CAD", { offer, lines: r2?.lines });
   await shot(s, "from-retainer-1440");
+  // trust shows (FO-7v's shortfall read answers): stubbed in this tab, as check_fo7s2_pay_browser.ts stubs its refusals
+  const t = await tab(TOWNER);
+  await t.route("**/api/front-office/money/trust/shortfall", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [] }) }));
+  await list(t, `?retainer=${RS}`); await t.locator('[data-builder-deposit="trust"]').waitFor({ timeout: 20_000 }).catch(() => undefined);
+  const trustWords = await t.locator('[data-builder-deposit="trust"]').innerText().catch(() => ""), link = await t.locator("[data-builder-deposit-link]").getAttribute("href").catch(() => null);
+  ok("INVOICE-BUILDER B5 pass (review I1): while trust shows, the deposit row says to request it from trust, with a link to the client's Money page",
+    /request it from trust instead/.test(trustWords) && link === `/money/parties/person/${PB}`, { trustWords, link });
+  ok("INVOICE-BUILDER B5 fail (review I1): with trust off the deposit row never mentions trust (it is billed later as a typed line)", depositWords !== "" && !/trust/i.test(depositWords), depositWords);
   await s.goto(`${BASE}/front-office/retainers/${RU}`); await s.locator("[data-retainer-status]").waitFor({ timeout: 60_000 });
   ok("INVOICE-BUILDER B5 fail: an unsigned (sent) retainer's page offers no Make an invoice", (await s.locator("[data-retainer-invoice]").count()) === 0);
+  // break M1: opened by address on an unsigned retainer whose signer is a prospect, nothing can start a draft for that person
+  const prospectDrafts = () => Number(sql(`select count(*) from money_invoice where firm_id = '${A}' and person_id = '${PP}'`));
+  await list(s, `?retainer=${RP}`); await s.locator("[data-builder-unsigned]").waitFor({ timeout: 20_000 });
+  const m1Disabled = await s.locator("[data-new-invoice-create]").isDisabled();
+  await s.locator("[data-new-invoice-create]").click({ force: true }).catch(() => undefined); await s.waitForTimeout(800);
+  ok("INVOICE-BUILDER B5 fail (break M1): an unsigned retainer whose signer is a prospect can't start a draft: Start draft is off, no box to untick, and no invoice is made for the prospect",
+    m1Disabled && (await s.locator("[data-builder-from-retainer]").count()) === 0 && prospectDrafts() === 0 && /New invoice on Invoices/.test(await s.locator("[data-builder-unsigned]").innerText()), { m1Disabled, n: prospectDrafts() });
+  // break m3: a unit amount over the server's limit is refused here, said as an amount
+  await s.goto(`${BASE}/money/invoices/${D2}`); await s.locator("[data-add-line]").waitFor({ timeout: 60_000 });
+  const linesBefore = Number(sql(`select count(*) from money_invoice_line where invoice_id = '${D2}'`));
+  await s.locator("[data-line-description]").fill("Too big (Sample)"); await s.locator("[data-line-unit]").fill("30000000.00"); await s.locator("[data-line-add]").click();
+  const bigWords = await s.locator("[data-add-line]").innerText();
+  ok("INVOICE-BUILDER B4 fail (break m3): a unit amount over 21,474,836.47 is refused in amounts, not cents, and adds no line",
+    /At most 21,474,836\.47\./.test(bigWords) && Number(sql(`select count(*) from money_invoice_line where invoice_id = '${D2}'`)) === linesBefore, bigWords.slice(0, 300));
 
   // ---------------------------------------------------------------------------------------------- K: 390 px
   const m = await tab(TOWNER, 390); await list(m);
@@ -210,7 +244,7 @@ try {
 } catch (e) {
   failed++; console.log(`FAIL  INVOICE-BUILDER: the walk stopped: ${(e as Error).message.slice(0, 400)}`);
 } finally {
-  restoreO();
+  restoreO(); restoreTax();
   await browser.close();
 }
 const f = summary();

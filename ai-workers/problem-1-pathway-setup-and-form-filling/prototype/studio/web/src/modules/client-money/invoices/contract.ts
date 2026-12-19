@@ -140,5 +140,9 @@ export function quantityOf(typed: string): { n: number } | { error: string } {
 /** A typed unit amount → cents (0 allowed: a line can be free), with centsOf's one way of writing. */
 export function unitOf(typed: string): { cents: number } | { error: string } {
   if (/^\s*0+(\.0{1,2})?\s*$/.test(typed)) return { cents: 0 };
-  return centsOf(typed);
+  const c = centsOf(typed);
+  return "cents" in c && c.cents > UNIT_MAX ? { error: UNIT_TOO_BIG } : c;   // break m3: the server's own limit, in amounts
 }
+/** FO-7b's LineIn limit on unitMinor (MINOR_MAX), said as an amount rather than in cents (break m3). */
+export const UNIT_MAX = 2_147_483_647;
+export const UNIT_TOO_BIG = "At most 21,474,836.47.";

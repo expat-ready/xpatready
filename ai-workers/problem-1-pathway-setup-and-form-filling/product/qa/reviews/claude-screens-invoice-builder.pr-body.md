@@ -17,19 +17,34 @@ Title: screens: R1.56 INVOICE-BUILDER — staff make an invoice on screen: New i
 
 **Deviation, with the reason (never silently).** The brief's panel has "Start from retainer" when one is signed. The party search (`PartyHit`) carries no retainer, and there is no read from a client to their retainers (only `prospects/:id/retainers`). So "Start from retainer" starts from the signed retainer's own page, which already holds its id. Picking a client in the panel starts a typed draft. A missing server field is a question, not an invention (brief): see Question 1.
 
+**Review and break answers (head after 7ee662e6ef).** Fresh reviewer: Changes (`screens/INVOICE-BUILDER/review.md`, journey 8/10). Breaker: 1 Major, 7 Minor (`screens/INVOICE-BUILDER/break-report.md`). All fixed here:
+* Review I1: the deposit row's words follow the trust state. While trust shows: "request it from trust instead", with a link to the client's Money page. Otherwise: billed after the work as a typed Fee line.
+* Review I2: the check makes the firm tax-registered; a Taxable Fee gets tax, an unticked Fee and a Government fee get none, and the page's total is the server's.
+* Break M1 (Major): opened from a retainer, the panel always sends the retainer id and never starts a typed draft for its signer. Start draft is off unless the retainer is signed; the words point to New invoice on Invoices, which lists clients only. The check proves no invoice is made for a prospect signer.
+* Break m1: an unsigned retainer's words follow its state (withdrawn, declined, expired, signed by the client only); no box to untick.
+* Break m2: a refused line is also said in a toast, so the words stay when the form closes (draft issued in another tab).
+* Break m3: a unit amount over the server's limit is refused here as "At most 21,474,836.47.", and the server's own refusal shows the same words.
+* Break m4: a description the API refuses shows the API's words at the field.
+* Break m5 / review Nit 3: after a client is picked, the focus moves to its Change button.
+* Break m6: Taxable says "when your firm is registered for tax".
+* Break m7: Bill to on the retainer panel says "(as named on the retainer)".
+
+**Left out, named (not this row).** The concept's "Invoice anyway?" on an unsigned retainer (the server refuses it, 409 RETAINER_NOT_SIGNED); a live summary in the panel; Save or Delete draft. Seen, main's own, not this PR's: a draft reads "Balance due CAD 0.00"; the shortfall read's 404 shows in the console while trust is hidden; the server has no repeat guard on typed drafts (the screen's guard stops double clicks).
+
 **Questions for the tech lead.**
 1. **Start from retainer from the panel.** Should the party search (or a new read) return the client's signed retainer, so the panel can offer "Start from retainer" after a client is picked? Until then it starts from the retainer page.
 2. **The deposit row (brief item 4).** The server bills an "On signing" row only when it is named in `feeRowIds`, but the retainer read (`GET /front-office/retainers/:id`) returns fee rows without ids. So the panel cannot let a person pick the deposit. It shows the row with "A deposit ("On signing"): not added here. Request it as a deposit instead." Should the retainer read return each fee row's id (a server change, another lane's), or is the concept's "never a card-payable line" enough for R1?
+3. **The server's create does not check that the person is a won client** (`drafts.ts`, main's own). The screens no longer reach it (M1 above), but the API alone would make a draft for a prospect. A server row, or is the screen rule enough for R1?
 
 **Checks and results** (this cloud copy, 19 Dec, isolated copy on port 4771):
-* `tests/check_invoice_builder_browser.ts`: 19/19. Each Done-when item has a pass and a fail line:
+* `tests/check_invoice_builder_browser.ts`: 24/24 on the fixed head (19/19 before the fixes). Each Done-when item has a pass and a fail line:
   * B1: the Owner sees New invoice; a Sales/Intake person does not (and the API says 403).
   * B2: a client is found; a prospect that is not won is not.
   * B3: Start draft opens the draft; a double click makes one draft.
-  * B4: a typed Fee line with the server's total; a Government fee line has no tax control and no tax.
-  * B5: a signed retainer's page offers Make an invoice and copies the fee row, not the deposit; an unsent retainer's page offers no Make an invoice.
+  * B4: with the firm tax-registered, a Taxable Fee gets tax, an unticked Fee none, a Government fee no tax control and no tax, and the shown total is the server's; an amount over the limit is refused in amounts and adds no line.
+  * B5: a signed retainer's page offers Make an invoice and copies the fee row, not the deposit; the deposit words with trust on (link) and off; an unsent retainer's page offers no Make an invoice; an unsigned retainer with a prospect signer can't start any draft.
   * B6: issue gives INV-0001, Copy pay link, paid on the fake rail, and the invoice reads Paid; the paid invoice offers no Add a line and no Copy pay link.
-  * K: keyboard to the panel; axe-core 0 serious; 390 and 1440 px with no sideways scroll; no page error.
+  * K: keyboard to the panel, focus on Change after a pick; axe-core 0 serious; 390 and 1440 px with no sideways scroll; no page error.
 * **Fails on main:** with main's four screen files put back and the copy rebuilt, the same check gives 2/5, then the walk stops: B1 pass "the Owner sees one New invoice" FAIL, K FAIL, B2 FAIL. My files restored: 19/19 again.
 * Web `tsc` 0; eslint clean on the new files. The errors eslint reports in `credit-note-panel.tsx`, `retainer-page.tsx` and `list.tsx:70` are main's own lines.
 * Screenshots: written to `product/screens/INVOICE-BUILDER/build/` by the check (git ignores build/, so each run makes its own).

@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError } from "@/modules/platform/session";
-import { KIND_WORD, LINE_KINDS, lineBody, money, quantityOf, unitOf, type Line } from "./contract";
+import { KIND_WORD, LINE_KINDS, lineBody, money, quantityOf, unitOf, UNIT_TOO_BIG, type Line } from "./contract";
 
 type Errors = { description?: string; quantity?: string; unit?: string };
 
@@ -35,9 +35,13 @@ export function AddLine({ invoiceId, currency }: { invoiceId: string; currency: 
       first.current?.focus();
     } catch (x) {
       if (x instanceof StaffApiError) {
-        setErrors({ description: x.field("description") ?? undefined, quantity: x.field("quantity") ?? undefined, unit: x.field("unitMinor") ?? undefined });
+        // break m3/m4: a field the API names gets plain words (its own message for a description, the limit as an amount)
+        const d = x.field("description"), q2 = x.field("quantity"), u2 = x.field("unitMinor");
+        setErrors({ description: d ? x.message : undefined, quantity: q2 ?? undefined, unit: u2 ? UNIT_TOO_BIG : undefined });
         setProblem(x.message);
-      } else setProblem("Nothing was saved. Please try again.");
+        // break m2: a refusal can close this form (the draft was issued in another tab), so it is also said in a toast
+        toast.push({ tone: "danger", text: `Line not added: ${x.message}` });
+      } else { setProblem("Nothing was saved. Please try again."); toast.push({ tone: "danger", text: "Line not added: nothing was saved. Please try again." }); }
       await qc.invalidateQueries({ queryKey: ["fo", "money"] });   // a refusal may mean the draft changed (issued in another tab)
     } finally { sending.current = false; setBusy(false); }
   };
@@ -57,7 +61,7 @@ export function AddLine({ invoiceId, currency }: { invoiceId: string; currency: 
         </Field>
         <div className="flex flex-col justify-end pb-1 text-sm">
           {gov ? <p className="text-text-muted" data-line-gov-hint>Government fees are never taxed.</p>
-            : <label className="flex min-h-9 items-center gap-2"><input type="checkbox" checked={taxable} onChange={(e) => setTaxable(e.target.checked)} data-line-taxable /> Taxable <span className="text-xs text-text-muted">(the tax for this invoice's Bill-to province)</span></label>}
+            : <label className="flex min-h-9 items-center gap-2"><input type="checkbox" checked={taxable} onChange={(e) => setTaxable(e.target.checked)} data-line-taxable /> Taxable <span className="text-xs text-text-muted">(the tax for this invoice's Bill-to province, when your firm is registered for tax)</span></label>}
         </div>
       </div>
       <div><Button type="submit" variant="secondary" busy={busy} data-line-add>Add line</Button><span className="ml-3 text-xs text-text-muted">The amount, the tax and the totals are worked out when the line is saved.</span></div>
