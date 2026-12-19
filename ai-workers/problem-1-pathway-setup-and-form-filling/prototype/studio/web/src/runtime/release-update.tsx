@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tip, TipProvider } from "@/components/status";
 import type { ReleaseChangeLine, ReleaseEffectLine, ReleaseLastMove, ReleaseMoved, ReleaseStay, ReleaseUpdate } from "../../../contracts/runtime";
 import { noRetryOnRefusal } from "./questionnaire";
+import { useRecording } from "@/lib/demo-chrome";   // P-1019, QA-1392: no "Demo release" while recording
 import { caseTabPath } from "./case-tabs-rules"; // UI-9: Prepare application is on the case's Forms tab
 
 type Effects = ReleaseUpdate["effects"];
@@ -71,6 +72,7 @@ export function ReleaseNotice({ caseId }: { caseId: string }) {
   const [open, setOpen] = React.useState(false);
   const opener = React.useRef<HTMLButtonElement>(null);
   const v = q.data;
+  const recording = useRecording();
   // Review m8 (round 1): the notice's place is held while the list is read, so the page does not jump when it appears.
   if (q.isLoading) return <Skeleton className="h-[46px] w-full rounded-lg" aria-hidden data-release-notice-loading />;
   if (!v?.target) return null;
@@ -78,7 +80,7 @@ export function ReleaseNotice({ caseId }: { caseId: string }) {
     <TipProvider>
       <Notice tone="info" className="py-2.5" action={<Button ref={opener} size="sm" variant="secondary" data-release-open onClick={() => setOpen(true)}>What changes for this case</Button>}>
         <p className="text-text" data-release-notice>
-          <span className="font-semibold">{v.target.label} of {v.combination} is out</span>{v.target.demo ? <> <Pill tone="warn" title="Sample content released as a Demo release: never a real publish">Demo release</Pill></> : null} (released {day(v.target.released_at)}). This case stays on {v.current.label} until you move it.{" "}
+          <span className="font-semibold">{v.target.label} of {v.combination} is out</span>{v.target.demo && !recording ? <> <Pill tone="warn" title="Sample content released as a Demo release: never a real publish">Demo release</Pill></> : null} (released {day(v.target.released_at)}). This case stays on {v.current.label} until you move it.{" "}
           <Tip tip={RELEASE_TIP}><button type="button" className="-my-1 inline-flex size-6 translate-y-0.5 items-center justify-center rounded-sm text-text-muted outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="What a release is"><Info className="size-3.5" aria-hidden /></button></Tip>
         </p>
       </Notice>
@@ -141,6 +143,7 @@ function ReleasePanel({ caseId, close, returnFocus }: { caseId: string; close: (
   const q = useReleaseUpdate(caseId);
   const qc = useQueryClient(), toast = useToast(), nav = useNavigate();
   const v = q.data;
+  const recording = useRecording();
   const [reason, setReason] = React.useState(v?.reason_default ?? "Adopting the current release");
   const [error, setError] = React.useState<string | null>(null);
   const [problem, setProblem] = React.useState<{ kind: "refused" | "conflict"; words: string } | null>(null);
@@ -193,7 +196,7 @@ function ReleasePanel({ caseId, close, returnFocus }: { caseId: string; close: (
   );
   return (
     <Panel open onOpenChange={(o) => { if (!o) close(); }} returnFocus={returnFocus} title="What changes for this case"
-      description={v?.target ? `${v.current.label} → ${v.target.label} of ${v.combination}${v.target.demo ? " (a Demo release)" : ""}. Nothing changes until you move.` : "Reading the releases…"} footer={footer}>
+      description={v?.target ? `${v.current.label} → ${v.target.label} of ${v.combination}${v.target.demo && !recording ? " (a Demo release)" : ""}. Nothing changes until you move.` : "Reading the releases…"} footer={footer}>
       <div className="space-y-5" data-release-panel>
         {q.isLoading ? <div className="space-y-2" data-release-loading><Skeleton className="h-5 w-1/3" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>
           : q.isError ? <Notice tone="danger" title="The list could not be worked out">{(q.error as Error).message}</Notice>

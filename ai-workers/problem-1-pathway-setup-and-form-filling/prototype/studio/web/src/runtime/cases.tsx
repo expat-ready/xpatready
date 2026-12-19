@@ -724,8 +724,9 @@ function ReleasePill({ c }: { c: CaseInfo }) {
     <Link to={`/c/${c.combination_id}`} onClick={leaveCasesAsStudio} data-case-release aria-label={recording ? `${label}: open its set-up in Content` : `${label} (as ${personOf(STUDIO_AUTHOR)!.name}): open its set-up in Content`} title={recording ? `${frozen}. Opens its set-up in Content.` : `${frozen}. Opens its set-up in Content as the ${personOf(STUDIO_AUTHOR)!.name} (simulated).`}
       className="inline-flex min-h-6 items-center rounded-lg outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-primary/40"><Pill tone="info">{label}{recording ? null : <span className="font-normal" data-case-release-person> (as {personOf(STUDIO_AUTHOR)!.name})</span>}<ArrowRight className="size-3" aria-hidden /></Pill></Link>
   );
-  // QA-158 (C5.5): a case on a Demo release says so beside its release, as Releases and the release page do.
-  return c.release?.demo ? <span className="inline-flex flex-wrap items-center gap-2">{pill}<span data-case-demo-release><Pill tone="warn" title="Sample content: a demo release, never counted as a real publish.">Demo release</Pill></span></span> : pill;
+  // QA-158 (C5.5): a case on a Demo release says so beside its release, as Releases and the release page do
+  // (not while recording, P-1019, QA-1392: as the Open a case panel).
+  return c.release?.demo && !recording ? <span className="inline-flex flex-wrap items-center gap-2">{pill}<span data-case-demo-release><Pill tone="warn" title="Sample content: a demo release, never counted as a real publish.">Demo release</Pill></span></span> : pill;
 }
 
 function AddPersonDialog({ caseId, line, close }: { caseId: string; line: CanAdd; close: () => void }) {
@@ -739,12 +740,13 @@ function AddPersonDialog({ caseId, line, close }: { caseId: string; line: CanAdd
   // prepare read, cached under the same key; no new request).
   const prep = useApi<{ items?: { kind: string }[] }>(["runtime", "view", caseId, "prepare"], `/runtime/cases/${caseId}/prepare`, { retry: noRetryOnRefusal });
   const bio = addPersonBiometricsLine(role, prep.data?.items);
+  const recording = useRecording();   // P-1019, QA-1392: "Sample names only in the prototype" leaves while recording; the biometrics line stays
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={`Add ${/^[aeiou]/i.test(line.label) ? "an" : "a"} ${lower(line.label)}`} description="Within the limits of this case's release. Their questions are added to the Client questionnaire at once."
       footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button busy={add.isPending} onClick={submit}>Add</Button></>}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
         {/* QA-248 review Nit 2: the biometrics line is in the hint, so the Name input's aria-describedby reads it too */}
-        <Field label="Name" hint={<>Sample names only in the prototype{bio ? <>.{" "}<span className="mt-1 block text-sm" data-biometrics-waits>{bio}</span></> : null}</>} error={error}><Input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} autoFocus /></Field>
+        <Field label="Name" hint={recording ? (bio ? <span className="block text-sm" data-biometrics-waits>{bio}</span> : undefined) : <><span data-add-person-sample>Sample names only in the prototype</span>{bio ? <>.{" "}<span className="mt-1 block text-sm" data-biometrics-waits>{bio}</span></> : null}</>} error={error}><Input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} autoFocus /></Field>
         <button type="submit" hidden />
       </form>
     </Dialog>
