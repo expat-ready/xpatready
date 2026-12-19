@@ -136,8 +136,12 @@ try {
     const paths = (name: string) => p.getByRole("navigation", { name, exact: true }).locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     // ADOPT-13 (the tech lead's Q1 (A), Q3): the group is named "Settings"; Team, Licences, Security and Terms moved into the
     // settings hub its one "Settings" entry opens (check_adopt13_settings_hub_browser.ts proves where they are).
-    const firm = await paths("Firm"), mine = await paths("My account");   // QA-1315: the group is "Firm", its entry "Settings"
-    ok("BK-384 N3 pass: the box's firm-settings entries are reached through Settings (its hub entry, none of Team, Licences, Security, Terms in the side menu) and its account entries in My account (Profile, Availability)",
+    const firm = await paths("Firm");   // QA-1315: the group is "Firm", its entry "Settings"
+    // UI-3a: My account's entries are in the user menu under the person's name, read with it open.
+    await shell.openUserMenu(p);
+    const mine = await p.locator(`${SEL.userMenu} [data-account-section]`).evaluateAll((as) => as.map((a) => a.getAttribute("data-account-section") ?? ""));
+    await shell.closeUserMenu(p);
+    ok("BK-384 N3 pass: the box's firm-settings entries are reached through Settings (its hub entry, none of Team, Licences, Security, Terms in the side menu) and its account entries in the user menu's My account (Profile, Availability)",
       firm.includes("/platform/settings") && ["/platform/team", "/platform/licences", "/platform/security", "/platform/terms"].every((x) => !firm.includes(x)) && ["/account", "/account/availability"].every((x) => mine.includes(x)), { firm, mine });
     await p.screenshot({ path: join(SHOTS, "bk384-staff-home@1440.png") });
     for (const l of [...WORK_MENU, ...DEMO_MENU]) {
