@@ -18,6 +18,7 @@ import { firmScope } from "../firm-scope.ts";
 import { AnyStaff, PermissionKeys, staffOf, type StaffContext } from "../identity/keys.ts";
 import { BILLING_PORTS, HoldOpen } from "./routes.ts";
 import type { BillingPorts } from "./webhook.ts";
+import { trialPending } from "./account.ts";
 
 const DAY = 86_400_000;
 export const AMBER_DAYS = 3;
@@ -34,7 +35,11 @@ export class BillingBanner {
     const sub = await this.db.platformSubscription.findFirst({ where: firmScope(s.firmId, { status: { not: "ENDED" as const } }), orderBy: { createdAt: "desc" }, select: { status: true, trialEndsAt: true, stripeSubscriptionId: true } });
     if (!sub || sub.status !== "TRIAL" || !sub.trialEndsAt) return { show: false };
     // A held firm is not in a trial, even with its subscription row out of step (break m3).
-    if ((await this.db.platformFirm.findUnique({ where: { id: s.firmId }, select: { status: true } }))?.status === "PAYMENT_HOLD") return { show: false };
+    const firmStatus = (await this.db.platformFirm.findUnique({ where: { id: s.firmId }, select: { status: true } }))?.status;
+    if (firmStatus === "PAYMENT_HOLD") return { show: false };
+    // TRIAL-START (R1.19, QA-1545): a trial not yet started has no days running and needs no card; Home's line and Plan and
+    // billing's card say what to do instead (never "Add a card before then").
+    if (firmStatus && trialPending(firmStatus, sub)) return { show: false };
     const daysLeft = bannerDaysLeft(sub.trialEndsAt, this.ports.clock.now().getTime());
     const live = sub.stripeSubscriptionId ? await this.ports.billing.subscription(sub.stripeSubscriptionId).then((l) => ({ card: l.hasCard, cancel: l.cancelAtPeriodEnd }), () => ({ card: null, cancel: null })) : { card: false, cancel: false };
     return { show: true, daysLeft, trialEndsAt: sub.trialEndsAt.toISOString(), cardOnFile: live.card, cancelAtPeriodEnd: live.cancel, tone: daysLeft <= AMBER_DAYS ? "amber" : "neutral" };
