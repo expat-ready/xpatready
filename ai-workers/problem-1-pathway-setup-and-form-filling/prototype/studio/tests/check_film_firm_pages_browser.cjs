@@ -106,6 +106,8 @@ const walk = (dir, keep) => fs.readdirSync(dir, { withFileTypes: true }).flatMap
       // ------------------------------------------------------------------------------------------ QA-1315
       await p.goto(`${BASE}/platform/settings`, { waitUntil: "networkidle" });
       await p.locator("[data-settings-hub]").waitFor({ timeout: 30_000 }); await p.waitForTimeout(400);
+      // UI-4b (#7786): below 768 px the side menu is in the drawer the header's "Open menu" opens.
+      if (w < 768) { await p.locator("header [data-menu-button]").click(); await p.locator("[data-menu-drawer] nav[data-nav-group]").first().waitFor({ timeout: 10_000 }); }
       const groups = await p.locator("nav[data-nav-group]:visible").evaluateAll((ns) => ns.map((n) => ({
         label: (n.getAttribute("aria-label") || "").replace(/ sections$/, ""), entries: Array.from(n.querySelectorAll("a:not([data-nav-group-home])")).map((a) => a.innerText.trim()) })));
       // NAV-HOME-FIX (R1.80, the tech lead on #7525): the Work group's heading is itself the link to /home (data-nav-group-home);

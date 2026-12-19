@@ -18,7 +18,7 @@ import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { hubPaths } from "../web/src/modules/platform/settings/hub-sections.ts";   // ADOPT-13
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { signOutViaUserMenu, signOutShown, visibleAccountSections, openAccountSection, staffMenu } = shell;
+const { signOutViaUserMenu, signOutShown, visibleAccountSections, openAccountSection, staffMenu, openPhoneMenu, closePhoneMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4561), DBNAME = process.argv[3] ?? "xr_studio_screens_pf6a";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -225,7 +225,9 @@ ok("PF-6a DW5: the server refuses the old token after Sign out", (await staffCal
 for (const w of [375, 1024, 1440]) {
   const p = await newPage(w, await apiSignIn(O.email)); await p.goto(`${BASE}/account`); await profileShown(p, O.email);
   ok(`PF-6a DW8 My account (${w} px): the person's name and Sign out are in the header`, (await p.locator("[data-staff-name]").innerText()) === O.name && (await signOutShown(p)));
+  await openPhoneMenu(p);   // UI-4b: below 768 px the menu is in the drawer the header's menu button opens (a no-op from 768 px)
   ok(`PF-6a DW8 My account (${w} px): the My account menu is reachable at this width`, (await visibleAccountSections(p).count()) >= 1);
+  await closePhoneMenu(p);
   await axe(`PF-6a DW8 My account (${w} px)`, p); await noSideways(`PF-6a DW8 My account (${w} px)`, p); await shot(p, `my-account-${w}`);
   const e = await newPage(w, await apiSignIn(T.email)); await e.goto(`${BASE}/account`); await profileShown(e, T.email);
   await apiSignIn(T.email); await e.reload(); await e.locator("[data-signed-in-elsewhere]").waitFor({ timeout: 15_000 });
