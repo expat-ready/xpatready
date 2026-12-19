@@ -18,7 +18,8 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { fakeMail } from "../ports/mail.ts";
-import { MailAction, PLATFORM_BRAND_NAME } from "../ports/messages.ts";
+import { MailAction, PLATFORM_ACCOUNT_NAME, PLATFORM_BRAND_NAME } from "../ports/messages.ts";
+import { PASSWORD_KEPT } from "../api/src/platform/firms/signup.ts";
 import { emailLayout } from "../api/src/platform/messages/layout/email-layout.ts";
 import { bodyWithoutLink } from "../api/src/platform/messages/layout/link-text.ts";
 import { NEUTRAL_COLOUR } from "../api/src/platform/branding/branding.ts";
@@ -71,7 +72,7 @@ ok("MAIL-LOOK L3 fail: MailAction refuses a label on two lines, an empty label a
   ok("MAIL-LOOK L7 fail: a javascript: link or a bare word draws no button and no link; the words keep it as text",
     !js.includes("data-mail-action") && !/href="javascript/i.test(js) && visible(js).includes("javascript:alert(1)") && !bare.includes("data-mail-action") && visible(bare).includes("Open: l"));
   ok("MAIL-LOOK L7 pass: a lead-in holding a digit (a code) is never dropped from the HTML words; a plain label is",
-    bodyWithoutLink(`Code 123456: ${URL1}`, URL1) === "Code 123456." && bodyWithoutLink(`Open your invitation: ${URL1}`, URL1) === "");
+    bodyWithoutLink(`Code 123456: ${URL1}`, URL1) === "Code 123456." && bodyWithoutLink(`Open your invitation: ${URL1}`, URL1) === "" && bodyWithoutLink(`${"\u{1F600}".repeat(40)} ${URL1}`, URL1) === "" && bodyWithoutLink(`${"\u{1F600}".repeat(41)} ${URL1}`, URL1) !== "");
 }
 
 // ------------------------------------------------------------------------------------------- L4
@@ -111,7 +112,7 @@ const issueBody = staff.slice(staff.indexOf("async issue("), staff.indexOf("cons
 const inviteFn = team.slice(team.indexOf("private async emailInvitation("), team.indexOf("One person's invitation checks"));
 ok("MAIL-LOOK L5 fail: no \"ExpatReady\" in the words of the Owner invitation, the team invitation, the set-password email or our staff's invite",
   !/ExpatReady/.test(issueBody) && !/ExpatReady/.test(inviteFn) && !/ExpatReady/.test(owner) && issueBody.length > 200 && inviteFn.length > 200);
-ok("MAIL-LOOK L5 pass: a platform account email's layout shows \"Expat Ready\"", PLATFORM_BRAND_NAME === "Expat Ready");
+ok("MAIL-LOOK L5 pass: a platform account email's layout and its From name show \"Expat Ready\"; so does the sign-up's kept-password line (Lead 21)", PLATFORM_BRAND_NAME === "Expat Ready" && PLATFORM_ACCOUNT_NAME === "Expat Ready" && /Expat Ready/.test(PASSWORD_KEPT) && !/ExpatReady/.test(PASSWORD_KEPT));
 
 // ------------------------------------------------------------------------------------------- L6 pictures
 mkdirSync(SHOTS, { recursive: true });

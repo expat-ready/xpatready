@@ -21,9 +21,9 @@ export const PLATFORM_FROM = "messages@mail.expatready.example";
 export const DAILY_CAP = { TRIAL: 50, ACTIVE: 2000 } as const;
 export const HELD_DAILY_LIMIT = "daily limit";
 /** PF-19p: the sender name of a platform account message. */
-export const PLATFORM_ACCOUNT_NAME = "ExpatReady";
+export const PLATFORM_ACCOUNT_NAME = "Expat Ready";   // MAIL-LOOK (Lead 21, 19 Dec): the inbox and the email show one name
 /** MAIL-LOOK (P-984): the product's name as a platform account email's layout shows it (its header and "Sent by" line). The
- *  sender name above is unchanged (a question for the tech lead on the MAIL-LOOK PR). */
+ *  sender name above reads the same (Lead 21 on the MAIL-LOOK PR); two constants, so either can change alone. */
 export const PLATFORM_BRAND_NAME = "Expat Ready";
 /** Sample (PF-19p): platform.account_mail_from's default, the From and Reply-To of platform account messages. */
 export const PLATFORM_ACCOUNT_FROM_SAMPLE = "no-reply@expatready.com";
@@ -36,7 +36,7 @@ export const TemplateKey = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)
  *  button (isButtonLink in layout/link-text.ts; any other link stays in the words). */
 export const MailAction = z.strictObject({ label: z.string().trim().min(1).max(60).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a label on one line"), url: z.string().min(1).max(2000).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a link on one line") });
 // MAIL-LOOK: a link that is not an absolute http(s) address never stops the email: the layout then draws no button and the
-// words keep the link as before (isButtonLink in email-layout.ts), so a misconfigured app address cannot block a sign-up.
+// words keep the link as before (isButtonLink in layout/link-text.ts), so a misconfigured app address cannot block a sign-up.
 export type MailAction = z.infer<typeof MailAction>;
 const Words = z.strictObject({ subject: z.string().trim().min(1).max(200).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a subject on one line"), text: z.string().min(1).max(100_000), html: z.string().min(1).max(500_000).optional(), action: MailAction.optional() });
 const FromTemplate = z.strictObject({ templateKey: TemplateKey, values: z.record(FieldName, z.string().max(10_000)), language: z.enum(["en", "fr"]).default("en") });

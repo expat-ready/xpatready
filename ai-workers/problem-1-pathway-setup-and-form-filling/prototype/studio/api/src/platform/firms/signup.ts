@@ -55,7 +55,7 @@ export const ACCEPTED = "If this email can be used, we have sent a message to it
 export const ALREADY = "You already have an account. Sign in.";
 export const TAX_NOTE = "+ applicable taxes";
 /** PF-5cog (break B2): the verify answer when this email's sign-in account already had a password of its own. */
-export const PASSWORD_KEPT = "This email already had an ExpatReady sign-in password, so it stays: sign in with that password, not the one typed on this sign-up.";
+export const PASSWORD_KEPT = "This email already had an Expat Ready sign-in password, so it stays: sign in with that password, not the one typed on this sign-up.";
 /** PF-5cog: the verify answer when the Owner still needs a password and no link could be made. */
 export const SIGN_UP_AGAIN = "Your firm is set up, but we could not make your password link just now. Sign up again with the same email: we will email you a link to choose your password.";
 const ACTOR = "system:sign-up";

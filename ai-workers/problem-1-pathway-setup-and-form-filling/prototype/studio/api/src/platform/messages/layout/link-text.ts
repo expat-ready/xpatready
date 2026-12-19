@@ -5,7 +5,7 @@
 /** Only an absolute http(s) address becomes a button (never javascript:, a path or a bare word). */
 export const isButtonLink = (url: string): boolean => URL.canParse(url) && /^https?:$/.test(new URL(url).protocol);
 
-/** The longest lead-in, in characters, that is read as a label for the link ("Open your invitation:") and so left out. */
+/** The longest lead-in, in characters (code points, not UTF-16 units; round 3 Nit 3), that is read as a label for the link ("Open your invitation:") and so left out. */
 export const LINK_LABEL_MAX = 40;
 
 /** The text the HTML body shows when the email has an action (the button and the fallback under it carry the link). A
@@ -14,7 +14,7 @@ export const LINK_LABEL_MAX = 40;
  *  Expat Ready."). A lead-in holding a digit is never dropped, so a code stays in the words (review N1). A paragraph
  *  left empty goes. The plain-text part keeps every line. */
 export function bodyWithoutLink(text: string, url: string): string {
-  const label = (lead: string) => lead.length <= LINK_LABEL_MAX && !/\d/.test(lead);
+  const label = (lead: string) => [...lead].length <= LINK_LABEL_MAX && !/\d/.test(lead);
   const line = (l: string): string | null => {
     const at = l.indexOf(url);
     if (at < 0) return l;
