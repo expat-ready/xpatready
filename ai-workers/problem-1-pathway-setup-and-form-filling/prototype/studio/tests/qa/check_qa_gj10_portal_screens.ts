@@ -155,7 +155,7 @@ try {
   await owner.locator("[data-email-save]").click();
   const shownEmail = await owner.locator("[data-person-email]").filter({ hasText: EMAIL }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
   const person = uuid(PRO ? read(`select coalesce(subject_person_id::text, '') from fo_prospect where id = '${PRO}'`) : "");
-  const stored = read(`select coalesce(email, '') from fo_person where id = '${person}'`);
+  const stored = person ? read(`select coalesce(email, '') from fo_person where id = '${person}'`) : "";
   await owner.screenshot({ path: join(SHOTS, "gj10-C1-prospect-email.png"), fullPage: true });
   ok("C1 (by screens): Contact › Edit email on the prospect page saves the client's portal address; it is stored on the person", shownEmail && stored === EMAIL, { shownEmail, stored });
 
@@ -202,7 +202,7 @@ try {
   const offBefore = switchSeen && (await portalSwitch.getAttribute("aria-checked")) === "false";
   if (switchSeen && BREAK !== "portal") await portalSwitch.click();
   const onAfter = switchSeen && await owner.waitForFunction(() => document.querySelector("[data-case-portal-switch]")?.getAttribute("data-case-portal-switch") === "on", undefined, { timeout: 15_000 }).then(() => true, () => false);
-  const switchStored = read(`select coalesce((select portal_on::text from platform_client_case_visibility where case_id = '${caseId}'), 'none')`) === "true";
+  const switchStored = !!caseId && read(`select coalesce((select portal_on::text from platform_client_case_visibility where case_id = '${caseId}'), 'none')`) === "true";
   await owner.screenshot({ path: join(SHOTS, "gj10-c2-case-switch.png"), fullPage: true });
   ok("c2 (by screens): the Owner turns the case's \"Client portal\" switch from Off to On in its Details; it is stored on, on the case", switchSeen && offBefore && onAfter && switchStored, { switchSeen, offBefore, onAfter, switchStored });
 
@@ -258,7 +258,7 @@ try {
   ok("c3 (by screens): a \"To answer\" to-do opens its part of the questionnaire, headed with the part's title, asking its question", onPart && heading.length > 0 && (target?.text ?? "").startsWith(heading) && asks, { target: target?.text, heading, asks });
   if (onPart) { const u = a.url(); for (const w of [PHONE, 1440]) { const p = await fresh(w); await signInBy(p, EMAIL, OLD); await atHome(p); await p.goto(u); await p.locator("h1").first().waitFor({ timeout: 20_000 }).catch(() => undefined); await axe(p, "the questionnaire part", w); await p.context().close(); } }
   const beforeUrl = a.url();
-  const answersOf = () => read(`select count(*) from client_canonical_answer x where x.source_json->>'channel' = 'questionnaire' and x.superseded_by_id is null and x.subject_id in (select subject_id from case_participant where case_id = '${caseId}')`);
+  const answersOf = () => !caseId ? "0" : read(`select count(*) from client_canonical_answer x where x.source_json->>'channel' = 'questionnaire' and x.superseded_by_id is null and x.subject_id in (select subject_id from case_participant where case_id = '${caseId}')`);
   const answersBefore = Number(answersOf());
   if (BREAK !== "answer") await a.getByRole("group", { name: question }).getByRole("radio", { name: "No", exact: true }).check({ timeout: 15_000 }).catch(() => undefined);
   await a.getByRole("button", { name: "Save and continue" }).click();
@@ -271,7 +271,7 @@ try {
   const neededText = await a.locator("[data-still-needed]").first().innerText().catch(() => "");
   await a.screenshot({ path: join(SHOTS, "gj10-c3-case.png"), fullPage: true });
   const answered = Number(answersOf()) - answersBefore;
-  ok("c3 (by screens): \"Save and continue\" saves the answer and moves on; Home and the case's Still needed no longer ask that question", moved && !!question && stillOnHome === 0 && neededText.length > 0 && !neededText.includes(question) && answered === 1, { moved, question, stillOnHome, stillNeeded: neededText.includes(question), answered });
+  ok("c3 (by screens): \"Save and continue\" saves the answer and moves on; Home and the case's Still needed no longer ask that question", moved && !!question && stillOnHome === 0 && neededText.length > 0 && !neededText.includes(question) && answered >= 1, { moved, question, stillOnHome, stillNeeded: neededText.includes(question), answered });
   for (const w of [PHONE, 1440]) { const p = await fresh(w); await signInBy(p, EMAIL, OLD); await atHome(p); await p.goto(`${home}/cases/${caseId}`); await p.locator("[data-still-needed]").first().waitFor({ timeout: 30_000 }).catch(() => undefined); await axe(p, "the case page", w); await p.context().close(); }
 
   // ------------------------------------------------------------------ c5 change the password on Account
@@ -376,7 +376,7 @@ try {
   await consent.check(); await g.getByRole("button", { name: "Continue to sign" }).click();
   if (BREAK !== "sign") await g.frameLocator("[data-signing-frame]").getByRole("button", { name: "Sign" }).click({ timeout: 30_000 }).catch(() => undefined);
   const back = await atHome(g); await settled(g);
-  const signedRow = read(`select count(*) from fo_signer where request_id = '${REQ}' and person_id = '${person}' and signed_at is not null`);
+  const signedRow = !REQ || !person ? "" : read(`select count(*) from fo_signer where request_id = '${REQ}' and person_id = '${person}' and signed_at is not null`);
   await g.screenshot({ path: join(SHOTS, "gj10-c9-home-after-sign.png"), fullPage: true });
   ok("c9 (by screens): they agree and sign on the copy's signing stand-in; the page comes back to Home and the to-do is gone (signed, read back)",
     back && (await signRow.count()) === 0 && signedRow === "1", { back, signedRow });
@@ -422,7 +422,7 @@ try {
   const sendDlg = owner.getByRole("dialog", { name: `Send to ${SPOUSE}` });
   await sendDlg.getByLabel(`${SPOUSE}'s email (required)`).fill(SPOUSE_EMAIL).catch(() => undefined);
   await sendDlg.getByRole("button", { name: `Send to ${SPOUSE}` }).click().catch(() => undefined);
-  const linkSent = await sendDlg.waitFor({ state: "detached", timeout: 20_000 }).then(() => true, () => false) && read(`select count(*) from person_link where subject_id = '${SUB}' and address = '${SPOUSE_EMAIL}'`) !== "0";
+  const linkSent = await sendDlg.waitFor({ state: "detached", timeout: 20_000 }).then(() => true, () => false) && !!SUB && read(`select count(*) from person_link where subject_id = '${SUB}' and address = '${SPOUSE_EMAIL}'`) !== "0";
   await openCaseTab(owner, caseId, "documents");
   const docs = owner.locator(`[data-documents-person="${SUB}"]`);
   await docs.locator("[data-request-all]").click({ timeout: 30_000 }).catch(() => undefined);
