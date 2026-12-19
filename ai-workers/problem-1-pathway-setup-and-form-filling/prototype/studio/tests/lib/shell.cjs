@@ -35,6 +35,17 @@ const headerSignOut = (page) => page.locator("header").getByRole("button", { nam
 /** The control that offers Sign out: the header's user-menu button (one per signed-in firm page), or, in a frame with no
  *  user menu, the header's Sign out button. Its click opens the menu there; signOutViaUserMenu signs out either way. */
 const signOutControl = (page) => page.locator(USER_MENU_BUTTON).or(headerSignOut(page));
+/** UI-3a: once a menu opened by the keyboard has settled: focus is on one of its items and neither that item nor the
+ *  menu's list of items changes over two animation frames (Radix moves focus into the menu over a frame or two after it
+ *  draws; a key pressed in that instant lands on the first item again). Never a fixed wait. */
+async function waitForMenuFocus(page, menu = USER_MENU, timeout = 5_000) {
+  await page.waitForFunction(async (sel) => {
+    const read = () => { const a = document.activeElement, m = document.querySelector(sel); return m && a?.getAttribute("role") === "menuitem" && m.contains(a) ? `${a.textContent}|${m.querySelectorAll('[role="menuitem"]').length}` : null; };
+    const first = read(); if (!first) return false;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return read() === first;
+  }, menu, { timeout, polling: 50 });
+}
 /** Opens the user menu as a person does, unless it is open; resolves once its content is drawn. */
 async function openUserMenu(page, timeout = 30_000) {
   const btn = page.locator(USER_MENU_BUTTON);
@@ -207,6 +218,6 @@ module.exports = {
   SEL,
   signOutControl, signOutViaUserMenu, signOutCount, signOutShown, openUserMenu, closeUserMenu,
   accountSection, visibleAccountSection, accountSections, visibleAccountSections, openAccountSection, waitForAccountSection, accountSectionCount,
-  staffMenu, shownStaffMenu, staffMenuLink, waitForStaffMenu, readStaffMenu, staffMenuGroups, openPhoneMenu, closePhoneMenu,
+  staffMenu, shownStaffMenu, staffMenuLink, waitForStaffMenu, readStaffMenu, staffMenuGroups, openPhoneMenu, closePhoneMenu, waitForMenuFocus,
   whereLine, crumbTrail, waitForCrumbs, readCrumbs, whereText, backLink, goBack, otherAreaLink,
 };

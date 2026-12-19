@@ -25,6 +25,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import { userMenuGroups } from "../web/src/modules/platform/user-menu-groups.ts";
+import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4474), DBNAME = process.argv[3] ?? "xr_studio_screens_ui3a";
@@ -65,7 +66,7 @@ async function openByKeyboard(p: Page) {
   await p.locator(BUTTON).focus();
   await p.keyboard.press("Enter");
   await p.locator(MENU).waitFor({ timeout: 5_000 });
-  await p.waitForFunction(() => document.activeElement?.getAttribute("role") === "menuitem", null, { timeout: 5_000 }).catch(() => undefined);
+  await shell.waitForMenuFocus(p, MENU).catch(() => undefined);   // focus settled on the first entry (no key in the instant Radix moves it)
 }
 async function axe(name: string, p: Page) {
   const r = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

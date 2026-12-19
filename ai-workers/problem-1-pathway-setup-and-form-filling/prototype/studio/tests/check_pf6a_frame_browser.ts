@@ -217,8 +217,9 @@ let reached = false, presses = 0;
 for (; presses < 40 && !reached; presses++) { await so.keyboard.press("Tab"); reached = await so.evaluate(() => document.activeElement?.hasAttribute("data-user-menu-button") === true); }
 const onButton = reached;
 if (reached) { await so.keyboard.press("Enter"); await so.locator("[data-user-menu]").waitFor({ timeout: 5_000 });
-  // Radix moves focus to the first item a frame after the menu draws: wait for it, as a person sees the highlight first.
-  await so.waitForFunction(() => document.activeElement?.getAttribute("role") === "menuitem", null, { timeout: 5_000 }); await so.keyboard.press("End");
+  // Radix moves focus to the first item over a frame or two after the menu draws: wait until it has settled, as a person
+  // sees the highlight first.
+  await shell.waitForMenuFocus(so); await so.keyboard.press("End");
   reached = await so.evaluate(() => document.activeElement?.getAttribute("role") === "menuitem" && document.activeElement?.textContent?.trim() === "Sign out"); }
 ok("PF-6a DW8 keyboard: Sign out is reachable by the keyboard (Tab to the user menu, Enter, End) and named", reached,
   { onButton, presses, active: await so.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.getAttribute("role")} ${document.activeElement?.textContent?.trim().slice(0, 40)}`) });

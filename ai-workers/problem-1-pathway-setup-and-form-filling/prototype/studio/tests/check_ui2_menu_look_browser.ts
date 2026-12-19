@@ -52,11 +52,13 @@ const measure = (p: Page) => p.evaluate(() => {
   const colour = (v: string) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
   const want = { text: colour("--color-text"), link: colour("--color-text-link"), muted: colour("--color-text-muted"), primary: colour("--color-primary") };
   probe.style.backgroundColor = "var(--color-selected, color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-raised)))"; const selected = getComputedStyle(probe).backgroundColor; probe.remove();
-  const heads = [...col.querySelectorAll<HTMLElement>("[data-nav-group] > :first-child")].map((h) => {
+  // UI-3a: a group's header is its [data-nav-group-head] (Work's link to Home, or the button that opens and closes a group);
+  // an entry is a link in a group's list that is shown (a closed group's list is hidden), never Work's heading link.
+  const heads = [...col.querySelectorAll<HTMLElement>("[data-nav-group]")].map((g) => g.querySelector<HTMLElement>("[data-nav-group-head]")!).map((h) => {
     const cs = getComputedStyle(h), dot = getComputedStyle(h, "::before");
     return { group: h.closest("[data-nav-group]")!.getAttribute("data-nav-group"), size: cs.fontSize, weight: cs.fontWeight, color: cs.color, dot: dot.content !== "none" ? { w: dot.width, h: dot.height, bg: dot.backgroundColor } : null };
   });
-  const items = [...col.querySelectorAll<HTMLElement>("[data-nav-group] > div > a")].map((a) => {
+  const items = [...col.querySelectorAll<HTMLElement>("[data-nav-group] > div:not([hidden]) > a:not([data-nav-group-home])")].map((a) => {
     const cs = getComputedStyle(a), bar = getComputedStyle(a, "::before"), svg = a.querySelector("svg"), r = a.getBoundingClientRect();
     return { to: a.getAttribute("href"), current: a.hasAttribute("aria-current"), h: r.height, left: r.left, weight: cs.fontWeight, bg: cs.backgroundColor, color: cs.color,
       icon: svg ? { w: svg.getBoundingClientRect().width, h: svg.getBoundingClientRect().height, color: getComputedStyle(svg).color } : null,
@@ -135,7 +137,7 @@ try {
       await open(p, path);
       const rows = await p.locator("main [data-staff-menu-small]").count();
       await p.locator("header [data-menu-button]").click(); await p.locator("[data-menu-drawer] [data-staff-menu-small]").waitFor({ timeout: 5_000 });
-      const small = await p.evaluate(() => { const s = document.querySelector("[data-menu-drawer] [data-staff-menu-small]"); const links = s ? [...s.querySelectorAll("[data-nav-group] > div > a")] : []; return { shown: !!s && (s as HTMLElement).offsetParent !== null, links: links.length, icons: links.filter((a) => a.querySelector("svg")).length, sw: document.documentElement.scrollWidth }; });
+      const small = await p.evaluate(() => { const s = document.querySelector("[data-menu-drawer] [data-staff-menu-small]"); const links = s ? [...s.querySelectorAll("[data-nav-group] > div:not([hidden]) > a:not([data-nav-group-home])")] : []; return { shown: !!s && (s as HTMLElement).offsetParent !== null, links: links.length, icons: links.filter((a) => a.querySelector("svg")).length, sw: document.documentElement.scrollWidth }; });
       await p.locator("header [data-menu-button]").click();
       ok(`UI-2 M7 (UI-4b): ${name} at 390: no menu rows above the page; the drawer's menu has an icon per entry, no sideways scroll`, rows === 0 && small.shown && small.links > 0 && small.icons === small.links && small.sw === 390, { rows, ...small });
       const axe = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

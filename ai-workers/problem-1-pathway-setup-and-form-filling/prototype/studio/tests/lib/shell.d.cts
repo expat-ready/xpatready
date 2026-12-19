@@ -32,6 +32,7 @@ declare const lib: {
   openPhoneMenu(page: Page, timeout?: number): Promise<boolean>;
   /** UI-4b: closes the phone menu drawer with "Close menu", if open. */
   closePhoneMenu(page: Page): Promise<void>;
+  waitForMenuFocus(page: Page, menu?: string, timeout?: number): Promise<void>;
   whereLine(page: Page, area?: string): Locator;
   crumbTrail(page: Page): Locator;
   waitForCrumbs(page: Page, timeout?: number): Promise<void>;
