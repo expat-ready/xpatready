@@ -39,3 +39,14 @@ I walked it with Playwright in Chromium using the repository's launch rule (head
 Fixes that raise the low scores, most valuable first: Important 1 (records arriving after off show again), Nit 3 (ignore hidden choices in the address), Nits 4 and 5 (words).
 
 Not tested: a real screen reader, an intended user's unaided walk (D17/D20 stay with the founder), and staging.
+
+## Round 2 (commit 8b2defb34fbbe19680803bc58dab89bbeea66704, diff only)
+Evidence: the diff since a6b5472c9a, and the browser lines of `check_corp_hide_retail.ts` on my isolated copy `rev2_corphide` (:4464, 37/37, stopped and dropped). The browser lines covered H6 (all five places come back), H7 (Sales / Intake), H8 (old addresses) and H9 (failed read). I did not repeat the hand walk, because the switch row, keyboard path and layout are unchanged apart from one Notice and one moved paragraph.
+
+| Criterion | Round 1 | Round 2 | Why |
+|---|---|---|---|
+| Plain words | ½ | ½ | The header and the Lost-prospect wording are fixed. New: when the switch is stored off and the items show because a record arrived, the row still says "Off hides…" (review Nit R2-1) |
+| Correct data | ½ | 1 | A record made after off brings the items back, so nothing on file is hidden (H6) |
+| Error recovery | ½ | 1 | An old corporate address is ignored while hidden (H8). A failed read says so (H9) |
+| All other criteria | unchanged | unchanged | |
+| **Total** | 8.5 | **9.5 / 10** | Pass |

@@ -165,6 +165,14 @@ try {
   ok("CORP-HIDE-RETAIL H6 pass (never hidden): a corporate prospect made after the switch went off shows the menus and choices again",
     eng6.status < 300 && mod6.body?.on === true && cl6.body?.corporate_offered === true && read6.body?.on === false && read6.body?.offered === true, [eng6.status, mod6.body, cl6.body?.corporate_offered, read6.body?.offered]);
   const x6 = await places(1440);
+  {
+    const p = await tab(1440);
+    await p.goto(`${BASE}/platform/advanced`); await p.locator("[data-corporate-work]").waitFor({ timeout: 60_000 });
+    ok("CORP-HIDE-RETAIL H6 pass (Settings): the row reads Off and says the items are shown anyway while a record is on file (review r2 nit 1)",
+      (await p.locator("[data-corporate-work-state]").innerText()) === "Off" && (await p.locator("[data-corporate-work-shown]").count()) === 1);
+    ok("CORP-HIDE-RETAIL H6 fail (Settings): the firm switches still count their own two rows only", (await p.locator("[data-firm-switch]").count()) === 2);
+    await p.context().close();
+  }
   ok("CORP-HIDE-RETAIL H6 fail (never hidden): with that prospect on file and the switch still off, no corporate place is missing at 1440", five(x6).every(Boolean), x6);
   sql(`set session_replication_role = replica; delete from fo_prospect where id = '${ADDED_PROSPECT}'; set session_replication_role = origin;`); ADDED_PROSPECT = "";
   ADDED_CLIENT = randomUUID();
@@ -236,7 +244,7 @@ try {
     await p.goto(`${BASE}/platform/advanced`); await p.locator("[data-firm-switch]").first().waitFor({ timeout: 60_000 });
     await p.locator("[data-corporate-work-error]").waitFor({ timeout: 30_000 }).catch(() => null);
     ok("CORP-HIDE-RETAIL H9 pass: when the switch cannot be read, Settings › Advanced says so in words", (await p.locator("[data-corporate-work-error]").count()) === 1);
-    ok("CORP-HIDE-RETAIL H9 fail: the other switches still show (nothing silently gone)", (await p.locator("[data-firm-switch]").count()) >= 2 && (await p.locator("[data-corporate-work]").count()) === 0);
+    ok("CORP-HIDE-RETAIL H9 fail: the other switches still show (nothing silently gone)", (await p.locator("[data-firm-switch]").count()) === 2 && (await p.locator("[data-corporate-work]").count()) === 0);
     await p.context().close();
   }
   ok("CORP-HIDE-RETAIL pages: no page error in any walk", errs.length === 0, errs.slice(0, 5));

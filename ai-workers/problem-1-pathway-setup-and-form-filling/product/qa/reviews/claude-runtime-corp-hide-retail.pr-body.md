@@ -20,7 +20,7 @@ Title: runtime: R1.80 CORP-HIDE-RETAIL — one firm switch "We also work for emp
 **Deviation, with the reason (never silently).** The brief says items 3-5 read the answer "through `useCorporateOn`". `useCorporateOn` never asks for a person without `agent/case:show` (Sales / Intake, SALES-ROLE P-1049), so on its own it would hide Pipeline's Corporate switch and "Engage as Corporate" from Sales / Intake in a firm that does corporate work: a change for firms that should not change. `useCorporateChoices` is `useCorporateOn()`, plus, for a person without `agent/case:show` only, the same server answer from `GET /api/platform/corporate-work` (`offered`). `frame.tsx` is not touched.
 
 **Checks and results** (this cloud copy, 19 Dec):
-- `tsx studio/tests/check_corp_hide_retail.ts 4461 xr_studio_runtime_corphide` on a fresh isolated copy (PLATFORM_IDENTITY=local): exit 0, 37/37, and 37/37 again on the same (used) copy. Each line has a pass and a fail:
+- `tsx studio/tests/check_corp_hide_retail.ts 4461 xr_studio_runtime_corphide` on a fresh isolated copy (PLATFORM_IDENTITY=local): exit 0, 39/39 (round 2's 37 and 37 again on a used copy; round 3 adds the Settings row's two lines). Each line has a pass and a fail:
   - H1 on (the default, no stored row): all five places show at 1440 and 390, no sideways scroll;
   - H2 off: none of the five at 1440 and 390 (Engage as Individual still there); the API says off (`/runtime/corporate` on false, `corporate_offered` false on both lists); one audit line, none on a repeat;
   - H3 off refused with a company client on file, and with a corporate prospect on file, in words naming it; still on, no line;
@@ -31,6 +31,7 @@ Title: runtime: R1.80 CORP-HIDE-RETAIL — one firm switch "We also work for emp
   - H7 Sales / Intake (no agent/case:show) sees Pipeline's Corporate switch and Engage as Corporate when on, neither when off;
   - H8 while hidden, Pipeline's `?type=CORPORATE` is dropped (Individual shows) and Reports' `clientType=CORPORATE` is never sent;
   - H9 a failed read on Settings › Advanced says so in words; the other switches still show.
+- Neighbouring suites, `run-suites.sh --only` on fresh copies at 8b2defb34f: CORP-FILTERS 46/46, CORP-NAV 44/44, `check_csw3_firm_scope` 166/166, `check_features_registry` 27/0, FO-4 sales 47/47, FO-4c corporate 24/24, PF-121 switches 37/37, Reports 42/42, SALES-ROLE 58/0. `check_pf121_switches_browser` failed W2 there: the new row reused the firm-switch row's data attributes, so it counted 3 switches. Fixed in round 3 (the row is tagged `data-corporate-work`), with PF-121's test unchanged; after the fix, `check_pf121_switches_browser` 35/35 and `check_corp_hide_retail` 39/39.
 - Fails on main: on main `PUT /api/platform/corporate-work` does not exist, so H2 fails (the five places stay).
 
 Done when: `tests/check_corp_hide_retail.ts` shows, with a pass and a fail each: on = all five show; off = none of the five, at 1440 and 390 px; off refused with a company on file; staff without the right get 403; another firm is unaffected. The CORP-NAV and CORP-FILTERS suites still pass, CI is green and a fresh reviewer's Approve is on the full head. Stop after 3 tries on any step.
@@ -38,6 +39,8 @@ Done when: `tests/check_corp_hide_retail.ts` shows, with a pass and a fail each:
 Mutation: in `case-kind.ts`, `corporateOffered` returning `true` instead of reading the switch turned `check_corp_hide_retail.ts` red (round 1: 17/21, failing "H2 pass (1440 px): switched off, none of the five places shows" with every place still true). Round 2: in `corporate-choices.ts`, Sales / Intake's read answering `false` (the reviewer's I2 mutation) turns it red: 36/37, failing "H7 pass: Sales / Intake … sees Pipeline's Corporate switch and Engage as Corporate while on" with `{"pipe":false,"engage":false}`.
 
 Review round 1 (a6b5472c9a): reviewer Changes (I1 records added after off stay hidden; I2 the deviation has no test), breaker 3 Major, 3 Minor. Answers: I1 / M1 / M2 fixed by the one rule above (H6); M3 fixed (employer routes by plan only, H6); I2 fixed (H7); m1 fixed (H8); m2 fixed (lost named, H3b); m3 fixed (header, place, failed read, H9). Reports: `product/screens/CORP-HIDE-RETAIL/review.md`, `break-report.md`.
+
+Review round 2 (8b2defb34f): Approve, with 3 Nits. Nit 1 fixed: an Off row with a record on file says "Shown anyway…" (test H6 Settings). Nit 3 fixed (Explainer). Nit 2, the menu's plan read on the clock port while the lists read Date.now, is pre-existing: main's `corporateOffered` already read the plan with Date.now. Left as it is, so this PR stays within its row.
 
 Questions for the tech lead: who switches Maple & Harbour off on staging for Monday's take? This PR changes no real firm's setting (brief). A full API type check does not fit this cloud copy's memory (tsc runs out of heap at 12 GB); the changed files type-check clean on their own, and CI's `types` runs the whole.
 
@@ -51,4 +54,4 @@ Part of R1.80 (one row, CORP-HIDE-RETAIL; it completes no item: R1.80 has other 
 
 Source: P-1121; FILM-2-FIRM ("Film 1's firm shows no Corporate menu"). No immigration value is involved. US$0, live AI off.
 
-Explainer: a firm that only serves people and families now has one switch under Settings › Advanced, "We also work for employers". It starts on for every firm. Turned off, the Corporate menu and the corporate choices on Cases, Clients, Pipeline, leads and Reports disappear. It can only be turned off while the firm has no corporate client, prospect or open case.
+Explainer: a firm that only serves people and families now has one switch under Settings › Advanced, "We also work for employers". It starts on for every firm. Turned off, the Corporate menu and the corporate choices on Cases, Clients, Pipeline, leads and Reports disappear. It can only be turned off while the firm has no company client, corporate prospect (lost ones too) or corporate case (closed ones too); a corporate record that arrives later brings the items back, so nothing that exists is ever hidden.

@@ -18,24 +18,27 @@ import { corporateWorkKey } from "../corporate-choices";
 type Switch = { name: string; label: string; on: boolean; words: string; canChange: boolean };
 const KEY = (t: string | null) => ["pf", "firm-switches", t];
 
-function SwitchRow({ s, busy, onFlip, problem }: { s: Switch; busy: boolean; onFlip: (s: Switch) => void; problem: string | null }) {
-  const id = `firm-switch-${s.name}`;
+/** `tag`: the row's data-* name (CORP-HIDE-RETAIL's row is "corporate-work", so the firm switches' own checks still count
+ *  their two rows); `note`: one more line under the words. */
+function SwitchRow({ s, busy, onFlip, problem, tag = "firm-switch", note }: { s: Switch; busy: boolean; onFlip: (s: Switch) => void; problem: string | null; tag?: string; note?: React.ReactNode }) {
+  const id = `firm-switch-${s.name}`, d = (part?: string) => ({ [`data-${tag}${part ? `-${part}` : ""}`]: part ? "" : s.name });
   return (
-    <li className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-5 py-4" data-firm-switch={s.name}>
+    <li className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-5 py-4" {...d()}>
       <div className="min-w-0 flex-1 basis-64">
         <h2 id={`${id}-h`} className="text-base font-semibold">{s.label}</h2>
-        <p id={`${id}-words`} className="mt-1 text-sm text-text-muted" data-firm-switch-words>{s.words}</p>
-        {!s.canChange ? <p className="mt-1 text-xs text-text-muted" data-firm-switch-read-only>Only an Owner or Admin can change this.</p> : null}
-        {problem ? <p role="alert" className="mt-1 text-sm text-text-danger" data-firm-switch-problem>{problem}</p> : null}
+        <p id={`${id}-words`} className="mt-1 text-sm text-text-muted" {...d("words")}>{s.words}</p>
+        {note}
+        {!s.canChange ? <p className="mt-1 text-xs text-text-muted" {...d("read-only")}>Only an Owner or Admin can change this.</p> : null}
+        {problem ? <p role="alert" className="mt-1 text-sm text-text-danger" {...d("problem")}>{problem}</p> : null}
       </div>
       <button type="button" role="switch" aria-checked={s.on} aria-labelledby={`${id}-h`} aria-describedby={`${id}-words`} aria-disabled={!s.canChange || busy || undefined}
-        aria-busy={busy || undefined} onClick={() => { if (s.canChange && !busy) onFlip(s); }} data-firm-switch-control
+        aria-busy={busy || undefined} onClick={() => { if (s.canChange && !busy) onFlip(s); }} {...d("control")}
         className={cn("inline-flex min-h-9 shrink-0 items-center gap-2 rounded-full border px-1 py-1 pr-3 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40",
           s.on ? "border-primary bg-primary/10 text-text" : "border-border bg-surface text-text", !s.canChange && "cursor-not-allowed opacity-70")}>
         <span aria-hidden className={cn("relative h-6 w-11 rounded-full transition-colors", s.on ? "bg-primary" : "bg-text-muted/40")}>
           <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-[left]", s.on ? "left-[22px]" : "left-0.5")} />
         </span>
-        <span data-firm-switch-state>{s.on ? "On" : "Off"}</span>
+        <span {...d("state")}>{s.on ? "On" : "Off"}</span>
       </button>
     </li>
   );
@@ -89,6 +92,8 @@ function CorporateWork() {
   if (q.isError) return <Notice tone="danger" title="Could not load We also work for employers"><span data-corporate-work-error>{q.error instanceof StaffApiError ? q.error.message : "Please reload the page."}</span></Notice>;
   if (!q.data) return null;
   const s = { ...q.data, name: "corporate-work" };
+  // Review round 2 nit 1: off, but a corporate record on file keeps the items shown (nothing that exists is hidden).
+  const note = !s.on && (q.data as Switch & { offered?: boolean }).offered ? <p className="mt-1 text-sm" data-corporate-work-shown>Shown anyway: your firm has a corporate record on file, so the corporate items stay until none is left.</p> : null;
   const flip = async () => {
     setBusy(true); setProblem(null);
     try {
@@ -103,7 +108,7 @@ function CorporateWork() {
       await Promise.all([qc.invalidateQueries({ queryKey: ["pf", "corporate-module"] }), qc.invalidateQueries({ queryKey: corporateWorkKey(token) })]);   // the menu and choices follow
     }
   };
-  return <ul className="divide-y divide-border rounded-xl border border-border bg-surface-raised" aria-label="Corporate work" data-corporate-work><SwitchRow s={s} busy={busy} onFlip={() => void flip()} problem={problem} /></ul>;
+  return <ul className="divide-y divide-border rounded-xl border border-border bg-surface-raised" aria-label="Corporate work"><SwitchRow s={s} busy={busy} onFlip={() => void flip()} problem={problem} tag="corporate-work" note={note} /></ul>;
 }
 
 export function AdvancedPage() {

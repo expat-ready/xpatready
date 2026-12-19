@@ -31,7 +31,8 @@ const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : m
 export class CorporateWork {
   constructor(@Inject(Db) private readonly db: Db) {}
 
-  /** GET: the switch, whether corporate is offered now (plan AND switch), its words and whether this person may change it. */
+  /** GET: the switch, whether corporate is offered now (plan AND (switch on OR a corporate record on file)), its words and
+   *  whether this person may change it. */
   async read(s: StaffContext) {
     return { on: await readSetting<boolean>(this.db, s.firmId, CORPORATE_WORK.key), offered: await corporateOffered(this.db, s.firmId),
       label: "We also work for employers", words: WORDS, canChange: s.keys.includes(KEY) };

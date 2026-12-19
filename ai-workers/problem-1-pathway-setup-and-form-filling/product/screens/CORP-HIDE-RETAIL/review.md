@@ -53,3 +53,46 @@ The new route `GET|PUT /api/platform/corporate-work` is named by `check_corp_hid
 A real screen reader. An intended user walking it unaided (D17, D20 stay with the founder). CI `ci`, `pr-suites` and `gates` on this head (skipped when I looked). Staging.
 
 Reviewer: Changes a6b5472c9afb342e34b5885aa83311df0c8495cb
+
+---
+
+# Round 2 (diff only, P-277: `git diff a6b5472c9a 8b2defb34f`)
+
+Commit reviewed: 8b2defb34fbbe19680803bc58dab89bbeea66704. Judged against Lead 21's round-2 rule: show = plan allows AND (switch on OR any corporate record: a company client, a corporate prospect in any state, a corporate case in any state), computed in one place on the server; refusal kept, a Lost prospect named as lost; employer routes never read the switch; breaker Minor 1 and the failed-read part of Minor 3 fixed; "other firm unaffected" compares before and after; one pass and one fail line each.
+
+**0 Important, 3 Nit, 0 Pre-existing**
+
+## What I ran
+Isolated copy `rev2_corphide` on :4464 (PLATFORM_IDENTITY=local, live AI off, US$0), one command with the stop on exit: `check_corp_hide_retail.ts` **37/37, exit 0**, copy stopped and its database dropped. I did not rerun CORP-NAV or CORP-FILTERS: the diff does not touch `frame.tsx` or the list filters, and they run in `pr-suites`.
+
+## Round-1 findings
+| Round 1 | Status | Evidence in the diff |
+|---|---|---|
+| Reviewer I1 / breaker M1 (records added after off stay hidden) | Fixed (root cause) | `employers.ts:52-56` `corporateShown` = switch on OR `corporateOnFile` > 0. `case-kind.ts:24-28` `corporateOffered` and `employers.ts:110` `module` both use it. A record that arrives after off brings everything back. H6 pass (prospect via the Engage API brings `/runtime/corporate`, `corporate_offered` and `offered` back) and H6 fail (all five places at 1440 px). |
+| Breaker M2 (race between the refusal and a new prospect) | Fixed (made harmless) | The stored `false` with a prospect on file can still happen, but `corporateShown` shows the items anyway, so nothing is hidden. The Lead's rule says no lock is needed. |
+| Breaker M3 (employer routes 404 when off) | Fixed | `employers.ts:82-85` `on()` is the plan only again. The gates at `:114`, `:127` and `:156` therefore never read the switch. H6 pass (no permission): list 200 when off. H6 fail: a company client arriving while off is listed and opens (200). |
+| Reviewer I2 (deviation untested) | Fixed | H7 makes user-O SALES_INTAKE (no `agent/case:show`, asserted), checks the Pipeline switch and Engage Corporate while on (pass) and while off (fail), and restores the grant in `finally`. The PR body's mutation (Sales read answers `false`) gives 36/37, failing H7 pass. That is credible: H7 is the only line that walks a person without `agent/case:show`. |
+| Reviewer Nit 3 / breaker m1 (old address applies a hidden view) | Fixed | `pipeline-page.tsx:202-204` drops `type` when `corporate === false`. `reports-page.tsx:101-102` never sends `clientType` while hidden. `useCorporateChoices` now returns `null` while it is not known, so nothing is dropped early. H8 pass and fail for each. |
+| Reviewer Nit 4 / breaker m3 words | Fixed | `advanced-page.tsx:64`: the header covers every switch. The missed-deadline note now names its two switches and sits below the new row. |
+| Breaker m3 failed read | Fixed | `advanced-page.tsx:89`: a Notice in words. H9 pass (forced 500) and H9 fail (the other switches still show). |
+| Reviewer Nit 5 / breaker m2 (Lost prospect not findable) | Fixed | `corporate-work.ts:52-56` counts lost and not-lost prospects separately and says where to look. H3b pass and fail. Closed corporate cases now count (Lead 21), H3b closed-case pass and fail. |
+| Breaker note (H5 needed a fresh database) | Fixed | H5 fail compares the other firm's audit lines before (`soloStart`) and after, and checks its value is not off. |
+
+All Lead-21 points have a pass and a fail line. The "switch or record" half is computed once (`corporateShown`). See Nit R2-2 for the plan half.
+
+## Findings (round 2, only in the diff)
+| # | Tag | Where | Bug class | Finding and fix |
+|---|---|---|---|---|
+| R2-1 | Nit | `web/src/modules/platform/settings/advanced-page.tsx:106`; `api/src/features/corporate-work.ts:25` (WORDS) and `:34` (comment "plan AND switch") | state shown contradicts the words | The new state "switch stored off, items shown because a record arrived" (H6) shows the row as Off with the words "Off hides the Corporate menu…", while the menu is visible. The GET already returns `offered: true`, but the row does not use it. Fix: when `!on && offered`, add one line under the row: "Shown anyway: your firm has a corporate record on file." Also update the comment at `:34`. |
+| R2-2 | Nit | `api/src/case-delivery/corporate/employers.ts:110` vs `api/src/case-kind.ts:24-28` | duplicated rule (two readers of one answer) | "plan AND shown" is written twice. `module` reads the plan with the clock port (`on()`), while `corporateOffered` now uses `Date.now`, because its `now` parameter was dropped. Under a moved platform clock, the menu and the list filters could disagree. Fix: `module` returns `corporateOffered(this.db, ctx.firmId, () => this.clock.now())` (keep the `now` parameter), so the whole answer lives in one function. |
+| R2-3 | Nit | `product/qa/reviews/claude-runtime-corp-hide-retail.pr-body.md:54` | stale wording | The Explainer still says off is allowed only while there is no "open case". Since round 2, any corporate case counts, closed ones too. Fix: "…no company client, corporate prospect (lost ones too) or corporate case." |
+
+No Important. Not a risky PR (REVIEW.md §5: no permission key, schema, migration or CI change), so LR-133 (each Important on a risky PR is fixed or resolved first) does not apply.
+
+## Journey score
+Rescored in `journey-test-reviewer-2026-12-19.md` (round 2 section): **9.5 / 10**. It is based on the diff and the browser lines of this run (H6-H9), not a new hand walk.
+
+## What I could not check
+CI on this head (I did not query GitHub, as instructed), a real screen reader, an intended user unaided (D17, D20), staging. Q2 from round 1 (who switches Maple & Harbour off on staging) is still open for the tech lead. The PR body lists it.
+
+Verdict: Approve 8b2defb34fbbe19680803bc58dab89bbeea66704
