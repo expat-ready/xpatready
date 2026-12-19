@@ -43,9 +43,10 @@ ok("DEMO-LINK: every address in the Work list is a route the app has (none inven
 ok("DEMO-LINK: the route check itself refuses an address no route answers", !routes.some((r) => answers(r, "/front-office/no-such-page")));
 const frame = read(join(MODS, "platform", "frame.tsx")), home = read(join(MODS, "platform", "home", "home-page.tsx"));
 // ADOPT-05 (the tech lead on #6626, Q1 (A)): AccountMenu draws its groups from the one nav config, which reads the Work
-// list and names a "Work" group; the Demo group is still the frame's own.
+// list and names a "Work" group; the Demo group is still the frame's own. UI-3a: each group's <nav> takes its label as a
+// parameter (the wide side menu passes s.group.label, the phone drawer "<group> sections").
 const nav = read(join(MODS, "platform", "nav-config.ts"));
-ok("BK-384: the staff menu draws the Work list (PlatformFrame's AccountMenu, through nav-config.ts)", /navSections\(/.test(frame) && /aria-label=\{s\.group\.label\}/.test(frame) && /WORK_MENU\b/.test(nav) && /label: "Work"/.test(nav) && /DEMO_MENU\.map\(/.test(frame) && /aria-label="Demo"/.test(frame));
+ok("BK-384: the staff menu draws the Work list (PlatformFrame's AccountMenu, through nav-config.ts)", /navSections\(/.test(frame) && (/aria-label=\{s\.group\.label\}/.test(frame) || (/aria-label=\{label\}/.test(frame) && /group\(s, i, s\.group\.label\)/.test(frame))) && /WORK_MENU\b/.test(nav) && /label: "Work"/.test(nav) && /DEMO_MENU\.map\(/.test(frame) && /aria-label="Demo"/.test(frame));
 ok("BK-384 fail: the staff Home has no \"Release 1 screens\" box (no ReleaseOneMenu, no intro)", !/ReleaseOneMenu|intro=/.test(home) && !/data-release-one-menu|<nav/.test(menu));
 ok("DEMO-LINK, BK-384: the Studio's menu links to the staff Home (from http://localhost:4400/ by clicks only)", /<NavItem to="\/home" label="Home"/.test(read(join(WEB, "App.tsx"))));
 
