@@ -25,7 +25,7 @@ import type { ClockPort } from "../../../../ports/clock.ts";
 import { EVENT } from "../../../../ports/events.ts";
 import type { JobPort } from "../../../../ports/jobs.ts";
 import type { MailPort } from "../../../../ports/mail.ts";
-import { asBypass, firmScope, touchFirm, touchFirms, touchPlatform } from "../firm-scope.ts";
+import { asBypass, touchFirm, touchFirms, touchPlatform } from "../firm-scope.ts";
 import { writeMoneyKeysGranted } from "../identity/money-line.ts";
 import { emailOf } from "../identity/service.ts";
 import { currentVersions } from "../terms/service.ts";
