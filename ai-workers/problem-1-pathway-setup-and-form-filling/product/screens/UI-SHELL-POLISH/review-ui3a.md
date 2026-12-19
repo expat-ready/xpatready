@@ -283,3 +283,44 @@ I ran an isolated copy on :4448 (the screens lane's ports; `AI_LIVE=off PLATFORM
 * These stand as raised before: `DEFAULT_OPEN.reports` has no group to act on (`user-menu-groups.ts:41`); break m1, m2 and m4; and one fold state shared by the drawer and the side column.
 
 Fresh reviewer: Approve fefd3822007ee9de620f2c2da141cfce32e7f634
+
+## Fresh reviewer: diff only, a push after Approve (fefd382200 → 2439725eaa)
+Scope: `git diff fefd3822007ee9de620f2c2da141cfce32e7f634..2439725eaa778fda91081dceaa3563a4ac83bb99` only (P-277, P-293). It changes three test files plus records. No `web/src` or `api` file changed, so the journey score above (10/10, on fefd382200) still covers the screen.
+
+### Summary
+0 Important, 0 Nit, 0 Pre-existing. The earlier Nit 1 (SEL repeated its constants) is fixed.
+
+### What I checked
+* **`tests/check_fo6ds_r154_browser.ts:239-242`: scroll to the top before each axe run (375, 1024, 1440). This fixes the root cause, so it is fair.**
+  * The keyboard step at `:231-233` focuses "Signed copy", which scrolls the page. After the resize, "Log a call" sat partly under the sticky header, and the user-menu button now draws there. axe's target-size "obscured" counts any focusable element on top of a target, so a sticky header with a button in it will always overlap scrolled content.
+  * The rule calls a fully hidden focused control an app fault. That does not apply here, for three reasons:
+    * the overlapped control was not focused;
+    * it was only partly covered;
+    * `web/src/styles/index.css:24` (`scroll-padding-top` on html and main) keeps a control scrolled to by focus below the header. So "Evidence", which Tab reaches, is not under it, as the builder measured.
+  * The scroll gives axe the same starting point on each loop. That matches the AG9-REQUEST precedent at `check_c617_stages_browser.ts:90-93`, which also fixed an axe "obscured" result that came from scroll state. The checks of sideways scroll and the 44 px height before it are unchanged.
+* **`tests/check_fo4c_corporate_browser.ts:155,159`: C5 still tests the same thing.**
+  * `[data-pipeline-switch]` is the Pipeline switch's own `role="group"` (`pipeline-page.tsx:214`), so the click and the `aria-pressed` read land on the same button as before.
+  * `frame.tsx:180-197`: only Work's header is a link with a chevron button ("Work entries"). Corporate's header is a full button named "Corporate", which explains the strict-mode failure.
+* **`tests/lib/shell.cjs:19-26`:** `SEL` now uses `MENU_BUTTON`, `USER_MENU_BUTTON` and `USER_MENU`, declared above it. The values are the same, and the old declarations at the former `:31-32` are gone with no duplicates left.
+
+### Other checks that could hit the same clash (searched, none found)
+The new side-menu buttons are named "Work entries", "Clients and cases", "Corporate" and "Firm". My account is no longer in the side menu (`frame.tsx:170`), and the user-menu group names are `DropdownMenu.Label`s, not buttons (`user-menu.tsx:44`). I searched `studio/tests` (including `tests/journeys`, `tests/qa` and `tests/runtime`) for unscoped `getByRole("button", { name: … })` and `getByText` that use these names, as strings or regexes, exact or not:
+* `check_corp_filters_browser.ts:272`: an unscoped `getByRole("button", { name: "Corporate" }).count() === 0`. It runs on the plan without corporate, where the Corporate group has no entries and is left out (`nav-config.ts:61`). The count stays 0, so it is safe. If that plan ever gains a corporate entry, scope it to `[data-kind-filter]`. Not a finding.
+* The kind filter's "Corporate" reads in the same file are already scoped (`:155-156`, `:165`, `:211`).
+* `j_26.ts:94` and `check_fo4w_web_form_settings_browser.ts:178` scope by `navigation "Firm"` and then a link, so the new button does not match.
+* `qa/walk_after_merge_1218.ts:59,73` (`/menu|account/i`, `.first()`) and `qa/check_qa383_screen.cjs:54` (button texts that contain a line break) are QA walks with no strict-mode exposure. The group buttons hold one line of text.
+
+### Runs on this head (2439725eaa)
+* eslint on the three test files: clean.
+* `typecheck.mjs`: web has 0 errors and api has 15 known errors; result PASS.
+* `run-suites.sh --only`:
+  * `check_fo4c_corporate_browser.ts`: 24/24 PASS.
+  * `check_fo6ds_r154_browser.ts`: 43/43 PASS.
+  * Logs are in `/tmp/claude-0/s/055750421295/scratchpad/suites-r3`. :4400 was never used.
+
+### Journey test
+Not rerun: no screen code changed since fefd382200. **Journey score: 10/10, pass** (carried over from the round above).
+
+**Verdict: Approve**
+
+Fresh reviewer: Approve 2439725eaa778fda91081dceaa3563a4ac83bb99
