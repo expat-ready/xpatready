@@ -113,3 +113,32 @@ export function centsOf(typed: string): { cents: number } | { error: string } {
   const cents = Number(w) * 100 + Number(c.padEnd(2, "0"));
   return cents > 0 ? { cents } : { error: "Enter an amount above 0.00." };
 }
+
+// INVOICE-BUILDER (FO-7s1 part 2, R1.56, QA-1549; concept-invoices.md (b) "Builder"): what the builder sends and reads. The
+// server makes every figure: a line's amount, its tax and the totals come back in the invoice read, never worked out here.
+/** Starting a draft and adding a line (AG-6-1 §8; the routes' key). */
+export const CREATE_KEY = "agent/invoice:create";
+/** FO-7q part 3's won-party search (`GET …/money/parties?q=`): clients only, never a prospect (AG-6-1 r1). */
+export const PartyHits = z.object({ items: z.array(z.object({ kind: z.enum(["PERSON", "COMPANY"]), id: z.string(), name: z.string(), province: z.string().nullable() })) });
+export type PartyHit = z.infer<typeof PartyHits>["items"][number];
+/** What POST …/money/invoices answers: the new draft (only its id is read; the page then reads the invoice). */
+export const Made = z.object({ id: z.string() }).passthrough();
+/** The line kinds in the concept's order (AG-6-4: Fee · Disbursement · Government fee). */
+export const LINE_KINDS: Line["kind"][] = ["FEE", "DISBURSEMENT", "GOVERNMENT_FEE"];
+/** A line's body for POST …/:id/lines. Taxable sends no rate (the server's default); not taxable sends 0; a government fee
+ *  never sends a rate (the server refuses one, AG-6-4 r3). */
+export function lineBody(l: { kind: Line["kind"]; description: string; quantity: number; unitMinor: number; taxable: boolean }) {
+  return { kind: l.kind, description: l.description.trim(), quantity: l.quantity, unitMinor: l.unitMinor, ...(l.kind !== "GOVERNMENT_FEE" && !l.taxable ? { ratePpm: 0 } : {}) };
+}
+/** A typed quantity → a whole number from 1 to 100,000, or a reason in words (the API's limits, said first on the field). */
+export function quantityOf(typed: string): { n: number } | { error: string } {
+  const t = typed.trim();
+  if (!/^\d+$/.test(t)) return { error: "Enter a whole number, for example 1." };
+  const n = Number(t);
+  return n >= 1 && n <= 100_000 ? { n } : { error: "Enter a number from 1 to 100,000." };
+}
+/** A typed unit amount → cents (0 allowed: a line can be free), with centsOf's one way of writing. */
+export function unitOf(typed: string): { cents: number } | { error: string } {
+  if (/^\s*0+(\.0{1,2})?\s*$/.test(typed)) return { cents: 0 };
+  return centsOf(typed);
+}
