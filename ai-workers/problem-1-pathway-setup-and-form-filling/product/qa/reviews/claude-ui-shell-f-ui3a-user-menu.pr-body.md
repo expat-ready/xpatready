@@ -106,3 +106,11 @@ Round 2 (diff since 420f55b5e7): Approve e4369f628d, 1 Nit (fixed in efdcb00f94,
   * Part 4, FO-4c C5: `strict mode violation: getByRole('button', { name: 'Corporate', exact: true }) resolved to 2 elements`. The side menu's new "Corporate" group heading is a button too, so the Pipeline switch is now read inside `[data-pipeline-switch]`.
   * The review's nit is fixed: `shell.cjs` `SEL` now uses its own constants.
   * On a fresh copy: FO-6ds 43/43 and FO-4c 24/24 (twice each), UI-3a 27/27, UI-4b 33/33, PL-11 250/250, CORP-FILTERS 46/46.
+* Merge queue, 19 Dec, 16:55 IST: shard (22) failed, run 50478139852, batch with main 45416b3440 and #7890. Both tries failed the same way.
+  * Failing line: `check_demo_ready_nav.ts`: `the side menu's "Work" heading is plain words, not a link (a click opens nothing) (want a link to /home)`, on 8 pages.
+  * Cause: this PR's change. UI-3a had wrapped Work's link and its chevron in a `<div>`, so the group's first element was no longer the link.
+  * Fixed in the app; the check is unchanged, per the tech lead's ruling.
+    * Work's link and chevron are the group nav's own children, on a grid (`max-content 1fr`, list `col-span-full`).
+    * Measured on a fresh copy: the chevron is back at the row's right edge (203,97 at 1440 and 1024; 255,242 at 375), and the link and first entry have not moved.
+    * The first try of this fix (`max-content max-content 1fr`) moved the chevron. A diff-only reviewer blocked it, and it is fixed.
+  * Main 45416b3440 is joined (clean).

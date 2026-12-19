@@ -352,3 +352,25 @@ Scope: `git diff 2439725eaa 5ae8768a29 -- …/studio/web/src/modules/platform/fr
 Not rerun as a full journey, because this diff touches only the side-menu header row. I reran the parts of the Work group a journey depends on: the link, the chevron by keyboard, collapse and expand, at 3 widths. All work, and only the chevron's position is wrong. **Journey score: 8/10.** The 2 points are lost to the misplaced chevron, which is visible on every staff page.
 
 **Verdict: Block.** To fix: finding 1.
+
+## Round: fresh reviewer, diff only, 2de20a7743..f4cbe5d3a9
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+Scope: `git show --stat f4cbe5d3a9` lists 2 files, `frame.tsx` (2 lines changed) and this record. No other app code changed since the blocked round.
+
+### Earlier Important, checked
+1. **Fixed, and the fix addresses the root cause.** `studio/web/src/modules/platform/frame.tsx:200` now sets the nav to `grid grid-cols-[max-content_1fr] items-center gap-x-1`.
+   * The head has 2 grid items: `headLink` (a single `NavLink`, `frame.tsx:181`) in the `max-content` column, and `NavGroupToggle chevronOnly` in the `1fr` column.
+   * In a grid, `ml-auto` (`nav-group-toggle.tsx:35`) absorbs the free space in the item's cell. That sets the chevron at the right edge of the 1fr cell, which is the row's right edge. This matches the old flex layout.
+   * At `frame.tsx:201`, the list is `col-span-full`, which is `grid-column: 1 / -1`. It spans every explicit column and creates no implicit third track. That removes the 4 px the predecessor traced to `col-span-3`.
+   * The builder's measurements match the pre-change values: chevron at 203,97 (1440 and 1024) and 255,242 (375, drawer); link at 12,97, 52x32; first entry at 12,133 and 12,278.
+   * I judged this from the code only. No copy was started and no suites were run, because the builder is using Postgres 54329. :4400 was never used.
+2. **Unchanged behaviour.** The `hidden` list still collapses to `display: none` under Tailwind 4's `!important` `[hidden]` rule. The chevron's names, ARIA attributes and keyboard behaviour are untouched.
+
+### Journey test
+Not rerun, because only the grid template and the list's column span changed. The 2 points the last round deducted were for the misplaced chevron, and the code plus the builder's measurements show it is back in place. **Journey score: 10/10, pass.**
+
+**Verdict: Approve**
+
+Fresh reviewer: Approve f4cbe5d3a9ab4395a19013df881a71c21519cf5b
