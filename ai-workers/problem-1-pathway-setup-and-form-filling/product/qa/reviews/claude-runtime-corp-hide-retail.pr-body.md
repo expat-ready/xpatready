@@ -48,7 +48,42 @@ Fresh whole-head review (f3fd8cd99e): Changes, 1 Important. Important 1 fixed in
 - Nit 4: the comments now point to the right files.
 Pre-existing 5 is the same clock point as round 2's Nit 2. The reviewer also asked whether corporate choices outside the brief's five places (a corporate Pathway when opening a case) need a row. That is the tech lead's call. After the fixes: `check_corp_hide_retail` 39/39 and `check_pf121_switches_browser` 35/35, and no other tracked file changed.
 
-Questions for the tech lead: who switches Maple & Harbour off on staging for Monday's take? This PR changes no real firm's setting (brief). A full API type check does not fit this cloud copy's memory (tsc runs out of heap at 12 GB); the changed files type-check clean on their own, and CI's `types` runs the whole.
+**Switching Maple & Harbour off (the exact clicks, for the Owner with the desk, once this is on staging; no script, no DB change).**
+1. Sign in to staging as Maple & Harbour's Owner. Open **Settings** (the menu's Firm group), then under **Firm details** click **Advanced** (address `/platform/advanced`).
+2. The first switch row on the page is **We also work for employers**, with an On/Off switch and the words under it. It reads **On**.
+3. Click the switch once. It moves to **Off** and the message "We also work for employers: turned off" appears. The Activity log gets one line (`platform.setting.change`, key `corporate.work`).
+4. What then shows:
+   * The menu has no **Corporate › Employers** group.
+   * **Cases** and **Clients** have no All / Individuals / Corporate filter.
+   * **Pipeline** has no Individual / Corporate switch.
+   * A lead's **Engage as** offers only Individual.
+   * **Reports** has no Client type.
+   * The menu changes at once; other open tabs follow on their next load.
+5. If it is refused, the switch stays **On** and the row shows the refusal in words, naming what is on file and where. For example: "Your firm has 1 corporate prospect on file (Pipeline › Corporate)…" or "1 lost corporate prospect (Pipeline › Corporate › List, Stage: Lost)". Nothing is hidden while a company client, a corporate prospect (lost ones too) or a corporate case (closed ones too) is on file. The record is dealt with first, by a person, never by a script.
+6. If the row says **Shown anyway: your firm has a corporate record on file**, the switch is Off but a corporate record arrived later, so the items show. That is the same reason as step 5.
+7. A firm whose plan has no corporate cases already shows none of the five. There the switch changes nothing on screen.
+
+**Still shown (corporate words outside the five places; not in this PR).** File and line are on the PR head. "Film 1" means the scenes in `product/design/demo-script-2026-12.md` as `tests/demo/capture-staging.ts` films them.
+
+| # | Screen | Words shown | File:line | In Film 1? | In firm set-up? |
+|---|---|---|---|---|---|
+| 1 | Programs (the configurator's list) | Pathway type switch "Retail · Corporate and employers", with a count each | `web/src/pages/programs.tsx:278` (TypeSwitch 379-387; words 37-42) | No | **Yes**: an Owner who sets up the firm's programs sees it ("No program is set up yet. Ask your firm's Owner to set one up.", `runtime/cases.tsx:396`) |
+| 2 | Program structure | Pathway type chips "Retail" / "Corporate and employers" and its tip "Who applies: an employer or organisation, such as for an LMIA." | `web/src/pages/structure.tsx:36`, `:218` | No | **Yes**, as row 1 |
+| 3 | Add to structure (the panel) | Pathway type choice "Corporate and employers" | `web/src/components/add-to-structure.tsx:23` | No | **Yes**, as row 1 |
+| 4 | Level trails and tips | "Pathway type: who applies, a person and their family (Retail) or an employer." | `web/src/components/levels.tsx:10` | No | **Yes**, as row 1 |
+| 5 | Case page › Details (closed by default) | "Relies on an employer case", then "Not offered: the … has no employer facts." | `web/src/runtime/cases.tsx:594`, `runtime/employer.tsx:44`; reason words `engine/runtime/employer.ts:44-47` | Only if Details is opened. Scene 6 films the case page with Details closed, and the recorder never opens it | No |
+| 6 | Open a case (right panel) | The same line for the chosen program, and any released Corporate program in the Program list | `web/src/runtime/cases.tsx:400`, `:424` | No (line 23: no case is opened on camera) | No |
+| 7 | Clients list | Column "Person or Company" | `web/src/runtime/clients.tsx:195` | No (Film 1 does not open Clients) | No |
+| 8 | A company client's page | "Open an LMIA file" (only on a company) | `web/src/runtime/clients.tsx:265`, `runtime/lmia/open-file.tsx` | No | No |
+| 9 | A Corporate prospect's page | Company and contacts; the conflict check's company terms (only on a corporate prospect) | `front-office/sales/prospect-page.tsx:163`, `:170` | No (Maple's prospects are Individual) | No |
+| 10 | Mailbox › Move to… | Lists corporate prospects to file an email on | `modules/platform/mailbox/refile.tsx:74-75` | No | No |
+| 11 | Pay from trust | Hint "the employer agreed to pay these fees from its deposit" | `client-money/trust/pay-from-trust.tsx:145` | No | No |
+| 12 | Readiness and scope tags on a case | "The employer", "for the employer" (only on employer items) | `runtime/readiness.tsx:41`, `runtime/scope-tag.tsx:36` | No (the family case has none) | No |
+| 13 | Pricing (public) | A plan's "N active corporate cases" | `modules/platform/signup/pricing-included.ts:17` | **Scene 1** (`/pricing`), when a plan includes corporate cases | No |
+
+Rows 1-4 are the configurator's own Pathway type: what a combination is. That is not a firm-level choice. Row 13 is shown to a visitor with no firm, so no firm switch can apply to it. Rows 5-12 appear only where a corporate record or an employer item already exists, except rows 5-7, which are not filmed. The question on rows 1-4 and 13 is on the PR, asked before 14:00 IST.
+
+Questions for the tech lead: see the PR comment "Question for the tech lead" (rows 1-4 and 13 above). A full API type check does not fit this cloud copy's memory (tsc runs out of heap at 12 GB). The changed files type-check clean on their own, and CI's `types` runs the whole.
 
 Duplicate check: origin/main 4ca3d39e51 (19 Dec): searched open PRs and branches for corp-hide, retail, employer, corporate; found only https://github.com/expat-ready/xpatready/pull/7747 (CORP-GOLDEN, the golden story's Sample employer: a different thing). AG17-PLAN's "Corporate work" pause is the platform's emergency stop, a different thing. `settings-hub.ts` is not edited; `lead-page.tsx` has 3 changed lines (https://github.com/expat-ready/xpatready/pull/7779 goes first).
 
