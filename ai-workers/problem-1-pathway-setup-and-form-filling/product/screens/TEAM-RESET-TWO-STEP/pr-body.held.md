@@ -68,7 +68,11 @@ What could break: a reset on the live Cognito pool may still read "On" (Question
   * m1: the stand-in's code step refuses an attempt begun before a reset; RT3b added.
   * m3: a one-send guard in the dialog; RT6 added.
   * Also: ticking the box clears the "Tick that you checked…" error.
+* Round 2 on `c8b5aa891869ddbc8026078be5dd8ab3f5258fe2`, diff only:
+  * Fresh reviewer: `Reviewer: Approve c8b5aa891869ddbc8026078be5dd8ab3f5258fe2`, with 1 optional Nit: no test asserts that ticking clears the tick-first error.
+  * Breaker: `Breaker: Pass c8b5aa891869ddbc8026078be5dd8ab3f5258fe2`. Both fixes hold, every round-1 permission result holds, and the dialog's one-send guard never gets stuck (after a failure, a 409, a cancel or a step-up).
 * Not fixed, local stand-in only, logged for a later row:
+  * Break m4: once the person finishes set-up again, a code-step attempt begun before the reset works again within its 15 minutes. The stand-in checks "reset now", not "reset after the attempt began", as the passkey door does. It needs the password and the authenticator, which the stand-in's same key already lets through (Question 3).
   * A sign-in through a set-password link clears a reset with no set-up (service.ts:202, pre-existing).
   * The local test door `/session/local` lets a reset person in.
 

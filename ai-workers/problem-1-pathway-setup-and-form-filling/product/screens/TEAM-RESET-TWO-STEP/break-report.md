@@ -74,4 +74,16 @@ duplicate notice email.
 - `/platform/session/local` still gives a reset person a session without set-up. It is the local test door, not a
   sign-in path (PF-4's rule).
 
-Breaker: Pass fb8819dd011065774fd34a0fd97cc8a295038332
+Round 1 result: Pass on fb8819dd011065774fd34a0fd97cc8a295038332.
+
+## Round 2 (diff only): c8b5aa891869ddbc8026078be5dd8ab3f5258fe2, focus: permissions and sign-in
+Fixes tried: m1 (`sign-in.ts:110`), m3 (`person-panel.tsx:23-25`). Copy `trbrk2` on :4744 (`AI_LIVE=off PLATFORM_IDENTITY=local`), stopped after; US$0; no code changed. No Blocker, no Major.
+
+**m4 (minor): m1 is closed only until the person sets up again.** Steps: X sets up; X signs in by password (attempt A, step `code`); the Owner resets X; A then gets 401 ATTEMPT_EXPIRED (fixed). X finishes set-up (200). A, still inside its 15 minutes, with a fresh code: **200 + token** (`/platform/me` 200). The same after two resets and one set-up.
+Expected: refused, as the passkey door does (it compares with the last reset revocation's time, `passkey-door.ts:211,223-226`). Cause: `sign-in.ts:110` reads the reset flag now, and `provider.ts:114` `enrolled()` clears it at set-up. Small harm: it needs the password and the old authenticator, and the key after a reset is the same on the stand-in anyway (Question 2). Stand-in only.
+
+**m1 replays, held:** a code-step attempt begun before the reset is refused (401 ATTEMPT_EXPIRED), also after two resets in a row. One set-up clears both resets, and an attempt begun after it signs in with a code. A reset during the set-up step, or a set-up begun before the reset by a person who never set up, still finishes (200), then a code is asked. Not a finding: set-up is what a reset asks for.
+**m3 dialog, held (the ref never sticks):** after a network failure or a 409, the same dialog sends again (1 audit line). Tick first: nothing sent, and ticking clears the error. Cancel mid-send, then reopen: the tick is clear, and Confirm stays disabled with `aria-busy` until the first send settles, then sends again. Step-up asked, Escape, reopen: sends. Enter three times: 1 request. Known, not new: an Owner and an Admin confirming at the same moment still get two 200s and two audit lines (the fix is UI only).
+**Round-1 permissions at the door, all held:** Case officer, Case manager, Billing: 403. Admin or Owner on a colleague: 200. Admin on an Owner or an Owner+Admin: 403 OWNER_ONLY. Admin on an Admin, Owner on an Owner: 200. Own reset (upper-case id too): 403 OWN_TWO_STEP. Deactivated: 409. Cross-firm, both ways: 404. No token or a forged one: 401. Stale step-up (5 min 30 s): 401 STEP_UP_REQUIRED, no audit line, the colleague's token still works. `contract.ts` changed only a comment. m2 unchanged.
+
+Breaker: Pass c8b5aa891869ddbc8026078be5dd8ab3f5258fe2

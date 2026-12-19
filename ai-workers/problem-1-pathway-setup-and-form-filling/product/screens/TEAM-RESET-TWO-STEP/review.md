@@ -95,4 +95,45 @@ Journeys covered (scripted plus the probe): the Owner's main path, the tick-firs
 - A screen reader.
 - The caller limited me to this file, so I wrote no separate journey-test report; the score is above.
 
-Reviewer: Approve fb8819dd011065774fd34a0fd97cc8a295038332
+Round 1 verdict: Approve on fb8819dd011065774fd34a0fd97cc8a295038332 (0 Important; the verdict line is replaced by round 2's below).
+
+## Round 2 (diff only)
+
+Reviewer: a fresh context, round 2, head `c8b5aa891869ddbc8026078be5dd8ab3f5258fe2`.
+Diff read: `git diff fb8819dd01..c8b5aa8918` only (P-277, round 2 is diff only). It answers round 1's Nits 1-3 and the breaker's m1-m3 (`break-report.md`).
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.** Risky PR (sign-in and permissions): no open Important.
+
+### What I ran (isolated copy, port 4743, never :4400; live AI off, US$0)
+* `bash tools/web-fresh.sh ensure`, then `zsh tools/isolated.sh trrev2 4743 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local`.
+* `tsx --tsconfig api/tsconfig.json tests/check_team_reset_two_step_browser.ts 4743 xr_studio_trrev2` at HEAD c8b5aa8918: **10/10 passed, exit 0** (RT3b 401 `ATTEMPT_EXPIRED`; RT3c set-up, 200, then `code`; RT6 1 request, 1 audit line).
+* The copy is stopped (`isolated.sh trrev2 4743 stop`). No code changed; nothing committed.
+
+### Each earlier finding
+* **Break m1 (an attempt begun before the reset): fixed.** `api/src/platform/identity/session/sign-in.ts:110` refuses only `step === "code"` while `wasReset` holds; SignInDoor.code maps `expired` to 401 `ATTEMPT_EXPIRED` (sign-in.ts:293), the same answer as an ended attempt.
+  - No regression for set-up: a `set-up` attempt skips the guard, so a reset person can still finish set-up (RT3c: 200).
+  - No regression after set-up: finishing set-up calls `setUpAgain` (sign-in.ts:120), which clears the reset, so the next code-step sign-in is not refused (RT3c `next: code`).
+  - Pre-existing 1 (a set-password link clears the reset): the reset is cleared there too, so the guard does not lock that person out either.
+  - Cognito is untouched (CognitoSignIn is not in the diff).
+  - Remaining edge, not a finding: the `expired` answer does not mark the attempt's nonce used. So an attempt begun before the reset works again once the person has finished set-up again, within its 15 minutes. That needs the password and the authenticator, and on the stand-in those already pass set-up (round 1's Question, same key). It gives nothing new; local only.
+  - Test: RT3b uses a fresh, unused step of the old key, so without line 110 it would get 200 and a token. It proves the claim.
+* **Break m3 (a triple send): fixed.** `web/src/modules/platform/staff/person-panel.tsx:23-25`: `sending` is set before the first `await`, so clicks in the same instant return early. `finally` clears it on success, on an error and on the step-up path, so it cannot get stuck after an error (the error shows and Confirm works again). The ref belongs to each ActDialog, so other Access actions are not blocked.
+  - Test: RT6 clicks three times in one script tick, then asserts 1 POST and 1 audit line. Without the ref each click reaches `run` before React renders `busy`, so 3 would be sent. It proves the claim.
+* **Nit 1 (no test for "finishing set-up clears it"): fixed** by RT3c. If `setUpAgain` were removed, `next` would read `set-up` and RT3c fails.
+* **Nit 2 (the comment): fixed.** `web/src/modules/platform/staff/contract.ts:60-64` now says active-only comes from the brief and is stricter than the door. The PR body's Question 2 hands the Suspended case to the tech lead (also breaker m2).
+* **Nit 3 (pipe9's KNOWN line): fixed.** `tests/check_pipe9_two_step.ts:129` prints "still finishes that set-up on the local stand-in, which shows the same key again" for the set-up case, which is true. The PR body quotes the new text.
+* **Also, ticking clears the error:** `person-panel.tsx:29` calls `setError(null)` on change. This answers round 1's journey note ("the tick error stays shown after ticking until Confirm"). Unticking also clears it, which does no harm: Confirm shows it again.
+* `freshCode` (tests/check_team_reset_two_step_browser.ts:52-58): it waits for a step after the last one the run used, so the stand-in's replay rule cannot make the run flaky. It is marked `Flaky-reason`.
+
+### Findings (round 2)
+**Nit 1 (minor), a claim with no test.** `web/src/modules/platform/staff/person-panel.tsx:29`: the PR body's "Also: ticking the box clears the 'Tick that you checked…' error" is not asserted. RT1 checks the error appears, not that it goes away.
+- Bug class: a claim with no proof.
+- Fix (optional): in RT1, after the tick-first error, tick and assert `[data-act-error]` count is 0.
+
+### Journey score (reviewer role): 8.5/10, pass (no 0)
+Same as round 1, except Error recovery goes from ½ to 1: the tick error now clears on ticking, a stale attempt gets a plain "Start again", and a triple send gives one notice. Accessibility, Speed and Visual quality stay at ½, for the same reasons as round 1.
+
+### What I could not check
+The live Cognito pool (PF-4bs-rst stays open, the PR's Question 1); a visible-browser or keyboard walk of the new tick behaviour; the mutation run the PR body names (8/10 with the guard and the ref removed): I did not rebuild a mutated bundle, but RT3b and RT6 fail without those lines when I read the code.
+
+Reviewer: Approve c8b5aa891869ddbc8026078be5dd8ab3f5258fe2
