@@ -179,11 +179,10 @@ if (clientId) {
     roOffer.status === 403 && bOffer.status === 404 && none(`select count(*) from runtime_case where client_id = '${c2}'`), { ro: roOffer.status, b: bOffer.status });
   const noProgram = await api(cm.token, "POST", `/runtime/clients/${c2}/open-case`, { clientActor: "user-Q" });
   ok("R1.72 S2 fail (QA-1548): a person's offer with no program chosen is refused PROGRAM_REQUIRED (422); nothing opened", noProgram.status === 422 && noProgram.body?.code === "PROGRAM_REQUIRED" && none(`select count(*) from runtime_case where client_id = '${c2}'`), noProgram);
-  const lmiaCombo = sql(`select coalesce((select c.id::text from combination c join config_release r on r.combination_id = c.id where c.combination_key like 'lmia%' limit 1), '')`);
-  if (lmiaCombo) {
-    const corp = await api(cm.token, "POST", `/runtime/clients/${c2}/open-case`, { combinationId: lmiaCombo, clientActor: "user-Q" });
-    ok("R1.72 S2 fail: a person's offer with an employer's program is refused CLIENT_KIND_MISMATCH (409); nothing opened", corp.status === 409 && corp.body?.code === "CLIENT_KIND_MISMATCH" && none(`select count(*) from runtime_case where client_id = '${c2}'`), corp);
-  }
+  // An employer's program (a Corporate pathway's), found as FO-98c finds it; its absence is a FAIL, never a skip (review I1).
+  const lmiaCombo = sql(`select coalesce((select id::text from combination where label = 'High-wage position' and retired_at is null limit 1), '')`);
+  const corp = lmiaCombo ? await api(cm.token, "POST", `/runtime/clients/${c2}/open-case`, { combinationId: lmiaCombo, clientActor: "user-Q" }) : { status: 0, body: null };
+  ok("R1.72 S2 fail: a person's offer with an employer's program is refused CLIENT_KIND_MISMATCH (409); nothing opened", !!lmiaCombo && corp.status === 409 && corp.body?.code === "CLIENT_KIND_MISMATCH" && none(`select count(*) from runtime_case where client_id = '${c2}'`), { lmiaCombo, corp });
   const roNew = await api(ro.token, "POST", `/runtime/clients/${clientId}/cases`, { ...body, idempotencyKey: randomUUID() });
   const bNew = await api(TB, "POST", `/runtime/clients/${clientId}/cases`, { ...body, idempotencyKey: randomUUID() });
   ok("R1.72 S2 fail (New case): a Read only person is refused (403), another firm's staff find no such client (404)", roNew.status === 403 && bNew.status === 404, { ro: roNew.status, b: bNew.status });
