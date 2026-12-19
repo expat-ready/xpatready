@@ -439,8 +439,8 @@ try {
       linked && (await rowPaths(p)).filter((x) => x === CLIENT).length === 1 && !p.url().includes("newCaseFrom") && casesOf() === before + 1,
       { at: at(p), url: p.url(), row: await rowPaths(p), panel: await panelBox.count(), madeNo });
     await p.locator("[data-workspace]:visible [data-new-case-cancel]").click().catch(() => undefined);
-    // R13 (review round 13 on #7779): on a case page the row scrolls away with the page (the case index keeps top-14), so
-    // going to another tab and back must still bring the case back where it was read: the tab's focus never scrolls.
+    // R13 (review round 13 on #7779): going to another tab and back must still bring the case back where it was read: the
+    // tab's focus never scrolls the page to its top.
     await tabAt(p, made).click(); await until(async () => at(p) === made, 15_000);
     // UI-9 (#7732): the case page is tabs; its old "On this page" index ([data-case-index]) is gone, so the row stays sticky on
     // a case page too (workspace.tsx keys "relative" to that index), and the case's section list and jumps follow --ws-top.
