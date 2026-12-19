@@ -36,7 +36,8 @@ const NOT_A_CONTACT = `${CONTACT} Nothing was opened.`;
 /** What the opening needs from the API (runtime.ts gives its own), as prospect-won.ts's OpenDoor. */
 export type ClientDoor<A> = {
   db: Reader & Pick<Tx, "platformFirm">; workspaceId: string;
-  actorOf(actorId: string | null): A | null;
+  /** R1.72: the signed-in staff member as the case person (case-person.ts staffCaseUser); null: none active in the firm. */
+  caseUser(): Promise<A | null>;
   createCase(actor: A, body: unknown, inTx: (tx: Tx, opened: { id: string; caseNumber: string; combinationId: string }) => Promise<void>): Promise<unknown>;
   clientTypeOf(tx: Tx, combinationId: string): Promise<"INDIVIDUAL" | "CORPORATE">;
   audit: AuditPort<Tx>;
@@ -83,8 +84,7 @@ export async function openCaseForClient<A>(door: ClientDoor<A>, ctx: { staffId: 
     if (!same) door.problem(409, "Not possible now", "This idempotency key was already used for a different case request; nothing was created. Use a new key.", { code: "IDEMPOTENCY_KEY_REUSED" });
   }
   if (!replay) await offerOpen(door.db);
-  const staff = await door.db.platformStaff.findFirst({ where: { firmId: ctx.firmId, id: ctx.staffId }, select: { actorId: true } });
-  const actor = door.actorOf(staff?.actorId ?? null) ?? door.problem(409, "Not possible now", "Your sign-in is not linked to a case user yet, so a case cannot be opened from here.", { code: "NO_CASE_USER" });
+  const actor = (await door.caseUser()) ?? door.problem(409, "Not possible now", "Your sign-in is not linked to a case user yet, so a case cannot be opened from here.", { code: "NO_CASE_USER" });
   const { principalContactId, idempotencyKey, linkFrom, ...given } = b;
   const company = client.displayKind === "COMPANY";
   if (!company && principalContactId !== undefined)

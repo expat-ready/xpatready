@@ -156,7 +156,8 @@ export class Clients {
     if (gone || !o) return ClientOfferView.parse({ offer: null, reason: gone ?? "NO_OFFER", detail: OFFER_REFUSED[gone ?? "NO_OFFER"] });
     const [combination, rep, prospect] = await Promise.all([
       o.combinationId ? this.db.combination.findUnique({ where: { id: o.combinationId }, select: { id: true, label: true } }) : null,
-      o.representativeActorId ? this.db.platformStaff.findFirst({ where: { firmId: ctx.firmId, actorId: o.representativeActorId }, select: { id: true, displayName: true } }) : null,
+      // R1.72: the case-side id is a Sample person's actor id or, for an invited or signed-up person, their staff id (IJ-2).
+      o.representativeActorId ? this.db.platformStaff.findFirst({ where: { firmId: ctx.firmId, OR: [{ actorId: o.representativeActorId }, ...(/^[0-9a-f-]{36}$/.test(o.representativeActorId) ? [{ id: o.representativeActorId }] : [])] }, select: { id: true, displayName: true } }) : null,
       this.db.foProspect.findFirst({ where: { id: o.prospectId, firmId: ctx.firmId }, select: { number: true } }),
     ]);
     // FO-98c (S2, BR-1, BR-3): a won company's principal is chosen from its contacts, never its name; with no program on
@@ -170,6 +171,8 @@ export class Clients {
       combination: combination ? { id: combination.id, label: combination.label } : null,
       principalName: company ? null : principalNameOf(c.displayName),
       ...(company ? { company } : {}),
+      // R1.72 (QA-1548): a person client's offer with no program offers the same startable list to choose from.
+      ...(!company && !combination ? { programs: await this.programsForCompany() } : {}),
       representative: rep ? { staffId: rep.id, name: rep.displayName } : null,
       wonVia: o.wonVia ?? "CONVERTED", prospectNumber: prospect?.number || null,
     } });
