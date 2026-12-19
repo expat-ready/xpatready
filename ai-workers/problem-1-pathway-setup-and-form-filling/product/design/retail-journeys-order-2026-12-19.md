@@ -39,3 +39,6 @@ GJ13, GJ1 and GJ10 run since about 08:16 IST. Briefs for GJ12 (without the chase
 2. Then SE-5b (the Visitor visa program) and the corporate switch (merged by Sun 12:00, or after Monday's film take).
 3. Then GJ13 with GJ1; GJ10 with GJ12; GJ11 with GJ9.
 4. Nothing merges that redeploys staging from Sun 14:00 to 22:00 IST, except a fix for the showcase.
+
+## Added 09:14 IST, 19 Dec: one step before each release
+A PR whose only new file is a check under `studio/tests/` can merge with no suite run (`change-kind.sh` calls it "records"; GJ12 and GJ13 are such PRs today). Until that is fixed (`night/briefs/2026-12-19-15.md`), each journey lane, after merging main and before its Approve, runs its own check twice and `check_launch_options.ts` once on that head, and pastes the result lines in the PR body. The Lead releases no journey PR without them.

@@ -593,3 +593,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * GJ12, GJ11 and GJ9 lanes run. QA-213, QA-243, QA-1212 stay open until walked.
 * Maple & Harbour: sign-up mail arrived in a real inbox at 08:40; the Owner stood at the authenticator step at 08:58.
 * R1.82 is still owed its "/qa capability R1.82".
+
+## 09:14 IST, Sat 19 Dec (Lead 21): the 09:08 check
+* Merged: https://github.com/expat-ready/xpatready/pull/7854 (08:58) and https://github.com/expat-ready/xpatready/pull/7866. In the queue: UI-3b https://github.com/expat-ready/xpatready/pull/7826 and the nightly fix https://github.com/expat-ready/xpatready/pull/7852 (requeued 09:04 by the desk on the founder's typed yes).
+* Corporate switch https://github.com/expat-ready/xpatready/pull/7871: read by the Lead at 080ea4a231 (app code, check, PR body): right, no change asked. Held: no Approve line on the head until the Lead's release, after the layout PRs; merged by Sun 12:00 or after Monday's take. Maple's Owner turns it off in Settings › Advanced with the desk.
+* SE-5b https://github.com/expat-ready/xpatready/pull/7865: ruling built, its image-tree check passes 32/32 with no Python (lane's report); review and breaker running.
+* **Gap proven in the merge checks:** a PR that only adds scripts under `studio/tests/` merges with no suite run (#7670 did; main was red about 2.3 h). Brief `night/briefs/2026-12-19-15.md`, Monday, founder-merged. Until then: the extra step in `design/retail-journeys-order-2026-12-19.md`. The waiting lanes' browser starts were checked: none repeats the fault.
+* Owed: PR reads of the UI-9 change, SE-5b whole; the staging version to the desk at 09:50.
