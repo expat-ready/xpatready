@@ -25,7 +25,7 @@ import { CORPORATE_MENU, WORK_MENU } from "../web/src/modules/platform/home/rele
 import { groupOf, navSections, placeCrumb } from "../web/src/modules/platform/nav-config.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { SEL, staffMenu, readCrumbs } = shell;
+const { SEL, staffMenu, readCrumbs, waitForStaffMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4441), process.argv[3] ?? "xr_studio_adopt05"];
@@ -111,7 +111,8 @@ try {
     for (const width of [1440, 1024, 375]) {
       const narrow = width < 768;
       const p = await tab(person.token, width), box = staffMenu(p, { narrow });
-      await p.goto(`${BASE}/platform/team`); await box.locator("nav[data-nav-group]").first().waitFor({ timeout: 60_000 });
+      await p.goto(`${BASE}/platform/team`); await waitForStaffMenu(p, 60_000, { narrow });   // UI-4b: below 768 px it opens the phone drawer
+      await box.locator("nav[data-nav-group]").first().waitFor({ timeout: 60_000 });
       if (CORPORATE.length) await box.locator('nav[data-nav-group="corporate"]').waitFor({ timeout: 30_000 });   // CORP-NAV: the section arrives with the server's answer
       await p.waitForTimeout(300);
       const menu = await readMenu(box), all = menu.flatMap((m) => m.hrefs);
@@ -127,8 +128,10 @@ try {
         ok(`ADOPT-05 BR-2 pass (${width} px): the Case officer sees none of the ${hidden.length} entries visibleSections drops`, hidden.length > 0 && hidden.every((h) => !all.includes(h)), { hidden, shownToo: hidden.filter((h) => all.includes(h)) });
         ok(`ADOPT-05 BR-2 fail (${width} px): Team, whose key (agent/staff:manage) the Case officer lacks, is not in the menu`, !person.keys.includes("agent/staff:manage") && !all.includes("/platform/team"));
       }
-      if (narrow) ok(`ADOPT-05 (${who}, 375 px): no sideways scroll; each group is one line`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
-        && (await box.locator("nav[data-nav-group]").evaluateAll((ns) => ns.every((n) => n.getBoundingClientRect().height <= 48))));
+      // UI-4b: at 375 the menu is the phone drawer's (a list per group, not one row per group): no sideways scroll, and every
+      // group sits inside the drawer's width.
+      if (narrow) ok(`ADOPT-05 (${who}, 375 px): no sideways scroll; every group of the phone drawer's menu fits inside the drawer`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
+        && (await p.evaluate(() => { const d = document.querySelector("[data-menu-drawer]")?.getBoundingClientRect(); return !!d && [...document.querySelectorAll("[data-menu-drawer] nav[data-nav-group]")].every((n) => { const r = n.getBoundingClientRect(); return r.left >= d.left - 1 && r.right <= d.right + 1; }); })));
       const v = await serious(p, narrow ? ["main"] : ["main", SEL.staffMenu]);
       ok(`ADOPT-05 axe (${who}, ${width} px): 0 serious or critical in the menu and the page`, v.length === 0, v);
       await p.screenshot({ path: join(SHOTS, `adopt05-${who === "Owner" ? "owner" : "officer"}-team@${width}.png`) });

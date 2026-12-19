@@ -151,13 +151,14 @@ try {
         ok(`UI-1b C3 ${W} client: "Clients" above the title, never the client's own name`, JSON.stringify(k.crumbs) === '["Clients"]' && !k.crumbs.includes(t), { crumbs: k.crumbs, t });
         if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/ui1b-client-${W}.png` });
       }
-      // Plan and billing, not on the scaffold yet: "Settings" sits 12 px over its title at every width, below the phone's menu rows
-      // (review I2), never above them.
+      // Plan and billing, not on the scaffold yet: "Settings" sits 12 px over its title at every width (review I2); below 768 px
+      // it is under the header with no menu rows above the page (UI-4b: the menu is in the phone drawer, closed here).
       await open(p, "/settings/billing");
       { const g = await geometry(p), k = await readCrumbs(p);
         const menuFoot = await p.locator("[data-staff-menu-small]").first().evaluate((e) => e.getClientRects().length ? e.getBoundingClientRect().bottom : null).catch(() => null);
-        ok(`UI-1b C3 ${W} Plan and billing: "Settings" 12 px above the title${width < 768 ? ", below the menu rows" : ""}`, JSON.stringify(k.crumbs) === '["Settings"]' && !!g.row && Math.abs(g.h1.top - g.row.bottom - 12) <= 1
-          && Math.abs(g.row.left - g.h1.left) <= 1 && (width < 768 ? menuFoot !== null && g.row.top >= menuFoot : menuFoot === null || g.row.top >= menuFoot), { k: k.crumbs, row: g.row, h1: g.h1.top, menuFoot });
+        const headFoot = await p.locator("header").first().evaluate((e) => e.getBoundingClientRect().bottom);
+        ok(`UI-1b C3 ${W} Plan and billing: "Settings" 12 px above the title${width < 768 ? ", under the header with no menu rows above the page (UI-4b)" : ""}`, JSON.stringify(k.crumbs) === '["Settings"]' && !!g.row && Math.abs(g.h1.top - g.row.bottom - 12) <= 1
+          && Math.abs(g.row.left - g.h1.left) <= 1 && (width < 768 ? menuFoot === null && g.row.top >= headFoot : menuFoot === null || g.row.top >= menuFoot), { k: k.crumbs, row: g.row, h1: g.h1.top, menuFoot, headFoot });
         if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/ui1b-billing-${W}.png` }); }
       await open(p, "/platform/team");
       const g = await geometry(p), k = await readCrumbs(p);
