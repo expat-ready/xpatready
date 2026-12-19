@@ -24,6 +24,7 @@ import { createServer, request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
 import { extname, join, normalize } from "node:path";
+import shell from "./lib/shell.cjs"; // UI-3a: the shell's Sign out (UI-SHELL-TESTS)
 import { chromium, type Browser, type Page, type Request } from "playwright";
 import { fakeMail } from "../ports/mail.ts";
 import { fakeSignIn, fromBase32, totpAt } from "./fixtures/pf4bs-cognito/fake-sign-in.ts";
@@ -218,7 +219,7 @@ try {
   await p.waitForURL((u) => u.pathname === "/home", { timeout: 20_000 });   // a timeout throws: the check fails loudly
   const owner = await db.platformStaff.findFirstOrThrow({ where: { email: OWNER }, select: { id: true } });
   const k1 = await kept(p);
-  const signedOut = p.getByRole("button", { name: "Sign out" });
+  const signedOut = shell.signOutControl(p);   // UI-3a: Sign out is in the user menu; its button is the frame's control
   const shown = await signedOut.first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
   ok("PF-4bs3b (a) pass: the authenticator code finishes it and the person lands on /home, signed in as the first Owner (their name and Sign out in the frame)",
     new URL(p.url()).pathname === "/home" && shown && (await p.locator("[data-staff-name]").innerText()).trim() === "First Owner", { url: p.url(), body: (await p.locator("body").innerText()).slice(0, 300) });

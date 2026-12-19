@@ -8,6 +8,7 @@ import * as React from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTabActive } from "@/components/workspace";
 
 /** The words of the menu button, open and closed (the test reads them). */
 export const MENU_WORDS = { open: "Open menu", close: "Close menu" } as const;
@@ -39,9 +40,17 @@ export function useMenuDrawer() {
     if (first.current) { first.current = false; return; }
     if (moved) setOpen(false);
   }, [key, how, pathname]);
+  // UI-3a break report M1: a tab hidden with its drawer open (a user-menu entry opens a new workspace tab) draws no drawer,
+  // so a hidden tab never keeps the page's scroll lock or makes the shown tab inert. The drawer counts as open only while
+  // its tab is shown (`open` below), rather than being closed when the tab hides: the workspace can mark the tab hidden for
+  // an instant while it sets up after a page loads, and closing then undid a tap on "Open menu" made in that instant. So a
+  // person who comes back to the tab finds the drawer as they left it, as dialogs and side panels do under PF-31 (the
+  // drawer is a dialog), not as the dropdown menus do (they close).
+  const shown = useTabActive();
   // Wider than a phone (the side column is back): the drawer is never left open behind it.
+  const drawn = open && shown;
   React.useEffect(() => {
-    if (!open) return;
+    if (!drawn) return;
     // Focus, if it was in the drawer or on its button (both gone now), goes to the header's first link, the home link
     // (WCAG 2.4.3; break report B4 on a00252d368).
     const wide = window.matchMedia("(min-width: 768px)");
@@ -57,8 +66,8 @@ export function useMenuDrawer() {
     const onResize = () => measure();
     on(); wide.addEventListener("change", on); window.addEventListener("resize", onResize);
     return () => { wide.removeEventListener("change", on); window.removeEventListener("resize", onResize); };
-  }, [open, measure]);
-  return { open, show, below, close, button, id: `menu-drawer${id.replace(/:/g, "")}` };
+  }, [drawn, measure]);
+  return { open: drawn, show, below, close, button, id: `menu-drawer${id.replace(/:/g, "")}` };
 }
 export type MenuDrawerState = ReturnType<typeof useMenuDrawer>;
 
@@ -86,12 +95,16 @@ export function MenuDrawer({ drawer, top, children, label = "Menu" }: { drawer: 
     // A panel opened from the drawer (Help) takes its own Escape: the drawer stays.
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog'][data-state='open']")) { e.preventDefault(); close(); } };
     document.addEventListener("keydown", onKey);
+    // A plain click on a link in the header (the home logo, a bell entry) closes it too, the page already shown included,
+    // which the router makes a same-page replace (review N2 on b6943ef2c5). Ctrl/Cmd and middle clicks never reach here.
+    const onHeaderLink = (e: MouseEvent) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && (e.target as Element | null)?.closest?.("header a[href]")) close(false); };
+    document.addEventListener("click", onHeaderLink);
     // The page behind does not scroll or take focus while the drawer is open.
     const root = document.documentElement, was = root.style.overflow;
     root.style.overflow = "hidden";
     const behind = [...document.querySelectorAll<HTMLElement>("[data-drawer-inert]")];
     behind.forEach((el) => { el.inert = true; });
-    return () => { document.removeEventListener("keydown", onKey); root.style.overflow = was; behind.forEach((el) => { el.inert = false; }); };
+    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("click", onHeaderLink); root.style.overflow = was; behind.forEach((el) => { el.inert = false; }); };
   }, [open, close]);
   if (!open) return null;
   return (
