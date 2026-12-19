@@ -3,7 +3,7 @@ Title: runtime: R1.80 CORP-HIDE-RETAIL — one firm switch "We also work for emp
 **What and why.** Founder decision P-1121 (19 Dec): one Release 1, retail proven first; Film 1's firm shows no corporate (FILM-2-FIRM). Today the Corporate menu and filters hide only when a plan allows 0 corporate cases, and every plan on sale allows some. Lowering a plan's number would change what we sell. So this adds one firm switch. Brief: `product/night/briefs/2026-12-19-4.md` (on `lead/2026-12-18-l21b`).
 
 **As built.**
-- **The switch**: PF-3 setting `corporate.work` ("We also work for employers"), registered in `api/src/case-delivery/corporate/employers.ts`. It is **on by default**, so no firm changes by itself. No migration: the definition row is written by the settings home's own start-up sync, like every registered key.
+- **The switch**: PF-3 setting `case_delivery.corporate_work` ("We also work for employers"), registered in `api/src/case-delivery/corporate/employers.ts`. It is **on by default**, so no firm changes by itself. No migration: the definition row is written by the settings home's own start-up sync, like every registered key.
 - **One answer, one place** (round 2, Lead 21's rule): corporate items show when the plan allows corporate cases AND (the switch is on OR the firm has any corporate record: a company client, a corporate prospect in any state, or a corporate case in any state). `corporateShown` in `employers.ts` holds the "switch or record" half; `corporateOffered` (case-kind.ts) and `GET /api/runtime/corporate` (`CorporateEmployers.module`) both add the plan to it. A record made after the switch went off (an Engage panel opened before, the API, a race with the change) simply brings the items back: nothing that exists can be hidden, and no lock is needed. Places 1 and 2 follow with no edit:
   1. the menu's Corporate › Employers (`useCorporateOn`; `frame.tsx` not touched);
   2. the All / Individuals / Corporate filter on Cases and Clients (`corporate_offered`).
@@ -51,7 +51,7 @@ Pre-existing 5 is the same clock point as round 2's Nit 2. The reviewer also ask
 **Switching Maple & Harbour off (the exact clicks, for the Owner with the desk, once this is on staging; no script, no DB change).**
 1. Sign in to staging as Maple & Harbour's Owner. Open **Settings** (the menu's Firm group), then under **Firm details** click **Advanced** (address `/platform/advanced`).
 2. The first switch row on the page is **We also work for employers**, with an On/Off switch and the words under it. It reads **On**.
-3. Click the switch once. It moves to **Off** and the message "We also work for employers: turned off" appears. The Activity log gets one line (`platform.setting.change`, key `corporate.work`).
+3. Click the switch once. It moves to **Off** and the message "We also work for employers: turned off" appears. The Activity log gets one line (`platform.setting.change`, key `case_delivery.corporate_work`).
 4. What then shows:
    * The menu has no **Corporate › Employers** group.
    * **Cases** and **Clients** have no All / Individuals / Corporate filter.

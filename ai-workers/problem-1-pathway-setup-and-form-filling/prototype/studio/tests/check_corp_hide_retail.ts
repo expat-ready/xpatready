@@ -56,8 +56,8 @@ const api = async (token: string, method: string, path: string, body?: unknown):
   return { status: r.status, body: await r.json().catch(() => null) };
 };
 const OWNER = await signIn("sample-firm", "user-R"), OFFICER = await signIn("sample-firm", "user-O"), SOLO = await signIn("sample-solo", "user-S");
-const lines = () => Number(sql(`select count(*) from audit_event where firm_id = '${FA}' and action = 'platform.setting.change' and detail->>'key' = 'corporate.work'`));
-const stored = (firm: string) => sql(`select value::text from platform_firm_setting where firm_id = '${firm}' and key = 'corporate.work'`);
+const lines = () => Number(sql(`select count(*) from audit_event where firm_id = '${FA}' and action = 'platform.setting.change' and detail->>'key' = 'case_delivery.corporate_work'`));
+const stored = (firm: string) => sql(`select value::text from platform_firm_setting where firm_id = '${firm}' and key = 'case_delivery.corporate_work'`);
 const lead = (await api(OWNER, "POST", "/front-office/leads", { requestId: randomUUID(), givenNames: `Hide${run}`, familyName: "Sample", email: `corphide.${run}@example.com`, source: "Phone call" })).body?.id as string;
 ok("CORP-HIDE-RETAIL setup: the Sample firm has a lead, and no company client, corporate prospect or corporate case of its own yet",
   !!lead && !!FA && !!FS && sql(`select count(*) from case_client where firm_id = '${FA}' and display_kind = 'COMPANY'`) === "0" && sql(`select count(*) from fo_prospect where firm_id = '${FA}' and type = 'CORPORATE'`) === "0", { lead });
@@ -98,7 +98,7 @@ const STAFF_O = sql(`select id from platform_staff where actor_id = 'user-O'`), 
 try {
   // =========================================================================================================== H1 on
   const read0 = await api(OWNER, "GET", "/platform/corporate-work");
-  const soloStart = sql(`select count(*) from audit_event where firm_id = '${FS}' and detail->>'key' = 'corporate.work'`);
+  const soloStart = sql(`select count(*) from audit_event where firm_id = '${FS}' and detail->>'key' = 'case_delivery.corporate_work'`);
   ok("CORP-HIDE-RETAIL H1 pass (default): the switch reads on, and corporate is offered; a firm that never set it reads on (the default)",
     read0.status === 200 && read0.body?.on === true && read0.body?.offered === true && read0.body?.label === "We also work for employers" && read0.body?.canChange === true
     && (stored(FS) !== "" || (await api(SOLO, "GET", "/platform/corporate-work")).body?.on === true), read0.body);
@@ -133,7 +133,7 @@ try {
   const solo = await api(SOLO, "GET", "/platform/corporate-work"), soloMod = await api(SOLO, "GET", "/runtime/corporate");
   ok("CORP-HIDE-RETAIL H5 pass: another firm is unaffected: its switch still reads on and its Corporate menu read says on", solo.body?.on === true && solo.body?.offered === true && soloMod.body?.on === true, [solo.body, soloMod.body]);
   ok("CORP-HIDE-RETAIL H5 fail: the other firm got no audit line for the switch during this check and its value is not off (nothing crossed firms)",
-    stored(FS) !== "false" && sql(`select count(*) from audit_event where firm_id = '${FS}' and detail->>'key' = 'corporate.work'`) === soloStart, [stored(FS), soloStart]);
+    stored(FS) !== "false" && sql(`select count(*) from audit_event where firm_id = '${FS}' and detail->>'key' = 'case_delivery.corporate_work'`) === soloStart, [stored(FS), soloStart]);
 
   // =========================================================================================================== H3 refused
   await api(OWNER, "PUT", "/platform/corporate-work", { on: true });

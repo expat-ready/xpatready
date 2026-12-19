@@ -1,5 +1,5 @@
 // CORP-HIDE-RETAIL (R1.80; founder P-1121, FILM-2-FIRM): the firm's switch "We also work for employers" (PF-3 setting
-// corporate.work, registered in case-delivery/corporate/employers.ts; on by default, so no firm changes by itself). With it off, the five corporate places hide:
+// case_delivery.corporate_work, registered in case-delivery/corporate/employers.ts; on by default, so no firm changes by itself). With it off, the five corporate places hide:
 // the Corporate menu and the Clients and Cases filter follow GET /api/runtime/corporate and `corporate_offered` (both read
 // case-kind.ts corporateOffered: plan allows it AND the switch is on or a corporate record is on file); Pipeline's Individual / Corporate switch, a lead's
 // "Engage as: Corporate" and Reports' client type read the same answer (web: modules/platform/corporate-choices.ts useCorporateChoices).

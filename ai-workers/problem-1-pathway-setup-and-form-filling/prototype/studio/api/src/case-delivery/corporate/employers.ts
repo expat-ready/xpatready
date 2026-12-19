@@ -40,7 +40,7 @@ type Pair = { fileCaseId: string; workerCaseId: string };
  *  itself; an Owner or Admin turns it off (agent/firm-capability:manage, PF-3's grants) for a firm that serves only people
  *  and families (features/corporate-work.ts). It hides menus and choices only: no permission, no record read changes. */
 export const CORPORATE_WORK = registerSetting({
-  key: "corporate.work", ownerModule: "case-delivery", changePermission: "agent/firm-capability:manage",
+  key: "case_delivery.corporate_work", ownerModule: "case-delivery", changePermission: "agent/firm-capability:manage",
   description: "We also work for employers (CORP-HIDE-RETAIL, P-1121): off hides the corporate menus and choices for a firm that serves only people and families, while no corporate record is on file. Hides menus and choices only; no permission.",
   schema: z.boolean(), default: true,
 });

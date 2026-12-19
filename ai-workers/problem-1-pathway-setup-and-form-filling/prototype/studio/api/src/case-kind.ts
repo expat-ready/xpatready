@@ -7,7 +7,7 @@
 //   worker's permit case (corp_case_link, kind WORKER_PERMIT). Every other case is Individual.
 // * The filter is offered only when the firm's plan allows corporate cases: its ACTIVE_CORPORATE_CASES limit is not 0
 //   (null is Unlimited; no live plan reads 0, platform/entitlements/limits.ts), and (CORP-HIDE-RETAIL, P-1121) the firm
-//   shows corporate work: its switch "We also work for employers" (corporate.work, on by default) is on, or a corporate
+//   shows corporate work: its switch "We also work for employers" (case_delivery.corporate_work, on by default) is on, or a corporate
 //   record is on file (employers.ts corporateShown). It hides menus and choices only: no permission, no record rule.
 // The case rule's filter itself is in runtime.ts (`caseKindWhere`), beside the list that uses it: it reads case_client
 // through a relation, which CS-W4's wall census allows only in a file proven to run inside its firm (check_csw4_walls).
