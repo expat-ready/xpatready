@@ -724,3 +724,15 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Briefs that pass the overlap rule: `night/briefs/2026-12-19-22.md` (STAGING-READER's Part 0 as its own page) and `-23.md` (the 19 bug walks, no bug-list edits; replaces -14). Parts 1 and 2 of -12 wait for #7039, #7057, #7585, #7588 and #6527; provisional, the page settles the order.
 * #7620 holds 22 bug rows of 17 Dec that are not on main (QA-1369, 1371-1374, 1380-1396); lane QA-AFTER-MERGE carries them over in a new PR; then the founder's yes to close #7620.
 * Mac runners: told the desk and the private-lab session that nothing of ours needs them.
+
+## 13:33 IST, Sat 19 Dec: where everything stands (read this first)
+* **Queue:** #7786 (header, b6943ef2c5) queued itself at about 13:30. #7779 (9520afcb27) holds its code; app code read by Lead 21 to that head, tests left to its reviewer; it waits for #7786. #7789 goes up on #7779's head. #7732 pushes once its last local shard ends.
+* **New heads to read (difference only), post the line, send the SHA to the desk:** #7886 (one static sweep failed with main; lane fixed it, 25 of 25 pass on its copy), #7890 (unused import, signup.ts:28), #7889 only if its lane has to push. All three are marked ready.
+* **Places:** #7585 and #7591 back to draft is asked of the founder by the desk; until then wip-cap holds #7889.
+* **Starts ready for the desk:** briefs 2026-12-19-22 (reader choice) and -23 (bug walks).
+* **SIGNIN-QR** (lane SE-5b, commit 73bb5c7a7f, not pushed): the push guard refused a made-up test key. Founder's choice: (a) the test may build the key from parts, or (b) one literal at one path on the guard's allow-list. Nobody pushes it in another form. Not in a film.
+* **#7896 emails:** waits for one last push and a fresh reviewer on the whole head; then the Lead reads the difference.
+* **#7899:** read; founder merges after #7890, then a dry run and a real run, each on his yes.
+* **Mac:** runner switched off by the founder: a waiting or red demo-update is expected. :4400 stays off. Sunday's fallback is one isolated golden copy on its own port, built 14:30 to 16:00 at the commit staging runs after the 14:00 go/no-go; the Lead sends the desk that commit.
+* **Helpers** (may be wiped again): st.sh and post.sh in the session's scratchpad.
+* Due: 17:45 lanes' on-track lines (#7789, #7732); 18:00 word to the desk; 20:00 cut; 21:00 bug count; R1.82 has no qa proof; PS-1R by Sun 18:00.
