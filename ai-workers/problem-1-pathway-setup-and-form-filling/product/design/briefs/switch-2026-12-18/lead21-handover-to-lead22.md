@@ -746,3 +746,4 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **#7903** (the sign-in picker test, red about 1 run in 2 on main): read, line posted, CI running.
 * **#7896** d577ff6491: read; HELD for the founder's choice of name: "ExpatReady" (P-926, on screen) or "Expat Ready" (P-984, product line) in emails. Lead's recommendation: one word, as on every screen.
 * **#7900** (PS-1R): the Stop hook refuses the lane's change to the Lead's six files. Told: save the change as one patch under product/qa/reviews, undo the six files. The Lead then puts the patch on a lead branch as a draft PR; founder merges by Sun 18:00.
+* **13:50:** founder chose "ExpatReady" in emails (P-1123); #7896 off hold, lane told, stays a draft. #7585 and #7591 drafted by the founder: 7 of 8 places used (#7786, #7779, #7789, #7732, #7886, #7889, #7890). The eighth is kept free: mark nothing else ready.
