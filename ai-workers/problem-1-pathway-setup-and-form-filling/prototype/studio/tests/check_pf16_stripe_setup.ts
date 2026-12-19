@@ -103,6 +103,20 @@ const PLANS: PlanRow[] = [
 const TEAM = [PLANS[2]], TEAM_MONTH = lookupKey("team", "month");
 const conflictOf = async (p: Partial<Price>) => { const s = T(); seedPrice(s, { ...p, lookup_key: TEAM_MONTH }); const r = await setUpStripe(s.stripe, TEAM); return { r, s }; };
 
+// ── TRIAL-START (Lead 21's ruling, 19 Dec): the lookup key's v2 ──────────────────────────────────────────────────────
+{
+  // An account that ran the v1 set-up holds v1 prices at the old Sample amounts (a monthly 7900 and a yearly 79000 here).
+  const s = T();
+  seedPrice(s, { id: "price_oldV1Month", lookup_key: "xr-plan-team-month-v1", unit_amount: 7900 });
+  seedPrice(s, { id: "price_oldV1Year", lookup_key: "xr-plan-team-year-v1", unit_amount: 79000, recurring: { interval: "year", interval_count: 1, usage_type: "licensed" } });
+  const r = await setUpStripe(s.stripe, TEAM), ids = r.prices.map((l) => l.priceId);
+  const made = s.prices.filter((p) => p.lookup_key?.endsWith("-v2"));
+  ok("TRIAL-START (ruling v2): an account holding v1 prices at old amounts gets new v2 prices at the plan table's amounts, with no conflict",
+    lookupKey("team", "month") === "xr-plan-team-month-v2" && r.conflicts.length === 0 && made.length === 2 && made.every((p) => p.unit_amount === (p.recurring?.interval === "year" ? 99000 : 9900)), { conflicts: r.conflicts, made: made.map((p) => [p.lookup_key, p.unit_amount]) });
+  ok("TRIAL-START (ruling v2): the old v1 price ids are never used: every id the run returns for the plan table is a new v2 price",
+    !ids.includes("price_oldV1Month") && !ids.includes("price_oldV1Year") && ids.every((id) => made.some((p) => p.id === id)), ids);
+}
+
 // ── keys and arguments ───────────────────────────────────────────────────────────────────────────────────────────────
 ok("R1.91-1 key: a test key passes (sk_test_, rk_test_)", keyProblem("sk_test_abcdefgh12") === null && keyProblem("rk_test_abcdefgh12") === null);
 ok("R1.91-1 key: a live key is refused (sk_live_, rk_live_), none, or not a key", /live key is refused/.test(keyProblem("sk_live_abcdefgh12") ?? "") && /live key/.test(keyProblem("rk_live_abcdefgh12") ?? "") && /no key/.test(keyProblem(undefined) ?? "") && /not a Stripe test key/.test(keyProblem("pk_test_abcdefgh12") ?? "") && /not a Stripe test key/.test(keyProblem(" sk_test_abcdefgh12") ?? ""));
@@ -168,10 +182,10 @@ ok("R1.91-1 wanted: two prices per plan with a Sample price; none for a period w
   ok("R1.91-1 one product per plan: a run that stopped after the product (a day ago) reuses it, found by its metadata", s.products.length === 1 && s.prices.every((p) => p.product === "prod_leftOver"), s.products);
 }
 {
-  const s = T(); seedPrice(s, { id: "price_wrongAnswer", lookup_key: "xr-plan-other-month-v1" });
+  const s = T(); seedPrice(s, { id: "price_wrongAnswer", lookup_key: "xr-plan-other-month-v2" });
   const orig = s.stripe.prices.create.bind(s.stripe.prices);
-  (s.stripe.prices as { create: unknown }).create = async () => (await s.stripe.prices.list({ lookup_keys: ["xr-plan-other-month-v1"] })).data[0];
-  ok("R1.91-1 a made price is read back: an answer with another key or terms stops the run in words, nothing written", await throwsWith(() => setUpStripe(s.stripe, TEAM), /Stripe answered the new xr-plan-team-month-v1 price with price_wrongAnswer/));
+  (s.stripe.prices as { create: unknown }).create = async () => (await s.stripe.prices.list({ lookup_keys: ["xr-plan-other-month-v2"] })).data[0];
+  ok("R1.91-1 a made price is read back: an answer with another key or terms stops the run in words, nothing written", await throwsWith(() => setUpStripe(s.stripe, TEAM), /Stripe answered the new xr-plan-team-month-v2 price with price_wrongAnswer/));
   (s.stripe.prices as { create: unknown }).create = orig;
 }
 {

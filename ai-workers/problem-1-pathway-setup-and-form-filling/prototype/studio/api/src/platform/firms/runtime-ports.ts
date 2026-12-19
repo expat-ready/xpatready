@@ -50,7 +50,8 @@ export function runtimeBillingPorts(config: Pick<PlatformConfig, "environment" |
   const notReady = key && !hook ? "Stripe's webhook secret is not set on this server (PLATFORM_STRIPE_WEBHOOK_SECRET)"
     : !key && config.environment !== "local" ? "Stripe is not set up on this server (PLATFORM_STRIPE_SECRET_KEY)" : null;
   // R1.21 (P-796): with no key on a local server the fake is also the billing stand-in (stand-in.ts issues invoices on it).
-  const standIn = !key && config.environment === "local" ? fakeBilling() : null;
+  // TRIAL-START: the stand-in also takes the stand-in trial price (`price_standin<plan>`) for a plan with no Stripe price.
+  const standIn = !key && config.environment === "local" ? fakeBilling({ standInPrices: true }) : null;
   return {
     audit: auditEvent, clock: systemClock, billing: key ? StripeBilling.fromKey(key, undefined, hook) : standIn ?? fakeBilling(), notReady, standIn, planChanges: key !== null, gstHstNumber: config.billing?.gstHstNumber ?? null,
     appUrl: env.STUDIO_PUBLIC_URL ?? `http://localhost:${env.STUDIO_PORT ?? 4400}`,

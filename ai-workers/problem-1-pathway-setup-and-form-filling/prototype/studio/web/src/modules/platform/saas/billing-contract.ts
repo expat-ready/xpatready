@@ -22,6 +22,9 @@ export const Billing = z.object({
   cardPayments: z.boolean().optional(), cardPaymentsNote: z.string().optional(),
   /** Break M1: the plan is billed through a Stripe subscription (absent on an older server: treated as yes). */
   onStripe: z.boolean().optional(),
+  /** TRIAL-START (R1.19, QA-1545): the firm signed up and its free trial has not started (the start-trial door's own test),
+   *  and the trial days left to the stored end (absent on an older server: no card shown). */
+  trialToStart: z.boolean().optional(), trialDaysLeft: z.number().optional(),
 });
 export type Billing = z.infer<typeof Billing>;
 export type AddressValue = z.infer<typeof Address>;
@@ -35,6 +38,16 @@ export const Invoices = z.object({ invoices: z.array(z.object({ id: z.string(), 
   subtotalCents: z.number().nullable().default(null), taxCents: z.number().nullable().default(null), taxLines: z.array(InvoiceTax).default([]) })) });
 export const SetAddressAnswer = z.object({ saved: z.literal(true), onStripe: z.boolean().nullable(), next: z.string().optional() });
 export const HandOff = z.object({ url: z.string() });
+/** TRIAL-START: POST /api/platform/billing/start-trial's answer: Stripe's page, or on a local server with no Stripe key the
+ *  stand-in's session to finish here (`standIn`). */
+export const TrialHandOff = z.object({ url: z.string(), standIn: z.boolean().optional(), sessionId: z.string().optional() });
+/** TRIAL-START: the two return addresses of the trial's Checkout (api/src/platform/billing/trial.ts), both real pages. */
+export const TRIAL_RETURN = { started: "/sign-up/trial-started", cancelled: "/sign-up/trial", billing: "/settings/billing" } as const;
+/** TRIAL-START: the card's words; days left only when the server says how many. */
+export function trialToStartLine(b: Billing): string {
+  const n = b.trialDaysLeft;
+  return `Your firm's free trial has not started yet, so the mailbox, booking page and web enquiry form stay closed.${typeof n === "number" && n > 0 ? ` ${n} ${n === 1 ? "day" : "days"} of trial left.` : ""}`;
+}
 
 /** The permission keys (PF-3's catalogue, as PF-5 part 2's routes check them). */
 export const KEY = { view: "agent/subscription:pay", card: "agent/subscription:update-card", portal: "agent/subscription:cancel", invoices: "agent/subscription-invoice:view" } as const;
@@ -127,6 +140,15 @@ export const WORDS = {
   checking: "Checking for changes from Stripe…",
   slow: "This is taking longer than usual. We haven't seen the change from Stripe yet; refresh in a minute.",
   noView: "Plan details are for the firm's Owner and Admin.",
+  // TRIAL-START (R1.19, QA-1545; brief 2026-12-19-18). Wording Sample.
+  trialTitle: "Finish starting your free trial",
+  trialNoCard: "No card needed.",
+  trialButton: "Finish starting your free trial",
+  trialOwner: "The Owner or an Admin can finish starting the free trial.",
+  trialStarted: "Your free trial has started.",
+  trialPassed: "Your free trial's dates have passed. Ask us through Help (the ? at the top of the page).",   // the door's own TRIAL_DATES_PASSED words
+  trialStandIn: "This local server has no Stripe key, so a stand-in plays Stripe's page. Nothing is charged.",
+  trialStandInButton: "Finish on the stand-in",
 } as const;
 
 /** SA4-TAXNUM: the tax numbers' save answer and the section's words. GST/HST format from the CRA (compliance-trace
