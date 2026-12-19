@@ -28,7 +28,7 @@
 // Provincial nominees program says so (exit 1) and nothing else is changed by that stream.
 // --dry-run: the refusals, then reads only (which Sample firms and streams are there); writes nothing.
 // Exit 0 done (or, dry, would do), 2 refused, 1 a step failed (its words name it). Prints no key, token or secret. US$0.
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
@@ -36,20 +36,25 @@ import { pathToFileURL } from "node:url";
 import type { PrismaClient } from "@prisma/client";
 import { loadStream, streamFiles, type Res } from "./provincial-streams-load.ts";
 
-export type ResetArgs = { expectAccount: string; expectRole: string; dryRun: boolean };
+/** `stripeSetup` (TRIAL-START staging part, Lead 21 on #7890): instead of the reset, after the same refusals, the task
+ *  runs api/src/platform/billing/stripe-setup.ts (its own refusals: a test key only, never production), with
+ *  --dry-run when the reset is dry; the reset's steps are not run. */
+export type ResetArgs = { expectAccount: string; expectRole: string; dryRun: boolean; stripeSetup?: true };
 /** The task's own facts the refusals read. account and role are null when they could not be read. */
 export type TaskFacts = { environment: string; account: string | null; role: string | null };
 
-const USAGE = "usage: staging-reset.ts --expect-account <12 digits> --expect-role <task role name> [--dry-run]";
+const USAGE = "usage: staging-reset.ts --expect-account <12 digits> --expect-role <task role name> [--dry-run] [--stripe-setup]";
 export function resetArgsOf(argv: string[]): ResetArgs | string {
   // any argument starting with "-" that is not a known flag is refused (a "-dry-run" never becomes a real run)
   const value = (flag: string) => { const i = argv.indexOf(flag); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("-") ? argv[i + 1] : undefined; };
-  const known = new Set(["--expect-account", "--expect-role", "--dry-run"]);
+  const known = new Set(["--expect-account", "--expect-role", "--dry-run", "--stripe-setup"]);
   const expectAccount = value("--expect-account"), expectRole = value("--expect-role");
   if (argv.some((a) => a.startsWith("-") && !known.has(a)) || !expectAccount || !expectRole) return USAGE;
   if (!/^\d{12}$/.test(expectAccount)) return `${USAGE}\n--expect-account is an AWS account id: 12 digits.`;
-  return { expectAccount, expectRole, dryRun: argv.includes("--dry-run") };
+  return { expectAccount, expectRole, dryRun: argv.includes("--dry-run"), ...(argv.includes("--stripe-setup") ? { stripeSetup: true as const } : {}) };
 }
+/** The Stripe set-up's command line in this task (--stripe-setup): the dry run passes on as its --dry-run. */
+export const stripeSetupArgs = (a: ResetArgs) => ["--tsconfig", "api/tsconfig.json", "api/src/platform/billing/stripe-setup.ts", ...(a.dryRun ? ["--dry-run"] : [])];
 
 const PRODUCTION = /prod/i;
 /** Why this task may not reset, from its own facts, else null. Checked before the database is opened. */
@@ -251,6 +256,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // The refusals before anything else: the database is opened only once they pass (inside steps()).
   const why = stagingResetRefusal(facts, args);
   if (why) { console.error(why); process.exit(2); }
+  if (args.stripeSetup) {
+    // The refusals passed: the Stripe set-up alone, with this task's own settings (no content session reaches it).
+    const r = spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), stripeSetupArgs(args), { cwd: STUDIO, env: withoutSessions(process.env), stdio: "inherit" });
+    process.exit(r.status ?? 1);
+  }
   const { Db } = await import("../api/src/core.ts");
   const db = new Db(), url = process.env.DATABASE_URL ?? "";
   // STAGING-RESET-PROVINCIAL: the sessions are read once and taken out of this process's environment (no child sees them)

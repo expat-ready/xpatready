@@ -16,7 +16,7 @@
 //      run), core.ts refuseActorHeader refuses `x-actor` on a Studio route 401 ACTOR_HEADER_REFUSED, and leaves a request
 //      carrying our staff's session to the Studio door;
 //   7. the job (tools/staging-reset-task.sh) signs the same three people in, hands their sessions over in the task's
-//      environment on a real run only (never its command line), and its authenticator helpers are the content-staff
+//      environment on a real reset only, never a dry run or a Stripe set-up (never its command line), and its authenticator helpers are the content-staff
 //      job's own (tests/check_staging_content_staff_job.ts checks those against the app's totp());
 //   8. (review I1 on #7521) the job itself, run with a stub `aws` (no AWS account): the task it starts gets
 //      --expect-role = the service task definition's own role (the sign-in loop must not overwrite it), the three
@@ -126,7 +126,7 @@ const people = /^PEOPLE="([^"]+)"/m.exec(sh)?.[1].split(" ").map((p) => p.split(
 ok("7. the job signs in the same three people, by role", JSON.stringify(Object.fromEntries(people)) === JSON.stringify(CONTENT_EMAIL_OF), people);
 const cmdLine = /^cmd=.*$/m.exec(sh)?.[0] ?? "";
 ok("7. the sessions reach the task in its environment, never its command line", cmdLine.includes("tools/staging-reset.ts") && !/session/i.test(cmdLine)
-  && sh.includes(`environment: [{name: "${SESSIONS_ENV}"`) && /if \$dry == 1 then \{\} else \{environment:/.test(sh));
+  && sh.includes(`environment: [{name: "${SESSIONS_ENV}"`) && /if \$dry == 1 or \$stripe == 1 then \{\} else \{environment:/.test(sh));   // TRIAL-START staging part: a Stripe set-up run gets no session either
 ok("7. the job reads the content staff's sign-ins from their own secret and the stack's own-staff pool", sh.includes('SECRET_ID="xr/staging/CONTENT_STAFF"') && /AppPoolownstaff/.test(sh) && sh.includes("PLATFORM_SYSTEM_COGNITO_CLIENT_ID"));
 const content = readFileSync(join(STUDIO, "tools", "staging-content-staff.sh"), "utf8");
 const fn = (s: string, name: string) => { const i = s.indexOf(`\n${name}() {`); return i < 0 ? null : s.slice(i, s.indexOf("\n}", i) + 2); };
@@ -137,6 +137,7 @@ ok("7. no token is printed: each is masked and kept in files under a private tem
 const STUB = String.raw`#!/usr/bin/env bash
 # a stand-in for the AWS CLI: the staging stack's answers (Sample ids), and run-task records its overrides
 args="$*"; file=""
+[ -n "$STUB_CALLS" ] && echo "$1 $2" >> "$STUB_CALLS"
 for a in "$@"; do case "$a" in file://*) file=$(printf %s "$a" | sed "s|^file://||");; esac; done
 case "$1 $2" in
   "sts get-caller-identity") echo 123456789012;;
@@ -150,14 +151,15 @@ case "$1 $2" in
   *) echo "stub aws: not expected: $1 $2" >&2; exit 1;;
 esac
 `;
-const runJob = (dry: "0" | "1") => {
-  const dir = mkdtempSync(join(tmpdir(), "reset-job-")), out = join(dir, "overrides.json");
+const runJob = (dry: "0" | "1", stripe: "0" | "1" = "0") => {
+  const dir = mkdtempSync(join(tmpdir(), "reset-job-")), out = join(dir, "overrides.json"), calls = join(dir, "calls.txt");
   try {
     writeFileSync(join(dir, "aws"), STUB); chmodSync(join(dir, "aws"), 0o755);
-    const r = spawnSync("bash", [join(STUDIO, "tools", "staging-reset-task.sh")], { encoding: "utf8", timeout: 120_000, env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, RESET_DRY_RUN: dry, STUB_OUT: out } });
+    const r = spawnSync("bash", [join(STUDIO, "tools", "staging-reset-task.sh")], { encoding: "utf8", timeout: 120_000, env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, RESET_DRY_RUN: dry, RESET_STRIPE_SETUP: stripe, STUB_OUT: out, STUB_CALLS: calls } });
     let o: { containerOverrides?: { name?: string; command?: string[]; environment?: { name: string; value: string }[] }[] } | null = null;
     try { o = JSON.parse(readFileSync(out, "utf8")); } catch { /* the job did not reach run-task */ }
-    return { code: r.status, log: `${r.stdout}${r.stderr}`, o: o?.containerOverrides?.[0] ?? null };
+    let made = ""; try { made = readFileSync(calls, "utf8"); } catch { /* no call */ }
+    return { code: r.status, log: `${r.stdout}${r.stderr}`, o: o?.containerOverrides?.[0] ?? null, calls: made.split("\n").filter(Boolean) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 };
 for (const dry of ["0", "1"] as const) {
@@ -171,6 +173,17 @@ for (const dry of ["0", "1"] as const) {
     ok("8. real run: no token or password is printed", !/h\.(author|reviewer|approver)\.s|pw-[arp]\b/.test(log), log.slice(-600));
   }
 }
+
+// TRIAL-START staging part (review m1 on #7899): with the Stripe set-up ticked, the job signs nobody in (no Secrets
+// Manager or Cognito call), hands the task no environment, and the task's command carries --stripe-setup (and
+// --dry-run only on a dry run); unticked, the reset's command carries no --stripe-setup.
+for (const dry of ["0", "1"] as const) {
+  const { code, log, o, calls } = runJob(dry, "1"), cmd = o?.command ?? [];
+  ok(`8. Stripe set-up, ${dry === "1" ? "dry" : "real"} run: no content staff signed in (no Secrets Manager or Cognito call), no environment override, the command has --stripe-setup${dry === "1" ? " and --dry-run" : " and no --dry-run"}`,
+    o !== null && !calls.some((c) => /^(secretsmanager|cognito-idp) /.test(c)) && (o.environment ?? []).length === 0 && cmd.includes("--stripe-setup") && cmd.includes("--dry-run") === (dry === "1"),
+    { code, cmd, calls, env: o?.environment, log: log.slice(-800) });
+}
+{ const { o } = runJob("0"); ok("8. the reset unticked: its command carries no --stripe-setup", o !== null && !(o.command ?? []).includes("--stripe-setup"), o?.command); }
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
