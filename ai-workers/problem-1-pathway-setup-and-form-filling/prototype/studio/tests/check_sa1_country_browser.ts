@@ -148,11 +148,16 @@ try {
     await dlg.getByLabel("Whose document", { exact: true }).selectOption("principal_applicant");
     await dlg.getByRole("button", { name: "Save to draft" }).click();
     await dlg.waitFor({ state: "detached", timeout: 20_000 });
+    const lineSaved = sql(`select count(*) from document_requirement where combination_id='${B}' and document_type_key='${libKey}'`) !== "0";
     await p.goto(`/c/${B}/review`); await W.settle(p, "Review and release (author)");
-    await p.getByRole("button", { name: /^Submit for review$/ }).click();
+    const submitBtn = p.getByRole("button", { name: /^Submit for review$/ });
+    for (let i = 0; i < 80 && !(await submitBtn.isEnabled().catch(() => false)); i++) await p.waitForTimeout(250);
+    const submitOpen = await submitBtn.isEnabled().catch(() => false), why = await submitBtn.getAttribute("title").catch(() => "");
+    if (submitOpen) await submitBtn.click();
     const sub = () => sql(`select id from review_submission where combination_id='${B}' and submitted_by='user-A' order by submitted_at desc limit 1`);
     for (let i = 0; i < 80 && !sub(); i++) await p.waitForTimeout(250);
     await p.context().close();
+    if (!lineSaved || !submitOpen || !sub()) { ok("SA1 R pass (GJ1 publish by screens): the author's document line is saved and Submit for review goes through", false, { B, libKey, lineSaved, submitOpen, why, sub: sub() }); throw new Error("SA1 R: the author's steps did not go through"); }
     p = await studio("user-C", `/c/${B}/review`, "Review and release (content reviewer)");
     await p.getByRole("button", { name: "Select all I can sign" }).click();
     await p.getByRole("button", { name: /^Sign \d+$/ }).click();
