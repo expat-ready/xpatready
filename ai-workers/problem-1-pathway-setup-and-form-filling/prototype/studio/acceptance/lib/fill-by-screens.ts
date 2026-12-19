@@ -45,8 +45,9 @@ export const agentView = (o: Pick<FillOptions, "read" | "caseId" | "officer">) =
 
 /** Opens the Agent view on a person's tab ("Whose answers"). */
 async function personTab(page: Page, caseId: string, subjectId: string) {
-  if (!(await page.locator(`[data-tab="${subjectId}"]`).count())) await openCaseTab(page, caseId, "people");
-  const t = page.locator(`[data-tab="${subjectId}"]`).first();
+  // On the tab layout a tab once seen stays mounted but hidden: judge by what a person sees, not by what exists.
+  if (!(await page.locator(`[data-tab="${subjectId}"]:visible`).count())) await openCaseTab(page, caseId, "people");
+  const t = page.locator(`[data-tab="${subjectId}"]:visible`).first();
   await t.waitFor({ timeout: 20_000 });
   if ((await t.getAttribute("data-state")) !== "active") { await t.click(); await page.locator(`[data-tab="${subjectId}"][data-state=active]`).waitFor({ timeout: 10_000 }); }
 }
