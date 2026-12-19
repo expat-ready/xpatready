@@ -71,8 +71,10 @@ All five send plain text only through MailPort → MessagesMail → MessagePort.
 **Reviews:**
 * Round 1: Changes (I1), `screens/MAIL-LOOK/review.md`.
 * Round 2: Approve d7e5d763, Nits 1–2, both done, `review-2.md`.
-* Round 3: diff only, `review-3.md`.
+* Round 3 (diff only, after I pushed the round-2 nits): Approve 1c48921f, `review-3.md`. Under REVIEW.md §6 a third round needs the tech lead's `Lead allows round 3:` line or a fresh whole-head reviewer, so **no approve is staged**; the question is below. Its Nit 3 (the 40 counts UTF-16 units; it only ever keeps more words) and Nit 4 (a comment in `ports/messages.ts` names the old file) are optional and wait, so no fourth round starts.
 * N2 (the button comes after the closing line) and N3 (sample firm names differ between pictures) are left as they are.
+
+**Question for the tech lead (round 3):** please write `Lead allows round 3:` for the round-3 approve of 1c48921f (the head after it changes only records), or choose a fresh whole-head reviewer. I recommend the fresh whole-head reviewer, which I can run as soon as you say.
 
 **Also for the tech lead:** `firms/signup.ts` `PASSWORD_KEPT` (a sign-up screen line, not an email) still says "ExpatReady". Out of this job; a one-line follow-up if wanted.
 
