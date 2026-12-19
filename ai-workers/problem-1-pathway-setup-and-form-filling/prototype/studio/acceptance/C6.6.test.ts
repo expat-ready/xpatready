@@ -80,7 +80,7 @@ await main("C6.6", "Declared answers fill the forms at once, marked by who gave 
   try {
     for (const width of [1440, 1024]) {
       const p = await w.open(officer, width);
-      await p.goto(`/cases/${c.id}`); await w.settle(p, "the case page");
+      await p.goto(`/cases/${c.id}/forms`); await w.settle(p, "the case page");   // UI-9: Prepare application is on Forms
       const page = await w.text(p);
       ok(`C6.6-13 pass (QA-301) ${width} px: Prepare application reads "filled from declared and confirmed answers", never "confirmed answers only"`, /filled from declared and confirmed answers/.test(page) && !/confirmed answers only/.test(page));
       ok(`C6.6-14 pass (QA-301) ${width} px: each form says "Declared or confirmed answers for N of M form fields"`, /Declared or confirmed answers for \d+ of \d+ form fields/.test(page) && !/\bConfirmed answers for \d+/.test(page));

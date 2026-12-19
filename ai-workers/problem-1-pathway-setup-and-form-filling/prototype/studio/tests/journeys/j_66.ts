@@ -71,7 +71,7 @@ try {
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, OFFICER);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(e.message));
   const row = (id: string) => `[data-line="${id}"]`;
-  const loadCase = async () => { await p.goto(`/cases/${caseId}`); await p.locator(`${row(lineA.id)} [data-line-menu]`).waitFor({ timeout: 60_000 }); };
+  const loadCase = async () => { await p.goto(`/cases/${caseId}/documents`); await p.locator(`${row(lineA.id)} [data-line-menu]`).waitFor({ timeout: 60_000 }); };
   /** By screens: the line's ⋯ › Upload a file…, the firm sign-in on the line when it asks, the file chosen, "Uploaded". */
   const uploadOn = async (lineId: string, name: string, buffer: Buffer) => {
     const choose = async () => { await p.locator(`${row(lineId)} [data-line-menu]`).click(); await p.locator("[role=menuitem][data-action=upload]").click(); };

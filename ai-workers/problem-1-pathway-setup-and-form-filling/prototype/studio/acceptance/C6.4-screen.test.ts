@@ -27,7 +27,7 @@ await main("C6.4", "Documents panel on the case page (screen, 1440 px)", async (
     const page = await w.open(officer, 1440);
     // CS-D1 part 3: the line's upload goes through the staff door, which needs the officer's staff session.
     if (!(await signInStaff(page.context(), BASE, officer))) throw new Error("the officer could not sign in (start the copy with PLATFORM_IDENTITY=local)");
-    const open = async (id = c.id) => { await page.goto(`/cases/${id}`); await w.settle(page, "the case page"); await page.locator("[data-documents-panel]").waitFor({ timeout: 20_000 }); };
+    const open = async (id = c.id) => { await page.goto(`/cases/${id}/documents`); await w.settle(page, "the case page"); await page.locator("[data-documents-panel]").waitFor({ timeout: 20_000 }); };
     /** What the panel shows, per person: line labels and state words, the received count, the waiting lines. */
     const shown = (p: Page) => p.evaluate(() => [...document.querySelectorAll("[data-documents-person]")].map((s) => ({
       subject: s.getAttribute("data-documents-person"),

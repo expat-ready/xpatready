@@ -90,7 +90,7 @@ try {
   p.on("pageerror", (e) => errs.push(e.message));
   await p.goto(BASE); await p.evaluate((x) => { localStorage.setItem("xr-actor", x); sessionStorage.removeItem("xr-staff-session"); }, officer);
   const panel = p.locator("[data-case-decision]"), submission = p.locator("[data-submission]"), dialog = p.getByRole("dialog");
-  const openCasePage = async (pg: Page, id: string) => { await pg.goto(`${BASE}/cases/${id}`); await pg.locator("[data-case-decision]").waitFor({ timeout: 60_000 }); };
+  const openCasePage = async (pg: Page, id: string) => { await pg.goto(`${BASE}/cases/${id}/submission`); await pg.locator("[data-case-decision]").waitFor({ timeout: 60_000 }); };
   const asStaff = (pg: Page, t: string) => pg.evaluate((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_000_000 })), t);
   async function look(what: string, scope: string) {
     const v = (await new AxeBuilder({ page: p }).include(scope).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;

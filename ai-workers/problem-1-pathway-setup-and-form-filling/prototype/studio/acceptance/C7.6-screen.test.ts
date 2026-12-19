@@ -41,7 +41,7 @@ await main("C7.6", "Ready to file: Printed and Signed in pen by screens (Paper, 
   const w = await walker(BASE);
   try {
     const page = await w.open(officer, 1440), stale = await w.open(officer, 1440);
-    const open = async (p = page) => { await p.goto(`/cases/${c.id}`); await w.settle(p, "the case page"); await p.locator(`[data-pen-block="${it?.id}"]`).waitFor({ timeout: 20_000 }); };
+    const open = async (p = page) => { await p.goto(`/cases/${c.id}/forms`); await w.settle(p, "the case page"); await p.locator(`[data-pen-block="${it?.id}"]`).waitFor({ timeout: 20_000 }); };
     const block = (p = page) => p.locator(`[data-pen-block="${it?.id}"]`);
     await open(); await open(stale); // the second tab is read now and used after the steps are recorded: a stale page
 

@@ -36,7 +36,7 @@ await main("C7.10", "Readiness figure by screens (Ready to file and the case hea
     const shot = async (name: string, el?: string) => { if (!SHOTS) return; if (el) await page.locator(el).first().screenshot({ path: `${SHOTS}/${name}.png` }); else await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
     const HEADER = "main h1 >> xpath=../.."; // the case header block (reference, pills, team, the readiness pill)
     const row = () => page.locator(`[data-figure="${fid}"]`);
-    const open = async () => { await page.goto(`/cases/${c.id}`); await w.settle(page, "the case page"); await row().waitFor({ timeout: 20_000 }); };
+    const open = async () => { await page.goto(`/cases/${c.id}/forms`); await w.settle(page, "the case page"); await row().waitFor({ timeout: 20_000 }); };
     // R1.82 (founder P-1095 (2)): the screen shows the state and what blocks it, never a percentage; the API keeps `score`.
     const shown = async () => ({ state: await row().getAttribute("data-figure-state"), text: (await row().innerText()).replace(/\s+/g, " ") });
     const pill = async () => (await page.locator("[data-case-figure]").innerText()).replace(/\s+/g, " ");

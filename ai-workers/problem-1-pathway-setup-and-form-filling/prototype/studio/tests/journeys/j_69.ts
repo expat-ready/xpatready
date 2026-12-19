@@ -130,7 +130,7 @@ try {
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, REP);
   const p: Page = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
   const panel = p.locator("[data-documents-panel]"), row = p.locator(`[data-line="${lineA.id}"]`);
-  const open = async () => { await p.goto(`/cases/${caseA}`); await panel.waitFor({ timeout: 30_000 }); await row.filter({ hasText: "passport.pdf" }).waitFor({ timeout: 30_000 }); };
+  const open = async () => { await p.goto(`/cases/${caseA}/documents`); await panel.waitFor({ timeout: 30_000 }); await row.filter({ hasText: "passport.pdf" }).waitFor({ timeout: 30_000 }); };
   await open();
   // Line actions live in the line's ⋯ menu (checklist.tsx); CS-D5 may put "Open" there, or on the row.
   const OPEN = /open|view|preview|download/i, menu = row.locator("[data-line-menu]");
