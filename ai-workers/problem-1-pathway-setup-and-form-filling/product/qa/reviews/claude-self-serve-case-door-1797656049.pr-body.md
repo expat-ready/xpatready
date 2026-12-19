@@ -66,6 +66,21 @@ Branch note: the lane's brief named two branches (UI-2, UI-3b), both merged. The
 ## Questions for the tech lead
 1. A person's prospect that names an employer's (Corporate) program: the card shows it fixed and the server now refuses it (CLIENT_KIND_MISMATCH), so the offer is a dead end until it is withdrawn. Rare; a row of its own? My recommendation: let the card offer the person's programs when the offer's program is the wrong kind.
 
+## After ready: pr-suites parts 8, 15 and 17 (19 Dec, on main 16eca0d64b)
+* **Part 17, `check_fo8_prospect_won` DW3:** a person client whose prospect named no program now gets **422 PROGRAM_REQUIRED** ("Choose a program", on `combinationId`), not 400. 422 is the right answer:
+  * The body is well formed. `combinationId` is optional, because the offer may supply it; what is missing is the offer's state, not the body's shape.
+  * This door already answered a company with no program this way on main.
+  * A malformed body stays 400: CS-V1's line, with a client id, an unknown field or a wrong type, is unchanged.
+
+  "Nothing opened" is now proved three ways: no case, the client row unchanged, and the offer still OPEN with no program.
+* **Part 15, `check_stray_signin_gate_browser` G8:** off a local copy, the Cases page's "Open a case" is a link to Clients with "Open a case from the client's page.", as the brief says. There is no panel, and never the refusal, the picker or "Acting as".
+* **Part 8, `check_csd1_doors` SL3:** a session bridged to another firm's case user is refused 403 "not linked to a case user" (staffCaseUser's same-firm rule, as in check_csd1u's bridge). Nothing is staged: no id, and the file count is unchanged.
+* **The filmed click path, proved in staging mode** by `check_r172_self_serve_case_door_browser` S1:
+  * The browser runs as staging: `/api/demo/status` answers 404, and every call carrying only `x-actor` is refused and counted; the count must stay at none.
+  * By clicks: Cases › "Open a case" (the link and its line, no panel) → Clients › the won client → the client's page → its offer card › choose a program › "Open the case" → the case opens (URL `/cases/<id>`, written as the Case Manager) → a PDF is uploaded on a checklist line.
+  * The lines are "R1.72 S1 pass (staging): on Cases…", "…Clients › the won client opens the client's page by a click", "R1.72 S1 pass (QA-1547): the Case Manager (no actor id) opens the case…" and "R1.72 S1 (staging): no call … refused".
+  * The stray check's copy holds no client or released program, so the case opening is proved here.
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_01Ln6TiQ9yXK7YoSTr9itwJu
