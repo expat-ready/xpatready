@@ -840,3 +840,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 ## 16:43 IST, 19 Dec: check lw84
 * #7890 free trial MERGED 16:43. #7789 and #7889 are stacked in the queue. #7732 pushed d6ebb4f605 at 16:40 (part 20 fix + FILM-DEMO-LABEL): read in full, line posted, 38 checks running; cut 20:00.
 * main 19703bb6da fully green. #7899 may now be merged by the founder (Stripe run after it, on their typed yes).
+
+## 17:14 IST, 19 Dec: check lw86
+* **The strict check of the five counted journeys is in: none is proven** (branch claude/qa-gj-rescore-c-1219, a10fb2906d). GJ14 S (three raw inserts in set-up), GJ4 M, GJ15 M, GJ6 L (no screen to refund or reverse a payment: FO-7s4), GJ8 L (no screen to approve an erasure: no backlog row). By P-1100 the count is 0 of 15; the scorecard stays untouched until the founder has seen it.
+* Rulings on its questions: (1) Prisma writes in set-up count like raw SQL; (2) GJ14 counts check_qa1211 only.
+* #7789 left the queue 16:55 (check_demo_ready_nav: "Work" must be a link). Ruling: it stays a link. Second fix in test, push after 17:20. #7896 read at 0d109feabb, line posted; make ready after the film PRs. #7899 lane arranges an independent review.
+* Main 46e4a78d17 (#7779) red in parts (2) at 17:05; its lane was asked for the suite. No revert.
