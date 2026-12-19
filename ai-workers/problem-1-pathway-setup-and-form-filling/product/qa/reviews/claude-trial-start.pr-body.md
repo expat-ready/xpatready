@@ -64,7 +64,45 @@ QA-1545 (Critical), found 19 Dec on staging by the founder and proven in the cod
 * Wanted on staging by Sun 20 Dec 12:00 IST; if it will not make that, I say so here by 18:00 IST today.
 * Stop after 3 tries on one check, then ask the Lead here.
 
-Duplicate check: origin/main 05a31314a0. No open PR matches "startTrial" or "trial-started". There is no BACKLOG row for it (DEMO-FIRM-MAPLE only walks it), and no branch `*trial*` apart from two old unrelated ones (`claude/opus-rereview-trial-2026-11-03`, `infra/rescore-trial`). #7817 (CL-AD2) touches `signup/verify-page.tsx`; this PR does not.
+## Built: where it differs from the plan
+* **The stand-in finishes through the real webhook door.** The stand-in step POSTs a signed `checkout.session.completed` to this server's own `/api/hooks/stripe`, the way Stripe sends it. My first version called `BillingEvents.receive` from inside the stand-in route. `firm-scope.ts` refused that: the webhook's bypass use is allowed on the hook route only. I did not widen the bypass list. The session is marked complete only after the webhook has taken the event, so a failed send can be tried again.
+* **The local stand-in takes the stand-in price.** In `runtime-ports.ts` the stand-in is `fakeBilling({ standInPrices: true })`, so a plan with no Stripe price can still start its trial locally (`price_standin<plan>`). Staging and production use Stripe and never this.
+* **No "days left / add a card" before the trial has started.** The page-wide trial banner (`banner.ts`) and the plan card's trial line are hidden while the trial is still to start. With them shown, the page said "Free trial: 14 days left … Add a card before then" next to "Finish starting your free trial". They come back once the webhook has moved the firm (checked in the browser).
+* **The mailbox words are for PROVISIONING only.** A held firm never reaches `start` (the guard answers 402), and any other status keeps the callback's existing refusal. The firm's status is read with `ownFirm` (firm-scoped), as the card requires.
+* **The Home line** is the firm-ready item `trial`. It is first in the list, needs the key `agent/subscription:update-card`, and is shown only while the trial is still to start (`trialPending`, the door's own test). It is never a step to tick.
+* **Lookup key v2:** `stripe-setup.ts` makes `xr-plan-<code>-<interval>-v2`. On the fake, an account that holds v1 prices at other amounts gets new v2 prices at the plan amounts, and the old ids are never returned (`check_pf16_stripe_setup.ts`).
+
+## Checks (isolated copies, local stand-ins, US$0)
+| Check | Result |
+|---|---|
+| `tests/check_trial_start_browser.ts` (new) | **23/23** on the branch. **Fails on main**: with main's `api/`, `ports/` and `web/` in place, 4/8 passed and it stopped. The mailbox sent the not-started firm on to the provider (no words), the door was 404, and Home had no trial line. |
+| `tests/check_pf5_signup_billing.ts` | **119/119** (was 107; new: door rules, reuse, replace, double click, no-price 503 with its alert, the webhook move, one function, a Case Officer's 403 over HTTP, the recorded-Stripe list) |
+| `tests/check_pf16_stripe_setup.ts` | **71/71** (v1 → v2 on the fake) |
+| `tests/check_pf19mc_connect.ts` | pass |
+| `tests/check_ir4_firm_ready_browser.ts`, `tests/check_pf5sp3_hold_banner_browser.ts` | pass |
+| `npm run typecheck` | PASS (15 known, 0 new) |
+| `product/tools/module-cards.py pr` | Cards updated (`MODULE.rows/TRIAL-START.md` for api-platform and web-shell; `R1-91-1.md` now says v2). One FAIL is not from this PR: `api/src/MODULE.cases.md` is 41 lines, also 41 on main. |
+
+The browser check proves, by clicks: sign-up leaves the firm PROVISIONING, the booking page is closed, and the mailbox refuses in the brief's words before Google. A Case Officer sees no line and no button and gets 403. The Owner's Home line opens Billing, whose card has the words and one button (axe clean at 1440 and 390, no sideways scroll). The stand-in step finishes it, the return waits, then "Your free trial has started.", and the firm is TRIAL through the webhook. The door then answers 409, the booking page opens, the mailbox reaches the provider's consent page, and `/sign-up/trial` opens Billing.
+
+## Stripe docs read (19 Dec 2026)
+* Idempotent requests (docs.stripe.com/api/idempotent_requests): keys "can be pruned once they're at least 24 hours old", and a reused key with different parameters is an error. So the key carries the attempt and the days.
+* Checkout Sessions, create (docs.stripe.com/api/checkout/sessions/create), `expires_at`: a session expires "24 hours after creation" by default. So an expired session is replaced and an open one reused.
+* Checkout Sessions, list (docs.stripe.com/api/checkout/sessions/list): filter `customer`; each session has `status` `open`, `complete` or `expired`, and `url`. This is `BillingPort.trialCheckouts`.
+* Known difference: reusing an open session keeps the trial days it was made with. If a day has passed since, Stripe's trial end can be up to about one day later than our stored `trialEndsAt`. The webhook stores Stripe's end, as it does today.
+
+## Proposal: setting up Stripe prices on staging with the test key staging already holds (propose only)
+Nothing here was run, and no workflow file was changed.
+1. **Prefer the existing staging task path.** `staging-reset.yml` runs one ECS task of the service's own task definition, by hand, from main only (`tools/staging-reset-task.sh`: RunTask with a container command override, the task's own environment, logs read back). The service task already has staging's database settings and `PLATFORM_STRIPE_SECRET_KEY` (the test key). `stripe-setup.ts` reads that key when `STRIPE_TEST_SECRET_KEY` is unset, and refuses a live key and `PLATFORM_ENVIRONMENT=production` before any call.
+2. **The change I propose (a later PR, for the founder to merge, since it is a pipeline file):** a `stripe_setup` boolean input on `staging-reset.yml`, default false. When it is true, the task's command is `./node_modules/.bin/tsx --tsconfig api/tsconfig.json api/src/platform/billing/stripe-setup.ts --dry-run`, and with `dry_run: false` the same without `--dry-run`. Same guards: main only, the concurrency group, no deploy or walk running.
+3. **Order:** a dry run first. It prints the prices it would make (v2 keys, the plan amounts) and any conflict, and writes nothing. Then a real run. Then a check that `platform_plan.stripe_*_price_id` are set, followed by one sign-up on staging that finishes its trial through Stripe test mode's Checkout.
+4. **Unconfirmed, to check before the real run:** that the service task's database role may UPDATE `platform_plan`. The app connects as `xr_app`, which owns no table; if it is refused, the migrate task's role is the other option. Also that staging's Stripe test account has a webhook endpoint for `/api/hooks/stripe` whose secret is `PLATFORM_STRIPE_WEBHOOK_SECRET`, sending `checkout.session.completed` and `customer.subscription.*`.
+5. Until the prices are there, the door on staging answers "Trials are not set up on this server yet. Nothing was changed." and raises the `billing_not_set_up` alert. Nobody is sent to an empty page.
+
+## Sunday 20 Dec 12:00 IST
+On track from my side: the code, checks and cards are pushed. What remains is the fresh reviewer, the breaker (money, permissions) and the Lead's read. Staging also needs the price set-up above, which is the founder's call: it needs a pipeline change or a run by hand.
+
+Duplicate check: origin/main 05a31314a0 (plan), again at 59e64d1878 (build). No open PR matches "startTrial" or "trial-started". There is no BACKLOG row for it (DEMO-FIRM-MAPLE only walks it), and no branch `*trial*` apart from two old unrelated ones (`claude/opus-rereview-trial-2026-11-03`, `infra/rescore-trial`). #7817 (CL-AD2) touches `signup/verify-page.tsx`; this PR does not.
 
 Docs read: Stripe API reference, Idempotent requests and Checkout Sessions (create, list, `expires_at`). Each is cited with its page and quote in the Checks section once read for the code.
 
