@@ -44,18 +44,19 @@ const until = async <T>(fn: () => Promise<T | null | undefined>, ms = 20_000): P
   for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) return null; await new Promise((r) => setTimeout(r, 250)); }
 };
 const RUN = Date.now().toString(36);
-const OWNER = "ops.sample@expatready.example.com", SUPPORT = "support.sample@expatready.example.com", PUB = `publisher.${RUN}@expatready.example.com`;
+const OWNER = "ops.sample@expatready.example.com", SUPPORT = "support.sample@expatready.example.com", PUB = `publisher.${RUN}@expatready.com`;
 const T = "/system/templates";
 const K1 = `bookings.j120_${RUN}.confirmed`, K3 = `platform.j120_${RUN}.welcome`;
 const NOTE = "Première version — 初版";
 
 await api(null, "/session");
-sql(`with s as (insert into plat_system_staff (id, email, display_name) values (gen_random_uuid(), '${PUB}', 'Content publisher ${RUN}') on conflict (email) do update set display_name = excluded.display_name returning id)
-  insert into plat_system_role_grant (id, staff_id, role_code) select gen_random_uuid(), id, 'platform-content-publisher' from s returning staff_id`);
-const PUB_ID = sql(`select id from plat_system_staff where email = '${PUB}'`);
+// GJ1 (R1.80, P-1100): the Content publisher joins through the screens (the Owner invites them on Staff, they accept from
+// the emailed link), as j_117 W1-W2 does for an Admin; no SQL makes them. The Owner is the sample Platform Owner (a demo
+// identity, allowed as the starting point). Its token reads the templates back and makes the catalogue entries below.
 const token = async (email: string) => (await api(null, "/system/session/local", "POST", { email, secondStep: true })).body?.token as string;
-const tOwner = await token(OWNER), tPub = await token(PUB);
-if (!tOwner || !tPub) { console.error("STOP  local sign-in refused (start the copy with PLATFORM_SYSTEM_IDENTITY=local)"); process.exit(2); }
+const tOwner = await token(OWNER);
+if (!tOwner) { console.error("STOP  local sign-in refused (start the copy with PLATFORM_SYSTEM_IDENTITY=local)"); process.exit(2); }
+let PUB_ID = "", tPub = "";
 type V = { channel: string; language: string; version: number; state: string; body: string; rollbackOf: number | null; note: string | null };
 const en = async (key: string) => {
   const t = (await api(tOwner, `${T}/${key}`)).body as { versions: V[]; drafts: { channel: string; language: string; baseVersion: number; body: string }[] };
@@ -71,7 +72,7 @@ const made = await Promise.all([
   api(tOwner, T, "POST", { ...base, key: K1, name: `Booking confirmed ${RUN}`, kind: "AUTOMATIC", firingClass: 1, owningModule: `Bookings ${RUN}`, channels: ["EMAIL"], fields: { client_name: ["EMAIL"], booking_date: ["EMAIL"] } }),
   api(tOwner, T, "POST", { ...base, key: K3, name: `Welcome to ExpatReady ${RUN}`, kind: "EXPATREADY_EMAIL", owningModule: `Account ${RUN}`, recipient: "the firm's Owner", channels: ["EMAIL"], fields: { first_name: ["EMAIL"], sign_in_link: ["EMAIL"] }, mustKeep: ["sign_in_link"] }),
 ]);
-ok("J-120 setup: two Sample catalogue entries (an automatic message, an ExpatReady email) and a Content publisher", made.every((m) => m.status === 201), made.map((m) => m.body));
+ok("J-120 setup: two Sample catalogue entries (an automatic message, an ExpatReady email)", made.every((m) => m.status === 201), made.map((m) => m.body));
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];
@@ -90,6 +91,35 @@ const done = (p: Page, re: RegExp) => p.locator("[data-template-done]").filter({
 const saveDraft = async (p: Page) => { await p.locator("[data-save-draft]").click(); return done(p, new RegExp(C.saved.slice(0, 20))); };
 
 try {
+  // ------------------------------------------------------------------------------------------- C0: the Content publisher joins by screens
+  const pi = await fresh();
+  await signIn(pi, OWNER);
+  await pi.getByRole("navigation", { name: "Console" }).getByRole("link", { name: "Staff" }).click();
+  await pi.locator(`[data-staff-row="${OWNER}"]`).waitFor({ timeout: 30_000 });
+  await pi.getByRole("button", { name: "Invite new staff member" }).click();
+  await pi.getByLabel("Full name").fill(`Content publisher ${RUN}`);
+  await pi.getByLabel("Work email").fill(PUB);
+  await pi.locator(`[data-role="platform-content-publisher"]`).check();
+  const countries = pi.getByRole("textbox", { name: "Countries" });
+  ok("J-120 C0 (GJ1 staff set-up): ticking Content publisher shows its countries, pre-set to Canada", /\bCA\b/.test(await countries.inputValue()), await countries.inputValue());
+  await pi.getByRole("button", { name: "Send invite" }).click();
+  await pi.locator("[data-staff-done]").waitFor({ timeout: 15_000 });
+  ok("J-120 C0: the Owner's invite is listed Invited on Staff", (await pi.locator(`[data-staff-row="${PUB}"] [data-staff-status]`).innerText()) === "Invited");
+  const link = await until(async () => /(http:\/\/\S+\/system\/accept-invite#token=[A-Za-z0-9_-]+)/.exec((await mails(PUB))[0]?.body ?? "")?.[1]);
+  ok("J-120 C0: one invite mail with its link reached the demo inbox", !!link && (await mails(PUB)).length === 1);
+  const pa = await fresh();
+  await pa.goto(link ?? `${BASE}/system/accept-invite`);
+  await pa.getByLabel("Password", { exact: true }).fill("publisher-sample-password-1");
+  await pa.getByLabel("Type it again").fill("publisher-sample-password-1");
+  await pa.getByRole("button", { name: "Save password" }).click();
+  await pa.getByRole("button", { name: "Set up my second step" }).click();
+  await pa.locator("[data-accept-done]").waitFor({ timeout: 15_000 });
+  await pa.context().close(); await pi.context().close();
+  PUB_ID = sql(`select id from plat_system_staff where email = '${PUB}'`);
+  const role = sql(`select string_agg(g.role_code, ',') from plat_system_role_grant g where g.staff_id::text = '${PUB_ID}' and g.ended_at is null`);
+  tPub = await token(PUB);
+  ok("J-120 C0 pass: the invitee set a password and second step; they are a Content publisher (read back) and can sign in", !!PUB_ID && role === "platform-content-publisher" && !!tPub, { PUB_ID, role });
+
   // ------------------------------------------------------------------------------------------- C1: draft and publish
   const p = await fresh();
   await signIn(p, PUB);
@@ -162,7 +192,7 @@ try {
   const queued = await done(p, /Test on its way/);
   const mail = await until(async () => (await mails(PUB)).find((m) => m.subject.startsWith("[Test]")));
   ok("J-120 C3: \"Send me a test\" names only the signed-in person's own address; the test reaches their demo inbox marked [Test] with Sample details; nobody else gets one; one ALLOWED audit line",
-    to === C.testTo(PUB) && queued && !!mail && /^\[Test\] Booking confirmed for Sample/.test(mail.subject) && (await mails(PUB)).length === 1
+    to === C.testTo(PUB) && queued && !!mail && /^\[Test\] Booking confirmed for Sample/.test(mail.subject) && (await mails(PUB)).filter((m) => m.subject.startsWith("[Test]")).length === 1
     && (await mails(OWNER)).filter((m) => m.subject.startsWith("[Test]")).length === ownerTests0 && auditLines(PUB_ID, K1) === 1, { to, subject: mail?.subject });
   await shot(p, "04-test-sent-1440");
 
