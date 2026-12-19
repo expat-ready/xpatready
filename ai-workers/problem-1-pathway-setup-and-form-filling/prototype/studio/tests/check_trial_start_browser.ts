@@ -36,7 +36,7 @@ const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => (rawSql(q) ?? "").split("\n").filter((l) => l.trim() && !/^(SET|INSERT|UPDATE)\b/.test(l))[0]?.trim() ?? "";
 const run = Date.now().toString(36);
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));   // Flaky-reason: a pause between tries of bounded polls that stop as soon as their condition holds (the verification mail and the mailbox hand-off are written after the answer), and a settle after a viewport change or a page load before a layout read; never a retry of a failed step
 const inbox = async (address: string) => ((await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(address)}`)).json()) as { messages?: { subject: string; body: string }[] }).messages ?? [];
 async function verifyLink(address: string) {
   for (let i = 0; i < 75; i++) {
