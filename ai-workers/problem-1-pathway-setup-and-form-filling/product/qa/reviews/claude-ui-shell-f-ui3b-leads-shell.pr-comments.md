@@ -52,3 +52,10 @@ Reviewer: Approve eaa26abfec1e375955062144630b76faceb5dc18
 * check_ui3b L1: UI-1b's parentsOf drops "Sales" and the page, so Leads has no trail. L1 now checks the h1 and that no trail repeats Sales or Leads.
 * check_pf30s onSales: now waits for a trail link into /front-office/, which /home never has.
 Nit 1 (follow-up): L1 could assert an empty trail, crumb === "", rather than no Sales or Leads word.)
+
+Reviewer: Approve c91eb4c103bb1e882805c5938738072aa7d2891f
+(Round 5, a fresh reviewer. Scope: the change since eaa26abfec, which is the merge of main bringing in UI-5 (#7793), with one conflict in tests/check_fo4w_web_form_settings_browser.ts. Result: 0 Important, 0 Nit, 0 Pre-existing.
+* The resolution keeps both sides: UI-5's exact "Leads" heading wait, and this branch's Firm-menu route to Web form plus the staff-menu and Sales-menu count. Main's "Sales" navigation no longer exists under UI-3b.
+* No commit on main since 79ca422458 touches frame.tsx or sales-frame.tsx.
+* Typecheck: web 0 errors; API 0 new.
+* Runs on fresh copies: fo4w 51/51, ui5_home_leads 46/46, ui3b 37/37 (the lane's runs also tab_row 25/25, pf30s 101/101, adopt04 61/61, demo_link 10/10).)
