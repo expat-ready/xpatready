@@ -614,3 +614,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Staging: f926691e4e since 09:24, tests and reports only.
 * UI-9 https://github.com/expat-ready/xpatready/pull/7732: read at 0893eb9496, line posted; its reviewer's Approve is on an earlier head or staged: check the gate.
 * UI-3a https://github.com/expat-ready/xpatready/pull/7789: five parts red, all old checks that looked for moved menu entries; fixed in the lane, one push when its run ends. UI-10 https://github.com/expat-ready/xpatready/pull/7779: still 187 px of scroll drift in one case; 14:00 decision.
+
+## 09:39 IST, Sat 19 Dec: Maple walk on staging (the desk's report, f926691e4e)
+* Done through the screens, no case or corporate record made: sign-up; the Owner signed in with a code (about 09:31); three invitations sent and received 09:33 (Case Manager, Case Officer, Sales / Intake; 4 of 4 seats); all three set a password and an authenticator and reached Home at the first try (09:36 to 09:38); business address saved; after Sign out, / shows the front door and /cases the sign-in form.
+* Open: a fresh private window (so the desk's lines 1 and 3 stay as they are); 5b card and 5c Google (the founder); SPF and DKIM of the invitation emails.
+* Corporate › Employers shows for the Case Manager and Case Officer, not Sales / Intake: as built (the menu needs the right to open cases); https://github.com/expat-ready/xpatready/pull/7871 hides it for all once the Owner turns the switch off.
