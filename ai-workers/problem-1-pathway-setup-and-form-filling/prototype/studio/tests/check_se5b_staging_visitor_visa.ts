@@ -34,7 +34,7 @@
 import "reflect-metadata";
 import { execFileSync } from "node:child_process";
 import { createSign, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 const STUDIO = join(import.meta.dirname, "..");
@@ -122,6 +122,11 @@ try {
   // 6. staging's content as it stands (test setup through the app's own services and step d's own loader, as staging got it)
   const streamKeys = streamFiles().map((f) => `'${f.file.combination_key}'`).join(",");
   const streamsPrint = () => sql(`select coalesce(md5(string_agg(c.combination_key || ':' || r.version || ':' || r.status || ':' || r.id, '|' order by c.combination_key, r.version)), '-') || '/' || (select count(*) from combination_form cf join combination c2 on c2.id = cf.combination_id where c2.combination_key in (${streamKeys})) from config_release r join combination c on c.id = r.combination_id where c.combination_key in (${streamKeys})`);
+  // SE5B_SETUP_TOOLS (the image-tree run, Lead 21's ask 3): staging's image installs no Python (studio/Dockerfile), so the
+  // tree's own .tools is absent; the content staging already holds was made elsewhere, so only this setup borrows the
+  // named .tools (a link), which is removed before step e runs.
+  const setupTools = process.env.SE5B_SETUP_TOOLS, toolsLink = join(STUDIO, "..", "..", "..", "..", ".tools");
+  if (setupTools) symlinkSync(setupTools, toolsLink);
   if (!FROM_NOTHING) {
     const authorActor = contentActorOf(await app.get(SystemIdentity, { strict: false }).authenticate(sessions.author));
     await app.get(Demo, { strict: false }).resetToSix(authorActor, "RESET");
@@ -129,6 +134,8 @@ try {
     for (const { name, file } of streamFiles()) { const r = await loadStream(call, sql, file); streamLines.push(r.problems.length ? `FAIL ${name}: ${r.problems.join("; ")}` : `${name}: released`); }
     ok("6. setup: the six and the five provincial streams loaded as step d loads them (staging's content as it stands)", streamLines.every((l) => !l.startsWith("FAIL")), streamLines);
   }
+  if (setupTools) { unlinkSync(toolsLink); ok("image tree: no .tools (no Python) while step e runs, as in the staging image", !existsSync(toolsLink)); }
+  if (setupTools && process.env.SE5B_STEP_TOOLS) symlinkSync(process.env.SE5B_STEP_TOOLS, toolsLink);   // a survey: a logging stand-in names each Python call step e makes
   const streams0 = streamsPrint();
   const TWICE_LABELS = `select coalesce(string_agg(coalesce(parent_node_key, '-') || ' › ' || label, '; ' order by parent_node_key, label), '') from (select parent_node_key, label from program_def group by workspace_id, parent_node_key, label having count(*) > 1) x`;
   const labels0 = sql(TWICE_LABELS);
