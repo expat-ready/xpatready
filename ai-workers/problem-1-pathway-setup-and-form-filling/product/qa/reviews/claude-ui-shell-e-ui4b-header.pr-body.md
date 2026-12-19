@@ -95,3 +95,8 @@ Breaker: yes (keyboard, focus return, drawer at 390), with the fresh reviewer.
 ## Merge queue on d12d7aa773: `shard (45)` red, fixed
 * Mergify tested this PR alone on main and `check_ui_a2_tasks_pill_browser.ts` (UI-SHELL-A2, merged to main after this PR's last main merge) failed T2/T3 at 390: it read the Tasks pill in the side menu, which below 768 px is now the phone drawer's content (UI-4b), closed until opened.
 * Fixed: main merged in (no conflict) and the check opens the drawer first at 390 through `shell.openPhoneMenu` (UI-SHELL-TESTS helper). UI-A2 7/7 (T2 PASS, axe 0 at 390), UI-4b header 30/30.
+
+## Conflict with main after UI-3b merged (08d1dddfc2 → b0c34f6ce1)
+* GitHub showed a conflict (P-270): UI-3b (Leads, Prospects and Bookings in the one staff shell) changed the same lines of `frame.tsx`. Every signed-in page, an area's too, now has the staff side menu (main's `menu=`), and main drew the narrow menu above every page below 768 px.
+* Resolved: the narrow menu stays in UI-4b's drawer (not above the page), and the drawer now opens on every signed-in page (`drawerOn = !!pageWho`), area pages included. Before, an area page had no drawer because its own menu replaced the side menu, which UI-3b ended. `check_nav_home_fix_browser.ts`: both sides' imports kept.
+* H5 changed with it: at 390 an area page (Money) now has the drawer, Find and Help leave its header, and the drawer holds the side menu. (The old H5 asserted no drawer there, which UI-3b made untrue.)
