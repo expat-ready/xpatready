@@ -53,8 +53,13 @@ const body = async (p) => p.locator("body").innerText();
         // Every fold open, so the words checked are the whole page's (opened in the page: one call, no click per fold).
         await p.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
         await p.waitForTimeout(600);
-        const t = await body(p), title = await p.title();
-        const top = t.split("\n").slice(0, 15).join(" ");
+        const title = await p.title(), overview = await body(p);
+        const top = overview.split("\n").slice(0, 15).join(" ");
+        // UI-9: the fees (and their basis) are on the Submission tab; the words checked are Overview's and Submission's.
+        await p.goto(`${BASE}/cases/${family}/submission`, { waitUntil: "networkidle" }); await p.waitForTimeout(1200);
+        await p.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+        await p.waitForTimeout(600);
+        const t = overview + "\n" + await body(p);
         if (rec === "on") {
           ok(`QA-1304 pass: no decision number, "US$0" or "Paying is not built" on the case while recording @${w}`, !/P-\d{2,4}|US\$0|Paying is not built/.test(t), (t.match(/P-\d{2,4}|US\$0|Paying is not built/g) || []).join(", "));
           ok(`QA-1305 pass: the place line and the tab name the case ${number}, not ${reference} @${w}`, /^C-\d{4}-\d{5}$/.test(number) && top.includes(number) && title.includes(number) && !title.includes(reference ?? "\u0000"), title);
