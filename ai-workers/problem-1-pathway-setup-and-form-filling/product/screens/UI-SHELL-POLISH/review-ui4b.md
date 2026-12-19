@@ -146,3 +146,33 @@ Persona: the Sample firm's Owner on a phone (390). J1: on Money, find Help. Open
 Reviewer (diff-only round): Approve 42de9931243fe068539afd074a1acb38c3032925
 
 
+
+# Review: UI-4b, diff-only round (push after Approve on 42de993124), head 583564a0dc
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+Scope (REVIEW.md §6, P-277, P-293): only the lane's own changes in `git diff 42de993124..583564a0dc`. The main merge ad020b4b20 has no changes of its own (`git show --cc` is empty: no conflict, nothing fixed during the merge). The lane commits since 42de993124 are 35ea8f2c1f, c25a1ccea3, 325234b8aa, 68ae735218 and 583564a0dc. Round count: this reviews a push after Approve, so it counts as a round (P-293). The tech lead sent it.
+
+## What changed and whether each check keeps its intent
+* **No app code on the lane's side.** The lane commits touch only `tests/journeys/j_6.ts`, `j_26.ts`, `j_36.ts`, `tests/check_ui4b_header_browser.ts` (a comment), `tests/check_corp_hide_retail.ts`, the PR body and this file. The `web/` and `api/` lines in the full range (for example `advanced-page.tsx`) come from main.
+* **35ea8f2c1f J-6, J-26, J-36: `exact: true` on the "Leads" heading.** UI-5's unassigned empty state, "No unassigned leads", is a second heading, so the loose match failed in strict mode. The steps still wait for the Leads page's own heading after sign-in or navigation, which is what they meant. With an exact match the step can only get stricter, so it cannot pass vacuously. The assertions that follow (token present, chips, rows, lead names) are unchanged.
+* **c25a1ccea3 `check_ui4b_header_browser.ts:16`:** the comment now matches H5 (Money has the drawer at 390, and Find and Help leave its header). Closes Nit N5 from the last round.
+* **583564a0dc `check_corp_hide_retail.ts:77-78`:** at narrow widths `places()` calls `shell.waitForStaffMenu(p, 60_000, { narrow })` before it reads the menu. That call waits for "Open menu", opens the drawer, then waits for the staff menu (`tests/lib/shell.cjs:90-93`), and it throws if the drawer does not open. The H2 "off" result at 390 (`menu: false`) is therefore read from an open, drawn menu, not from a closed drawer that would pass vacuously. The H1 result at 390 proves the read works: in my run it gave `menu: true` with the corporate entry found inside the drawer. Wide (1440) behaviour is unchanged, because `narrow` is false there.
+* **PR body (325234b8aa, 583564a0dc):** it is accurate. The line numbers it gives (j_6 96 and 141, j_26 93 and 160) match the diff. "Main merged in (no conflict)" matches the empty `--cc`. The three batch failures named (shard 45, walk j_6, shard 39) each match a fix in this branch.
+* **68ae735218:** records only (two earlier rounds moved into this file, in date order).
+
+## Runs (my own isolated copies; prefix rv4b, ports +24000, never :4400; live AI off, US$0; copies stopped)
+`run-suites.sh --only`: CORP-HIDE-RETAIL **39/39**, UI-4b header **30/30**. Walks: `walk j_6` **63 PASS / 0 FAIL**, `walk j_26` **18/0**, `walk j_36` **31/0**. These match the builder's numbers.
+
+Outside this diff and not raised (main's own files): the same loose `{ name: "Leads" }` match is still in `check_fo4_sales_browser.ts:227,232,239`, `check_fo12s_automation_browser.ts:394`, `qa/check_qa_r1_36_walk.ts:124` and `qa/check_qa_r1_platform_fo_walk.ts:121`. They are green today. This is noted only so the owner lane knows.
+
+## Findings
+None.
+
+## D1–D20 (only what this diff touches)
+D10 tests 1 (each change keeps its check's intent, none can pass vacuously, all re-run green). Nothing else is touched.
+
+## Journey test (reviewer role)
+This push changes no product code. The journeys walked on this head (J-6, J-26 and J-36, all green) confirm that the Leads flows a person goes through still work after main's UI-5 change. The score is unchanged at **9.5/10. Pass.** The same items are still untested: a real screen reader, a real phone, and an intended user walking unaided (D17 and D20 stay with the founder).
+
+Reviewer (diff-only round): Approve 583564a0dc02570b66954524714d64cbce0d3fe2

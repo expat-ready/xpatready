@@ -222,6 +222,26 @@ for (const w of [768, 820]) {
   ok("UI-4b H5 fail case: opened by keyboard then widened to 1024, the drawer closes and focus is on a visible control (not the page body)", !f.drawer && !f.body && f.visible, f);
   await k.context().close();
 }
+// H7 fail case (CI on 583564a0dc, CORP-HIDE-RETAIL at 390): a tap on "Open menu" straight after a list page loads must stay
+// open. The page settles its address with a same-page replace an instant after load; the drawer took that for a move to
+// another page and closed. The CPU runs 6x slower here, so the tap lands before the replace, as on a slow phone or runner.
+{
+  const p = await at(390);
+  const cdp = await p.context().newCDPSession(p); await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await p.goto(`${BASE}/cases`, { waitUntil: "commit" });
+  const btn = p.locator("header [data-menu-button]"); await btn.waitFor({ timeout: 60_000 }); await btn.click();
+  await p.waitForTimeout(3000);
+  const kept = { expanded: await btn.getAttribute("aria-expanded"), drawer: await p.locator("[data-menu-drawer]").count(), at: new URL(p.url()).pathname };
+  ok("UI-4b H7 fail case: at 390 a tap on Open menu straight after /cases loads keeps the drawer open (a same-page replace is not a move)", kept.expanded === "true" && kept.drawer === 1 && kept.at === "/cases", kept);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  // and an entry for the page already shown still closes it (a link to the current page is a replace in the router)
+  if (kept.drawer === 1) {
+    await p.locator('[data-menu-drawer] a[href="/cases"]').first().click();
+    await p.locator("[data-menu-drawer]").waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+    ok("UI-4b H7: in the drawer, the entry for the page already shown (Cases on /cases) still closes it", (await p.locator("[data-menu-drawer]").count()) === 0 && new URL(p.url()).pathname === "/cases", { drawer: await p.locator("[data-menu-drawer]").count() });
+  }
+  await p.context().close();
+}
 unread(0);
 // H3's other half: with a logo the header draws it at 32 px and no monogram (only when this copy has a logo to put back).
 if (savedLogo) {
