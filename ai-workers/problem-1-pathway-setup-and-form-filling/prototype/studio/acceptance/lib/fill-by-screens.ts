@@ -82,10 +82,13 @@ async function typeAndSave(page: Page, value: unknown): Promise<string | null> {
       for (const k of want) { const b = field.locator(`input[type=checkbox][value="${k}"]`); if (await b.count()) await b.check(); }
     }
   }
+  // The save's own answer decides (a busy copy can take many seconds): a refusal keeps the dialog open with its words.
+  const saved = page.waitForResponse((r) => r.request().method() === "PUT" && /\/runtime\/cases\/[^/]+\/answers\//.test(new URL(r.url()).pathname), { timeout: 60_000 }).catch(() => null);
   await dlg.getByRole("button", { name: "Save", exact: true }).click();
-  const closed = await dlg.waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false);
+  const res = await saved;
+  const closed = await dlg.waitFor({ state: "detached", timeout: res?.ok() ? 30_000 : 5_000 }).then(() => true, () => false);
   if (closed) return null;
-  const words = (await dlg.innerText()).replace(/\s+/g, " ").slice(0, 300);
+  const words = `${res ? `HTTP ${res.status()}` : "no answer from the server in 60 s"}: ${(await dlg.innerText()).replace(/\s+/g, " ").slice(0, 300)}`;
   await dlg.getByRole("button", { name: "Cancel" }).click();
   return words;
 }

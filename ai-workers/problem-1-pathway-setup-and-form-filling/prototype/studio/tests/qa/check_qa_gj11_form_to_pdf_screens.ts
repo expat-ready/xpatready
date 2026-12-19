@@ -114,6 +114,7 @@ async function main() {
     : /_to_date$/.test(q.fact) && q.value_type === "date" ? (q.shape.datePrecision === "month" ? yearsAgo(0, 40).slice(0, 7) : yearsAgo(0, 40))
     : sample(q as never);
   const filled = await fillByScreens(officer, person, { caseId, officer: OFFICER, client: CLIENT, read, valueFor, retry: "0000000001", log: (l) => note(`questionnaire ${l}`), passes: broken("G2") ? 0 : 4 });
+  for (const r of filled.refused) note(`questionnaire: an answer not saved: ${r}`);
   await shot(officer, "g2-agent-view");
   ok("GJ11-2 pass: the questionnaire is answered and confirmed through the Agent view (Add/Edit dialogs, None apply, Confirm section); no form waits on a fact",
     filled.left.length === 0 && filled.refused.length === 0 && (filled.typed > 0), { ...filled, left: filled.left.slice(0, 5) });
