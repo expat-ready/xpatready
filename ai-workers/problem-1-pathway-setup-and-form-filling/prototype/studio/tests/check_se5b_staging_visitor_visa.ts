@@ -15,7 +15,17 @@
 //   4. the sessions are checked as the Studio door checks them: the approver's session given as the author's is refused,
 //      a token of another pool is refused, a missing session never falls back to a simulated person; nothing is written;
 //   5. program content only: no case, client or firm person is added by the step; the five provincial streams' own check
-//      and the refusal test are their own suites (tests/qa/check_qa908_demo_streams.ts, tests/check_staging_reset_refusals.ts).
+//      and the refusal test are their own suites (tests/qa/check_qa908_demo_streams.ts, tests/check_staging_reset_refusals.ts);
+//   6. (review I2) staging's content as it stands first: the six (the Structure the streams load under) and the five
+//      provincial streams loaded by step d's own loader (loadStream, the content staff's sessions); the Visitor visa is
+//      then the six's untouched draft and step e carries on from it; the streams' releases and forms are unchanged after
+//      step e and no program, sub-category or combination is made twice;
+//   7. (review I1) undecided work of someone else in the workspace (a library change waiting for approval) makes step e
+//      refuse before any write, in words; it runs once that work is decided;
+//   8. (review I3, Done when 2) on this copy the Sample firm's signed-in Owner opens a Visitor visa case for a family
+//      through the screens' own calls (the client's offer, open-case, add spouse and child) and the case then has its
+//      forms (IMM 5257 among them) and its questions per person (the Agent view's questionnaire).
+// SE5B_FROM_NOTHING=1 skips 6 (the step from an empty workspace: the six's Visitor visa only, loadSix's `only`).
 // Mutation (named in the PR): stagingReset without step e (or loadProgram returning early) → line 2's openable line fails.
 // No AWS, no network beyond 127.0.0.1, no model call (saved AI answers replay), US$0.
 //   tsx --tsconfig api/tsconfig.json tests/check_se5b_staging_visitor_visa.ts
@@ -73,12 +83,18 @@ process.env.STUDIO_APP_CONTEXT = "1";
 const { appContext } = await import("../api/src/main.ts");
 const { SYSTEM_IDENTITY_PORT } = await import("../api/src/platform/system-identity/service.ts");
 const { IDENTITY_PORT, PlatformIdentity } = await import("../api/src/platform/identity/service.ts");
+const { SystemIdentity } = await import("../api/src/platform/system-identity/service.ts");
+const { contentActorOf } = await import("../api/src/platform/system-identity/content-staff.ts");
+const { Demo } = await import("../api/src/demo.ts");
+const { loadStream, streamFiles } = await import("../tools/provincial-streams-load.ts");
+const FROM_NOTHING = process.env.SE5B_FROM_NOTHING === "1";
 
 const db = new Db();
 let app: Awaited<ReturnType<typeof appContext>> | null = null;
 try {
   // staging's Sample firms and its three content staff, linked to their pool users (as staging's jobs make them)
   await seedSampleFirms(db);
+  await reset.realSteps(db, URL, "no sessions (setup)").frontOffice();   // staging's step b: the Sample firms' front office
   const subs = Object.fromEntries(CONTENT_STAFF.map((p) => [p.email, randomUUID()]));
   const linked = await linkContentStaff(db as never, platformConfig(), { expectPool: STAFF_POOL, staff: CONTENT_STAFF.map((p) => ({ email: p.email, sub: subs[p.email] })), dryRun: false });
   ok("setup: the three Sample content staff linked to their pool users (as staging's job does)", linked.code === 0, linked.lines);
@@ -101,16 +117,39 @@ try {
   const counts = () => sql(`select (select count(*) from config_release) || '/' || (select count(*) from combination) || '/' || (select count(*) from combination_form) || '/' || (select count(*) from program_def) || '/' || (select count(*) from audit_event)`);
   const people = () => sql(`select (select count(*) from runtime_case) || '/' || (select count(*) from case_client) || '/' || (select count(*) from party) || '/' || (select count(*) from platform_staff) || '/' || (select count(*) from platform_firm)`);
 
+  // 6. staging's content as it stands (test setup through the app's own services and step d's own loader, as staging got it)
+  const streamKeys = streamFiles().map((f) => `'${f.file.combination_key}'`).join(",");
+  const streamsPrint = () => sql(`select coalesce(md5(string_agg(c.combination_key || ':' || r.version || ':' || r.status || ':' || r.id, '|' order by c.combination_key, r.version)), '-') || '/' || (select count(*) from combination_form cf join combination c2 on c2.id = cf.combination_id where c2.combination_key in (${streamKeys})) from config_release r join combination c on c.id = r.combination_id where c.combination_key in (${streamKeys})`);
+  if (!FROM_NOTHING) {
+    const authorActor = contentActorOf(await app.get(SystemIdentity, { strict: false }).authenticate(sessions.author));
+    await app.get(Demo, { strict: false }).resetToSix(authorActor, "RESET");
+    const call = reset.sessionCall(port, sessions), streamLines: string[] = [];
+    for (const { name, file } of streamFiles()) { const r = await loadStream(call, sql, file); streamLines.push(r.problems.length ? `FAIL ${name}: ${r.problems.join("; ")}` : `${name}: released`); }
+    ok("6. setup: the six and the five provincial streams loaded as step d loads them (staging's content as it stands)", streamLines.every((l) => !l.startsWith("FAIL")), streamLines);
+  }
+  const streams0 = streamsPrint();
+  const TWICE_LABELS = `select coalesce(string_agg(coalesce(parent_node_key, '-') || ' › ' || label, '; ' order by parent_node_key, label), '') from (select parent_node_key, label from program_def group by workspace_id, parent_node_key, label having count(*) > 1) x`;
+  const labels0 = sql(TWICE_LABELS);
+  const othersBefore = sql(`select count(*) from proposal_item p join drafting_job j on j.id = p.run_id join source_attachment a on a.id = j.attachment_id join combination c on c.id = a.combination_id where c.combination_key <> 'vv.single' and p.status = 'waiting'`);
+
   // 1. before the step
   const before = await openable();
   ok("1. fail without the step: the firm's openable lists no startable Visitor visa (staging today: assessment only or nothing)", before.status === 200 && !vvStartable(before), before);
   const dry0 = await steps.survey();
-  ok("1. the dry run's read says the Visitor visa is not here", dry0.some((l) => /^Visitor visa program: not here/.test(l)), dry0);
+  ok(`1. the dry run's read says the Visitor visa is ${FROM_NOTHING ? "not here" : "here as the six's draft"}`, dry0.some((l) => FROM_NOTHING ? /^Visitor visa program: not here/.test(l) : /^Visitor visa program: Visitor visa here as a draft with no release and no submission/.test(l)), dry0);
+
+  // 7. someone else's undecided work: step e refuses before any write (review I1)
+  const cw = counts(), lc = sql(`insert into library_change (id, workspace_id, kind, key, label, action, status, proposed_by) select gen_random_uuid(), id, 'field', 'se5b.someone_elses_field', 'Someone else''s field (test setup)', 'ADD', 'WAITING', 'ourstaff:00000000-0000-4000-8000-000000000000' from workspace where key = 'demo' returning id`);
+  const waits = await reset.loadProgram(app, sessions).then(() => "ran", (e: Error) => e.message);
+  ok("7. a library change waiting for someone else's approval: step e refuses in words, nothing written, the change still waiting", /undecided work.*1 library change waiting for approval.*Nothing was changed/.test(waits) && counts() === cw && sql(`select status from library_change where id = '${lc}'`) === "WAITING", waits);
+  sql(`delete from library_change where id = '${lc}'`);   // test setup: the person decided it elsewhere
 
   // 4. sessions checked as the Studio door checks them (before the real run, so nothing is written by a refusal)
   const c0 = counts();
   const swapped = await reset.loadProgram(app, { ...sessions, author: sessions.approver }).then(() => "ran", (e: Error) => e.message);
   ok("4. the approver's session given as the author's is refused (another person's), nothing written", /session is another person's/.test(swapped) && counts() === c0, swapped);
+  const refusedLine = sql(`select count(*) from plat_system_audit where outcome = 'REFUSED' and code = 'NOT_THE_SAMPLE_CONTENT_STAFF' and route = 'staging-reset step e (author)'`);
+  ok("4. the refusal writes one REFUSED line in our staff's audit, as the Studio door does (SA-7-20)", refusedLine === "1", refusedLine);
   const otherPool = await reset.loadProgram(app, { ...sessions, reviewer: token(firmKeys, FIRM_POOL, FIRM_CLIENT, ownerSub) }).then(() => "ran", (e: Error) => e.message);
   ok("4. a firm pool's token as the reviewer's is refused by the sign-in check, nothing written", /reviewer's session was refused by the sign-in check/.test(otherPool) && counts() === c0, otherPool);
   const none = await reset.realSteps(db, URL, reset.contentSessionsOf(undefined)).program().then(() => "ran", (e: Error) => e.message);
@@ -119,13 +158,45 @@ try {
   // 2. step e
   const p0 = people(), t0 = Date.now();
   const lines = await reset.loadProgram(app, sessions);
-  ok(`2. step e loads the Visitor visa with releases 1 and 2 (${Math.round((Date.now() - t0) / 1000)} s)`, /^Visitor visa program: Visitor visa released \(releases 1 and 2/.test(lines[0] ?? ""), lines);
+  ok(`2. step e loads the Visitor visa with releases 1 and 2 (${Math.round((Date.now() - t0) / 1000)} s)`, /^Visitor visa program: Visitor visa released \(releases 1 and 2/.test(lines[0] ?? "") && FROM_NOTHING !== /carried on from the six's own draft/.test(lines[0] ?? ""), lines);
+  ok("6. the five streams' releases and forms are unchanged by step e", streamsPrint() === streams0, { before: streams0, after: streamsPrint() });
+  const othersAfter = sql(`select count(*) from proposal_item p join drafting_job j on j.id = p.run_id join source_attachment a on a.id = j.attachment_id join combination c on c.id = a.combination_id where c.combination_key <> 'vv.single' and p.status = 'waiting'`);
+  ok(`6. the six's other programs' field-map drafts stay waiting for a person (${othersAfter}; review I1: step 040 decides only the Visitor visa's own)`, FROM_NOTHING || (Number(othersAfter) > 0 && othersAfter === othersBefore), { othersBefore, othersAfter });
+  const twice = sql(`select (select count(*) from combination where combination_key = 'vv.single') || '/' || (select count(*) from (select 1 from program_def group by workspace_id, program_node_key having count(*) > 1) x) || '/' || (${TWICE_LABELS})`);
+  ok("6. nothing made twice: one Visitor visa combination, no program node key twice, no label twice under one parent that was not so before", twice === `1/0/${labels0}`, { twice, before: labels0 });
   const rel = sql(`select string_agg(r.version || '#' || r.status || '#' || r.author_id || '#' || coalesce(r.submitter_id, '') || '#' || r.approver_id, ';' order by r.version) from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`);
   ok("2. two releases: 1 superseded, 2 released", /^1#SUPERSEDED#[^;]+;2#RELEASED#/.test(rel), rel);
   ok("2. made by the content staff themselves (ourstaff ids), never a simulated person", !!rel && rel.split(";").every((r) => r.split("#").slice(2).join(",").split(",").filter(Boolean).every((w) => /^ourstaff:[0-9a-f-]{36}$/.test(w))) && !/user-[A-Z]/.test(rel), rel);
   const after = await openable();
   ok("2. pass with the step: the firm's openable lists \"Visitor visa\" with startable: true", vvStartable(after), after);
   ok("5. program content only: no case, client, party, firm staff or firm added", people() === p0, { before: p0, after: people() });
+
+  // 8. Done when 2: the Owner opens a Visitor visa case for a family (the screens' own calls; the lead is test setup, as j_62.ts)
+  // as the screens send it: the front office's and the client page's calls carry the session as a bearer (staffApi), the
+  // case page's as x-staff-session (on a case route a bearer is a person's own link)
+  const fo = async (m: string, path: string, body?: unknown) => { const r = await fetch(`http://127.0.0.1:${port}/api${path}`, { method: m, headers: { "content-type": "application/json", ...(/^\/(front-office|runtime\/clients)\//.test(path) ? { authorization: `Bearer ${firmToken}` } : { "x-staff-session": firmToken }), connection: "close" }, body: body === undefined ? undefined : JSON.stringify(body) }); const t = await r.text(); let j: any = null; try { j = JSON.parse(t); } catch { j = t; } return { status: r.status, body: j }; };
+  const firmA = sql(`select id from platform_firm where key = 'sample-firm'`), vvId = sql(`select id from combination where combination_key = 'vv.single'`);
+  const service = sql(`select id from fo_service where firm_id = '${firmA}' and combination_id = '${vvId}'`) || sql(`insert into fo_service (id, firm_id, label, combination_id, sort_order, created_by) values (gen_random_uuid(), '${firmA}', 'Visitor visa (Sample service)', '${vvId}', 900, 'seed:se5b-check') returning id`);
+  const person = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firmA}', 'Morgan', 'Sample', 'se5b.morgan@example.org', 'seed:se5b-check', now()) returning id`);
+  const lead = sql(`insert into fo_lead (id, firm_id, person_id, door, source, owner_staff_id, interested_in_service_id, created_by, updated_at) values (gen_random_uuid(), '${firmA}', '${person}', 'MANUAL', 'Phone call', '${owner}', '${service}', 'seed:se5b-check', now()) returning id`);
+  const engaged = await fo("POST", `/front-office/leads/${lead}/engage`);
+  const prospectId = engaged.body?.id as string;
+  const cc = await fo("POST", "/front-office/conflict-checks", { prospectId, requestId: randomUUID(), result: "NO_CONFLICT" });
+  const cv = await fo("POST", `/front-office/prospects/${prospectId}/convert`, {});
+  let client = ""; for (let i = 0; i < 60 && !client; i++) { client = sql(`select id from case_client where prospect_id = '${prospectId}'`); if (!client) await new Promise((r) => setTimeout(r, 500)); }
+  ok("8. setup: the Owner engages the lead, clears the conflict check and converts it to a client (front office's own routes)", engaged.status < 300 && cc.status < 300 && cv.status < 300 && !!client, { engaged, cc, cv });
+  const offer = await fo("GET", `/runtime/clients/${client}/offer`);
+  const opened = await fo("POST", `/runtime/clients/${client}/open-case`, { clientActor: "user-P", principal: { displayName: "Morgan Sample" } });
+  const caseId = opened.body?.id as string;
+  ok("8. the Owner opens the Visitor visa case from the client's offer", offer.status === 200 && JSON.stringify(offer.body).includes("Visitor visa") && opened.status < 300 && !!caseId && sql(`select c.combination_key from runtime_case k join combination c on c.id = k.combination_id where k.id = '${caseId}'`) === "vv.single", { offer: JSON.stringify(offer.body).slice(0, 300), opened });
+  const spouse = await fo("POST", `/runtime/cases/${caseId}/people`, { role: "spouse_or_partner", displayName: "Riley Sample", idempotencyKey: randomUUID() });
+  const child = await fo("POST", `/runtime/cases/${caseId}/people`, { role: "child", displayName: "Jamie Sample", idempotencyKey: randomUUID() });
+  ok("8. the Owner adds the family: a spouse and a child", spouse.status < 300 && child.status < 300, { spouse, child });
+  const forms = await fo("GET", `/runtime/cases/${caseId}/forms`), formsText = JSON.stringify(forms.body);
+  const formNames = [...new Set(formsText.match(/IMM ?\d{4}( ?SCH ?1)?/g) ?? [])];
+  ok(`8. the case shows its forms (${formNames.join(", ")})`, forms.status === 200 && formNames.some((f) => /IMM ?5257/.test(f)) && formNames.length >= 3, formsText.slice(0, 400));
+  const qs = await fo("GET", `/runtime/cases/${caseId}/questionnaire?mode=agent`), qsText = JSON.stringify(qs.body);
+  ok("8. the case shows its questions for each person (the Agent view's questionnaire names the spouse and the child)", qs.status === 200 && /\?/.test(qsText) && /Riley Sample/.test(qsText) && /Jamie Sample/.test(qsText), qsText.slice(0, 400));
 
   // 3. a second run changes nothing
   const c1 = counts();

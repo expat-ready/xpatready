@@ -10,7 +10,8 @@
 //   tsx --tsconfig api/tsconfig.json tests/check_staging_reset_refusals.ts
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { readOnlySql, resetArgsOf, roleOf, stagingReset, stagingResetRefusal, taskFacts, type ResetArgs, type ResetSteps, type TaskFacts } from "../tools/staging-reset.ts";
+import { HttpException } from "@nestjs/common";
+import { readOnlySql, refusalWords, resetArgsOf, roleOf, stagingReset, stagingResetRefusal, taskFacts, type ResetArgs, type ResetSteps, type TaskFacts } from "../tools/staging-reset.ts";
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
@@ -71,6 +72,12 @@ ok("account or role not readable → refused", /Refused \(account\)/.test(stagin
   ok("SE-5b: a program failure exits 1 with its own first line, the earlier steps' lines kept", out.code === 1 && /^FAIL Visitor visa program: the author's session was refused/.test(out.lines.at(-1) ?? "") && /^provincial streams: all loaded/.test(out.lines.at(-2) ?? "") && !/stack/.test(JSON.stringify(out)), out);
   const r = recorder(), bad = await stagingReset(staging, args, () => ({ ...r.steps(), streams: async () => { r.calls.push("streams"); return { lines: ["FAIL bc"], bad: 1 }; } }));
   ok("SE-5b: a stream not loaded stops the run before step e (exit 1, said)", bad.code === 1 && !r.calls.includes("program") && /Visitor visa program: not run/.test(bad.lines.at(-1) ?? ""), { bad, calls: r.calls });
+}
+// SE-5b (break report m1): a refused session is said in the sign-in check's own words, never "Http Exception"
+{
+  const said = refusalWords(new HttpException({ code: "SYSTEM_SESSION_ENDED", detail: "This session was ended: sign in again." }, 401));
+  ok("SE-5b: a refusal is said in its own words (code and detail), not its class name", said === "SYSTEM_SESSION_ENDED: This session was ended: sign in again.", said);
+  ok("SE-5b: a plain error keeps its message", refusalWords(new Error("token expired")) === "token expired");
 }
 // review N2: the read door takes one select only
 ok("N2: one select passes the read door", readOnlySql("select count(*) from config_release where status='RELEASED'") !== null);

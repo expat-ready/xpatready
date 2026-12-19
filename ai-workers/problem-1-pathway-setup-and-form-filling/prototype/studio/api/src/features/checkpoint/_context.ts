@@ -39,6 +39,10 @@ export type CheckpointContext = {
   row: (r: CheckpointRow) => void;
   /** Fields the result carries beside the rows (release 1's `released`). */
   result: Record<string, unknown>;
+  /** SE-5b (review I1): set when the staging reset's program step runs these steps for one program; a step that decides
+   *  the workspace's waiting work (040's field-map drafts) then decides only this program's own (the files of its
+   *  combination, read when the step runs: 030 adds one). */
+  only?: { combinationId: string };
   /** C10.2: "finished" when Demo › Load the finished story runs this checkpoint (its steps 125 and 200 run only then). */
   story?: "finished";
 };

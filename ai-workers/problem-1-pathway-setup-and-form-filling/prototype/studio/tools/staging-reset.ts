@@ -30,12 +30,19 @@
 //      (contentActorOf), never a simulated person. The demo routes that run the checkpoint answer 404 off a local copy
 //      (DEMO-OFF), so this task calls the same services in its own process (main.ts appContext: the service's modules,
 //      no HTTP server). Program content only: no firm, person, client or case. Saved AI answers replay; no model call.
-//      Already released twice: nothing is done. Here in any other state: refused before any write, for a person to look.
+//      Already released twice: nothing is done. Here as the six's own draft (no release, no submission, not retired; staging
+//      most likely holds the six's Structure, as its streams load under the six's Provincial nominees): carried on from
+//      it. Here in any other state: refused before any write, for a person to look. Someone else's undecided work that the
+//      steps would decide (a library change waiting for approval, a drafted client wording): refused before any write too
+//      (review I1); the field-map review step decides only the Visitor visa's own drafts (CheckpointContext.only), so the
+//      six's other drafts stay waiting. While step e runs, the app's own background workers and pollers run in this
+//      process as they do in the service (the job worker replays the saved AI answers); app.close() stops them after.
+//      A refused session writes one REFUSED line in our staff's audit, as the Studio door does (SA-7-20).
 // Not done here (P-951 makes the Mac demo's reset an offline backup only; DEMO-OFF, Lead 43 on #5518): no configuration
 // is emptied and no case is deleted; the six are not reloaded. A stream that cannot load because staging has no
 // Provincial nominees program says so (exit 1) and nothing else is changed by that stream.
-// --dry-run: the refusals, then reads only (which Sample firms and streams are there, and where the Visitor visa
-// stands); writes nothing.
+// --dry-run: the refusals, then reads only (which Sample firms and streams are there, where the Visitor visa stands, and
+// any undecided work that would make step e wait); writes nothing.
 // Exit 0 done (or, dry, would do), 2 refused, 1 a step failed (its words name it). Prints no key, token or secret. US$0.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { request } from "node:http";
@@ -218,6 +225,14 @@ export const PROGRAM_KEY = "vv.single";
 export type ProgramApp = { get: <T>(cls: unknown, opts?: { strict: boolean }) => T };
 /** SE-5b step e: the three content staff from their own sessions (the Studio door's checks), then the Visitor visa's
  *  content through Demo.loadProgramOnly as them. A session that is not the right person's is refused in words. */
+/** A refusal's own words (an HttpException's response body, not its class name: break report m1). */
+export function refusalWords(e: unknown): string {
+  const r = (e as { getResponse?: () => unknown })?.getResponse?.();
+  const body = typeof r === "string" ? r : r && typeof r === "object" ? (r as { detail?: unknown; message?: unknown; code?: unknown }) : null;
+  const words = typeof body === "string" ? body : body ? [body.code, body.detail ?? body.message].filter((x) => typeof x === "string" && x).join(": ") : "";
+  return (words || (e instanceof Error ? e.message : "") || "refused").slice(0, 200);
+}
+
 export async function loadProgram(app: ProgramApp, sessions: ContentSessions): Promise<string[]> {
   const { SystemIdentity } = await import("../api/src/platform/system-identity/service.ts");
   const { SYSTEM_SESSION_POLICY } = await import("../api/src/platform/system-identity/keys.ts");
@@ -228,9 +243,11 @@ export async function loadProgram(app: ProgramApp, sessions: ContentSessions): P
   try { policy = app.get(SYSTEM_SESSION_POLICY, { strict: false }); } catch { policy = null; }   // PF-116, when this app serves it (as the door)
   const people: Partial<Record<keyof ContentSessions, Awaited<ReturnType<typeof contentActorOf>>>> = {};
   for (const role of ["author", "reviewer", "approver"] as const) {
-    const staff = await identity.authenticate(sessions[role]).catch((e: unknown) => { throw new Error(`the ${role}'s session was refused by the sign-in check: ${e instanceof Error ? e.message.slice(0, 200) : "refused"}`); });
-    if (staff.email.trim().toLowerCase() !== CONTENT_EMAIL_OF[role]) throw new Error(`the ${role}'s session is another person's, not the Sample content ${role}'s`);
-    if (policy) await policy.check(staff as never, false, async () => undefined).catch((e: unknown) => { throw new Error(`the ${role}'s session was refused by the auto-logout check: ${e instanceof Error ? e.message.slice(0, 200) : "refused"}`); });
+    // as the Studio door does (SA-7-20; break report m2, review N4): a refusal of a session that names one of our staff writes one REFUSED line
+    const line = (who: { staffId: string; name: string }, code: string) => identity.audit({ staff: who as never, method: "TASK", route: `staging-reset step e (${role})`, target: {}, outcome: "REFUSED", code, reason: null, device: null });
+    const staff = await identity.authenticate(sessions[role], line).catch((e: unknown) => { throw new Error(`the ${role}'s session was refused by the sign-in check: ${refusalWords(e)}`); });
+    if (staff.email.trim().toLowerCase() !== CONTENT_EMAIL_OF[role]) { await line(staff, "NOT_THE_SAMPLE_CONTENT_STAFF"); throw new Error(`the ${role}'s session is another person's, not the Sample content ${role}'s`); }
+    if (policy) await policy.check(staff as never, false, (code) => line(staff, code)).catch((e: unknown) => { throw new Error(`the ${role}'s session was refused by the auto-logout check: ${refusalWords(e)}`); });
     people[role] = contentActorOf(staff);
   }
   const demo = app.get<InstanceType<typeof Demo>>(Demo, { strict: false });
@@ -240,7 +257,7 @@ export async function loadProgram(app: ProgramApp, sessions: ContentSessions): P
   // the release rows (9: release 2, 10: release 1) first: they say why a release did not go out
   const refused = r.rows.filter((x) => x.status !== "done").sort((a, b) => Number(["9", "10"].includes(b.row)) - Number(["9", "10"].includes(a.row))).map((x) => `row ${x.row} ${x.status}${x.why ? `: ${x.why.slice(0, 300)}` : ""}`);
   if (r.state.releases < 2 || !r.state.released) throw new Error(`${label} has ${r.state.releases} release${r.state.releases === 1 ? "" : "s"}${r.state.released ? "" : ", none released now"}, not 2 (${refused.join("; ").slice(0, 600) || "no row said why"})`);
-  return [`Visitor visa program: ${label} released (releases 1 and 2, ${r.rows.length} checkpoint rows${refused.length ? `; not done: ${refused.join("; ").slice(0, 300)}` : ""})`];
+  return [`Visitor visa program: ${label} released (releases 1 and 2${r.from === "the six's draft" ? ", carried on from the six's own draft that was here" : ""}, ${r.rows.length} checkpoint rows${refused.length ? `; not done: ${refused.join("; ").slice(0, 300)}` : ""})`];
 }
 
 /** The service's modules in this process, no HTTP server (main.ts appContext; STUDIO_APP_CONTEXT=1 keeps main() off). */
@@ -300,8 +317,14 @@ export function realSteps(db: PrismaClient, url: string, sessions: ContentSessio
       const vv = await db.combination.findFirst({ where: { combinationKey: PROGRAM_KEY }, select: { id: true, label: true } });
       const vvReleases = vv ? await db.configRelease.count({ where: { combinationId: vv.id } }) : 0;
       const vvLive = vv ? await db.configRelease.count({ where: { combinationId: vv.id, status: "RELEASED" } }) : 0;
-      const vvLine = !vv ? "Visitor visa program: not here (a real run loads it with releases 1 and 2)" : vvReleases >= 2 && vvLive ? `Visitor visa program: ${vv.label} here with ${vvReleases} releases (a real run changes nothing)` : `Visitor visa program: ${vv.label} here with ${vvReleases} release${vvReleases === 1 ? "" : "s"}${vvLive ? "" : ", none released now"}, not 2 (a real run refuses it, for a person to look)`;
-      return [`Sample firms here: ${firms.map((f) => f.key).sort().join(", ") || "none"}`, ...released, vvLine];
+      const vvSubmitted = vv ? (await db.reviewSubmission.count({ where: { combinationId: vv.id } })) > 0 : false;
+      const vvRetired = vv ? !!(await db.combination.findUnique({ where: { id: vv.id }, select: { retiredAt: true } }))?.retiredAt : false;
+      const vvLine = !vv ? "Visitor visa program: not here (a real run loads it with releases 1 and 2)" : vvReleases >= 2 && vvLive ? `Visitor visa program: ${vv.label} here with ${vvReleases} releases (a real run changes nothing)` : vvReleases === 0 && !vvSubmitted && !vvRetired ? `Visitor visa program: ${vv.label} here as a draft with no release and no submission (a real run carries on from it to releases 1 and 2)` : `Visitor visa program: ${vv.label} here with ${vvReleases} release${vvReleases === 1 ? "" : "s"}${vvLive ? "" : ", none released now"}${vvSubmitted ? ", submitted" : ""}${vvRetired ? ", retired" : ""}, not 2 (a real run refuses it, for a person to look)`;
+      // review I1: undecided work the program steps would decide makes a real run wait (refused before any write)
+      const ws = await db.workspace.findUnique({ where: { key: process.env.STUDIO_WORKSPACE_KEY || "demo" }, select: { id: true } });
+      const { undecidedWork } = await import("../api/src/demo.ts");
+      const waits = ws && !(vvReleases >= 2 && vvLive) ? await undecidedWork(db as never, ws.id) : [];
+      return [`Sample firms here: ${firms.map((f) => f.key).sort().join(", ") || "none"}`, ...released, vvLine, ...(waits.length ? [`Visitor visa program: a real run waits (refused before any write) while this undecided work is here: ${waits.join("; ")}`] : [])];
     },
   };
 }

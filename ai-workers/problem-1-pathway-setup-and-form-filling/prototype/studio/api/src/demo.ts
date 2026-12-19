@@ -105,12 +105,22 @@ const lmiaDropDocuments = (): { document_type: string; why: string }[] => {
 };
 type SampleFile = { pathways: { key: string; label: string; type: "INDIVIDUAL" | "CORPORATE"; description: string }[]; programs: { pathway: string; key: string; label: string; description: string; categories: SampleNode[] }[] };
 
+/** Review I1 (SE-5b): undecided work of a workspace that the checkpoint's program steps would decide for someone else: a
+ *  library change waiting for approval (070 and 130 approve each waiting one) and a drafted client wording (107 accepts
+ *  each drafted one). Field-map drafts are not counted: run for one program, 040 decides only that program's own
+ *  (CheckpointContext.only), so the six's other drafts stay waiting. Also read by the staging reset's dry run. */
+export async function undecidedWork(db: Pick<Db, "libraryChange" | "sectionQuestion">, workspaceId: string): Promise<string[]> {
+  const changes = await db.libraryChange.count({ where: { workspaceId, status: "WAITING" } });
+  const words = await db.sectionQuestion.count({ where: { workspaceId, clientWordsStatus: "DRAFTED" } });
+  return [changes && `${changes} library change${changes === 1 ? "" : "s"} waiting for approval`, words && `${words} client wording${words === 1 ? "" : "s"} drafted and not accepted`].filter((x): x is string => !!x);
+}
+
 /** SE-5b: the configured checkpoint's steps that make a program's content (its forms, questions, rules, documents and
  *  releases 1 and 2), in their order. Every other step is left out of the program load: 010 (a held file, a demo of the
  *  intake), 020 and 075 (rows only), 115 (the Sample route), 120, 125, 140, 150, 200 and 210 (cases), 170 (a new edition
  *  after release 2), and any step added later until it is named here. */
 export const PROGRAM_STEPS = ["030-irm0002.ts", "040-field-map-review.ts", "045-form-field-gates.ts", "050-named-document-types.ts", "060-sections-from-forms.ts", "070-library-approvals.ts", "080-form-setup.ts", "085-conditional-filings.ts", "090-row-seven.ts", "095-questionnaire.ts", "097-who-fills.ts", "098-asked-beside.ts", "100-form-roles.ts", "105-stage-one.ts", "107-client-words.ts", "110-release-one.ts", "130-release-two.ts"] as const;
-export type ProgramState = { key: string; here: boolean; label: string | null; releases: number; released: boolean; forms: number };
+export type ProgramState = { key: string; here: boolean; label: string | null; releases: number; released: boolean; forms: number; submissions: number; retired: boolean };
 /** SE-5b: the six's sample file cut to the one combination `key` (its pathway, program and category). */
 function onlyOf(sample: SampleFile, key: string): SampleFile {
   const has = (n: SampleNode): boolean => n.setup?.key === key || (n.subcategories ?? []).some(has);
@@ -563,9 +573,24 @@ export class Demo implements OnModuleInit {
   async programState(key: string): Promise<ProgramState> {
     const workspaceId = await this.ws.id();
     const c = await this.db.combination.findFirst({ where: { workspaceId, combinationKey: key }, select: { id: true, label: true } });
-    if (!c) return { key, here: false, label: null, releases: 0, released: false, forms: 0 };
-    const [releases, live, forms] = await Promise.all([this.db.configRelease.count({ where: { combinationId: c.id } }), this.db.configRelease.count({ where: { combinationId: c.id, status: "RELEASED" } }), this.db.combinationForm.count({ where: { combinationId: c.id } })]);
-    return { key, here: true, label: c.label, releases, released: live > 0, forms };
+    if (!c) return { key, here: false, label: null, releases: 0, released: false, forms: 0, submissions: 0, retired: false };
+    const [releases, live, forms, submissions, row] = await Promise.all([this.db.configRelease.count({ where: { combinationId: c.id } }), this.db.configRelease.count({ where: { combinationId: c.id, status: "RELEASED" } }), this.db.combinationForm.count({ where: { combinationId: c.id } }),
+      this.db.reviewSubmission.count({ where: { combinationId: c.id } }), this.db.combination.findUnique({ where: { id: c.id }, select: { retiredAt: true } })]);
+    return { key, here: true, label: c.label, releases, released: live > 0, forms, submissions, retired: !!row?.retiredAt };
+  }
+
+  /** SE-5b: the six's own draft of `key`, as Load sample six leaves it (never released, never submitted, not retired), in
+   *  the shape the checkpoint's steps read; null in any other state. Staging most likely holds the six's Structure (its
+   *  provincial streams load under the six's Provincial nominees), so the Visitor visa may be there as that draft. */
+  private async sixDraftOf(key: string, state: ProgramState): Promise<SixLoaded | null> {
+    if (!state.here || state.releases || state.submissions || state.retired) return null;
+    const workspaceId = await this.ws.id();
+    const c = await this.db.combination.findFirst({ where: { workspaceId, combinationKey: key }, select: { id: true, label: true, programDefId: true } });
+    if (!c) return null;
+    const node = await this.db.programDef.findUnique({ where: { id: c.programDefId }, select: { parentNodeKey: true } });
+    const parent = node?.parentNodeKey ? await this.db.programDef.findFirst({ where: { workspaceId, programNodeKey: node.parentNodeKey }, select: { label: true } }) : null;
+    const files = await this.db.sourceAttachment.count({ where: { combinationId: c.id } });
+    return { combinations: [{ id: c.id, label: parent ? `${parent.label} › ${c.label}` : c.label, files }], drafts: { waiting_for_draft_with_ai: [] }, lines_by_hand: [], timings: {} };
   }
 
   /** SE-5b (R1.80; the staging reset's program step, tools/staging-reset.ts step e): one program's content, the Visitor
@@ -574,7 +599,9 @@ export class Demo implements OnModuleInit {
    *  own signed-in session (never a simulated person). Program content only: no firm, person, client or case (the steps
    *  that open a case are not program steps). Saved AI answers replay as in the checkpoint; no model call, US$0. Runs
    *  where Sample content releases (the demo workspace, as staging's task is). Already released twice: nothing is done.
-   *  Here in any other state (a draft, one release, a part load): refused before any write, for a person to look. */
+   *  Here as the six's own draft (never released, never submitted, not retired: sixDraftOf): the program steps carry on
+   *  from it, as the checkpoint carries on from the six it has just loaded. Here in any other state (one release, a
+   *  submission, retired): refused before any write, for a person to look. */
   async loadProgramOnly(people: { author: Actor; sme: Actor; approver: Actor }, key: string) {
     need(people.author, "author"); need(people.sme, "sme"); need(people.approver, "approve");
     if (!isDemoWorkspace()) fail(DEMO_ONLY, HttpStatus.CONFLICT);
@@ -584,20 +611,27 @@ export class Demo implements OnModuleInit {
     try {
       const before = await this.programState(key);
       if (before.here && before.releases >= 2 && before.released) return { loaded: false, state: before, rows: [] as CheckpointRow[], log: [`${before.label}: already here with ${before.releases} releases; nothing changed`] };
-      if (before.here) fail(`${before.label} (${key}) is here with ${before.releases} release${before.releases === 1 ? "" : "s"}${before.releases && !before.released ? " (none released now)" : ""} and ${before.forms} form line${before.forms === 1 ? "" : "s"}, not the two releases this step makes: a person looks at it first. Nothing was changed.`, HttpStatus.CONFLICT);
+      const draft = await this.sixDraftOf(key, before);
+      if (before.here && !draft) fail(`${before.label} (${key}) is here with ${before.releases} release${before.releases === 1 ? "" : "s"}${before.releases && !before.released ? " (none released now)" : ""}, ${before.submissions} submission${before.submissions === 1 ? "" : "s"}${before.retired ? ", retired" : ""} and ${before.forms} form line${before.forms === 1 ? "" : "s"}: not the six's untouched draft and not the two releases this step makes, so a person looks at it first. Nothing was changed.`, HttpStatus.CONFLICT);
       const workspaceId = await this.ws.id(), t0 = Date.now(), log: string[] = [];
+      // Review I1 (SE-5b): 070 and 130 approve each waiting library change and 107 accepts each drafted client wording; on a
+      // workspace that holds someone else's such work they would decide it too, so the step refuses before any write.
+      const undecided = await undecidedWork(this.db, workspaceId);
+      if (undecided.length) fail(`The Visitor visa program step waits: this workspace has undecided work that the checkpoint's steps would decide for someone else (${undecided.join("; ")}). A person decides it on its own page first. Nothing was changed.`, HttpStatus.CONFLICT);
       const steps = PROGRAM_STEPS.map((f) => this.steps.find((s) => (s as { file?: string }).file === f) ?? fail(`The checkpoint has no step ${f}: the program step cannot run.`, HttpStatus.INTERNAL_SERVER_ERROR));
       const ctx = { actor: people.author, workspaceId, t0, log, db: this.db, audit: this.audit, result: {},
         get: <T>(cls: new (...a: never[]) => T) => this.moduleRef.get(cls, { strict: false }), settled: (id: string) => this.settled(id) } as CheckpointContext;
-      const six = await this.loadSix(people.author, workspaceId, t0, log, { only: key });
+      if (draft) log.push(`${draft.combinations[0].label}: here as the six's own draft (no release, no submission); the program steps carry on from it`);
+      const six = draft ?? await this.loadSix(people.author, workspaceId, t0, log, { only: key });
       const timings: Record<string, number> = { ...six.timings }, rows: CheckpointRow[] = [];
       await this.giveSteps(ctx, six, people, timings, rows);
+      ctx.only = { combinationId: six.combinations[0].id };
       log.push(`program content (SE-5b): ${key} through the configured checkpoint's program steps`);
       for (const s of steps) await s.run(ctx);
       await applySampleFormRoles(this.db, workspaceId);
       const after = await this.programState(key);
       await this.audit.log(workspaceId, people.author.id, "loaded", "program content", key, `${people.author.name} loaded ${after.label}'s content in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${after.releases} releases (SE-5b, the configured checkpoint's program steps; Sample)`);
-      return { loaded: true, state: after, rows: rows.sort((a, b) => Number(a.row) - Number(b.row)), log, timings };
+      return { loaded: true, from: draft ? "the six's draft" as const : "nothing" as const, state: after, rows: rows.sort((a, b) => Number(a.row) - Number(b.row)), log, timings };
     } finally { this.loading = false; }
   }
 
