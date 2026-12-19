@@ -230,7 +230,7 @@ run(async () => {
   // author then changes its draft (a document line with a type the library has released; the new one above still waits
   // for its second person, which would hold B), and it goes round again.
   if (FIXTURE) B = T.combo("wp.family");
-  else B = sql(`select c.id from combination c where c.retired_at is null and c.id <> '${A}' and c.id <> '${D}' and exists (select 1 from config_release r where r.combination_id = c.id) order by c.combination_key limit 1`);   // never part A's combinations (review m2)
+  else B = sql(`select c.id from combination c where c.retired_at is null and c.id <> '${A}' ${D ? `and c.id <> '${D}'` : ""} and exists (select 1 from config_release r where r.combination_id = c.id) order by c.combination_key limit 1`);   // never part A's combinations (review m2)
   if (B && !FIXTURE) {
     const rel1 = sql(`select version || '|' || submitter_id || '|' || approver_id from config_release where combination_id='${B}' order by version limit 1`);
     ok("C5.1-B11 pass (checkpoint): its release 1 was made by the product's steps: submitted by the author, approved by a different person (the Approver)", rel1 === `1|${AUTHOR}|${APPROVER}`, rel1);

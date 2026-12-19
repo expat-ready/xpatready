@@ -47,6 +47,12 @@ Each break aborts one write the screen sends (a temporary `BREAK=<path regex>` p
 
 The first sa1 break run (both breaks together) also stopped in step R at the reviewer's "Select all I can sign", which neither break touches. R now waits until Submit for review is enabled, and checks the line and the submission. A miss prints a named FAIL with the button's reason instead of a timeout. After that change: a clean run 20/20, and each break fails only its own step (rows above). The two runs on fresh copies after the merge will show whether R is stable.
 
+## Fresh review (an independent agent, read only)
+
+* On d97164948f: **Request changes**, one Major and seven Minor findings. The Major: SA1 R never read back combination B's own release or sign-offs. All eight were fixed in de8b242d37. C5.1 (53/53) and sa1 (20/20) then passed again on fresh copies.
+* On de8b242d37: **Approve**, with one new Minor (an empty D would crash part B's uuid comparison). It is fixed in the next commit (a guard in one SQL read, no step changed).
+* A reviewer's Approve on the full head after the merge is still owed (Done when).
+
 ## Questions for the tech lead
 
 1. **Canada back to Draft has no screen.** The migration leaves Canada Active (`prisma/migrations/20261211053000_shared__sa1_country/migration.sql:74`), and `api/src/platform/countries/service.ts` only goes Draft → Active. So "while Canada is Draft" (S1, B2) needs `update plat_country set status='DRAFT'` (check `:54`, `:200`, back to Active `:229` in the `finally`). P-1100 bars raw SQL in set-up. Is this reset an allowed precondition (the world before launch), or does GJ1 need a fresh database that starts Draft, or a staging country that has never been activated?
