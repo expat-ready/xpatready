@@ -110,3 +110,11 @@ Batch failures covered: `shard (45)` (merge queue on d12d7aa773: UI-A2's Tasks p
 
 ## Merge queue on 42de993124: `shard (39)` red, fixed
 * `check_corp_hide_retail.ts` (CORP-HIDE-RETAIL) came to main after this PR's last main merge. At 390 it waited for the staff menu's rows, which UI-4b puts in the drawer, closed until opened. Main merged in (no conflict); the check opens the drawer first (`shell.waitForStaffMenu`, narrow). CORP-HIDE-RETAIL 39/39, UI-4b header 30/30.
+
+## Full CI on 583564a0dc: `parts (20)` CORP-HIDE-RETAIL at 390, a real drawer race, fixed
+* On CI's slower runner, a tap on "Open menu" straight after `/cases` loads was undone: the drawer closed on any change of the tab's location key. The page settles its own address with a same-page replace an instant after it loads (seen as a `replaceState` to `/cases` about 1 ms after the tap locally), so a tap that landed before that replace was taken back, on a slow phone as on the runner.
+* Fixed in `menu-drawer.tsx`: a replace that keeps the page is not a move (`useNavigationType()` is `REPLACE` and the pathname is the same). A push, Back, or a replace to another page still closes it. A plain click on a link in the drawer now closes it directly, so the entry for the page already shown, which the router makes a replace, still closes it.
+* New H7 in `check_ui4b_header_browser.ts`, at 390 with the CPU slowed 6x: the tap straight after `/cases` loads keeps the drawer open. It **failed twice before the fix** (`expanded: false, drawer: 0`) and passes after. A second check: the Cases entry on `/cases` still closes the drawer.
+* Runs after the fix: UI-4b header 32/32 twice, CORP-HIDE-RETAIL 39/39 twice, and UI-3b 37/37, NAV-HOME-FIX 35, UI-A2 7/7, ADOPT-05 43/43, PF-30s 101/101, TAB-ROW 25/25, UI-1b 47/47, UI-2 43/43, rules 24/24. eslint is clean.
+
+Docs read: react-router@7.18.7 useNavigationType and Action (POP, PUSH, REPLACE) (node_modules/react-router/dist/development/index.d.mts, the package's own docs for the pinned version)
