@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Rebuild the name-free, read-only copy of the team's newest requirement snapshot.
 #   sources/drive-snapshot-YYYY-MM-DD-HHMM/  (Mac only, never pushed)
-#   -> TARGET/requirements-YYYY-MM-DD/  (TARGET outside this repository: the private repository's checkout, P-1122;
-#      the copy is never written into this public repository; product/requirements-index.tsv holds ids and hashes only)
+#   -> ai-workers/problem-1-pathway-setup-and-form-filling/domain/requirements-YYYY-MM-DD/
 # Copies every .md and .json (manifest included), turns each .pptx into <name>.pptx.md (slide text only),
 # and replaces personal names with roles or Client letters (AGENTS rule 5) from tools/requirements-names.txt.
 # requirements-names.txt holds real names: it is in .gitignore and stays on the Mac.
-# Usage: zsh|bash product/tools/sync-requirements.sh TARGET [path/to/sources/drive-snapshot-...]
+# Usage: zsh|bash product/tools/sync-requirements.sh [path/to/sources/drive-snapshot-...]
 # Never writes under sources/. Does not commit or push.
 set -euo pipefail
 
@@ -15,15 +14,7 @@ P1="$(cd "$TOOLS/../.." && pwd)"
 ROOT="$(git -C "$P1" rev-parse --show-toplevel)"
 NAMES="$TOOLS/requirements-names.txt"
 
-TARGET="${1:-}"
-[ -n "$TARGET" ] && [ -d "$TARGET" ] || { echo "usage: sync-requirements.sh TARGET [snapshot]: TARGET is an existing folder outside this repository (the private repository's checkout, P-1122)" >&2; exit 2; }
-TARGET="$(cd "$TARGET" && pwd -P)"
-ROOT_REAL="$(cd "$ROOT" && pwd -P)"
-case "$TARGET/" in "$ROOT_REAL"/*) echo "refusing $TARGET: it is inside this public repository; the requirements copy lives outside it (P-1122)" >&2; exit 2;; esac
-shift
-
 [ -f "$NAMES" ] || { echo "missing $NAMES (real-name list, kept on the Mac only)" >&2; exit 1; }
-
 
 SRC="${1:-}"
 if [ -z "$SRC" ]; then
@@ -33,9 +24,9 @@ fi
 SRC="$(cd "$SRC" && pwd)"
 SNAP="$(basename "$SRC")"
 DATE="$(echo "$SNAP" | sed -E 's/^drive-snapshot-([0-9]{4}-[0-9]{2}-[0-9]{2}).*/\1/')"
-DEST="$TARGET/requirements-$DATE"
+DEST="$P1/domain/requirements-$DATE"
 
-case "$DEST" in "$TARGET"/requirements-[0-9]*) ;; *) echo "refusing target $DEST" >&2; exit 1;; esac
+case "$DEST" in "$P1"/domain/requirements-*) ;; *) echo "refusing target $DEST" >&2; exit 1;; esac
 rm -rf "$DEST"
 mkdir -p "$DEST"
 
@@ -179,5 +170,4 @@ print(json.dumps({'files': files, **counts}, indent=1))
 PY
 
 echo "rebuilt $DEST from $SNAP"
-echo "next: python3 -I product/tools/trace-requirements.py --refresh <previous requirements-* copy> $DEST (changed ids and the rows they hit, P-595)"
-echo "then: python3 -I product/tools/trace-requirements.py --index --requirements $DEST (ids and hashes only; commit product/requirements-index.tsv)"
+echo "next: python3 product/tools/trace-requirements.py --refresh <previous requirements-* copy> $DEST (changed ids and the rows they hit, P-595)"

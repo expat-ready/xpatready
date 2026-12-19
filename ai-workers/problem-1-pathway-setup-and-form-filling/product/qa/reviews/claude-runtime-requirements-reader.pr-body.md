@@ -2,6 +2,8 @@ Title: runtime: PS-1R REQUIREMENTS-READER — the requirements tracer and task-s
 
 **What and why.** Brief `product/night/briefs/2026-12-19-21.md` (Lead 21), decision P-1122 (supersedes P-1000 (2); basis P-1022). The requirement copies move to expat-ready/private. Today `trace-requirements.py` reads only the newest `domain/requirements-*` and stops with "no requirements copy" without one, and `task-spec.py` calls it for every lane's row. This makes them work with no copy here, before the deletion PR (Sun 20 Dec after 22:00 IST).
 
+**Shape after the Lead's ruling (19 Dec, on this PR).** The six files below are the Lead's (P-314), so this branch no longer changes them. The whole change to them is `product/qa/reviews/claude-runtime-requirements-reader.patch`: one patch against origin/main; `git apply --check` exit 0 on a clean f1eb0db6e8. The Lead puts it on a lead branch as a draft PR, which only the founder marks ready and merges. This PR keeps `product/requirements-index.tsv` and the records. The items below describe what the patch does.
+
 **What changes.**
 1. **Where the copy is found** (`tools/trace-requirements.py`, `find_requirements`), in this order: `--requirements DIR`; the folder named by `XR_REQUIREMENTS`; the newest `domain/requirements-*` folder; else no text.
 2. **New committed `product/requirements-index.tsv`**, written by the new `--index` option from the copy: a head line `# requirements-YYYY-MM-DD` (the copy's folder name, which `--render` and `--gaps` print today), the column line `id	module	hash`, then one row per id. **No requirement text, title or file name.** Reading it, any other line stops the tool ("not an index row").
@@ -17,8 +19,8 @@ Title: runtime: PS-1R REQUIREMENTS-READER — the requirements tracer and task-s
 
 **The index's head line.** The brief asks for three columns only. The index also has the head line `# requirements-YYYY-MM-DD` (the copy's folder name; `--render` and `--gaps` print it, so without it `--render` would change) and the column line. Both are matched exactly, and the tests refuse any other line.
 
-**Checks and results** (this cloud copy, 19 Dec). The scratch checkout is a worktree at this branch's head with both `domain/requirements-*` folders removed and `XR_REQUIREMENTS` unset. "main's tracer" means origin/main's `trace-requirements.py` run in this checkout with the copy present (today's result).
-* `python3 -I tools/test_trace_requirements.py`: 32 tests OK, exit 0 (2 skipped on the scratch checkout: the two that need a copy). With the copy present, 32 OK, none skipped.
+**Checks and results** (this cloud copy, 19 Dec; run with the patch applied, before the six files were restored; round 2's fix adds exit 2 for a path that is not a folder and two tests, 34 in all). The scratch checkout is a worktree at this branch's head with both `domain/requirements-*` folders removed and `XR_REQUIREMENTS` unset. "main's tracer" means origin/main's `trace-requirements.py` run in this checkout with the copy present (today's result).
+* `python3 -I tools/test_trace_requirements.py`: 34 tests OK, exit 0 (2 skipped on the scratch checkout: the two that need a copy). With the copy present, 34 OK, none skipped. The patch applied to a clean origin/main plus the index: 34 OK, exit 0.
 * Scratch checkout, no copy:
   * `trace-requirements.py --render`: exit 0. The written MVP-CHECKLIST.md is byte for byte the one main's tracer writes with the copy.
   * `--check <main's BACKLOG.md>`: exit 1, the same output byte for byte as main's tracer with the copy (rows already on main: BK-14 … PF-3; not this PR's).

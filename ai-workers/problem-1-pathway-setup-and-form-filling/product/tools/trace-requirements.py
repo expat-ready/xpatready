@@ -30,26 +30,14 @@ replaced by `<id>` on its first line, so a renumbered card keeps its hash and is
                             markers; never edit that block by hand; a second run changes nothing
   --check OLD_BACKLOG       CI (records PRs only): exit 1 when BACKLOG adds a shaped Release 1 row with no Source, or
                             with a source item that does not resolve
-  --index                   write product/requirements-index.tsv from the copy: id, module and hash only, never text
-                            (run it after tools/sync-requirements.sh makes a new copy; REQUIREMENTS-READER, P-1122)
   --backlog/--checklist/--decisions/--capabilities/--trace FILE, --requirements DIR: other inputs (tests, fixtures)
-The copy is found in this order (P-1122: the copies leave this public repository): --requirements DIR; the folder
-named by XR_REQUIREMENTS; the newest ../domain/requirements-*; else no text, and the committed index
-(product/requirements-index.tsv: ids and hashes only) answers --cite, --check, --gaps and --render as before, while
---brief names each team id with "text is in the private copy; the Lead puts it in your brief". --refresh and --index
-need a folder.
 Live AI off, reads files only, US$0. Tests: tools/test_trace_requirements.py.
 """
-import argparse, contextlib, hashlib, io, os, pathlib, re, sys
+import argparse, contextlib, hashlib, io, pathlib, re, sys
 
 TOOLS = pathlib.Path(__file__).resolve().parent
 PRODUCT = TOOLS.parent
 DOMAIN = PRODUCT.parent / "domain"
-INDEX = PRODUCT / "requirements-index.tsv"
-# The index's lines (a check proves nothing else is in it: no text, title or file name, P-1122).
-INDEX_HEAD = re.compile(r"^# (requirements-\d{4}-\d{2}-\d{2})$")
-INDEX_COLS = "id\tmodule\thash"
-NO_TEXT = "text is in the private copy; the Lead puts it in your brief"
 
 ID = r"(?:AG|SA)-\d{1,2}[A-Z]?-\d{1,3}[a-z]?"
 ID_RE = re.compile(r"\b(" + ID + r")\b")
@@ -154,42 +142,11 @@ def load_snapshot(d):
     return reqs, {mod: p for mod, (_, p) in files.items()}
 
 
-def find_requirements(given=None, env=None, domain=None):
-    """The copy's folder, in P-1122's order: --requirements; XR_REQUIREMENTS; the newest domain/requirements-*; else None."""
-    if given:
-        return pathlib.Path(given)
-    if env:
-        return pathlib.Path(env)
-    dirs = sorted(d for d in pathlib.Path(domain or DOMAIN).glob("requirements-*") if d.is_dir())
-    return dirs[-1] if dirs else None
-
-
-class IndexReq:
-    """A team id known from the index only: its hash, never its text."""
-    def __init__(self, rid, module, h):
-        self.id, self.module, self.hash, self.text, self.path, self.line = rid, module, h, None, None, None
-
-
-INDEX_ROW = re.compile(r"^(" + ID + r")\t((?:AG|SA)-\d{1,2}[A-Z]?)\t([0-9a-f]{8})$")
-
-
-def index_lines(reqs, copy_name):
-    return [f"# {copy_name}", INDEX_COLS] + [f"{i}\t{module_of(i)}\t{reqs[i].hash}" for i in sorted(reqs, key=_idkey)]
-
-
-def read_index(path):
-    """(copy name, id -> IndexReq); a line that is not the head, the column line or a strict row stops the tool."""
-    lines = pathlib.Path(path).read_text(encoding="utf-8").rstrip("\n").split("\n")
-    head = INDEX_HEAD.match(lines[0]) if lines else None
-    if not head or len(lines) < 2 or lines[1] != INDEX_COLS:
-        sys.exit(f"{path}: not a requirements index (first lines must be '# requirements-YYYY-MM-DD' and '{INDEX_COLS}')")
-    reqs = {}
-    for n, l in enumerate(lines[2:], 3):
-        m = INDEX_ROW.match(l)
-        if not m or module_of(m.group(1)) != m.group(2):
-            sys.exit(f"{path}:{n}: not an index row (id, module, 8-hex hash; nothing else)")
-        reqs[m.group(1)] = IndexReq(*m.groups())
-    return head.group(1), reqs
+def newest_requirements():
+    dirs = sorted(DOMAIN.glob("requirements-*"))
+    if not dirs:
+        sys.exit(f"no requirements copy under {DOMAIN} (tools/sync-requirements.sh makes one)")
+    return dirs[-1]
 
 
 # ---------------------------------------------------------------- backlog rows and sources
@@ -287,21 +244,8 @@ def trace_ids(text):
 class Ctx:
     def __init__(self, a):
         self.a = a
-        self.req_dir = find_requirements(a.requirements, os.environ.get("XR_REQUIREMENTS"))
-        self.index = pathlib.Path(getattr(a, "index_file", None) or INDEX)
+        self.req_dir = pathlib.Path(a.requirements) if a.requirements else newest_requirements()
         self._reqs = None
-        if self.req_dir is not None:
-            self.copy_name = self.req_dir.name
-        elif self.index.exists():
-            self.copy_name, idx = read_index(self.index)
-            self._reqs = (idx, {})
-        else:
-            sys.exit(f"no requirements copy (--requirements, XR_REQUIREMENTS or {DOMAIN}/requirements-*) "
-                     f"and no index at {self.index}")
-
-    @property
-    def has_text(self):
-        return self.req_dir is not None
 
     def reqs(self):
         if self._reqs is None:
@@ -329,7 +273,7 @@ def check_item(item, ctx, decs, tids):
         reqs = ctx.reqs()[0]
         rid, h = m.group(1), m.group(2)
         if rid not in reqs:
-            return "team", rid, f"{rid} is not defined in {ctx.copy_name}"
+            return "team", rid, f"{rid} is not defined in {ctx.req_dir.name}"
         if not h:
             return "team", rid, f"{rid} has no @hash (now @{reqs[rid].hash})"
         if h != reqs[rid].hash:
@@ -355,7 +299,7 @@ def cmd_cite(ctx, ids):
     bad = [i for i in ids if i not in reqs]
     print(", ".join(f"{i}@{reqs[i].hash}" for i in ids if i in reqs))
     for i in bad:
-        print(f"not defined in {ctx.copy_name}: {i}", file=sys.stderr)
+        print(f"not defined in {ctx.req_dir.name}: {i}", file=sys.stderr)
     return 1 if bad else 0
 
 
@@ -378,7 +322,7 @@ def cmd_brief(ctx, row_id):
     print(out.getvalue(), end="")
     team = [m.group(1) for m in map(TEAM_ITEM.match, items) if m and m.group(1) in reqs]
     mods = sorted({module_of(i) for i in team})
-    size = sum(files[m].stat().st_size for m in mods if m in files)
+    size = sum(files[m].stat().st_size for m in mods)
     if size:
         n = len(out.getvalue().encode("utf-8"))
         print(f"slice: {n} bytes = {100 * n / size:.1f}% of {', '.join(mods)} ({size} bytes)", file=sys.stderr)
@@ -386,7 +330,7 @@ def cmd_brief(ctx, row_id):
 
 
 def _brief_body(row_id, items, ctx, reqs, decs, tids):
-    print(f"# {row_id}: requirement text ({ctx.copy_name}; cite these ids, read only this text)\n")
+    print(f"# {row_id}: requirement text ({ctx.req_dir.name}; cite these ids, read only this text)\n")
     print("Source: " + ", ".join(items) + "\n")
     for i in items:
         kind, key, problem = check_item(i, ctx, decs, tids)
@@ -394,10 +338,7 @@ def _brief_body(row_id, items, ctx, reqs, decs, tids):
             print(f"> WARNING: {problem}\n")
         if kind == "team" and key in reqs:
             q = reqs[key]
-            if q.text is None:
-                print(f"## {key} @{q.hash}\n\n{NO_TEXT}\n")
-            else:
-                print(f"## {key} @{q.hash} ({q.path.name}:{q.line})\n\n{q.text}\n")
+            print(f"## {key} @{q.hash} ({q.path.name}:{q.line})\n\n{q.text}\n")
         elif kind == "decision" and key in decs:
             print(f"## {key} (DECISIONS.md)\n\n{decs[key][0]}\n")
         elif kind == "official":
@@ -498,7 +439,7 @@ def cmd_gaps(ctx):
         if r.shaped and r.source is None and not any(x.id == r.id and x.source for x in rows) \
                 and r.id not in no_source:
             no_source.append(r.id)
-    print(f"# Requirement gaps ({ctx.copy_name})\n")
+    print(f"# Requirement gaps ({ctx.req_dir.name})\n")
     if not pathlib.Path(ctx.a.checklist).exists():
         print(f"(no checklist at {ctx.a.checklist}: §A rows not read)\n")
     print(f"## Unmapped: {len(not_shaped)} checklist §A rows not shaped, {len(no_source)} shaped Release 1 rows "
@@ -552,7 +493,7 @@ def render_block(ctx):
             caps[c[0]] = c[4]
         elif len(c) >= 4 and re.match(r"^R1\.\d+$", c[0]) and re.match(r"^\d+ ", c[1]):
             r1.setdefault(c[1].split(" ")[0], []).append(f"{c[0]} {c[3]}")
-    out = [BEGIN, f"### A. Sources and qa capabilities ({ctx.copy_name})", "",
+    out = [BEGIN, f"### A. Sources and qa capabilities ({ctx.req_dir.name})", "",
            "| Map | Capability | BACKLOG rows | Source | qa capability |", "|---|---|---|---|---|"]
     for m, cap, cell, st in checklist_rows(ctx.read("checklist")):
         ids = []
@@ -621,13 +562,6 @@ def cmd_check(ctx, old_backlog):
     return 1 if bad else 0
 
 
-def cmd_index(ctx):
-    lines = index_lines(ctx.reqs()[0], ctx.copy_name)
-    ctx.index.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"wrote {ctx.index} ({len(lines) - 2} ids from {ctx.copy_name}; ids and hashes only)")
-    return 0
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     g = ap.add_mutually_exclusive_group(required=True)
@@ -637,22 +571,16 @@ def main(argv=None):
     g.add_argument("--gaps", action="store_true")
     g.add_argument("--render", action="store_true")
     g.add_argument("--check", metavar="OLD_BACKLOG")
-    g.add_argument("--index", action="store_true")
     ap.add_argument("--backlog", default=str(PRODUCT / "BACKLOG.md"))
     ap.add_argument("--checklist", default=str(PRODUCT / "MVP-CHECKLIST.md"))
     ap.add_argument("--decisions", default=str(PRODUCT / "DECISIONS.md"))
     ap.add_argument("--capabilities", default=str(PRODUCT / "qa" / "CAPABILITIES.md"))
     ap.add_argument("--trace", default=str(PRODUCT / "compliance-trace.md"))
-    ap.add_argument("--requirements", help="requirements copy (default: XR_REQUIREMENTS, else the newest ../domain/requirements-*)")
-    ap.add_argument("--index-file", help=f"the index (default: {INDEX})")
+    ap.add_argument("--requirements", help="requirements copy (default: the newest ../domain/requirements-*)")
     a = ap.parse_args(argv)
     if a.refresh and not a.requirements:
         a.requirements = a.refresh[1]
-    if a.index and find_requirements(a.requirements, os.environ.get("XR_REQUIREMENTS")) is None:
-        print("--index needs a requirements copy: give --requirements DIR or set XR_REQUIREMENTS", file=sys.stderr); return 2
     ctx = Ctx(a)
-    if a.index:
-        return cmd_index(ctx)
     if a.cite:
         return cmd_cite(ctx, a.cite)
     if a.brief:

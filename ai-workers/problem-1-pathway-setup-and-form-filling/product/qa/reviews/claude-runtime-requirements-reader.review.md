@@ -57,3 +57,12 @@ The scratch worktree was `git worktree add --detach <scratch>/wt HEAD` (0), with
 - `git worktree remove --force` for both worktrees, after this file was copied out
 
 Verdict: Changes db37f905e772bfc5ae3c9da4d48a1d6373ee7387
+
+## Round 2 (same reviewer, the fix only, 19 Dec 2026)
+
+Verdict: Approve (the fix to the six files, now carried as `claude-runtime-requirements-reader.patch` on the Lead's ruling of 19 Dec).
+
+* Important (a missing folder used silently): fixed. `find_requirements` stops with exit 2 and "… which is not a folder" for a missing folder or a file given by `--requirements` or `XR_REQUIREMENTS`; an empty `XR_REQUIREMENTS` still falls through to the index. `--index` refuses, index unchanged, a folder not named `requirements-YYYY-MM-DD` or one with no ids. New tests cover the three refusals.
+* Nit (the `--refresh` test): fixed; it checks argparse's exit 2 and that `--refresh OLD NEW` runs with exit 0. Stray blank line in `sync-requirements.sh`: gone.
+* Commands: `test_trace_requirements.py` exit 0 with copies (OK) and without (OK, 2 skipped); `XR_REQUIREMENTS=/nonexistent --index` exit 2, index unchanged (md5 same); `XR_REQUIREMENTS=<a file> --cite` exit 2; no copy `--cite AG-6-4 AG-2-84 SA-2-1` exit 0, same hashes; `--render` byte for byte as main's tracer with the copy; `--index` from the 2026-12-08 copy with a trailing slash identical to the committed index.
+* Nits left open (not blocking): with a bad `XR_REQUIREMENTS`, `task-spec.py` says why but exits 1, which its docstring keeps for "no Done when or no Source"; the `--refresh` OLD folder is not checked to be a folder; the index test is not in CI (a pipeline change, the founder's call); `sync-requirements.sh` passes another clone of this repository and its guard has no automated test; the `check-docs.sh` exemption is wide.
