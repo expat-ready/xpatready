@@ -73,4 +73,7 @@ Docs read: @radix-ui/react-roving-focus@1.1.15 item key handling (`dist/index.mj
 
 Mutation: signOutStaff without the cookie-owner rule (mineCookie = true) -> PF-4br W10 fails (ends 1, C's cookie cleared)
 
-Next: the reviewer's round 2 on the diff since 420f55b5e7.
+Round 2 (diff since 420f55b5e7): Approve e4369f628d, 1 Nit (fixed in efdcb00f94, diff-only review Approve efdcb00f94).
+
+## `gates` on efdcb00f94: fixed
+* eslint, 1 finding beyond the baseline: `menu-drawer.tsx:37` "Calling setState synchronously within an effect" (the M1 fix's `useEffect(() => { if (!shown) setOpen(false) })`). Now adjusted while rendering when the tab's shown state changes (react.dev "You might not need an effect"); eslint on the file clean, `tsc -p web` exit 0; UI-3a 27/27 (B-M1 PASS), UI-4b header 30/30, PF-31 76/76.

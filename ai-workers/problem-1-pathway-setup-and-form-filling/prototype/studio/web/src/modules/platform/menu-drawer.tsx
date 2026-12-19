@@ -33,8 +33,10 @@ export function useMenuDrawer() {
   React.useEffect(() => { if (first.current) { first.current = false; return; } setOpen(false); }, [key]);
   // UI-3a break report M1: a tab hidden with its drawer open (a user-menu entry opens a new workspace tab) closes the drawer,
   // as MenuRoot closes a menu (PF-31): a hidden tab never keeps the page's scroll lock or makes the shown tab inert.
+  // Adjusted while rendering when the tab's shown state changes (react.dev "You might not need an effect"), not in an effect.
   const shown = useTabActive();
-  React.useEffect(() => { if (!shown) setOpen(false); }, [shown]);
+  const [wasShown, setWasShown] = React.useState(shown);
+  if (shown !== wasShown) { setWasShown(shown); if (!shown) setOpen(false); }
   // Wider than a phone (the side column is back): the drawer is never left open behind it.
   React.useEffect(() => {
     if (!open) return;
