@@ -438,9 +438,7 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   const ws: Ws = { tabs, active, notice, activate: show, close, closeMany: (ids) => closeMany(ids), pin, undo, say: (text) => setNotice({ text }), dismiss: () => setNotice(null), dirty: dirtyAll, mounted };
   return (
     <WsCtx.Provider value={ws}>
-      {/* UI-10 (r1c axe target-size on the queue run): a record now shows the row even alone, so the case page's sticky
-          "On this page" index (top-14) would slide over the row's tabs; inside a tab it sticks below the row (--ws-top). */}
-      <div ref={slot} className="contents [&_[data-case-index]]:top-[var(--ws-top,3.5rem)]" data-ws-slot />
+      <div ref={slot} className="contents" data-ws-slot />
       {tabs.filter((t) => mounted.has(t.id)).map((t) => <TabHost key={t.id} tab={t} active={t.id === active} unsaved={dirtyAll.has(t.id)} slot={slot} move={move} leave={leave} setDirty={setDirty}
         setTitle={(title) => setWs((s) => (s.tabs.find((x) => x.id === t.id)?.title === title ? s : { ...s, tabs: s.tabs.map((x) => (x.id === t.id ? { ...x, title } : x)) }))}>{children}</TabHost>)}
     </WsCtx.Provider>
@@ -613,7 +611,10 @@ export function WorkspaceStrip() {
   const pinnedNote = row.some((t) => t.pinned) ? " (pinned tabs stay)" : "";
   const menuTab = menu ? row.find((t) => t.id === menu.id) : undefined;
   return (
-    <div ref={box} className="pointer-events-auto sticky top-14 z-20 border-b border-border bg-surface" data-workspace-strip>
+    // UI-10 (r1c axe target-size; IR-6 BR-6 on CI): a record now shows the row even alone, and the case page's sticky "On this
+    // page" index sits at top-14 too, with its jump math built on that place (case-index.tsx). So while that index is in
+    // the document (only the shown tab's page is), the row scrolls away with the page instead of being covered by it.
+    <div ref={box} className="pointer-events-auto sticky top-14 z-20 border-b border-border bg-surface [body:has([data-case-index])_&]:relative" data-workspace-strip>
       <div className="flex min-w-0 items-end">
         {/* Break M3: each tab is `relative`, so its absolutely placed sr-only text stays inside the strip and never widens the page. */}
         <nav aria-label="Open items" ref={nav} className="flex min-w-0 flex-1 items-end gap-1 overflow-hidden px-3 pt-2" data-ws-strip>
