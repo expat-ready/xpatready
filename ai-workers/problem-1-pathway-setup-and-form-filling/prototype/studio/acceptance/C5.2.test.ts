@@ -6,14 +6,17 @@
 // release goes through, by a person other than the one who changed or submitted it (BR-14). Written 3 Nov (F6, P-290)
 // from the row: until then C5.2 had only the qa check tests/qa/check_qa1_release_bypass.ts (7 checks, the suites'
 // fixture). The source gate (P-279) is answered "None published" (test words) through the API before Submit, as the
-// suites do. API only, rules only, no model call (US$0); every value is Sample.
+// suites do. API probes, rules only, except the last step: the approver presses Release on the Release page (GJ1, R1.80), no model call (US$0); every value is Sample.
 // Runs on Visitor visa of the six after its release 1 (tests/runtime/setup_visitor_visa.ts): the shared Release page
 // can only hold back a change to something already released or ready to release. Without that setup it stops with exit 2.
 //   zsh studio/tools/isolated.sh accept 4475 start
 //   tsx studio/tests/runtime/setup_visitor_visa.ts 4475 xr_studio_accept
 //   tsx studio/acceptance/C5.2.test.ts 4475 xr_studio_accept
 import { sourceEveryNumber } from "../tests/fixtures/source-every-number.cjs";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { APPROVER, AUTHOR, REVIEWER, pack2, run } from "./lib/pack2.ts";
+import { walker } from "./lib/browser.ts";
 
 const T = pack2("C5.2");
 const { call, sql, ok, words } = T;
@@ -114,8 +117,22 @@ run(async () => {
   const d = (await call("GET", "/draft", undefined, APPROVER)).body;
   r = await call("POST", "/pack/release", { expectedChanges: (d?.changes ?? 0) + 1 }, APPROVER);
   ok("C5.2 fail: a release from a stale page (the count of changes moved) is refused (409, in words)", r.status === 409 && /changed|changes/i.test(words(r)), words(r));
-  r = await shared(APPROVER);
-  ok("C5.2 pass: the approver releases it from the shared Release page", r.status < 300, { status: r.status, detail: words(r).slice(0, 200) });
+  // GJ1 (R1.80, P-1100): the release itself is the approver pressing Release on the shared Release page (the refusals
+  // above stay as API break-it probes, outside GJ1's evidence).
+  mkdirSync(join(import.meta.dirname, "..", "var", "acceptance"), { recursive: true });
+  const W = await walker(`http://localhost:${T.PORT}`);
+  let notice = "", pressed = false;
+  try {
+    const p = await W.open(APPROVER);
+    await p.goto("/release"); await W.settle(p, "Release page (approver)");
+    const go = p.getByRole("button", { name: /^Release .+ as Release \d+$/ });
+    pressed = await go.isEnabled().catch(() => false);
+    if (pressed) await go.click();
+    notice = await p.getByText(/^Release \d+ published$/).first().innerText({ timeout: 20_000 }).catch(() => "");
+    await p.screenshot({ path: join(import.meta.dirname, "..", "var", "acceptance", "C5.2-release-page-1440.png"), fullPage: false }).catch(() => undefined);
+    ok("C5.2 (screen): no page error on the Release page", !W.errors.length, W.errors.slice(0, 2));
+  } finally { await W.close(); }
+  ok("C5.2 pass (screen, GJ1 publish): the approver presses Release on the shared Release page and reads \"Release n published\"", pressed && !!notice && releases() === r0 + 1, { pressed, notice, releases: releases() });
   const rel = newRelease();
   ok("C5.2 data: one new release, recorded with the author as submitter and the approver as approver (BR-14)", rel.split(",").filter(Boolean).length === 1 && rel.endsWith(`:${AUTHOR}:${APPROVER}`), rel);
   held = await row();
