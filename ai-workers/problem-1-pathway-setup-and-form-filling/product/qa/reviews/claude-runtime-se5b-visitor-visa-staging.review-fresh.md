@@ -1,0 +1,49 @@
+Fresh reviewer: Changes df0219702e2858e2a5513df1089a6acf5855300c
+
+# Fresh review: SE-5b, the staging reset's step e loads the Visitor visa program (PR #7865)
+
+This is the fresh whole-head review that REVIEW.md §6 allows after the round limit. It covers `git diff origin/main...df0219702e` in full (22 files) and does not rely on the earlier rounds. Sources: the brief `night/briefs/2026-12-19-1.md` (origin/lead/2026-12-18-l21b), the PR body, Lead 21's ruling (issue comment 7859858274) and the 18 judgement rules (`product/rules/review-judgement-rules.md`).
+
+**1 Important, 3 Nit, 0 Pre-existing**
+
+## What I ran (scratch databases on 127.0.0.1:54329, never :4400, US$0, live AI off)
+- `bash tests/check_se5b_image_tree.sh df0219702e` (the image's file tree, no Python while step e runs): **32 passed, 0 failed, exit 0**. Proof (a): the job is `STORED#COMPLETED`, with one audit line that says "no reader ran here". Proof (c): a changed SHA-256 is refused in words and nothing is written. Proof (d): a person's `POST /attachments/:id/read` gives 422 "Reading failed" (`LOCAL#FAILED`) and the stored reading is never used.
+- `tests/check_se5b_staging_visitor_visa.ts` (with Python): **31 passed, 0 failed, exit 0**. Proof (b): the real reader on `irm0002e.pdf` reports "existing inventory confirmed identical". Step 030 runs `LOCAL` with no stored reading.
+- `tests/check_staging_reset_refusals.ts`: **35 passed, 0 failed, exit 0**.
+- `SE5B_FROM_NOTHING=1 bash tests/check_se5b_image_tree.sh df0219702e` (no Python, empty workspace): **11 passed, 1 failed** (the check crashes at line 9: `update proposal_item … where id = ''`). A probe (the same tree plus one plain run of `loadProgram`; script in my scratchpad, not committed) shows Important 1.
+
+## Lead 21's ruling: met exactly
+1. **Only through the step's own context:** met. `CheckpointContext.storedReading` (`_context.ts:50`) is set at exactly one place, `demo.ts:656` in `loadProgramOnly`. `readCheckedInventory` is called only at `030-irm0002.ts:23`. No controller or route reaches it (grep). `Sources.read` (`sources.ts:236-265`) is byte-for-byte unchanged.
+2. **All three SHA-256 values must be equal:** met. Official file vs the reading's summary: `checkedInventoryProblem` (`sources.ts:130-140`), checked before any write at `demo.ts:645-647` and again in the service. The attachment vs the summary: `sources.ts:226`. Otherwise the step stops with a worded 409. I checked the committed summary SHA (`d6e314a7…`) against `sha256sum official-sources/ircc/forms/irm0002e.pdf` and they match. The summary built at `sources.ts:227` has the same keys as `read_form.py:78-81` emits.
+3. **No fallback when a reader exists:** met. The condition is `ctx.storedReading && !readerInstalled()`. If the reader is installed and fails, `read` throws 422, with no catch and no second path.
+4. **Wording:** met. The job (`mode: STORED`), the attachment status line and the audit line all say "the reading already checked for this exact file was used; no reader ran here". "Read on this computer" is not used.
+5. **Proofs (a) to (d):** all present and passing (see above).
+6. **PR body statement:** present. It says forms cannot be filled on staging and a PDF upload is refused, and that Done when 2 on staging ends at the case and its questions.
+
+**Nothing is loosened.** The diff does not touch `platform/secret-box/stores.ts` (environTripwire), `demo-off.ts`, `deploy/` or `.github/`. `loadProgramOnly` keeps `need()` for author, sme and approve, plus `isDemoWorkspace()`. Sessions go through `SystemIdentity.authenticate` and the auto-logout check, with a REFUSED audit line. There is no `x-actor`, no SQL in the step, and no model call (`REPLAY` only). `count-any` and the graph check are as stated in the PR body.
+
+## Findings
+
+**1. Important: `api/src/demo.ts:645-652` (and `tools/staging-reset.ts:330`). On a host with no form reader and no Visitor visa yet, step e writes half a program, then fails. The dry run promised "a real run loads it", and the half-made draft then fails the same way on every run.** Bug class: unguarded unsupported state (write before refuse).
+- **Why.** The ruling allows the stored reading for step 030's read only. In the from-nothing branch, `loadSix({ only })` puts each Visitor visa form through `Intake.sample`, which runs Python itself (`intake.ts:323`, `read_form_identity.py`) for any file the library does not hold yet. With no reader, every form fails to be recognised, and so does 030's IRM 0002 attach. The pre-write guard at `demo.ts:645` checks only the IRM 0002 reading, so nothing stops the step first.
+- **Failing scenario (run on the image tree at df0219702e, `SE5B_FROM_NOTHING=1`, no `.tools`).**
+  - The dry run says "Visitor visa program: not here (a real run loads it with releases 1 and 2)".
+  - The real run then writes the Visitor visa's Structure names, its combination and a guide attachment, and ends with `ERR Visitor visa has 0 releases … row 10 waiting: … no form is on it yet …; row 3 waiting: IRM 0002 was not attached to the Visitor visa: This file could not be added just now`, with 0 form lines.
+  - Afterwards the dry run says "here as a draft with no release and no submission (a real run carries on from it to releases 1 and 2 …)". That is false: the second run fails identically, and `resumeOf` treats this broken draft as one it can carry on from.
+  - On staging this happens if the Visitor visa is not there. The PR itself says only that staging "most likely" holds it.
+- **The checks miss it.** The tree check's setup always loads the six with Python, so the library already holds every Visitor visa file and no Python call happens. The check's own `SE5B_FROM_NOTHING` mode crashes on the tree instead of reporting.
+- **Fix.** In `loadProgramOnly`, before any write: when `!readerInstalled()` and step e would not carry on from an existing draft (`!carry`), refuse in words. For example: "no form reader is installed here and the Visitor visa is not here: its forms need the reader to be added. Nothing was changed." Give the survey's "not here" line the same test, and make the tree check's `SE5B_FROM_NOTHING=1` run assert this refusal and that nothing was written. This is the root cause, not a symptom. It stays inside the ruling: no new stored reading, no Python.
+
+**2. Nit: `tools/staging-reset.ts:36`.** Stale header. It says "a drafted client wording" makes step e refuse before any write. `undecidedWork` (`demo.ts`) deliberately does not count drafted client wording, as the PR body says. Bug class: stale comment. Fix: drop "a drafted client wording" from the header.
+
+**3. Nit: `tools/staging-reset.ts:226-229`.** `loadProgram`'s JSDoc ("SE-5b step e: the three content staff …") sits directly above `refusalWords`' own JSDoc, so editors attach both to `refusalWords` and `loadProgram` has none. Bug class: misplaced doc comment. Fix: move the first block to just above `export async function loadProgram`.
+
+**4. Nit: `api/src/sources.ts:226`.** The attachment-vs-reading SHA check runs after step 030's `Intake.sample` has attached the file. If it ever failed, the attachment row would already be written, which is not quite "write nothing". It cannot be reached today, because the intake hashes the same official file that `demo.ts:646` already checked. Bug class: check after write. Fix (optional): say in the comment that the attach comes first, or look up the library edition's SHA before 030 runs.
+
+## Journey test
+Not run as a scored journey. The diff changes no screen, and Done when 2's on-screen walk is a committed script (`tests/walk_se5b_visitor_visa_case.cjs`) on a local copy. On the `PLATFORM_ENVIRONMENT=test` copy the same journey runs through the screens' own calls (check line 8, passed above: the case opens, then shows IMM 5257, IMM 5257 SCH1 and IMM 5476, and questions naming the spouse and the child). Journey score: not applicable (no screen in this PR).
+
+## Questions (left-out work, P-582)
+- The form fill and the PDF upload check on staging still need Python (`fill.ts`, `case-checklist.ts`), and so does the security change that would let the image carry a reader (environTripwire, `deploy/RUNBOOK-secrets.md` §1). Both are named in the PR body and in Lead 21's ruling as their own row. They need an X-row or register row if none exists yet.
+
+Fresh reviewer: Changes df0219702e2858e2a5513df1089a6acf5855300c
