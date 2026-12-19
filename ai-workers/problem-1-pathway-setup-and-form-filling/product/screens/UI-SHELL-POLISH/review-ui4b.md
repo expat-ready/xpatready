@@ -60,6 +60,45 @@ Reviewer: Approve a4908370db27dc222b52e5dd2cc40ec8aef7b44f
 
 ---
 
+## Push after Approve (5fba15b0a1 → c311467ec7)
+Scope (P-277, P-293: a push after Approve counts as a round and is read diff only): `git diff 5fba15b0a11b266d51b66491ba98bac53f564fde..c311467ec778833c7c63cbc5ef7a6d92dc1bbf9d`, commits b93aeba928, 5bd2e22af1, faae3fb780, c311467ec7. Head reviewed: `c311467ec778833c7c63cbc5ef7a6d92dc1bbf9d`.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.** Not a risky PR under REVIEW §5 (tests, one web file, the PR body).
+
+What I ran on this head (live AI off, US$0, never :4400): `check_ui4b_header_rules` 24/24 (tsx in Node, so the JSON import loads there); `check_bk2_fold_outs` 16/16; `check_pl22_tokens_guard` 28/0; `check_pl22b_components` 20/0; `tsc -p web` exit 0 and `product/tools/typecheck.mjs` "no new type errors (15 known, 0 fixed)", web 0, api with the NodeNext check; `vite build` (to the scratchpad) exit 0, with the token file bundled into the frame chunk; on my isolated copy :4481 (`xr_studio_rev_ui4b3`, stopped afterwards) `check_ui4b_header_browser` 30/30 (monogram `rgb(8, 98, 197)` at 1440 and 390); `walk.mjs j_87` 13/0 on its own copy, with W5 and W7 at 1440, 1024 and 400 px.
+
+The three checks:
+* **JSON import (`header-monogram.ts:4`), sound.** `with { type: "json" }` is the standard form. Vite 8 bundles it, tsx 4.23 on Node 22 loads it (the rules test passed), and both web (`moduleResolution: bundler`) and api (NodeNext, which needs the attribute) typecheck. The three values read are #0862c5 (`erv2.primary.600`, unchanged), #2d2d2d (`erv2.neutral.900`) and #ffffff (`color.primary-contrast`; the file's dark-mode value is not read).
+* **Contrast, the comment's promise holds.** The promise is white letters when they reach 4.5:1 (WCAG 1.4.3, contrast minimum), otherwise the better of white and dark. White is unchanged, so every saved colour still takes white: `api/src/platform/branding/branding.ts:44` refuses a colour under 4.5:1 on white, and the fallback #0862c5 has 5.9:1. Dark on a light tile is still at least 4.5:1 down to tile luminance 0.30, and #2d2d2d on white is 13.8:1. The cost of a lighter dark ink: for colours that never passed Branding, the band where neither ink reaches 4.5:1 widens. Over the 256 greys the worst case goes from 4.23:1 (#7b7b7b) to 3.73:1 (#858585), and the greys under 4.5:1 go from 10 to 29. The product cannot reach that band, and the comment says the band exists, so this is no finding. The old #111827 also disagreed with the token the comment named; that is fixed here.
+* **openHub at 768 px or wider (`tests/lib/settings-hub.ts:16`), no break.** `openAccountSection` (`tests/lib/shell.cjs:45-51`) clicks the wide menu's entry when the wide menu shows. Before, openHub clicked the first visible entry. The new locator is strict, and the wide menu holds 0 or 1 entry per address (`accountSectionCount`), so it resolves the same element. Below 768 it opens the drawer only when it is closed (`openPhoneMenu` checks `aria-expanded`). j_87 at 1440 and 1024 passed on my run, and the builder reports j_35, j_46 and j_92 (openHub callers) passing.
+* **BK-2 row (`tests/check_bk2_fold_outs.ts:39`):** right. The button is a menu button (it opens the drawer, and its `aria-expanded` says so), not a fold-out section.
+
+Finding:
+1. **Nit, `web/src/modules/platform/header-monogram.ts:4`, bundle weight.** The default import ships the whole token file (34 KB raw, about 19 KB minified, about 5 KB gzip, with every `$description`) in the frame chunk that every staff page loads, to read three hex values. Fix (later, optional): have `tools/tokens.mjs` write a small generated TS module of the values code needs, and import that instead.
+
+Journey test (reviewer role): this push changes no screen behaviour apart from the dark letter colour, which the product cannot reach. I re-ran J-87 (13/0, Settings and Activity log reached from the menu at 400 px through the drawer) and H1–H6 (30/30). **Journey score unchanged: 9.5/10, Pass.**
+
+Reviewer: Approve c311467ec778833c7c63cbc5ef7a6d92dc1bbf9d
+
+## Push after Approve (c311467ec7 → d12d7aa773)
+Diff only (P-293, a push after Approve is a diff-only review that counts as a round): `git diff c311467ec7..d12d7aa773`, four checks and the PR body; no app code. **0 Important, 1 Nit, 0 Pre-existing.**
+
+What each changed assertion proves now (read against `web/src/modules/platform/frame.tsx` and `menu-drawer.tsx` at d12d7aa773: `[data-staff-menu-small]` is drawn only inside the open drawer, which renders nothing while closed):
+* `tests/check_nav_home_fix_browser.ts:86`: it opens the drawer (`waitForStaffMenu`) before reading; the claim (one /home link, "Work", current on /home only) is unchanged. Not weakened.
+* `tests/check_corp_nav_browser.ts:122` `menuReady`: it waits for the side column or the menu button, then `openPhoneMenu`, then a group in the box. If the drawer did not open, the wait times out and the check fails. The Z absence line still also needs `clients` present (line 141), so an empty menu cannot pass it. Not weakened.
+* `tests/check_adopt05_nav_shell_browser.ts:136-139`: "each group is one line" (height ≤ 48) was a property of the old row strip and cannot hold for a vertical list. The new check (no page scroll sideways, and each `nav[data-nav-group]` inside the drawer's left and right edges) is the right property for the drawer. In a flex column, an unbreakable label widens its nav past the panel, and this check catches that. BR-1 (each entry once, in its group's landmark, the group names "<group> sections") still runs on the drawer's menu. The drawer's own 300 px at left 0 is proved by UI-4b H5 (`check_ui4b_header_browser.ts:130`). Not weakened.
+* `tests/check_ui1b_crumbs_browser.ts:161-166` C3 at 390: `menuFoot === null` with the drawer closed means no menu rows are drawn in the page, which is exactly UI-4b's change (PF-19ms rows replaced). "Settings" 12 px over the title and aligned with it are unchanged. See Nit 1 on the header bound.
+* PR body, `check_c95_release_update_browser.ts`: the failing node is case-overview's "How this is worked out" link (`runtime/case-overview.tsx:50`, `href="#readiness-h"`, `min-h-6`), at 1440/1024 in state "notice". UI-4b does not touch it. The CI log shows that both failures were the same job's try and retry, so they are not independent. The builder's 65/65 on main 79ca422458 and on the merge, plus not changing it here, is a fair account. If it fails again on d12d7aa773's CI, that is the tech lead's question as the body says, not a reason to block this push.
+
+Re-run on my own isolated copies at d12d7aa773 (live AI off, US$0, both copies stopped): `check_ui1b_crumbs_browser.ts` 47/47 on :4481, `check_adopt05_nav_shell_browser.ts` 43/43 on :4482. I did not re-run nav-home-fix (33/33) or corp-nav (44/44) and rely on the builder's runs for those.
+
+### Findings
+1. **Nit** `tests/check_ui1b_crumbs_browser.ts:165`: weak assertion (lower bound only). `g.row.top >= headFoot` proves "under the header" at any distance, not that the crumb is the first thing under it (frame.tsx's UI-4b comment says so). The old `>= menuFoot` was the same kind of bound, so nothing was lost. Fix (optional): also require `g.row.top - headFoot <= 24`, since it measures 20 today (76 vs 56).
+
+Journey score: unchanged at **9.5/10**. This push changes no product code, so the journeys walked on a4908370db still stand.
+
+Reviewer: Approve d12d7aa773201673dd2243d7ecf24b8be3b2b0c0
+
 # Review: UI-4b, diff-only round after the main merge (push after Approve on 08d1dddfc2), head 42de993124
 
 **0 Important, 1 Nit, 0 Pre-existing.**
@@ -105,3 +144,5 @@ Persona: the Sample firm's Owner on a phone (390). J1: on Money, find Help. Open
 **Journey score: 9.5/10. Pass (8 or more, no 0).** Not tested: a real screen reader, a real phone, and an intended user walking unaided (D17 and D20 stay with the founder).
 
 Reviewer (diff-only round): Approve 42de9931243fe068539afd074a1acb38c3032925
+
+
