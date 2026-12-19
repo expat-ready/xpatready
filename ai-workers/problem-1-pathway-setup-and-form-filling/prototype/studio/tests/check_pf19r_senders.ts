@@ -291,12 +291,12 @@ try {
   const firmCount = async () => (await db.msgSendCounter.aggregate({ where: { firmId: firmA.id }, _sum: { sent: true } }))._sum.sent ?? 0;
   const before7 = await firmCount();
   const d7 = door(), a7 = await d7.signUp(await form(d7, ownerEmail.toUpperCase()), "10.7.0.1"); await d7.settled(); await run();
-  const r7 = await rowsTo(ownerEmail), m7 = (await inbox.list(ownerEmail, undefined)).messages.find((m: { subject: string }) => m.subject === "You already have an ExpatReady account");
+  const r7 = await rowsTo(ownerEmail), m7 = (await inbox.list(ownerEmail, undefined)).messages.find((m: { subject: string }) => m.subject === "You already have an Expat Ready account");
   ok("DW7 pass: sign-up with a known staff email → \"You already have an account\" through MessagePort as a platform account email (review M1): one outbox row with no firm (PLATFORM_ACCOUNT, TRANSACTIONAL, SENT), the one layout from ExpatReady, and the firm's daily count unchanged",
     signupBinding.inject?.[0] === MESSAGES_MAIL && built.mail === appMail && a7.message === ACCEPTED && r7.length === 1 && r7[0].firmId === null && r7[0].audience === "PLATFORM_ACCOUNT" && r7[0].class === "TRANSACTIONAL" && r7[0].state === "SENT"
     && !!m7 && m7.html.includes(">Expat Ready</p>") && m7.html.includes('role="presentation"') && m7.html.includes("Sent by Expat Ready.") && !m7.html.includes(firmA.operatingName) && m7.body.includes("/account") && (await firmCount()) === before7, { a7, r7, m7, before7, after: await firmCount() });
   // Fail: the same email as the firm's (main's shape with firmId, which this PR's first commit sent) spends the firm's cap.
-  await appMail.send({ firmId: firmA.id, to: "dw7.firm.shape@example.com", replyTo: "no-reply@expatready.com", subject: "You already have an ExpatReady account", text: "x", class: "TRANSACTIONAL" }); await run();
+  await appMail.send({ firmId: firmA.id, to: "dw7.firm.shape@example.com", replyTo: "no-reply@expatready.com", subject: "You already have an Expat Ready account", text: "x", class: "TRANSACTIONAL" }); await run();
   ok("DW7 fail: the firm-shaped send (firmId) is counted against the firm's daily cap (the check above is not blind)", (await firmCount()) === before7 + 1, { before7, after: await firmCount() });
   await fclock.advance({ hours: 2 });   // past the 3-an-hour limit per address
   const a7s = await d7.signUp(await form(d7, "Nobody.Known@example.com"), "10.7.0.2"); await d7.settled(); await run();
