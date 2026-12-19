@@ -56,3 +56,22 @@ export function moneyKeysAdded(roles: readonly Role[], added: readonly string[])
 export const moneyLine = (name: string, n: number) => `This gives ${name} ${n} money ${n === 1 ? "permission" : "permissions"}.`;
 export const STATUS_WORDS: Record<string, string> = { ACTIVE: "Active", SUSPENDED: "Suspended", DEACTIVATED: "Inactive", PENDING: "Invited", EXPIRED: "Invitation expired" };
 export const shownName = (s: { displayName: string; status: string }) => (s.status === "DEACTIVATED" ? `(Inactive) ${s.displayName}` : s.displayName);
+
+/** TEAM-RESET-TWO-STEP (R1.5; brief 2026-12-19-17): who may see "Reset two-step" on a person's panel, by the door's own
+ *  rules (api/src/platform/identity/session/service.ts resetTwoStep): the key agent/staff:manage, an Owner or Admin,
+ *  never their own, an Owner's only by an Owner, an active person only. The door still decides; this only hides a button
+ *  bound to be refused. Words from our own staff's console (modules/system/staff-contract.ts, PF-117). */
+export function canResetTwoStep(me: { staffId: string; roles: readonly string[]; keys: readonly string[] }, p: { id: string; roles: readonly string[]; status: string }): boolean {
+  if (!me.keys.includes("agent/staff:manage") || !(me.roles.includes("OWNER") || me.roles.includes("ADMIN"))) return false;
+  if (p.id === me.staffId || p.status !== "ACTIVE") return false;
+  return !p.roles.includes("OWNER") || me.roles.includes("OWNER");
+}
+export const RESET_TWO_STEP = {
+  button: "Reset two-step",
+  title: (name: string) => `Reset ${name}'s two-step sign-in?`,
+  words: (name: string) => `${name}'s sessions end at once and they set up a new second step at their next sign-in. We email them that it was reset. Confirm you checked who they are another way first.`,
+  verified: "I checked who they are another way (a call or a video meeting).",
+  tickFirst: "Tick that you checked who they are first.",
+  done: (name: string) => `${name}'s second step was reset. Their sessions ended; they set up a new second step at their next sign-in.`,
+  need: "reset a person's two-step sign-in",
+} as const;

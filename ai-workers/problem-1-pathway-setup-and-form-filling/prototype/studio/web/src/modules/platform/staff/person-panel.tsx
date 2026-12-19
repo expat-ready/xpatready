@@ -7,24 +7,25 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Field, Input, Notice, Panel, Pill } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
-import { givable, moneyKeysAdded, moneyLine, Person, roleLabel, shownName, STATUS_WORDS, whenWords, zoneWords, type Invitation, type Role } from "./contract";
+import { canResetTwoStep, RESET_TWO_STEP, givable, moneyKeysAdded, moneyLine, Person, roleLabel, shownName, STATUS_WORDS, whenWords, zoneWords, type Invitation, type Role } from "./contract";
 import { RolePicker } from "./roles";
 import { ConfirmItsYou, staffChange, takeWaiting } from "./step-up";
 import { fillMoved, fillWork, hasMoved, hasWork } from "../tasks/contract";
 import { type Again, DeactivateDialog, LeftWork } from "../tasks/deactivate-dialog";
 
 type Me = { staffId: string; roles: string[]; keys: string[] };
-type Act = { title: string; words: string; path: string; reason: boolean; done: string; button: string };
+type Act = { title: string; words: string; path: string; reason: boolean; done: string; button: string; /** TEAM-RESET-TWO-STEP: a tick to confirm first. */ verify?: string; need?: string };
 const failed = (e: unknown) => (e instanceof StaffApiError ? e.message : "Could not save. Please try again.");
 
 /** One confirmed action: its words, a reason when asked (1-200), and the server's answer. */
 function ActDialog({ act, onClose, run }: { act: Act | null; onClose: () => void; run: (a: Act, reason: string) => Promise<void> }) {
-  const [reason, setReason] = React.useState(""), [error, setError] = React.useState<string | null>(null), [busy, setBusy] = React.useState(false);
-  React.useEffect(() => { setReason(""); setError(null); }, [act]);
-  const go = async () => { if (!act) return; setBusy(true); setError(null); try { await run(act, reason); } catch (e) { setError(failed(e)); } finally { setBusy(false); } };
+  const [reason, setReason] = React.useState(""), [error, setError] = React.useState<string | null>(null), [busy, setBusy] = React.useState(false), [ticked, setTicked] = React.useState(false);
+  React.useEffect(() => { setReason(""); setError(null); setTicked(false); }, [act]);
+  const go = async () => { if (!act) return; if (act.verify && !ticked) { setError(RESET_TWO_STEP.tickFirst); return; } setBusy(true); setError(null); try { await run(act, reason); } catch (e) { setError(failed(e)); } finally { setBusy(false); } };
   return (
     <Dialog open={!!act} onOpenChange={(o) => { if (!o) onClose(); }} title={act?.title ?? ""} description={act?.words}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="destructive" busy={busy} onClick={() => void go()} data-act-confirm>{act?.button}</Button></>}>
+      {act?.verify ? <label className="mt-1 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4" checked={ticked} onChange={(e) => setTicked(e.target.checked)} data-act-verified />{act.verify}</label> : null}
       {act?.reason ? <Field label="Reason (1 to 200 characters)"><Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} data-act-reason /></Field> : null}
       {error ? <Notice tone="danger" title="Not done" className="mt-3"><span data-act-error>{error}</span></Notice> : null}
     </Dialog>
@@ -74,7 +75,7 @@ function StaffBody({ id, roles, me }: { id: string; roles: readonly Role[]; me: 
     }
     catch (e) { setError(failed(e)); } finally { setBusy(false); }
   };
-  const run = async (a: Act, why: string) => { await send(a.path, a.reason ? { reason: why } : {}, "POST", a.done); setAct(null); };
+  const run = async (a: Act, why: string) => { await send(a.path, a.reason ? { reason: why } : {}, "POST", a.done, a.need); setAct(null); };
   const name = p.displayName;
   return (
     <div className="flex flex-col gap-5">
@@ -105,6 +106,8 @@ function StaffBody({ id, roles, me }: { id: string; roles: readonly Role[]; me: 
             <Button variant="outline" size="sm" data-sign-out-everywhere onClick={() => setAct({ title: `Sign ${name} out everywhere?`, words: `Every session of ${name} ends now. They can sign in again.`, path: `/platform/staff/${p.id}/sign-out-everywhere`, reason: false, done: `${name} was signed out everywhere.`, button: "Sign out everywhere" })}>Sign out everywhere</Button>
             {/* PF-29f p5b (BR-13), AG1-LEAVER: Deactivate reads the person's open work first and offers the hand-over. */}
             <Button variant="outline" size="sm" data-deactivate onClick={() => setLeaving(true)}>Deactivate</Button>
+            {/* TEAM-RESET-TWO-STEP (R1.5): a colleague who lost their phone is helped by their own Owner or Admin. */}
+            {canResetTwoStep(me, p) ? <Button variant="outline" size="sm" data-reset-two-step onClick={() => setAct({ title: RESET_TWO_STEP.title(name), words: RESET_TWO_STEP.words(name), path: `/platform/staff/${p.id}/reset-two-step`, reason: false, done: RESET_TWO_STEP.done(name), button: RESET_TWO_STEP.button, verify: RESET_TWO_STEP.verified, need: RESET_TWO_STEP.need })}>{RESET_TWO_STEP.button}</Button> : null}
           </>)}
         </div>
       </section>
