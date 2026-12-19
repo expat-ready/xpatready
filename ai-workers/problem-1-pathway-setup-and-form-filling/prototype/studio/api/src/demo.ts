@@ -632,6 +632,11 @@ export class Demo implements OnModuleInit {
       const resume = before.here ? await this.resumeOf(key, before, people) : null;
       if (resume && "refused" in resume) fail(resume.refused, HttpStatus.CONFLICT);
       const carry = resume as { from: "draft" | "release two"; six: SixLoaded } | null;
+      // Fresh review I1 (#7865): loading the program from nothing puts each of its official forms through the intake, which
+      // runs the form reader (read_form_identity.py); with none installed (the staging image has no Python) it would write
+      // part of the program and then fail, so it is refused before any write. Carrying on from a draft reads no form but
+      // IRM 0002, which takes the committed reading below.
+      if (!before.here && !readerInstalled()) fail(`The Visitor visa program step stops: the Visitor visa is not here yet, and loading it from nothing reads its official forms, which needs the form reader; none is installed here (the staging image has no Python). Load the six where a reader is installed first, then run this step again. Nothing was changed.`, HttpStatus.CONFLICT);
       const workspaceId = await this.ws.id(), t0 = Date.now(), log: string[] = [];
       // Review I1 (SE-5b): 070 and 130 approve each waiting library change; on a workspace that holds someone else's waiting
       // change they would approve it too, so the step refuses before any write. A change this step's own author proposed is

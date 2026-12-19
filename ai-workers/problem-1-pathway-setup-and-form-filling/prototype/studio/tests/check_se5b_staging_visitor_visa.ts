@@ -93,6 +93,8 @@ const { PY, ROOT } = await import("../api/src/core.ts");
 const { Demo } = await import("../api/src/demo.ts");
 const { loadStream, streamFiles } = await import("../tools/provincial-streams-load.ts");
 const FROM_NOTHING = process.env.SE5B_FROM_NOTHING === "1";
+/** The check ends early on purpose (from nothing with no form reader: step e refuses, nothing more to load). */
+class EndHere extends Error {}
 
 const db = new Db();
 let app: Awaited<ReturnType<typeof appContext>> | null = null;
@@ -149,6 +151,16 @@ try {
   ok("1. fail without the step: the firm's openable lists no startable Visitor visa (staging today: assessment only or nothing)", before.status === 200 && !vvStartable(before), before);
   const dry0 = await steps.survey();
   ok(`1. the dry run's read says the Visitor visa is ${FROM_NOTHING ? "not here" : "here as the six's draft"}`, dry0.some((l) => FROM_NOTHING ? /^Visitor visa program: not here/.test(l) : /^Visitor visa program: Visitor visa here as a draft with no release and no submission/.test(l)), dry0);
+
+  // Fresh review I1 (#7865): from nothing with no form reader installed, step e refuses before any write (loading the program
+  // from nothing reads its official forms) and the dry run says so; the rest of the check needs the program loaded
+  if (FROM_NOTHING && !readerInstalled()) {
+    const cn = counts(), pn = sql(`select count(*) || '/' || (select count(*) from source_attachment) from program_def`);
+    const said = await reset.loadProgram(app, sessions).then(() => "ran", (e: Error) => e.message);
+    const dryN = await steps.survey();
+    ok("R. from nothing with no form reader: refused in words before any write; the dry run says a real run refuses it", /not here yet.*needs the form reader; none is installed here.*Nothing was changed/.test(said) && counts() === cn && sql(`select count(*) || '/' || (select count(*) from source_attachment) from program_def`) === pn && dryN.some((l) => /^Visitor visa program: not here, and no form reader is installed \(a real run refuses it before any write/.test(l)), { said, dryN });
+    throw new EndHere();
+  }
 
   // R (Lead 21's ruling on #7865): with no reader installed, step 030 takes the committed reading of irm0002e.pdf only when the
   // official file and that reading have the same SHA-256. (c) a changed checksum: refused in words, nothing written. The
@@ -271,7 +283,7 @@ try {
   ok(`R. (d) a person's read of the same file still runs the reader (${reader ? "it reads" : "none here: \"Reading failed\", never the stored reading"})`,
     reader ? personRead.status < 300 && personJob === "LOCAL#COMPLETED" : personRead.status === 422 && /Reading failed/.test(JSON.stringify(personRead.body)) && personJob === "LOCAL#FAILED", { personRead, personJob });
 } catch (e) {
-  ok("the check ran to the end", false, e instanceof Error ? `${e.message}\n${e.stack?.split("\n").slice(1, 4).join(" | ")}` : String(e));
+  if (!(e instanceof EndHere)) ok("the check ran to the end", false, e instanceof Error ? `${e.message}\n${e.stack?.split("\n").slice(1, 4).join(" | ")}` : String(e));
 } finally {
   await app?.close().catch(() => undefined);
   await db.$disconnect().catch(() => undefined);

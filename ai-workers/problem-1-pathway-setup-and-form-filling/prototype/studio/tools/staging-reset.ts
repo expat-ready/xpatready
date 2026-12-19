@@ -33,8 +33,9 @@
 //      Already released twice: nothing is done. Here as the six's own draft (no release, no submission, not retired; staging
 //      most likely holds the six's Structure, as its streams load under the six's Provincial nominees): carried on from
 //      it. Here in any other state: refused before any write, for a person to look. Someone else's undecided work that the
-//      steps would decide (a library change waiting for approval, a drafted client wording): refused before any write too
-//      (review I1); the field-map review step decides only the Visitor visa's own drafts (CheckpointContext.only), so the
+//      steps would decide (a library change waiting for approval; drafted client wording is not counted, as only the Sample
+//      seed drafts it): refused before any write too (review I1). Not here and no form reader installed (the staging image
+//      has no Python): refused before any write, as loading it from nothing reads its official forms (fresh review I1); the field-map review step decides only the Visitor visa's own drafts (CheckpointContext.only), so the
 //      six's other drafts stay waiting. While step e runs, the app's own background workers and pollers run in this
 //      process as they do in the service (the job worker replays the saved AI answers); app.close() stops them after.
 //      A refused session writes one REFUSED line in our staff's audit, as the Studio door does (SA-7-20).
@@ -223,8 +224,6 @@ export function sessionCall(port: number, sessions: ContentSessions, host = "127
 export const PROGRAM_KEY = "vv.single";
 /** What step e needs of the service's modules (main.ts appContext gives them; a test gives its own app). */
 export type ProgramApp = { get: <T>(cls: unknown, opts?: { strict: boolean }) => T };
-/** SE-5b step e: the three content staff from their own sessions (the Studio door's checks), then the Visitor visa's
- *  content through Demo.loadProgramOnly as them. A session that is not the right person's is refused in words. */
 /** A refusal's own words (an HttpException's response body, not its class name: break report m1). */
 export function refusalWords(e: unknown): string {
   const r = (e as { getResponse?: () => unknown })?.getResponse?.();
@@ -233,6 +232,8 @@ export function refusalWords(e: unknown): string {
   return (words || (e instanceof Error ? e.message : "") || "refused").slice(0, 200);
 }
 
+/** SE-5b step e: the three content staff from their own sessions (the Studio door's checks), then the Visitor visa's
+ *  content through Demo.loadProgramOnly as them. A session that is not the right person's is refused in words. */
 export async function loadProgram(app: ProgramApp, sessions: ContentSessions): Promise<string[]> {
   const { SystemIdentity } = await import("../api/src/platform/system-identity/service.ts");
   const { SYSTEM_SESSION_POLICY } = await import("../api/src/platform/system-identity/keys.ts");
@@ -317,6 +318,7 @@ export function realSteps(db: PrismaClient, url: string, sessions: ContentSessio
       const vv = await db.combination.findFirst({ where: { combinationKey: PROGRAM_KEY }, select: { id: true, label: true } });
       const vvReleases = vv ? await db.configRelease.count({ where: { combinationId: vv.id } }) : 0;
       const vvLive = vv ? await db.configRelease.count({ where: { combinationId: vv.id, status: "RELEASED" } }) : 0;
+      const { readerInstalled } = await import("../api/src/sources.ts");
       const vvSubmitted = vv ? (await db.reviewSubmission.count({ where: { combinationId: vv.id } })) > 0 : false;
       const vvRetired = vv ? !!(await db.combination.findUnique({ where: { id: vv.id }, select: { retiredAt: true } }))?.retiredAt : false;
       // the program step's own test (Demo.resumeOf): a release, submission or field-map decision by anyone but the three content staff
@@ -327,7 +329,7 @@ export function realSteps(db: PrismaClient, url: string, sessions: ContentSessio
         ...(await db.reviewSubmission.findMany({ where: { combinationId: vv.id }, select: { submittedBy: true } })).map((x) => x.submittedBy),
         ...(await db.proposalItem.findMany({ where: { OR: [{ combinationId: vv.id }, ...(vvRuns.length ? [{ runId: { in: vvRuns } }] : [])], decidedBy: { not: null } }, select: { decidedBy: true }, distinct: ["decidedBy"] })).map((x) => x.decidedBy ?? "")] : [];
       const vvOthers = vvWho.map((x) => x.trim()).filter((x) => x && !ours.has(x)).length > 0;
-      const vvLine = vv && vvOthers && !(vvReleases >= 2 && vvLive) ? `Visitor visa program: ${vv.label} here, worked on by someone other than the three content staff (a real run refuses it, for a person to look)` : !vv ? "Visitor visa program: not here (a real run loads it with releases 1 and 2)" : vvReleases >= 2 && vvLive ? `Visitor visa program: ${vv.label} here with ${vvReleases} releases (a real run changes nothing)` : vvRetired ? `Visitor visa program: ${vv.label} here, retired (a real run refuses it, for a person to look)` : vvReleases === 0 ? `Visitor visa program: ${vv.label} here as a draft with no release${vvSubmitted ? " (a submission waiting)" : " and no submission"} (a real run carries on from it to releases 1 and 2, unless someone else worked on it)` : vvReleases === 1 && vvLive ? `Visitor visa program: ${vv.label} here with release 1 only (a real run makes release 2, unless someone else worked on it)` : `Visitor visa program: ${vv.label} here with ${vvReleases} release${vvReleases === 1 ? "" : "s"}${vvLive ? "" : ", none released now"} (a real run refuses it, for a person to look)`;
+      const vvLine = vv && vvOthers && !(vvReleases >= 2 && vvLive) ? `Visitor visa program: ${vv.label} here, worked on by someone other than the three content staff (a real run refuses it, for a person to look)` : !vv ? (readerInstalled() ? "Visitor visa program: not here (a real run loads it with releases 1 and 2)" : "Visitor visa program: not here, and no form reader is installed (a real run refuses it before any write: loading it from nothing reads its official forms)") : vvReleases >= 2 && vvLive ? `Visitor visa program: ${vv.label} here with ${vvReleases} releases (a real run changes nothing)` : vvRetired ? `Visitor visa program: ${vv.label} here, retired (a real run refuses it, for a person to look)` : vvReleases === 0 ? `Visitor visa program: ${vv.label} here as a draft with no release${vvSubmitted ? " (a submission waiting)" : " and no submission"} (a real run carries on from it to releases 1 and 2, unless someone else worked on it)` : vvReleases === 1 && vvLive ? `Visitor visa program: ${vv.label} here with release 1 only (a real run makes release 2, unless someone else worked on it)` : `Visitor visa program: ${vv.label} here with ${vvReleases} release${vvReleases === 1 ? "" : "s"}${vvLive ? "" : ", none released now"} (a real run refuses it, for a person to look)`;
       // review I1: undecided work the program steps would decide makes a real run wait (refused before any write)
       const ws = await db.workspace.findUnique({ where: { key: process.env.STUDIO_WORKSPACE_KEY || "demo" }, select: { id: true } });
       const { undecidedWork } = await import("../api/src/demo.ts");
