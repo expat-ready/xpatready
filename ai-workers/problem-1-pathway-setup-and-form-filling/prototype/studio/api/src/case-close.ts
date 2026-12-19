@@ -41,10 +41,13 @@ function parsed<S extends z.ZodType>(schema: S, b: unknown): z.infer<S> {
 
 /** CS-98d: what a case module adds to these acts, inside their transaction, without this file knowing the module (the
  *  LMIA file's, case-delivery/corporate/decision.ts, registers at import). `onClose` runs after the case row is CLOSED
- *  (withdraw and close); `beforeDecide` runs before a decision row is written and may refuse. */
+ *  (withdraw and close); `ownDecision` names cases whose decision a module records on its own route: the general
+ *  decision route refuses them with the module's words, and the view offers no decision on them. */
 export type CaseCloseHook = (tx: Tx, caseId: string) => Promise<void>;
-export const caseCloseHooks: { onClose: CaseCloseHook[]; beforeDecide: CaseCloseHook[] } = { onClose: [], beforeDecide: [] };
+export type OwnDecision = { owns: (db: Tx, caseId: string) => Promise<boolean>; refusal: { detail: string; code: string } };
+export const caseCloseHooks: { onClose: CaseCloseHook[]; ownDecision: OwnDecision[] } = { onClose: [], ownDecision: [] };
 const runHooks = async (hooks: CaseCloseHook[], tx: Tx, caseId: string) => { for (const h of hooks) await h(tx, caseId); };
+const ownerOf = async (db: Tx, caseId: string) => { for (const o of caseCloseHooks.ownDecision) if (await o.owns(db, caseId)) return o; return null; };
 
 const caseView = (c: { id: string; caseNumber: string; status: string; closedAt: Date | null; closedReason: string | null; closeOutcome: string | null; withdrawnAt: Date | null; withdrawReason: string | null; closedFromStageId: string | null }) =>
   ({ id: c.id, caseNumber: c.caseNumber, status: c.status, closedAt: c.closedAt, closedReason: c.closedReason, closeOutcome: c.closeOutcome, withdrawnAt: c.withdrawnAt, withdrawReason: c.withdrawReason, closedFromStageId: c.closedFromStageId });
@@ -135,7 +138,7 @@ export class CaseClose {
         decisions: !open && c.closeOutcome === "CLOSED_BY_STAFF" ? filings.filter((f) => f.latest).map((f) => ({ person: f.person, outcome: f.latest!.outcome })) : [] },
       filings, outcomes: [...DECISION_OUTCOMES], sample: true,
       can: {
-        decide: open ? filings.filter((f) => f.submitted).map((f) => f.id) : [],
+        decide: open && !(await ownerOf(this.db as unknown as Tx, c.id)) ? filings.filter((f) => f.submitted).map((f) => f.id) : [],   // CS-98d (review r1 I2): the same check as decide
         withdraw: open && ruled.length === 0,
         close: open && filings.length > 0 && filings.every((f) => f.latest),
         reopen: c.status === "CLOSED" && !!c.closeOutcome,
@@ -161,7 +164,8 @@ export class CaseClose {
       const filing = typeof v.filingId === "string" ? c.filings.find((f) => f.id === v.filingId) : undefined;
       if (!filing) return notFound("filing on this case");
       if (!filing.record) conflict("This filing is not recorded as submitted, so it has no decision yet (AG-7-33 rule 2).", "NOT_SUBMITTED");
-      await runHooks(caseCloseHooks.beforeDecide, tx, c.id);   // CS-98d: an LMIA file decides on its own route
+      const owner = await ownerOf(tx, c.id);   // CS-98d: an LMIA file decides on its own route
+      if (owner) conflict(owner.refusal.detail, owner.refusal.code);
       const row = await tx.caseDecision.create({ data: { firmId, caseId: c.id, filingId: filing.id, kind: "DECISION", outcome, decidedOn, note, recordedBy: `staff:${ctx.staffId}`, idempotencyKey: key, idempotencyFingerprint: key ? fingerprint : null } });
       const correction = filing.decisions.length > 0;
       await this.audit(tx, ctx, c, "case.decision.recorded", `Decision ${outcome.toLowerCase()} recorded${correction ? " (a correction: a new row)" : ""}`, { decisionId: row.id, filingId: filing.id, outcome, decidedOn: decidedOn.toISOString().slice(0, 10), correction });

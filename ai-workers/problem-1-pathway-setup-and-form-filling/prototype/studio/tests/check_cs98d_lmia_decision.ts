@@ -40,6 +40,7 @@ const closeFeature = (await import("../api/src/features/case-close.ts")).default
 const feature = (await import("../api/src/features/case-corporate.ts")).default;
 const { factsOf } = await import("../api/src/case-delivery/corporate/summary.ts");
 const { stepOf } = await import("../api/src/case-delivery/corporate/step.ts");
+const { CaseClose } = await import("../api/src/case-close.ts");
 
 const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
 const local = new LocalIdentity("cs98d-check-signing-key-0123456789abcdef", () => clock.now());
@@ -94,9 +95,10 @@ try {
   const closedEvents = (c: string) => sql(`select payload->>'reason' from module_event where type = 'case.closed' and subject_id = '${c}' order by seq`).split("\n").filter(Boolean);
   const audits = (c: string, action: string) => count(`select count(*) from audit_event where entity_key = '${c}' and action = '${action}'`);
   const stepStored = async (c: string) => { const f = await factsOf(db, c); return f && f.job.currentStep === stepOf(f).step ? f.job.currentStep : `MISMATCH ${f?.job.currentStep}`; };
-  const today = new Date().toISOString().slice(0, 10), yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  // "today" one UTC day back, so it is never after the firm's own day in any zone (the decision refuses a date after it).
+  const today = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10), yesterday = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
   const submit = (c: string, t = TA, b: Record<string, unknown> = {}) => api(t, "POST", `${D(c)}/submission`, { submittedOn: yesterday, applicationNumber: `SAMPLE-${run}`, confirmWithoutSignOff: true, ...b });
-  const F = await open(), G = await open(), H = await open(), J = await open(), Kf = await open();
+  const F = await open(), G = await open(), H = await open(), J = await open(), Kf = await open(), R2 = await open(), R3 = await open(), R4 = await open();
   ok("setup: a Sample corporate combination with fixture rules, a company client, five LMIA files of 4 positions each (201)", [F, G, H, J, Kf].every(Boolean) && positions(F).length === 4, [F, G, H, J, Kf]);
 
   // ---------------------------------------------------------------------------------------------- submit with sign-off (AG-17-36, AG17-D46)
@@ -188,6 +190,51 @@ try {
   const st = both.map((x) => x.status).sort();
   ok("brief: two decisions at the same moment → one wins (201), the other 409 ALREADY_DECIDED in plain words; one decision row",
     JSON.stringify(st) === JSON.stringify([201, 409]) && both.some((x) => x.body?.code === "ALREADY_DECIDED" && /already has a decision/.test(x.body?.detail)) && count(`select count(*) from case_decision where case_id = '${Kf}'`) === 1, both.map((x) => [x.status, x.body?.code]));
+
+  // ---------------------------------------------------------------------------------------------- review r1 I1, break M1: a withdraw holding the lock
+  // The case's own withdraw is held for 1.5 s inside its transaction (its beforeCommit seam); the decision or the submit
+  // sent meanwhile waits for the row and must then see the file Closed.
+  const cc = app.get(CaseClose), hold = () => Object.assign(cc, { beforeCommit: () => new Promise((res) => setTimeout(res, 1500)) }), release = () => { delete (cc as { beforeCommit?: unknown }).beforeCommit; };
+  await submit(R2);
+  hold();
+  const wd = api(TA, "POST", `/runtime/cases/${R2}/withdraw`, { reason: "Sample: the employer stopped", withdrawnOn: today });
+  await new Promise((res) => setTimeout(res, 400));
+  const dc = await api(TA, "POST", `${D(R2)}/decision`, { outcome: "REFUSED", decidedOn: today });
+  const w2 = await wd;
+  release();
+  ok("review r1 I1 / break M1 pass: the withdraw that held the lock succeeds (200), the file Closed with one case.closed WITHDRAWAL", w2.status === 200 && sql(`select status from runtime_case where id = '${R2}'`) === "CLOSED" && JSON.stringify(closedEvents(R2)) === JSON.stringify(["WITHDRAWAL"]), w2.status);
+  ok("review r1 I1 / break M1 fail: the decision sent meanwhile → 409 CASE_CLOSED after the wait, no decision row written", dc.status === 409 && dc.body?.code === "CASE_CLOSED" && count(`select count(*) from case_decision where case_id = '${R2}' and kind = 'DECISION'`) === 0, dc.body);
+  hold();
+  const wd3 = api(TA, "POST", `/runtime/cases/${R3}/withdraw`, { reason: "Sample: the employer stopped", withdrawnOn: today });
+  await new Promise((res) => setTimeout(res, 400));
+  const sb = await submit(R3);
+  const w3 = await wd3;
+  release();
+  ok("break M1 fail: a submit sent while a withdraw holds the lock → 409 CASE_CLOSED, no filing or record written on the closed file",
+    w3.status === 200 && sb.status === 409 && sb.body?.code === "CASE_CLOSED" && count(`select count(*) from filing where case_id = '${R3}'`) === 0 && count(`select count(*) from filing_record where case_id = '${R3}'`) === 0, [w3.status, sb.body]);
+
+  // ---------------------------------------------------------------------------------------------- review r1 I2: the general panel offers no LMIA decision
+  r = await api(TA, "GET", `/runtime/cases/${Kf}/decisions`);
+  const vJ = await api(TA, "GET", `/runtime/cases/${J}/decisions`);
+  ok("review r1 I2 pass: the case's general Decision panel reads the LMIA file (200) but offers no decision on it (can.decide empty), as its route refuses", r.status === 200 && Array.isArray(r.body?.can?.decide) && r.body.can.decide.length === 0 && vJ.body?.can?.decide?.length === 0, r.body?.can);
+  r = await api(TA, "POST", `/runtime/cases/${R2}/reopen`, { reason: "Sample: reopened" });
+  const sub2 = await submit(R2);
+  const vR2 = await api(TA, "GET", `/runtime/cases/${R2}/decisions`);
+  ok("review r1 I2 fail: even with a submitted filing on an open LMIA file (reopened, submitted), the general panel lists no filing to decide", r.status === 200 && sub2.status === 409 && vR2.body?.can?.decide?.length === 0 && vR2.body?.filings?.some((x: { submitted: boolean }) => x.submitted), [sub2.body?.code, vR2.body?.can]);
+
+  // ---------------------------------------------------------------------------------------------- break S4, C1; review N1, N2
+  const tomorrow = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+  r = await api(TA, "POST", `${D(R2)}/decision`, { outcome: "REFUSED", decidedOn: tomorrow });
+  ok("break S4 fail: a decision dated after today → 422 DECIDED_IN_FUTURE", r.status === 422 && r.body?.code === "DECIDED_IN_FUTURE", r.body);
+  r = await api(TA, "GET", `${D(R2)}/decision`);
+  ok("review r1 N1 pass: a withdrawn file reopened may be withdrawn again (can.withdraw true, one withdrawal so far)", r.body?.can?.withdraw === true && r.body?.withdrawals === 1, r.body?.can);
+  r = await api(TA, "POST", `${D(R2)}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 1 });
+  ok("review r1 N2 fail: on a reopened file whose positions were all set Not approved, approving 1 → 422 naming 0 of 4 requested positions waiting (never \"requested 0\")",
+    r.status === 422 && r.body?.code === "MORE_THAN_REQUESTED" && /only 0 of this file's 4 requested/.test(r.body?.detail) && !/requested 0/.test(r.body?.detail), r.body);
+  await submit(R4);
+  const p4 = ids(R4);
+  r = await api(TA, "POST", `${D(R4)}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 3, notApprovedPositionIds: [p4[3].toUpperCase()] });
+  ok("break C1 pass: a position id in upper case is the same position (201, the fourth Not approved)", r.status === 201 && positions(R4)[3] === "NOT_APPROVED:-", [r.status, r.body?.code]);
 
   // ---------------------------------------------------------------------------------------------- the read
   r = await api(TA, "GET", `${D(G)}/decision`);

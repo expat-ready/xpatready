@@ -99,12 +99,11 @@ export async function lapseOpenPositions(tx: Tx, caseId: string): Promise<{ notA
   return { notApproved: notApproved.count, lapsed: lapsed.count };
 }
 
-// The case's own close and withdraw (case-close.ts) run these inside their transaction (registered once, at import).
+// The case's own close and withdraw (case-close.ts) run these inside their transaction (registered once, at import);
+// the case's general decision route and its view's `can.decide` leave an LMIA file to its own route (review r1 I2).
 caseCloseHooks.onClose.push(async (tx, caseId) => { await lapseOpenPositions(tx, caseId); });
-caseCloseHooks.beforeDecide.push(async (tx, caseId) => {
-  if (await tx.corpJob.findUnique({ where: { caseId }, select: { id: true } }))
-    conflict("This is an LMIA file: record its decision on the file's Decision step, which also marks its positions.", "USE_LMIA_DECISION");
-});
+caseCloseHooks.ownDecision.push({ owns: async (db, caseId) => !!(await db.corpJob.findUnique({ where: { caseId }, select: { id: true } })),
+  refusal: { detail: "This is an LMIA file: record its decision on the file's Decision step, which also marks its positions.", code: "USE_LMIA_DECISION" } });
 
 @Injectable()
 export class CorporateDecisions {
@@ -126,10 +125,12 @@ export class CorporateDecisions {
    *  before every read of the file's state, so a second writer waits and then reads the first one's result. */
   private async locked(tx: Tx, ctx: StaffContext, id: string, lock = true) {
     if (typeof id !== "string" || !UUID.test(id)) return notFound();
+    // Review r1 I1, break M1: the row is locked BEFORE the case is read, so a withdraw or close that committed while this
+    // request waited is seen here (its status), never an older read.
+    if (lock) await tx.$queryRaw`select id from runtime_case where id = ${id}::uuid and firm_id = ${ctx.firmId}::uuid for update`;
     const scope = await caseScope(tx, ctx);
     const c = await tx.case.findFirst({ where: { AND: [caseScopeWhere(scope), { id, firmId: ctx.firmId }] }, select: { id: true, workspaceId: true, caseNumber: true, status: true, combinationId: true, firmId: true } });
     if (!c) return notFound();
-    if (lock) await tx.$queryRaw`select id from runtime_case where id = ${id}::uuid for update`;
     const f = await factsOf(tx, id);
     if (!f) return notFound();
     return { c, f };
@@ -161,7 +162,9 @@ export class CorporateDecisions {
         positionsRequested: f.job.positionsRequested,
         positions: f.positions.map((p) => ({ id: p.id, sequence: p.sequence, status: p.status, workerPartyId: p.workerPartyId })),
         outcomes: [...DECISION_OUTCOMES], sample: true,
-        can: { submit: open && !f.submitted, decide: open && f.submitted && !d, withdraw: open && !d && !withdrawn },
+        // Review r1 N1: a withdrawn file that was reopened may be withdrawn again (the case's own route allows it).
+        can: { submit: open && !f.submitted, decide: open && f.submitted && !d, withdraw: open && !d },
+        withdrawals: withdrawn,
       };
     });
   }
@@ -171,7 +174,7 @@ export class CorporateDecisions {
     const b = parsed(CorpSubmitBody, body);
     return this.run(async (tx) => {
       const { c, f } = await this.locked(tx, ctx, caseId);
-      if (c.status !== "OPEN") conflict("This file is closed. Reopen it first.", "CASE_CLOSED");
+      if (f.case.status !== "OPEN") conflict("This file is closed. Reopen it first.", "CASE_CLOSED");   // read after the lock
       if (f.submitted) conflict("This file's submission is already recorded.", "ALREADY_SUBMITTED");
       const today = localDate((await readFirmCalendar(tx as never, c.firmId)).zone, new Date());
       if (b.submittedOn > today) refuse("submittedOn", "The submission date cannot be after today.", "SUBMITTED_IN_FUTURE");
@@ -209,10 +212,12 @@ export class CorporateDecisions {
         if (again && again.idempotencyFingerprint !== fingerprint) conflict("This idempotency key was already used for a different decision; nothing was recorded. Use a new key.", "IDEMPOTENCY_KEY_REUSED");
         if (again) return { decision: { id: again.id, outcome: again.outcome, decidedOn: day(again.decidedOn) }, positions: f.positions.map((p) => ({ id: p.id, sequence: p.sequence, status: p.status })), replayed: true };
       }
-      if (c.status !== "OPEN") conflict("This file is closed. Reopen it first.", "CASE_CLOSED");
+      if (f.case.status !== "OPEN") conflict("This file is closed. Reopen it first.", "CASE_CLOSED");   // read after the lock
       if (!f.submitted) conflict("Record the submission first: a decision comes after it (AG-7-33 rule 2).", "NOT_SUBMITTED");
       const earlier = await tx.caseDecision.findFirst({ where: { caseId: c.id, kind: "DECISION" }, select: { recordedAt: true } });
       if (earlier) conflict(`This file already has a decision, recorded ${earlier.recordedAt.toISOString().slice(0, 16).replace("T", " ")} UTC. Nothing was recorded; open the file again to see it.`, "ALREADY_DECIDED");
+      const today = localDate((await readFirmCalendar(tx as never, c.firmId)).zone, new Date());
+      if (b.decidedOn > today) refuse("decidedOn", "The decision date cannot be after today.", "DECIDED_IN_FUTURE");   // break S4
       if (b.decidedOn < day(f.submittedOn ? new Date(`${f.submittedOn}T00:00:00Z`) : new Date(0))) refuse("decidedOn", "The decision date cannot be before the submission date.", "DECIDED_BEFORE_SUBMISSION");
       const filing = await tx.filingRecord.findFirst({ where: { caseId: c.id }, orderBy: { submittedOn: "asc" }, select: { filingId: true } });
       if (b.letterDocumentId) await this.documents(tx, c.id, c.firmId, [b.letterDocumentId], "letterDocumentId");
@@ -222,17 +227,19 @@ export class CorporateDecisions {
       if (b.outcome === "REFUSED") {
         if (b.positionsApproved !== undefined || b.notApprovedPositionIds?.length) refuse("positionsApproved", "A refusal approves no position: leave the positions out.", "REFUSAL_HAS_POSITIONS");
         notApproved = waiting.map((p) => p.id);   // AG-17-85
-      } else {
+      } else if (b.outcome === "APPROVED") {   // break C3: each outcome by name
         const n = b.positionsApproved ?? refuse("positionsApproved", "Give how many positions the letter approves.", "POSITIONS_APPROVED_REQUIRED");
         // BR-9: never more than requested (the job's count and the positions still waiting for the decision).
         if (n > requested || n > f.job.positionsRequested)
-          refuse("positionsApproved", `${n} positions approved, but this file requested ${Math.min(requested, f.job.positionsRequested)}. Approved positions cannot be more than requested.`, "MORE_THAN_REQUESTED");
-        const picked = [...new Set(b.notApprovedPositionIds ?? [])], want = requested - n;
+          refuse("positionsApproved", requested === f.job.positionsRequested
+            ? `${n} positions approved, but this file requested ${requested}. Approved positions cannot be more than requested.`
+            : `${n} positions approved, but only ${requested} of this file's ${f.job.positionsRequested} requested positions are waiting for a decision. Approved positions cannot be more than that.`, "MORE_THAN_REQUESTED");   // review r1 N2
+        const picked = [...new Set((b.notApprovedPositionIds ?? []).map((x) => x.toLowerCase()))], want = requested - n;
         if (picked.length !== want)
           refuse("notApprovedPositionIds", want === 0 ? "Every position is approved: mark none \"Not approved\"." : `Choose the ${want} position${want === 1 ? "" : "s"} marked "Not approved" (${n} of ${requested} approved).`, "CHOOSE_NOT_APPROVED");
         if (picked.some((id) => !waiting.some((p) => p.id === id))) refuse("notApprovedPositionIds", "No such requested position on this file.", "NO_SUCH_POSITION");
         notApproved = picked;
-      }
+      } else return conflict(`The outcome ${String(b.outcome)} is not handled here.`, "OUTCOME_NOT_HANDLED");
       const row = await tx.caseDecision.create({ data: { firmId: c.firmId, caseId: c.id, filingId: filing!.filingId, kind: "DECISION", outcome: b.outcome, decidedOn: new Date(`${b.decidedOn}T00:00:00Z`),
         note: b.note ?? null, recordedBy: `staff:${ctx.staffId}`, idempotencyKey: b.idempotencyKey ?? null, idempotencyFingerprint: b.idempotencyKey ? fingerprint : null } });
       // §6.B: Not approved positions lose their named worker; approved ones become Approved, or Worker assigned when a
