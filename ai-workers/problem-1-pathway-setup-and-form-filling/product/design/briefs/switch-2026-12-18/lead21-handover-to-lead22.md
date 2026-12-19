@@ -737,3 +737,4 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Helpers** (may be wiped again): st.sh and post.sh in the session's scratchpad.
 * Due: 17:45 lanes' on-track lines (#7789, #7732); 18:00 word to the desk; 20:00 cut; 21:00 bug count; R1.82 has no qa proof; PS-1R by Sun 18:00.
 * **New-firm journey (desk, 13:3x):** the tests in #7889 and #7890 do not close the gap together. Brief `night/briefs/2026-12-19-24.md` (NEW-FIRM-JOURNEY), after Monday's take. Until it passes, no row counts as Works for a new firm without such a walk; the Works line keeps its 96-of-110 note.
+* **13:37:** #7886 new head 73afbfb2d3 read, line posted; CI running. #7902 carries #7620's 22 bug rows to main (6665d516fe, CI running) and moves **R1.98 Works to Partial** (Lead 11's ruling), so the Works line becomes 108/110 when it merges; then ask the founder's yes to close #7620. qa owes retests of QA-1390 and QA-1394; QA-1371 to 1374 need a staging walk.
