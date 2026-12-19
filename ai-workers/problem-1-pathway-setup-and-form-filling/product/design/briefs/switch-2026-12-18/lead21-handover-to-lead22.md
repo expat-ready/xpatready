@@ -854,3 +854,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * #7732 and #7789 can go in singly: no shared app file, no cross reference. Film script names neither. #7732 also holds the recording-label fix; spare branch claude/film-demo-label-alone (no PR) asked of the UI-2/UI-3b lane.
 * Desk asked the founder whether both may go in up to Sun 09:00; no answer yet, 20:00 stands (P-1119).
 * Main's r1c red on 46e4a78d17: unstable test (reads tabs once, no wait); 3 repeats and the version before all passed that step. No revert. Monday: wait for the child's tab.
+
+## 18:13 IST, 19 Dec: check lw90
+* Main is green again: full run on 45416b3440 passed, so the 46e4a78d17 red (r1c, unstable test) needs nothing more than Monday's test fix.
+* #7732 at cde96d2254 (pushed 17:47) and #7789 at 7a221efdd8 (17:54): both read in full, lines posted; no red so far. User menu closes by itself at 390 after a page change: its lane measures whether desktop has it too.
+* QA round 16 (branch claude/qa-after-merge-20261219-r16, local copies, not staging): #7890, #7779, #7886, #7889 pass twice. New: QA-1495 Major (a signed-up firm has no web form and no way to make one), QA-1496 Minor (golden copy: payment settings not saved, Start draft refused), QA-1497 Major, film prep (the golden reset keeps invoices and payment settings).
+* Film rule from QA-1497: build the prepared copy fresh on Sunday; never rehearse an invoice on the copy that is filmed. Insert 5.1 is filmed on staging.
+* #7899 at 8f405c4cea: independent review Approve, records-only since the read head, read line posted. Needs: Ready (founder's word), Claude Approvals, founder's merge (pipeline file), after the two film PRs; then the Stripe dry run, each run on the founder's typed yes. It redeploys staging: not Sunday 14:00-22:00.
+* #7896 at 4a84f1c82f: records only since the read head. Make ready after #7732 and #7789 are settled.
