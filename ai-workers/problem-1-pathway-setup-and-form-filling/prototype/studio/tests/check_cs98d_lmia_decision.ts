@@ -1,0 +1,204 @@
+// CS-98d (R1.98; BACKLOG CS-98d; brief night/briefs/2026-12-19-2.md): submit an LMIA file, record its decision, withdraw
+// and close it, API only. Each acceptance line of the row has a pass and a fail; part 1 holds submit and sign-off, the
+// decision with positions approved ≤ requested, Withdraw after a decision, the 403 without agent/case:record-decision,
+// `case.closed` once with reason DECISION or WITHDRAWAL, and a Closed file lapsing its open positions.
+// On an isolated copy, through an in-process app on the copy's database, as tests/check_cs98c_recruitment.ts: PF-4's local
+// sign-in and guard, the case firm door, the Runtime, the corporate feature and the case's own close routes. The rule
+// tables are test fixtures (Sample, made-up codes), never an immigration value. No browser, no model call (US$0).
+//   zsh studio/tools/isolated.sh rt_cs98d 4698 start && tsx studio/tests/check_cs98d_lmia_decision.ts 4698 xr_studio_rt_cs98d
+import "reflect-metadata";
+import { Module } from "@nestjs/common";
+import { APP_GUARD, NestFactory } from "@nestjs/core";
+import { client, recorder } from "./runtime/api.ts";
+
+const PORT = Number(process.argv[2] ?? 4698), DBN = process.argv[3] ?? "xr_studio_rt_cs98d";
+if (PORT === 4400 || DBN === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
+process.env.DATABASE_URL = `postgresql://xr_studio@127.0.0.1:54329/${DBN}`;
+for (const k of ["PLATFORM_IDENTITY", "PLATFORM_ENVIRONMENT", "PLATFORM_SAMPLE_SEED", "PLATFORM_LOCAL_SECRET"]) delete process.env[k];
+const { call: copyCall, sql } = client(PORT, DBN);
+const { ok, summary } = recorder();
+const ins = (q: string) => sql(q).split("\n").map((l) => l.trim()).find((l) => /^[0-9a-f-]{36}$/.test(l)) ?? "";
+
+const comboId = (key: string) => sql(`select c.id from combination c where c.combination_key='${key}' and exists (select 1 from config_release r where r.combination_id=c.id)`);
+if (!comboId("vv.single")) { const l = await copyCall("POST", "/demo/load", { sample: "configured" }, "user-A"); if (l.status >= 300) { console.error("STOP  the configured checkpoint did not load", l.status); process.exit(2); } }
+const VV = comboId("vv.single");
+
+const { ConfigReadGuard, Db, Workspace, Audit } = await import("../api/src/core.ts");
+const { Programs } = await import("../api/src/programs.ts");
+const { Runtime } = await import("../api/src/runtime.ts");
+const { FO_PERSON_PORT } = await import("../ports/fo-person.ts");
+const { foPersonPort } = await import("../api/src/front-office/people/fo-person-port.ts");
+const { fakeEntitlements } = await import("../ports/entitlement.ts");
+const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts");
+const { PlatformClock } = await import("../api/src/platform/identity/port.ts");
+const { LocalIdentity } = await import("../api/src/platform/identity/local.ts");
+const { IDENTITY_PORT, PlatformIdentity } = await import("../api/src/platform/identity/service.ts");
+const { PlatformGuard } = await import("../api/src/platform/identity/guard.ts");
+const { PlatformIdentityController } = await import("../api/src/platform/identity/routes.ts");
+const door = (await import("../api/src/features/case-firm-door.ts")).default;
+const closeFeature = (await import("../api/src/features/case-close.ts")).default;
+const feature = (await import("../api/src/features/case-corporate.ts")).default;
+const { factsOf } = await import("../api/src/case-delivery/corporate/summary.ts");
+const { stepOf } = await import("../api/src/case-delivery/corporate/step.ts");
+
+const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
+const local = new LocalIdentity("cs98d-check-signing-key-0123456789abcdef", () => clock.now());
+@Module({ controllers: [PlatformIdentityController, ...feature.controllers, ...closeFeature.controllers] as never[], providers: [Db, Workspace, Audit, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
+  ...door.providers, { provide: Programs, useValue: { startableMissing: async () => [] } }, Runtime, { provide: FO_PERSON_PORT, useValue: foPersonPort }, ...(feature.providers as never[]), ...closeFeature.providers] as never[] }) class TestApp {}
+const app = await NestFactory.create(TestApp, { logger: process.env.CS98D_LOG ? ["error"] : false, abortOnError: false });
+await app.listen(0, "127.0.0.1");
+const BASE = `http://127.0.0.1:${(app.getHttpServer().address() as { port: number }).port}/api`;
+app.get(Runtime).useEntitlements(fakeEntitlements());
+const db = app.get(Db);
+type Res = { status: number; body: any }; // eslint-disable-line @typescript-eslint/no-explicit-any -- responses read loosely, as in the other checks
+const api = async (token: string | null, method: string, path: string, body?: unknown): Promise<Res> => {
+  const r = await fetch(`${BASE}${path}`, { method, headers: { "content-type": "application/json", connection: "close", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const t = await r.text(); let j: unknown = t; try { j = JSON.parse(t); } catch { /* text */ }
+  return { status: r.status, body: j };
+};
+
+try {
+  await seedSampleFirms(db);
+  const FA = sql(`select id from platform_firm where key = 'sample-firm'`);
+  const W = await app.get(Workspace).id();
+  const tokenOf = async (firmKey: string, actorId: string) => { const r = await api(null, "POST", "/platform/session/local", { firmKey, actorId, secondStep: true }); if (r.status !== 200) throw new Error(`sign-in ${actorId}: ${JSON.stringify(r.body)}`); return r.body.token as string; };
+  const TA = await tokenOf("sample-firm", "user-R"), TO = await tokenOf("sample-firm", "user-O"), TB = await tokenOf("sample-solo", "user-S");
+
+  // ---------------------------------------------------------------------------------------------- fixtures (Sample)
+  const run = Date.now().toString(36), SP = `sp${run}`, K = `cs98d-${run}-hi`;
+  const S = { applies_to: [K], effective_from: "2020-01-01", source_ref: "Sample" };
+  const RULES = [{ key: `cs98d.${run}`, label: "CS-98d fixture rules (Sample)", sha256: "0".repeat(64),
+    wage_thresholds: [{ ...S, region: SP, hourly_cents: 3000, currency: "CAD" }], prevailing_wages: [{ ...S, occupation: "occ.one", region: SP, hourly_cents: 2800 }],
+    advertising: [], validity: [], restrictions: [], reference_lists: [{ ...S, list: "REGION", code: SP, label: `Sample ${SP}`, flags: null }] }];
+  const pw = crypto.randomUUID(), pr = crypto.randomUUID(), HI = crypto.randomUUID();
+  sql(`set session_replication_role = replica;
+    insert into program_def (id, workspace_id, program_node_key, node_kind, label, client_type, created_by) values ('${pw}', '${W}', 'cs98d-${run}-pw', 'PATHWAY', 'Sample corporate (CS-98d)', 'CORPORATE', 'seed'), ('${pr}', '${W}', 'cs98d-${run}-pr', 'PROGRAM', 'Sample LMIA', null, 'seed');
+    update program_def set parent_node_key = 'cs98d-${run}-pw' where id = '${pr}';
+    insert into combination (id, workspace_id, program_def_id, combination_key, label, participants, created_by) values ('${HI}', '${W}', '${pr}', '${K}', 'Sample high', '[]', 'seed');
+    insert into config_release (id, workspace_id, combination_id, version, status, snapshot, sha256, summary, author_id, submitter_id, approver_id, basis, pack_version_id)
+      select gen_random_uuid(), r.workspace_id, '${HI}', 1, r.status, jsonb_set(r.snapshot::jsonb, '{corporate_rules}', '${JSON.stringify(RULES).replace(/'/g, "''")}'::jsonb), r.sha256, r.summary, r.author_id, r.submitter_id, r.approver_id, r.basis, r.pack_version_id
+      from config_release r where r.combination_id = '${VV}' and r.version = (select max(version) from config_release where combination_id = '${VV}')`);
+  const name = `Sample Employer D ${run}`;
+  const co = ins(`insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values (gen_random_uuid(), '${FA}', '${name}', lower('${name}'), 'seed:cs98d', now()) returning id`);
+  sql(`set session_replication_role = replica; insert into fo_conflict_check (id, firm_id, party_kind, company_id, searched_name, result, checked_by) values (gen_random_uuid(), '${FA}', 'COMPANY', '${co}', '${name}', 'NO_CONFLICT', (select id from platform_staff where firm_id = '${FA}' order by created_at limit 1))`);
+  const CA = ins(`set session_replication_role = replica; insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, created_by, fo_company_id, fo_link_pending)
+    values (gen_random_uuid(), '${W}', 'sample-firm', '${FA}', (select coalesce(max(client_number), 0) + 1 from case_client where firm_id = '${FA}'), '${name}', 'COMPANY', 'seed:cs98d', '${co}', false) returning id`);
+  const L = (await api(TA, "POST", `/runtime/clients/${CA}/corporate/locations`, { label: "Head office", address: `1 Sample Street ${run}`, province: SP })).body?.location?.id;
+  let seq = 0;
+  const open = async (positions = 4) => (await api(TA, "POST", `/runtime/clients/${CA}/corporate/lmia-files`, { combinationId: HI, locationId: L, occupationRef: "occ.one", hourlyWageMinor: 3100 + seq++, hoursPerWeek: 40,
+    overtimeRule: "Sample: time and a half after 44 hours", duties: `Sample duties ${seq}`, expectedStart: "2027-06-01", durationMonths: 12, positionsRequested: positions, clientActor: "user-P", workforce: { total: 20, lowWage: 1 } })).body?.case?.id as string;
+  const D = (c: string) => `/runtime/cases/${c}/corporate`;
+  const positions = (c: string) => sql(`select status || ':' || coalesce(worker_party_id::text, '-') from corp_position where case_id = '${c}' order by sequence`).split("\n").filter(Boolean);
+  const ids = (c: string) => sql(`select id from corp_position where case_id = '${c}' order by sequence`).split("\n").filter(Boolean);
+  const count = (q: string) => Number(sql(q));
+  const closedEvents = (c: string) => sql(`select payload->>'reason' from module_event where type = 'case.closed' and subject_id = '${c}' order by seq`).split("\n").filter(Boolean);
+  const audits = (c: string, action: string) => count(`select count(*) from audit_event where entity_key = '${c}' and action = '${action}'`);
+  const stepStored = async (c: string) => { const f = await factsOf(db, c); return f && f.job.currentStep === stepOf(f).step ? f.job.currentStep : `MISMATCH ${f?.job.currentStep}`; };
+  const today = new Date().toISOString().slice(0, 10), yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const submit = (c: string, t = TA, b: Record<string, unknown> = {}) => api(t, "POST", `${D(c)}/submission`, { submittedOn: yesterday, applicationNumber: `SAMPLE-${run}`, confirmWithoutSignOff: true, ...b });
+  const F = await open(), G = await open(), H = await open(), J = await open(), Kf = await open();
+  ok("setup: a Sample corporate combination with fixture rules, a company client, five LMIA files of 4 positions each (201)", [F, G, H, J, Kf].every(Boolean) && positions(F).length === 4, [F, G, H, J, Kf]);
+
+  // ---------------------------------------------------------------------------------------------- submit with sign-off (AG-17-36, AG17-D46)
+  let r = await api(TA, "POST", `${D(F)}/submission`, { submittedOn: yesterday, applicationNumber: `SAMPLE-${run}` });
+  ok("AG17-D46 fail: Submit on a file with no sign-off and no confirmation → 409 SIGN_OFF_MISSING with the one question; nothing recorded",
+    r.status === 409 && r.body?.code === "SIGN_OFF_MISSING" && r.body?.confirm?.field === "confirmWithoutSignOff" && count(`select count(*) from filing_record where case_id = '${F}'`) === 0, r.body);
+  r = await submit(F, TO);
+  ok("AG-17-36 fail: a Case Officer (no agent/case:submit) → 403, nothing recorded", r.status === 403 && count(`select count(*) from filing_record where case_id = '${F}'`) === 0, r.status);
+  r = await submit(F, TA, { submittedOn: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10) });
+  ok("AG-17-36 fail: a submission date after today → 422 SUBMITTED_IN_FUTURE", r.status === 422 && r.body?.code === "SUBMITTED_IN_FUTURE", r.body);
+  r = await submit(F);
+  ok("AG-17-36 / AG17-D46 pass: with the one confirmation → 201, the case's filing record written on one filing, the step Submitted, one audit line with no application number",
+    r.status === 201 && r.body?.submission?.withoutSignOff === true && r.body?.step === "SUBMITTED" && count(`select count(*) from filing_record where case_id = '${F}'`) === 1 && await stepStored(F) === "SUBMITTED"
+      && audits(F, "lmia_file.submitted") === 1 && !sql(`select summary || detail::text from audit_event where entity_key = '${F}' and action = 'lmia_file.submitted'`).includes(`SAMPLE-${run}`), r.body);
+  r = await submit(F);
+  ok("AG-17-36 fail: a second Submit → 409 ALREADY_SUBMITTED, still one record", r.status === 409 && r.body?.code === "ALREADY_SUBMITTED" && count(`select count(*) from filing_record where case_id = '${F}'`) === 1, r.body);
+  r = await submit(G, TB);
+  ok("firm B's staff on firm A's file → 404, never 403", r.status === 404, r.status);
+
+  // ---------------------------------------------------------------------------------------------- the decision (AG-17-39, BR-9)
+  r = await api(TA, "POST", `${D(G)}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 4 });
+  ok("AG-7-33 rule 2 fail: a decision before the submission → 409 NOT_SUBMITTED", r.status === 409 && r.body?.code === "NOT_SUBMITTED", r.body);
+  r = await api(TA, "POST", `${D(F)}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 5 });
+  ok("CS-98d fail (approving 5 of 4 → refused): 422 MORE_THAN_REQUESTED in plain words; positions and decisions unchanged",
+    r.status === 422 && r.body?.code === "MORE_THAN_REQUESTED" && /requested 4/.test(r.body?.detail) && positions(F).every((p) => p.startsWith("REQUESTED:")) && count(`select count(*) from case_decision where case_id = '${F}'`) === 0, r.body);
+  r = await api(TA, "POST", `${D(F)}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 3 });
+  ok("AG-17-39 fail: 3 of 4 approved without choosing the one \"Not approved\" → 422 CHOOSE_NOT_APPROVED (staff choose; never picked for them)", r.status === 422 && r.body?.code === "CHOOSE_NOT_APPROVED", r.body);
+  const pf = ids(F);
+  r = await api(TO, "POST", `${D(F)}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 3, notApprovedPositionIds: [pf[1]] });
+  ok("CS-98d fail (a role without agent/case:record-decision → 403): the Case Officer is refused, nothing recorded", r.status === 403 && count(`select count(*) from case_decision where case_id = '${F}'`) === 0, r.status);
+  r = await api(TA, "POST", `${D(F)}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 3, notApprovedPositionIds: [pf[1]], idempotencyKey: `k-${run}` });
+  ok("CS-98d pass (approving 3 of 4 → 3 APPROVED and 1 NOT_APPROVED): the chosen position Not approved, positions_approved 3, one case_decision row on the file's filing, one audit line, the step Decision",
+    r.status === 201 && JSON.stringify(positions(F)) === JSON.stringify(["APPROVED:-", "NOT_APPROVED:-", "APPROVED:-", "APPROVED:-"]) && r.body?.positionsApproved === 3
+      && sql(`select positions_approved from corp_job where case_id = '${F}'`) === "3" && count(`select count(*) from case_decision where case_id = '${F}' and kind = 'DECISION' and filing_id is not null`) === 1
+      && audits(F, "lmia_file.decision.recorded") === 1 && await stepStored(F) === "DECISION" && sql(`select status from runtime_case where id = '${F}'`) === "OPEN", [r.body, positions(F)]);
+  r = await api(TA, "POST", `${D(F)}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 3, notApprovedPositionIds: [pf[1]], idempotencyKey: `k-${run}` });
+  ok("STANDARDS §4: the same request with the same key again → the first decision (replayed), no second row", r.body?.replayed === true && count(`select count(*) from case_decision where case_id = '${F}'`) === 1, r.body);
+  r = await api(TA, "POST", `${D(F)}/decision`, { outcome: "REFUSED", decidedOn: today });
+  ok("a second decision on a decided file → 409 ALREADY_DECIDED in plain words, still one row", r.status === 409 && r.body?.code === "ALREADY_DECIDED" && count(`select count(*) from case_decision where case_id = '${F}'`) === 1, r.body);
+  const filingF = sql(`select filing_id from filing_record where case_id = '${F}'`);
+  r = await api(TA, "POST", `/runtime/cases/${F}/decisions`, { filingId: filingF, outcome: "REFUSED", decidedOn: today });
+  ok("the case's general decision route on an LMIA file → 409 USE_LMIA_DECISION (it cannot mark positions), nothing written", r.status === 409 && r.body?.code === "USE_LMIA_DECISION" && count(`select count(*) from case_decision where case_id = '${F}'`) === 1, r.body);
+
+  // ---------------------------------------------------------------------------------------------- Withdraw (AG-17-89) and case.closed once
+  r = await api(TA, "POST", `/runtime/cases/${F}/withdraw`, { reason: "Sample: the employer stopped", withdrawnOn: today });
+  ok("CS-98d fail (Withdraw after a decision → refused): 409 HAS_DECISION, the file open, no case.closed", r.status === 409 && r.body?.code === "HAS_DECISION" && sql(`select status from runtime_case where id = '${F}'`) === "OPEN" && closedEvents(F).length === 0, r.body);
+  r = await api(TO, "POST", `/runtime/cases/${H}/withdraw`, { reason: "Sample: the employer stopped", withdrawnOn: today });
+  ok("AG-17-89 fail: Withdraw by a Case Officer (no agent/case:record-decision) → 403", r.status === 403 && sql(`select status from runtime_case where id = '${H}'`) === "OPEN", r.status);
+  // A worker named on one of H's positions before filing (§6.B Requested with worker).
+  const party = sql(`select id from party where firm_id = '${FA}' order by created_at limit 1`), ph = ids(H);
+  sql(`update corp_position set status = 'REQUESTED_WITH_WORKER', worker_party_id = '${party}' where id = '${ph[0]}'`);
+  r = await api(TA, "POST", `/runtime/cases/${H}/withdraw`, { reason: "Sample: the employer stopped", withdrawnOn: today });
+  ok("AG-17-89 / AG-17-85 pass: Withdraw before submission and decision → 200, the file Closed; every Requested position Not approved and the named worker unlinked; the step Closed",
+    r.status === 200 && sql(`select status from runtime_case where id = '${H}'`) === "CLOSED" && positions(H).every((p) => p === "NOT_APPROVED:-") && await stepStored(H) === "CLOSED", [r.body, positions(H)]);
+  ok("CS-98d pass (case.closed written once with reason WITHDRAWAL)", JSON.stringify(closedEvents(H)) === JSON.stringify(["WITHDRAWAL"]), closedEvents(H));
+  r = await api(TA, "POST", `/runtime/cases/${H}/withdraw`, { reason: "Sample: again", withdrawnOn: today });
+  ok("CS-98d fail (case.closed not written twice): a second Withdraw → 409, still one case.closed", r.status === 409 && closedEvents(H).length === 1, [r.body, closedEvents(H)]);
+
+  // ---------------------------------------------------------------------------------------------- a Closed file lapses open positions (AG-17-86)
+  r = await api(TA, "POST", `/runtime/cases/${F}/close`, { reason: "Sample: after-decision work done" });
+  ok("AG-17-86 pass: closing the decided file → its approved positions with no worker's case become Lapsed, the Not approved one stays, the step Closed",
+    r.status === 200 && JSON.stringify(positions(F)) === JSON.stringify(["LAPSED:-", "NOT_APPROVED:-", "LAPSED:-", "LAPSED:-"]) && await stepStored(F) === "CLOSED", [r.body, positions(F)]);
+  ok("CS-98d pass (case.closed written once with reason DECISION)", JSON.stringify(closedEvents(F)) === JSON.stringify(["DECISION"]), closedEvents(F));
+  r = await api(TA, "POST", `/runtime/cases/${F}/close`, { reason: "Sample: again" });
+  ok("CS-98d fail (case.closed not written twice): a second close → 409 CASE_CLOSED, still one case.closed", r.status === 409 && r.body?.code === "CASE_CLOSED" && closedEvents(F).length === 1, [r.body, closedEvents(F)]);
+  r = await api(TA, "POST", `/runtime/cases/${G}/close`, { reason: "Sample: too early" });
+  ok("AG-17-86 fail: an open file with no decision cannot be closed (withdraw it instead): 409 NOT_DECIDED, its positions unchanged", r.status === 409 && r.body?.code === "NOT_DECIDED" && positions(G).every((p) => p === "REQUESTED:-"), r.body);
+
+  // ---------------------------------------------------------------------------------------------- refusal (AG-17-85) and a named worker approved (§6.B)
+  await submit(J);
+  r = await api(TA, "POST", `${D(J)}/decision`, { outcome: "REFUSED", decidedOn: today, positionsApproved: 2 });
+  ok("AG-17-39 fail: a refusal that names positions approved → 422 REFUSAL_HAS_POSITIONS", r.status === 422 && r.body?.code === "REFUSAL_HAS_POSITIONS", r.body);
+  sql(`update corp_position set status = 'REQUESTED_WITH_WORKER', worker_party_id = '${party}' where id = '${ids(J)[2]}'`);
+  r = await api(TA, "POST", `${D(J)}/decision`, { outcome: "REFUSED", decidedOn: today });
+  ok("AG-17-85 pass: a refusal → every Requested position Not approved, the named worker unlinked, positions_approved 0, the file still open",
+    r.status === 201 && positions(J).every((p) => p === "NOT_APPROVED:-") && sql(`select positions_approved from corp_job where case_id = '${J}'`) === "0" && sql(`select status from runtime_case where id = '${J}'`) === "OPEN", [r.body, positions(J)]);
+  await submit(G);
+  const pg = ids(G);
+  sql(`update corp_position set status = 'REQUESTED_WITH_WORKER', worker_party_id = '${party}' where id = '${pg[0]}'`);
+  r = await api(TA, "POST", `${D(G)}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 4, notApprovedPositionIds: [pg[0]] });
+  ok("AG-17-39 fail: all 4 approved yet one marked Not approved → 422 CHOOSE_NOT_APPROVED", r.status === 422 && r.body?.code === "CHOOSE_NOT_APPROVED", r.body);
+  r = await api(TA, "POST", `${D(G)}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 4 });
+  ok("§6.B pass: all 4 approved → the position with a worker named before filing becomes Worker assigned (worker kept), the others Approved",
+    r.status === 201 && JSON.stringify(positions(G)) === JSON.stringify([`WORKER_ASSIGNED:${party}`, "APPROVED:-", "APPROVED:-", "APPROVED:-"]), positions(G));
+
+  // ---------------------------------------------------------------------------------------------- two decisions at the same moment
+  await submit(Kf);
+  const both = await Promise.all([api(TA, "POST", `${D(Kf)}/decision`, { outcome: "APPROVED", decidedOn: today, positionsApproved: 4 }), api(TA, "POST", `${D(Kf)}/decision`, { outcome: "REFUSED", decidedOn: today })]);
+  const st = both.map((x) => x.status).sort();
+  ok("brief: two decisions at the same moment → one wins (201), the other 409 ALREADY_DECIDED in plain words; one decision row",
+    JSON.stringify(st) === JSON.stringify([201, 409]) && both.some((x) => x.body?.code === "ALREADY_DECIDED" && /already has a decision/.test(x.body?.detail)) && count(`select count(*) from case_decision where case_id = '${Kf}'`) === 1, both.map((x) => [x.status, x.body?.code]));
+
+  // ---------------------------------------------------------------------------------------------- the read
+  r = await api(TA, "GET", `${D(G)}/decision`);
+  ok("GET …/corporate/decision: the submission (without sign-off), the decision with 4 approved and what the file allows now (no second decision, no withdraw)",
+    r.status === 200 && r.body?.submission?.withoutSignOff === true && r.body?.decision?.positionsApproved === 4 && r.body?.can?.decide === false && r.body?.can?.withdraw === false && r.body?.sample === true, r.body);
+  r = await api(TB, "GET", `${D(G)}/decision`);
+  ok("GET …/corporate/decision: firm B → 404", r.status === 404, r.status);
+} catch (e) {
+  ok("the check ran to its end without an exception", false, String((e as { stderr?: string }).stderr ?? (e as Error)?.stack ?? e).slice(0, 1500));
+} finally {
+  const failed = summary();
+  await app.close();
+  process.exit(failed ? 1 : 0);
+}

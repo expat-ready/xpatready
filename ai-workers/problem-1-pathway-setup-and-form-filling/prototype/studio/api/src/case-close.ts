@@ -39,6 +39,13 @@ function parsed<S extends z.ZodType>(schema: S, b: unknown): z.infer<S> {
   return invalid(field, i.message);
 }
 
+/** CS-98d: what a case module adds to these acts, inside their transaction, without this file knowing the module (the
+ *  LMIA file's, case-delivery/corporate/decision.ts, registers at import). `onClose` runs after the case row is CLOSED
+ *  (withdraw and close); `beforeDecide` runs before a decision row is written and may refuse. */
+export type CaseCloseHook = (tx: Tx, caseId: string) => Promise<void>;
+export const caseCloseHooks: { onClose: CaseCloseHook[]; beforeDecide: CaseCloseHook[] } = { onClose: [], beforeDecide: [] };
+const runHooks = async (hooks: CaseCloseHook[], tx: Tx, caseId: string) => { for (const h of hooks) await h(tx, caseId); };
+
 const caseView = (c: { id: string; caseNumber: string; status: string; closedAt: Date | null; closedReason: string | null; closeOutcome: string | null; withdrawnAt: Date | null; withdrawReason: string | null; closedFromStageId: string | null }) =>
   ({ id: c.id, caseNumber: c.caseNumber, status: c.status, closedAt: c.closedAt, closedReason: c.closedReason, closeOutcome: c.closeOutcome, withdrawnAt: c.withdrawnAt, withdrawReason: c.withdrawReason, closedFromStageId: c.closedFromStageId });
 
@@ -154,6 +161,7 @@ export class CaseClose {
       const filing = typeof v.filingId === "string" ? c.filings.find((f) => f.id === v.filingId) : undefined;
       if (!filing) return notFound("filing on this case");
       if (!filing.record) conflict("This filing is not recorded as submitted, so it has no decision yet (AG-7-33 rule 2).", "NOT_SUBMITTED");
+      await runHooks(caseCloseHooks.beforeDecide, tx, c.id);   // CS-98d: an LMIA file decides on its own route
       const row = await tx.caseDecision.create({ data: { firmId, caseId: c.id, filingId: filing.id, kind: "DECISION", outcome, decidedOn, note, recordedBy: `staff:${ctx.staffId}`, idempotencyKey: key, idempotencyFingerprint: key ? fingerprint : null } });
       const correction = filing.decisions.length > 0;
       await this.audit(tx, ctx, c, "case.decision.recorded", `Decision ${outcome.toLowerCase()} recorded${correction ? " (a correction: a new row)" : ""}`, { decisionId: row.id, filingId: filing.id, outcome, decidedOn: decidedOn.toISOString().slice(0, 10), correction });
@@ -172,6 +180,7 @@ export class CaseClose {
       const now = new Date(), stage = c.stages[0]?.id ?? null;
       const row = await tx.caseDecision.create({ data: { firmId, caseId: c.id, filingId: null, kind: "WITHDRAWAL", outcome: "WITHDRAWN", decidedOn: on, note: reason, recordedBy: `staff:${ctx.staffId}` } });
       const after = await tx.case.update({ where: { id: c.id }, data: { status: "CLOSED", closedAt: now, closedReason: reason, closeOutcome: "WITHDRAWN", withdrawnAt: now, withdrawReason: reason, closedFromStageId: stage } });
+      await runHooks(caseCloseHooks.onClose, tx, c.id);   // CS-98d: an LMIA file's open positions (AG-17-85, AG-17-86)
       await this.audit(tx, ctx, c, "case.withdrawn", "Withdrawn with a reason; the case is closed", { decisionId: row.id, withdrawnOn: on.toISOString().slice(0, 10), reason, closedFromStage: stage });
       await this.closedEvent(tx, firmId, { caseId: c.id, clientId: c.clientId, clientType, reason: "WITHDRAWAL", outcome: "WITHDRAWN", closedAt: now.toISOString() });
       return { case: caseView(after), withdrawal: { id: row.id, decidedOn: on.toISOString().slice(0, 10) } };
@@ -187,6 +196,7 @@ export class CaseClose {
       if (!c.filings.length || c.filings.some((f) => !f.decisions.length)) conflict("Every filing needs a decision before the case is closed (AG-7-34 rule 2). Before the decision, withdraw the case.", "NOT_DECIDED");
       const now = new Date(), stage = c.stages[0]?.id ?? null;
       const after = await tx.case.update({ where: { id: c.id }, data: { status: "CLOSED", closedAt: now, closedReason: reason, closeOutcome: "CLOSED_BY_STAFF", closedFromStageId: stage } });
+      await runHooks(caseCloseHooks.onClose, tx, c.id);   // CS-98d: an LMIA file's open positions (AG-17-86)
       await this.audit(tx, ctx, c, "case.closed", "Closed by staff with a reason", { closeOutcome: "CLOSED_BY_STAFF", reason, closedFromStage: stage });
       await this.closedEvent(tx, firmId, { caseId: c.id, clientId: c.clientId, clientType, reason: "DECISION", outcome: "CLOSED_BY_STAFF", closedAt: now.toISOString() });
       return { case: caseView(after) };

@@ -5,6 +5,7 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Pu
 import { CaseRead } from "../../core.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "../../platform/identity/keys.ts";
 import { CorporateSetup } from "./setup.ts";
+import { CorporateDecisions } from "./decision.ts";
 
 type R = { platform?: StaffContext };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -68,4 +69,21 @@ export class CorporateFileController {
 
   @Delete("step-override") @PermissionKeys("agent/case:edit")
   automatic(@Req() r: R, @Param("id") id: string) { return this.svc.clearStep(staffOf(r), id); }
+}
+
+// CS-98d part 1 (R1.98): submit an LMIA file and record its decision (decision.ts). Keys agent/case:submit and
+// agent/case:record-decision (no new key); Withdraw and close are the case's own routes (case-close.ts).
+@CaseRead()
+@Controller("api/runtime/cases/:id/corporate")
+export class CorporateDecisionController {
+  constructor(@Inject(CorporateDecisions) private readonly svc: CorporateDecisions) {}
+
+  @Get("decision") @PermissionKeys("agent/case:show")
+  view(@Req() r: R, @Param("id") id: string) { return this.svc.view(staffOf(r), id); }
+
+  @Post("submission") @PermissionKeys("agent/case:submit")
+  submit(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.submit(staffOf(r), idOf(id, "LMIA file"), b); }
+
+  @Post("decision") @PermissionKeys("agent/case:record-decision")
+  decide(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.decide(staffOf(r), idOf(id, "LMIA file"), b); }
 }

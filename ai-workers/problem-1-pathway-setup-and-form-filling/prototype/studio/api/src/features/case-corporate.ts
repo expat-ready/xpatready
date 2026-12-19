@@ -4,7 +4,8 @@
 // CS-98s1a: RECRUITMENT_CLOCK is the real clock, or the demo clock fixture on a local copy started with CLOCK_FIXTURE=on (demo-clock.ts).
 import type { Feature } from "../features.ts";
 import { Db } from "../core.ts";
-import { CorporateClientController, CorporateFileController } from "../case-delivery/corporate/routes.ts";
+import { CorporateClientController, CorporateDecisionController, CorporateFileController } from "../case-delivery/corporate/routes.ts";
+import { CorporateDecisions } from "../case-delivery/corporate/decision.ts";   // CS-98d: submit and decide
 import { CorporateSetup } from "../case-delivery/corporate/setup.ts";
 import { CorporateRecruitment, CorporateRecruitmentController, RECRUITMENT_CLOCK, RECRUITMENT_REMINDERS, RECRUITMENT_RENDER } from "../case-delivery/corporate/recruitment.ts";
 import { RecruitmentReminders } from "../case-delivery/corporate/recruitment-reminders.ts";
@@ -24,6 +25,6 @@ async function reminders(db: Db, jobs: JobPort | null | undefined, clock: ClockP
   return r;
 }
 
-export default { controllers: [CorporateClientController, CorporateFileController, CorporateRecruitmentController],
-  providers: [CorporateSetup, CorporateRecruitment, { provide: RECRUITMENT_CLOCK, useFactory: () => recruitmentClock(systemClock) }, { provide: RECRUITMENT_RENDER, useClass: RecruitmentReportDocuments },
+export default { controllers: [CorporateClientController, CorporateFileController, CorporateRecruitmentController, CorporateDecisionController],
+  providers: [CorporateSetup, CorporateRecruitment, CorporateDecisions, { provide: RECRUITMENT_CLOCK, useFactory: () => recruitmentClock(systemClock) }, { provide: RECRUITMENT_RENDER, useClass: RecruitmentReportDocuments },
     { provide: RECRUITMENT_REMINDERS, useFactory: reminders, inject: [Db, { token: PlatformJobs, optional: true }, RECRUITMENT_CLOCK, { token: CASE_DEADLINE_NOTIFICATIONS, optional: true }] }] } satisfies Feature;
