@@ -4,7 +4,7 @@ Title: runtime: R1.72 SELF-SERVE-CASE-DOOR — a firm's own staff can open a cas
 
 Duplicate check (10:15 IST 19 Dec, origin/main 05a31314a0): no open PR mentions `NO_CASE_USER`; no branch for this row; #7865 (SE-5b) touches other files.
 
-Branch note: the lane's brief named two branches (UI-2, UI-3b), both merged. This new job is on the session's own branch, `claude/affectionate-goodall-62husl`.
+Branch note: the lane's brief named two branches (UI-2, UI-3b), both merged. The plan alone went first on `claude/affectionate-goodall-62husl`; the opener opened it as https://github.com/expat-ready/xpatready/pull/7884, which merged at 10:21 IST with only this file (no app code). The push guard then refused that branch (P-611), and force-push is not allowed, so the work is on this new branch from origin/main 59e64d1878; this file moved with it.
 
 ## The faults (Lead 21, proven on 05a31314a0)
 * **QA-1547 (Blocker).** Four staff doors find the case person by `platform_staff.actor_id`, which only Sample people have (`firms/signup.ts` and an accepted invitation never set it): `openCaseFromOffer` (`case-clients/prospect-won.ts`), `openCaseForClient` (`open-for-client.ts`) answer 409 NO_CASE_USER; a staff upload (`documents/staff-door.ts`) and an LMIA file (`case-delivery/corporate/setup.ts`) are refused the same way.
