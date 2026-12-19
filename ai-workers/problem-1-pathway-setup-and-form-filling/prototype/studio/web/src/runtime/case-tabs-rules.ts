@@ -52,7 +52,7 @@ export const nextTabOf = (key: CaseTabKey): CaseTab | null => (NEXT[key] ? tabOf
 export const TAB_SECTIONS: Record<CaseTabKey, readonly { id: string; label: string }[]> = {
   overview: [{ id: "overview", label: "Summary" }, { id: "stages-h", label: "Stages" }, { id: "gov-steps-h", label: "Government steps" }],
   people: [{ id: "people", label: "People and filings" }, { id: "earlier-facts-h", label: "Earlier facts" }, { id: "own-links", label: "Own links and privacy" }, { id: "agent-view-h", label: "Agent view" }],
-  documents: [{ id: "documents-h", label: "Documents" }, { id: "channels-h", label: "How each form is filed" }, { id: "eligibility", label: "Eligibility" }],
+  documents: [{ id: "documents-h", label: "Documents" }, { id: "channels-h", label: "How each form is filed" }],
   forms: [{ id: "forms-h", label: "Prepare application" }, { id: "readiness-h", label: "Ready to file" }],
   review: [{ id: "review-h", label: "Review" }],
   submission: [{ id: "submission-h", label: "Submission to IRCC" }, { id: "record-tasks-h", label: "Tasks" }, { id: "case-decision-h", label: "Decision and closing" }],

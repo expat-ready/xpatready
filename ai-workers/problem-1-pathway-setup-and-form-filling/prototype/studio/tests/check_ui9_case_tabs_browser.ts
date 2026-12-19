@@ -165,21 +165,22 @@ ok("UI-9 §11.3 (breaker M2): the Documents badge counts the documents the tab s
 await next.locator("[data-slot=button]").focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(700);
 ok("UI-9: its button opens the Forms tab", path(p) === `${here}/forms` && (await current(p)) === "forms", path(p));
 ok("UI-9 (breaker m1): after \"Go to Forms\" by keyboard, focus is on the Forms tab, not lost to the page", await p.evaluate(() => document.activeElement?.getAttribute("data-case-tab")) === "forms", await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
-// Breaker M1: Eligibility's links to an answer line (/cases/:id#a-<subject>-<fact>) land on People at that line.
-await p.goto(`${CASE}/documents`); await waitFor(p, "#eligibility", 30_000);
-await waitFor(p, "[data-case-tab-panel=documents] a[href*='#a-']", 30_000); // Eligibility draws its links once its own read answers
+// Breaker M1: the Documents tab's links to an answer line (/cases/:id#a-<subject>-<fact>, the checklist's "Answer first";
+// Eligibility's card is gone from the case, ELIG-OFF-CASE) land on People at that line.
+await p.goto(`${CASE}/documents`);
+await waitFor(p, "[data-case-tab-panel=documents] a[href*='#a-']", 30_000); // drawn once the checklist's read answers
 const lineLinks = await p.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>("[data-case-tab-panel=documents] a[href*='#a-']")].map((a) => a.getAttribute("href")!));
 // Each link once (at most 6); one line (custody) is not drawn on People at all, which predates UI-9 (breaker M1's note).
 const visits: { id: string; at: string; tab: string | null; top: number | null; h: number; focused: boolean }[] = [];
 for (const href of [...new Set(lineLinks)].slice(0, 6)) {
-  await p.goto(`${CASE}/documents`); await waitFor(p, "#eligibility", 30_000);
+  await p.goto(`${CASE}/documents`); await waitFor(p, `[data-case-tab-panel=documents] a[href="${href}"]`, 30_000);
   await p.locator(`[data-case-tab-panel=documents] a[href="${href}"]`).first().click(); await p.waitForTimeout(2500);
   const lid = decodeURIComponent(href.split("#")[1]);
   const el = await p.evaluate((i) => { const e = document.getElementById(i); return { top: e ? Math.round(e.getBoundingClientRect().top) : null, h: window.innerHeight, focused: !!e && document.activeElement === e }; }, lid);
   visits.push({ id: lid, at: path(p), tab: await current(p), ...el });
 }
 const drawn = visits.filter((v) => v.top !== null);
-ok("UI-9 (breaker M1): every Eligibility link to an answer line opens the People tab", lineLinks.length > 0 && visits.every((v) => v.tab === "people" && v.at.startsWith(`${here}/people`)), visits);
+ok("UI-9 (breaker M1): every Documents link to an answer line opens the People tab", lineLinks.length > 0 && visits.every((v) => v.tab === "people" && v.at.startsWith(`${here}/people`)), visits);
 // C6.4 (a) and its break m5: the Agent view brings the line into view, focuses it, then clears the used address.
 ok("UI-9 (breaker M1): a line People draws is reached: in view and focused", drawn.length > 0 && drawn.every((v) => v.at.startsWith(`${here}/people`) && v.top! >= 0 && v.top! < v.h - 40 && v.focused), drawn);
 await p.goto(CASE); await tabRow(p);
