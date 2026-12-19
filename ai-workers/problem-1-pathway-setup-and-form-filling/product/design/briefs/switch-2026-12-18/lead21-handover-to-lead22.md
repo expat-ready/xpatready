@@ -523,3 +523,12 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Target the desk names:** showcase Sun 20 Dec 20:00 IST (Release 1 for individuals), go or no-go Sun 14:00.
 * **Employer items sized:** `design/r1-employer-items-2026-12-19.md`.
 * **QA-1340 ruled:** judged on staging; a 2-minute look is step 5d of the Maple walk.
+
+## 07:14 IST, 19 Dec (Lead 21)
+* **Merged:** https://github.com/expat-ready/xpatready/pull/7848 (j_19, first nightly fix), https://github.com/expat-ready/xpatready/pull/7849 (round 11 report), and https://github.com/expat-ready/xpatready/pull/7801 (founder-only file; merged 07:01).
+* **AI trust test brief:** `night/briefs/2026-12-19-3.md`. No lane before Mon 21 Dec, no paid run. The founder decides, through the desk: pass marks, who signs, the paid run's price.
+* **Who signs (P-240 against P-541):** recommended: the Lead closes the test keys on official quotes (P-541); P-240's gate for real firms is not loosened; one licensed consultant's signature before the first real client files.
+* **SE-5b** pushed its first commit 49aefed2a0 (reset step e, `demo.ts`, `main.ts`); not finished, not reviewed. Read in full when its PR is up.
+* **Re-score part 1 done:** GJ1, 2, 3, 10, 13 not proven through the screens. Three questions answered on https://github.com/expat-ready/xpatready/pull/7864. Its Maple note is step 5a of the walk.
+* In the queue: https://github.com/expat-ready/xpatready/pull/7792 and https://github.com/expat-ready/xpatready/pull/7852 about 08:10, https://github.com/expat-ready/xpatready/pull/7793 09:07, https://github.com/expat-ready/xpatready/pull/7826 (UI-3b) 09:25, https://github.com/expat-ready/xpatready/pull/7786 (UI-4b) 10:10. https://github.com/expat-ready/xpatready/pull/7779 (UI-10) has a new head, checks running. https://github.com/expat-ready/xpatready/pull/7854 waits for its reviewer.
+* **Staging during Maple (10:00 to 12:00):** UI-4b's estimate is inside it. Ask at 09:30 that nothing deploys then.

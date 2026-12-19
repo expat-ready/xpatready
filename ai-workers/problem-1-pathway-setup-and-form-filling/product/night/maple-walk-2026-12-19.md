@@ -15,6 +15,7 @@ Written by Lead 21, 18 Dec 21:04 IST; updated for the 08:00 page. The desk drive
 | 3 | Confirm, set up the authenticator, sign in | The Owner lands on Home | Stop after 3 tries |
 | 4 | Team, Invite people: 3 staff, roles from the product's list | 3 invites sent; the first email arrives within 5 minutes | Go on with 5b and 5c as the Owner; report the time |
 | 5 | For each invite: open the email, set the password and authenticator | Each person signs in | As step 4 |
+| 5a | As the Owner: save Maple's business address with its province on Plan and billing, **before** the card | Saved | Without it the first invoice carries no tax line (GJ2 step 4) |
 | 5b | As the Owner: free trial, a plan, Stripe checkout with Stripe's published test card | The address holds `cs_test_`; the plan shows Active, the first invoice Paid | Type nothing on an address without `cs_test_`; go on with 5c |
 | 5c | As the Owner: connect Google Calendar and Gmail in Maple's own settings; switch on test-mode client card payments if asked | Both show Connected | Note the words on the screen; Google's own consent page is the founder's if it asks for his sign-in |
 | 5d | QA-1340 look, 2 minutes: sign out on staging, open `/` and `/cases`; then the same in a fresh private window | No case, no list of cases and no stand-in person shows in either. Turns lines 1 and 3 green | Keep a screenshot; the Lead treats it as a Major |
