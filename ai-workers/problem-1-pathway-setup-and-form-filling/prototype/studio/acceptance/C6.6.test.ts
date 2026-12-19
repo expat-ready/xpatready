@@ -84,6 +84,7 @@ await main("C6.6", "Declared answers fill the forms at once, marked by who gave 
       const page = await w.text(p);
       ok(`C6.6-13 pass (QA-301) ${width} px: Prepare application reads "filled from declared and confirmed answers", never "confirmed answers only"`, /filled from declared and confirmed answers/.test(page) && !/confirmed answers only/.test(page));
       ok(`C6.6-14 pass (QA-301) ${width} px: each form says "Declared or confirmed answers for N of M form fields"`, /Declared or confirmed answers for \d+ of \d+ form fields/.test(page) && !/\bConfirmed answers for \d+/.test(page));
+      await p.goto(`/cases/${c.id}/people`); await w.settle(p, "the People tab");   // UI-9: the Agent view and its person tabs are on People
       await p.getByRole("tab", { name: /^Sample Spouse A(?!'s )/ }).click(); await w.settle(p, "the spouse's tab");
       const spouse = await w.text(p);
       ok(`C6.6-15 pass (P-411) ${width} px: the spouse's answers read "Answered by the principal for Sample Spouse A" and "Entered by staff · to confirm"`, /Answered by the principal for Sample Spouse A/.test(spouse) && /Entered by staff · to confirm/.test(spouse));

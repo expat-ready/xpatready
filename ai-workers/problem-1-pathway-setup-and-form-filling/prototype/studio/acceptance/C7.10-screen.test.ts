@@ -39,7 +39,9 @@ await main("C7.10", "Readiness figure by screens (Ready to file and the case hea
     const open = async () => { await page.goto(`/cases/${c.id}/forms`); await w.settle(page, "the case page"); await row().waitFor({ timeout: 20_000 }); };
     // R1.82 (founder P-1095 (2)): the screen shows the state and what blocks it, never a percentage; the API keeps `score`.
     const shown = async () => ({ state: await row().getAttribute("data-figure-state"), text: (await row().innerText()).replace(/\s+/g, " ") });
-    const pill = async () => (await page.locator("[data-case-figure]").innerText()).replace(/\s+/g, " ");
+    // UI-9: the case's chip is on the Overview tab, Ready to file on Forms: read the chip on Overview (by its tab, no reload), then back to Forms.
+    const tabTo = async (key: string) => { await page.locator(`[data-case-tab="${key}"]`).first().click(); await page.locator(`[data-case-tab="${key}"][aria-current=page]`).waitFor({ timeout: 15_000 }); };
+    const pill = async () => { await tabTo("overview"); const t = (await page.locator("[data-case-figure]").innerText()).replace(/\s+/g, " "); await tabTo("forms"); return t; };
 
     await open();
     let s = await shown(), g = fig();
@@ -90,6 +92,7 @@ await main("C7.10", "Readiness figure by screens (Ready to file and the case hea
     await page.locator(`[data-readiness-filing="${fid}"] [data-mark-ready]`).click();
     await page.locator(`[data-readiness-filing="${fid}"][data-status="ready_to_file"]`).waitFor({ timeout: 15_000 });
     await w.settle(page, "after Ready to file");
+    await tabTo("submission");   // UI-9: C8.2's "Record the submission" is on Submission and fees, the next tab
     const record = page.getByRole("button", { name: /Record the submission/ }).first();
     ok("C7.10-s7 pass: the person presses Ready to file; the filing reads Ready to file and the next step, C8.2's \"Record the submission\", is open",
       (await page.locator(`[data-readiness-filing="${fid}"][data-status="ready_to_file"]`).count()) === 1 && (await record.count()) === 1 && await record.isEnabled());

@@ -126,6 +126,8 @@ await main("C6.4", "Documents panel on the case page (screen, 1440 px)", async (
     const answerBy = async (m: { key: string; on: "case" | "person"; subject: string | null }, pick: number, who = wp2!.subject, lineage = wl2!.lineage) => {
       const anchor = `a-${m.on === "case" ? c.caseSubject : m.subject ?? who}-${m.key.replace(/[^a-z0-9_]/gi, "-")}`;
       const link = page.locator(`[data-documents-person="${who}"] [data-waiting-line="${lineage}"] [data-answer-first="${m.key}"]`).first();
+      // UI-9: after an answer the page is on People (the Agent view); the panel's next link is on Documents, reached by its tab (no reload).
+      if (await link.count() && !(await link.isVisible())) { await page.locator('[data-case-tab="documents"]').first().click(); await link.waitFor({ state: "visible", timeout: 10_000 }); }
       if (await link.count()) await link.click(); else await page.evaluate((h) => { window.location.hash = h; }, anchor);
       const row = page.locator(`[id="${anchor}"]`);
       await row.getByRole("button", { name: /^(Add|Edit) / }).click();
