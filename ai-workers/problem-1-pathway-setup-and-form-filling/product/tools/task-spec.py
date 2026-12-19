@@ -9,6 +9,9 @@ row's own cells from BACKLOG.md (its Done when first), then the exact requiremen
 column (Works / Partial / Not built), so no second list is kept. Standard library only, US$0, no network.
 
   python3 -I product/tools/task-spec.py ROW [--out FILE] [--backlog F --decisions F --trace F --requirements DIR]
+The requirement copy is found as trace-requirements.py finds it (--requirements; XR_REQUIREMENTS, passed through; the
+newest domain/requirements-*); with none, the spec names each team id and says its text is in the private copy, and the
+Lead puts that text in the brief (REQUIREMENTS-READER, P-1122).
 Exit 0 written; 1 the row has no Done when or no Source (shape it first); 2 no such row. Test: test_task_spec.py.
 """
 import argparse, pathlib, re, subprocess, sys
