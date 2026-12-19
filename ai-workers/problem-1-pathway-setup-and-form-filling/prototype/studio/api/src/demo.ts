@@ -136,8 +136,11 @@ export async function storedReadingProblem(db: Pick<Db, "formEdition" | "sourceA
 /** SE-5b (Lead 21 on #7865): the Visitor visa's listed official files (samples/wave1.json) not attached to its draft. A
  *  six loaded where no reader was installed leaves its draft without them (the intake reads each file it takes in). */
 export async function lackingSources(db: Pick<Db, "sourceAttachment">, combinationId: string, key = "vv.single"): Promise<string[]> {
-  const had = new Set((await db.sourceAttachment.findMany({ where: { combinationId, officialFile: { not: null } }, select: { officialFile: true } })).map((a) => a.officialFile));
-  return listedSources(key).filter((f) => !had.has(f));
+  // by the official file's own SHA-256 (the manifest's), so a guide the intake stored under another name counts too
+  const sha = new Map((JSON.parse(readFileSync(join(SOLUTION, "official-sources", "ircc", "manifest.json"), "utf8")).items as { file: string; sha256: string }[]).map((i) => [i.file, i.sha256]));
+  const att = await db.sourceAttachment.findMany({ where: { combinationId }, select: { officialFile: true, sha256: true } });
+  const files = new Set(att.map((a) => a.officialFile)), shas = new Set(att.map((a) => a.sha256));
+  return listedSources(key).filter((f) => !files.has(f) && !shas.has(sha.get(f) ?? "-"));
 }
 
 export async function undecidedWork(db: Pick<Db, "libraryChange">, workspaceId: string, own?: string): Promise<string[]> {
