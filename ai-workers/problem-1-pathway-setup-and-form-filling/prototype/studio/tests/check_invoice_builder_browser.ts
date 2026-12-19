@@ -138,6 +138,10 @@ try {
   await s.locator(`[data-builder-hit="Client B ${NAME}"]`).click();
   await s.waitForTimeout(200);
   ok("INVOICE-BUILDER K pass (review Nit 3): after a client is picked, the focus is on its Change button, not lost", await s.evaluate(() => document.activeElement?.hasAttribute("data-builder-party-change") ?? false));
+  await s.keyboard.press("Enter"); await s.waitForTimeout(200);
+  const backInSearch = await s.evaluate(() => document.activeElement?.hasAttribute("data-builder-search") ?? false);
+  ok("INVOICE-BUILDER K pass (re-check N3): Enter on Change puts the focus back in the Bill to search", backInSearch);
+  await s.locator("[data-builder-search]").fill(NAME); await s.locator(`[data-builder-hit="Client B ${NAME}"]`).click();
   const before = drafts();
   await s.locator("[data-new-invoice-create]").dblclick();
   const D1 = await detail(s);
@@ -230,6 +234,11 @@ try {
   const bigWords = await s.locator("[data-add-line]").innerText();
   ok("INVOICE-BUILDER B4 fail (break m3): a unit amount over 21,474,836.47 is refused in amounts, not cents, and adds no line",
     /At most 21,474,836\.47\./.test(bigWords) && Number(sql(`select count(*) from money_invoice_line where invoice_id = '${D2}'`)) === linesBefore, bigWords.slice(0, 300));
+  await s.locator("[data-line-quantity]").fill("2"); await s.locator("[data-line-unit]").fill("20000000.00"); await s.locator("[data-line-add]").click();
+  await s.locator("[data-add-line-problem]").waitFor({ timeout: 20_000 });
+  const overWords = await s.locator("[data-add-line]").innerText();
+  ok("INVOICE-BUILDER B4 fail (re-review Nit A, re-check N1/N2): 2 × 20,000,000.00 is refused with the server's reason, never the unit limit the amount does not break, no toast, no line",
+    !/At most 21,474,836\.47/.test(overWords) && (await s.locator("[role=status], [role=alert]").filter({ hasText: "Line not added:" }).count()) === 0 && Number(sql(`select count(*) from money_invoice_line where invoice_id = '${D2}'`)) === linesBefore, overWords.slice(0, 300));
 
   // ---------------------------------------------------------------------------------------------- K: 390 px
   const m = await tab(TOWNER, 390); await list(m);

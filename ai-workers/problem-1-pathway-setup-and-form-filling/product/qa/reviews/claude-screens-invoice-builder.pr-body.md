@@ -17,13 +17,15 @@ Title: screens: R1.56 INVOICE-BUILDER — staff make an invoice on screen: New i
 
 **Deviation, with the reason (never silently).** The brief's panel has "Start from retainer" when one is signed. The party search (`PartyHit`) carries no retainer, and there is no read from a client to their retainers (only `prospects/:id/retainers`). So "Start from retainer" starts from the signed retainer's own page, which already holds its id. Picking a client in the panel starts a typed draft. A missing server field is a question, not an invention (brief): see Question 1.
 
-**Review and break answers (head after 7ee662e6ef).** Fresh reviewer: Changes (`screens/INVOICE-BUILDER/review.md`, journey 8/10). Breaker: 1 Major, 7 Minor (`screens/INVOICE-BUILDER/break-report.md`). All fixed here:
+**Review and break answers (round 1 on 7ee662e6ef, round 2 on 7322946936).** Round 2: reviewer Approve (0 Important, 2 Nit, journey 9/10); breaker M1 and m1, m3-m7 fixed, m2 partly, 4 new Minor; all fixed below. Fresh reviewer: Changes (`screens/INVOICE-BUILDER/review.md`, journey 8/10). Breaker: 1 Major, 7 Minor (`screens/INVOICE-BUILDER/break-report.md`). All fixed here:
 * Review I1: the deposit row's words follow the trust state. While trust shows: "request it from trust instead", with a link to the client's Money page. Otherwise: billed after the work as a typed Fee line.
 * Review I2: the check makes the firm tax-registered; a Taxable Fee gets tax, an unticked Fee and a Government fee get none, and the page's total is the server's.
 * Break M1 (Major): opened from a retainer, the panel always sends the retainer id and never starts a typed draft for its signer. Start draft is off unless the retainer is signed; the words point to New invoice on Invoices, which lists clients only. The check proves no invoice is made for a prospect signer.
 * Break m1: an unsigned retainer's words follow its state (withdrawn, declined, expired, signed by the client only); no box to untick.
-* Break m2: a refused line is also said in a toast, so the words stay when the form closes (draft issued in another tab).
-* Break m3: a unit amount over the server's limit is refused here as "At most 21,474,836.47.", and the server's own refusal shows the same words.
+* Break m2 (re-check N2): only when a refusal closes the form (draft issued in another tab) are its words also said in a toast, and the focus goes to the invoice's heading; a refusal shown in place gets no toast (QA-286).
+* Break m3: a unit amount over the server's limit is refused here as "At most 21,474,836.47."; any other server refusal on the amount (quantity × unit over the limit) shows the server's own words at the field (re-review Nit A).
+* Re-check N3: Enter on Change puts the focus back in the Bill to search. N4: an unsigned retainer's words no longer send a prospect to a search that lists clients only ("for a client only (a prospect is billed once won)"). N1 is Nit A above.
+* Re-review Nit B: the deposit row's words wait for the trust answer, so a firm with trust on never sees the trust-off words first.
 * Break m4: a description the API refuses shows the API's words at the field.
 * Break m5 / review Nit 3: after a client is picked, the focus moves to its Change button.
 * Break m6: Taxable says "when your firm is registered for tax".
@@ -37,7 +39,7 @@ Title: screens: R1.56 INVOICE-BUILDER — staff make an invoice on screen: New i
 3. **The server's create does not check that the person is a won client** (`drafts.ts`, main's own). The screens no longer reach it (M1 above), but the API alone would make a draft for a prospect. A server row, or is the screen rule enough for R1?
 
 **Checks and results** (this cloud copy, 19 Dec, isolated copy on port 4771):
-* `tests/check_invoice_builder_browser.ts`: 24/24 on the fixed head (19/19 before the fixes). Each Done-when item has a pass and a fail line:
+* `tests/check_invoice_builder_browser.ts`: 26/26 on the fixed head (19/19 before the fixes, 24/24 at 7322946936). Each Done-when item has a pass and a fail line:
   * B1: the Owner sees New invoice; a Sales/Intake person does not (and the API says 403).
   * B2: a client is found; a prospect that is not won is not.
   * B3: Start draft opens the draft; a double click makes one draft.

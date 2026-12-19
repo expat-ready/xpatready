@@ -38,8 +38,8 @@ export function NewInvoicePanel({ open, onOpenChange, retainerId, returnFocus }:
   const [typed, setTyped] = React.useState(""), [term, setTerm] = React.useState(""), [party, setParty] = React.useState<PartyHit | null>(null);
   const [currency, setCurrency] = React.useState<"CAD" | "USD">("CAD");
   const [problem, setProblem] = React.useState<string | null>(null), [partyError, setPartyError] = React.useState<string | null>(null), [busy, setBusy] = React.useState(false);
-  const sending = React.useRef(false), change = React.useRef<HTMLButtonElement>(null);
-  const trust = useShortfall(open && !!retainerId);   // succeeds only while trust shows (FO-7v), the Money menu's own probe
+  const sending = React.useRef(false), change = React.useRef<HTMLButtonElement>(null), search = React.useRef<HTMLInputElement>(null);   // re-check N3: Change puts the focus back in the search
+  const trust = useShortfall(open && !!retainerId);   // succeeds only while trust shows (FO-7v), the Money menu's own probe; the deposit words wait for its answer (re-review Nit B)
   React.useEffect(() => { const t = setTimeout(() => setTerm(typed.trim()), 250); return () => clearTimeout(t); }, [typed]);
   const ret = useQuery({ queryKey: ["fo", "money", "builder-retainer", token, retainerId], enabled: open && !!token && !!retainerId, retry: false,
     queryFn: async () => RetainerRead.parse(await staffApi(`/front-office/retainers/${encodeURIComponent(retainerId!)}`)) });
@@ -79,13 +79,13 @@ export function NewInvoicePanel({ open, onOpenChange, retainerId, returnFocus }:
             : !r ? <p className="text-sm text-text-muted" role="status">Reading the retainer…</p> : (
               <>
                 <div className="text-sm"><span className="text-xs font-medium text-text-muted">Bill to</span><p className="font-medium [overflow-wrap:anywhere]" data-builder-client>{clientName} <span className="text-xs font-normal text-text-muted">(as named on the retainer)</span></p>{r.prospect ? <p className="text-xs text-text-muted">From prospect {r.prospect.number}</p> : null}</div>
-                {!signed ? <Notice tone="warn" title={UNSIGNED_TITLE[r.status] ?? "This retainer isn't signed"}><span data-builder-unsigned={r.status}>{UNSIGNED_WORDS[r.status] ?? "Its fees can be billed from it only once it is signed."} To bill this client now, use New invoice on Invoices: it lists clients only.</span></Notice> : (
+                {!signed ? <Notice tone="warn" title={UNSIGNED_TITLE[r.status] ?? "This retainer isn't signed"}><span data-builder-unsigned={r.status}>{UNSIGNED_WORDS[r.status] ?? "Its fees can be billed from it only once it is signed."} A typed invoice is started from New invoice on Invoices, for a client only (a prospect is billed once won).</span></Notice> : (
                   <>
                     <p className="text-sm" data-builder-from-retainer>The draft starts from this signed retainer: its fee rows with an amount not billed yet become the first lines, in CAD. A deposit row is never copied. You can add typed lines on the draft.</p>
                     <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-sm" aria-label="The retainer's fee rows" data-builder-fees>
                       {fees.map((f, i) => (
                         <li key={i} className="flex flex-wrap justify-between gap-2 px-3 py-2" data-builder-fee={f.when}>
-                          <span className="[overflow-wrap:anywhere]">{f.label}{f.when === "ON_SIGNING" ? <DepositWords trustShows={trust.isSuccess} party={retainerClient} /> : null}</span>
+                          <span className="[overflow-wrap:anywhere]">{f.label}{f.when === "ON_SIGNING" && !trust.isPending ? <DepositWords trustShows={trust.isSuccess} party={retainerClient} /> : null}</span>
                           <span className="tabular-nums">{f.amountMinor === null ? "No amount" : money(Number(f.amountMinor), f.currency)}</span>
                         </li>
                       ))}
@@ -100,9 +100,9 @@ export function NewInvoicePanel({ open, onOpenChange, retainerId, returnFocus }:
               {party ? (
                 <div className="flex min-h-9 flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-1.5 text-sm" data-builder-party={party.kind}>
                   <span className="font-medium [overflow-wrap:anywhere]">{party.name}<span className="ml-1 text-xs font-normal text-text-muted">{party.kind === "COMPANY" ? "Company" : "Person"}</span></span>
-                  <Button ref={change} type="button" variant="link" size="sm" onClick={() => { setParty(null); setTyped(""); }} data-builder-party-change>Change</Button>
+                  <Button ref={change} type="button" variant="link" size="sm" onClick={() => { setParty(null); setTyped(""); requestAnimationFrame(() => search.current?.focus()); }} data-builder-party-change>Change</Button>
                 </div>
-              ) : <Input value={typed} onChange={(e) => { setTyped(e.target.value); setPartyError(null); }} placeholder="Type 2 letters of the name" autoComplete="off" data-builder-search />}
+              ) : <Input ref={search} value={typed} onChange={(e) => { setTyped(e.target.value); setPartyError(null); }} placeholder="Type 2 letters of the name" autoComplete="off" data-builder-search />}
             </Field>
             {!party && term.length >= 2 ? (
               hits.isError ? <p className="text-sm text-danger" data-builder-search-error>{hits.error instanceof StaffApiError ? hits.error.message : "Could not search. Try again."}</p>

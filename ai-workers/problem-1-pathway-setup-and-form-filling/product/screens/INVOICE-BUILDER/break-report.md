@@ -54,3 +54,27 @@ Breaker: a qa agent that did not build the screen, 19 Dec 2026. Isolated copy ht
 * Layout: no sideways scroll on the detail page or the panel at 390, 512, 640 (1280 at 200 %) and 1024 px; Start draft stays visible. No page errors in any run.
 
 Count: 1 Major, 7 Minor.
+
+## Re-check on 7322946936 (19 Dec 2026)
+
+Same copy (http://localhost:4771, db `xr_studio_invbuild`), not restarted, no full check run at the same time. user-F (Admin), same Sample fixtures. Retainer states DECLINED, EXPIRED, CLIENT_SIGNED, VIEWED and DRAFT were set on the SENT fixture by SQL (replica mode) one at a time, then put back to SENT (checked). Scripts and screenshots are in the session scratchpad only.
+
+**Earlier findings**
+* **M1 fixed.** `?retainer=<SENT retainer, prospect signer>`: no checkbox. Start draft is disabled. A forced triple click, Tab to every control with Enter and Space, and a direct `requestSubmit()` on the form all made no request: the prospect's drafts stayed at 3, there was no problem notice and the URL did not change. `create()` returns early when `retainerId && !fromRetainer` (`new-invoice.tsx`), and a retainer start always sends `retainerId`. One gap is left, and it is not this screen's: the server's create still accepts `{personId:<prospect>}` (PR Question 3). A SIGNED retainer with a not-won signer can be made only with SQL, because signing wins the prospect (`retainers/service.ts:777`, `on-signing-completed.ts`).
+* **m1 fixed.** The words follow the state: withdrawn, declined and expired say "Nothing can be billed from it". CLIENT_SIGNED says the client has signed, waiting on the firm. SENT, VIEWED and DRAFT say "only once it is signed". There is no box, and Start draft is disabled in every one.
+* **m2 partly fixed.** A toast now says "Line not added: This invoice is issued: it can't be edited. Use a credit note. Nothing was saved." and stays about 9 s. Focus still falls to `BODY` once the form unmounts, and the typed "Late line" is lost without a trace once the toast goes (`add-line.tsx:45`). Minor.
+* **m3 fixed.** `21474836.48` is refused before the round trip: "At most 21,474,836.47.", with focus on Unit amount. `21474836.47` is accepted. (But see N1.)
+* **m4 fixed.** A tab in the description: the field and the notice both say "One line, no tabs or control characters."
+* **m5 fixed.** Tab to the hit, then Enter: focus moves to **Change**. (But see N3.)
+* **m6 fixed (in words).** The label now says "…, when your firm is registered for tax".
+* **m7 fixed.** Bill to reads "Retainer client SIGNED (as named on the retainer)".
+
+**New findings**
+* **N1 (Minor): the unit amount field states a limit that the typed amount does not break.** Quantity `2` × Unit `20000000`, Add line. Expected: the field error (if any) is about the line's amount, or sits at Quantity. Actual: the notice gives the server's good words ("The line's amount (quantity × unit amount) is more than one line can hold…"), but Unit amount turns red with "At most 21,474,836.47." while it holds 20,000,000. The same happens with 1000 × 30,000. Cause: the server puts its product refusal on `unitMinor` (`api/…/drafts.ts:131`), and the m3 fix maps any `unitMinor` refusal to `UNIT_TOO_BIG` (`add-line.tsx:41`). Screenshot: scratchpad `r-detail-512.png`.
+* **N2 (Minor): every field refusal is now said three times, and the toasts pile up.** The m2 fix toasts on every `StaffApiError` (`add-line.tsx:43`), including the 422s already shown in the notice and at the field. After three refusals the toaster held two identical "line's amount" toasts plus the tab one, each for 9 s. The house rule says a refusal shown in place gets no toast repeating it (`web/src/lib/api.ts:172-173`, `errorsInPlace`, QA-286/QA-297). Only the refusal that closes the form (issued or no longer editable) needs the toast.
+* **N3 (Minor): pressing Change loses focus.** After the m5 fix moves focus to Change, Enter on it unmounts the button, and focus falls to the dialog `DIV` instead of the Bill to search box (`new-invoice.tsx:103`, with no focus move). This is the same class as m5, in the other direction.
+* **N4 (Minor): the unsigned-retainer notice sends a prospect's retainer to a search that will not find them.** For a prospect signer it says "To bill this client now, use New invoice on Invoices: it lists clients only." (`new-invoice.tsx:82`). The person is not a client and does not appear there, so the advice is a dead end. When `r.prospect` is set and not won, it should not invite billing.
+
+**What held (new code):** double click on Add line on a refused line sends one request and gives one toast (0 lines stored). `21474836.47` × 1 is stored. With the new, longer words: no sideways scroll on the panel or the detail page at 512, 640 (1280 at 200 %) and 1024 px. No page errors in any run. A signed retainer's panel still offers Start draft, with the deposit words for trust off.
+
+Count on 7322946936: 0 Major; earlier m2 still partly open; 4 new Minor (N1-N4).

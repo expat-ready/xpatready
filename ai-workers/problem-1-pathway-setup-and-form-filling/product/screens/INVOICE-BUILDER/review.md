@@ -95,3 +95,49 @@ BIC-01 to 03: N/A. BIC-04 Met: field errors, and 0 allowed as an amount. BIC-05 
 Journey test: `journey-test-reviewer-2026-12-19.md`, **8/10**, pass.
 
 Reviewer: Changes 7ee662e6ef8fa5a3754c2d9ebed2ede373af55c4
+
+## Re-review on 7322946936 (19 Dec 2026, fresh reviewer, head 7322946936916683a9162ee43b16793a60b77486; round 2)
+
+**0 Important, 2 Nit, 1 Pre-existing**
+
+**Verdict: Approve.** I read the whole diff `git diff origin/main...HEAD`, with the round's diff `7ee662e6ef..7322946936` read line by line. Both round-1 Important findings are fixed and tested. Break M1 is closed on the screen. This is a risky PR (money), so each Important needed to be fixed first (REVIEW.md §5): both are.
+
+### Evidence on this head
+* Row check `check_invoice_builder_browser.ts 4771 xr_studio_invbuild`: **24/24** (my run). Its readings, with the firm now registered for tax:
+  * a taxable Fee of 2 × 100.00 has rate 130000 ppm and tax 26.00;
+  * an unticked Fee has rate 0 and tax 0, and the Government fee has 0;
+  * the invoice's tax equals the taxable line's tax, and the total shown equals the read's total.
+* My own probe (scratch script, Sample client on :4771; it left one extra Sample draft in `xr_studio_invbuild`): 3 × 10,000,000.00 on a draft. The API answers 422 with field `unitMinor`, saying "The line's amount (quantity × unit amount) is more than one line can hold". The screen's notice shows those words. The Unit amount field shows "At most 21,474,836.47." (Nit A).
+* Server reading for M1:
+  * The retainer panel now sends `retainerId` every time, and Start draft is disabled unless the status is SIGNED or SIGNED_OFFLINE (`new-invoice.tsx:51,58,63,74`). So `retainerRows` (`drafts.ts:293-298`) always runs: this firm, kind RETAINER, signer equal to the party, and signed.
+  * In the product's own flows, signing wins the prospect: `on-signing-completed.ts:20` electronically, `retainers/service.ts:777` on paper. An Individual retainer's signer is the prospect's subject (`service.ts:372`), and a Corporate retainer bills the company. So a signed retainer's party is a won client. Only SQL-made fixtures (the break report's) reach a signed retainer with a signer who is not won. That gap is the server's (Pre-existing 4).
+
+### Earlier findings
+| Finding | Status | Where |
+|---|---|---|
+| Important 1 (deposit words) | Fixed | `new-invoice.tsx:127-132`. While trust shows: "This row is a deposit: request it from trust instead", with a link to `/money/parties/person/:id` (route `client-money/routes.tsx:26`). Otherwise: "Bill it after the work as a typed Fee line". The check covers both, with trust stubbed on. |
+| Important 2 (tax not proven) | Fixed | `check:56-59,157-170`. Tax is registered and restored in `finally`. Taxed > 0, unticked 0, government 0, and the total shown is the server's. |
+| Nit 1 | Fixed | `new-invoice.tsx:84`: "fee rows with an amount not billed yet". |
+| Nit 2 / break m1 | Fixed | No checkbox. Disabled unless signed. The words follow the status (`:27-31,82`). |
+| Nit 3 / break m5 | Fixed | Focus moves to Change (`:112`). The check asserts it. |
+| Break M1 | Fixed on the screen | See above. The check proves that an unsigned retainer with a prospect as signer makes 0 drafts. |
+| Break m2 | Fixed | A toast keeps the words after the form unmounts (`add-line.tsx:175`). |
+| Break m3 | Fixed for a typed unit over the limit (`contract.ts:343-350`, tested). The server mapping it added is Nit A. | |
+| Break m4 | Fixed | The API's own message shows at Description (`add-line.tsx:172`). |
+| Break m6, m7 | Fixed | Words at `add-line.tsx:196` and `new-invoice.tsx:81`. |
+| Pre-existing 1-3 | Still main's own | Named in the PR body as not this row's. |
+
+### New findings (only in the round's diff)
+**Nit A:** `add-line.tsx:172`. Bug class: field and notice give different words (the same class as break m4, added by the m3 fix). Any server refusal on `unitMinor` is shown at the field as `UNIT_TOO_BIG` ("At most 21,474,836.47."). But the server also names `unitMinor` when **quantity × unit** is over the limit (`drafts.ts:131`). So a unit of 10,000,000.00 is told "At most 21,474,836.47.", while the notice gives the real reason. Nothing is saved, so no money is wrong. Fix: at the field, show the API's message for `unitMinor` (`x.message` when `u2`), and keep `UNIT_TOO_BIG` for the client-side check only.
+
+**Nit B:** `new-invoice.tsx:88`. Bug class: a pending read is shown as "no". `trustShows={trust.isSuccess}` is false while the shortfall probe is still loading. So for a moment a trust-on firm sees the trust-off words ("Bill it after the work as a typed Fee line"), then the words change. Fix: render the deposit hint only once `trust.isSuccess || trust.isError`, and show nothing (or "Checking…") while it is pending.
+
+**Pre-existing 4:** `api/src/client-money/invoices/drafts.ts` create (the typed path, and `retainerRows` at `:293`). Bug class: a server rule enforced only by the screen. Neither path checks that the party is won, so `POST …/money/invoices {personId:<prospect>}` answers 201 (break report M1, by API). The screens no longer reach it (above). The PR's Question 3 names it for the tech lead, as a server row.
+
+### Journey (reviewer role)
+The row's 24 scripted steps passed on this head, plus my own overflow probe. The earlier walk (`journey-test-reviewer-2026-12-19.md`, 8/10) lost points on the deposit dead end and on unproven tax, and both are fixed. On this head: **9/10**, pass. The point held back is the brief wrong-words flash (Nit B). No new report file: by the caller's instruction, this section is the only file written.
+
+### Could not check (unchanged)
+A real screen reader; an intended user's own walk (D17, D20); the live Stripe rail.
+
+Reviewer: Approve 7322946936916683a9162ee43b16793a60b77486

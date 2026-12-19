@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError } from "@/modules/platform/session";
-import { KIND_WORD, LINE_KINDS, lineBody, money, quantityOf, unitOf, UNIT_TOO_BIG, type Line } from "./contract";
+import { KIND_WORD, LINE_KINDS, lineBody, money, quantityOf, unitOf, type Line } from "./contract";
 
 type Errors = { description?: string; quantity?: string; unit?: string };
 
@@ -18,7 +18,7 @@ export function AddLine({ invoiceId, currency }: { invoiceId: string; currency: 
   const [kind, setKind] = React.useState<Line["kind"]>("FEE"), [description, setDescription] = React.useState(""), [quantity, setQuantity] = React.useState("1");
   const [unit, setUnit] = React.useState(""), [taxable, setTaxable] = React.useState(true);
   const [errors, setErrors] = React.useState<Errors>({}), [problem, setProblem] = React.useState<string | null>(null), [busy, setBusy] = React.useState(false);
-  const sending = React.useRef(false), first = React.useRef<HTMLSelectElement>(null);
+  const sending = React.useRef(false), first = React.useRef<HTMLSelectElement>(null), form = React.useRef<HTMLFormElement>(null);
   const gov = kind === "GOVERNMENT_FEE";
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,19 +35,21 @@ export function AddLine({ invoiceId, currency }: { invoiceId: string; currency: 
       first.current?.focus();
     } catch (x) {
       if (x instanceof StaffApiError) {
-        // break m3/m4: a field the API names gets plain words (its own message for a description, the limit as an amount)
+        // break m4: a field the API names shows the API's own words (a unit over the limit is caught here first, break m3)
         const d = x.field("description"), q2 = x.field("quantity"), u2 = x.field("unitMinor");
-        setErrors({ description: d ? x.message : undefined, quantity: q2 ?? undefined, unit: u2 ? UNIT_TOO_BIG : undefined });
+        setErrors({ description: d ? x.message : undefined, quantity: q2 ?? undefined, unit: u2 ? x.message : undefined });   // re-review Nit A: the server's reason (e.g. quantity × unit over the limit)
         setProblem(x.message);
-        // break m2: a refusal can close this form (the draft was issued in another tab), so it is also said in a toast
-        toast.push({ tone: "danger", text: `Line not added: ${x.message}` });
-      } else { setProblem("Nothing was saved. Please try again."); toast.push({ tone: "danger", text: "Line not added: nothing was saved. Please try again." }); }
+      } else setProblem("Nothing was saved. Please try again.");
       await qc.invalidateQueries({ queryKey: ["fo", "money"] });   // a refusal may mean the draft changed (issued in another tab)
+      // break m2 (re-check N2): only when the refusal closed this form (the draft was issued in another tab) are its words
+      // also said in a toast, and the focus goes to the page's heading; a refusal shown in place gets no toast (QA-286)
+      const words = x instanceof StaffApiError ? x.message : "nothing was saved. Please try again.";
+      requestAnimationFrame(() => { if (!form.current?.isConnected) { toast.push({ tone: "danger", text: `Line not added: ${words}` }); document.querySelector<HTMLElement>("h1[tabindex]")?.focus(); } });
     } finally { sending.current = false; setBusy(false); }
   };
   const u = unitOf(unit), q = quantityOf(quantity);
   return (
-    <form id="add-line-form" aria-labelledby="add-line-h" className="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4" noValidate onSubmit={(e) => void add(e)} data-add-line>
+    <form ref={form} id="add-line-form" aria-labelledby="add-line-h" className="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4" noValidate onSubmit={(e) => void add(e)} data-add-line>
       <h3 id="add-line-h" className="text-base font-semibold">Add a line</h3>
       {problem ? <Notice tone="danger" title="Line not added"><span data-add-line-problem>{problem}</span></Notice> : null}
       <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
