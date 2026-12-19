@@ -472,3 +472,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **https://github.com/expat-ready/xpatready/pull/7848 (j_19's test fix)** open and ready: fails 23/24 on main three times without the fix, passes 24/24 twice with it. Diff read by the Lead. Its reviewer's verdict still has to be posted in the gate's form ("Reviewer: Approve <head>" on the first line); asked of its lane.
 * https://github.com/expat-ready/xpatready/pull/7786 (UI-4b): full run red in parts 3, 4, 8, 14, 23. Its lane found tests written for the old phone menu rows (check_adopt05, check_corp_nav, check_ui1b_crumbs) and is updating them; a fresh review of the new head is needed.
 * https://github.com/expat-ready/xpatready/pull/7779 (UI-10): 9 checks running, none red. https://github.com/expat-ready/xpatready/pull/7826 (UI-3b): in the queue, ~06:25.
+
+## 06:01 IST, 19 Dec (Lead 21), from desk 7's reading of the logs
+* **https://github.com/expat-ready/xpatready/pull/7826 (UI-3b) fails batch 7847** in three parts, each twice: check_ui3b_leads_shell_browser.ts (empty place line on Leads), check_tab_row.ts and check_pf30s_find_box_browser.ts (timeouts). Its branch last took main at 00:26. Its lane (UI-2/UI-3b) was told to merge main, fix, get a fresh review and post the causes, aim 07:15; then the Lead's "Batch failures covered:" line.
+* **Nightly "suites (2)"** = check_c95_release_update_browser.ts (axe target-size on the readiness link). The nightly has no retry, so it needs a fix: READINESS-STATE lane, branch claude/c95-readiness-link, aim 07:15. A green nightly needs this and https://github.com/expat-ready/xpatready/pull/7848.
+* Mac load: records pushes now reuse one small copy.
