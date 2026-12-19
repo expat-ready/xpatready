@@ -30,3 +30,12 @@ None of the four is proven. Each is test work, with no missing screen. Rulings: 
 * **Started today:** GJ13, then GJ1, in the open journey lane (briefs 5 and 6). GJ10 waits for the founder's start (brief 7).
 * **Dates hold: plan Tue 29 Dec, commit Thu 31 Dec**, if three lanes work on journeys from Monday. With two lanes it is about Sun 3 Jan.
 * Layout risk: GJ13 low to medium (the case's Team panel, Leads), GJ1 low (our console and the configurator), GJ10 medium (the client page). So every PR opens only after tonight's 20:00 cut and is re-run on the new layout.
+
+## Update 08:21 IST: three more lanes, and one release order
+GJ13, GJ1 and GJ10 run since about 08:16 IST. Briefs for GJ12 (without the chase), GJ11 and GJ9: `night/briefs/2026-12-19-9.md`, `-10.md`, `-11.md`. GJ5 follows GJ12 and GJ11, because it uses their steps.
+
+**No journey PR opens by the clock.** Lead 21 releases each lane by message, two at a time, because a merged test file redeploys staging and the queue tests two batches at a time:
+1. Today to 20:00: the layout PRs (UI-3b, UI-4b, UI-10, UI-3a, UI-9) and the two nightly fixes.
+2. Then SE-5b (the Visitor visa program) and the corporate switch (merged by Sun 12:00, or after Monday's film take).
+3. Then GJ13 with GJ1; GJ10 with GJ12; GJ11 with GJ9.
+4. Nothing merges that redeploys staging from Sun 14:00 to 22:00 IST, except a fix for the showcase.

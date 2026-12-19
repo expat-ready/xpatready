@@ -566,3 +566,12 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **GJ13, GJ1 and GJ10 are three new lanes** (briefs 5, 6, 7), each needing the founder's typed start. The GJ-RESCORE lane rightly declined: one row per session, and its context is large. Before 20:00 their commit titles start with "tests:", because the opener opens a PR on a "qa:" title.
 * **CORP-HIDE-RETAIL:** its breaker found 3 Majors. Ruling sent: the items show when the plan allows it and (the switch is on or any corporate record exists); employer routes never read the switch.
 * https://github.com/expat-ready/xpatready/pull/7858 has red ci, fast and gates on b27c3d9068; its lane is working on the next branch: ask it to look.
+
+## 08:21 IST, Sat 19 Dec: the 08:08 check
+* Merged: UI-5 https://github.com/expat-ready/xpatready/pull/7793 (08:13) and https://github.com/expat-ready/xpatready/pull/7861 (08:15). QA-AFTER-MERGE has its next round: #7792 and #7793.
+* UI-3b https://github.com/expat-ready/xpatready/pull/7826 left the queue: one test file conflicts with UI-5 (`check_fo4w_web_form_settings_browser.ts`). Its lane merges main, then needs a fresh Approve.
+* UI-9 https://github.com/expat-ready/xpatready/pull/7732: the Lead read the whole diff at 1f7da14bb0 and did NOT post the line. The Agent view's section list sticks at 16 px under the 56 px header, because nothing sets `--case-jump` any more. On the new head read only the change, then post the line.
+* UI-10 https://github.com/expat-ready/xpatready/pull/7779: its lane found the cause of parts 2 and 8 (old trail checks) and is running all its changed tests.
+* UI-3a https://github.com/expat-ready/xpatready/pull/7789: red on the push guard; lane told.
+* Journey lanes GJ13, GJ1, GJ10 run. Briefs 9 (GJ12), 10 (GJ11), 11 (GJ9) are ready and pass `brief-check.sh --brief`. Release order: `design/retail-journeys-order-2026-12-19.md`; each lane waits for the Lead's release message, not for 20:00.
+* Owed after Sunday: the GJ12 clock row (the demo clock reaches `api/src/documents/chase.ts`).
