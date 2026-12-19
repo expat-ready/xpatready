@@ -242,12 +242,13 @@ async function main() {
     for (let guard = 0; guard < 80; guard++) {
       const next = officer.locator(`[data-readiness-filing="${f.id}"] [data-owes]:not([data-owes="representative"]) [data-line]`).filter({ has: officer.getByRole("button", { name: /^Pass with a reason: / }) }).first();
       if (!(await next.count())) break;
-      const key = (await next.getAttribute("data-line")) ?? "";
-      // The line by its own key: once its pass box opens, its "Pass with a reason" button is gone.
-      const line = officer.locator(`[data-readiness-filing="${f.id}"] [data-line=${JSON.stringify(key)}]`);
+      const key = (await next.getAttribute("data-line")) ?? "", code = (await next.getAttribute("data-code")) ?? "";
+      // The line by its own key and code (a block and a warning about one form share the key): once its pass box opens,
+      // its "Pass with a reason" button is gone, so the first locator no longer finds it.
+      const line = officer.locator(`[data-readiness-filing="${f.id}"] [data-line=${JSON.stringify(key)}][data-code=${JSON.stringify(code)}]`).first();
       await line.scrollIntoViewIfNeeded();
       await line.getByRole("button", { name: /^Pass with a reason: / }).click();
-      await line.locator("[data-pass-form] textarea").fill(REASONS[(await line.getAttribute("data-code")) ?? ""] ?? "Checked by the case officer; nothing to change before filing (Sample).");
+      await line.locator("[data-pass-form] textarea").fill(REASONS[code] ?? "Checked by the case officer; nothing to change before filing (Sample).");
       if (broken("G7")) { await line.locator("[data-pass-form]").getByRole("button", { name: "Cancel" }).click(); break; }
       const done = officer.waitForResponse((r) => /\/warnings\/[^/]+\/pass$/.test(new URL(r.url()).pathname) && r.request().method() === "POST", { timeout: 20_000 });
       await line.locator("[data-pass-form]").getByRole("button", { name: "Pass", exact: true }).click();
