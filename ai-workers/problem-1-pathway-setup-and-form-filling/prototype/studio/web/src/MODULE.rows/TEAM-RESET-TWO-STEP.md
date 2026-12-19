@@ -1,0 +1,2 @@
+Entry points: TEAM-RESET-TWO-STEP (R1.5): "Reset two-step" on an active person's panel (`modules/platform/staff/person-panel.tsx`), shown by `canResetTwoStep` (staff/contract.ts; the door's own rules: Owner or Admin with agent/staff:manage, never their own, an Owner's only by an Owner), its words `RESET_TWO_STEP`, a checked-who-they-are tick and the Team step-up.
+Tests: tests/check_team_reset_two_step_browser.ts

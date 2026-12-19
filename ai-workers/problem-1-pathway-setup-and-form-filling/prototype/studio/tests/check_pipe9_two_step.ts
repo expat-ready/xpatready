@@ -14,8 +14,8 @@
 //   T4 recovery (the product's way, question 3 decided: an Owner or Admin resets a person's two-step sign-in; there are
 //      no self-service recovery codes in Release 1): the person cannot reset their own; an Owner, just signed in, can;
 //      the person's session ends at once, they are mailed, the audit line is written, and their two-step method reads
-//      none. KNOWN (printed, not counted; a row for the Lead): on the local stand-in the old authenticator still signs
-//      in after a reset, because the stand-in derives the same key again; Cognito issues a new one.
+//      none. KNOWN (printed, not counted): since TEAM-RESET-TWO-STEP the local stand-in asks for set-up after a reset,
+//      as Cognito does (it shows the same key again, derived from the staff id; Cognito issues a new one).
 // Every value is Sample. No model call, US$0, never :4400.
 //   zsh studio/tools/isolated.sh pipe9_two_step 4615 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pipe9_two_step.ts 4615 xr_studio_pipe9_two_step
 import { execFileSync } from "node:child_process";

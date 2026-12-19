@@ -106,6 +106,8 @@ export class LocalIdentityAdmin implements IdentityAdminPort {
   /** The stand-in signs in with the second step done (PF-4's rule), so a person is set up unless their step was reset. */
   async twoStep(u: ProviderUser): Promise<TwoStep> { return { method: this.reset.has(u.staffId) ? null : "TOTP" }; }
   async resetTwoStep(u: ProviderUser) { this.reset.add(u.staffId); }
+  /** TEAM-RESET-TWO-STEP: the local sign-in stand-in asks a reset person to set up again (sign-in.ts LocalSignIn). */
+  isReset(staffId: string) { return this.reset.has(staffId); }
   async signOutEverywhere(u: ProviderUser) { this.signedOut.push(u.staffId); }
   async redeem(code: string) { const { firmKey, email } = this.codes.take(code); return { firmKey, email }; }
   /** After a sign-in through the hand-off the person has set up their second step again. */

@@ -91,13 +91,17 @@ export class LocalSignIn implements SignInPort {
   private readonly used = new Map<string, number>();   // username → the last step accepted
   private readonly enrolled = new Set<string>();
   /** `setByCallback` (PF-4bs part 4): the password a person set at the set-password callback on the stand-in, if any
-   *  (provider.ts LocalIdentityAdmin.passwordOf); the Sample password keeps working beside it. */
-  constructor(private readonly key: Buffer, private readonly now: () => number, private readonly setByCallback: (email: string) => string | undefined = () => undefined) {}
+   *  (provider.ts LocalIdentityAdmin.passwordOf); the Sample password keeps working beside it.
+   *  TEAM-RESET-TWO-STEP (R1.5): `wasReset` and `setUpAgain` (provider.ts LocalIdentityAdmin.isReset and .enrolled): after an
+   *  Owner or Admin resets a person's two-step sign-in, the next sign-in asks for set-up again, as Cognito does; finishing
+   *  it clears the reset. (The key shown is the same one: the stand-in derives it from the staff id; Cognito issues a new one.) */
+  constructor(private readonly key: Buffer, private readonly now: () => number, private readonly setByCallback: (email: string) => string | undefined = () => undefined,
+    private readonly wasReset: (staffId: string) => boolean = () => false, private readonly setUpAgain: (staffId: string) => void = () => undefined) {}
   secretOf(staffId: string) { return createHmac("sha256", this.key).update(`pf4bs totp ${staffId}`).digest().subarray(0, 20); }
   async password(email: string, password: string, person: Person | null): Promise<PasswordAnswer> {
     const own = this.setByCallback(email);
     if (!(sameText(password, LOCAL_SAMPLE_PASSWORD) || (own !== undefined && sameText(password, own))) || !person) return { ok: false };
-    const step: Step = this.enrolled.has(person.staffId) ? "code" : "set-up";
+    const step: Step = this.enrolled.has(person.staffId) && !this.wasReset(person.staffId) ? "code" : "set-up";
     return { ok: true, step, session: randomBytes(24).toString("base64url"), username: person.staffId, ...(step === "set-up" ? { key: base32(this.secretOf(person.staffId)) } : {}) };
   }
   async code(a: { username: string; step: Step }, code: string): Promise<CodeAnswer> {
@@ -110,7 +114,7 @@ export class LocalSignIn implements SignInPort {
       return { ok: false, why: old ? "old-code" : "code" };
     }
     this.used.set(a.username, hit);
-    if (a.step === "set-up") this.enrolled.add(a.username);
+    if (a.step === "set-up") { this.enrolled.add(a.username); this.setUpAgain(a.username); }
     return { ok: true, username: a.username };
   }
 }

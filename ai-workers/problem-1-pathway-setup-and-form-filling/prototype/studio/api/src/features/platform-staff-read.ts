@@ -29,7 +29,8 @@ const adminFrom = (clock: PlatformClock) => { const c = identityConfig(); return
 // attempts: the server's key ring, or on a local server without one a random key for this run (an attempt is 15 minutes).
 /** ContextData's ServerName (break m5): the host the sign-in page is served from. */
 const publicHost = () => { try { return new URL(process.env.STUDIO_PUBLIC_URL ?? "").host || undefined; } catch { return undefined; } };
-const signInFrom = (clock: PlatformClock, admin: IdentityAdminPort) => { const c = identityConfig(); return c.identity === "local" ? new LocalSignIn(c.localSecret ? createHash("sha256").update(`pf4bs sign-in ${c.localSecret}`).digest() : randomBytes(32), () => clock.now(), (email) => (admin instanceof LocalIdentityAdmin ? admin.passwordOf(email) : undefined))
+const signInFrom = (clock: PlatformClock, admin: IdentityAdminPort) => { const c = identityConfig(); return c.identity === "local" ? new LocalSignIn(c.localSecret ? createHash("sha256").update(`pf4bs sign-in ${c.localSecret}`).digest() : randomBytes(32), () => clock.now(), (email) => (admin instanceof LocalIdentityAdmin ? admin.passwordOf(email) : undefined),
+    (staffId) => admin instanceof LocalIdentityAdmin && admin.isReset(staffId), (staffId) => { if (admin instanceof LocalIdentityAdmin) admin.enrolled(staffId); })
   : c.identity === "cognito" && c.cognito.userPoolId && c.cognito.clientId ? new CognitoSignIn(c.cognito, { serverName: publicHost() }) : new NotSetUpSignIn(); };
 // PF-4bp part 3: PasskeyPort. The stand-in's relying party is the page's host (STUDIO_PUBLIC_URL, else this port on
 // localhost: WebAuthn takes no IP address as a relying party); Cognito's the staff pool's Passkey client (ready only with
