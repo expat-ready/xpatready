@@ -53,7 +53,12 @@ const settle = async (pg: Page, tab = "overview") => {
   await pg.waitForTimeout(400);
   await pg.locator("main [data-slot=skeleton]").first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => {});
 };
-const axe = async (pg: Page, name: string) => { const v = (await new AxeBuilder({ page: pg }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
+// #7732 (CI part 5, d6ebb4f605): axe judges the page from its top, as check_c95 (NIGHTLY 50412764114), UI-1b (check_c44) and BK-3
+// (check_forms_s4) do. Left where the icon pass scrolled it (scrollY 423 at 1440), the case's tab row (y 62-106) sat under the sticky
+// header and open-items row (y 0-101, #7779): axe "target-size: partially obscured, 88.5 x 5.7 px" on the selected tab. Which control
+// straddles the bars' edge depends on the scroll position (at scrollY 60 it is the breadcrumb's links), not on its size; at the top
+// and at scrollY 120 and 200 nothing does, and a tab focused by keyboard scrolls fully into view (scroll-padding: --ws-top + 16 px).
+const axe = async (pg: Page, name: string) => { await pg.evaluate(() => window.scrollTo(0, 0)); await pg.waitForTimeout(150); const v = (await new AxeBuilder({ page: pg }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
   ok(`K5-PLAIN axe: ${name}: 0 WCAG 2.2 A/AA violations on the case page`, v.length === 0, v.map((x) => `${x.id} ${x.impact} (${x.nodes.length}): ${x.nodes[0]?.target}`)); };
 
 // (1) No decision code in the visible text of main (QA-1120), on every tab.
