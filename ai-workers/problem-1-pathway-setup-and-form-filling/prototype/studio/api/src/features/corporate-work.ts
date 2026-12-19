@@ -1,20 +1,21 @@
 // CORP-HIDE-RETAIL (R1.80; founder P-1121, FILM-2-FIRM): the firm's switch "We also work for employers" (PF-3 setting
 // corporate.work, case-kind.ts; on by default, so no firm changes by itself). With it off, the five corporate places hide:
 // the Corporate menu and the Clients and Cases filter follow GET /api/runtime/corporate and `corporate_offered` (both read
-// case-kind.ts corporateOffered: plan allows it AND the switch is on); Pipeline's Individual / Corporate switch, a lead's
+// case-kind.ts corporateOffered: plan allows it AND the switch is on or a corporate record is on file); Pipeline's Individual / Corporate switch, a lead's
 // "Engage as: Corporate" and Reports' client type read the same answer (web: corporate-work.tsx useCorporateChoices).
 // * Every staff member reads it (Settings › Advanced); an Owner or Admin (agent/firm-capability:manage) changes it, one
 //   audit line through PF-3's writeSetting; the same value again writes nothing; others get 403.
-// * Turning it off is refused (409 CORPORATE_ON_FILE), in words naming what is on file, while the firm has a company
-//   client, a corporate prospect or an open corporate case: nothing that exists is ever hidden.
+// * Turning it off is refused (409 CORPORATE_ON_FILE), in words naming what is on file and where (a Lost prospect as
+//   lost), while the firm has a company client, a corporate prospect in any state or a corporate case in any state (Lead
+//   21: the same records that keep the menus shown, so a refusal never says "off" while nothing could hide). A record made after it is off (an open Engage panel,
+//   the API, a race with the change) shows the menus again (employers.ts corporateShown): nothing that exists is hidden.
 // * It hides menus and choices only: no permission, no rule on who may see a record changes.
 import { Body, Controller, Get, Inject, Injectable, Put, Req } from "@nestjs/common";
 import { z } from "zod";
-import { CORPORATE_WORK, corporateOffered } from "../case-kind.ts";
-import { corporateOnFile } from "../case-delivery/corporate/employers.ts";
+import { corporateOffered } from "../case-kind.ts";
+import { CORPORATE_WORK, corporateOnFile } from "../case-delivery/corporate/employers.ts";
 import { Db } from "../core.ts";
 import type { Feature } from "../features.ts";
-import { firmScope } from "../platform/firm-scope.ts";
 import { FIELD_ERROR_STATUS, fieldsOf } from "../platform/http/input.ts";
 import { platformAuditWorkspaceId } from "../platform/identity/audit.ts";
 import { AnyStaff, forbidden, PermissionKeys, problem, staffOf, type StaffContext } from "../platform/identity/keys.ts";
@@ -48,10 +49,11 @@ export class CorporateWork {
       const before = await readSetting<boolean>(tx, s.firmId, CORPORATE_WORK.key);
       if (before === b.data.on) return false;
       if (!b.data.on) {
-        const { companies, openCases } = await corporateOnFile(tx as Db, s.firmId);
-        const prospects = await tx.foProspect.count({ where: firmScope(s.firmId, { type: "CORPORATE" as const }) });
-        const held = [companies && many(companies, "company client", "company clients"), prospects && many(prospects, "corporate prospect", "corporate prospects"), openCases && many(openCases, "open corporate case", "open corporate cases")].filter((x): x is string => !!x);
-        if (held.length) problem(409, "Not turned off", `Your firm has ${held.join(", ")} on file. Corporate items stay shown while any is on file, so nothing that exists is hidden.`, { code: "CORPORATE_ON_FILE", companies, prospects, openCases });
+        const { companies, prospects, lostProspects, cases } = await corporateOnFile(tx, s.firmId);
+        const held = [companies && many(companies, "company client", "company clients"), prospects && many(prospects, "corporate prospect", "corporate prospects"),
+          lostProspects && many(lostProspects, "lost corporate prospect", "lost corporate prospects"), cases && many(cases, "corporate case", "corporate cases")].filter((x): x is string => !!x);
+        const where = [companies && "Clients › Corporate", prospects && "Pipeline › Corporate", lostProspects && "Pipeline › Corporate › List, Stage: Lost", cases && "Cases › Corporate"].filter(Boolean).join("; ");
+        if (held.length) problem(409, "Not turned off", `Your firm has ${held.join(", ")} on file (${where}). Corporate items stay shown while any is on file, so nothing that exists is hidden.`, { code: "CORPORATE_ON_FILE", companies, prospects, lostProspects, cases });
       }
       await writeSetting(tx, { firmId: s.firmId, key: CORPORATE_WORK.key, value: b.data.on, by: `staff:${s.staffId}`, workspaceId });
       return true;

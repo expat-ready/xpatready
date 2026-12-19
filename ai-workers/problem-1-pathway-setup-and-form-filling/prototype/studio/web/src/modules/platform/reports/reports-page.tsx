@@ -98,7 +98,8 @@ function Reports() {
     queryFn: async () => Dashboard.parse(await staffApi(`/platform/reports/dashboards/${role}`)) });
   const ctxQ = useQuery({ queryKey: ["pf", "reports", "filters", token], enabled: !!token, retry: false, staleTime: 60_000, queryFn: async () => FilterContext.parse(await staffApi("/platform/reports/filters")) });
   const period = ctxQ.data?.period ?? null, people = ctxQ.data?.people;
-  const f = readFilters(params, { roles: me.roles, keys: me.keys, period, people });
+  // CORP-HIDE-RETAIL (break m1): while corporate is hidden, a client type in an old address is ignored.
+  const read = readFilters(params, { roles: me.roles, keys: me.keys, period, people }), f = corporate === false ? { ...read, clientType: undefined } : read;
   const set = (patch: Partial<Filters>) => setParams(writeFilters({ ...f, ...patch }, period, allByDefault), { replace: true });
   const months = monthsBack(period), month = months.find((x) => x.from === f.from && x.to === f.to);
   const [custom, setCustom] = React.useState(false);

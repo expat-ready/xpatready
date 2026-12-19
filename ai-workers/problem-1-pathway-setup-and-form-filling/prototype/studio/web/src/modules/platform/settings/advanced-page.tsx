@@ -61,7 +61,7 @@ function AdvancedBody() {
   const header = (
     <header>
       <h1 className="text-2xl font-semibold">Advanced</h1>
-      <p className="mt-1 text-sm text-text-muted">Switches for your whole firm: Escalation and At-risk marks are on unless an Owner or Admin turns one off.</p>
+      <p className="mt-1 text-sm text-text-muted">Switches for your whole firm: each is on unless an Owner or Admin turns it off.</p>
     </header>
   );
   const wrap = (body: React.ReactNode) => <div className="mx-auto flex max-w-3xl flex-col gap-5">{header}{body}</div>;
@@ -71,8 +71,8 @@ function AdvancedBody() {
     <ul className="divide-y divide-border rounded-xl border border-border bg-surface-raised" aria-label="Firm switches">
       {q.data.switches.map((s) => <SwitchRow key={s.name} s={s} busy={busy === s.name} onFlip={(x) => void flip(x)} problem={problem?.name === s.name ? problem.text : null} />)}
     </ul>
-    <p className="text-sm text-text-muted" data-firm-switches-note>A change takes effect at once and applies only to deadlines missed after it: marks already made stay in each case's history. Every change is recorded in the Activity log with who made it.</p>
     <CorporateWork />
+    <p className="text-sm text-text-muted" data-firm-switches-note>Escalation and At-risk marks: a change takes effect at once and applies only to deadlines missed after it: marks already made stay in each case's history. Every change is recorded in the Activity log with who made it.</p>
     {/* CP1-PORTAL-SWITCH-UI (QA-1265): the firm's portal default for new cases, for agent/portal:configure-policy only. */}
     {me ? <FirmPortalDefault keys={me.keys} /> : null}
     {me?.keys.includes("agent/template:configure") ? <p className="text-sm" data-advanced-timings><Link to="/platform/advanced/timings" className="text-text-link underline underline-offset-4">Timings</Link>: when each automatic message goes.</p> : null}
@@ -86,6 +86,7 @@ function CorporateWork() {
   const token = useStaffToken(), qc = useQueryClient(), toast = useToast();
   const q = useQuery({ queryKey: ["pf", "corporate-work-switch", token], enabled: !!token, retry: false, queryFn: () => staffApi<Switch>("/platform/corporate-work") });
   const [busy, setBusy] = React.useState(false), [problem, setProblem] = React.useState<string | null>(null);
+  if (q.isError) return <Notice tone="danger" title="Could not load We also work for employers"><span data-corporate-work-error>{q.error instanceof StaffApiError ? q.error.message : "Please reload the page."}</span></Notice>;
   if (!q.data) return null;
   const s = { ...q.data, name: "corporate-work" };
   const flip = async () => {

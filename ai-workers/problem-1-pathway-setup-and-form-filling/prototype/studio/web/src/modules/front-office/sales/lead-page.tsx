@@ -235,7 +235,7 @@ function LeadBody({ id }: { id: string }) {
           {engage.isError ? <Notice tone="danger" title={engage.error instanceof StaffApiError ? engage.error.message : "Could not engage the lead. Please try again."} /> : null}
           <fieldset data-engage-kind disabled={engage.isPending} className="flex flex-col gap-1.5">
             <legend className="text-sm font-medium">Engage as</legend>
-            {(corporate ? ["INDIVIDUAL", "CORPORATE"] as const : ["INDIVIDUAL"] as const).map((k) => (
+            {(corporate === true ? ["INDIVIDUAL", "CORPORATE"] as const : ["INDIVIDUAL"] as const).map((k) => (
               <label key={k} className="flex items-start gap-2 text-sm">
                 <input type="radio" name="fo-engage-kind" className="mt-1" checked={kind === k} onChange={() => { setKind(k); setOffers(null); setCompanyError(null); engage.reset(); }} />
                 <span><span className="font-medium">{k === "CORPORATE" ? "Corporate" : "Individual"}</span><span className="block text-xs text-text-muted">{k === "CORPORATE" ? `For an employer: the employer is the prospect, ${name} its contact.` : `${name} is the prospect.`}</span></span>

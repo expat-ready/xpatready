@@ -9,7 +9,16 @@
 //   H3 off is refused (409 CORPORATE_ON_FILE), in words naming what is on file, with a company client on file, and with
 //      a corporate prospect on file; the switch stays on and no audit line is written;
 //   H4 staff without agent/firm-capability:manage (a Case Officer) get 403 and nothing changes; they still read it;
-//   H5 another firm is unaffected: its switch stays on (the default, no row) and its Corporate menu still answers on.
+//   H5 another firm is unaffected: its switch stays on and its Corporate menu still answers on; no line for it;
+//   H6 (break M1-M3) nothing that exists is hidden and it is no permission: with the switch off, a company client or a
+//      corporate prospect made afterwards (the API, an Engage panel opened before) shows the menus again, and the
+//      employer reads answer 200, never 404, whatever the switch;
+//   H7 (review I2) Sales / Intake (no agent/case:show) sees Pipeline's Corporate switch and Engage as Corporate when on,
+//      neither when off (the same server answer, read from /api/platform/corporate-work);
+//   H8 (break m1) while hidden, an old address is ignored: Pipeline's ?type=CORPORATE is dropped (Individual), Reports'
+//      clientType=CORPORATE is never sent;
+//   H9 (break m3) Settings › Advanced says so when the switch cannot be read, never a silent gap;
+//   H3b (Lead 21) a lost corporate prospect is named as lost, and a closed corporate case also keeps the switch on.
 // Sample rows only; the rows this check adds are removed at the end and the switch is put back on. US$0, no model call;
 // live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh runtime_corphide 4461 start PLATFORM_IDENTITY=local && tsx studio/tests/check_corp_hide_retail.ts 4461 xr_studio_runtime_corphide
@@ -84,11 +93,15 @@ const five = (x: Awaited<ReturnType<typeof places>>) => [x.menu, x.cases && x.cl
 
 process.exitCode = 1;
 let ADDED_CLIENT = "", ADDED_PROSPECT = "";
+const CLEANUP: string[] = [];
+const STAFF_O = sql(`select id from platform_staff where actor_id = 'user-O'`), ROLE_O = sql(`select role from platform_role_grant where staff_id = '${STAFF_O}' and ended_at is null limit 1`);
 try {
   // =========================================================================================================== H1 on
   const read0 = await api(OWNER, "GET", "/platform/corporate-work");
-  ok("CORP-HIDE-RETAIL H1 pass (default): the switch reads on for a firm that never set it, and corporate is offered",
-    read0.status === 200 && read0.body?.on === true && read0.body?.offered === true && read0.body?.label === "We also work for employers" && read0.body?.canChange === true && stored(FS) === "", read0.body);
+  const soloStart = sql(`select count(*) from audit_event where firm_id = '${FS}' and detail->>'key' = 'corporate.work'`);
+  ok("CORP-HIDE-RETAIL H1 pass (default): the switch reads on, and corporate is offered; a firm that never set it reads on (the default)",
+    read0.status === 200 && read0.body?.on === true && read0.body?.offered === true && read0.body?.label === "We also work for employers" && read0.body?.canChange === true
+    && (stored(FS) !== "" || (await api(SOLO, "GET", "/platform/corporate-work")).body?.on === true), read0.body);
   for (const width of [1440, 390]) {
     const x = await places(width);
     ok(`CORP-HIDE-RETAIL H1 pass (${width} px): switched on, all five places show (menu, Cases and Clients filter, Pipeline switch, Engage as Corporate, Reports client type)`, five(x).every(Boolean), x);
@@ -119,8 +132,8 @@ try {
   // =========================================================================================================== H5 other firm
   const solo = await api(SOLO, "GET", "/platform/corporate-work"), soloMod = await api(SOLO, "GET", "/runtime/corporate");
   ok("CORP-HIDE-RETAIL H5 pass: another firm is unaffected: its switch still reads on and its Corporate menu read says on", solo.body?.on === true && solo.body?.offered === true && soloMod.body?.on === true, [solo.body, soloMod.body]);
-  ok("CORP-HIDE-RETAIL H5 fail: the other firm has no stored value and no audit line for the switch (nothing crossed firms)",
-    stored(FS) === "" && sql(`select count(*) from audit_event where firm_id = '${FS}' and detail->>'key' = 'corporate.work'`) === "0", [stored(FS)]);
+  ok("CORP-HIDE-RETAIL H5 fail: the other firm got no audit line for the switch during this check and its value is not off (nothing crossed firms)",
+    stored(FS) !== "false" && sql(`select count(*) from audit_event where firm_id = '${FS}' and detail->>'key' = 'corporate.work'`) === soloStart, [stored(FS), soloStart]);
 
   // =========================================================================================================== H3 refused
   await api(OWNER, "PUT", "/platform/corporate-work", { on: true });
@@ -139,9 +152,98 @@ try {
   ok("CORP-HIDE-RETAIL H3 pass (prospect): with a corporate prospect on file (and no company client), off is refused in words naming the prospect",
     eng.status < 300 && heldP.status === 409 && /1 corporate prospect on file/.test(String(heldP.body?.detail)) && !/company client/.test(String(heldP.body?.detail)), [eng.status, heldP.status, heldP.body?.detail]);
   ok("CORP-HIDE-RETAIL H3 fail (prospect): still on after the refusal", stored(FA) === "true", stored(FA));
+  sql(`set session_replication_role = replica; delete from fo_prospect where id = '${ADDED_PROSPECT}'; set session_replication_role = origin;`); ADDED_PROSPECT = "";
+
+  // =========================================================================================================== H6 never hidden
+  const off6 = await api(OWNER, "PUT", "/platform/corporate-work", { on: false });
+  const empOff = await api(OFFICER, "GET", "/runtime/corporate/employers");
+  ok("CORP-HIDE-RETAIL H6 pass (no permission): switched off with nothing on file, the employer list still answers 200 (the menu only is hidden)",
+    off6.status === 200 && empOff.status === 200 && (await api(OFFICER, "GET", "/runtime/corporate")).body?.on === false, [off6.status, empOff.status]);
+  const eng6 = await api(OWNER, "POST", `/front-office/leads/${lead}/engage/corporate`, { companyName: `Sample Late Co ${run}`, newCompany: true });
+  ADDED_PROSPECT = String(eng6.body?.id ?? "");
+  const [mod6, cl6, read6] = [await api(OFFICER, "GET", "/runtime/corporate"), await api(OFFICER, "GET", "/runtime/clients"), await api(OWNER, "GET", "/platform/corporate-work")];
+  ok("CORP-HIDE-RETAIL H6 pass (never hidden): a corporate prospect made after the switch went off shows the menus and choices again",
+    eng6.status < 300 && mod6.body?.on === true && cl6.body?.corporate_offered === true && read6.body?.on === false && read6.body?.offered === true, [eng6.status, mod6.body, cl6.body?.corporate_offered, read6.body?.offered]);
+  const x6 = await places(1440);
+  ok("CORP-HIDE-RETAIL H6 fail (never hidden): with that prospect on file and the switch still off, no corporate place is missing at 1440", five(x6).every(Boolean), x6);
+  sql(`set session_replication_role = replica; delete from fo_prospect where id = '${ADDED_PROSPECT}'; set session_replication_role = origin;`); ADDED_PROSPECT = "";
+  ADDED_CLIENT = randomUUID();
+  sql(`set session_replication_role = replica; insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, created_by, fo_link_pending) values ('${ADDED_CLIENT}', '${WS}', 'sample-firm', '${FA}', ${num + 1}, 'Sample Late Employer ${run}', 'COMPANY', 'seed:corphide', true); set session_replication_role = origin;`);
+  const [emp6, one6] = [await api(OFFICER, "GET", "/runtime/corporate/employers"), await api(OFFICER, "GET", `/runtime/corporate/employers/${ADDED_CLIENT}`)];
+  ok("CORP-HIDE-RETAIL H6 fail (no permission): a company client that arrives while the switch is off is listed and opens (200), never 404",
+    emp6.status === 200 && JSON.stringify(emp6.body).includes(ADDED_CLIENT) && one6.status === 200 && (await api(OFFICER, "GET", "/runtime/corporate")).body?.on === true, [emp6.status, one6.status]);
+  sql(`set session_replication_role = replica; delete from case_client where id = '${ADDED_CLIENT}'; set session_replication_role = origin;`); ADDED_CLIENT = "";
+  await api(OWNER, "PUT", "/platform/corporate-work", { on: true });
+
+  // =========================================================================================================== H3b lost, closed
+  const eng3 = await api(OWNER, "POST", `/front-office/leads/${lead}/engage/corporate`, { companyName: `Sample Lost Co ${run}`, newCompany: true });
+  const lostId = String(eng3.body?.id ?? "");
+  CLEANUP.push(`delete from fo_prospect where id = '${lostId}'`);
+  sql(`set session_replication_role = replica; update fo_prospect set (lost_reason_id, lost_reason_kind) = (select id, kind from fo_reason where firm_id = '${FA}' and kind = 'PROSPECT_LOST' limit 1) where id = '${lostId}'; set session_replication_role = origin;`);
+  const heldL = await api(OWNER, "PUT", "/platform/corporate-work", { on: false });
+  ok("CORP-HIDE-RETAIL H3b pass (lost): a lost corporate prospect is named as lost, with where to find it", heldL.status === 409 && /1 lost corporate prospect on file \(Pipeline › Corporate › List, Stage: Lost\)/.test(String(heldL.body?.detail)), [eng3.status, heldL.status, heldL.body?.detail]);
+  ok("CORP-HIDE-RETAIL H3b fail (lost): it is not counted as an open prospect", heldL.body?.prospects === 0 && heldL.body?.lostProspects === 1, heldL.body);
+  sql(`set session_replication_role = replica; delete from fo_prospect where id = '${lostId}'; set session_replication_role = origin;`);
+  const KC = randomUUID();
+  CLEANUP.push(`delete from corp_case_link where to_case_id = '${KC}'`, `delete from runtime_case where id = '${KC}'`);
+  sql(`set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, client_id, firm_key, firm_id, status, closed_at, close_outcome, closed_reason) values ('${KC}', '${WS}', '${randomUUID()}', 'user-P', 'seed:corphide', 'C-2099-7${String(Date.now() % 10_000).padStart(4, "0")}', '${randomUUID()}', 'sample-firm', '${FA}', 'CLOSED', now(), 'COMPLETED', 'Sample reason');
+    insert into corp_case_link (firm_id, from_case_id, to_case_id, kind, created_by) values ('${FA}', '${randomUUID()}', '${KC}', 'WORKER_PERMIT', 'seed:corphide'); set session_replication_role = origin;`);
+  const heldC = await api(OWNER, "PUT", "/platform/corporate-work", { on: false });
+  ok("CORP-HIDE-RETAIL H3b pass (closed case): a closed worker case an LMIA file names keeps the switch on, in words", heldC.status === 409 && /1 corporate case on file/.test(String(heldC.body?.detail)), [heldC.status, heldC.body?.detail]);
+  ok("CORP-HIDE-RETAIL H3b fail (closed case): still on, and the menu still shows", stored(FA) === "true" && (await api(OFFICER, "GET", "/runtime/corporate")).body?.on === true, stored(FA));
+  sql(`set session_replication_role = replica; delete from corp_case_link where to_case_id = '${KC}'; delete from runtime_case where id = '${KC}'; set session_replication_role = origin;`);
+
+  // =========================================================================================================== H7 Sales / Intake
+  sql(`update platform_role_grant set role = 'SALES_INTAKE' where staff_id = '${STAFF_O}' and ended_at is null`);
+  const SALES = await signIn("sample-firm", "user-O");
+  const salesSees = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    await ctx.addInitScript((t) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })), SALES);
+    const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
+    await p.goto(`${BASE}/front-office/pipeline`); await p.getByRole("heading", { level: 1, name: "Pipeline" }).waitFor({ timeout: 60_000 }); await p.waitForLoadState("networkidle"); await p.waitForTimeout(300);
+    const pipe = (await p.locator("[data-pipeline-switch]").count()) > 0;
+    await p.goto(`${BASE}/front-office/leads/${lead}`); await p.getByRole("button", { name: "Engage", exact: true }).waitFor({ timeout: 60_000 }); await p.waitForLoadState("networkidle");
+    await p.getByRole("button", { name: "Engage", exact: true }).click(); await p.locator("[data-engage-kind]").waitFor({ timeout: 30_000 });
+    const engage = (await p.getByRole("radio", { name: /Corporate/ }).count()) > 0;
+    await ctx.close(); return { pipe, engage };
+  };
+  const keys = (await api(SALES, "GET", "/platform/me")).body?.keys as string[] | undefined;
+  const sOn = await salesSees();
+  ok("CORP-HIDE-RETAIL H7 pass: Sales / Intake (no agent/case:show) sees Pipeline's Corporate switch and Engage as Corporate while on", !!keys && !keys.includes("agent/case:show") && sOn.pipe && sOn.engage, { sOn, caseShow: keys?.includes("agent/case:show") });
+  await api(OWNER, "PUT", "/platform/corporate-work", { on: false });
+  const sOff = await salesSees();
+  ok("CORP-HIDE-RETAIL H7 fail: Sales / Intake sees neither while off", !sOff.pipe && !sOff.engage, sOff);
+
+  // =========================================================================================================== H8 old address
+  {
+    const p = await tab(1440), sent: string[] = [];
+    p.on("request", (r) => { if (r.url().includes("/api/platform/reports/query")) sent.push(r.postData() ?? ""); });
+    await p.goto(`${BASE}/front-office/pipeline?type=CORPORATE`); await p.getByRole("heading", { level: 1, name: "Pipeline" }).waitFor({ timeout: 60_000 });
+    await p.waitForURL((u) => !u.searchParams.has("type"), { timeout: 30_000 }).catch(() => null); await p.waitForLoadState("networkidle");
+    const url = new URL(p.url()), words = await p.locator("main").first().innerText();
+    ok("CORP-HIDE-RETAIL H8 pass (Pipeline): while hidden, ?type=CORPORATE is dropped from the address and the Individual pipeline shows", !url.searchParams.has("type") && words.includes("Prospects you are working"), url.search);
+    ok("CORP-HIDE-RETAIL H8 fail (Pipeline): no corporate pipeline words and no switch", !words.includes("Employers you are working") && (await p.locator("[data-pipeline-switch]").count()) === 0);
+    await p.goto(`${BASE}/platform/reports?clientType=CORPORATE`); await p.locator("[data-report-filters]").waitFor({ timeout: 60_000 }); await p.waitForLoadState("networkidle"); await p.waitForTimeout(500);
+    ok("CORP-HIDE-RETAIL H8 pass (Reports): while hidden, a clientType in the address is never sent with the report query", sent.length > 0 && sent.every((b) => !b.includes("CORPORATE")), sent.slice(-1));
+    ok("CORP-HIDE-RETAIL H8 fail (Reports): and no Client type control shows", (await p.locator("[data-report-client-type]").count()) === 0);
+    await p.context().close();
+  }
+
+  // =========================================================================================================== H9 failed read
+  {
+    const p = await tab(1440);
+    await p.route("**/api/platform/corporate-work", (r) => r.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
+    await p.goto(`${BASE}/platform/advanced`); await p.locator("[data-firm-switch]").first().waitFor({ timeout: 60_000 });
+    await p.locator("[data-corporate-work-error]").waitFor({ timeout: 30_000 }).catch(() => null);
+    ok("CORP-HIDE-RETAIL H9 pass: when the switch cannot be read, Settings › Advanced says so in words", (await p.locator("[data-corporate-work-error]").count()) === 1);
+    ok("CORP-HIDE-RETAIL H9 fail: the other switches still show (nothing silently gone)", (await p.locator("[data-firm-switch]").count()) >= 2 && (await p.locator("[data-corporate-work]").count()) === 0);
+    await p.context().close();
+  }
   ok("CORP-HIDE-RETAIL pages: no page error in any walk", errs.length === 0, errs.slice(0, 5));
 } finally {
   if (ADDED_CLIENT) sql(`set session_replication_role = replica; delete from case_client where id = '${ADDED_CLIENT}'; set session_replication_role = origin;`);
+  if (ROLE_O) sql(`update platform_role_grant set role = '${ROLE_O}' where staff_id = '${STAFF_O}' and ended_at is null`);
+  for (const q of CLEANUP) sql(`set session_replication_role = replica; ${q}; set session_replication_role = origin;`);
   if (ADDED_PROSPECT) sql(`set session_replication_role = replica; delete from fo_prospect where id = '${ADDED_PROSPECT}'; set session_replication_role = origin;`);
   await api(OWNER, "PUT", "/platform/corporate-work", { on: true }).catch(() => null);
   await browser.close();

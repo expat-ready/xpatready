@@ -199,6 +199,9 @@ export function PipelinePage() {
 function PipelineBody() {
   const [params, setParams] = useSearchParams();
   const list = params.get("view") === "list", type = pipeOf(params), sources = params.getAll("source"), corporate = useCorporateChoices();
+  // CORP-HIDE-RETAIL (break m1): while corporate is hidden, an old ?type=CORPORATE address loses it (Individual), as the
+  // Cases and Clients lists drop a kind they do not offer.
+  React.useEffect(() => { if (corporate === false && params.has("type")) setParams((p) => { p.delete("type"); return p; }, { replace: true }); }, [corporate, params, setParams]);
   const chip = (on: boolean) => cn("min-h-8 rounded-full border px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", on ? "border-primary bg-primary/10 font-medium text-text-link" : "border-border bg-surface-raised text-text hover:bg-text/5");
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-4">

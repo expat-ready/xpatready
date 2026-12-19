@@ -15,7 +15,9 @@ import { Controller, Get, Inject, Injectable, Param, Req } from "@nestjs/common"
 import { CaseRead, Db } from "../../core.ts";
 import { caseScope, caseScopeWhere } from "../../case-access.ts";
 import { clientCode } from "../../clients.ts";
-import { corporateOffered } from "../../case-kind.ts";
+import { z } from "zod";
+import { PgEntitlements, type LimitsClient } from "../../platform/entitlements/limits.ts";
+import { readSetting, registerSetting } from "../../platform/settings.ts";
 import { PlatformClock } from "../../platform/identity/port.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "../../platform/identity/keys.ts";
 
@@ -34,10 +36,31 @@ export type CaseEmployerView = { employer: EmployerLine | null; employers: Emplo
 
 type Pair = { fileCaseId: string; workerCaseId: string };
 
-/** CORP-HIDE-RETAIL (P-1121): the firm's corporate records that keep "We also work for employers" on: its company clients
- *  and its open corporate cases (a company client's, or one an LMIA file holds or names: CORP-FILTERS' rule, read without
- *  a case_client relation). Every query names the firm; called only from the switch's staff request (PF-4's guard). */
-export async function corporateOnFile(db: Db, firmId: string): Promise<{ companies: number; openCases: number }> {
+/** CORP-HIDE-RETAIL (R1.80, P-1121): "We also work for employers". On for every firm by default, so no firm changes by
+ *  itself; an Owner or Admin turns it off (agent/firm-capability:manage, PF-3's grants) for a firm that serves only people
+ *  and families (features/corporate-work.ts). It hides menus and choices only: no permission, no record read changes. */
+export const CORPORATE_WORK = registerSetting({
+  key: "corporate.work", ownerModule: "case-delivery", changePermission: "agent/firm-capability:manage",
+  description: "We also work for employers (CORP-HIDE-RETAIL, P-1121): off hides the corporate menus and choices for a firm that serves only people and families, while no corporate record is on file. Hides menus and choices only; no permission.",
+  schema: z.boolean(), default: true,
+});
+
+type Reader = LimitsClient;
+
+/** CORP-HIDE-RETAIL: does the firm show its corporate menus and choices? Its switch is on, or (break M1, M2: a record made
+ *  after the switch went off, or in a race with it) any corporate record is on file, so nothing that exists is hidden. */
+export async function corporateShown(db: Reader, firmId: string): Promise<boolean> {
+  if (await readSetting<boolean>(db, firmId, CORPORATE_WORK.key)) return true;
+  const f = await corporateOnFile(db, firmId);
+  return f.companies + f.prospects + f.lostProspects + f.cases > 0;
+}
+
+/** CORP-HIDE-RETAIL (P-1121; Lead 21's rule): the firm's corporate records, any one of which keeps its corporate menus
+ *  shown: its company clients, its corporate prospects (`prospects` not lost, `lostProspects` lost) and its corporate cases
+ *  in any state (a company client's, or one an LMIA file holds or names: CORP-FILTERS' rule, read without a case_client
+ *  relation). Every query names the firm; called from staff requests behind PF-4's guard (the firm's session) and the case
+ *  lists' requests behind the case door. */
+export async function corporateOnFile(db: Reader, firmId: string): Promise<{ companies: number; prospects: number; lostProspects: number; cases: number }> {
   const companies = await db.caseClient.findMany({ where: { firmId, displayKind: "COMPANY" }, select: { id: true } });
   const [jobs, positions, links] = await Promise.all([
     db.corpJob.findMany({ where: { firmId }, select: { caseId: true } }),
@@ -45,18 +68,20 @@ export async function corporateOnFile(db: Db, firmId: string): Promise<{ compani
     db.corpCaseLink.findMany({ where: { firmId, kind: "WORKER_PERMIT" }, select: { toCaseId: true } }),
   ]);
   const linked = [...new Set([...jobs.map((j) => j.caseId), ...positions.map((p) => p.linkedCaseId!), ...links.map((l) => l.toCaseId)])];
-  const openCases = await db.case.count({ where: { firmId, status: "OPEN", OR: [{ clientId: { in: companies.map((c) => c.id) } }, { id: { in: linked } }] } });
-  return { companies: companies.length, openCases };
+  const cases = await db.case.count({ where: { firmId, OR: [{ clientId: { in: companies.map((c) => c.id) } }, { id: { in: linked } }] } });
+  const [prospects, lostProspects] = await Promise.all([db.foProspect.count({ where: { firmId, type: "CORPORATE", lostReasonId: null } }), db.foProspect.count({ where: { firmId, type: "CORPORATE", lostReasonId: { not: null } } })]);
+  return { companies: companies.length, prospects, lostProspects, cases };
 }
 
 @Injectable()
 export class CorporateEmployers {
   constructor(@Inject(Db) private readonly db: Db, @Inject(PlatformClock) private readonly clock: PlatformClock) {}
 
-  /** P-1040: does the firm's plan allow corporate cases? (the limit is not 0; null is Unlimited) and, since
-   *  CORP-HIDE-RETAIL (P-1121), is its switch "We also work for employers" on? */
+  /** P-1040: does the firm's plan allow corporate cases? (the limit is not 0; null is Unlimited). The record reads below
+   *  gate on this only: the switch "We also work for employers" hides menus, never a record (CORP-HIDE-RETAIL, break M3). */
   async on(ctx: StaffContext): Promise<boolean> {
-    return corporateOffered(this.db, ctx.firmId, () => this.clock.now());   // CORP-HIDE-RETAIL: plan AND the firm's switch
+    const { limit } = await new PgEntitlements(this.db, () => this.clock.now()).limitOf(ctx.firmId, "active_corporate_cases");
+    return limit !== 0;
   }
 
   /** Each file's worker cases, from both records, one pair per (file, worker case). */
@@ -80,8 +105,9 @@ export class CorporateEmployers {
     return this.db.corpJob.findMany({ where: { firmId, case: { firmId, clientId: { in: clientIds } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { caseId: true, case: { select: { clientId: true } } } });
   }
 
-  /** GET /api/runtime/corporate: the menu's one question. */
-  async module(ctx: StaffContext) { return { on: await this.on(ctx) }; }
+  /** GET /api/runtime/corporate: the menu's one question: the plan allows it AND the firm shows corporate work
+   *  (CORP-HIDE-RETAIL: its switch is on, or a corporate record is on file). */
+  async module(ctx: StaffContext) { return { on: (await this.on(ctx)) && (await corporateShown(this.db, ctx.firmId)) }; }
 
   /** GET /api/runtime/corporate/employers: the firm's employers, newest client number first, with their counts. */
   async list(ctx: StaffContext): Promise<EmployersView> {
