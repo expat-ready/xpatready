@@ -200,6 +200,7 @@ On 5da72170 merged with main eb021cd2: rq07b 25/25, `check_tab_row.ts` 68/68, `c
 
 ## CI `parts (9)` on 5da72170: UI-1b C2, fixed in the test
 `check_ui1b_crumbs_browser.ts` (merged to main after this branch began) failed twice: "UI-1b C2 1440 case: the title starts within 64 px of the header's foot — {gap: 101}". 101 = 64 + the 37 px tab row, which UI-10 draws under the header for a lone record at 1440. C2 guards against the old where-line band; the row is not that band. The step now measures from the foot of the lower of the header and the drawn row; nothing else in the test changed. To edit a file that exists only on main, main was merged into this branch (70da36ea, no conflict). On the branch: `check_ui1b_crumbs_browser.ts` 47/47.
+* **Review round 11 (fresh reviewer, diff since a97304c8, head 829808a0): Approve**, 0 Important, 1 Nit (the C2 label and header comment still say "the header's foot"; left for a later row, no test change after approval). Record: `qa/reviews/` r11.
 * **Tech lead's answer (19 Dec):** the phone rule stands (UI-6 wins below 768 px; the `tabs-390` mockup gives way). The round 10 Nits and P1 wait for a later row.
 
 ## Question for the tech lead
