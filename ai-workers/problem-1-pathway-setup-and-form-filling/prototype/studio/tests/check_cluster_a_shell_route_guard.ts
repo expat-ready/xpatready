@@ -7,7 +7,7 @@
 //            cases", and the Configuration author at /library still gets Page not found with "Back to Content";
 //   QA-1330  signed in as the Owner, a case page's Sign out lands on the front door `/` with a "Sign in" link, never the
 //            simulated case area or "Your sign-in is no longer valid"; fail side: before Sign out the case page is the
-//            firm's (Sign out in the header); (Lead 21) signing in again as the same person and opening the same case shows
+//            firm's (the header offers Sign out); (Lead 21) signing in again as the same person and opening the same case shows
 //            the firm's frame (Sign out, no simulated person stored, never the simulated case area);
 //   QA-1351  as the Case officer, the case list, a case and its client questionnaire log no console error and no refused
 //            GET /api/demo/status; the Owner signed in on Tasks neither; API: the case officer and the Owner read
@@ -30,6 +30,7 @@ import { chromium, type BrowserContext, type Page } from "playwright";
 import { call, firms, openCase, PORT, signInStaff, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import shell from "./lib/shell.cjs";   // UI-3a: Sign out is in the user menu (the header's control opens it)
 import { STUDIO_PAGES } from "../web/src/lib/shell-route-guard.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -174,10 +175,11 @@ try {
       const { ctx, p } = await open(width, {});
       if (!(await signInHere(p))) { console.error("STOP  setup: the local sign-in page did not sign in (start the copy with PLATFORM_IDENTITY=local)"); process.exit(2); }
       await p.goto(`${BASE}/cases/${real.id}`, { waitUntil: "networkidle" });
-      const out = p.locator("header").getByRole("button", { name: "Sign out", exact: true });
+      // UI-3a (#7789): Sign out is in the user menu; the header's control is its button (shell.signOutControl).
+      const out = shell.signOutControl(p);
       const before = await out.first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
-      ok(`CL-A QA-1330 fail side @${width}: before Sign out the case page is the firm's (Sign out in the header)`, before && (await out.count()) === 1);
-      if (before) await out.first().click();
+      ok(`CL-A QA-1330 fail side @${width}: before Sign out the case page is the firm's (the header offers Sign out)`, before && (await out.count()) === 1);
+      if (before) await shell.signOutViaUserMenu(p);
       await p.locator("[data-door-sign-in]").first().waitFor({ timeout: 30_000 }).catch(() => undefined);
       await p.waitForTimeout(1000);
       const at = new URL(p.url()).pathname;
