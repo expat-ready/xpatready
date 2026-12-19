@@ -229,6 +229,20 @@ try {
     throw new EndHere();
   }
 
+  // break r4-M1 (#7865): a load from nothing that stops between its take-in and its field-map replay (the replay's launch
+  // throws once, as a stopped task would) is marked unfinished, so the dry run says a real run sets its draft up again and
+  // the next run (line 9's first, below) does so, never carrying on from a half set-up draft
+  if (FROM_NOTHING) {
+    const ai = app.get(Ai, { strict: false }) as { launch: (...a: unknown[]) => Promise<unknown> };
+    const launch = ai.launch.bind(ai);
+    ai.launch = async () => { ai.launch = launch; throw new Error("stopped on purpose before the field-map replay (test)"); };
+    const saidN = await reset.loadProgram(app, sessions).then((x) => `ran: ${x.join(" | ")}`, (e: Error) => e.message);
+    ai.launch = launch;
+    const marksN = sql(`select coalesce(string_agg(action, ',' order by at), '') from audit_event where entity = 'program draft set-up' and entity_key = 'vv.single'`);
+    const dryN = (await steps.survey()).filter((l) => l.startsWith("Visitor visa program:"));
+    ok("R. from nothing, a load stopped between its take-in and its replays is marked unfinished: the dry run says a real run sets its draft up again (once)", /stopped on purpose before the field-map replay/.test(saidN) && marksN === "started" && dryN.length === 1 && /a real run sets its draft up again \(its last set-up stopped before it finished\)/.test(dryN[0]), { saidN: saidN.slice(0, 300), marksN, dryN });
+  }
+
   // R (Lead 21's ruling on #7865): with no reader installed, step 030 takes the committed reading of irm0002e.pdf only when the
   // official file and that reading have the same SHA-256. (c) a changed checksum: refused in words, nothing written. The
   // committed reading is changed only in the image-tree run, whose tree is a throwaway copy, and put back at once.

@@ -720,16 +720,18 @@ export class Demo implements OnModuleInit {
       // (With no reader installed this was refused above, before any write.)
       const lacking = carry?.from === "draft" ? await lackingSources(this.db, carry.six.combinations[0].id, key) : [];
       // break r3-M1: a set-up again that stopped partway (all files attached, its replays not run) is set up again too
-      const marks = carry?.from === "draft" ? await draftSetUp(this.db, workspaceId, key) : { attempts: 0, unfinished: false };
-      const again = lacking.length > 0 || marks.unfinished;
+      // break r4-M1: the load from nothing is marked the same way, so a stop between its take-in and its replays leaves a
+      // draft the next run sets up again (or, with no reader, refuses), never one it carries on from half set up
+      const marks = carry?.from === "release two" ? { attempts: 0, unfinished: false } : await draftSetUp(this.db, workspaceId, key);
+      const again = lacking.length > 0 || (carry?.from === "draft" && marks.unfinished);
       if (again) {
         log.push(`${carry!.six.combinations[0].label}: ${lacking.length ? `its draft lacks ${lacking.length} of its listed files (${lacking.join(", ")})` : "its draft's last set-up stopped before it finished"}; set up again by the six's own load`);
         await this.audit.log(workspaceId, people.author.id, "started", DRAFT_SET_UP, key, `${people.author.name} started setting up ${carry!.six.combinations[0].label}'s draft again (attempt ${marks.attempts + 1}; SE-5b; Sample)`);
-      }
+      } else if (!carry) await this.audit.log(workspaceId, people.author.id, "started", DRAFT_SET_UP, key, `${people.author.name} started setting up ${key}'s draft from nothing (attempt ${marks.attempts + 1}; SE-5b; Sample)`);
       const six = carry && !again ? carry.six : await this.loadSix(people.author, workspaceId, t0, log, { only: key, ...(again ? { draft: carry!.six.combinations[0].id, attempt: marks.attempts + 1 } : {}) });
       const still = again ? await lackingSources(this.db, six.combinations[0].id, key) : [];
       if (still.length) fail(`The Visitor visa program step stops: its draft lacked ${lacking.length} of its listed files and ${still.length} could not be attached (${still.join(", ")}; ${(six as { missing?: { code: string; why: string }[] }).missing?.map((m) => `${m.code}: ${m.why}`).join("; ").slice(0, 300) ?? ""}). No program step ran.`, HttpStatus.CONFLICT);
-      if (again) await this.audit.log(workspaceId, people.author.id, "finished", DRAFT_SET_UP, key, `${people.author.name} finished setting up ${six.combinations[0].label}'s draft again (attempt ${marks.attempts + 1}; SE-5b; Sample)`);
+      if (again || !carry) await this.audit.log(workspaceId, people.author.id, "finished", DRAFT_SET_UP, key, `${people.author.name} finished setting up ${six.combinations[0].label}'s draft ${again ? "again" : "from nothing"} (attempt ${marks.attempts + 1}; SE-5b; Sample)`);
       const timings: Record<string, number> = { ...six.timings }, rows: CheckpointRow[] = [];
       await this.giveSteps(ctx, six, people, timings, rows);
       ctx.only = { combinationId: six.combinations[0].id };
