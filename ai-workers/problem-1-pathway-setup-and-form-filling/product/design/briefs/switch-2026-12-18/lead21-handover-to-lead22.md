@@ -756,3 +756,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **#7905** (PS-1R) green at 7a8c632c45f686841e9c198687739498c16bf151: waits for the founder.
 * **Film script:** on staging a case opens from the client's page, not from the Cases page.
 * Machine waits measured by the desk: at most about 4.5 minutes; lead-watch's "machines" line counts the demo-update run (Mac runner off).
+
+## 14:22 IST, Sat 19 Dec: the two-base trap
+* **#7779 is "dirty" on GitHub** since #7902 merged (main 16eca0d64b): two merge bases (b6943ef2c5, f1eb0db6e8); git merges it cleanly, GitHub does not. Its lane merges main once after part 23 and pushes; then a full run. Correction to the 14:14 note: no "Lead read the diff" line is on #7779 (I read its app code, not its test changes).
+* **#7789** (1e412702d6) would fall into the same trap once #7779 lands (simulated, check_tab_row.ts): it merges #7779's new head and pushes once more. **#7732** joins main only, never #7779's branch, and pushes now. #7886, #7889, #7890, #7903 have one base: safe.
+* Rule for the rest of the day: no branch that carries another PR's code merges main by itself.
+* **Times given:** #7779 17:00, #7732 18:00, #7789 19:30.
+* **#7905 is final** at 7a8c632c45f686841e9c198687739498c16bf151. The private copy of both requirement folders is byte for byte the same as main's (tree 78aeadae4c, 6109b0c591; private main da6d2fe117). If the founder merges #7905 today and says yes to the earlier date (P-1122 says Sunday after 22:00), the deletion PR goes tonight after the last film part. Only #7669 (never to be merged) touches the copies.
+* **#7801** was the founder's own merge (confirmed to the desk), not a bypass.
