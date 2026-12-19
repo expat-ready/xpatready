@@ -808,3 +808,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **FILM-DEMO-LABEL (QA-1392), before the take:** scene 6 shows "Demo release" on the case while recording. Given to #7732's lane by message: ReleasePill in cases.tsx, two places in release-update.tsx, and the Add a person hint. It pushes only after #7732 merges; due Sun 12:00 IST.
 * **Brief -23 (QA-RETEST-FIXED-2)** passes all four start checks (brief, lab cap, focus, touch overlap). The desk starts it once the film parts are in, on the founder's typed yes of this afternoon.
 * Scenes 6 to 10 and the prepared copy: QA-1386 and QA-1393 do not touch them by the code; demo-golden.sh printed PASS on main 24a94e2083 (06:18 today). Not re-run on today's later merges: the Sunday copy must print PASS.
+
+## 15:44 IST, Sat 19 Dec (check lw79 ended 15:43, exit 83; nothing new but #7732)
+* **#7779 merged 15:40** (46e4a78d17). The other film PRs merge cleanly with it, one merge base each.
+* **#7732 red on parts (20)** (run 50469805129, job 155728306160). Its lane was told: cause on the PR by 16:00; if a fix is needed, one push by 16:45 that also carries FILM-DEMO-LABEL and joins main; if by chance, push nothing and show the evidence. New time 19:00, only with that push.
+* Desk's times: #7890 17:30, #7889 19:00, #7732 19:00, #7789 19:30; cut 20:00.
