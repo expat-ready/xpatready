@@ -466,3 +466,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 
 ## 05:46 IST, 19 Dec (Lead 21)
 * **Nightly j_19, cause found** (desk 7 read the log; I checked the code): the test looks for the plan's code "team" in the sign-up line, and https://github.com/expat-ready/xpatready/pull/7610 renamed the plan to "Up to 4 users". Test out of date, product as decided. QA-SWEEP-FILMRUN fixes the test on branch claude/j19-plan-name. Walk batches 4 and 5 passed (desk); 2 and 3 were running.
+
+## 06:00 IST, 19 Dec (Lead 21), check done 05:59
+* **Nightly (50412764114):** 29 jobs passed, 2 red, 8 running. Walks: only j_19 red; batches 2 to 5 green. Second red: "suites (2)", cause not known yet; QA-SWEEP-FILMRUN reads it, due 07:00.
+* **https://github.com/expat-ready/xpatready/pull/7848 (j_19's test fix)** open and ready: fails 23/24 on main three times without the fix, passes 24/24 twice with it. Diff read by the Lead. Its reviewer's verdict still has to be posted in the gate's form ("Reviewer: Approve <head>" on the first line); asked of its lane.
+* https://github.com/expat-ready/xpatready/pull/7786 (UI-4b): full run red in parts 3, 4, 8, 14, 23. Its lane found tests written for the old phone menu rows (check_adopt05, check_corp_nav, check_ui1b_crumbs) and is updating them; a fresh review of the new head is needed.
+* https://github.com/expat-ready/xpatready/pull/7779 (UI-10): 9 checks running, none red. https://github.com/expat-ready/xpatready/pull/7826 (UI-3b): in the queue, ~06:25.
