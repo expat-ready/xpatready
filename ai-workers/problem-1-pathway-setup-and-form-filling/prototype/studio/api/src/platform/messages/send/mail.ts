@@ -67,7 +67,7 @@ export class MessagesMail implements MailPort {
     if (!("firmId" in m)) {   // PF-19p: a platform account email
       const checked = PlatformAccountSend.safeParse({
         platformAccount: true, channel: "EMAIL", class: "TRANSACTIONAL", address: m.to,
-        content: { subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}) }, idempotencyKey: `mail:${m.idempotencyKey ?? mailId}`,
+        content: { subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}), ...(m.action ? { action: m.action } : {}) }, idempotencyKey: `mail:${m.idempotencyKey ?? mailId}`,
       });
       if (!checked.success) throw new MessageRefused(`not sent: ${checked.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
       // No daily cap on platform rows (no firm), so never held; dispatched with no firm after the commit.
@@ -78,7 +78,7 @@ export class MessagesMail implements MailPort {
     const { firmId } = firmScope(m.firmId);
     const input = {
       firmId, ...(m.person ? { person: m.person } : {}), channel: "EMAIL" as const, class: m.class, address: m.to,
-      content: { subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}) }, idempotencyKey: `mail:${m.idempotencyKey ?? mailId}`,
+      content: { subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}), ...(m.action ? { action: m.action } : {}) }, idempotencyKey: `mail:${m.idempotencyKey ?? mailId}`,
     };
     // (Above: an address MailPort's schema takes and the channel does not (`a@b-.example`) is refused without quoting the
     // address, since a job runner keeps the error text: break M2.)

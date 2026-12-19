@@ -22,12 +22,20 @@ export const DAILY_CAP = { TRIAL: 50, ACTIVE: 2000 } as const;
 export const HELD_DAILY_LIMIT = "daily limit";
 /** PF-19p: the sender name of a platform account message. */
 export const PLATFORM_ACCOUNT_NAME = "ExpatReady";
+/** MAIL-LOOK (P-984): the product's name as a platform account email's layout shows it (its header and "Sent by" line). The
+ *  sender name above is unchanged (a question for the tech lead on the MAIL-LOOK PR). */
+export const PLATFORM_BRAND_NAME = "Expat Ready";
 /** Sample (PF-19p): platform.account_mail_from's default, the From and Reply-To of platform account messages. */
 export const PLATFORM_ACCOUNT_FROM_SAMPLE = "no-reply@expatready.com";
 
 const FieldName = z.string().regex(/^[a-z][a-z0-9_]*$/, "a field name (lower case, _)");
 export const TemplateKey = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/, "a dotted lower-case key").max(100);
-const Words = z.strictObject({ subject: z.string().trim().min(1).max(200).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a subject on one line"), text: z.string().min(1).max(100_000), html: z.string().min(1).max(500_000).optional() });
+/** MAIL-LOOK (founder, 19 Dec): an email's one action, drawn by the layout as a button whose address is the link shown
+ *  under it as a small fallback. The plain-text part is unchanged (it already carries the link); the HTML body leaves out
+ *  the text's lines that are only that link's sentence. A label is words on one line; the link is http(s). */
+export const MailAction = z.strictObject({ label: z.string().trim().min(1).max(60).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a label on one line"), url: z.url({ protocol: /^https?$/ }).max(2000) });
+export type MailAction = z.infer<typeof MailAction>;
+const Words = z.strictObject({ subject: z.string().trim().min(1).max(200).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a subject on one line"), text: z.string().min(1).max(100_000), html: z.string().min(1).max(500_000).optional(), action: MailAction.optional() });
 const FromTemplate = z.strictObject({ templateKey: TemplateKey, values: z.record(FieldName, z.string().max(10_000)), language: z.enum(["en", "fr"]).default("en") });
 
 /** PF-19mi part 2 (R1.52; AG-10-9, AG-10-62 rule 3): a firm's EMAIL sent as one of its CONNECTED mailboxes (MailboxPort)

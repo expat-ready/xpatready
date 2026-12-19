@@ -20,12 +20,15 @@ export const EMAIL_TOKENS = {
     width: "600px",
     logo: "48px",
     headerRule: "3px",
-    footerRule: "1px"
+    footerRule: "1px",
+    buttonRadius: "8px"
   },
   space: {
     gap: "16px",
     smallGap: "8px",
     pad: "24px",
-    headerPad: "16px"
+    headerPad: "16px",
+    buttonY: "8px",
+    buttonX: "24px"
   }
 } as const;

@@ -74,7 +74,7 @@ try {
   await s.goto(`${BASE}/sign-up`); await s.locator("[data-signup-agree]").waitFor({ timeout: 30_000 });
   await s.getByLabel("Work email").fill(email); await s.getByLabel("Password").fill(PASS_WORDS); await s.getByLabel("Firm name").fill(firmName);
   await s.locator("[data-signup-agree]").check(); await s.locator("[data-signup-submit]").click();
-  const m = (await mailOf(email, "Your ExpatReady verification code")).body.match(/\/sign-up\/verify#token=[A-Za-z0-9_-]{43}&code=\d{6}/);
+  const m = (await mailOf(email, "Your Expat Ready verification code")).body.match(/\/sign-up\/verify#token=[A-Za-z0-9_-]{43}&code=\d{6}/);
   if (!m) throw new Error("STOP  no verification link in the email");
   await s.goto(`${BASE}${m[0]}`); await s.locator("[data-signup-confirm]").click(); await s.locator('[data-signup-verify="done"]').waitFor({ timeout: 30_000 });
   const newKey = (await s.locator("[data-signup-firm-key]").innerText()).trim();

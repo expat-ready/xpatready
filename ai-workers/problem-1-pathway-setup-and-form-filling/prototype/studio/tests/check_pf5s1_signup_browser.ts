@@ -42,7 +42,7 @@ async function mailOf(address: string, subject: string, count = 1) {
   throw new Error(`STOP  no "${subject}" (${count}) in the inbox of ${address}`);
 }
 const linkOf = (body: string) => { const m = body.match(/\/sign-up\/verify#token=[A-Za-z0-9_-]{43}&code=(\d{6})/); if (!m) throw new Error("STOP  no verification link in the email"); return { path: m[0], code: m[1] }; };
-const VERIFY = "Your ExpatReady verification code";
+const VERIFY = "Your Expat Ready verification code";
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED }));
 const errors: string[] = [], hosts = new Set<string>(), urls: string[] = [];
 let signupPosts = 0;

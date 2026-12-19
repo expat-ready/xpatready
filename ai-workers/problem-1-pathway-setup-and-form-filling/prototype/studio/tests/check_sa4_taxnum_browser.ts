@@ -38,7 +38,7 @@ const email = `owner.sa4b.${run}@example.com`;
 const pub = await j("GET", "/api/public/plans"); await wait(3300);
 await j("POST", "/api/public/signup", { email, password: "Correct-horse-9!", firmName: `Sample Taxnum Browser ${run}`, countryCode: "CA", planCode: "team", acceptedTerms: (pub.body.terms ?? []).map((t: { id: string }) => t.id), formStamp: pub.body.formStamp });
 let mail: { subject: string; body: string } | undefined;
-for (let i = 0; i < 75 && !mail; i++) { await wait(200); mail = ((await j("GET", `/api/demo/platform-inbox?address=${encodeURIComponent(email)}`)).body.messages ?? []).find((m: { subject: string }) => m.subject === "Your ExpatReady verification code"); }
+for (let i = 0; i < 75 && !mail; i++) { await wait(200); mail = ((await j("GET", `/api/demo/platform-inbox?address=${encodeURIComponent(email)}`)).body.messages ?? []).find((m: { subject: string }) => m.subject === "Your Expat Ready verification code"); }
 const mm = mail?.body.match(/sign-up\/verify#token=([A-Za-z0-9_-]{43})&code=(\d{6})/);
 const made = mm ? await j("POST", "/api/public/signup/verify", { token: mm[1], code: mm[2] }) : { status: 0, body: {} };
 if (!made.body.firmKey) throw new Error("STOP  no firm from the sign-up door: the check needs it");

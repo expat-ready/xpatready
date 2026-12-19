@@ -46,7 +46,7 @@ const j = async (method: string, path: string, body?: unknown, token?: string): 
   const t = await r.text(); let b: unknown = t; try { b = JSON.parse(t); } catch { /* text */ } return { status: r.status, body: b };
 };
 const inbox = async (address: string) => ((await j("GET", `/api/demo/platform-inbox?address=${encodeURIComponent(address)}`)).body.messages ?? []) as { subject: string; body: string }[];
-const VERIFY = "Your ExpatReady verification code", ALREADY = "You already have an ExpatReady account";
+const VERIFY = "Your Expat Ready verification code", ALREADY = "You already have an ExpatReady account";
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
 const errors: string[] = [];

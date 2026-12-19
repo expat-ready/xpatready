@@ -96,8 +96,9 @@ export async function firstOwner(d: FirstOwnerDeps, a: FirstOwnerArgs): Promise<
         values (gen_random_uuid(), ${firmId}::uuid, ${email}, ${["OWNER"]}::"PlatformRole"[], ${hash}, ${FIRST_OWNER}, now() + interval '72 hours', ${name}) returning id, expires_at`;
       await auditEvent.record(tx, { firmId, actor: FIRST_OWNER, action: open.length ? "platform.invitation.resent" : "platform.invitation.created", entity: "platform_invitation", entityKey: row.id,
         summary: `an Owner invitation was sent (${FIRST_OWNER_WORDS}; 72 hours)`, detail: { invitationId: row.id, roles: ["OWNER"], reason: FIRST_OWNER_WORDS, ...(open.length ? { replaces: open[0].id } : {}) }, before: null, after: { email, displayName: name, roles: ["OWNER"], expiresAt: new Date(row.expires_at).toISOString() } });
-      const m = await mailIn(d.mail, tx, { firmId, to: email, replyTo: SYSTEM_REPLY_TO, class: "TRANSACTIONAL", templateKey: "identity.invitation", subject: `You are invited to join ${firm.operatingName}`.replace(/[\r\n]+/g, " ").slice(0, 200),
-        text: `${name ? `Hello ${name},\n\n` : ""}You are invited to join ${firm.operatingName} on Expat Ready as its Owner.\nOpen your invitation: ${link(`/invitation#t=${token}`)}\nIt works for 72 hours. If you did not expect this, ignore this email.` });
+      const invite = link(`/invitation#t=${token}`);   // MAIL-LOOK: also the email's button
+      const m = await mailIn(d.mail, tx, { firmId, to: email, replyTo: SYSTEM_REPLY_TO, class: "TRANSACTIONAL", templateKey: "identity.invitation", action: { label: "Open your invitation", url: invite }, subject: `You are invited to join ${firm.operatingName}`.replace(/[\r\n]+/g, " ").slice(0, 200),
+        text: `${name ? `Hello ${name},\n\n` : ""}You are invited to join ${firm.operatingName} on Expat Ready as its Owner.\nOpen your invitation: ${invite}\nIt works for 72 hours. If you did not expect this, ignore this email.` });
       dispatch = m.dispatch;
       return { ok: true, sent: "invitation", invitationId: row.id, held: m.held };
     }), FIRM_TX).catch((e: unknown) => busyOnLockTimeout(e));
@@ -109,6 +110,6 @@ export async function firstOwner(d: FirstOwnerDeps, a: FirstOwnerArgs): Promise<
 /** The set-password email (AG-1-70: ours, through the one send path), shared by the staff door and the tool. */
 export function setPasswordMail(firmId: string, staffId: string, to: string, firmName: string, url: string) {
   return { firmId, to, replyTo: SYSTEM_REPLY_TO, class: "TRANSACTIONAL" as const, templateKey: "identity.set_password_link", subject: `Set your password for ${firmName}`.replace(/[\r\n]+/g, " ").slice(0, 200),
-    person: { kind: "STAFF" as const, id: staffId },
+    person: { kind: "STAFF" as const, id: staffId }, action: { label: "Set your password", url },   // MAIL-LOOK: the button
     text: `Set your password to sign in to ${firmName} on Expat Ready: ${url}\nThis link works for 60 minutes. If it has expired, ask your firm's Owner or Admin for a new one. If you did not expect this, ignore this email.` };
 }

@@ -132,10 +132,10 @@ export class StaffInvites {
     const row = await tx.platSystemStaffInvite.create({ data: { staffId: who.id, tokenHash: inviteHashOf(token), sentBy, kind, sentAt: now, expiresAt }, select: { id: true } });
     const link = `${this.config.appUrl}/system/accept-invite#token=${token}`;
     const text = [`Hello ${who.displayName},`, "",
-      kind === "REACTIVATE" ? "Your ExpatReady staff account has been reactivated. Set a new password and a new second step to sign in again." : "You have been invited to ExpatReady's staff console. Set your password and your second step to finish.",
+      kind === "REACTIVATE" ? "Your Expat Ready staff account has been reactivated. Set a new password and a new second step to sign in again." : "You have been invited to Expat Ready's staff console. Set your password and your second step to finish.",
       "", link, "", `This link works once and expires at ${expiresAt.toISOString().replace("T", " ").slice(0, 16)} UTC (${this.config.ttlHours} hours).`,
       "If you did not expect this email, ignore it."].join("\n");
-    const message = { platformAccount: true, to: who.email, replyTo: "no-reply@expatready.com", subject: "Your ExpatReady staff invite", text, class: "TRANSACTIONAL", templateKey: "platform.staff.invite", idempotencyKey: `staff-invite:${row.id}` } as const;
+    const message = { platformAccount: true, to: who.email, replyTo: "no-reply@expatready.com", subject: "Your Expat Ready staff invite", text, action: { label: kind === "REACTIVATE" ? "Set a new password" : "Set your password", url: link }, class: "TRANSACTIONAL", templateKey: "platform.staff.invite", idempotencyKey: `staff-invite:${row.id}` } as const;
     // Review I2: the outbox row in this transaction (PF-19r's MessagesMail.sendIn; the caller dispatches after its commit),
     // so a change that rolls back sends nothing. A MailPort without sendIn (a check's fake) sends at once.
     const inTx = (this.mail as MailPort & { sendIn?: (tx: Tx, m: typeof message) => Promise<{ dispatch: () => Promise<void> }> }).sendIn;

@@ -69,7 +69,7 @@ try {
   await sp.locator("[data-signup-check]").waitFor({ timeout: 20_000 });
   ok("R1.100 W0 (screen): ticked (the tick names the three current versions), Start free trial answers Check your email", shown.length === 3 && posts === 1 && (await sp.locator("[data-signup-sent-to]").innerText()) === se, shown);
   let smail: { subject: string; body: string } | undefined;
-  for (let i = 0; i < 75 && !smail; i++) { await wait(200); smail = (await inbox(se)).find((m) => m.subject === "Your ExpatReady verification code"); }
+  for (let i = 0; i < 75 && !smail; i++) { await wait(200); smail = (await inbox(se)).find((m) => m.subject === "Your Expat Ready verification code"); }
   const slink = smail?.body.match(/\/sign-up\/verify#token=[A-Za-z0-9_-]{43}&code=\d{6}/)?.[0];
   if (!slink) throw new Error("STOP  no verification link in the screen sign-up's inbox");
   await sp.goto(`${BASE}${slink}`); await sp.locator("[data-signup-confirm]").click();
@@ -103,7 +103,7 @@ try {
   ok("R1.100 W2: a sign-up that accepts all three current versions is answered 'check your email'", valid.status === 202 && valid.body.status === "check-email", valid.body);
   let mails: { subject: string; body: string }[] = [];
   for (let i = 0; i < 50 && mails.length === 0; i++) { await wait(200); mails = await inbox(email); }
-  const mail = mails.find((m) => m.subject === "Your ExpatReady verification code");
+  const mail = mails.find((m) => m.subject === "Your Expat Ready verification code");
   const link = mail?.body.match(/sign-up\/verify#token=([A-Za-z0-9_-]{43})&code=(\d{6})/);
   ok("R1.100 W2 (QA-481): the verification email reaches the inbox the person reads, with the 6-digit code and the link", !!mail && !!link && mail.body.includes(`Your verification code is ${link[2]}.`), mails.map((m) => m.subject));
   ok("R1.100 W2: the pending sign-up keeps all three accepted versions", sql(`select array_length(terms_version_ids, 1) from platform_signup_pending where email = '${email}' and used_at is null`) === "3");

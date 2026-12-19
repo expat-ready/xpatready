@@ -49,7 +49,7 @@ const j = async (method: string, path: string, body?: unknown, token?: string): 
   const t = await r.text(); let b: unknown = t; try { b = JSON.parse(t); } catch { /* text */ } return { status: r.status, body: b };
 };
 const inbox = async (address: string) => ((await j("GET", `/api/demo/platform-inbox?address=${encodeURIComponent(address)}`)).body.messages ?? []) as { subject: string; body: string }[];
-const VERIFY = "Your ExpatReady verification code";
+const VERIFY = "Your Expat Ready verification code";
 const linkFor = async (address: string) => {
   let mail: { subject: string; body: string } | undefined;
   for (let i = 0; i < 75 && !mail; i++) { await wait(200); mail = (await inbox(address)).find((m) => m.subject === VERIFY); }

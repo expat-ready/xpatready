@@ -26,7 +26,7 @@ import { systemClock, type ClockPort } from "../../../../../ports/clock.ts";
 import { normaliseAddress, type Channel, type ConsentDecision, type ConsentPort } from "../../../../../ports/consent.ts";
 import { sha256Hex, type FilesPort } from "../../../../../ports/files.ts";
 import type { JobPort } from "../../../../../ports/jobs.ts";
-import { DAILY_CAP, HELD_DAILY_LIMIT, AnyMessageSend, mailboxGateAddresses, mailboxRefusal, MessageRefused, MessageRepeated, fillFields, gateReason, isPlatformAccount, PLATFORM_ACCOUNT_NAME, render, withCaseNumber, type MessageSend, type MessagePort, type MessageWordsPort, type PlatformAccountSend, type PlatformAccountSendInput, type Rendered, type SendResult } from "../../../../../ports/messages.ts";
+import { DAILY_CAP, HELD_DAILY_LIMIT, AnyMessageSend, mailboxGateAddresses, mailboxRefusal, MessageRefused, MessageRepeated, fillFields, gateReason, isPlatformAccount, PLATFORM_BRAND_NAME, render, withCaseNumber, type MessageSend, type MessagePort, type MessageWordsPort, type PlatformAccountSend, type PlatformAccountSendInput, type Rendered, type SendResult } from "../../../../../ports/messages.ts";
 import type { z } from "zod";
 import { BypassNotRecorded, firmScope, touchEachFirm, touchPlatform, withFirm } from "../../firm-scope.ts";
 import { ACCOUNT_MAIL_FROM, readSetting, TIME_ZONE } from "../../settings.ts";
@@ -187,7 +187,7 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
     const had = await tx.msgOutbox.findFirst({ where, select: { id: true, state: true, stateReason: true } });
     if (had) return { outboxId: had.id, state: had.state, reason: had.stateReason, repeated: true };
     const id = randomUUID(), plain = render(id, m, ACCOUNT_MAIL_FROM.default, m.content);
-    const rendered = { ...plain, html: await emailLayout({ name: PLATFORM_ACCOUNT_NAME, colour: NEUTRAL_COLOUR, footer: null, logoUrl: null }, m.content, false) };
+    const rendered = { ...plain, html: await emailLayout({ name: PLATFORM_BRAND_NAME, colour: NEUTRAL_COLOUR, footer: null, logoUrl: null }, m.content, false) };
     const put = await this.d.files.put(PLATFORM_FILES_SPACE, fileKeyOf(null, id), new TextEncoder().encode(JSON.stringify(rendered)), "application/json");
     await tx.msgOutbox.create({
       data: { id, firmId: null, audience: "PLATFORM_ACCOUNT", channel: "EMAIL", address, renderedHash: put.sha256, class: "TRANSACTIONAL", state: "QUEUED", idempotencyKey: m.idempotencyKey },
