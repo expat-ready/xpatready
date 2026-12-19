@@ -198,6 +198,10 @@ The tech lead named rq07b. I ran each of the other failed shards on plain main a
 ### Runs on main merged with this branch (each on a fresh copy)
 On 5da72170 merged with main eb021cd2: rq07b 25/25, `check_tab_row.ts` 68/68, `check_pf31_multitab_browser.ts` 78/78. On the code before the slot fix (725e2f89 merged): `check_tab_row.ts` 68/68, `check_pf31_multitab_browser.ts` 78/78, rq07b 25/25, BK-4a 48/48, UI-6 38 passed, bk3_frame_browser 431/431; R1c: axe passes after the slot fix (see above; run by hand, `run-suites.sh --only` takes only `tests/check_*`).
 
+## CI `parts (9)` on 5da72170: UI-1b C2, fixed in the test
+`check_ui1b_crumbs_browser.ts` (merged to main after this branch began) failed twice: "UI-1b C2 1440 case: the title starts within 64 px of the header's foot — {gap: 101}". 101 = 64 + the 37 px tab row, which UI-10 draws under the header for a lone record at 1440. C2 guards against the old where-line band; the row is not that band. The step now measures from the foot of the lower of the header and the drawn row; nothing else in the test changed. To edit a file that exists only on main, main was merged into this branch (70da36ea, no conflict). On the branch: `check_ui1b_crumbs_browser.ts` 47/47.
+* **Tech lead's answer (19 Dec):** the phone rule stands (UI-6 wins below 768 px; the `tabs-390` mockup gives way). The round 10 Nits and P1 wait for a later row.
+
 ## Question for the tech lead
 Breaker S4 / review P1 (pre-existing, `workspace.tsx` person-area guard, on main as well): a Ctrl-click or middle-click on a case or a client from a staff page (Home, Leads) opens a **browser** tab, not a background tab in the row. The case area runs as a different person (Lead 13), so this PR leaves it. The brief's rule says records open as tabs. Should staff pages open cases in the row, as a new backlog row?
 
