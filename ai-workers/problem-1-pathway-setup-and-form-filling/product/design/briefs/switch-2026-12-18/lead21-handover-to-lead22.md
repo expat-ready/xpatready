@@ -738,3 +738,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Due: 17:45 lanes' on-track lines (#7789, #7732); 18:00 word to the desk; 20:00 cut; 21:00 bug count; R1.82 has no qa proof; PS-1R by Sun 18:00.
 * **New-firm journey (desk, 13:3x):** the tests in #7889 and #7890 do not close the gap together. Brief `night/briefs/2026-12-19-24.md` (NEW-FIRM-JOURNEY), after Monday's take. Until it passes, no row counts as Works for a new firm without such a walk; the Works line keeps its 96-of-110 note.
 * **13:37:** #7886 new head 73afbfb2d3 read, line posted; CI running. #7902 carries #7620's 22 bug rows to main (6665d516fe, CI running) and moves **R1.98 Works to Partial** (Lead 11's ruling), so the Works line becomes 108/110 when it merges; then ask the founder's yes to close #7620. qa owes retests of QA-1390 and QA-1394; QA-1371 to 1374 need a staging walk.
+
+## 13:46 IST, Sat 19 Dec
+* **Full check lw71** ended 13:44, exit 64.
+* **#7889** has a place. **#7890** f518baedbe: read, line posted; its push cost it the place, so it is next when #7786 merges; fresh reviewer is on the difference. **#7886** 73afbfb2d3: read, CI running.
+* **#7732** 17cabccdfe: read, but the fresh reviewer found two checks that read fewer tabs (k13, ir2b); one push asked by 14:20 with those, the "On this tab" place under #7779's sticky row (--ws-top), nits and any CI red. Times given to the desk: #7732 18:00, #7789 19:30.
+* **#7903** (the sign-in picker test, red about 1 run in 2 on main): read, line posted, CI running.
+* **#7896** d577ff6491: read; HELD for the founder's choice of name: "ExpatReady" (P-926, on screen) or "Expat Ready" (P-984, product line) in emails. Lead's recommendation: one word, as on every screen.
+* **#7900** (PS-1R): the Stop hook refuses the lane's change to the Lead's six files. Told: save the change as one patch under product/qa/reviews, undo the six files. The Lead then puts the patch on a lead branch as a draft PR; founder merges by Sun 18:00.
