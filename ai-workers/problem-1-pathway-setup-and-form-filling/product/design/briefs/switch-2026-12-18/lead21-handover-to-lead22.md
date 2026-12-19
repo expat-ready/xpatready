@@ -463,3 +463,6 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * qa round 11 is running again on claude/qa-after-merge-20261219-r11b. FILM1-RECOUNT is running (final version due 07:30).
 * https://github.com/expat-ready/xpatready/pull/7779 (UI-10): new head 28d262e0, 12 checks running, none red; rq07b passes 25/25 in the lane's run; one step of check_pf31_multitab_browser.ts (T10 at 375 px) failed there and the lane is on it.
 * https://github.com/expat-ready/xpatready/pull/7786 (UI-4b): 24 checks running, none red. https://github.com/expat-ready/xpatready/pull/7826 (UI-3b): in the queue, ~06:25.
+
+## 05:46 IST, 19 Dec (Lead 21)
+* **Nightly j_19, cause found** (desk 7 read the log; I checked the code): the test looks for the plan's code "team" in the sign-up line, and https://github.com/expat-ready/xpatready/pull/7610 renamed the plan to "Up to 4 users". Test out of date, product as decided. QA-SWEEP-FILMRUN fixes the test on branch claude/j19-plan-name. Walk batches 4 and 5 passed (desk); 2 and 3 were running.
