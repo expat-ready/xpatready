@@ -428,7 +428,10 @@ export class Demo implements OnModuleInit {
    *  answer replayed through the one door (insertProposals) as waiting proposals. No live AI call, no release, no
    *  library row written directly: the library fills only when people accept and a second person approves (PL-16c:
    *  IRCC's cited country lists, official values from IMM 5257 (09-2023) per P-170, the one listed P-149 exception). */
-  private async loadSix(actor: Actor, workspaceId: string, t0: number, log: string[], opts: { swap?: Record<string, string>; only?: string } = {}) {
+  private async loadSix(actor: Actor, workspaceId: string, t0: number, log: string[], opts: { swap?: Record<string, string>; only?: string; draft?: string } = {}) {
+    // SE-5b (Lead 21 on #7865): with `draft` (and `only`), that combination's existing draft is set up again in place of
+    // a new one: setUp takes in only the listed files it lacks, and the rest of the load (the finder replay, its own
+    // run key; the field-map replay) runs for it as for a new one.
     // SE-5b: `only` loads one of the six (its pathway, program and category; names already there are used, never made
     // twice), for the staging reset's program step (loadProgramOnly); without it the six load exactly as before.
     const sample = opts.only ? onlyOf(JSON.parse(readFileSync(SAMPLES_SIX, "utf8")) as SampleFile, opts.only) : JSON.parse(readFileSync(SAMPLES_SIX, "utf8")) as SampleFile;
@@ -455,12 +458,14 @@ export class Demo implements OnModuleInit {
     const endReadAhead = readFormsAhead(forms);
     try {
       const setUp = async (node: { programNodeKey: string; label: string }, path: string, c: SixSetup) => {
-        const comp = await this.studio.createCombination(actor, { programKey: node.programNodeKey, label: node.label, key: c.key, participants: c.participants, description: c.note, sourceBasis: "ILLUSTRATIVE", basisNote: c.note });
+        const reuse = opts.draft && opts.only === c.key ? await this.db.combination.findUnique({ where: { id: opts.draft } }) : null;
+        const comp = reuse ?? await this.studio.createCombination(actor, { programKey: node.programNodeKey, label: node.label, key: c.key, participants: c.participants, description: c.note, sourceBasis: "ILLUSTRATIVE", basisNote: c.note });
+        const had = reuse ? new Set(await lackingSources(this.db, comp.id, c.key)) : null;   // the files the draft lacks
         // QA-207: the configured checkpoint may file another edition of a form (ROW17, features/checkpoint/170-new-edition.ts),
         // by its own official file.
         const sources = c.sources.map((f) => opts.swap?.[f] ?? f);
         const absent = sources.filter((f) => !official.has(f));
-        const refused = await this.takeIn(actor, comp.id, sources.filter((x) => official.has(x)), timed);
+        const refused = await this.takeIn(actor, comp.id, sources.filter((x) => official.has(x) && (!had || had.has(x))), timed);
         const missing = [...(c.missing ?? []).map((m) => ({ code: m.code, why: m.why })), ...refused];
         made.push({ id: comp.id, label: path, page: c.page ?? null, missing, files: sources.length - absent.length - refused.length, absent, lines: c.lines });
         const out = [...absent, ...missing.map((m) => m.code)];
@@ -500,7 +505,7 @@ export class Demo implements OnModuleInit {
     for (const c of made) {
       if (!c.page) { finder.push({ combination: c.label, status: "NO_PAGE", message: "No canada.ca application page: an employer files it online (Sample)." }); continue; }
       const plan = await this.finder.plan(c.id, { mode: "replay", pageUrl: c.page });
-      const run = await this.finder.launch(actor, c.id, { mode: "replay", pageUrl: c.page, planSha256: plan.plan_sha256, idempotencyKey: `sample-six-finder-${c.id}` });
+      const run = await this.finder.launch(actor, c.id, { mode: "replay", pageUrl: c.page, planSha256: plan.plan_sha256, idempotencyKey: `sample-six-finder-${c.id}${opts.draft ? "-draft-taken-in" : ""}` });
       const done = await timed("form finder replay", () => this.settled(run.id));
       finder.push({ combination: c.label, status: done.status, message: done.message ?? "" });
       log.push(`  form finder (saved AI answers, US$0) on ${c.label}: ${done.status.toLowerCase()}${done.message ? `: ${done.message.slice(0, 200)}` : ""}`);
@@ -512,7 +517,7 @@ export class Demo implements OnModuleInit {
     const waiting = plan.targets.filter((t) => t.action !== "reuse_saved_output" && t.action !== "skip").map((t) => t.source);
     let drafts: { status: string; message: string } = { status: "NONE", message: "No saved AI answer matched these forms." };
     if (replay.length) {
-      const b = await this.ai.launch(actor, { scope: { kind: "catalogue", ids: made.map((m) => m.id) }, mode: "REPLAY", idempotencyKey: `sample-six-drafts-${workspaceId}`, planSha256: plan.plan_sha256 });
+      const b = await this.ai.launch(actor, { scope: { kind: "catalogue", ids: made.map((m) => m.id) }, mode: "REPLAY", idempotencyKey: `sample-six-drafts-${workspaceId}${opts.draft ? `-${opts.only}-draft-taken-in` : ""}`, planSha256: plan.plan_sha256 });
       drafts = await timed("field-map replay (review queue)", () => this.settled(b.id!));
     }
     const proposals = await this.db.proposalItem.count({ where: { workspaceId, status: "waiting" } });
@@ -691,18 +696,15 @@ export class Demo implements OnModuleInit {
       const ctx = { actor: people.author, workspaceId, t0, log, db: this.db, audit: this.audit, result: {},
         get: <T>(cls: new (...a: never[]) => T) => this.moduleRef.get(cls, { strict: false }), settled: (id: string) => this.settled(id) } as CheckpointContext;
       if (carry) log.push(`${carry.six.combinations[0].label}: here ${carry.from === "draft" ? "with no release (the six's own draft, or a run that stopped before release 1); every program step carries on from it" : "with release 1 only (a run that stopped after it); step 130 makes release 2"}`);
-      const six = carry?.six ?? await this.loadSix(people.author, workspaceId, t0, log, { only: key });
-      // Lead 21 on #7865: a draft that lacks some of its listed files (a six loaded where no reader was installed) first
-      // takes them in through the six's own intake and read (takeIn, shared with setUp); a file still not attached stops
-      // the step here, in words, before any program step runs. (With no reader installed this was refused above.)
-      if (carry?.from === "draft") {
-        const lacking = await lackingSources(this.db, six.combinations[0].id, key);
-        if (lacking.length) {
-          const refused = await this.takeIn(people.author, six.combinations[0].id, lacking);
-          if (refused.length) fail(`The Visitor visa program step stops: its draft lacked ${lacking.length} of its listed files and ${refused.length} could not be attached (${refused.map((r) => `${r.code}: ${r.why}`).join("; ").slice(0, 400)}). No program step ran.`, HttpStatus.CONFLICT);
-          log.push(`${six.combinations[0].label}: its draft lacked ${lacking.length} of its listed files; taken in through the form intake (${lacking.join(", ")})`);
-        }
-      }
+      // Lead 21 on #7865: a draft that lacks some of its listed files (a six loaded where no reader was installed) is set up
+      // again by the six's own load (loadSix's setUp and takeIn: the same intake and read; then its finder and field-map
+      // replays), in place of a new one; a file still not attached stops the step there, in words, before any program step.
+      // (With no reader installed this was refused above, before any write.)
+      const lacking = carry?.from === "draft" ? await lackingSources(this.db, carry.six.combinations[0].id, key) : [];
+      if (lacking.length) log.push(`${carry!.six.combinations[0].label}: its draft lacks ${lacking.length} of its listed files (${lacking.join(", ")}); set up again by the six's own load`);
+      const six = carry && !lacking.length ? carry.six : await this.loadSix(people.author, workspaceId, t0, log, { only: key, ...(lacking.length ? { draft: carry!.six.combinations[0].id } : {}) });
+      const still = lacking.length ? await lackingSources(this.db, six.combinations[0].id, key) : [];
+      if (still.length) fail(`The Visitor visa program step stops: its draft lacked ${lacking.length} of its listed files and ${still.length} could not be attached (${still.join(", ")}; ${(six as { missing?: { code: string; why: string }[] }).missing?.map((m) => `${m.code}: ${m.why}`).join("; ").slice(0, 300) ?? ""}). No program step ran.`, HttpStatus.CONFLICT);
       const timings: Record<string, number> = { ...six.timings }, rows: CheckpointRow[] = [];
       await this.giveSteps(ctx, six, people, timings, rows);
       ctx.only = { combinationId: six.combinations[0].id };
