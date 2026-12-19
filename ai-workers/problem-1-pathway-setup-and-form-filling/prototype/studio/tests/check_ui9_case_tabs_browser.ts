@@ -217,6 +217,20 @@ for (const w of [375, 320]) {
   await ph.close();
 }
 
+// Lead 21 (read of 1f7da14bb0): the Agent view's section list sticks below the frame's 56 px bar, as IR-6 (#5777) had it
+// with the old index; CaseIndex set --case-jump, so the tabs set it on #agent-view. At 1440, scrolled well into the Agent view.
+await p.setViewportSize({ width: 1440, height: 900 });
+await p.goto(`${CASE}/people`); await waitFor(p, "#agent-view nav[aria-label=Sections] .sticky", 60_000); await p.waitForTimeout(1500);
+await p.evaluate(() => { const a = document.getElementById("agent-view")!; window.scrollTo(0, window.scrollY + a.getBoundingClientRect().top + 900); });
+await p.waitForTimeout(500);
+const stuck = await p.evaluate(() => {
+  const list = document.querySelector<HTMLElement>("#agent-view nav[aria-label=Sections] .sticky"), bar = document.querySelector<HTMLElement>("header");
+  const css = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-h")) || 56;
+  return { listTop: list ? Math.round(list.getBoundingClientRect().top) : null, barBottom: bar ? Math.round(bar.getBoundingClientRect().bottom) : null, css, agentTop: Math.round(document.getElementById("agent-view")!.getBoundingClientRect().top) };
+});
+ok("UI-9 (Lead read): on People at 1440, scrolled into the Agent view, its section list sticks at or below the header's bottom, never under it",
+  stuck.listTop !== null && stuck.agentTop < 0 && stuck.listTop >= Math.max(stuck.barBottom ?? 0, stuck.css), stuck);
+
 ok("UI-9: no script error on the walk", errs.length === 0, errs.slice(0, 5));
 await b.close();
 console.log(`\n${pass} passed, ${fail} failed`);

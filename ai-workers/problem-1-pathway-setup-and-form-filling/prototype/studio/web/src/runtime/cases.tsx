@@ -665,7 +665,8 @@ function CasePage() {
       {/* C6.16: who answers for each person and their own links, next to the Agent view where their answers are (placed
           below the case panels so its late load never moves them: check_c69_page_browser's focus check). */}
       {open ? <OfficerPeoplePanel caseId={c.id} /> : null}
-      <div id="agent-view" className="scroll-mt-4 space-y-3"><h2 id="agent-view-h" className="text-base font-semibold" data-agent-view-h>Agent view</h2>
+      {/* UI-9 (Lead 21's read): the Agent view's section list sticks at --case-jump; with the old index gone, set here: below the frame's bar. */}
+      <div id="agent-view" className="scroll-mt-4 space-y-3" style={{ "--case-jump": "calc(var(--header-h, 3.5rem) + 1rem)" } as React.CSSProperties}><h2 id="agent-view-h" className="text-base font-semibold" data-agent-view-h>Agent view</h2>
       <LazySection open={open} label="Agent view" height="h-96"><Questionnaire caseId={c.id} mode="agent" /></LazySection></div>
         <NextTab caseId={c.id} from="people" />
       </CaseTab>

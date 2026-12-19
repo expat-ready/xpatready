@@ -19,8 +19,9 @@
 :root:not([data-theme='dark']) { --color-text-muted: var(--erv2-neutral-700); }
 html, body, #root { height: 100%; }
 /* S4 round 5 (WCAG 2.2 SC 2.4.11): a focused element is never hidden under the sticky 56 px top bar. */
-/* IR-6 (BR-6): the case page adds its sticky index's height through --case-jump; every other page keeps --scroll-pad (UI-1a,
-   shell.css: the header and the tab row plus 16 px, WCAG 2.4.11 technique C43). */
+/* Every page keeps --scroll-pad (UI-1a, shell.css: the header and the tab row plus 16 px, WCAG 2.4.11 technique C43). Since
+   UI-9 nothing sets --case-jump on html (the old case index is gone); the People tab sets it on #agent-view only, for the
+   Agent view's sticky section list (cases.tsx), so this line reads --scroll-pad. */
 html, main { scroll-padding-top: var(--case-jump, var(--scroll-pad)); }
 body { background: var(--color-surface); color: var(--color-text); font-family: var(--font-sans); font-size: 14px; -webkit-font-smoothing: antialiased; }
 /* WCAG 2.4.7 (focus visible): every keyboard-focused element shows a 2 px ring in the brand colour (--color-ring: the
