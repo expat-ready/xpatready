@@ -28,7 +28,7 @@ import { CORPORATE_MENU, WORK_MENU, menuPaths, workMenu } from "../web/src/modul
 import { groupOf, navSections, placeCrumb } from "../web/src/modules/platform/nav-config.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { staffMenu } = shell;
+const { staffMenu, openPhoneMenu } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4442), process.argv[3] ?? "xr_studio_corpnav"];
@@ -118,7 +118,8 @@ const tab = async (token: string, width: number, recording = false) => {
 };
 const hrefs = (box: Locator) => box.locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
 const menuGroups = (box: Locator) => box.locator("nav[data-nav-group]").evaluateAll((ns) => ns.map((n) => n.getAttribute("data-nav-group")));
-const menuReady = async (p: Page, box: Locator) => { await box.locator("nav[data-nav-group]").first().waitFor({ timeout: 60_000 }); await p.waitForLoadState("networkidle"); };
+// UI-4b: below 768 px the menu is in the phone drawer: open it first (openPhoneMenu does nothing where the side column shows).
+const menuReady = async (p: Page, box: Locator) => { await p.locator("[data-staff-menu]:visible, [data-menu-button]:visible").first().waitFor({ timeout: 60_000 }); await openPhoneMenu(p); await box.locator("nav[data-nav-group]").first().waitFor({ timeout: 60_000 }); await p.waitForLoadState("networkidle"); };
 const serious = async (p: Page) => (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} (${v.nodes.length})`);
 const path = (p: Page) => new URL(p.url()).pathname;
 const E = `/runtime/corporate/employers`;
