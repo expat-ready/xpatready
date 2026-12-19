@@ -192,6 +192,10 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("app code labelled urgent without gates: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites", APPROVALS), labels=("urgent",)),
     case("app code labelled urgent with Claude Approvals red: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites", "gates"), failed=(APPROVALS,), labels=("urgent",)),
     case("a draft labelled urgent: no queue", [f"{A}/api/src/demo.ts"], False, None, draft=True, labels=("urgent",)),
+    # P-1093: the label finish-list only orders (priority_rules); it routes nowhere and skips no check.
+    case("app code labelled finish-list: product (the label orders, never routes)", [f"{A}/api/src/demo.ts"], False, "product", labels=("finish-list",)),
+    case("a pipeline PR labelled finish-list: pipeline", [".mergify.yml"], False, "pipeline", labels=("finish-list",)),
+    case("app code labelled finish-list without gates: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites", APPROVALS), labels=("finish-list",)),
     # P-1093 (finish-first, P-1090): product and product-alone need wip-cap green (wip-cap.yml, tools/wip-cap.py); an
     # urgent fix (P-214), qa, pipeline and records are outside the cap.
     case("app code with wip-cap red (over the 8-PR cap): no queue", [f"{A}/api/src/demo.ts"], False, None, checks=NOCAP, failed=("wip-cap",)),
@@ -209,8 +213,45 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("a qa verdict labelled urgent: verdicts", [f"{R}/qa/CAPABILITIES.md"], True, "verdicts", "qa: x", labels=("urgent",)),
     case("app code labelled urgent from a fork: no queue", [f"{A}/api/src/demo.ts"], False, None, repo="someone/xpatready", labels=("urgent",)),
 ]
+# PIPE-BATCH-1218: both control plans together: urgent (high), finish-list (2500, P-1093), records-first and
+# pipeline-first (high, P-1117).
+PRIORITY_NAMES = ["urgent", "finish-list", "records-first", "pipeline-first"]
+FINISH_LIST_PRIORITY = {"name": "finish-list", "conditions": ["label = finish-list"], "priority": 2500, "allow_checks_interruption": False}
+
+
+def priority_of(cfg, pr):
+    """The first priority rule whose conditions hold, else Mergify's default, medium."""
+    for r in cfg.get("priority_rules") or []:
+        if all(holds(c, pr) for c in r.get("conditions", [])):
+            return r.get("priority")
+    return "medium"
+
+
+# P-1117: what, files, title, labels, the priority it must get
+PRIORITY_CASES = [
+    ("a records-only PR (STATE, DECISIONS)", [f"{R}/STATE.md", f"{R}/DECISIONS.md"], "records: Lead 19", (), "high"),
+    ("a qa records PR (verdicts queue) is records-only too", [f"{R}/qa/BUGS.md"], "qa: after-merge", (), "high"),
+    ("a pipeline PR (a tool and its note)", [f"{R}/tools/wip-cap.py", f"{R}/STATE.md"], "pipeline: x", (), "high"),
+    ("a pipeline PR (a workflow)", [".github/workflows/ci.yml"], "pipeline: x", (), "high"),
+    ("a product PR stays medium", [f"{P}/prototype/studio/api/src/demo.ts"], "screens: x", (), "medium"),
+    ("a product PR with a record stays medium", [f"{P}/prototype/studio/api/src/demo.ts", f"{R}/STATE.md"], "screens: x", (), "medium"),
+    ("a product PR titled records: stays medium (files decide)", [f"{P}/prototype/studio/api/src/demo.ts"], "records: x", (), "medium"),
+    ("a product PR labelled urgent is high", [f"{P}/prototype/studio/api/src/demo.ts"], "screens: fix", ("urgent",), "high"),
+    ("a product test file stays medium", [f"{P}/prototype/studio/tests/x.spec.ts"], "tests: x", (), "medium"),
+    ("a product PR on the finish list is 2500 (P-1093)", [f"{P}/prototype/studio/api/src/demo.ts"], "screens: x", ("finish-list",), 2500),
+]
+# P-1117: what, files, failed checks, does founder-click hold
+FOUNDER_CLICK_CASES = [
+    ("a workflow change", [".github/workflows/ci.yml"], (), True),
+    (".mergify.yml", [".mergify.yml"], (), True),
+    ("a nested .claude settings file", [f"{P}/.claude/settings.json"], (), True),
+    ("a guard script (Claude Approvals blocks it)", [f"{R}/tools/revert-clean.sh"], (APPROVALS,), True),
+    ("a product PR (Claude approves)", [f"{P}/prototype/studio/api/src/demo.ts"], (), False),
+    ("a non-guard tool (Claude approves)", [f"{R}/tools/wip-cap.py"], (), False),
+    ("a records PR", [f"{R}/STATE.md"], (), False),
+]
 URGENT_PRIORITY = [{"name": "urgent", "conditions": ["label = urgent"], "priority": "high", "allow_checks_interruption": False}]
-ORDER = ["urgent", "verdicts", "product", "product-alone", "pipeline", "records"]
+ORDER = ["urgent", "verdicts", "pipeline", "records", "product", "product-alone"]   # P-1117: pipeline and records before product (were last, P-861)
 NEED = ("base=main", "-draft", f"head-repo-full-name={REPO}", "check-success=ci", "check-success=pr-rules", "check-success=pr-suites", f"check-success={APPROVALS}".replace(" ", ""))
 
 
@@ -238,7 +279,7 @@ def problems(cfg):
             out.append(f"{c['what']}: {e}"); continue
         if got != c["want"]: out.append(f"{c['what']}: joins {got or 'no queue'}, expected {c['want'] or 'no queue'}")
     names = [q.get("name") for q in cfg.get("queue_rules", [])]
-    if names != ORDER: out.append(f"queue order is {names}, expected {ORDER} (P-861)")
+    if names != ORDER: out.append(f"queue order is {names}, expected {ORDER} (P-861, P-1117)")
     for q in cfg.get("queue_rules", []):
         f = flat(q)
         for need in NEED:
@@ -265,8 +306,27 @@ def problems(cfg):
     if [c for c in deep if c.startswith("files~=^(?!(")] != prod_files:
         out.append("product-alone's R1 branch lacks the product queue's own product-file pattern (PIPE-247d: a pipeline PR titled R1 keeps its queue)")
     if alone.get("batch_size") != 1: out.append(f"queue product-alone: batch_size is {alone.get('batch_size')}, not 1 (L-PIPE8 P2: a risky PR batches alone)")
-    if cfg.get("priority_rules") != URGENT_PRIORITY:
-        out.append("priority_rules are not urgent's alone, high, without interruption (pipeline control plan; a new one needs its own cases here)")
+    pr_rules = cfg.get("priority_rules") or []
+    if [r.get("name") for r in pr_rules] != PRIORITY_NAMES or pr_rules[:1] != URGENT_PRIORITY or pr_rules[1] != FINISH_LIST_PRIORITY \
+            or any(r.get("priority") != "high" or r.get("allow_checks_interruption") is not False for r in pr_rules if r.get("name") != "finish-list"):
+        out.append("priority_rules are not urgent (high), finish-list (2500, P-1093), records-first, pipeline-first (high, P-1117), without interruption (pipeline control plan; a new one needs its own cases here)")
+    else:
+        for what, files, title, labels, want in PRIORITY_CASES:
+            p = case(what, files, None, None, title, labels=labels)["pr"]
+            got = priority_of(cfg, p)
+            if got != want: out.append(f"priority: {what}: {got}, want {want}")
+        rec_q = [c[len("-files~="):] for q in cfg.get("queue_rules", []) if q.get("name") == "records" for c in flat(q) if c.startswith("-files~=")]
+        rec_p = [c[len("-files~="):] for c in (re.sub(r"\s+", "", x) for x in walk(pr_rules[2].get("conditions", [])) if isinstance(x, str))]
+        if not rec_q or rec_p != rec_q[-1:]:
+            out.append("priority records-first is not the queue records' own every-file-a-record pattern (P-1117: one list)")
+    fc = cfg.get("pull_request_rules") or []
+    if [r.get("name") for r in fc] != ["founder-click"] or (fc[0].get("actions") or {}) != {"label": {"toggle": ["founder-click"]}}:
+        out.append("pull_request_rules are not founder-click's label toggle alone (P-1117; nothing else, no merge or queue action)")
+    else:
+        for what, files, failed, want in FOUNDER_CLICK_CASES:
+            p = case(what, files, None, None, failed=failed, checks=tuple(c for c in ALL if c not in failed))["pr"]
+            got = all(holds(c, p) for c in fc[0].get("conditions", []))
+            if got != want: out.append(f"founder-click: {what}: label {got}, want {want}")
     urgent = next((q for q in cfg.get("queue_rules", []) if q.get("name") == "urgent"), {})
     if urgent.get("batch_size") != 1: out.append(f"queue urgent: batch_size is {urgent.get('batch_size')}, not 1")
     if [c for c in flat(urgent) if c.startswith("files~=^(?!(")] != prod_files:
@@ -329,8 +389,16 @@ def mutations(cfg):
         ("product-alone no longer needs xfa-engine for an engine change (B170a)", drop_or("product-alone", "xfa-engine")),
         ("no verdicts queue (P-664)", m(lambda qs, c: c.update(queue_rules=[q for q in c["queue_rules"] if q["name"] != "verdicts"]))),
         ("a priority rule added with no case", m(lambda qs, c: c.update(priority_rules=c["priority_rules"] + [{"name": "x", "conditions": ["body ~= ."], "priority": "high"}]))),
+        ("records-first counts a product file as a record (P-1117)", m(lambda qs, c: c["priority_rules"][2].update(conditions=["-files ~= ^(?!ai-workers/)"]))),
+        ("pipeline-first loses its at-least-one-non-record clause (still matches records; harmless) or its pipeline clause (product goes high)", m(lambda qs, c: c["priority_rules"][3].update(conditions=c["priority_rules"][3]["conditions"][1:]))),
+        ("records-first interrupts running batches (P-1117)", m(lambda qs, c: c["priority_rules"][2].update(allow_checks_interruption=True))),
+        ("founder-click also queues (P-1117: a label only)", m(lambda qs, c: c["pull_request_rules"][0]["actions"].update(queue={}))),
+        ("founder-click misses .github/ (P-1117)", m(lambda qs, c: c["pull_request_rules"][0].update(conditions=["base = main", "check-failure = Claude Approvals"]))),
         ("the urgent priority rule interrupts running batches", m(lambda qs, c: c["priority_rules"][0].update(allow_checks_interruption=True))),
         ("no urgent priority rule", m(lambda qs, c: c.pop("priority_rules"))),
+        ("the finish-list rule outranks urgent (P-1093: a main-red fix still goes first)", m(lambda qs, c: c["priority_rules"][1].update(priority="high"))),
+        ("the finish-list rule interrupts running batches", m(lambda qs, c: c["priority_rules"][1].update(allow_checks_interruption=True))),
+        ("no finish-list priority rule (P-1093)", m(lambda qs, c: c.update(priority_rules=[r for r in c["priority_rules"] if r["name"] != "finish-list"]))),
         ("urgent takes any app code (its label condition gone)", drop("urgent", lambda x: x == "label=urgent")),
         ("urgent batches two", m(lambda qs, c: qs["urgent"].update(batch_size=2))),
         ("urgent skips gates", drop("urgent", lambda x: x == "check-success=gates")),
@@ -360,7 +428,7 @@ def main():
     rest = [x for x in found if not any(x.startswith(c["what"] + ":") for c in CASES)]
     for x in rest: failed += 1; print(f"FAIL  {x}")
     if not rest:
-        passed += 1; print("PASS  order urgent, verdicts, product, product-alone, pipeline, records; every queue keeps base main, no draft, a head in this repository, green ci, pr-rules, pr-suites and Claude Approvals; no label but urgent's, one priority rule (urgent), no interruption")
+        passed += 1; print("PASS  order urgent, verdicts, pipeline, records, product, product-alone (P-1117); every queue keeps base main, no draft, a head in this repository, green ci, pr-rules, pr-suites and Claude Approvals; no label but urgent's, priority rules urgent, finish-list 2500 (P-1093), records-first, pipeline-first (P-1117), founder-click a label only, no interruption")
     for what, broken in mutations(cfg):   # caught = the break adds a problem the real configuration does not have
         if set(problems(broken)) - set(found): passed += 1; print(f"PASS  caught: {what}")
         else: failed += 1; print(f"FAIL  not caught: {what}")

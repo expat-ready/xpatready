@@ -22,6 +22,9 @@ R1='| 1 | fix | /next runtime | briefs/n-1.md | |'
 R2='| 2 | qa-poll | PR #6105 | briefs/n-2.md | |'
 R3='| 3 | standby-lead | Lead 79 | briefs/n-3.md | |'
 R4='| 4 | standby-lead | Lead 80 | briefs/n-4.md | |'
+# P-1093: plan reads the desk's sessions-live.json (build-lane-cap.py); a fresh file with no build lane for the cases below.
+live() { python3 -I -c 'import json,sys,time; json.dump({"fetched_at": int(time.time()) - int(sys.argv[2]), "sessions": [{"title": t, "status": "running"} for t in sys.argv[3:]]}, open(sys.argv[1], "w"))' "$@"; }
+export BUILD_LIVE="$T/live.json"; live "$BUILD_LIVE" 60 "Lead 14" "Founder desk 6"
 run() { out=$(python3 -I "$NL" "$@" --list "$T/L.md" 2>&1); code=$?; }
 has() { grep -qF -- "$1" <<<"$out"; }
 
@@ -78,6 +81,22 @@ ok "started: text in the Started column that is no session id is a missed start"
 NIGHT=none list; run started
 ok "started: Night: none has nothing to miss" "$([ $code = 0 ] && echo 1)" "$out"
 V4='| 4 | standby-lead | Lead 80 | briefs/n-4.md | void: fresh daily (P-1043) |'
+list "$R1" "$R2" "$R3" "$R4"
+live "$T/five.json" 60 "screens a" "forms b" "runtime c" "GJ7 d" "Film e"; BUILD_LIVE="$T/five.json" run plan
+ok "plan refuses a build row while 5 build lanes run (P-1093), lists the rest, exit 3 (held, not broken)" "$([ $code = 3 ] && has "REFUSED: row 1 (fix /next runtime): Rule P-1093: build start refused: 5 build lanes are running" && ! grep -q '^1	' <<<"$out" && grep -q '^2	qa-poll' <<<"$out" && echo 1)" "$code $out"
+live "$T/four.json" 60 "screens a" "forms b" "runtime c" "GJ7 d"; BUILD_LIVE="$T/four.json" run plan
+ok "plan lists the build row while 4 build lanes run (the 5th), exit 0" "$([ $code = 0 ] && grep -q '^1	fix' <<<"$out" && echo 1)" "$code $out"
+live "$T/old.json" 1500 "screens a"; BUILD_LIVE="$T/old.json" run plan
+ok "plan refuses a build row on a 25-minute-old sessions-live.json: refresh first" "$([ $code = 3 ] && has "REFUSED: row 1" && has "refresh first" && echo 1)" "$code $out"
+printf '2\t%s\t21:05 IST\n3\t%s\t21:06 IST\n4\t%s\t21:07 IST\n' "$S1" "$L1" "$L2" > "$T/held.tsv"
+BUILD_LIVE="$T/five.json" run started --started "$T/held.tsv"
+ok "started: the row plan refused is HELD (P-1093), not missed; exit 0 (review I2)" "$([ $code = 0 ] && has "HELD (P-1093): row 1" && ! has "MISSED START" && has "(1 held by the build-lane cap)" && echo 1)" "$code $out"
+BUILD_LIVE="$T/four.json" run started --started "$T/held.tsv"
+ok "started: with a free slot the unstarted build row is a MISSED START again" "$([ $code = 1 ] && has "MISSED START: row 1" && ! has "HELD" && echo 1)" "$code $out"
+lane "/next runtime fix main red
+Tag: P-214" > "$T/briefs/n-1.md"; BUILD_LIVE="$T/five.json" run plan
+ok "plan lists a P-214 build row while 5 build lanes run (exempt)" "$([ $code = 0 ] && grep -q '^1	fix' <<<"$out" && echo 1)" "$code $out"
+lane "/next runtime" > "$T/briefs/n-1.md"
 list "$R1" "$R2" "$R3" "$V4"; run plan
 ok "plan leaves out a void row (P-1043)" "$([ $code = 0 ] && [ "$(wc -l <<<"$out" | tr -d " ")" = 3 ] && ! grep -q '^4	' <<<"$out" && echo 1)" "$out"
 printf '1\tsession_01AbCdEfGhIjKlMnOpQrStUv\t05:40 IST\n2\tsession_01BcDeFgHiJkLmNoPqRsTuVw\t05:41 IST\n3\tlocal_4a3acdba-6cda-4023-bf26-d3bc17e2634d\t05:42 IST\n' > "$T/SV.tsv"

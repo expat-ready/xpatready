@@ -513,6 +513,50 @@ priority_rules:
       - label = urgent
     priority: high
     allow_checks_interruption: false
+  # P-1093 ("Yes, finish-first", 18 Dec; P-1090 enforced by a tool): a PR on the finish list (label finish-list, set
+  # only by finish-list.yml from product/finish-list.txt) goes ahead of the others in its queue. 2500: above the default
+  # medium (2000), below urgent's high (3000), so a main-red fix still goes first; never interrupts a running batch.
+  # Undo: delete this rule.
+  - name: finish-list
+    conditions:
+      - label = finish-list
+    priority: 2500
+    allow_checks_interruption: false
+  # RECORDS-FIRST (P-1117, founder via Desk 6, 18 Dec 16:3x IST, "do whatever you recommend"; Lead 19's brief
+  # PIPE-FINISH-FIRST-3 PR 3): records PRs took a median 149 min from open to merged (n=10, 18 Dec) because the queue
+  # "records" is listed last and shares max_parallel_checks with product batches. A records-only PR (every file a
+  # record: the queue "records"' own pattern, records-only.sh's definition) and a pipeline PR (every file a pipeline path
+  # or a record, at least one not a record: the queue "pipeline"'s own two patterns) get priority high, beside urgent.
+  # No interruption: a running product batch finishes first, so a product batch waits at most one records or pipeline
+  # run (~10 min). The checks still decide whether it merges. Undo: delete these two rules.
+  - name: records-first
+    conditions:
+      - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
+    priority: high
+    allow_checks_interruption: false
+  - name: pipeline-first
+    conditions:
+      - -files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
+      - files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
+    priority: high
+    allow_checks_interruption: false
+# FOUNDER-CLICK (P-1117): a PR only the founder can merge (Claude Approvals blocks a gate path: .github/**, .mergify.yml,
+# .githooks/**, CLAUDE.md, AGENTS.md, REVIEW.md, **/.claude/**, the guard scripts; .claude/approvals.yml) gets the label
+# `founder-click`, and loses it when that stops holding (toggle), so the desk can page the founder once its checks are
+# green: product/tools/founder-click-list.py lists such PRs green for 10+ min on the founder's list (the Enforcer's C19
+# list, every report and DESK line). The gate paths are named here too, so the label is there before Claude Approvals
+# reports. A label only: no queue reads it. Undo: delete pull_request_rules (and the label on GitHub).
+pull_request_rules:
+  - name: founder-click
+    conditions:
+      - base = main
+      - or:
+          - check-failure = Claude Approvals
+          - files ~= ^(\.github/|\.githooks/|\.mergify\.yml$|AGENTS\.md$|CLAUDE\.md$|REVIEW\.md$|(.*/)?\.claude/)
+    actions:
+      label:
+        toggle:
+          - founder-click
 queue_rules:
   - name: urgent
     batch_size: 1
@@ -561,6 +605,54 @@ queue_rules:
       - or:
           - check-success = gates
           - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
+    merge_conditions:
+      - check-success = ci
+    merge_method: merge
+  # RECORDS-FIRST (P-1117): pipeline and records are listed before product (were last), so they come first even if
+  # Mergify ranks queues by their order before priority_rules (the reading P-1117's review could not rule out: the
+  # urgent rule's comment above says "ahead of the others in whatever queue it joins"). Routing is unchanged: their
+  # file conditions and product's never both hold (product needs a file outside the pipeline and records paths; urgent
+  # and verdicts stay first). Undo: move these two queues back after product-alone.
+  # P-717 (a): pipeline work (checks, workflows, Mergify, tools, agent rules) has its own lane. Every file of the PR is a
+  # pipeline path or a record (a tool fix may carry its STATE or design note, P-847), and at least one is not a record;
+  # with the scope "pipeline" (capacity 1) it never shares a batch with product code. The XFA engine rule applies here too.
+  - name: pipeline
+    batch_size: 4   # Lead 13, 28 Nov (P-214): was 2; undo: 2.
+    batch_max_failure_resolution_attempts: 2
+    batch_max_wait_time: 2 min
+    queue_conditions:
+      - base = main
+      - -draft
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
+      - check-success = ci
+      - check-success = pr-rules
+      - check-success = pr-suites
+      - -files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
+      # at least one file that is not a record (a records-only PR goes to the queue "records")
+      - files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
+      - or:
+          - check-success = xfa-engine
+          - -files ~= ^(packages/xfa-engine/|tsconfig\.base\.json$|\.nvmrc$|\.github/workflows/xfa-engine\.yml$)
+    merge_conditions:
+      - check-success = ci
+    merge_method: merge
+  - name: records
+    batch_size: 6   # founder 14 Dec, Lead 2 proposal (records throughput); P-715 had set 2 (undo: 2): a failed batch bounces at most one other PR
+    batch_max_failure_resolution_attempts: 2
+    batch_max_wait_time: 2 min
+    # Pipeline lane brief from Lead 47, 7 Dec 12:2x IST (P-936): unset, Mergify used an automatic timeout "of 3 minutes 17 seconds, derived from this queue's recent CI runtime" and dequeued #5663 three times (CHECKS_TIMEOUT, 06:03, 06:11 and 06:38 UTC; draft batches #5666, #5669, #5679: "ci" never reported, its job waiting for a machine under the 180-job cap). 60 min covers a queued batch. Undo: remove this line.
+    checks_timeout: 60 min
+    queue_conditions:
+      - base = main
+      - -draft
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
+      - check-success = ci
+      - check-success = pr-rules
+      - check-success = pr-suites
+      # every file a record (no file that is not one)
+      - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
     merge_conditions:
       - check-success = ci
     merge_method: merge
@@ -648,49 +740,6 @@ queue_rules:
       - or:
           - check-success = skeleton
           - -files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/(studio/(api|web|engine|contracts|prisma|samples|deploy)/|studio/(package\.json|package-lock\.json|prisma\.config\.ts|Dockerfile|Dockerfile\.dockerignore|tools/skeleton-smoke\.sh)$|contracts/|p2/[^/]+\.ts$|p5/.*\.ts$|env/node/)
-    merge_method: merge
-  # P-717 (a): pipeline work (checks, workflows, Mergify, tools, agent rules) has its own lane. Every file of the PR is a
-  # pipeline path or a record (a tool fix may carry its STATE or design note, P-847), and at least one is not a record;
-  # with the scope "pipeline" (capacity 1) it never shares a batch with product code. The XFA engine rule applies here too.
-  - name: pipeline
-    batch_size: 4   # Lead 13, 28 Nov (P-214): was 2; undo: 2.
-    batch_max_failure_resolution_attempts: 2
-    batch_max_wait_time: 2 min
-    queue_conditions:
-      - base = main
-      - -draft
-      - head-repo-full-name = expat-ready/xpatready
-      - check-success = Claude Approvals
-      - check-success = ci
-      - check-success = pr-rules
-      - check-success = pr-suites
-      - -files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
-      # at least one file that is not a record (a records-only PR goes to the queue "records")
-      - files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
-      - or:
-          - check-success = xfa-engine
-          - -files ~= ^(packages/xfa-engine/|tsconfig\.base\.json$|\.nvmrc$|\.github/workflows/xfa-engine\.yml$)
-    merge_conditions:
-      - check-success = ci
-    merge_method: merge
-  - name: records
-    batch_size: 6   # founder 14 Dec, Lead 2 proposal (records throughput); P-715 had set 2 (undo: 2): a failed batch bounces at most one other PR
-    batch_max_failure_resolution_attempts: 2
-    batch_max_wait_time: 2 min
-    # Pipeline lane brief from Lead 47, 7 Dec 12:2x IST (P-936): unset, Mergify used an automatic timeout "of 3 minutes 17 seconds, derived from this queue's recent CI runtime" and dequeued #5663 three times (CHECKS_TIMEOUT, 06:03, 06:11 and 06:38 UTC; draft batches #5666, #5669, #5679: "ci" never reported, its job waiting for a machine under the 180-job cap). 60 min covers a queued batch. Undo: remove this line.
-    checks_timeout: 60 min
-    queue_conditions:
-      - base = main
-      - -draft
-      - head-repo-full-name = expat-ready/xpatready
-      - check-success = Claude Approvals
-      - check-success = ci
-      - check-success = pr-rules
-      - check-success = pr-suites
-      # every file a record (no file that is not one)
-      - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
-    merge_conditions:
-      - check-success = ci
     merge_method: merge
 
 # -draft (P-371 (1), founder 6 Nov): a draft never joins a batch; a draft runs only the push guard.

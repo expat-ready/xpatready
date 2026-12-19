@@ -1,5 +1,6 @@
-# wip-cap (P-1093, founder "Yes, finish-first", 18 Dec: at most 8 open product PRs; P-1090: rules enforced by tools,
-# not text). On every product-PR event and on a schedule it counts the open, non-draft product PRs (by their FILES, as Mergify
+# wip-cap (P-1093, founder "Yes, finish-first", 18 Dec: at most 8 open product PRs; P-1115, 18 Dec 16:3x IST: only
+# APPROVED product PRs count, label `review: approved` or "Reviewer: Approve <head>"; an unapproved PR passes, not
+# counted; a fix-own-red push keeps its slot; P-1090: rules enforced by tools, not text). On every product-PR event and on a schedule it counts the open, non-draft product PRs (by their FILES, as Mergify
 # routes: product/tools/wip-cap.py; pipeline, records, qa and test-only PRs and the urgent route are outside) and posts
 # ONE check run named `wip-cap` on each one's head: a head already passing keeps its slot, then finish-list PRs, then
 # the oldest; the 9th onward fail (finish-list PRs count inside the 8). .mergify.yml's product and product-alone queues require check-success = wip-cap, so a PR over the cap
@@ -36,7 +37,10 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-          sparse-checkout: ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/wip-cap.py
+          # P-1115: reviewer-gate.py too (the one "Reviewer: Approve <head>" rule; only approved PRs count)
+          sparse-checkout: |
+            ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/wip-cap.py
+            ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/reviewer-gate.py
           sparse-checkout-cone-mode: false
       - name: count the open product PRs and post wip-cap on each head (main's wip-cap.py)
         env:

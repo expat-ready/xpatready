@@ -1,0 +1,15 @@
+# Finish list (P-1093, founder "Yes, finish-first", 18 Dec; enforced per P-1090). The Lead's record, edited like any
+# record (a records PR). One entry per line, in finish order: a PR number (7012 or #7012) or a row id (GJ7, PL-11b,
+# R1.52, SEC-3); text after " #" is a comment. The four streams: 1 Film 1 (shell, social sign-in, forgot password);
+# 2 golden journeys 15/15, GJ7 first; 3 serious bugs in batches; 4 the last screen (PL-11b) and security (SEC-3, SEC-5).
+# .github/workflows/finish-list.yml makes the label "finish-list" follow this file on every open PR (by number, or a
+# title naming a listed row id as a whole word); Mergify's priority rule "finish-list" puts those PRs ahead in their
+# queue, and wip-cap lets them through the 8-PR cap first. Check: python3 -I product/tools/finish-list.py check --list
+# product/finish-list.txt. Empty until the Lead lists the first entries.
+#7682 # nightly
+#7736 # QA-1421
+#7741 # QA-1420
+#7748 # cluster G
+#7749 # batch B
+#7751 # cluster B
+#7753 # cluster S
