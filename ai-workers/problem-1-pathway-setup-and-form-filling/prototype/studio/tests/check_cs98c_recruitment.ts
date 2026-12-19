@@ -281,6 +281,37 @@ try {
   ok("NIGHTLY-J10-IDS pass: the firm's own well-formed ids with an unknown field → 400 with a field error on each (the body check unchanged); nothing written",
     goodIds.every((x) => x.status === 400 && !!x.body?.fields && Object.keys(x.body.fields).length > 0) && counts() === beforeIds, goodIds.map((x) => [x.status, x.body?.code, Object.keys(x.body?.fields ?? {})]));
 
+  // NIGHTLY-J10-IDS-MINORS (3): each body route names an unknown field in its 400, also beside another problem (before:
+  // only the first problem, an unknown top-level key as "body", hidden by a missing field that came first).
+  const named = await Promise.all(withBody(F, C1, cand0).map(([m, u]) => api(TA, m!, u!, unk)));
+  ok("NIGHTLY-J10-IDS-MINORS (3) pass: an unknown field alone → 400 INVALID naming it in fields and in the detail, on each of the 4 body routes; nothing written",
+    named.every((x) => x.status === 400 && x.body?.code === "INVALID" && x.body?.fields?.pf28Unknown === "This field is not allowed here." && /pf28Unknown/.test(x.body?.detail) && !/Invalid input/.test(x.raw)) && counts() === beforeIds,
+    named.map((x) => [x.status, x.body?.fields, x.body?.detail]));
+  const both = await api(TA, "POST", `${R(F)}/candidates`, { candidates: [{ receivedOn: day(-1), outcomeRef: "out.rejected", stray: "x" }] });
+  ok("NIGHTLY-J10-IDS-MINORS (3) pass: a missing name and an unknown field in one entry → 400 naming both (candidates.0.stray and candidates.0.name), the name with its own words; nothing written",
+    both.status === 400 && both.body?.fields?.["candidates.0.stray"] === "This field is not allowed here." && both.body?.fields?.["candidates.0.name"] === "Give the applicant's name." && /2 fields need a change/.test(both.body?.detail) && counts() === beforeIds, both.body);
+  const one = await api(TA, "POST", `${R(F)}/channels`, { kind: "hw.bank", wherePosted: "Sample board", startOn: "2027-13-40" });
+  ok("NIGHTLY-J10-IDS-MINORS (3) pass: a missing field without words of its own gets the shared plain words (\"This is required.\"), never zod's \"Invalid input: …\"",
+    named[0].body?.fields?.startOn === "This is required." && named[0].body?.fields?.kind === "Choose the channel kind.", named[0].body?.fields);
+  ok("NIGHTLY-J10-IDS-MINORS (3) fail: one known field's problem keeps its own words as the detail and is the only field named (no unknown field invented)",
+    one.status === 400 && one.body?.detail === "Give the start date as YYYY-MM-DD." && Object.keys(one.body?.fields ?? {}).join() === "startOn" && counts() === beforeIds, one.body);
+
+  // NIGHTLY-J10-IDS-MINORS (4): an existing channel or candidate id in upper case finds its record (before: 404, the
+  // in-memory === against the stored lower-case id); an unknown id in upper case stays 404, and another firm's too.
+  const up = (s: string) => s.toUpperCase();
+  const upCh = await api(TA, "PATCH", `${R(F)}/channels/${up(C1)}`, { wherePosted: "Sample job board" });
+  const upCa = await api(TA, "PATCH", `${R(F)}/candidates/${up(cand0)}`, { note: `upper-case id ${run}` });
+  // The entry's channel named in upper case in the body (checkRefs compares in memory too); a PATCH, so the report's counts below stay.
+  const upIn = await api(TA, "PATCH", `${R(F)}/candidates/${cand0}`, { channelId: up(C1) });
+  ok("NIGHTLY-J10-IDS-MINORS (4) pass: the channel and the candidate by their ids in upper case → 200 and changed; an entry naming its channel in upper case in the body → 200, stored on that channel",
+    upCh.status === 200 && upCa.status === 200 && sql(`select note from corp_candidate where id = '${cand0}'`).includes(`upper-case id ${run}`) && upIn.status === 200
+      && sql(`select channel_id from corp_candidate where id = '${cand0}'`).includes(C1), [upCh.status, upCa.status, upIn.status, upIn.body?.fields]);
+  const afterUp = counts();
+  const upMiss = [await api(TA, "PATCH", `${R(F)}/channels/${up(randomUUID())}`, { wherePosted: "x" }), await api(TA, "PATCH", `${R(F)}/candidates/${up(randomUUID())}`, { note: "x" }),
+    await api(TB, "PATCH", `${R(up(F))}/channels/${up(C1)}`, { wherePosted: "Other firm" }), await api(TB, "PATCH", `${R(up(F))}/candidates/${up(cand0)}`, { note: "Other firm" })];
+  ok("NIGHTLY-J10-IDS-MINORS (4) fail: an unknown channel or candidate id in upper case → 404, and another firm's staff with the file's ids in upper case → 404; nothing written",
+    upMiss.every((x) => x.status === 404 && x.body?.code === "NOT_FOUND") && counts() === afterUp, upMiss.map((x) => x.status));
+
   // ---------------------------------------------------------------------------------------------- DW10 the report
   const a1 = audits(F);
   r = await api(TA, "POST", `${R(F)}/report`);
