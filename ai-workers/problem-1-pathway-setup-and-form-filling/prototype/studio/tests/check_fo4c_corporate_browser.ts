@@ -151,11 +151,12 @@ try {
   await p.waitForTimeout(1000);
   const indiv = await p.locator("main").innerText();
   ok("C5 fail: the Individual board does not list the company", !indiv.includes(CO1) && indiv.includes(li.name), indiv.slice(0, 160));
-  await p.getByRole("button", { name: "Corporate", exact: true }).click();
+  // UI-3a (#7789): the side menu's "Corporate" group heading is a button too; the Pipeline switch is the page's own.
+  await p.locator("[data-pipeline-switch]").getByRole("button", { name: "Corporate", exact: true }).click();
   await p.locator("[data-board]").getByText(CO1).first().waitFor({ timeout: 10_000 });
   ok("C5 pass: the Corporate switch shows the Corporate board listing the company, and the address says type=CORPORATE",
     p.url().includes("type=CORPORATE") && (await p.locator("[data-board]").getByText(CO1).count()) >= 1 && !(await p.locator("[data-board]").innerText()).includes(li.name)
-      && await p.getByRole("button", { name: "Corporate", exact: true }).getAttribute("aria-pressed") === "true");
+      && await p.locator("[data-pipeline-switch]").getByRole("button", { name: "Corporate", exact: true }).getAttribute("aria-pressed") === "true");
   await p.getByRole("button", { name: "List", exact: true }).click();
   await p.locator("[data-prospect-row]").first().waitFor({ timeout: 10_000 });
   ok("C5 pass: the List keeps the Corporate pipeline and lists the company's prospects",
