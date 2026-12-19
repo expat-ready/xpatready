@@ -11,7 +11,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants.js";
 import { Module } from "@nestjs/common";
@@ -34,7 +34,8 @@ import { StripeBilling } from "../api/src/platform/billing/stripe.ts";
 import { PlatformSignUpController } from "../api/src/platform/firms/routes.ts";
 import { LocalSignUp } from "../api/src/platform/firms/signup-identity.ts";
 import { BillingEvents, ADDRESS_NEEDED } from "../api/src/platform/billing/webhook.ts";
-import { BillingAccount } from "../api/src/platform/billing/account.ts";
+import { BillingAccount, TRIAL_WORDS } from "../api/src/platform/billing/account.ts";
+import { useAlerts } from "../api/src/platform/observability/alerts.ts";
 import { BILLING_PORTS, BillingController, HOLD_WORDS, PaymentHoldGate, PlatformBillingAccount, PlatformBillingEvents, StripeHookController, stripeRawBody } from "../api/src/platform/billing/routes.ts";
 import { ConfigReadGuard, Db } from "../api/src/core.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
@@ -67,6 +68,8 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 function recordedStripe() {
   const byKey = new Map<string, { status: number; body: unknown }>();
   let n = 0, lastCheckout: URLSearchParams | null = null, portalConfig: URLSearchParams | null = null;
+  // TRIAL-START: the Checkout Sessions made, as Stripe lists them (GET /v1/checkout/sessions?customer=, newest first).
+  const sessions: { id: string; object: "checkout.session"; customer: string | null; mode: string | null; status: "open" | "complete" | "expired"; url: string | null }[] = [];
   const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new globalThis.URL(String(input)), method = init?.method ?? "GET";
     const headers = new Headers(init?.headers), key = headers.get("idempotency-key");
@@ -84,6 +87,10 @@ function recordedStripe() {
       lastCheckout = form;
       const id = `cs_test_rec${String(++n).padStart(6, "0")}`;
       out = { status: 200, body: { id, object: "checkout.session", mode: form.get("mode"), url: `https://checkout.stripe.com/c/pay/${id}` } };
+      sessions.push({ id, object: "checkout.session", customer: form.get("customer"), mode: form.get("mode"), status: "open", url: `https://checkout.stripe.com/c/pay/${id}` });
+    } else if (method === "GET" && url.pathname === "/v1/checkout/sessions") {
+      const mine = sessions.filter((x) => x.customer === url.searchParams.get("customer")).reverse().map((x) => ({ ...x, url: x.status === "open" ? x.url : null }));
+      out = { status: 200, body: { object: "list", url: "/v1/checkout/sessions", has_more: false, data: mine } };
     } else if (method === "GET" && url.pathname === "/v1/subscriptions/sub_c1") out = { status: 200, body: { id: "sub_c1", object: "subscription", customer: "cus_c1", status: "trialing", trial_end: TRIAL_END.getTime() / 1000, cancel_at_period_end: false, default_payment_method: null, metadata: {}, latest_invoice: null, items: { data: [{ current_period_end: TRIAL_END.getTime() / 1000 }] } } };
     else if (method === "GET" && url.pathname === "/v1/subscriptions/sub_c2") out = { status: 200, body: { id: "sub_c2", object: "subscription", customer: "cus_c1", status: "active", trial_end: null, cancel_at_period_end: false, default_payment_method: "pm_1", metadata: {}, items: { data: [] }, latest_invoice: { id: "in_c2", object: "invoice", status: "open", automatic_tax: { enabled: false, status: null, disabled_reason: "finalization_requires_location_inputs" } } } };
     else if (method === "GET" && url.pathname === "/v1/billing_portal/configurations") out = { status: 200, body: { object: "list", data: [], has_more: false } };
@@ -96,6 +103,7 @@ function recordedStripe() {
   return {
     port: StripeBilling.fromKey("sk_test_recordedOnly000000", fetchFn, WHSEC), priceId: PRICES[0].id, subscriptionId: "sub_c1", trialEnd: TRIAL_END,
     sign: (payload: string) => Stripe.webhooks.generateTestHeaderString({ payload, secret: WHSEC }), portalConfig: () => portalConfig,
+    expire: (id: string) => { const x = sessions.find((y) => y.id === id); if (x) x.status = "expired"; }, sessionCount: () => sessions.length,
     lastCheckoutParams: () => lastCheckout && { mode: lastCheckout.get("mode"), payment_method_collection: lastCheckout.get("payment_method_collection"),
       missing_payment_method: lastCheckout.get("subscription_data[trial_settings][end_behavior][missing_payment_method]"), trial_period_days: Number(lastCheckout.get("subscription_data[trial_period_days]")),
       automatic_tax: lastCheckout.get("automatic_tax[enabled]"), customer_update_address: lastCheckout.get("customer_update[address]") },
@@ -174,6 +182,16 @@ try {
   const { customerId: cust } = await rec.port.ensureCustomer({ firmId: "0f5a0000-0000-4000-8000-000000000009", email: "a@b.example.com", name: "A" });
   await rec.port.startTrialCheckout({ firmId: "0f5a0000-0000-4000-8000-000000000009", customerId: cust, priceId: PRICES[0].id, trialDays: 14, successUrl: "https://a.example.com/ok", cancelUrl: "https://a.example.com/no" });
   ok("PF-5 (Lead B, fact 3): the trial's Checkout turns Stripe Tax on and saves the address to the customer", rec.lastCheckoutParams()?.automatic_tax === "true" && rec.lastCheckoutParams()?.customer_update_address === "auto", rec.lastCheckoutParams());
+  // TRIAL-START (R1.19, QA-1545): the adapter reads the customer's trial Checkouts back (an open one with its address; an
+  // expired one with none), and the shared idempotency key makes a new attempt a new session.
+  const listed1 = await rec.port.trialCheckouts(cust);
+  const tc = { firmId: "0f5a0000-0000-4000-8000-000000000009", customerId: cust, priceId: PRICES[0].id, trialDays: 14, successUrl: "https://a.example.com/ok", cancelUrl: "https://a.example.com/no" };
+  const tcAgain = await rec.port.startTrialCheckout(tc), countAgain = rec.sessionCount();
+  rec.expire(tcAgain.sessionId);
+  const listed2 = await rec.port.trialCheckouts(cust), next = await rec.port.startTrialCheckout({ ...tc, attempt: 1 });
+  ok("TRIAL-START pass/fail (recorded Stripe): trialCheckouts lists the customer's sessions newest first, an open one with its address and an expired one with none; the same attempt replays one session, the next attempt makes a new one",
+    listed1.length === 1 && listed1[0].status === "open" && !!listed1[0].url && countAgain === 1 && tcAgain.sessionId === listed1[0].sessionId
+    && listed2[0].status === "expired" && listed2[0].url === null && next.sessionId !== tcAgain.sessionId && rec.sessionCount() === 2, { listed1, listed2, countAgain });
   const portal = await rec.port.portal({ customerId: "cus_c1", returnUrl: "https://a.example.com/billing" }), pc = rec.portalConfig();
   ok("PF-5 part 2 fail (Devin on #1959): tax switched off for want of the address (disabled_reason) also reads as \"address needed\"", (await rec.port.subscription("sub_c2")).latestInvoice?.taxNeedsAddress === true);
   ok("PF-5 part 2 pass/fail (rows rev 13): the Customer Portal has plan switching off, card, invoices and cancel at period end on",
@@ -509,6 +527,65 @@ try {
   ok("PF-5 part 2 fail (break m5, m6, m4): a server without Stripe answers 503 on the card Checkout (never a made-up link); a postal code Canada never uses is refused",
     shutCard?.status === 503 && badD?.status === 422, [shutCard, badD]);
 
+  // ------------------------------------------------------------- TRIAL-START (R1.19, QA-1545; brief 2026-12-19-18)
+  {
+    const raised: { kind: string; detail: Record<string, unknown> }[] = [];
+    const wasAlerts = useAlerts({ raise: async (kind, detail) => { raised.push({ kind, detail: detail as Record<string, unknown> }); return { raised: true }; } });
+    try {
+      const day = 86_400_000, ends = new Date(clock.now().getTime() + 9.5 * day);
+      const mkProv = async (k: string, o: { period?: "MONTHLY" | "YEARLY"; trialEndsAt?: Date; customer?: string | null; sub?: string | null; firm?: "PROVISIONING" | "TRIAL" } = {}) => {
+        const f = await db.platformFirm.create({ data: { key: `trial-${k}`, operatingName: `Trial ${k}`, countryCode: "CA", status: o.firm ?? "PROVISIONING", contactEmail: `${k}@trial.example.com` } });
+        await db.platformSubscription.create({ data: { firmId: f.id, planId: teamPlan.id, status: "TRIAL", billingPeriod: o.period ?? "MONTHLY", stripeCustomerId: o.customer === undefined ? null : o.customer, stripeSubscriptionId: o.sub ?? null, trialEndsAt: o.trialEndsAt ?? ends } });
+        return f.id;
+      };
+      const owner = (f: string) => who(f, ["OWNER"]);
+      // No price for the plan on this server (migration 20261217130100 cleared them): plain words, an alert, no page.
+      sql(`update platform_plan set stripe_monthly_price_id = null, stripe_yearly_price_id = null where id = '${teamPlan.id}'`);
+      const T0 = await mkProv("noprice"), before0 = billing.checkouts.length;
+      const noPrice = await problemOf(() => acct.startTrial(owner(T0)));
+      ok("TRIAL-START fail (Lead 21): a plan with no Stripe price → 503 TRIAL_NOT_SET_UP in plain words, one billing_not_set_up alert (ids only), no Checkout made",
+        noPrice?.status === 503 && noPrice.body.code === "TRIAL_NOT_SET_UP" && noPrice.body.detail === TRIAL_WORDS.notSetUp && billing.checkouts.length === before0
+        && raised.length === 1 && raised[0].kind === "billing_not_set_up" && raised[0].detail.firmId === T0 && raised[0].detail.entityKey === "team" && !JSON.stringify(raised[0].detail).includes("@"), { noPrice, raised });
+      ok("TRIAL-START (view): a firm still to start shows trialToStart with the days left, rounded up", await acct.view(owner(T0)).then((v) => v.trialToStart === true && v.trialDaysLeft === 10), await acct.view(owner(T0)).then((v) => [v.trialToStart, v.trialDaysLeft]));
+      sql(`update platform_plan set stripe_monthly_price_id = '${PRICES[0].id}', stripe_yearly_price_id = '${PRICES[1].id}' where id = '${teamPlan.id}'`);
+      // The stored plan and period, the days left (never a fresh trial); the customer made once and stored.
+      const T1 = await mkProv("year", { period: "YEARLY" });
+      const a1 = await acct.startTrial(owner(T1)), c1 = billing.checkouts.at(-1)!;
+      ok("TRIAL-START pass: the door makes the trial's Checkout with the stored plan's yearly price, the 10 days left (not the plan's 14), no card, both return addresses real pages",
+        a1.url === c1.url && c1.input.priceId === PRICES[1].id && c1.input.trialDays === 10 && c1.paymentMethodCollection === "if_required"
+        && c1.input.successUrl.endsWith("/sign-up/trial-started") && c1.input.cancelUrl.endsWith("/sign-up/trial") && sql(`select stripe_customer_id is not null from platform_subscription where firm_id = '${T1}'`) === "t", c1);
+      // An open session is used again; an expired one is replaced; a double click makes one.
+      const n1 = billing.checkouts.length, a2 = await acct.startTrial(owner(T1));
+      ok("TRIAL-START pass: pressing again while the Checkout is open answers the same address and makes nothing new", a2.url === a1.url && billing.checkouts.length === n1);
+      billing.settleCheckout(c1.sessionId, "expired");
+      const a3 = await acct.startTrial(owner(T1)), c3 = billing.checkouts.at(-1)!;
+      ok("TRIAL-START pass: an expired Checkout is replaced by a new one (a new address, attempt 1)", a3.url !== a1.url && billing.checkouts.length === n1 + 1 && c3.input.attempt === 1, c3.input);
+      const T2 = await mkProv("dbl"), n2 = billing.checkouts.length;
+      const [d1, d2] = await Promise.all([acct.startTrial(owner(T2)), acct.startTrial(owner(T2))]);
+      ok("TRIAL-START fail: a double click (two presses at once) makes one Checkout, both answered with its address", d1.url === d2.url && billing.checkouts.length === n2 + 1, [d1, d2, billing.checkouts.length - n2]);
+      // Refusals in words; nothing made.
+      const T3 = await mkProv("started", { firm: "TRIAL", sub: "sub_trial3", customer: "cus_trial3" }), T4 = await mkProv("passed", { trialEndsAt: new Date(clock.now().getTime() - day) });
+      const T5 = await mkProv("hassub", { sub: "sub_trial5", customer: "cus_trial5" }), n3 = billing.checkouts.length;
+      const r3 = await problemOf(() => acct.startTrial(owner(T3))), r4 = await problemOf(() => acct.startTrial(owner(T4))), r5 = await problemOf(() => acct.startTrial(owner(T5)));
+      ok("TRIAL-START fail: a firm already on trial, or with a Stripe subscription → 409 TRIAL_ALREADY_STARTED; no day left → 409 TRIAL_DATES_PASSED; no Checkout made",
+        r3?.status === 409 && r3.body.code === "TRIAL_ALREADY_STARTED" && r5?.status === 409 && r5.body.code === "TRIAL_ALREADY_STARTED" && r4?.status === 409 && r4.body.code === "TRIAL_DATES_PASSED" && r4.body.detail === TRIAL_WORDS.passed && billing.checkouts.length === n3, [r3, r4, r5]);
+      // The webhook of the finished Checkout is still the one move (no status set by the door).
+      ok("TRIAL-START fail: the door sets no status (the firm stays PROVISIONING until Stripe's event)", firmOf(T1) === "PROVISIONING" && firmOf(T2) === "PROVISIONING");
+      billing.subs.set("sub_trial1", snap("sub_trial1", { customerId: c3.input.customerId, trialEnd: ends, periodEnd: ends }));
+      await send(raw("checkout.session.completed", { object: "checkout.session", mode: "subscription", client_reference_id: T1, customer: c3.input.customerId, subscription: "sub_trial1" }));
+      const after = await acct.view(owner(T1)), again1 = await problemOf(() => acct.startTrial(owner(T1)));
+      ok("TRIAL-START pass: Stripe's checkout.session.completed moves the firm to TRIAL (webhook.ts refresh); the view drops trialToStart and the door then refuses",
+        firmOf(T1) === "TRIAL" && after.trialToStart === false && again1?.status === 409, [firmOf(T1), after.trialToStart, again1]);
+      // Signup still makes its Checkout through the one function (trial.ts), with the plan's trial days.
+      ok("TRIAL-START (one function): signup.ts and the door both call trial.ts's trialCheckout (no copy of the Checkout call)",
+        /trialCheckout\(/.test(readFileSync(join(STUDIO, "api/src/platform/firms/signup.ts"), "utf8")) && !/startTrialCheckout\(/.test(readFileSync(join(STUDIO, "api/src/platform/firms/signup.ts"), "utf8"))
+        && /trialCheckout\(/.test(readFileSync(join(STUDIO, "api/src/platform/billing/account.ts"), "utf8")) && !/startTrialCheckout\(/.test(readFileSync(join(STUDIO, "api/src/platform/billing/account.ts"), "utf8")));
+    } finally {
+      useAlerts(wasAlerts);
+      sql(`update platform_plan set stripe_monthly_price_id = '${PRICES[0].id}', stripe_yearly_price_id = '${PRICES[1].id}' where id = '${teamPlan.id}'`);
+    }
+  }
+
   // ------------------------------------------------------------------- part 2 over HTTP: the raw-body door and the 402
   await seedSampleFirms(db);
   // Lead B (7013594855): the case-opening route itself, with a Runtime that only counts the calls that reach it.
@@ -542,6 +619,9 @@ try {
       before.join() === "200,200,200" && held.join() === "402,200,200" && words?.code === "PAYMENT_HOLD" && words.detail === HOLD_WORDS && addrHeld === 200, { before, held, addrHeld });
     const officer = [(await call("GET", "/api/platform/billing", { token: tO })).status, (await call("POST", "/api/platform/billing/portal", { token: tO })).status];
     ok("PF-5 part 2 fail: a Case Officer gets 403 on billing and the portal", officer.join() === "403,403", officer);
+    // TRIAL-START: the door's key is the card door's (Owner and Admin); a Case Officer is refused before anything is read.
+    const officerTrial = await call("POST", "/api/platform/billing/start-trial", { token: tO });
+    ok("TRIAL-START fail: a Case Officer gets 403 on POST billing/start-trial", officerTrial.status === 403, officerTrial);
   } finally { await nest.close(); }
 } catch (e) {
   ok("PF-5 the check ran to the end", false, e instanceof Error ? e.stack : String(e));
