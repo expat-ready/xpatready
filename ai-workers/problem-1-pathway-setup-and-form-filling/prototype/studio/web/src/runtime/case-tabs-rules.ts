@@ -50,7 +50,8 @@ export const nextTabOf = (key: CaseTabKey): CaseTab | null => (NEXT[key] ? tabOf
 /** Each tab's sections, by the id of the heading (or block) the section components already draw. Only those on the page
  *  are listed; a tab with fewer than two shows no list. The section files are not edited (they belong to bug batches). */
 export const TAB_SECTIONS: Record<CaseTabKey, readonly { id: string; label: string }[]> = {
-  overview: [{ id: "overview", label: "Summary" }, { id: "stages-h", label: "Stages" }, { id: "gov-steps-h", label: "Government steps" }],
+  // Overview is the case's summary and fits its first screen: no list (K5, PL-22: at most 120 words in the first viewport).
+  overview: [],
   people: [{ id: "people", label: "People and filings" }, { id: "earlier-facts-h", label: "Earlier facts" }, { id: "own-links", label: "Own links and privacy" }, { id: "agent-view-h", label: "Agent view" }],
   documents: [{ id: "documents-h", label: "Documents" }, { id: "channels-h", label: "How each form is filed" }],
   forms: [{ id: "forms-h", label: "Prepare application" }, { id: "readiness-h", label: "Ready to file" }],

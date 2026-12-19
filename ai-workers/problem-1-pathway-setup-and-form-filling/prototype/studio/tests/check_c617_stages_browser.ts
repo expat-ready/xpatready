@@ -55,6 +55,8 @@ async function state(name: string, scope: string, widths = [1440, 1024], tag?: s
   await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(150);
 }
 const run = Date.now().toString(36).slice(-4);
+/** UI-9: the case page's tabs. The stage strip is on Overview, the Documents panel on Documents. */
+const tab = async (k: string) => { await p.locator(`[data-case-tabs] [data-case-tab="${k}"]`).first().click(); await p.locator(`[data-case-tabs] [aria-current=page][data-case-tab="${k}"]`).waitFor(); await settle(); };
 async function openCase(combo: string, ref: string, earlier: boolean) {
   await p.goto(`${BASE}/cases`); await settle(); await p.getByRole("button", { name: "Open a case" }).click();
   const sel = p.getByLabel("Program", { exact: true }); await sel.selectOption((await sel.locator("option", { hasText: combo }).first().getAttribute("value"))!);
@@ -81,6 +83,7 @@ try {
   await openCase("Outside Canada", `C617B-S-${run}`, false);
   await p.getByRole("button", { name: "Open the case" }).click(); await p.waitForURL(/\/cases\/[0-9a-f-]{36}$/); await p.locator("[data-start-next]").waitFor(); await settle();
   // P-444 (QA-375): the study permit's checklist is worked out; the officer uploads the passport copy through its menu.
+  await tab("documents");
   const passport = p.locator("[data-documents-panel] [data-line]").filter({ has: p.locator("[data-line-label]", { hasText: /^Passport information page copy$/ }) }).first();
   await passport.waitFor(); await passport.locator("[data-line-menu]").click();
   const chooser = p.waitForEvent("filechooser"); await p.locator('[data-action="upload"]').click();
@@ -92,6 +95,7 @@ try {
   // keeps it below the index, with the passport line in view.
   await passport.scrollIntoViewIfNeeded(); await passport.evaluate((e) => e.closest("[data-documents-person]")?.scrollIntoView({ block: "start" }));
   await state("study-document-uploaded", "[data-documents-panel]", [1440, 1024], "P444a");
+  await tab("overview");
   await p.locator("[data-start-next]").focus(); await p.keyboard.press("Enter"); await p.locator("[data-start-dialog]").waitFor(); await settle();
   const dlg = p.locator("[data-start-dialog]"), docs = await p.locator("[data-start-documents]").innerText();
   ok("C6.17 P-444 (closes review M4, D1): the dialog counts the next stage's documents on its checklist, never \"not worked out yet\"", /\d+ documents? on the checklist/.test(docs) && !/not worked out yet/.test(docs) && !/documents added/.test(await dlg.innerText()), docs);
@@ -112,6 +116,7 @@ try {
   ok("C6.17 BR-6 (P-444): the ended stage's panel lists its own document, uploaded before it ended", /sample-passport-study\.pdf/.test(await p.locator("[data-stage-panel]").innerText()));
   await state("ended-stage-panel", "[role=dialog]");
   await p.keyboard.press("Escape"); await settle();
+  await tab("documents");
   const onFile = p.locator("[data-documents-panel] [data-on-file]").first();
   await onFile.waitFor();
   ok("C6.17-9 (P-444, BR-6): the work permit's own passport line, Not requested, says \"On file from Study permit, uploaded …: check it for this application\"",

@@ -198,6 +198,7 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
   await pill.waitFor({ timeout: 15000 }).catch(loud("the case names its release"));
   const pillRelease = (await pill.textContent().catch(() => "") ?? "").replace(/\s*\(as [^)]*\)\s*$/, "").trim();
   step("C6.1 QA-38 pass: the case opens pinned to release 2, as the list said", pillRelease === "Release 2", pillRelease);
+  await o.locator('[data-case-tabs] [data-case-tab="forms"]').first().click(); // UI-9: Prepare application is the Forms tab
   await o.locator('[data-online-form="IMM 1295"]').waitFor({ timeout: 15000 }).catch(loud("the case lists IMM 1295 as filed Online"));
   const onl = await o.locator('[data-online-form="IMM 1295"]').innerText().catch(() => "");
   // P-145 (forms slice 1): the Online row says how it is filed and that its PDF is only a copy, not for filing.

@@ -45,12 +45,14 @@ export function CaseTabRow({ caseId, current, counts = {} }: { caseId: string; c
           const on = t.key === current, badge = counts[t.key];
           return (
             <li key={t.key} className="shrink-0">
+              {/* K5 (PL-22): the count's words are in the link's name ("Documents 13 documents missing": it starts with what shows, axe label-content-name-mismatch), not in hidden text that would add to the first screen. */}
               <Link to={caseTabPath(caseId, t.key)} aria-current={on ? "page" : undefined} data-case-tab={t.key}
+                aria-label={badge && badge.n > 0 ? `${t.label} ${badge.words}` : undefined}
                 className={cn("inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40",
                   on ? "border-primary font-semibold text-text-link" : "border-transparent font-medium text-text-muted hover:border-border hover:text-text")}>
                 {t.label}
-                {badge && badge.n > 0 ? <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-warn/15 px-1.5 text-xs font-semibold text-text-warn tabular-nums" data-case-tab-count={badge.n}>
-                  <span aria-hidden>{badge.n}</span><span className="sr-only">, {badge.words}</span></span> : null}
+                {badge && badge.n > 0 ? <>{" "}<span className="inline-flex min-w-5 items-center justify-center rounded-full bg-warn/15 px-1.5 text-xs font-semibold text-text-warn tabular-nums" data-case-tab-count={badge.n} aria-hidden>
+                  {badge.n}</span></> : null}
               </Link>
             </li>
           );

@@ -174,9 +174,10 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((x) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })); localStorage.setItem("xr-actor", "user-R"); }, tA);
   const p: Page = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
-  await p.goto(`${BASE}/cases/${A1}`);
+  await p.goto(`${BASE}/cases/${A1}/submission`); // UI-9: Decision and closing is on the Submission tab, the notes on Notes
   const caseReady = await p.locator("[data-case-decision]").waitFor({ timeout: 60_000 }).then(() => true, () => false);
   ok("J-76 W8: case A1's page opens for firm A's Owner (the case page, merged)", caseReady);
+  await p.locator('[data-case-tabs] [data-case-tab="notes"]').first().click();
   const notesPanel = p.getByRole("region", { name: /notes/i });
   const sawPanel = await notesPanel.waitFor({ timeout: 10_000 }).then(() => true, () => false);
   const screenNote = `Sample screen note ${run}: documents promised Friday`;

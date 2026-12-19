@@ -65,19 +65,25 @@ async function look(state: Figure["state"], width: number, exact?: string) {
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, officer);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(`${width}: ${String(e).slice(0, 200)}`));
   try {
+    // UI-9: the chip is in the header and the readiness line on Overview; Ready to file is on the Forms tab.
     await p.goto(`/cases/${c.id}`);
-    await p.locator(`[data-figure="${fid}"]`).waitFor({ timeout: 60_000 });
+    await p.locator('#overview [data-overview-readiness]:not([data-overview-readiness="loading"])').waitFor({ timeout: 60_000 });
     await p.locator("[data-case-figure]").waitFor({ timeout: 30_000 });
-    const chip = await heard(p, "[data-case-figure]"), overview = await heard(p, "#overview [data-overview-readiness]"), ready = await heard(p, "[data-readiness]");
+    const chip = await heard(p, "[data-case-figure]"), overview = await heard(p, "#overview [data-overview-readiness]");
+    const pill = (await p.locator("[data-case-figure]").innerText()).replace(/\s+/g, " ");
+    if (SHOTS) { await p.locator("#overview").scrollIntoViewIfNeeded(); await p.screenshot({ path: join(SHOTS, `${state}-${width}-overview.png`) }); }
+    await p.locator('[data-case-tabs] [data-case-tab="forms"]').first().click();
+    await p.locator(`[data-figure="${fid}"]`).waitFor({ timeout: 60_000 });
+    const ready = await heard(p, "[data-readiness]");
     const pct = [chip, overview, ready].filter((t) => /%/.test(t));
     ok(`S1 ${WORDS[state]} at ${width} px: no "%" in the chip, the Overview or Ready to file (text, aria-label, title), no drawn ring`,
       !pct.length && (await p.locator("[data-overview-ring], #overview svg[role=img]").count()) === 0 && chip.length > 0 && overview.length > 0 && ready.length > 0, pct.map((t) => t.slice(0, 200)));
-    const row = (await p.locator(`[data-figure="${fid}"]`).innerText()).replace(/\s+/g, " "), pill = (await p.locator("[data-case-figure]").innerText()).replace(/\s+/g, " ");
+    const row = (await p.locator(`[data-figure="${fid}"]`).innerText()).replace(/\s+/g, " ");
     const reason = exact ?? (state === "ready" ? REASON.ready : `${REASON[state]}${first}`);
     ok(`S2 ${WORDS[state]} at ${width} px: Ready to file's row and the chip say "${WORDS[state]}" with "${reason.slice(0, 80)}", as the server (${g.state}); the chip names the filing`,
       g.state === state && (await p.locator(`[data-figure="${fid}"]`).getAttribute("data-figure-state")) === state && row.startsWith(WORDS[state]) && !!first === (state !== "ready") && row.includes(reason) && (!exact || (!row.includes(`${exact};`) && !row.includes(`${exact} and`))) && row.includes(`${g.done} of ${g.countable} done`)
         && pill.startsWith(`${WORDS[state]} (`) && pill.includes(reason) && !!label && pill.includes(`(${label})`), { row, pill, server: { state: g.state, first } });
-    if (SHOTS) { await p.locator("#overview").scrollIntoViewIfNeeded(); await p.screenshot({ path: join(SHOTS, `${state}-${width}-overview.png`) }); await p.locator(`[data-figure="${fid}"]`).scrollIntoViewIfNeeded(); await p.screenshot({ path: join(SHOTS, `${state}-${width}-ready-to-file.png`) }); }
+    if (SHOTS) { await p.locator(`[data-figure="${fid}"]`).scrollIntoViewIfNeeded(); await p.screenshot({ path: join(SHOTS, `${state}-${width}-ready-to-file.png`) }); }
   } catch (e) { ok(`S1/S2 ${WORDS[state]} at ${width} px: the case page`, false, String(e).split("\n")[0]); }
   await ctx.close();
 }

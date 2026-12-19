@@ -2,7 +2,7 @@
 // left that marks the section in view (a scroll-spy). It is drawn as a vertical list of in-page links, never as tabs, so
 // a highlight that moves with the scroll never reads as tabs switching by themselves (the fault IR-6's index had: §11.3
 // "Before"). The sections are the headings the section components already draw (TAB_SECTIONS, by id): only those on the
-// page are listed, and a tab with fewer than two shows no list. Below 1024 px there is no list (casedocs-390): the
+// page are listed, and a tab with fewer than two shows no list. Below 1280 px there is no list (casedocs-390; csd5 at 1024): the
 // sections simply follow each other. A link is a plain in-page address (#documents-h), so Back follows the reader; after
 // the jump the section's heading takes the focus. The section in view is marked aria-current="location".
 import * as React from "react";
@@ -57,9 +57,11 @@ export function CaseTabSections({ tab, active = true, children }: { tab: CaseTab
   const list = ids.length >= 2 ? TAB_SECTIONS[tab].filter((s) => ids.includes(s.id)) : [];
   const go = (id: string) => () => { picked.current = id; setCurrent(id); requestAnimationFrame(() => { const el = document.getElementById(id); if (el) focusTarget(el); }); };
   return (
-    <div className={cn(list.length ? "lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8" : "")} data-case-tab-sections={tab}>
+    // From 1280 px only: at 1024 px the list's 15rem left the Documents panel ~490 px, too narrow for its two-column lines
+    // (check_csd5_preview_browser: a file's name drawn 0 px wide).
+    <div className={cn(list.length ? "xl:grid xl:grid-cols-[13rem_minmax(0,1fr)] xl:gap-8" : "")} data-case-tab-sections={tab}>
       {list.length ? (
-        <nav aria-label="On this tab" className="hidden lg:block" data-on-this-tab>
+        <nav aria-label="On this tab" className="hidden xl:block" data-on-this-tab>
           <div className="sticky top-[calc(var(--header-h,3.5rem)+1rem)]">
             <p className="mb-2 px-3 text-xs font-semibold text-text-muted" aria-hidden>On this tab</p>
             <ul className="flex flex-col border-l border-border">

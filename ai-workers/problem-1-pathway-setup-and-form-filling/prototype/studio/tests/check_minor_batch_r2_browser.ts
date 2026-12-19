@@ -98,7 +98,7 @@ try {
   ok("QA-139 pass: the principal's IMM 5257 copy's \"To write by hand\" lines are plain words: no engine step, no fact key", Array.isArray(shown) && !shown.some((x) => ENGINE.test(`${x.label} ${x.why}`)), shown);
 
   // ───────── QA-328: the option's note selects it
-  await o.goto(`${BASE}/cases/${c.id}`);
+  await o.goto(`${BASE}/cases/${c.id}/documents`); // UI-9: "How each form is filed" is on the Documents tab
   await o.getByRole("button", { name: "Change channel: IMM 5257 for Sample Client A" }).click(T);
   const ch = o.getByRole("dialog");
   await ch.locator("[data-option]").first().waitFor(T);

@@ -157,7 +157,7 @@ try {
 
     // -------------------------------------------------------------------------------------------- QA-1129 the case page
     const c = await casePage(width);
-    await c.goto(`${BASE}/cases/${kase.id}`);
+    await c.goto(`${BASE}/cases/${kase.id}/people`); // UI-9: the Agent view is on the People tab
     await c.locator("#agent-view").getByRole("tab", { name: /^The representative/ }).click(T);
     const line = c.locator("#agent-view section").filter({ hasText: /for the representative/i }).locator("div[id^='a-']").filter({ hasText: "Area code and telephone number" }).first();
     await line.waitFor(T);

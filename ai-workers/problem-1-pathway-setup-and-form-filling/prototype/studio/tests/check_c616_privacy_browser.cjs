@@ -155,7 +155,7 @@ const run = Date.now().toString(36), ADDRESS = `partner.${run}@example.com`;
     const staff = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
     await staff.addInitScript(() => { localStorage.setItem("xr-actor", "user-O"); });
     const o = await staff.newPage(); o.on("pageerror", (e) => errors.push(e.message));
-    await o.goto(`${BASE}/cases/${id}`);
+    await o.goto(`${BASE}/cases/${id}/people`); // UI-9: Own links and privacy is on the People tab
     const panel = o.locator("section", { has: o.getByRole("heading", { name: "Own links and privacy" }) });
     await panel.locator(`[data-person="${S}"]`).waitFor(T);
     const row = await panel.locator(`[data-person="${S}"]`).innerText();
@@ -231,7 +231,7 @@ const run = Date.now().toString(36), ADDRESS = `partner.${run}@example.com`;
     const z = await browser.newContext({ viewport: { width: 720, height: 450 }, deviceScaleFactor: 1 });
     await z.addInitScript(() => { localStorage.setItem("xr-actor", "user-O"); });
     const zp = await z.newPage(); zp.on("pageerror", (e) => errors.push(e.message));
-    await zp.goto(`${BASE}/cases/${id}`);
+    await zp.goto(`${BASE}/cases/${id}/people`); // UI-9: on the People tab
     await zp.locator("section", { has: zp.getByRole("heading", { name: "Own links and privacy" }) }).locator(`[data-person="${S}"]`).waitFor(T);
     await noSideways(zp, "the officer's page at 200 % (720 px)");
     await zp.locator("section", { has: zp.getByRole("heading", { name: "Own links and privacy" }) }).scrollIntoViewIfNeeded(); await shot(zp, "14-officer-200pct-720");

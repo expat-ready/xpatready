@@ -71,7 +71,7 @@ await main("MINOR-BATCH-F3", "QA-404 conditions in force; QA-516 read-back words
     const r = await ctx.newPage();
     r.on("pageerror", (e) => errors.push(e.message));
     const row = r.locator("li").filter({ has: r.getByRole("heading", { name: "IMM 5257 for Sample Client A" }) }).first();
-    await r.goto(`${BASE}/cases/${c.id}`);
+    await r.goto(`${BASE}/cases/${c.id}/documents`); // UI-9: "How each form is filed" is on Documents, the form's copy on Forms
     await r.getByRole("button", { name: "Change channel: IMM 5257 for Sample Client A" }).click(T);
     const dlg = r.getByRole("dialog");
     await dlg.getByLabel("Paper", { exact: true }).check(T);
@@ -79,6 +79,7 @@ await main("MINOR-BATCH-F3", "QA-404 conditions in force; QA-516 read-back words
     await dlg.getByLabel(/Why on paper/).fill(REASON);
     await dlg.getByRole("button", { name: "Save" }).click(T);
     await dlg.waitFor({ state: "detached", ...T });
+    await r.locator('[data-case-tabs] [data-case-tab="forms"]').first().click(T);
     await row.scrollIntoViewIfNeeded();
     await row.getByRole("button", { name: /Generate a copy/ }).click(T);
     await row.getByRole("button", { name: "Read back the validated copy" }).waitFor(T);

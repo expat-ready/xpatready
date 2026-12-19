@@ -292,7 +292,7 @@ try {
       await page.goto(`http://localhost:${PORT}/cases/${id}/eligibility`);
       const landed = await page.waitForURL((u) => u.pathname === `/cases/${id}`, { timeout: 20_000 }).then(() => true, () => false);
       await page.locator("[data-case-title]").waitFor({ timeout: 30_000 });
-      await page.locator('[data-case-section="submission"]').waitFor({ timeout: 30_000 });
+      await page.locator('[data-case-section="overview"]').waitFor({ timeout: 30_000 }); // UI-9: the case's own address is its Overview tab
       await page.waitForLoadState("networkidle");
       const text = await page.locator("main").innerText();
       ok(`CS-106c page (ELIG-OFF-CASE): ${which}: the old address lands on the case, which shows no points table, no "From the lead" and no score`,

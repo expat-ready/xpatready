@@ -122,8 +122,11 @@ const SCREENS: { n: string; page: Page; path: string; ready: RegExp }[] = [
   { n: "5 Prospect", page: firm, path: `/front-office/prospects/${prId}`, ready: new RegExp(`Noor${run}`) },
   { n: "6 Retainer, sent", page: firm, path: `/front-office/retainers/${draft.body?.id}`, ready: /./ },
   { n: "7 Client signs by one link", page: client_, path: `/sign/${token}`, ready: /./ },
-  { n: "8 and 10 Case, forms and submission", page: firm, path: `/cases/${caseId}`, ready: /SAMPLE-VV-FAMILY-1/ },
-  { n: "8 Case, people and filings", page: firm, path: `/cases/${caseId}?tab=people`, ready: /SAMPLE-VV-FAMILY-1/ },
+  // UI-9: the case page is tabs, each its own address; the scenes' parts are read on the tab that holds them.
+  { n: "8 Case, overview", page: firm, path: `/cases/${caseId}`, ready: /SAMPLE-VV-FAMILY-1/ },
+  { n: "8 Case, people and filings", page: firm, path: `/cases/${caseId}/people`, ready: /SAMPLE-VV-FAMILY-1/ },
+  { n: "8 and 10 Case, forms", page: firm, path: `/cases/${caseId}/forms`, ready: /SAMPLE-VV-FAMILY-1/ },
+  { n: "10 Case, submission", page: firm, path: `/cases/${caseId}/submission`, ready: /SAMPLE-VV-FAMILY-1/ },
   { n: "9 Questionnaire", page: firm, path: `/cases/${caseId}/questionnaire`, ready: /./ },
 ];
 for (const s of SCREENS) {
@@ -136,7 +139,7 @@ for (const s of SCREENS) {
 }
 
 // The case's form copies keep the "Validated copy uploaded back" lock (forms.tsx).
-await firm.goto(`${BASE}/cases/${caseId}`); await firm.waitForLoadState("networkidle");
+await firm.goto(`${BASE}/cases/${caseId}/forms`); await firm.waitForLoadState("networkidle"); // UI-9: the form copies are on the Forms tab
 const lock = firm.getByRole("button", { name: "Validated copy uploaded back" });
 await lock.first().waitFor({ timeout: 20_000 }).catch(() => undefined);
 ok("IR-2b pass: on the family case, \"Validated copy uploaded back\" still shows", await lock.count() > 0 && await lock.first().isVisible(), { count: await lock.count() });

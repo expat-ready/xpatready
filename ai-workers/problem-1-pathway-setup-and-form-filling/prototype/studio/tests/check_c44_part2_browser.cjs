@@ -61,7 +61,7 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
     const o = await ctx.newPage();
     o.on("pageerror", (e) => errors.push(String(e)));
     o.on("console", (m) => { if (m.type() === "error" && !/status of (400|403|409|422)/.test(m.text())) errors.push(m.text()); });
-    await o.goto(`${BASE}/cases/${caseId}`);
+    await o.goto(`${BASE}/cases/${caseId}/people`); // UI-9: the Agent view and its section summaries are on the People tab
     const summaries = o.locator("[data-section-summary]");
     step("R1 fail: a section with crossed dates shows its summary with the fired check as a link", await shows(summaries.filter({ hasText: CROSSED }).first()));
     // The officer's page shows one person at a time: the principal's tab holds the birth date.
@@ -78,6 +78,9 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
     await link.focus(); await o.keyboard.press("Enter");
     step("R1 pass: the summary link moves the focus to the answer it names", !!target && await eventually(async () => (await o.evaluate(() => document.activeElement?.id)) === target), { target, active: await o.evaluate(() => document.activeElement?.id) });
     // R2: the forms panel names the fired check under "Facts to answer or confirm" (QA-229, B2: was "What blocks filing").
+    // UI-9: the forms panel is the Forms tab; the section summaries are on People.
+    const tab = async (k) => { await o.locator(`[data-case-tabs] [data-case-tab="${k}"]`).first().click(); await o.locator(`[data-case-tabs] [aria-current=page][data-case-tab="${k}"]`).waitFor(); };
+    await tab("forms");
     const blocks = o.locator("details", { hasText: "Facts to answer or confirm" }).first();
     if (await shows(blocks)) await blocks.locator("summary").click();
     step("R2 fail: the forms panel lists the fired check among what blocks filing, in its words", await shows(o.locator("details li", { hasText: CROSSED }).first()));
@@ -85,9 +88,11 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
     // Fix the dates: the check leaves the summary and the forms panel.
     const fixed = await put(CASE, "case.intended_stay_to", "2027-03-20", to.body?.answer?.id ?? null);
     step("setup: the end date is corrected (200)", fixed.status === 200, fixed.status);
-    await o.reload();
+    await o.reload(); await o.locator("#forms-h").waitFor(); await o.waitForLoadState("networkidle"); // on the Forms tab, its panel drawn
+    const formsClear = await eventually(async () => (await o.getByText(CROSSED).count()) === 0);
+    await tab("people");
     await shows(o.locator("[data-section-summary]").first());
-    step("R1/R2 pass: with the dates in order, no summary or forms panel names the check", await eventually(async () => (await o.getByText(CROSSED).count()) === 0));
+    step("R1/R2 pass: with the dates in order, no summary or forms panel names the check", formsClear && await eventually(async () => (await o.getByText(CROSSED).count()) === 0), { formsClear });
     await person();
     step("R1 pass (guard): the birth date still to fix stays in its summary", await shows(o.locator("[data-section-summary] li").filter({ hasText: /birth/i }).first()));
     await state(o, "officer-after-fix", [1440]);

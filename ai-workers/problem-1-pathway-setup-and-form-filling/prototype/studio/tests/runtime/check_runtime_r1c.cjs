@@ -94,6 +94,8 @@ const call = async (method, url, body, actor) => { const r = await fetch(`${BASE
   const caseId = o.url().split("/").pop();
   await openCaseDetails(o);
   step("officer pass: the case opens on the released visitor visa, pinned to its release", await shows(o.locator("[data-case-own-reference]").filter({ hasText: new RegExp(`R1C-${run}`) }).first()) && await shows(o.locator("[data-case-release]").filter({ hasText: /^Release \d+\b/ }).first())); // BK-4a: the pill also names its person
+  // UI-9: People and filings and the Agent view are on the People tab (its address is kept by the reload below).
+  await o.locator('[data-case-tabs] [data-case-tab="people"]').first().click(); await o.locator('[data-case-tabs] [aria-current=page][data-case-tab="people"]').waitFor(); await idle(o);
   await o.getByRole("button", { name: "Add spouse or partner" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Spouse C"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
   await o.getByRole("button", { name: "Add child" }).click(); await o.getByLabel("Name", { exact: true }).fill("Sample Child C"); await o.getByRole("button", { name: "Add", exact: true }).click(); await idle(o);
   // QA-433 (MINOR-BATCH-B): with its one spouse the screen says the release's limit before any click (the button is

@@ -99,7 +99,7 @@ try {
     const p = await pageAs(OFFICER);
     await p.goto(`${BASE}/cases/${c.id}/eligibility`);
     const landed = await p.waitForURL((u) => u.pathname === `/cases/${c.id}`, { timeout: 20_000 }).then(() => true, () => false);
-    await p.locator('[data-case-section="submission"]').waitFor({ timeout: 30_000 });
+    await p.locator('[data-case-section="overview"]').waitFor({ timeout: 30_000 }); // UI-9: the case's own address is its Overview tab
     await p.waitForLoadState("networkidle");
     ok("QA-304 (ELIG-OFF-CASE): the case check's old address lands on the case, and no case check line points at an answer there", landed && (await p.locator("[data-resting-on]").count()) === 0, p.url());
     await p.context().close();

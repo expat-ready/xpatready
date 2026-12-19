@@ -91,8 +91,9 @@ try {
 
   mode = "notice";
   const n = await smoke(via);
-  ok("M4 fail (a case-page read answers 404: only the page's error notice shows it): the walk names the Case page and quotes the notice",
-    n.code === 1 && /SMOKE FAIL: broke at Case page \(/.test(n.out) && /the page shows "[^"]*could not be loaded/.test(n.out) && !/a script error|a server error/.test(n.out), tail(n.out));
+  // UI-9: Ready to file, whose read this breaks, is on the case's Forms tab: the walk passes the Overview and names Forms.
+  ok("M4 fail (a case-page read answers 404: only the page's error notice shows it): the walk names the case's Forms tab and quotes the notice",
+    n.code === 1 && /PASS {2}Case page \(/.test(n.out) && /SMOKE FAIL: broke at Forms \(/.test(n.out) && /the page shows "[^"]*could not be loaded/.test(n.out) && !/a script error|a server error/.test(n.out), tail(n.out));
 
   // The database down: the copy's own health (M1) is the first thing the walk reads.
   mode = "none";

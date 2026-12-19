@@ -89,7 +89,7 @@ const body = async (p) => p.locator("body").innerText();
     // QA-1306: one send as the officer, then the client's link at 390 px; the code from the demo inbox.
     for (const rec of ["on", "off"]) {
       const c = await ctxAt(b, 1440, { actor: "user-O", recording: rec }); const p = await c.newPage(); p.on("dialog", (d) => d.accept());
-      await p.goto(`${BASE}/cases/${family}`, { waitUntil: "networkidle" });
+      await p.goto(`${BASE}/cases/${family}/people`, { waitUntil: "networkidle" }); // UI-9: own links (Send…) are on the People tab
       await p.getByRole("button", { name: /^(Send…|Send to a new address…)$/ }).first().click();
       const dlg = p.locator('[role="dialog"]'); const dlgText = await dlg.innerText();
       if (rec === "on") ok("QA-1306 pass: the Send dialog says nothing about a prototype while recording", !/prototype/i.test(dlgText));

@@ -165,7 +165,8 @@ const tsx = (f) => spawnSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), [
     // step, and offers the way to it (Ready to file, the case's Forms tab); on main it said nothing.
     const doneWords = await p.locator("[data-round-done]").first().innerText({ timeout: 10_000 }).catch(() => "");
     await p.locator("[data-round-next]").click().catch(() => undefined);
-    const toForms = await p.waitForURL((u) => u.pathname === `/cases/${d.caseId}` && u.hash === "#readiness-h", T).then(() => true, () => false);
+    // UI-9: Ready to file is on the Forms tab, so the way to it lands at /cases/:id/forms#readiness-h.
+    const toForms = await p.waitForURL((u) => u.pathname === `/cases/${d.caseId}/forms` && u.hash === "#readiness-h", T).then(() => true, () => false);
     ok("C8.3 walk 11r pass (QA-436): every filing approved: \"Review done\" says so and names Ready to file; Open Ready to file opens the case's Ready to file",
       /^(The filing is|Both filings are|All \d+ filings are) approved\. Next: Ready to file/.test(doneWords) && toForms, { doneWords, url: p.url() });
 
