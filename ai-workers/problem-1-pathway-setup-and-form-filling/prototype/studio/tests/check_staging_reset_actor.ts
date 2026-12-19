@@ -16,7 +16,7 @@
 //      run), core.ts refuseActorHeader refuses `x-actor` on a Studio route 401 ACTOR_HEADER_REFUSED, and leaves a request
 //      carrying our staff's session to the Studio door;
 //   7. the job (tools/staging-reset-task.sh) signs the same three people in, hands their sessions over in the task's
-//      environment on a real run only (never its command line), and its authenticator helpers are the content-staff
+//      environment on a real reset only, never a dry run or a Stripe set-up (never its command line), and its authenticator helpers are the content-staff
 //      job's own (tests/check_staging_content_staff_job.ts checks those against the app's totp());
 //   8. (review I1 on #7521) the job itself, run with a stub `aws` (no AWS account): the task it starts gets
 //      --expect-role = the service task definition's own role (the sign-in loop must not overwrite it), the three
@@ -126,7 +126,7 @@ const people = /^PEOPLE="([^"]+)"/m.exec(sh)?.[1].split(" ").map((p) => p.split(
 ok("7. the job signs in the same three people, by role", JSON.stringify(Object.fromEntries(people)) === JSON.stringify(CONTENT_EMAIL_OF), people);
 const cmdLine = /^cmd=.*$/m.exec(sh)?.[0] ?? "";
 ok("7. the sessions reach the task in its environment, never its command line", cmdLine.includes("tools/staging-reset.ts") && !/session/i.test(cmdLine)
-  && sh.includes(`environment: [{name: "${SESSIONS_ENV}"`) && /if \$dry == 1 then \{\} else \{environment:/.test(sh));
+  && sh.includes(`environment: [{name: "${SESSIONS_ENV}"`) && /if \$dry == 1 or \$stripe == 1 then \{\} else \{environment:/.test(sh));   // TRIAL-START staging part: a Stripe set-up run gets no session either
 ok("7. the job reads the content staff's sign-ins from their own secret and the stack's own-staff pool", sh.includes('SECRET_ID="xr/staging/CONTENT_STAFF"') && /AppPoolownstaff/.test(sh) && sh.includes("PLATFORM_SYSTEM_COGNITO_CLIENT_ID"));
 const content = readFileSync(join(STUDIO, "tools", "staging-content-staff.sh"), "utf8");
 const fn = (s: string, name: string) => { const i = s.indexOf(`\n${name}() {`); return i < 0 ? null : s.slice(i, s.indexOf("\n}", i) + 2); };

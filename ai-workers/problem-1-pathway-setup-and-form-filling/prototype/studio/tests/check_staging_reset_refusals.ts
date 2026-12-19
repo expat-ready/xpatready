@@ -10,7 +10,7 @@
 //   tsx --tsconfig api/tsconfig.json tests/check_staging_reset_refusals.ts
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { readOnlySql, resetArgsOf, roleOf, stagingReset, stagingResetRefusal, taskFacts, type ResetArgs, type ResetSteps, type TaskFacts } from "../tools/staging-reset.ts";
+import { readOnlySql, resetArgsOf, roleOf, stagingReset, stagingResetRefusal, stripeSetupArgs, taskFacts, type ResetArgs, type ResetSteps, type TaskFacts } from "../tools/staging-reset.ts";
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
@@ -72,6 +72,13 @@ ok("args: both expectations required", typeof resetArgsOf(["--expect-account", S
 ok("args: an account id is 12 digits", typeof resetArgsOf(["--expect-account", "12", "--expect-role", "r"]) === "string");
 ok("args: an unknown flag (-dry-run) is refused, never read as a real run", typeof resetArgsOf(["--expect-account", STAGING, "--expect-role", "r", "-dry-run"]) === "string");
 ok("args: the good form parses", JSON.stringify(resetArgsOf(["--expect-account", STAGING, "--expect-role", "r", "--dry-run"])) === JSON.stringify({ expectAccount: STAGING, expectRole: "r", dryRun: true }));
+// TRIAL-START staging part (Lead 21 on #7890): --stripe-setup runs the Stripe set-up after the same refusals, dry when the reset is dry.
+const ss = resetArgsOf(["--expect-account", STAGING, "--expect-role", "r", "--dry-run", "--stripe-setup"]), ssReal = resetArgsOf(["--expect-account", STAGING, "--expect-role", "r", "--stripe-setup"]);
+ok("args: --stripe-setup parses, and passes the dry run on to the set-up as its --dry-run; without --dry-run, none",
+  typeof ss !== "string" && ss.stripeSetup === true && ss.dryRun && stripeSetupArgs(ss).join(" ") === "--tsconfig api/tsconfig.json api/src/platform/billing/stripe-setup.ts --dry-run"
+    && typeof ssReal !== "string" && !ssReal.dryRun && !stripeSetupArgs(ssReal).includes("--dry-run"), { ss, ssReal });
+ok("args fail: --stripe-setup still needs both expectations, and a misspelt -stripe-setup is refused", typeof resetArgsOf(["--stripe-setup"]) === "string" && typeof resetArgsOf(["--expect-account", STAGING, "--expect-role", "r", "-stripe-setup"]) === "string");
+ok("args: without --stripe-setup the reset is as before (no stripeSetup field)", typeof ssReal !== "string" && !("stripeSetup" in (resetArgsOf(["--expect-account", STAGING, "--expect-role", "r"]) as object)));
 ok("ARN: a role ARN gives its account and name", JSON.stringify(roleOf(`arn:aws:iam::${STAGING}:role/xr-staging-TaskRole`)) === JSON.stringify({ account: STAGING, role: "xr-staging-TaskRole" }));
 ok("ARN: a path is not the name", roleOf(`arn:aws:iam::${STAGING}:role/service/xr-staging-TaskRole`)?.role === "xr-staging-TaskRole");
 ok("ARN: an assumed-role ARN gives the role, not the session", roleOf(`arn:aws:sts::${STAGING}:assumed-role/xr-staging-TaskRole/abc123`)?.role === "xr-staging-TaskRole");

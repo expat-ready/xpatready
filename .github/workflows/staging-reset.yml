@@ -17,6 +17,11 @@
 #     log stream prefix only), with the existing StackRead, TaskDefinitionRead, MigrationRun (DescribeTasks) and
 #     MigrationRoles (PassRole xr-staging-* to ECS tasks). They reach AWS when the founder deploys xr-deploy-access by
 #     hand (deploy/RUNBOOK-deploy.md §1); until then RunTask is refused and the job exits 3.
+#   * stripe_setup (default false; TRIAL-START staging part, Lead 21 on #7890): instead of the reset, the same task runs
+#     the same refusals, then api/src/platform/billing/stripe-setup.ts (test-mode prices for each active plan, written to
+#     platform_plan; its own refusals: a test key only, never production). Dry run (the default): Stripe and the plans are
+#     read, nothing is made or written. It signs no content staff in. Same guards as the reset (main only, the staging
+#     role, no deploy or walk running, the shared concurrency group).
 #   * Prints no key, token or secret; the account id is masked.
 # Cost: GitHub minutes (public repository: US$0) and one Fargate task of a few minutes (Sample sizes).
 name: staging-reset
@@ -28,6 +33,11 @@ on:
         type: boolean
         required: true
         default: true
+      stripe_setup:
+        description: "The Stripe set-up instead of the reset: test-mode prices for each plan into platform_plan (a dry run unless dry_run is unticked)"
+        type: boolean
+        required: true
+        default: false
 permissions: {}
 concurrency: { group: staging-security-scans, cancel-in-progress: false }
 env:
@@ -42,6 +52,7 @@ jobs:
     env:
       ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
       RESET_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+      RESET_STRIPE_SETUP: ${{ inputs.stripe_setup && '1' || '0' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: main only, staging only
@@ -80,7 +91,7 @@ jobs:
           log="$RUNNER_TEMP/staging-reset.log"
           env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL -u GH_TOKEN bash "$STUDIO/tools/staging-reset-task.sh" 2>&1 | tee "$log"
           code=${PIPESTATUS[0]}
-          { echo "### staging-reset ($( [ "$RESET_DRY_RUN" = 1 ] && echo dry run || echo real run))"; echo '```'; grep -E '^(INFO|FAIL|Sample firms|front office|settings|provincial streams|Dry run|Refused)|: .* (released|not released)' "$log" | grep -v '::' | head -40 | sed -E 's/[0-9]{12}/************/g'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### staging-reset ($( [ "$RESET_DRY_RUN" = 1 ] && echo dry run || echo real run))"; echo '```'; grep -E '^(INFO|FAIL|Sample firms|front office|settings|provincial streams|Dry run|Refused|stripe set-up|price |CONFLICT|CHECKLIST|portal configuration)|: .* (released|not released)' "$log" | grep -v '::' | head -40 | sed -E 's/[0-9]{12}/************/g'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           case "$code" in
             0) ;;
             1) echo "::error::a reset step failed (exit 1; its FAIL line above names it). If it is the provincial streams on a missing Provincial nominees program: route B (the tech lead)"; exit 1;;

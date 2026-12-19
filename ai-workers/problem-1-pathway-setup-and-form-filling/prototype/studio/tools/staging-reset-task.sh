@@ -19,6 +19,9 @@
 #     ContentStaffSecret) with Cognito's own two steps, and a real run hands their access tokens to the task in its
 #     environment (STAGING_RESET_CONTENT_SESSIONS; never its command line). The task acts as them and ends their sessions
 #     when the streams are done. A dry run signs them in too (proving the secret and the pool) and passes nothing.
+#   * TRIAL-START staging part (Lead 21 on #7890): RESET_STRIPE_SETUP=1 (the workflow's stripe_setup, default off) runs
+#     the task with --stripe-setup: the same refusals inside the task, then api/src/platform/billing/stripe-setup.ts
+#     instead of the reset (a dry run unless RESET_DRY_RUN=0). It signs no content staff in and hands the task no session.
 # Exit: the task's own exit code (0 done or dry run done, 1 a step failed, e.g. no Provincial nominees program, 2
 # refused); 3 this job could not start or read the task (its line says why).
 set -uo pipefail
@@ -26,10 +29,12 @@ STACK=xr-staging
 FAMILY=xrstagingAppTask7031B6E4   # deploy/cdk/lib/deploy-access.ts STAGING_SERVICE_FAMILY (its test holds the two equal)
 LOGS=/xr/staging/app
 DRY=${RESET_DRY_RUN:-1}
+STRIPE=${RESET_STRIPE_SETUP:-0}
 export AWS_REGION=ca-central-1 AWS_DEFAULT_REGION=ca-central-1 AWS_PAGER=""
 die() { echo "::error::$*"; exit 3; }
 info() { echo "INFO  $*"; }
 case "$DRY" in 0|1) ;; *) die "RESET_DRY_RUN must be 0 or 1";; esac
+case "$STRIPE" in 0|1) ;; *) die "RESET_STRIPE_SETUP must be 0 or 1";; esac
 command -v jq >/dev/null && command -v aws >/dev/null && command -v openssl >/dev/null || die "aws, jq and openssl are needed"
 umask 077; TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 SECRET_ID="xr/staging/CONTENT_STAFF"   # deploy-access.ts CONTENT_STAFF_SECRET_ID
@@ -116,6 +121,8 @@ name=$(jq -r '.containerDefinitions | if length == 1 then .[0].name else empty e
 [ -n "$name" ] || die "the service's task definition does not hold exactly one container"
 role=$(jq -r '.taskRoleArn // empty' "$TMP/td.json"); role=${role##*/}
 printf '%s' "$role" | grep -qE '^xr-staging-AppTaskTaskRole[A-Za-z0-9-]+$' || die "the service's task role is not an xr-staging-AppTaskTaskRole… role"
+jq -n '{}' >"$TMP/sessions.json"
+if [ "$STRIPE" = 0 ]; then   # TRIAL-START staging part: a Stripe set-up signs nobody in
 # 2b. STAGING-RESET-PROVINCIAL: the three Sample content staff signed in (the stack's own-staff pool, the service's client)
 POOL=$(printf '%s\n' "$res" | awk '$1=="AWS::Cognito::UserPool" && $2 ~ /^AppPoolownstaff[0-9A-F]{8}$/ {print $3}')
 [ "$(printf '%s' "$POOL" | grep -c .)" = 1 ] && printf '%s' "$POOL" | grep -qE '^ca-central-1_[A-Za-z0-9]{1,40}$' || die "$STACK: expected one own-staff user pool (AppPoolownstaff…) in ca-central-1"
@@ -126,7 +133,6 @@ CLIENT=$(envv PLATFORM_SYSTEM_COGNITO_CLIENT_ID)
 printf '%s' "$CLIENT" | grep -qE '^[A-Za-z0-9]{1,128}$' || die "the service's PLATFORM_SYSTEM_COGNITO_CLIENT_ID is not a client id"
 aws secretsmanager get-secret-value --secret-id "$SECRET_ID" --query SecretString --output text >"$TMP/staff.json" 2>"$TMP/aws.err" \
   || die "$SECRET_ID could not be read ($(awserr)): run staging-content-staff (dry_run unticked) first"
-jq -n '{}' >"$TMP/sessions.json"
 for p in $PEOPLE; do
   who=${p%%=*}; email=${p#*=}   # never `role`: that is the task role --expect-role names (review I1 on #7521)
   jq -e --arg e "$email" '.[$e] | type == "object" and (.password | type) == "string" and (.totpKey | type) == "string"' "$TMP/staff.json" >/dev/null 2>&1 \
@@ -138,13 +144,14 @@ for p in $PEOPLE; do
   info "$email signed in (password, then authenticator code)"
 done
 rm -f "$TMP/staff.json"
-info "staging-reset expects account ****${acct: -4} and role $role (task definition ${td##*/}, container $name)$( [ "$DRY" = 1 ] && printf ', dry run')"
+fi
+info "staging-reset expects account ****${acct: -4} and role $role (task definition ${td##*/}, container $name)$( [ "$DRY" = 1 ] && printf ', dry run')$( [ "$STRIPE" = 1 ] && printf ', the Stripe set-up instead of the reset')"
 
 # 3. one task, the reset as its command
-cmd=$(jq -nc --arg a "$acct" --arg r "$role" --argjson dry "$DRY" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/staging-reset.ts","--expect-account",$a,"--expect-role",$r] + (if $dry == 1 then ["--dry-run"] else [] end)')
+cmd=$(jq -nc --arg a "$acct" --arg r "$role" --argjson dry "$DRY" --argjson stripe "$STRIPE" '["./node_modules/.bin/tsx","--tsconfig","api/tsconfig.json","tools/staging-reset.ts","--expect-account",$a,"--expect-role",$r] + (if $dry == 1 then ["--dry-run"] else [] end) + (if $stripe == 1 then ["--stripe-setup"] else [] end)')
 # a real run only: the three sessions in the task's environment (the task ends them when the streams are done)
-jq -nc --arg n "$name" --argjson c "$cmd" --argjson dry "$DRY" --rawfile s "$TMP/sessions.json" \
-  '{containerOverrides: [{name: $n, command: $c} + (if $dry == 1 then {} else {environment: [{name: "STAGING_RESET_CONTENT_SESSIONS", value: ($s | fromjson | tojson)}]} end)]}' >"$TMP/overrides.json"
+jq -nc --arg n "$name" --argjson c "$cmd" --argjson dry "$DRY" --argjson stripe "$STRIPE" --rawfile s "$TMP/sessions.json" \
+  '{containerOverrides: [{name: $n, command: $c} + (if $dry == 1 or $stripe == 1 then {} else {environment: [{name: "STAGING_RESET_CONTENT_SESSIONS", value: ($s | fromjson | tojson)}]} end)]}' >"$TMP/overrides.json"
 rm -f "$TMP/sessions.json"
 task=$(aws ecs run-task --cluster "$cluster" --task-definition "$td" --launch-type FARGATE --count 1 --started-by "staging-reset-${GITHUB_RUN_ID:-local}" \
   --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --overrides "file://$TMP/overrides.json" --query 'tasks[0].taskArn' --output text)
