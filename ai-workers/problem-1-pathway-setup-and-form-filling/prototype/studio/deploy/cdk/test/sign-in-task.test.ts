@@ -251,8 +251,11 @@ const SDK = "@aws-sdk/client-cognito-identity-provider";
 // PF-4bs-noiam (#5842's passkey and two-step settings): DeleteWebAuthnCredential, ListWebAuthnCredentials and SetUserMFAPreference, the same
 // words: "Authorize this action with a signed-in user's access token. It must include the scope aws.cognito.signin.user.admin" (their
 // *Command.d.ts, 3.1161.0, read 8 Dec: DeleteWebAuthnCredentialCommand.d.ts:29, ListWebAuthnCredentialsCommand.d.ts:29, SetUserMFAPreferenceCommand.d.ts:36).
+// QA-1420 (change password, api/src/platform/identity/session/change-password.ts): ChangePassword, the same words: "Authorize this action with a
+// signed-in user's access token. It must include the scope aws.cognito.signin.user.admin" and "you can't use IAM credentials to authorize
+// requests, and you can't grant IAM permissions in policies" (ChangePasswordCommand.d.ts, 3.1161.0, read 19 Dec: lines 28 and 30-32).
 const NO_IAM = ["AssociateSoftwareToken", "VerifySoftwareToken", "RespondToAuthChallenge", "InitiateAuth", "StartWebAuthnRegistration", "CompleteWebAuthnRegistration",
-  "DeleteWebAuthnCredential", "ListWebAuthnCredentials", "SetUserMFAPreference"];
+  "DeleteWebAuthnCredential", "ListWebAuthnCredentials", "SetUserMFAPreference", "ChangePassword"];
 /** Rows not on main yet, each named; an entry stays harmless once its row merges (its commands are then imported too). */
 const PENDING: Record<string, string[]> = {
   "PF-4bc, #3217 (provider.ts, CognitoIdentityAdmin)": ["AdminCreateUser", "AdminGetUser", "AdminGetUserAuthFactors", "AdminSetUserMFAPreference", "AdminUserGlobalSignOut"],
