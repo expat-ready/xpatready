@@ -98,7 +98,7 @@ export function NewInvoicePanel({ open, onOpenChange, retainerId, returnFocus }:
           <>
             <Field label="Bill to" error={partyError} hint="Only clients appear here; a prospect can't be invoiced.">
               {party ? (
-                <div className="flex min-h-9 flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-1.5 text-sm" data-builder-party={party.kind}>
+                <div className="flex min-h-9 flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-1.5 text-sm" data-builder-party={party.kind}>
                   <span className="font-medium [overflow-wrap:anywhere]">{party.name}<span className="ml-1 text-xs font-normal text-text-muted">{party.kind === "COMPANY" ? "Company" : "Person"}</span></span>
                   <Button ref={change} type="button" variant="link" size="sm" onClick={() => { setParty(null); setTyped(""); requestAnimationFrame(() => search.current?.focus()); }} data-builder-party-change>Change</Button>
                 </div>
