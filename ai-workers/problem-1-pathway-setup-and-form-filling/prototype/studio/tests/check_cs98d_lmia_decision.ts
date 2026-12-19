@@ -196,7 +196,7 @@ try {
   // ---------------------------------------------------------------------------------------------- review r1 I1, break M1: a withdraw holding the lock
   // The case's own withdraw is held for 1.5 s inside its transaction (its beforeCommit seam); the decision or the submit
   // sent meanwhile waits for the row and must then see the file Closed.
-  const cc = app.get(CaseClose), hold = () => Object.assign(cc, { beforeCommit: () => new Promise((res) => setTimeout(res, 1500)) }), release = () => { delete (cc as { beforeCommit?: unknown }).beforeCommit; };
+  const cc = app.get(CaseClose), hold = () => Object.assign(cc, { beforeCommit: () => new Promise((res) => setTimeout(res, 1500)) }), release = () => { delete (cc as unknown as { beforeCommit?: unknown }).beforeCommit; };
   await submit(R2);
   hold();
   const wd = api(TA, "POST", `/runtime/cases/${R2}/withdraw`, { reason: "Sample: the employer stopped", withdrawnOn: today });
