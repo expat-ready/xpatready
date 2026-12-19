@@ -1,7 +1,7 @@
 // R1.91 part 1 (PF-16 "the Stripe set-up script under api/src/platform/billing/"; shape product/screens/R1.91/shape.md):
 // makes a Stripe test-mode account ready for our own billing of firms. Idempotent, safe to run again:
 //   * each active plan with a Sample price gets a product and a monthly and a yearly CAD price, found again by the
-//     price's `lookup_key` (`xr-plan-<code>-<month|year>-v1`); amounts and currency come from platform_plan (Sample,
+//     price's `lookup_key` (`xr-plan-<code>-<month|year>-v2`); amounts and currency come from platform_plan (Sample,
 //     QA-741), prices are tax-exclusive ("+ applicable taxes", Stripe Tax adds GST/HST/QST on top);
 //   * a price already there under that key (active or archived) that differs in anything a charge depends on (amount,
 //     currency, recurring, period and count, metered, tax behaviour, plan) is a conflict: nothing is written and the run
@@ -30,7 +30,11 @@ export type SetUpResult = { prices: PriceLine[]; conflicts: Conflict[]; portal: 
 
 export const SMART_RETRIES_LINE = "Dashboard › Billing › Revenue recovery › Retries: Smart Retries on, retry for up to 2 weeks, then pause or mark unpaid (PF-16; no API for this setting)";
 export const TAX_LINE = "Dashboard › Tax: the account's Canadian registrations (GST/HST, and QST where registered) and a default product tax code; Stripe Tax adds tax only where the account is registered (A46 row 21)";
-export const lookupKey = (code: string, interval: Interval) => `xr-plan-${code}-${interval}-v1`;
+// TRIAL-START (Lead 21's ruling, 19 Dec, PR #7883): v2. Migration 20261217130100_shared__pricing_apply_bands cleared every
+// plan's price ids on 17 Dec and the plan table's Sample amounts moved; a test account that ran v1 may hold the old amounts
+// under v1, where a run would only report a conflict. Under v2 the plan table's amounts are made afresh, and a v1 price is
+// never read, offered or written back.
+export const lookupKey = (code: string, interval: Interval) => `xr-plan-${code}-${interval}-v2`;
 
 /** A test key, or the reason it is refused. Checked before the library is even made. */
 export function keyProblem(key: string | undefined): string | null {

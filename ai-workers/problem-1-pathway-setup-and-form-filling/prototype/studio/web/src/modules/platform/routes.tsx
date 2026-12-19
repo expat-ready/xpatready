@@ -85,6 +85,10 @@ export const routes: ModuleRoute[] = [
   { path: "/sign-up", element: <SignUpPage /> },   // PF-5s part 1 (public): Sign up, then Check your email
   { path: "/sign-up/verify", element: <VerifyPage /> },   // PF-5s part 1 (public): the email's link (PF-5's door writes it)
   { path: "/sign-up/invited", element: <InvitedSignUpPage /> },   // PF-5s S8 (public): a private sign-up link (R1.90; PF-5's GET|POST /api/public/signup/:token)
+  // TRIAL-START (R1.19, QA-1545): the trial Checkout's two return addresses (api/src/platform/billing/trial.ts), real pages:
+  // finished opens Billing to wait for Stripe's webhook; cancelled goes back to Billing, where the card is still shown.
+  { path: "/sign-up/trial-started", element: <Navigate to="/settings/billing?trial=started" replace /> },
+  { path: "/sign-up/trial", element: <Navigate to="/settings/billing" replace /> },
   { path: "/platform/settings", element: <SettingsHubPage /> },   // ADOPT-13 (R1.92): the settings hub; each section keeps its own address below
   { path: "/settings/billing", element: <BillingPage /> },   // PF-5s part 2: Plan and billing (PF-5 part 2 returns from Stripe here)
   { path: "/platform/offices", element: <OfficesPage /> },   // PF-18s part 1: Offices (Owner and Admin)
