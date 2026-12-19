@@ -831,3 +831,8 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 ## 16:13 IST, 19 Dec: check lw82
 * #7890 is in the queue; #7789 6 checks left, #7889 19, none red; #7732 waits for its one push (by 16:45).
 * Two report-only reds on main, both older than today's film merges, for Monday: `deploy-synth` (assertion tests of the estate code; runs around the last pass: 5a127bea26 failure 2026-12-18T17:13:59Z;ec1e19bec3 success 2026-12-18T16:35:18Z; the real deploy of 46e4a78d17 passed) and `walks-stripe` j_91 (red since 18 Dec 07:09 IST; row J91-PORTAL).
+
+## 16:29 IST, 19 Dec: finished lanes, for the founder's clean-up (asked by desk 7)
+* 19 of 22 finished lanes may be archived. Kept: ENFORCER-UPGRADE (#7794 waits on the founder), CORP-HIDE-RETAIL (until #7905 merges and #7900 closes), UI-10 (until Monday's take, for a late tab-row fix).
+* What they left open, so it is not lost with them: UI-5b (wording "Message several", "Not taken"); CL-A2 (three findings); CL-C's frame.tsx patch and CL-L's runtime/cases.tsx patch (PR bodies #7808, #7809; after the layout PRs); follow-up rows for QA-310 and QA-408 (CL-K); UI-8c (upload template); the ui1a check comment that says "Back" for the "Settings" crumb; QA-1340 ruling (film lines 1 and 3); QA-1344 check and the Owner's no-access message; QA-1347 not retested; C6.9 re-score; evidence.py line 87; UI-10's scroll drift of about 187 px.
+* Film: #7889, #7789, #7890 are in the queue; #7732 waits for its push. Nothing deleted on the Mac.
