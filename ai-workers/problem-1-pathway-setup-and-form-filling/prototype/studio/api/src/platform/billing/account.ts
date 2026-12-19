@@ -53,7 +53,7 @@ const DAY_MS = 86_400_000;
 /** The trial days left to the stored end, rounded up (a part day counts); 0 when the end has passed. */
 export const trialDaysLeft = (trialEndsAt: Date | null, now: Date) => trialEndsAt ? Math.max(0, Math.ceil((trialEndsAt.getTime() - now.getTime()) / DAY_MS)) : 0;
 /** A firm that signed up and has not finished starting its trial: the door's own test (and the view's `trialToStart`). */
-const trialPending = (firmStatus: string, sub: { status: string; stripeSubscriptionId: string | null }) => firmStatus === "PROVISIONING" && sub.status === "TRIAL" && !sub.stripeSubscriptionId;
+export const trialPending = (firmStatus: string, sub: { status: string; stripeSubscriptionId: string | null }) => firmStatus === "PROVISIONING" && sub.status === "TRIAL" && !sub.stripeSubscriptionId;
 type SubRow = { id: string; firmId: string; status: string; stripeCustomerId: string | null };
 
 export class BillingAccount {

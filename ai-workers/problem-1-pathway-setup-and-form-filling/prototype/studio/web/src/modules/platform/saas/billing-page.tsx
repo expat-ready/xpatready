@@ -6,7 +6,7 @@
 // ?card=saved shows "Checking for changes from Stripe…" until the record says a card is on file (BR-9). The address
 // PF-5 part 2 sends Stripe's returns to is /settings/billing. Wording Sample; tax readings Unconfirmed: no counsel.
 import * as React from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Notice, Pill, Table } from "@/components/ui/controls";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -17,7 +17,7 @@ import { TaxNumbersSection } from "./tax-numbers-section";
 import { PlanChangePanel } from "./plan-change-panel";
 import { DownloadYourData } from "./export/download-panel";
 import { bookedLine, CHANGE_KEY, ChangeState, offReason, plainName, Withdrawn } from "./plan-change-contract";
-import { addressLines, addressOf, Billing, cardLabel, confirmed, notBilledOnStripe, datesLine, day, HandOff, invoiceUrl, Invoices, KEY, money, seatsLine, STATUS, stripeUrl, taxWords, trialLine, WORDS } from "./billing-contract";
+import { addressLines, addressOf, Billing, cardLabel, confirmed, notBilledOnStripe, datesLine, day, HandOff, invoiceUrl, Invoices, KEY, money, seatsLine, STATUS, stripeUrl, taxWords, trialLine, TRIAL_RETURN, TrialHandOff, trialToStartLine, WORDS } from "./billing-contract";
 import { HOLD_KEY } from "../trial-banner";   // PF-5s-p3
 import { NewTabLink } from "@/components/new-tab-link";
 import { PageScaffold } from "@/components/frame";
@@ -96,6 +96,9 @@ function Summary({ invoices }: { invoices: boolean }) {
   const [params, setParams] = useSearchParams();
   // Kept for the page's life: the marker leaves the address once the record moves, the confirmation stays on screen.
   const [returning] = React.useState(() => params.get("card") === "saved");
+  // TRIAL-START (R1.19, QA-1545): back from the trial's Checkout. Only the record says the trial started (the webhook's
+  // move), never the return link: the page reads it every 3 s until it does, or says it is slow, as for the card.
+  const [trialBack] = React.useState(() => params.get("trial") === "started");
   const [since] = React.useState(() => Date.now());
   const [slow, setSlow] = React.useState(false);
   // BR-9 (review M1): the first record read after the return is the baseline; Stripe's change is confirmed only by the
@@ -103,10 +106,12 @@ function Summary({ invoices }: { invoices: boolean }) {
   const first = React.useRef<Billing | null>(null);
   const q = useQuery({ queryKey: ["pf", "billing", token], enabled: !!token, retry: false,
     queryFn: async () => { const r = Billing.parse(await staffApi("/platform/billing")); if (returning && !first.current) first.current = r; return r; },
-    refetchInterval: (query) => returning && !notBilledOnStripe(query.state.data) && !(query.state.data && first.current && confirmed(first.current, query.state.data)) && Date.now() - since < SLOW_MS ? 3_000 : false });
+    refetchInterval: (query) => trialBack && query.state.data?.trialToStart !== false && Date.now() - since < SLOW_MS ? 3_000 : returning && !notBilledOnStripe(query.state.data) && !(query.state.data && first.current && confirmed(first.current, query.state.data)) && Date.now() - since < SLOW_MS ? 3_000 : false });
   const b = q.data, done = returning && !!b && !!first.current && confirmed(first.current, b);
   const noSub = returning && notBilledOnStripe(b);   // break M1: no Stripe subscription, nothing to wait for
-  React.useEffect(() => { if (!returning) return; const t = window.setTimeout(() => setSlow(true), SLOW_MS); return () => window.clearTimeout(t); }, [returning]);
+  const trialDone = trialBack && b?.trialToStart === false;
+  React.useEffect(() => { if (!returning && !trialBack) return; const t = window.setTimeout(() => setSlow(true), SLOW_MS); return () => window.clearTimeout(t); }, [returning, trialBack]);
+  React.useEffect(() => { if (trialDone && params.has("trial")) setParams((p) => { p.delete("trial"); return p; }, { replace: true }); }, [trialDone, params, setParams]);
   // The record moved: the return marker leaves the address, so a reload never shows "Checking…" again.
   React.useEffect(() => { if ((done || noSub) && params.has("card")) setParams((p) => { p.delete("card"); return p; }, { replace: true }); }, [done, noSub, params, setParams]);
 
@@ -116,7 +121,9 @@ function Summary({ invoices }: { invoices: boolean }) {
   const isCard = me.keys.includes(KEY.card), isPortal = me.keys.includes(KEY.portal);
   const canCard = canStripe && isCard, canPortal = canStripe && isPortal;
   const [panel, setPanel] = React.useState<null | { then: "card" | "portal" | null }>(null);
-  const [leaving, setLeaving] = React.useState<"card" | "portal" | null>(null);
+  const [leaving, setLeaving] = React.useState<"card" | "portal" | "trial" | null>(null);
+  const [standIn, setStandIn] = React.useState<string | null>(null);   // TRIAL-START: the stand-in's session, on a server with no Stripe key
+  const navigate = useNavigate();
   const [stripeError, setStripeError] = React.useState<string | null>(null);
   const [savedNote, setSavedNote] = React.useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   /** R2-m3: "due" after a save Stripe did not get (the next button to Stripe asks again); "done" once asked again. */
@@ -165,6 +172,30 @@ function Summary({ invoices }: { invoices: boolean }) {
       setStripeError(x instanceof StaffApiError && x.status !== 503 ? x.message : WORDS.stripeDown);   // break m9: one "try again"
       setLeaving(null);
     }
+  };
+  // TRIAL-START: one hand-off per click; the door reuses an open Checkout, so a second press never makes a second one.
+  const toTrial = async () => {
+    if (leaving) return;
+    setStripeError(null);
+    setLeaving("trial");
+    try {
+      const r = TrialHandOff.parse(await staffApi("/platform/billing/start-trial", { method: "POST" }));
+      if (r.standIn && r.sessionId) { setStandIn(r.sessionId); setLeaving(null); return; }
+      const url = stripeUrl(r.url);
+      if (!url) throw new Error("not a Stripe page");
+      window.location.assign(url);   // same tab; Stripe comes back to /sign-up/trial-started or /sign-up/trial
+    } catch (x) {
+      setStripeError(x instanceof StaffApiError && x.problem?.code === "TRIAL_NOT_SET_UP" ? x.message : x instanceof StaffApiError && x.status !== 503 ? x.message : WORDS.stripeDown);
+      setLeaving(null);
+    }
+  };
+  const finishStandIn = async () => {
+    if (!standIn || leaving) return;
+    setLeaving("trial");
+    try {
+      await staffApi("/platform/billing/stand-in/trial-checkout/complete", { method: "POST", json: { sessionId: standIn } });
+      navigate(TRIAL_RETURN.started);   // the same return address Stripe uses
+    } catch (x) { setStripeError(x instanceof StaffApiError ? x.message : WORDS.stripeDown); setLeaving(null); }
   };
   const start = (which: "card" | "portal") => (e: React.MouseEvent<HTMLButtonElement>) => {
     opener.current = e.currentTarget;
@@ -233,6 +264,18 @@ function Summary({ invoices }: { invoices: boolean }) {
       {noSub ? <Notice tone="info" className="mb-4"><span data-card-no-subscription>{WORDS.cardNoSubscription}</span></Notice>
         : returning ? (done ? <Notice tone="ok" title="Card saved" className="mb-4">Stripe confirmed your card.</Notice>
         : <Notice tone={slow ? "warn" : "info"} className="mb-4"><span data-billing-checking>{slow ? WORDS.slow : WORDS.checking}</span></Notice>) : null}
+      {trialBack ? (trialDone ? <Notice tone="ok" className="mb-4"><span data-trial-started>{WORDS.trialStarted}</span></Notice>
+        : <Notice tone={slow ? "warn" : "info"} className="mb-4"><span data-trial-checking>{slow ? WORDS.slow : WORDS.checking}</span></Notice>) : null}
+      {b.trialToStart && !trialBack ? <section aria-labelledby="pf5s-trial" className={`${CARD} mb-4 md:mb-6`} data-trial-start>
+        <h2 id="pf5s-trial" className={CARD_TITLE}>{WORDS.trialTitle}</h2>
+        <p className="mt-1 text-sm text-text-muted">{trialToStartLine(b)} <strong className="font-medium text-text">{WORDS.trialNoCard}</strong></p>
+        {isCard ? (standIn ? <div className="mt-3 flex flex-col gap-2" data-trial-stand-in>
+            <p className="text-sm text-text-muted">{WORDS.trialStandIn}</p>
+            <div><Button onClick={() => void finishStandIn()} busy={leaving === "trial"} disabled={!!leaving} data-trial-stand-in-finish>{WORDS.trialStandInButton}</Button></div>
+          </div>
+          : <div className="mt-3"><Button onClick={() => void toTrial()} busy={leaving === "trial"} disabled={!!leaving} data-trial-start-button>{WORDS.trialButton}</Button></div>)
+          : <p className="mt-2 text-sm text-text-muted" data-trial-owner>{WORDS.trialOwner}</p>}
+      </section> : null}
       {!b.billingAvailable ? <Notice tone="warn" title="Card details may be out of date" className="mb-4">We could not reach our payment provider. Reload the page in a few minutes.</Notice> : null}
       {stripeError ? <div ref={errorBox} tabIndex={-1} className="mb-4 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone="danger"><span data-stripe-error>{stripeError}</span></Notice></div> : null}
       <div className="flex flex-col gap-4 md:gap-6" data-billing-cards>

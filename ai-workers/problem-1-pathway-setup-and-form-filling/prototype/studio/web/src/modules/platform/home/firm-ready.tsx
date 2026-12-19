@@ -12,7 +12,7 @@ import { Button, Notice } from "@/components/ui/controls";
 import { staffApi } from "../session";
 import { isHoldError, noRetryOnHold, useHoldSeen } from "../trial-banner";
 
-export const FIRM_READY_KEYS = ["branding", "team", "hours", "web-form", "retainer", "import", "billing"] as const;
+export const FIRM_READY_KEYS = ["trial", "branding", "team", "hours", "web-form", "retainer", "import", "billing"] as const;
 const FirmReady = z.object({
   /** Read loosely: an item key this page does not know yet is skipped, never a blank list. */
   items: z.array(z.object({ key: z.string(), done: z.boolean() })),
@@ -20,6 +20,8 @@ const FirmReady = z.object({
 });
 
 const ITEM: Record<(typeof FIRM_READY_KEYS)[number], { title: string; why: string; to: string }> = {
+  // TRIAL-START (R1.19, QA-1545): only while the firm's free trial has not started, for a person who holds the key.
+  trial: { title: "Finish starting your free trial", why: "No card needed. Your mailbox, booking page and web enquiry form open once it has started.", to: "/settings/billing" },
   branding: { title: "Add your logo and colour", why: "Client pages and emails show your firm's look.", to: "/platform/branding" },
   team: { title: "Invite your team", why: "Send each colleague an invitation with their role.", to: "/platform/team" },
   hours: { title: "Set your hours", why: "Clients can book you only inside your weekly hours.", to: "/account/availability" },
