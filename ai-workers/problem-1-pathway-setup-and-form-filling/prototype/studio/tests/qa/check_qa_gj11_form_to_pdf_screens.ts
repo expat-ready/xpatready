@@ -107,11 +107,10 @@ async function main() {
     // An end date after the record's start date (the Sample record's employment began in 2018): last month.
     : /_to_date$/.test(q.fact) && q.value_type === "date" ? (q.shape.datePrecision === "month" ? yearsAgo(0, 40).slice(0, 7) : yearsAgo(0, 40))
     : sample(q as never);
-  const filled = await fillByScreens(officer, person, { caseId, officer: OFFICER, client: CLIENT, read, valueFor: broken("G2") ? () => undefined as unknown : valueFor, retry: "0000000001", log: (l) => note(`questionnaire ${l}`), passes: broken("G2") ? 1 : 4 });
+  const filled = await fillByScreens(officer, person, { caseId, officer: OFFICER, client: CLIENT, read, valueFor, retry: "0000000001", log: (l) => note(`questionnaire ${l}`), passes: broken("G2") ? 0 : 4 });
   await shot(officer, "g2-agent-view");
-  const waitsOnFacts = (await forms()).filter((f) => f.applies).map((f) => f).length;
   ok("GJ11-2 pass: the questionnaire is answered and confirmed through the Agent view (Add/Edit dialogs, None apply, Confirm section); no form waits on a fact",
-    filled.left.length === 0 && filled.refused.length === 0 && (filled.typed > 0), { ...filled, left: filled.left.slice(0, 5), forms: waitsOnFacts });
+    filled.left.length === 0 && filled.refused.length === 0 && (filled.typed > 0), { ...filled, left: filled.left.slice(0, 5) });
 
   // ── G3 The barcode form's channel, on "How each form is filed". ──
   await openCaseTab(officer, caseId, "documents");
@@ -139,15 +138,16 @@ async function main() {
   // ── G4 Each applicant's forms generated on Forms; each downloaded file read back against the answers. ──
   await openCaseTab(officer, caseId, "forms");
   await officer.locator("[data-row-form]").first().waitFor({ timeout: 20_000 }); await w.settle(officer, "Prepare application");
+  // Every form for filing gets a copy made now, from today's answers: the case's earlier copies were made on release 1.
   const toFile = (await forms()).filter((f) => f.applies && f.for_filing);
+  const madeHere = new Set<string>();
   for (const f of toFile) {
-    const latest = f.copies[0];
-    if (latest && latest.status === "GENERATED" && !latest.out_of_date && !broken("G4")) continue;
-    if (broken("G4")) continue;
+    if (broken("G4")) break;
     const row = officer.locator(`[data-row-form="${f.form}|${f.subject_id}"]`);
     await row.scrollIntoViewIfNeeded();
     await row.getByRole("button", { name: /^Generate a (new )?copy$/ }).click();
-    await waitCopy(f.form, f.subject_id, latest?.id ?? null);
+    const c = await waitCopy(f.form, f.subject_id, f.copies[0]?.id ?? null);
+    if (c?.status === "GENERATED") madeHere.add(c.id);
   }
   await w.settle(officer, "after generating");
   await shot(officer, "g4-forms-generated");
@@ -167,8 +167,8 @@ async function main() {
     const missing = [...new Set(typed)].filter((v) => !all.some((x) => x.includes(v.toUpperCase())));
     readBack.push({ form: f.form, person: f.person, typed: new Set(typed).size, found: new Set(typed).size - missing.length, missing: missing.slice(0, 4) });
   }
-  ok(`GJ11-4 pass (C7.1): each applicant's forms are generated on Forms (${readBack.length} copies for filing) and each downloaded file holds the answers typed for it`,
-    readBack.length > 0 && readBack.every((r) => r.missing.length === 0) && readBack.some((r) => r.found > 0), readBack.map((r) => `${r.form} ${r.person}: ${r.found}/${r.typed}${r.missing.length ? ` missing ${r.missing.join("; ")}` : ""}`));
+  ok(`GJ11-4 pass (C7.1): each applicant's forms are generated on Forms by "Generate a new copy" (${madeHere.size} of ${toFile.length} copies for filing made in this walk) and each downloaded file holds the answers typed for it`,
+    readBack.length === toFile.length && (await forms()).filter((x) => x.applies && x.for_filing).every((x) => madeHere.has(x.copies[0]?.id ?? "")) && readBack.every((r) => r.missing.length === 0) && readBack.some((r) => r.found > 0), readBack.map((r) => `${r.form} ${r.person}: ${r.found}/${r.typed}${r.missing.length ? ` missing ${r.missing.join("; ")}` : ""}`));
 
   // ── G5 The validated copy read back with "Read back the validated copy"; the barcodes compared. ──
   // SIMULATED: the copy validated by tools/simulate_validate.py (tests/runtime/validated.ts adobeValidated), not by Adobe.

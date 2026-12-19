@@ -27,7 +27,7 @@ export type FillOptions = {
   /** At most this many passes (an answer can open a new question). */
   passes?: number;
 };
-export type FillResult = { typed: number; retyped: number; noneApply: number; entries: number; reconfirmed: number; confirmedSections: number; left: string[]; refused: string[] };
+export type FillResult = { typed: number; retyped: number; noneApply: number; reconfirmed: number; confirmedSections: number; left: string[]; refused: string[] };
 
 /** The case page's tab (UI-9): opens it by its tab when the page has tabs; without tabs every section is on one page. */
 export async function openCaseTab(page: Page, caseId: string, key: "overview" | "people" | "documents" | "forms" | "review" | "submission" | "notes"): Promise<void> {
@@ -144,7 +144,7 @@ async function waitingFacts(o: FillOptions): Promise<Set<string>> {
  *  then every section with something to confirm is confirmed. Repeats while an answer opens a new question. */
 export async function fillByScreens(officerPage: Page, clientPage: Page, o: FillOptions): Promise<FillResult> {
   const log = o.log ?? (() => {});
-  const res: FillResult = { typed: 0, retyped: 0, noneApply: 0, entries: 0, reconfirmed: 0, confirmedSections: 0, left: [], refused: [] };
+  const res: FillResult = { typed: 0, retyped: 0, noneApply: 0, reconfirmed: 0, confirmedSections: 0, left: [], refused: [] };
   await openCaseTab(officerPage, o.caseId, "people");
   for (let pass = 0; pass < (o.passes ?? 4); pass++) {
     const waiting = await waitingFacts(o);
@@ -213,8 +213,10 @@ async function reconfirmAsClient(page: Page, o: FillOptions): Promise<number> {
 /** Confirm section on every section that has an answer on the officer's Confirm list, person by person. */
 async function confirmAll(page: Page, o: FillOptions): Promise<number> {
   const v = await agentView(o);
-  const toConfirm = (v.sections ?? []).filter((s) => [...s.questions.flatMap((q) => [q.answer, ...q.rows.map((r) => r.answer)]), s.group?.none_apply as { confirmed?: boolean } | null | undefined]
-    .some((a) => a && !(a as { confirmed?: boolean }).confirmed && !(a as { awaits_client?: boolean }).awaits_client && !("status" in (a as object) && (a as { status?: string }).status === "VERIFIED")));
+  // An answer is on the list until it is confirmed (a "none apply" says so by its status); one waiting for the client is not.
+  type A = { confirmed?: boolean; status?: string; awaits_client?: boolean } | null | undefined;
+  const open = (a: A) => !!a && !a.awaits_client && !(a.confirmed ?? a.status === "VERIFIED");
+  const toConfirm = (v.sections ?? []).filter((s) => [...s.questions.flatMap((q) => [q.answer, ...q.rows.map((r) => r.answer)]), s.group?.none_apply as A].some((a) => open(a as A)));
   let n = 0;
   for (const s of toConfirm) if (await confirmSectionByScreens(page, o.caseId, s.subjectId, s.section)) n++;
   return n;
