@@ -18,6 +18,7 @@
 //   Q4   one "Firm" heading on the Settings page (the side menu's group); the hub's group is named by what it holds.
 // Read-only on the copy (a press of Change plan reads; it changes nothing). Recording mode on (IR-1). US$0: no model call.
 const { chromium } = require("playwright");
+const shell = require("./lib/shell.cjs");   // UI-3a: the user menu holds My account (Notifications, Help & support)
 const launchLib = require("../acceptance/lib/launch-options.cjs");   // the shared launch options (finds the installed browser)
 const PORT = process.argv[2] || "4445";
 if (PORT === "4400") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -118,9 +119,14 @@ const walk = (dir, keep) => fs.readdirSync(dir, { withFileTypes: true }).flatMap
       const firmHeads = [...groups.map((g) => g.label), ...heads.map((h) => h.trim())].filter((h) => h === "Firm");
       ok("Q4", `one "Firm" heading on the Settings page (side-menu groups and hub groups together) @${w}`, firmHeads.length === 1, `side: ${groups.map((g) => g.label).join(", ")}; hub: ${heads.join(", ")}`);
       const links = await p.locator("nav[data-nav-group]:visible a, [data-settings-hub] a:visible").evaluateAll((as) => as.map((a) => a.innerText.trim()));
+      // UI-3a (#7789): My account's entries (Notifications, Help & support among them) are in the user menu; it is counted too.
+      if (w < 768) await shell.closePhoneMenu(p);
+      await shell.openUserMenu(p);
+      links.push(...await p.locator(`${shell.SEL.userMenu} [data-account-section]`).evaluateAll((as) => as.map((a) => a.innerText.trim())));
+      await shell.closeUserMenu(p);
       const times = (re) => links.filter((t) => re.test(t)).length;
       const n = { security: times(/\bSecurity\b/), notifications: times(/^Notifications\b/), help: times(/^Help\b/) };
-      ok("QA-1315", `side menu and hub together: Security, Notifications and Help & support once each @${w}`, n.security === 1 && n.notifications === 1 && n.help === 1, JSON.stringify(n));
+      ok("QA-1315", `side menu, user menu and hub together: Security, Notifications and Help & support once each @${w}`, n.security === 1 && n.notifications === 1 && n.help === 1, JSON.stringify(n));
       await p.screenshot({ path: `${process.env.SHOTS || "/tmp"}/ffp-settings@${w}.png`, fullPage: true });
       await c.close();
     }

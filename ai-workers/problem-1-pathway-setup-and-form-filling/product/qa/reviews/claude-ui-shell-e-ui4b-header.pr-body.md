@@ -88,7 +88,7 @@ Cost: US$0 (live AI off).
 * Question for the tech lead (break report B2): concept §2.2 cuts a firm's name only at 375 px or less, but a name near the 120-character sign-up limit cannot fit 2 lines at 390-1024. Recommendation, taken (can be undone): the promise holds for names up to about 40 characters; a longer one shows 2 lines, then "…", and is whole in its tip and in the drawer, as now. Answered (tech lead, 19 Dec): yes; the line is in concept §2.2 (0790480cb7).
 * Question for the tech lead (break report B5): should Back close an open phone drawer before it leaves the page? Recommendation, taken (can be undone): no, not in UI-4b; Back keeps its usual meaning and the drawer closes with the page change. Answered (tech lead, 19 Dec): yes, leave it as it is.
 
-Docs read: none (no new library API; lucide-react icons already used, `inert` is the DOM's own property)
+Docs read: none at the first build (no new library API; lucide-react icons already used, `inert` is the DOM's own property); the react-router lookup for b6943ef2c5 is below
 
 Breaker: yes (keyboard, focus return, drawer at 390), with the fresh reviewer.
 
@@ -114,7 +114,11 @@ Batch failures covered: `shard (45)` (merge queue on d12d7aa773: UI-A2's Tasks p
 ## Full CI on 583564a0dc: `parts (20)` CORP-HIDE-RETAIL at 390, a real drawer race, fixed
 * On CI's slower runner, a tap on "Open menu" straight after `/cases` loads was undone: the drawer closed on any change of the tab's location key. The page settles its own address with a same-page replace an instant after it loads (seen as a `replaceState` to `/cases` about 1 ms after the tap locally), so a tap that landed before that replace was taken back, on a slow phone as on the runner.
 * Fixed in `menu-drawer.tsx`: a replace that keeps the page is not a move (`useNavigationType()` is `REPLACE` and the pathname is the same). A push, Back, or a replace to another page still closes it. A plain click on a link in the drawer now closes it directly, so the entry for the page already shown, which the router makes a replace, still closes it.
-* New H7 in `check_ui4b_header_browser.ts`, at 390 with the CPU slowed 6x: the tap straight after `/cases` loads keeps the drawer open. It **failed twice before the fix** (`expanded: false, drawer: 0`) and passes after. A second check: the Cases entry on `/cases` still closes the drawer.
+* New H7 in `check_ui4b_header_browser.ts`, at 390 with the CPU slowed 6x: the tap straight after `/cases` loads keeps the drawer open. It failed before the fix: twice in the builder's runs and 2 of 3 in the reviewer's (`expanded: false, drawer: 0`). It is timing-bound, so it does not catch the old behaviour every time. After the fix it passed every run (2 builder, 4 reviewer). A second check: the Cases entry on `/cases` still closes the drawer.
 * Runs after the fix: UI-4b header 32/32 twice, CORP-HIDE-RETAIL 39/39 twice, and UI-3b 37/37, NAV-HOME-FIX 35, UI-A2 7/7, ADOPT-05 43/43, PF-30s 101/101, TAB-ROW 25/25, UI-1b 47/47, UI-2 43/43, rules 24/24. eslint is clean.
 
 Docs read: react-router@7.18.7 useNavigationType and Action (POP, PUSH, REPLACE) (node_modules/react-router/dist/development/index.d.mts, the package's own docs for the pinned version)
+
+## Review round on b6943ef2c5 (Approve, 0 Important, 3 Nit): the Nits, fixed after it (they ride with UI-3a, so this head is unchanged)
+* N2: on Home with the drawer open, a tap on the header's home link (the page already shown, which the router makes a same-page replace) left the drawer open. Now a plain click on any header link closes it while it is open (`menu-drawer.tsx`). New H7 check: it fails without the fix (`drawer: 1`) and passes 33/33 twice with it.
+* N1 and N3: the PR body wording above (H7 is timing-bound; the first "Docs read" line is dated to the first build).

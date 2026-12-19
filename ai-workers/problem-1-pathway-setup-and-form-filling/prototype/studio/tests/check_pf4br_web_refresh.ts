@@ -32,7 +32,7 @@ import { Secret } from "../api/src/platform/config/secret.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 import shell from "./lib/shell.cjs"; // UI-SHELL-TESTS: the shell's moving parts, read in one place
-const { signOutControl, signOutViaUserMenu, accountSections } = shell;
+const { signOutControl, signOutViaUserMenu, openUserMenu, accountSections } = shell;
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4583), DBNAME = process.argv[3] ?? "xr_studio_runtime_pf4br2";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -321,7 +321,7 @@ try {
   const out9 = signOutControl(p7);
   await out9.waitFor({ timeout: 20_000 });
   await p7.clock.fastForward(61 * 60_000);   // the token runs out, unused
-  await out9.click();
+  await signOutViaUserMenu(p7);
   await signedOut(p7);
   await p7.waitForTimeout(800);
   const s9 = await storage(p7);
@@ -339,10 +339,20 @@ try {
   let thirdSecret: Buffer | null = null;
   const ends = (p: Page) => seen.filter((x) => x.page === p && x.method === "POST" && x.path === "/api/platform/session/end");
   /** A browser with A in tab a; tab b (and tab d, if asked) opened on the card; then C signs in in tab b. */
+  let menuRefreshA = 0;   // W10: A's timer refresh, with A's user menu open, before C signs in
   async function twoPeople(withD = false) {
     const c = await newContext(); await c.clock.install();
     const a = watch(await c.newPage()); await a.goto(`${BASE}/account`); await card(a);
     await signInOnCard(a, who, first.secret); await signedInAs(a, who);
+    if (withD) {
+      // UI-3a (fresh reviewer on 420f55b5e7): Sign out sits in the user menu. A opens it while A is still the browser's
+      // only person, and A's own timer refresh runs (as A, 200) with the menu open; only then does C sign in. An hour
+      // later A presses Sign out in the menu still open, so A's sign-out itself (signOutStaff, fresh break M1) is what runs.
+      await openUserMenu(a);
+      const r = a.waitForResponse((x) => x.url().endsWith("/api/platform/session/refresh"), { timeout: 10_000 }).then((x) => x.status(), () => 0);
+      await a.clock.fastForward(61 * 60_000);
+      menuRefreshA = await r;
+    }
     const mA = await markOf(a);
     // b (and d) open as a tab opened before A signed in would: no mark on their first load, so they show the card
     const blank = () => { if (!sessionStorage.getItem("pf4br2-blank")) { sessionStorage.setItem("pf4br2-blank", "1"); localStorage.removeItem("xr-staff-signed-in"); } };
@@ -365,11 +375,11 @@ try {
   ok("PF-4br 2 W10: two people in one browser: the mark is now C's (a different hash from A's)", isMark(w10.mC) && isMark(w10.mA) && w10.mC !== w10.mA, [w10.mA, w10.mC]);
   ok("PF-4br 2 W10 pass (fresh break m3): a tab already on the sign-in card takes up C's sign-in made in another tab, with no password",
     await signedInAs(w10.d!, third, 10_000), { card: await w10.d!.locator("[data-sign-in-card]").count(), refresh: refreshes(w10.d!).length });
-  await w10.a.clock.fastForward(61 * 60_000);
-  await signOutViaUserMenu(w10.a);
+  await w10.a.clock.fastForward(61 * 60_000);   // A's token runs out, unused, with A's menu still open
+  const pressed = await w10.a.locator(`${shell.SEL.userMenu} [data-sign-out]`).click({ timeout: 5_000 }).then(() => true, () => false);
   await signedOut(w10.a); await w10.a.waitForTimeout(800);
   ok("PF-4br 2 W10 fail (fresh break M1): A's Sign out on a dormant tab sends no cookie sign-out (POST /session/end) and leaves C's cookie and mark",
-    (await w10.a.locator(OUT).count()) >= 1 && ends(w10.a).length === 0 && (await cookieOf(w10.c)) !== null && (await markOf(w10.b)) === w10.mC, { ends: ends(w10.a).length, cookie: !!(await cookieOf(w10.c)), mark: await markOf(w10.b) });
+    menuRefreshA === 200 && pressed && (await w10.a.locator(OUT).count()) >= 1 && ends(w10.a).length === 0 && (await cookieOf(w10.c)) !== null && (await markOf(w10.b)) === w10.mC, { menuRefreshA, pressed, ends: ends(w10.a).length, cookie: !!(await cookieOf(w10.c)), mark: await markOf(w10.b) });
   ok("PF-4br 2 W10 (fresh break M1): C is still signed in: C's tab refreshes through the cookie (200) as C", await cStillIn(w10.b));
   await w10.c.close();
 
