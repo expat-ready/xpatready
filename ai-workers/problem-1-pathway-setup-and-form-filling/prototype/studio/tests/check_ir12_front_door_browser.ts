@@ -9,6 +9,7 @@
 // Sample firms; live AI off, US$0, no model or vendor call.
 //   zsh studio/tools/isolated.sh screens_ir12 4441 start PLATFORM_IDENTITY=local && tsx studio/tests/check_ir12_front_door_browser.ts 4441 xr_studio_screens_ir12
 import "reflect-metadata";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -135,7 +136,9 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   await ctx.close();
 }
 
-// Review I3(b), BR-7: one tab failing keeps another tab's typing.
+// Review I3(b), BR-7: a failing page stays in its place. UI-10 (P-1063): only records are tabs, so Content and /_throw are no
+// longer two tabs: a list kept before UI-10 with both loads as one view (Content), and /_throw opened from Content shows the
+// error page there; Back gives Content again with its search (kept in the address) and no error page, without a reload.
 {
   const { ctx, p } = await open({ actor: "user-A" });
   await ctx.addInitScript((k) => { if (!sessionStorage.getItem("ir12-seeded")) { sessionStorage.setItem("ir12-seeded", "1"); sessionStorage.setItem(k, JSON.stringify({ tabs: [{ id: "irA", path: "/content", title: "Content" }, { id: "irT", path: "/_throw", title: "Fails" }], active: "irA" })); } }, KEPT);
@@ -143,18 +146,35 @@ const keptTabs = async (p: Page) => p.evaluate((k) => ((JSON.parse(sessionStorag
   const box = p.getByPlaceholder("Search names, forms, documents");
   await box.waitFor({ timeout: 15_000 }); await box.fill("kept words ir12");
   await p.waitForURL((u) => u.searchParams.get("q") === "kept words ir12", { timeout: 15_000 }).catch(() => undefined);   // the list keeps its search in the address
+  await p.waitForTimeout(300);
+  const kept = await keptTabs(p);
+  ok("IR-12 BR-7 (UI-10): a list kept with Content and /_throw loads as one view, Content, with no error page", kept.length === 1 && kept[0].startsWith("/content") && await p.locator("[data-error-page]").count() === 0 && await p.locator("[data-ws-tab]").count() === 0, kept);
   await p.evaluate(() => { (window as unknown as { __ir12?: number }).__ir12 = 1; });
-  // Round 2 I1: the box draws from the address's q, so its words alone prove nothing; mark the element itself: a remounted
-  // tab would draw a new element without the mark.
-  await box.evaluate((el) => { (el as unknown as { __ir12kept?: number }).__ir12kept = 1; });
-  await p.locator('[data-ws-tab="irT"]').first().click();
+  await p.evaluate(() => { history.pushState(null, "", "/_throw"); dispatchEvent(new PopStateEvent("popstate")); });   // an in-app move, as a link inside the page makes
   const failed = await p.locator("[data-error-page]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
-  // The error page replaces the frame and its strip (pre-existing, PF-31's one router per tab): Back is the way to the other tab.
   await p.goBack(); await p.waitForURL((u) => u.pathname === "/content", { timeout: 15_000 }).catch(() => undefined);
   const same = await p.evaluate(() => (window as unknown as { __ir12?: number }).__ir12 === 1);   // no reload on the way
-  await p.waitForTimeout(300);
-    const sameBox = await p.getByPlaceholder("Search names, forms, documents").evaluate((el) => (el as unknown as { __ir12kept?: number }).__ir12kept === 1).catch(() => false);
-  ok("IR-12 BR-7 pass: the error page in one tab, and the other tab keeps its typing (the same page, never remounted)", failed && same && sameBox && await p.getByPlaceholder("Search names, forms, documents").inputValue() === "kept words ir12" && await p.locator("[data-error-page]").count() === 0);
+  await p.getByPlaceholder("Search names, forms, documents").waitFor({ timeout: 15_000 }).catch(() => undefined); await p.waitForTimeout(300);
+  ok("IR-12 BR-7 pass: the error page in its place, then Back gives Content with its search and no error page, without a reload", failed && same && await p.getByPlaceholder("Search names, forms, documents").inputValue() === "kept words ir12" && await p.locator("[data-error-page]").count() === 0);
+  await ctx.close();
+}
+// Review I3 on c2f59a7 (UI-10): "Your other open items are as you left them". A record's tab (a lead, the phone being typed)
+// keeps its typing while the view fails: the same element, never remounted, and no reload.
+{
+  const made = await (await fetch(`${BASE}/api/front-office/leads`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${session.token}` }, body: JSON.stringify({ requestId: randomUUID(), source: "Phone call", givenNames: "Kept", familyName: "Ir12", email: `kept${Date.now()}@ir12.example`, phone: "+1 416 555 0100", confirmedNew: true }) })).json() as { id?: string };
+  const { ctx, p } = await open({ staff: true });
+  await settle(p, `/front-office/leads/${made.id}`, (u) => u.pathname === `/front-office/leads/${made.id}`);
+  await p.locator("[data-ws-panel]:not([hidden]) [data-phone-edit-open]").click({ timeout: 30_000 });
+  const phone = p.locator("[data-ws-panel]:not([hidden]) [data-phone-input]");
+  await phone.fill("+14165550177");
+  await phone.evaluate((el) => { (el as unknown as { __ir12kept?: number }).__ir12kept = 1; });
+  await p.evaluate(() => { (window as unknown as { __ir12?: number }).__ir12 = 1; });
+  await p.evaluate(() => { history.pushState(null, "", "/_throw"); dispatchEvent(new PopStateEvent("popstate")); });   // the view moves to a failing page
+  const failed = await p.locator("[data-error-page]").waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  await p.goBack(); await p.waitForURL((u) => u.pathname === `/front-office/leads/${made.id}`, { timeout: 15_000 }).catch(() => undefined); await p.waitForTimeout(300);
+  const same = await p.evaluate(() => (window as unknown as { __ir12?: number }).__ir12 === 1);
+  const sameBox = await phone.evaluate((el) => (el as unknown as { __ir12kept?: number }).__ir12kept === 1).catch(() => false);
+  ok("IR-12 BR-7 pass (UI-10): the view fails, and the lead's tab keeps its typing (the same field, never remounted, no reload)", failed && same && sameBox && await phone.inputValue() === "+14165550177" && await p.locator("[data-error-page]").count() === 0, { failed, same, sameBox });
   await ctx.close();
 }
 
