@@ -51,3 +51,37 @@ Screenshots (not committed): `/tmp/claude-0/s/562168640308/scratchpad/shots/brk-
 * **Builder's check.** `tests/check_trial_start_browser.ts`: 23/23 on this copy.
 
 Breaker: Fail d230f93d3e7bd7176832ecf886294295f78a2305
+
+## Re-break (19 Dec) on df90e97
+Commit `df90e97f26deb0b3f82348aac80eee2b2aa1e739`, clean checkout (no stray edits this time). Isolated copy `brk_trial2` on :4791, `PLATFORM_IDENTITY=local`, stand-in billing, now stopped. Ten firms signed up by clicks; staff inserted per role. Also an in-process run of `trialCheckout` with the fake billing port against the copy's database, to set expired and complete sessions together. Screenshots (not committed): `/tmp/claude-0/s/562168640308/scratchpad/shots/brk2-*.png`.
+
+### Earlier breaks, re-run
+* **M1 (second Checkout after the first finished): fixed.** Firm E pressed (`cs_fake000004`) and finished; I then reset it by SQL to PROVISIONING with no Stripe subscription (the webhook not handled yet). Next press: 409 `TRIAL_WAITING_FOR_STRIPE` with "Stripe has your free trial. We are waiting for its confirmation: refresh this page in a minute." No new session.
+* **Ways round M1, all held:** 12 presses at once from two Owners and two Admins: all 409, no Checkout. Complete plus passed dates: `TRIAL_DATES_PASSED`. Waiting and then held: `TRIAL_ALREADY_STARTED`. Finishing the done session again: 404, and no other `cs_fake` id finishes either. In process: expired then complete, and complete then a newer expired, both give "waiting" with 0 made. 12 presses after completion: all waiting. Presses racing the completion: all waiting, 0 made (`trial.ts:49` uses `some(complete)`, so order does not matter). Live, the stand-in finish racing 8 presses by the Owner and an Admin gave either the same open `cs_fake000007` or 409 waiting. One receipt, no second session.
+* **m1: fixed.** The Owner of a held firm on `/sign-up/trial-started` sees no trial notice, no "checking" and no card, only the hold banner, and the marker leaves the address (`brk2-held-trial-started.png`). A firm in TRIAL still sees "started", which is what the fix says.
+* **m2: fixed.** Firm E in waiting, Owner on Stripe's success address at 1024 px. At 4 s it shows "checking", no card, `?trial=started`. At 64 s it says "taking longer", the address is plain `/settings/billing`, and the card and button are back. Pressing shows the waiting words in the error box, with focus on it. A reload gives the plain page with the card (`brk2-m2-slow.png`, `brk2-m2-press-waiting.png`).
+* **m3: card fixed, the rest still there (Minor, carried over).** Firm C (dates passed, 1024 px) now gets "Your free trial's dates have passed. Ask us through Help…" and no button. But:
+  * Home still lists "Finish starting your free trial" (`firm-ready.ts:51-54` uses `trialPending`, which ignores the dates).
+  * The plan card still says "Trial ended 19 Dec 2026" above "Card payments are not set up… Your free trial goes on."
+  * The card still says "No card needed." (`billing-page.tsx:274`).
+  * Screenshots: `brk2-dates-passed-1024.png`, `brk2-dates-passed-home.png`.
+* **m4: (a) and (b) fixed on the stand-in.** Firm F: a 14-day session, then the stored end was set to now + 2 days and the same session was finished. The trial ends on the stored end (21 Dec), not in 14 days. Firm G: finishing an old open session after the dates passed answers 409 `TRIAL_DATES_PASSED`, and the firm does not move. Firm D, 3 days left: ends in 3 days. On Stripe, (a) and (c) (an old session's days, `Math.ceil`) stay as the PR's "Known difference" (at most about one day, once). Not raised again.
+
+### New
+* **n1, Minor: "waiting" has no end and no alert.** Any complete trial session on the customer makes every press answer "refresh this page in a minute" (`trial.ts:49`, `account.ts:197`). There is no time limit and no `billing_not_set_up`-style alert. Two cases where it never ends:
+  * the webhook never lands (the staging endpoint is "Unconfirmed" in the PR, and Stripe retries for 3 days);
+  * the subscription from that session is cancelled on Stripe's side.
+  In both, the firm stays PROVISIONING for good: Home and the card keep offering the step, and the words never point to Help. I proved this only by code and the SQL reset, not on Stripe. No money is at risk: no second Checkout is made.
+
+### Spot-checks: what held
+* **Roles.** `start-trial` and `stand-in/trial-checkout/complete` answer 403 `MISSING_PERMISSION` to the Case Manager, Case Officer, Billing and Finance, Read Only and Sales Intake roles, and 401 with no session. The Admin and the Owner are allowed.
+* **One Checkout.** 8 presses at once all got `cs_fake000002`.
+* **Other firms.** Firm B finishing A's session: 404. Firm H finishing I's: 404. Neither firm changed.
+* **Bad bodies.** Missing, `""`, `[]`, a number, an empty or unknown id: 404. `null` and bad JSON: 400. Replay: 404.
+* **Moves.** Only the webhook moved a firm. Every move has one `evt_standin…` receipt "checkout.session.completed: TRIAL → TRIAL", which lands just after the stand-in answers. The door and the stand-in set no status.
+* **Mailbox, banner, Home line.** PROVISIONING mailbox connect: 409 `FIRM_NOT_STARTED`. After the start: 201. Banner `show:false` before the start. The Home trial line shows only to the Owner and Admin. The Case Officer's Home list is "hours" only.
+* **Signed out.** `/sign-up/trial-started` keeps `?trial=started` through sign-in and comes back to "checking", then the card after the wait.
+* **Keyboard and zoom.** Tab reaches the button at 720 px with scale 2, no sideways scroll.
+* **Builder's check.** `tests/check_trial_start_browser.ts` gave 23/23 on a fresh copy (the first copy had used up its sign-up limit per address after my 10 sign-ups; that is not a finding).
+
+Breaker: Pass df90e97f26deb0b3f82348aac80eee2b2aa1e739

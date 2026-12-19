@@ -99,6 +99,23 @@ Nothing here was run, and no workflow file was changed.
 4. **Unconfirmed, to check before the real run:** that the service task's database role may UPDATE `platform_plan`. The app connects as `xr_app`, which owns no table; if it is refused, the migrate task's role is the other option. Also that staging's Stripe test account has a webhook endpoint for `/api/hooks/stripe` whose secret is `PLATFORM_STRIPE_WEBHOOK_SECRET`, sending `checkout.session.completed` and `customer.subscription.*`.
 5. Until the prices are there, the door on staging answers "Trials are not set up on this server yet. Nothing was changed." and raises the `billing_not_set_up` alert. Nobody is sent to an empty page.
 
+## Review and break rounds (19 Dec)
+* **Round 1 on d230f93d3e:** the reviewer asked for changes and the breaker failed it, both on the same Major. After Stripe's page was finished and before the webhook was handled, a second press made a second Checkout, so a second subscription we would never track. The breaker also found minors m1 to m4.
+* **Fixes (e25b2fa370, df90e97f26):**
+  * a finished trial Checkout makes no new one; the door answers 409 `TRIAL_WAITING_FOR_STRIPE` "Stripe has your free trial. We are waiting for its confirmation: refresh this page in a minute.", tested on the fake for the Owner and an Admin;
+  * the alert rule now names its cause (`TRIAL-START.stripe-not-ready` or `TRIAL-START.no-price`);
+  * "started" is said only to a firm in TRIAL (m1);
+  * once waiting is slow, the return marker leaves the address and the card comes back (m2);
+  * passed dates get the door's words and no button (m3);
+  * the stand-in ends the trial on the stored end and refuses passed dates (m4).
+* **Round 2 on df90e97f26:** a fresh reviewer approved it (diff-only), and the breaker passed it (12 presses at once from two Owners and two Admins all got 409 with no new Checkout; the earlier "held" list still holds). Browser check 23/23, check_pf5 120/120, the suite batch green.
+* **Left as minor, not fixed, so the approved head stays (for the Lead):**
+  * (a) "waiting" never ends and raises no alert if Stripe's webhook never lands. No money is at risk. My proposal: an alert on that branch, and a Help pointer in the words.
+  * (b) With passed dates, Home still lists the trial line, the card still says "No card needed.", and the plan card's "Your free trial goes on." note sits beside "Trial ended". My proposal: firm-ready drops the line when no day is left, and the card drops "No card needed."
+  * (c) No browser test yet covers m1 to m4 (the breaker checked each by hand).
+  * (d) `stand-in.ts` writes out the passed-dates words again instead of using the shared copy.
+  Each is a small follow-up I can do on the Lead's word.
+
 ## Sunday 20 Dec 12:00 IST
 On track from my side: the code, checks and cards are pushed. What remains is the fresh reviewer, the breaker (money, permissions) and the Lead's read. Staging also needs the price set-up above, which is the founder's call: it needs a pipeline change or a run by hand.
 
