@@ -26,6 +26,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
+import shell from "./lib/shell.cjs";
 import { ACCOUNT_SECTIONS } from "../web/src/modules/platform/account-sections.ts";
 import { hubPaths, hubSectionOf, normPath, SETTINGS_PATH } from "../web/src/modules/platform/settings/hub-sections.ts";
 import { isSettingsPage, itemOf } from "../web/src/components/workspace-tabs.ts";
@@ -93,12 +94,18 @@ try {
   // ---------------------------------------------------------------------------------------------- S1: 1440, the side menu
   {
     const p = await page(1440);
+    // UI-3a (#7789): My account's entries are in the user menu (header, top right); the side menu keeps Settings. S1 reads both
+    // and opens each entry as a person does (shell.openAccountSection: the user menu for a My account entry).
     await p.goto(`${BASE}${START}`); await p.locator("[data-staff-menu] [data-account-section]").first().waitFor({ timeout: 60_000 });
-    const entries = (await p.locator("[data-staff-menu] [data-account-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-account-section") ?? ""))).filter(isSettingsPage);
-    ok("S1 set-up: the side menu lists settings and My account entries, Calendar and Email among them", entries.includes("/account/calendar") && entries.includes("/account/email") && entries.length >= 4, entries);
+    const sideEntries = await p.locator("[data-staff-menu] [data-account-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-account-section") ?? ""));
+    await shell.openUserMenu(p);
+    const menuEntries = await p.locator(`${shell.SEL.userMenu} [data-account-section]`).evaluateAll((els) => els.map((e) => e.getAttribute("data-account-section") ?? ""));
+    await shell.closeUserMenu(p);
+    const entries = [...new Set([...sideEntries, ...menuEntries])].filter(isSettingsPage);
+    ok("S1 set-up: the side menu and the user menu list settings and My account entries, Calendar and Email among them", entries.includes("/account/calendar") && entries.includes("/account/email") && entries.length >= 4, entries);
     const bad: unknown[] = [];
     for (const e of entries) {
-      await p.locator(`[data-staff-menu] [data-account-section="${e}"]`).click();
+      await shell.openAccountSection(p, e);
       const there = await until(async () => at(p) === e, 15_000); await p.waitForTimeout(300);
       const row = await rowPaths(p);
       if (!there || row.some(isSettingsPage) || row.join() !== START) bad.push({ e, at: at(p), row });
@@ -106,16 +113,16 @@ try {
     ok("S1 each settings and My account entry shows its page and makes no tab: the row holds only Home's tab", bad.length === 0 && entries.length > 0, bad);
     const k = await kept(p);
     ok("S1 the workspace keeps one view tab for all of them, never one tab per page", k.filter((t) => isSettingsPage(t.path)).length === 1 && k.length === 2, k);
-    await p.locator("[data-account-section='/account/email']").first().click(); await until(async () => at(p) === "/account/email", 15_000);
+    await shell.openAccountSection(p, "/account/email"); await until(async () => at(p) === "/account/email", 15_000);
     await p.locator(`[data-workspace]:visible [data-ws-strip] [data-ws-tab][data-ws-path="${START}"]`).click();
     ok("S1 one click on Home's tab brings Home back; then no row shows (one item open)", await until(async () => at(p) === START && (await tabs(p)).length === 0, 15_000), { at: at(p), row: await tabs(p) });
     await p.reload(); await p.locator("[data-staff-menu] [data-account-section]").first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(500);
-    await p.locator("[data-staff-menu] [data-account-section='/account/calendar']").click(); await until(async () => at(p) === "/account/calendar", 15_000); await p.waitForTimeout(300);
+    await shell.openAccountSection(p, "/account/calendar"); await until(async () => at(p) === "/account/calendar", 15_000); await p.waitForTimeout(300);
     ok("S1 after a reload, Calendar still makes no tab (the view tab is kept as such)", JSON.stringify(await rowPaths(p)) === JSON.stringify([START]), { row: await rowPaths(p), kept: await kept(p) });
     await p.screenshot({ path: `${process.env.SHOTS_DIR ?? "/tmp"}/ui10-calendar-no-tab@1440.png` }).catch(() => undefined);
 
     // ---------------------------------------------------------------------------------------- S4: the counter can see a tab
-    await p.locator("[data-staff-menu] [data-account-section='/account/licence']").click({ modifiers: ["Control"] });
+    await shell.openAccountSection(p, "/account/licence", { modifiers: ["Control"] });
     ok("S4 fail case: a Ctrl-click on a menu entry (an explicit ask for a second tab) adds that tab, so S1's count can see one",
       await until(async () => (await rowPaths(p)).includes("/account/licence"), 15_000) && at(p) === "/account/calendar", { row: await rowPaths(p), at: at(p) });
     // S1b: a lead's page (the Sales area's frame): its menu's own Settings entries make no tab
@@ -138,10 +145,17 @@ try {
     // UI-4b (#7786): at 390 the menu is in the drawer the header's "Open menu" opens; a menu entry's click closes it.
     const drawer = async () => { await p.locator("header [data-menu-button]").waitFor({ timeout: 60_000 }); if ((await p.locator("header [data-menu-button]").getAttribute("aria-expanded")) !== "true") await p.locator("header [data-menu-button]").click(); };
     await p.goto(`${BASE}${START}`); await drawer(); await p.locator("[data-staff-menu-small] [data-account-section]").first().waitFor({ timeout: 60_000 });
-    const entries = (await p.locator("[data-staff-menu-small] [data-account-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-account-section") ?? ""))).filter(isSettingsPage);
+    const drawerEntries = await p.locator("[data-staff-menu-small] [data-account-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-account-section") ?? ""));
+    await shell.closePhoneMenu(p);
+    // UI-3a (#7789): My account's entries are in the user menu at every width; the drawer keeps Settings.
+    await shell.openUserMenu(p);
+    const menuEntries = await p.locator(`${shell.SEL.userMenu} [data-account-section]`).evaluateAll((els) => els.map((e) => e.getAttribute("data-account-section") ?? ""));
+    await shell.closeUserMenu(p);
+    const entries = [...new Set([...drawerEntries, ...menuEntries])].filter(isSettingsPage);
     const bad: unknown[] = [];
     for (const e of entries) {
-      await drawer(); await p.locator(`[data-staff-menu-small] [data-account-section="${e}"]`).first().click();
+      if (menuEntries.includes(e)) await shell.openAccountSection(p, e);
+      else { await drawer(); await p.locator(`[data-staff-menu-small] [data-account-section="${e}"]`).first().click(); }
       const there = await until(async () => at(p) === e, 15_000); await p.waitForTimeout(300);
       const items = await phoneItems(p), k = await kept(p);
       if (!there || items !== "" || k.length !== 1) bad.push({ e, at: at(p), items, kept: k });
@@ -192,9 +206,9 @@ try {
     await p.locator("[data-staff-menu] [data-work-link='/front-office/leads']").click();
     ok("S6 a plain click on the menu's Leads from Home makes its own tab", await until(async () => (await rowPaths(p)).includes("/front-office/leads") && (await rowPaths(p)).includes(START), 15_000), await rowPaths(p));
     await p.locator(`[data-workspace]:visible [data-ws-strip] [data-ws-tab][data-ws-path="${START}"]`).click(); await until(async () => at(p) === START, 15_000);
-    await p.locator("[data-staff-menu] [data-account-section='/account/calendar']").click(); await until(async () => at(p) === "/account/calendar", 15_000); await p.waitForTimeout(300);
+    await shell.openAccountSection(p, "/account/calendar"); await until(async () => at(p) === "/account/calendar", 15_000); await p.waitForTimeout(300);
     await p.locator(`[data-workspace]:visible [data-ws-strip] [data-ws-tab][data-ws-path="/front-office/leads"] [data-ws-close]`).click(); await p.waitForTimeout(300);
-    await p.locator("[data-account-section='/account/calendar']").first().waitFor({ timeout: 15_000 });
+    await p.locator("[data-staff-menu] [data-work-link='/front-office/leads']").waitFor({ timeout: 15_000 });   // UI-3a: Calendar's entry is in the closed user menu
     await p.locator("[data-staff-menu] [data-work-link='/front-office/leads']").click();
     await until(async () => at(p) === "/front-office/leads", 15_000); await p.waitForTimeout(300);
     const k = await kept(p), row = await rowPaths(p);
@@ -227,7 +241,7 @@ try {
   {
     const p = await page(1440);
     await p.goto(`${BASE}${START}`); await p.locator("[data-staff-menu] [data-account-section]").first().waitFor({ timeout: 60_000 });
-    await p.locator("[data-staff-menu] [data-account-section='/account/calendar']").click(); await until(async () => at(p) === "/account/calendar", 15_000); await p.waitForTimeout(300);
+    await shell.openAccountSection(p, "/account/calendar"); await until(async () => at(p) === "/account/calendar", 15_000); await p.waitForTimeout(300);
     await p.locator("[data-staff-menu] [data-work-link='/front-office/leads']").click(); await until(async () => at(p) === "/front-office/leads", 15_000); await p.waitForTimeout(300);
     await p.locator(`[data-workspace]:visible [data-ws-strip] [data-ws-tab][data-ws-path="/front-office/leads"] [data-ws-close]`).click();
     ok("S8 Home › Calendar › Leads, then close Leads: Home comes forward, never the hidden Calendar (review N1)", await until(async () => at(p) === START, 15_000), { at: at(p), row: await rowPaths(p), kept: await kept(p) });
@@ -237,10 +251,10 @@ try {
   {
     const p = await page(1440);
     await p.goto(`${BASE}${START}`); await p.locator("[data-staff-menu] [data-account-section]").first().waitFor({ timeout: 60_000 });
-    await p.locator("[data-staff-menu] [data-account-section='/account/licence']").click({ modifiers: ["Control"] });
+    await shell.openAccountSection(p, "/account/licence", { modifiers: ["Control"] });
     const licTab = p.locator(`[data-workspace]:visible [data-ws-strip] [data-ws-tab][data-ws-path="/account/licence"]`);
     await licTab.waitFor({ timeout: 15_000 }); await licTab.click(); await until(async () => at(p) === "/account/licence", 15_000); await p.waitForTimeout(300);
-    await p.locator("[data-staff-menu] [data-account-section='/account/calendar']").click(); await until(async () => at(p) === "/account/calendar", 15_000); await p.waitForTimeout(300);
+    await shell.openAccountSection(p, "/account/calendar"); await until(async () => at(p) === "/account/calendar", 15_000); await p.waitForTimeout(300);
     const row = await rowPaths(p);
     ok("S9 a tab the person opened by Ctrl-click (Licence), made active, keeps its tab when a settings menu link is clicked next (review N2)", row.includes("/account/licence") && !row.includes("/account/calendar"), { row, kept: await kept(p) });
     await p.context().close();
