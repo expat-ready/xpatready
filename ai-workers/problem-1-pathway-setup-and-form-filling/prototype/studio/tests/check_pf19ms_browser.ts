@@ -26,7 +26,8 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
-import { hubHas } from "./lib/settings-hub.ts";   // ADOPT-13: Connections sits in the settings hub (Messages)
+import { hubHas } from "./lib/settings-hub.ts";
+import shell from "./lib/shell.cjs"; // UI-3a: My account's entries are in the user menu (UI-SHELL-TESTS)   // ADOPT-13: Connections sits in the settings hub (Messages)
 import { assertFakeMailboxAllowed, FakeMailboxPageController } from "../api/src/platform/messages/mailbox/fake-mailbox-page.ts";
 import { makeMailboxBinding, mailboxFeatureFor } from "../api/src/features/platform-mailbox.ts";
 import { fakeSecretBox } from "../ports/secret-box.ts";
@@ -105,14 +106,16 @@ try {
   const p = await page(ownerEmail!);
   await p.goto(`${BASE}/account`); O = await tokenOf(p);
   await p.goto(`${BASE}/account`); await p.waitForLoadState("networkidle").catch(() => undefined);
-  // ADOPT-13: Connections is read from the settings hub; Email and Unmatched stay in My account's menu.
+  // ADOPT-13: Connections is read from the settings hub. UI-3a: Email is in the user menu (My account), Unmatched emails
+  // in the side menu (Clients and cases); each is counted where the person is offered it.
   const menu = async (q: Page) => {
-    const [em, un] = await Promise.all(["Email", "Unmatched emails"].map(async (n) => (await q.getByRole("link", { name: n, exact: true }).count()) >= 1));
+    await q.locator(`${shell.SEL.staffMenu}:visible, ${shell.SEL.userMenuButton}:visible`).first().waitFor({ timeout: 30_000 });
+    const em = (await shell.accountSectionCount(q, "/account/email")) >= 1, un = (await shell.accountSectionCount(q, "/platform/unmatched")) >= 1;
     const conn = (await hubHas(q, "/platform/connections")) >= 1;
     await q.goto(`${BASE}/account`);
     return [conn, em, un];
   };
-  ok("PF-19ms BR-1 pass: the Owner's settings hub lists Connections; My account lists Email and Unmatched", (await menu(p)).every(Boolean));
+  ok("PF-19ms BR-1 pass: the Owner's settings hub lists Connections; the user menu lists Email and the side menu Unmatched", (await menu(p)).every(Boolean));
   await p.goto(`${BASE}/platform/connections`); await p.locator("[data-mailbox-none]").waitFor({ timeout: 20_000 });
   const v0 = await axe(p); await shot(p, "01-connections-empty-1440");
   ok("PF-19ms BR-1/BR-2 pass: Connections has one Connect your email, no provider button until it is pressed, the share line; no WCAG 2.2 A/AA violation",
