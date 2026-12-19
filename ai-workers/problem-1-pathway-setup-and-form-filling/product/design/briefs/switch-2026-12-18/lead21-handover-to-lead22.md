@@ -660,3 +660,10 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Plans merged alone, no code: https://github.com/expat-ready/xpatready/pull/7883 (TRIAL-START) and https://github.com/expat-ready/xpatready/pull/7884 (SELF-SERVE-CASE-DOOR). Cause: a branch holding only product/qa files is opened as ready. Each lane opens a new draft PR for its code; the INVOICE-BUILDER lane is warned.
 * https://github.com/expat-ready/xpatready/pull/7732 (UI-9): 15 red parts; the lane has the list and is told to merge main first, then push once; it says by 18:00 if it cannot make 20:00.
 * Queue: https://github.com/expat-ready/xpatready/pull/7871 about 11:12, https://github.com/expat-ready/xpatready/pull/7879 about 11:30.
+
+## 10:47 IST: tab row ruled, Visitor visa read, employer-hide merged
+* #7779 (tab row): **ruled keep** for the 20:00 cut, ahead of 14:00 (comment 7861428798). Not to be requeued yet: parts (7) is red on 8e66297ad5, suite check_as2cs_share_browser.ts failed twice (S3: the stored copy opens about:blank); the lane is comparing with main. It pushes once after #7786, whose check_tab_row.ts change it must take in.
+* #7786 (header): code read in full, no objection. The lane holds the "Leads" heading fix (35ea8f2c1f) and the "Batch failures covered" line and pushes when the run on 42de993124 ends. Then: read the difference, post the read line, full SHA to the desk for its one requeue.
+* #7871 merged as bdaccca5e3. After staging updates, Maple's employer setting is turned off through the desk.
+* #7865 (Visitor visa): read in full, read line posted on 8dec16dbcc. Reviewer and breaker approve 688f234830 in the records. The staged reviewer Approve line is **not posted**: the same kind of post was refused to Lead 21 on #7832 and #7464, so it waits with those two for the founder's yes. No staging run without the founder's word.
+* qa's walk of a self-sign-up firm (local copy, not staging): QA-1545, 1546, 1548, 1549 seen by clicks. QA-1547 seen by clicks for the staff upload (403); the case door's 409 only by one API call, because QA-1548 leaves no door to press.
