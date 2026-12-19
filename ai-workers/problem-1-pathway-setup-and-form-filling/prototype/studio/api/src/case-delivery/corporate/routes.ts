@@ -6,6 +6,7 @@ import { CaseRead } from "../../core.ts";
 import { PermissionKeys, problem, staffOf, type StaffContext } from "../../platform/identity/keys.ts";
 import { CorporateSetup } from "./setup.ts";
 import { CorporateDecisions } from "./decision.ts";
+import { CorporateAfter } from "./after.ts";
 
 type R = { platform?: StaffContext };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -76,7 +77,7 @@ export class CorporateFileController {
 @CaseRead()
 @Controller("api/runtime/cases/:id/corporate")
 export class CorporateDecisionController {
-  constructor(@Inject(CorporateDecisions) private readonly svc: CorporateDecisions) {}
+  constructor(@Inject(CorporateDecisions) private readonly svc: CorporateDecisions, @Inject(CorporateAfter) private readonly after: CorporateAfter) {}
 
   @Get("decision") @PermissionKeys("agent/case:show")
   view(@Req() r: R, @Param("id") id: string) { return this.svc.view(staffOf(r), id); }
@@ -85,5 +86,26 @@ export class CorporateDecisionController {
   submit(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.submit(staffOf(r), idOf(id, "LMIA file"), b); }
 
   @Post("decision") @PermissionKeys("agent/case:record-decision")
-  decide(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.decide(staffOf(r), idOf(id, "LMIA file"), b); }
+  async decide(@Req() r: R, @Param("id") id: string, @Body() b: unknown) {
+    const out = await this.svc.decide(staffOf(r), idOf(id, "LMIA file"), b);
+    if (out.decision.outcome === "APPROVED") await this.after.afterDecision(id);   // CS-98d part 2: arm the validity reminders once committed
+    return out;
+  }
+}
+
+// CS-98d part 2 (R1.98): after the submission (after.ts): officer contact (agent/case:submit), the validity clock (read),
+// Re-apply as a linked new file (agent/case:create). No new key.
+@CaseRead()
+@Controller("api/runtime/cases/:id/corporate")
+export class CorporateAfterController {
+  constructor(@Inject(CorporateAfter) private readonly svc: CorporateAfter) {}
+
+  @Get("after") @PermissionKeys("agent/case:show")
+  view(@Req() r: R, @Param("id") id: string) { return this.svc.view(staffOf(r), id); }
+
+  @Post("officer-contacts") @PermissionKeys("agent/case:submit")
+  contact(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.addContact(staffOf(r), idOf(id, "LMIA file"), b); }
+
+  @Post("reapply") @PermissionKeys("agent/case:create")
+  reapply(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.reapply(staffOf(r), idOf(id, "LMIA file"), b); }
 }
