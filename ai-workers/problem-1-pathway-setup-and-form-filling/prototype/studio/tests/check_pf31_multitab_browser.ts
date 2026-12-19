@@ -208,7 +208,12 @@ try {
   await ps.goto(`${BASE}/platform/offices`); await officeRows(ps);
   ok("T10 at 375 px with no record open: no strip", (await ps.locator("[data-workspace-strip]").count()) === 0);
   await toList(ps); await leadLink(ps, LEAD).click(); await until(async () => urlPath(ps) === leadPath(LEAD));
-  ok("T10 at 375 px a record's tab shows in the row (UI-10: the row at every width); no sideways scroll", await until(async () => (await tabs(ps)).length === 1) && await ps.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), await tabs(ps));
+  // Queue run on #7779 (UI-6 D1 at 375 × 812): on a phone one record that is the page shown draws no row; with the view
+  // shown in front of it, its tab is in the row (the way back to it).
+  await ps.waitForTimeout(400);
+  ok("T10 at 375 px one record, shown: no row on a phone", (await ps.locator("[data-workspace-strip]").count()) === 0);
+  await toList(ps);
+  ok("T10 at 375 px with the list in front, the record's tab shows in the row; no sideways scroll", await until(async () => (await tabs(ps)).length === 1) && await ps.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), await tabs(ps));
   await small.close();
 
   // The office lines: an office shown in the view (UI-10: a settings page, never a tab of its own).

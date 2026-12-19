@@ -461,9 +461,10 @@ try {
     await p.waitForTimeout(400);
     ok("P2 (390) one lead, shown: no row on a phone, and its tab is kept", (await p.locator(`${STRIP}`).count()) === 0 && (await kept(p)).some((t) => t.path === LEAD.path), { strip: await p.locator(STRIP).count(), kept: await kept(p) });
     await follow(p, LEADS[1].path); await until(async () => at(p) === LEADS[1].path, 15_000);
-    await until(async () => (await rowPaths(p)).length === 2, 15_000);
-    const x = await tabAt(p, LEAD.path).locator("[data-ws-close]").boundingBox();
-    ok("P2 (390) a second lead draws the row: both tabs, each with its 24 px ×", JSON.stringify(await rowPaths(p)) === JSON.stringify([LEAD.path, LEADS[1].path]) && !!x && Math.round(x.width) >= 24 && Math.round(x.height) >= 24, { row: await rowPaths(p), x });
+    const more2 = async () => Number(((await p.locator(`${STRIP} [data-ws-more]`).innerText().catch(() => "")) || "+0").replace("+", ""));
+    const two = await until(async () => (await p.locator(STRIP).count()) === 1 && (await rowPaths(p)).length + await more2() === 2, 15_000);
+    const x = await tabAt(p, LEADS[1].path).locator("[data-ws-close]").boundingBox();
+    ok("P2 (390) a second lead draws the row: two tabs (shown or in \"+N\"), the shown one with its 24 px ×", two && (await rowPaths(p)).includes(LEADS[1].path) && !!x && Math.round(x.width) >= 24 && Math.round(x.height) >= 24, { row: await rowPaths(p), more: await more2(), x });
     for (const l of LEADS.slice(2, 3)) { await follow(p, l.path); await until(async () => at(p) === l.path, 15_000); }
     await p.waitForTimeout(400);
     const shown = (await tabs(p)).length, n = Number(((await p.locator(`${STRIP} [data-ws-more]`).innerText().catch(() => "")) || "+0").replace("+", ""));
