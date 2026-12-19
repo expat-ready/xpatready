@@ -169,6 +169,8 @@ try {
   await p.screenshot({ path: join(SHOTS, "case-opened@1440.png") });
 
   // The staff upload on a checklist line (CS-D1's door, STAFF): the same lookup refused it.
+  // UI-9 (#7732): the case opens on Overview; the checklist lines are on the Documents tab.
+  if (caseId) { await p.locator('[data-case-tabs] [data-case-tab="documents"]').first().click(); await p.locator('[data-case-tabs] [aria-current=page][data-case-tab="documents"]').waitFor({ timeout: 30_000 }); }
   const line = p.locator("[data-line]:has([data-upload-input])").first();
   await line.waitFor({ timeout: 30_000 }).catch(() => undefined);
   const lineId = await line.getAttribute("data-line").catch(() => null);
