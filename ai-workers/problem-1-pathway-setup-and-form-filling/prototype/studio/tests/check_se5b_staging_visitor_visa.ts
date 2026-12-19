@@ -186,7 +186,11 @@ try {
   const before = await openable();
   ok("1. fail without the step: the firm's openable lists no startable Visitor visa (staging today: assessment only or nothing)", before.status === 200 && !vvStartable(before), before);
   const dry0 = await steps.survey();
-  ok(`1. the dry run's read says the Visitor visa is ${FROM_NOTHING ? "not here" : "here as the six's draft"}`, dry0.some((l) => FROM_NOTHING ? /^Visitor visa program: not here/.test(l) : /^Visitor visa program: Visitor visa here as a draft with no release and no submission/.test(l)), dry0);
+  // with no reader installed and nothing here, the dry run says one thing: that a real run refuses it (Lead 21 on #7865)
+  const noReaderNothing = FROM_NOTHING && !readerInstalled();
+  ok(`1. the dry run's read says the Visitor visa is ${noReaderNothing ? "not here and a real run refuses it (no reader), once" : FROM_NOTHING ? "not here" : "here as the six's draft"}`,
+    noReaderNothing ? dry0.filter((l) => l.startsWith("Visitor visa program:")).length === 1 && dry0.some((l) => /^Visitor visa program: a real run refuses it before any write: no form reader is installed here and the Visitor visa is not here yet/.test(l))
+      : dry0.some((l) => FROM_NOTHING ? /^Visitor visa program: not here/.test(l) : /^Visitor visa program: Visitor visa here as a draft with no release and no submission/.test(l)), dry0);
 
   // Fresh review I1 (#7865): from nothing with no form reader installed, step e refuses before any write (loading the program
   // from nothing reads its official forms) and the dry run says so; the rest of the check needs the program loaded
@@ -209,16 +213,15 @@ try {
     writeFileSync(inv, JSON.stringify(changed));
     const said = await reset.loadProgram(app, sessions).then(() => "ran", (e: Error) => e.message).finally(() => writeFileSync(inv, kept));
     ok("R. (c) no reader and a committed reading for another version of irm0002e.pdf (a changed SHA-256): refused in words, nothing written", /no form reader is installed here \(the staging image has no Python\) and the committed reading of irm0002e\.pdf is for another version of it.*Nothing was changed/.test(said) && counts() === cr && sql(`select count(*) from source_attachment`) === ca && checkedInventoryProblem("irm0002e.pdf") === null, said);
-    // break M2: a reading of one of its files that failed before (the replayed AI draft would start the reader again), and
-    // a library that does not hold irm0002e.pdf's file (the intake would read it): each refused before any write; the dry run says so
-    const vvAtt = sql(`select a.id || '#' || a.status from source_attachment a join combination c on c.id = a.combination_id where c.combination_key = 'vv.single' and a.kind = 'Form' order by a.created_at limit 1`);
+    // break r2-m1, Lead 21: a failed earlier reading of another of its forms is no reason to refuse (no program step reads
+    // it again): the dry run, which writes nothing, gives no refusal line for it; irm0002e's own is tested after line 9's stop
+    const vvAtt = sql(`select a.id || '#' || a.status from source_attachment a join combination c on c.id = a.combination_id where c.combination_key = 'vv.single' and a.kind = 'Form' and coalesce(a.official_file, '') <> 'irm0002e.pdf' order by a.created_at limit 1`);
     const [attId, attStatus] = vvAtt.split("#");
-    const cf = counts(), af = sql(`select count(*) from source_attachment`);
+    const cf = counts();
     sql(`update source_attachment set status = 'READ_FAILED' where id = '${attId}'`);   // test setup: as a person's read on staging leaves it
-    const failedSaid = await reset.loadProgram(app, sessions).then(() => "ran", (e: Error) => e.message);
     const dryF = await steps.survey();
     sql(`update source_attachment set status = '${attStatus}' where id = '${attId}'`);
-    ok("R. no reader and a reading of its files that failed before: refused in words before any write; the dry run says so", !!attId && /no form reader is installed here.*failed before, and the step would start the reader again.*Nothing was changed/.test(failedSaid) && counts() === cf && sql(`select count(*) from source_attachment`) === af && dryF.some((l) => /a real run refuses it before any write: .*failed before/.test(l)), { failedSaid, dryF });
+    ok("R. no reader and a failed earlier reading of another of its forms (not irm0002e): no refusal for it (the dry run says the step carries on)", !!attId && !dryF.some((l) => /a real run refuses it/.test(l)) && dryF.some((l) => /^Visitor visa program: Visitor visa here as a draft/.test(l)), dryF);
     const irmSha = JSON.parse(readFileSync(inventoryOf("irm0002e.pdf"), "utf8")).summary.sha256 as string;
     const edIds = sql(`select string_agg(id::text, ',') from form_edition where sha256 = '${irmSha}'`);
     sql(`update form_edition set sha256 = 'se5b-test-${irmSha.slice(0, 8)}' where sha256 = '${irmSha}'`);   // test setup: a library without it
@@ -259,6 +262,18 @@ try {
   failOnce("095-questionnaire.ts");
   const stop1 = await reset.loadProgram(app, sessions).then((l) => l.join(" "), (e: Error) => e.message);
   ok("9. a run stopped in a middle step (095) fails in words and leaves no release", /stopped on purpose in 095-questionnaire\.ts/.test(stop1) && vvRel() === "", { stop1, rel: vvRel() });
+  if (!reader) {
+    // break M2, narrowed (Lead 21): irm0002e's reading failed before (now attached by the stopped run's step 030): with no
+    // reader installed, refused in words before any write; the dry run says so (one Visitor visa line)
+    const irmAtt = sql(`select a.id || '#' || a.status from source_attachment a join combination c on c.id = a.combination_id where c.combination_key = 'vv.single' and a.official_file = 'irm0002e.pdf' order by a.created_at desc limit 1`);
+    const [irmId, irmStatus] = irmAtt.split("#");
+    const ci = counts();
+    sql(`update source_attachment set status = 'READ_FAILED' where id = '${irmId}'`);   // test setup: as a person's read on staging leaves it
+    const irmSaid = await reset.loadProgram(app, sessions).then(() => "ran", (e: Error) => e.message);
+    const dryI = (await steps.survey()).filter((l) => l.startsWith("Visitor visa program:"));
+    sql(`update source_attachment set status = '${irmStatus}' where id = '${irmId}'`);
+    ok("R. no reader and irm0002e's reading failed before: refused in words before any write; the dry run says so, once", !!irmId && /no form reader is installed here.*the reading of irm0002e\.pdf failed before.*Nothing was changed/.test(irmSaid) && counts() === ci && dryI.length === 1 && /a real run refuses it before any write: .*irm0002e\.pdf failed before/.test(dryI[0]), { irmSaid, dryI });
+  }
   // review r2 I1: a field-map item on its forms decided by someone else is a person's work: refused before any write
   const item = sql(`select p.id || '|' || p.status || '|' || coalesce(p.decided_by, '') || '|' || coalesce(p.decided_at::text, '') from proposal_item p join drafting_job j on j.id = p.run_id join source_attachment a on a.id = j.attachment_id join combination c on c.id = a.combination_id where c.combination_key = 'vv.single' order by p.id limit 1`);
   const [itemId, itemStatus, itemBy, itemAt] = item.split("|");
