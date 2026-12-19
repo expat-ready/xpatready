@@ -222,9 +222,10 @@ await q.screenshot({ path: `${OUT}/11-converted.png` });
 
 // ───────────────────────────── 6. QA-1548 and QA-1547: the client's page, its offer card, and opening a case
 let waited = 0;
-for (; waited <= 20; waited += 2) { await open(q, "/clients"); if (await q.getByText(`Lead ${run}`).count()) break; await q.waitForTimeout(2000); }
+// round 16: the page's own rows only (UI-10's tab row also shows "Lead · Hand Lead …")
+for (; waited <= 20; waited += 2) { await open(q, "/clients"); if (await q.locator("main").getByText(`Lead ${run}`).count()) break; await q.waitForTimeout(2000); }
 say(`note Clients (Case Manager), after ${waited} s of reloading: ${(await text(q)).slice(0, 400)}`);
-await q.getByText(`Lead ${run}`).first().click({ timeout: 10_000 }).catch(() => undefined);
+await q.locator("main").getByText(`Lead ${run}`).first().click({ timeout: 10_000 }).catch(() => undefined);
 await q.waitForTimeout(3000);
 const clientUrl = q.url();
 const clientTxt = await text(q);
@@ -233,7 +234,22 @@ say(`note client page actions: ${JSON.stringify(await buttons(q))}`);
 await q.screenshot({ path: `${OUT}/12-client.png`, fullPage: true });
 finding("QA-1548", "the offer card says it cannot be opened from here (no program named)", /cannot be opened from here|can.?t be opened from here/i.test(clientTxt), (clientTxt.match(/[^.]*opened from here[^.]*\.?/i) ?? [""])[0]);
 const before = posts.length;
-for (const name of [/^Open (a )?case/, /^New case/, /^Open case/]) {
+// round 16 (#7889): a person client whose prospect named no program: the offer card asks for the program, then "Open the case"
+const offerSel = q.locator("[data-offer-program-select]");
+if (await offerSel.count()) {
+  const opts = await offerSel.locator("option").allInnerTexts();
+  say(`note offer card program choices: ${JSON.stringify(opts.slice(0, 8))}`);
+  await q.locator("[data-open-case]").click().catch(() => undefined); await q.waitForTimeout(1200);
+  say(`note offer card, Open the case with no program chosen: ${(await q.locator("[data-offer-program-error]").innerText({ timeout: 2000 }).catch(() => "no error shown"))}`);
+  const firstReal = (await offerSel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).find((v) => v);
+  if (firstReal) await offerSel.selectOption(firstReal);
+}
+const openCase = q.locator("[data-open-case]");
+if (await openCase.count()) {
+  await openCase.click().catch(() => undefined); await q.waitForURL(/\/cases\/[0-9a-f-]{36}/, { timeout: 20_000 }).catch(() => undefined); await q.waitForTimeout(1500);
+  say(`note after the offer card's Open the case: url ${q.url()} · ${(await text(q)).slice(0, 300)}`);
+  ok("6 (#7889) the invited Case Manager opens a case from the client page's offer card by clicks", /\/cases\/[0-9a-f-]{36}/.test(q.url()), q.url());
+} else for (const name of [/^Open (a )?case/, /^New case/, /^Open case/]) {
   const b = q.getByRole("button", { name }).first();
   if (await b.count()) {
     await b.click().catch(() => undefined); await q.waitForTimeout(2000);
