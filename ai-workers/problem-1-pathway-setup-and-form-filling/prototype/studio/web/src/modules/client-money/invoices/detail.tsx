@@ -13,13 +13,14 @@ import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff } from "@/modules/platform/frame";
 import { endSession, setStaffToken, staffApi, StaffApiError, staffToken, useStaffToken } from "@/modules/platform/session";
 import { MONEY_AREA, MoneyMenuSmall } from "../area";
-import { billToWord, day, Detail, INVOICES_HOME, KIND_WORD, money, rateWord, STATUS_HINT, STATUS_TONE } from "./contract";
+import { billToWord, CREATE_KEY, day, Detail, INVOICES_HOME, KIND_WORD, money, rateWord, STATUS_HINT, STATUS_TONE } from "./contract";
 import { CreditNotePanel } from "./credit-note-panel";
 import { IssueDialog } from "./issue-dialog";
 import { RecordPaymentPanel } from "../payments/record-payment";
 import { PayFromTrustPanel } from "../trust/pay-from-trust";
 import { CopyPayLink } from "./pay-link";
 import { DraftCase } from "./case-picker";
+import { AddLine } from "./add-line";   // INVOICE-BUILDER (FO-7s1 part 2): typed lines on a draft
 
 /** The PDF needs the bearer token, so it is fetched and saved, not linked. `path` is under /api/front-office/money (FO-7s3a
  *  part 2 saves a payment's receipt with it too). */
@@ -114,6 +115,7 @@ function DetailBody() {
             ))}
           </Table>
         )}
+        {inv.status === "DRAFT" && acts.has("EDIT") && me.keys.includes(CREATE_KEY) ? <AddLine invoiceId={inv.id} currency={c} /> : null}
         <dl className="ml-auto grid w-full max-w-xs grid-cols-2 gap-y-1 text-sm" data-totals>
           <dt className="text-text-muted">Subtotal</dt><dd className="text-right tabular-nums" data-figure>{money(inv.subtotalMinor, c)}</dd>
           <dt className="text-text-muted">Tax</dt><dd className="text-right tabular-nums" data-figure>{money(inv.taxMinor, c)}</dd>
