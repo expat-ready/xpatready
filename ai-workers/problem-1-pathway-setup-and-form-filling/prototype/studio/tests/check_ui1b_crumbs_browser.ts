@@ -159,7 +159,9 @@ try {
       await open(p, "/settings/billing");
       { const g = await geometry(p), k = await readCrumbs(p);
         const menuFoot = await p.locator("[data-staff-menu-small]").first().evaluate((e) => e.getClientRects().length ? e.getBoundingClientRect().bottom : null).catch(() => null);
-        const headFoot = await p.locator("header").first().evaluate((e) => e.getBoundingClientRect().bottom);
+        // UI-10 (#7779): the client's tab row draws under the header while a settings page shows; the page starts at its foot.
+        const headFoot = await p.evaluate(() => Math.max(document.querySelector("body header")!.getBoundingClientRect().bottom,
+          ...[...document.querySelectorAll("[data-workspace-strip]")].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.bottom)));
         ok(`UI-1b C3 ${W} Plan and billing: "Settings" 12 px above the title${width < 768 ? ", under the header with no menu rows above the page (UI-4b)" : ""}`, JSON.stringify(k.crumbs) === '["Settings"]' && !!g.row && Math.abs(g.h1.top - g.row.bottom - 12) <= 1
           && Math.abs(g.row.left - g.h1.left) <= 1 && (width < 768 ? menuFoot === null && g.row.top >= headFoot && g.row.top - headFoot <= 24 : menuFoot === null || g.row.top >= menuFoot), { k: k.crumbs, row: g.row, h1: g.h1.top, menuFoot, headFoot });
         if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/ui1b-billing-${W}.png` }); }

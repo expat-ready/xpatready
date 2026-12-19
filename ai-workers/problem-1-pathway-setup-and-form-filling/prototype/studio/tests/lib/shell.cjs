@@ -90,7 +90,14 @@ async function inUserMenu(page, path, timeout) {
  *  (strict), else, below 768 px, the drawer's. `opts` go to the click (timeout, modifiers). */
 async function openAccountSection(page, path, opts = {}) {
   await page.locator(`${WIDE}:visible, ${NARROW}:visible, ${MENU_BUTTON}:visible, ${USER_MENU_BUTTON}:visible`).first().waitFor({ timeout: opts.timeout ?? 30_000 });
-  if (await inUserMenu(page, path, opts.timeout)) { await page.locator(`${USER_MENU} [data-account-section="${path}"]`).click(opts); return; }
+  if (await inUserMenu(page, path, opts.timeout)) {
+    // A page still mounting from the last click can draw the header again and close the open menu (TAB-ROW P1 under
+    // load, 19 Dec): a person opens it again, so the helper does too, at most twice more.
+    for (let i = 0; ; i++) {
+      try { await page.locator(`${USER_MENU} [data-account-section="${path}"]`).click({ ...opts, timeout: i < 2 ? 10_000 : (opts.timeout ?? 30_000) }); return; }
+      catch (e) { if (i >= 2) throw e; await closeUserMenu(page).catch(() => undefined); await openUserMenu(page, opts.timeout); }
+    }
+  }
   if (await page.locator(WIDE).isVisible()) await page.locator(`${WIDE} [data-account-section="${path}"]`).click(opts);
   else { await openPhoneMenu(page, opts.timeout); await page.locator(`${NARROW} [data-account-section="${path}"]`).first().click(opts); }
 }

@@ -485,7 +485,7 @@ try {
     const entries = [...new Set([...inDrawer, ...mine])].filter(isSettingsPage);
     const bad: unknown[] = [];
     for (const e of entries) {
-      if (mine.includes(e)) await shell.openAccountSection(p, e);
+      if (mine.includes(e)) { await shell.closePhoneMenu(p); await shell.openAccountSection(p, e); }
       else { await drawer(); await p.locator(`[data-staff-menu-small] [data-account-section="${e}"]`).first().click(); }
       const there = await until(async () => at(p) === e, 15_000); await p.waitForTimeout(250);
       const row = await rowPaths(p), k = await kept(p);
@@ -514,7 +514,7 @@ try {
   }
   ok("no page error in any tab", errors.length === 0, errors);
 } catch (e) {
-  ok(`the check stopped: ${(e as Error).stack?.slice(0, 600)}`, false);
+  ok(`the check stopped: ${(e as Error).stack?.slice(0, 1500)}`, false);
 } finally {
   await browser.close();
 }
