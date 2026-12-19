@@ -150,3 +150,34 @@ Verdict: Changes 447f3a6f936ba7073c85db7bcf30805704b62fc7
 Fresh reviewer: Changes 447f3a6f936ba7073c85db7bcf30805704b62fc7
 
 **Builder's answers (round fresh-2):** I1 → test added (a closed refused file: 409 CASE_CLOSED, cause unchanged, no audit line, no action offered); mutation red. N1 → fixed (no write and no audit line when nothing changes), with a test. Fixed in 3227a86455.
+
+## Round fresh-2b at 3227a86455 (19 Dec 2026)
+
+**0 Important, 0 Nit, 0 Pre-existing.** Diff only: `git diff 447f3a6f..3227a86455` (REVIEW.md §6, round 2 of the fresh count). It changes `after.ts`, `client-money.ts`, the fee-offer contract and the check.
+
+**Evidence**
+* Isolated copy `rv_cs98d` on :4441 / `xr_studio_rv_cs98d`, at a clean tree on 63185ed8 (same code as 3227a86455). The copy was stopped afterwards.
+* `check_cs98d_lmia_decision`: **92/92**. The contract passes **4 of 4** cases.
+* I did not rerun the typecheck; it needs 12 GB. The builder reports that `npm run -s typecheck` finds no new errors.
+
+**Earlier findings**
+* **I1 is fixed.** Bug class: missing fail test. This fixes the root cause, which was a test gap.
+  * The new check closes the refused file M3 through the case close route, and asserts the close answered 200.
+  * It then sends a PUT with `rc.ads` and proves all of these:
+    * the answer is 409 `CASE_CLOSED`;
+    * the stored cause is still `rc.wage`;
+    * no new audit line was written;
+    * `GET …/after` reads `can.recordRootCause === false`.
+  * Removing `after.ts:227` now fails this check. The builder's mutation run reports 89/92 for that and the description mutation together.
+* **N1 is fixed.** At `after.ts:233`, when `was === b.code` the route returns the current state with `unchanged: true`. It writes no update and no audit line. That return comes after the closed-file, refused-file and code checks, so it skips none of them. The new check proves no second audit line is written (breaker R3-m2).
+
+**The breaker's two other items (R3-m5, R3-m6)**
+* **R3-m5:** `can.recordRootCause` is now also false when the release has no root-cause list. A check proves this on file J (open, refused, no list): no choices, no action offered, and a code is answered 422.
+* **R3-m6:** the fee-offer description now refuses C1 controls, bidi controls, lone surrogates and text with nothing visible, like `LineIn` does. A fourth contract case proves each of these is refused `INVALID`, never thrown.
+* Neither change touches anything outside the new port's own schema and the root-cause route.
+
+**Commit 63185ed8 changes no code.** `git diff --stat 3227a86455..63185ed8` touches only `break-report.md`, `fresh-review-pr2.md` and `pr2-body-draft.md`, all under `product/screens/CS-98d/`.
+
+Verdict: Approve 3227a86455f71c867822f65d9bfe0c033df84cef
+
+Fresh reviewer: Approve 3227a86455f71c867822f65d9bfe0c033df84cef

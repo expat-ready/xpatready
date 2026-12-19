@@ -118,7 +118,7 @@ Explainer: after an LMIA file is submitted, staff can log what the officer asked
   - R3-m4 a code later retired reads with label null: the code is kept and shown; a new choice needs a current code. Left as is.
   - R3-m7 the port does not check the case id: FO-7b's adapter checks it; the contract can name it then. Left to FO-7b (Notes).
 - Mutations at 3227a86455: removing the closed-file refusal and the description check: 89/92.
-- Reviewer line on the final head: LINE_AT_HEAD
+- **Fresh reviewer: Approve 3227a86455f71c867822f65d9bfe0c033df84cef** (round fresh-2b). Commits after it are records only; after the hold a reviewer line goes on the final head.
 
 **Questions for the tech lead, answered** (19 Dec, `answers-pr2.md`): 1 fee source → "not known" now, then the release's fee lines (follow-up); 2 the fee-offer port → built; 3 the root cause → built, with one migration; 4 Re-apply copy → agreed; 5 officer task → not met, follow-up; 6 fee awaiting request → not met, follow-up. The hold (P-1121): the body file is pushed after Sun 20 Dec 20:00 IST, so the head moves after the Approve by records-only commits; a reviewer line goes on the final head.
 
