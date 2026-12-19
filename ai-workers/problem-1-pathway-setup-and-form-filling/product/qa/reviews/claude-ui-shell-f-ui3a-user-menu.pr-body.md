@@ -39,7 +39,7 @@ Decisions taken (can be undone):
 Mutation: groupOpen without the current-group rule -> G1 fail case fails (18/19, exit 1)
 Mutation: userMenuGroups without visibleSections -> U1 fail case fails (18/19, exit 1)
 
-## Checks (fresh isolated copies, `run-suites.sh --only`, on bee6784695 then ee6c49191a)
+## Checks (fresh isolated copies, `run-suites.sh --only`, on bee6784695, ee6c49191a and 2a9dd4ad18)
 * `check_ui3a_user_menu_browser.ts` 26/26 twice on ee6c49191a, exit 0 (plus once more with shots); on origin/main exit 1 (no user menu). `check_ui3a_user_menu_rules.ts` 19/19.
 * The pack (43 suites, bee6784695), exit 0 except UI-3a M1 (the roving-focus read, fixed in ee6c49191a): ADOPT-03 88/88, ADOPT-05 43/43, ADOPT-13 45/45, AUD-4s 63/63, BK-2 16/16, CORP-NAV 44/44, FO-3st2 53/53, FO-3v 35/35, FO-4 47/47, IR-3 19/19, NAV-HOME-FIX 33, PF-10s 21/21, PF-17 32/32, PF-18h 25/25, PF-18ns 29/29, PF-18s help 30/30, PF-18s notifications 40/40, PF-20s 52/52, PF-30s 101/101, PF-31 76/76, PF-4bp list 22/22, page 42/42, step-up 14/14, PF-4br 40/40, PF-5sp3 13/13, PF-5t 35/35, PF-6 93/93, PF-6a 52/52 (twice more on ee6c49191a), PF-6f 11/11, **PL-11 axe 250/250**, PL-22 28/0, PL-22b 20/0, QA-1302 32/0, QA-1331 24/24, QA-1342 59/59, SIGNIN-LANDING 22/22, STAGING-NO-PICKER 17/17, STRAY-SIGNIN-GATE 99/99, TK-6 19/19, UI-1b 47/47, UI-2 43/43, UI-4b header 30/30.
 * UI-3a M5: axe on the open user menu at 1440 and 390, 0 problems (inside the 26/26).
@@ -58,4 +58,11 @@ None open.
 Docs read: @radix-ui/react-dropdown-menu@2.1.20 Root `modal`, Portal `container`, Content `onCloseAutoFocus`/`loop`, Item `onSelect` (the package's own types, `dist/index.d.ts` with `@radix-ui/react-menu`; radix-ui.com does not resolve from this cloud lane, getaddrinfo ENOTFOUND, 19 Dec)
 Docs read: @radix-ui/react-roving-focus@1.1.15 item key handling (`dist/index.mjs` line 191, `setTimeout(() => focusFirst(candidateNodes))`)
 
-Breaker: due on this head (keyboard, focus, who sees which entry); then a fresh reviewer.
+## Breaker (ee6c49191a; `product/screens/UI-SHELL-POLISH/break-report-ui3a.md`): 1 Major, 5 Minor
+* **M1 fixed in 2a9dd4ad18:** at 390 px with the phone drawer open, a user-menu entry opened its page in a new workspace tab and the hidden tab's drawer kept `html { overflow: hidden }`: Availability (1856 px) could not scroll. The drawer now closes when its tab is hidden (`menu-drawer.tsx`, as `MenuRoot` closes a menu, PF-31). Fail case `UI-3a B-M1 @390`: without the fix FAIL (`overflow: "hidden"`, scrollY 0); with it 27/27 twice (scrollY 600). UI-4b header 30/30, PF-31 76/76, UI-2 43/43, BK-2 16/16, QA-1331 24/24, ADOPT-05 43/43 after it.
+* m3 fixed in 2a9dd4ad18: the Work chevron, disabled while its page is shown, says why in its title, as the other group toggles do.
+* m5 no change: the menu says "Help and support" by copy row C-1 ("and", not "&"; `check_copy_c1_shell_words.ts`); the support page's own heading "Help & support" is that page's row, not this one.
+* m1 (a group closed in the phone drawer still open in the side column after widening, until a reload), m2 (focus on `<body>` after an entry opens a new workspace tab by Enter), m4 (a long name or role cut at 1440 with the full words in the tooltip; at 390 only the avatar, as the mockup draws it): left for a later shell row; recommendation: one shared group state for both menus, and focus to the new tab's heading (the workspace's rule, `workspace.tsx`, UI-10's file).
+* Held: who sees which entry (Owner, Case Officer, a four-role Admin, Sales / Intake: every entry opens, no 403/404), the keyboard (Enter, Space, arrows, Home, End, typeahead, Escape with focus back), drawer and menu together, resizing, 200% zoom, axe 0 in every open state, the group toggles' rules and storage, Sign out (slow, failed, a second tab).
+
+Next: a fresh reviewer on this head.
