@@ -461,11 +461,13 @@ try {
   // ---------------------------------------------------------------------------------------------- P1-P3: 390
   {
     const p = await page(390);
-    await p.goto(`${BASE}${START}`); await p.locator("[data-staff-menu-small] [data-account-section]").first().waitFor({ timeout: 60_000 });
+    // UI-4b (#7786): at 390 the menu is in the drawer the header's "Open menu" opens; a menu entry's click closes it.
+    const drawer = async () => { await p.locator("header [data-menu-button]").waitFor({ timeout: 60_000 }); if ((await p.locator("header [data-menu-button]").getAttribute("aria-expanded")) !== "true") await p.locator("header [data-menu-button]").click(); };
+    await p.goto(`${BASE}${START}`); await drawer(); await p.locator("[data-staff-menu-small] [data-account-section]").first().waitFor({ timeout: 60_000 });
     const entries = (await p.locator("[data-staff-menu-small] [data-account-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-account-section") ?? ""))).filter(isSettingsPage);
     const bad: unknown[] = [];
     for (const e of entries) {
-      await p.locator(`[data-staff-menu-small] [data-account-section="${e}"]`).first().click();
+      await drawer(); await p.locator(`[data-staff-menu-small] [data-account-section="${e}"]`).first().click();
       const there = await until(async () => at(p) === e, 15_000); await p.waitForTimeout(250);
       const row = await rowPaths(p), k = await kept(p);
       if (!there || row.length || k.length !== 1) bad.push({ e, at: at(p), row, kept: k });

@@ -37,6 +37,7 @@ export const NOT_FOLD_OUTS: { file: string; on: string; why: string }[] = [
   { file: "modules/platform/saved-views/views-menu.tsx", on: "data-view-actions", why: "PF-22s part 5 a view's ⋯ button: a menu button, aria-expanded tells that its menu of actions is open" },
   { file: "components/workspace.tsx", on: "data-ws-more ", why: "UI-10 \"+N\": a menu button, aria-expanded tells that its list of folded tabs is open (concept §11.4 draws it as \"+N\", no arrow)" },
   { file: "modules/platform/reports/reports-page.tsx", on: "data-report-tip", why: "PF-R3 (i) toggletip: aria-expanded tells that its one sentence of help is showing, not a fold-out section" },
+  { file: "modules/platform/menu-drawer.tsx", on: "data-menu-button", why: "UI-4b phone menu button: aria-expanded tells that the menu drawer is open; it shows a menu icon or a ×, not a fold-out section" },
 ];
 
 /** Code on one line, comments left out. */
