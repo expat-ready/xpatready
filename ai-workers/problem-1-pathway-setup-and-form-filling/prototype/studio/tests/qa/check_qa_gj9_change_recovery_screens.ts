@@ -25,10 +25,12 @@
 //     trap 'zsh studio/tools/isolated.sh qa_gj9 4471 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/qa/check_qa_gj9_change_recovery_screens.ts qa_gj9 4471
 // PARTS=A,B,D,E (env) runs some parts only (development); the journey's evidence is a run of all of them.
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
+import { forgeAuditLine } from "../lib/audit-attacker.ts";   // THE ATTACKER: the only write outside the product (part E)
+import { openFromHub } from "../lib/settings-hub.ts";
 
 const [NAME, PORT] = [process.argv[2] ?? "qa_gj9", Number(process.argv[3] ?? 4471)];
 if (PORT === 4400) { console.error("refused: never the demo on :4400"); process.exit(2); }
@@ -79,6 +81,26 @@ async function signInStaff(p: Page, firmKey: string, email: string) {
   await card.getByLabel("Firm key").fill(firmKey); await card.getByLabel("Work email").fill(email);
   await card.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 });
+}
+/** RFC 4180 rows (the export's own writer, api/src/platform/audit/csv.ts): quoted cells, doubled quotes, CRLF. */
+const csvRows = (text: string): string[][] => {
+  const rows: string[][] = []; let row: string[] = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (q) { if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; }
+    else if (ch === '"') q = true; else if (ch === ",") { row.push(cell); cell = ""; } else if (ch === "\n") { row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = ""; } else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+};
+/** Trust › Verify now, once the page lets the person press it (its own one-minute wait), and its answer (j_97's way). */
+async function verifyNow(p: Page, want: string): Promise<string> {
+  await p.locator("[data-trust-verify]").waitFor({ timeout: 30_000 }); await settle(p);
+  const enabled = () => p.waitForFunction(() => !(document.querySelector("[data-trust-verify]") as HTMLButtonElement | null)?.disabled, undefined, { timeout: 120_000 });
+  const res = p.locator(`[data-trust-verify-result="${want}"]`);
+  await enabled(); await p.locator("[data-trust-verify]").click();
+  if (!(await res.waitFor({ timeout: 15_000 }).then(() => true, () => false))) { note("Verify now: the answer was hidden by a live read; pressed once more (as j_97)"); await enabled(); await p.locator("[data-trust-verify]").click(); await res.waitFor({ timeout: 30_000 }); }
+  return res.innerText();
 }
 const SIGN_LINK = /https?:\/\/[^\s)>"]+\/sign\/[^\s)>"]+/;
 const ENDED = /(already (been )?used|has been used|no longer works|no longer valid|has been signed|was signed|already signed|is signed|signed it|expired|ended)/i;
@@ -278,6 +300,123 @@ try {
     ok("C0: on this local copy the Owner's Money › Getting paid › Connect with Stripe is refused in words (\"Card payments are not set up on this server yet. Nothing was changed.\") and no card account exists", accounts === "0", { accounts });
     await shot(owner, "C0-card-refused");
     note("C NEEDS STAGING: the client pressing Pay twice, and Back then Pay again, with one payment recorded, needs a connected card account (Stripe Connect onboarding, test card) — staging only. Not claimed here.");
+  }
+
+  // ======================================================================================================== PART D
+  // The person removed is the Sample firm's Case Officer (a demo identity, signed in on the sign-in card in a second
+  // browser): the firm's plan has no free seat for a new invitee (4 of 4), and changing the plan is not this journey.
+  if (PARTS.has("D") && fam) {
+    const [offId, offMail] = one("select id || '|' || email from platform_staff where actor_id = 'user-O'").split("|");
+    const ownerName = one(`select display_name from platform_staff where email = '${OWNER}'`);
+    const caseNo = one(`select case_number from runtime_case where id = '${fam}'`);
+    const leaver = await fresh();
+    const calls: { path: string; status: number; session: boolean }[] = [];
+    leaver.on("response", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/")) { const h = r.request().headers(); calls.push({ path: `${r.request().method()} ${u.pathname}`, status: r.status(), session: !!h["x-staff-session"] || /^Bearer /.test(h["authorization"] ?? "") }); } });
+    await signInStaff(leaver, "sample-firm", offMail!);
+    await leaver.getByRole("link", { name: /^Cases/ }).first().click();
+    await leaver.getByRole("link", { name: caseNo }).first().click();
+    await leaver.waitForURL(new RegExp(`/cases/${fam}`), { timeout: 30_000 }); await settle(leaver);
+    const readWithSession = calls.some((c) => c.session && c.status === 200 && c.path === `GET /api/runtime/cases/${fam}`);
+    ok("D1: the Case Officer signs in on the sign-in card in a second browser and opens the case from Cases; the case is read with their own session", readWithSession && (await leaver.locator("[data-staff-name]").count()) > 0, calls.filter((c) => c.path.includes(fam)).slice(0, 4));
+    // D2 the Owner deactivates them on Team › person (their open case slot handed to the Owner)
+    const owner = await fresh();
+    await signInStaff(owner, "sample-firm", OWNER);
+    await owner.goto(`${BASE}/platform/team`); await owner.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
+    await owner.locator(`[data-team-row="${offMail}"] button`).first().click(); await owner.locator("[data-person-access]").waitFor({ timeout: 30_000 });
+    await owner.locator("[data-deactivate]").click();
+    const dlg = owner.getByRole("dialog", { name: /^Deactivate .*\?$/ });
+    await dlg.locator("[data-handover-count], [data-act-confirm]:not([disabled])").first().waitFor({ timeout: 30_000 });
+    await dlg.locator("[data-act-reason]").fill("GJ9 walk: leaving the firm (Sample)");
+    if (await dlg.locator("[data-handover-confirm]").count()) { await dlg.locator("[data-handover-to]").selectOption({ label: ownerName }); await dlg.locator("[data-handover-confirm]").click(); }
+    else await dlg.locator("[data-act-confirm]").click();
+    await dlg.waitFor({ state: "detached", timeout: 30_000 });
+    const toast = await words(owner, "[data-toaster]");
+    const status = one(`select status from platform_staff where id = '${offId}'`);
+    const officerNow = one(`select string_agg(user_id, ',') from case_team_member where case_id = '${fam}' and ended_at is null and role = 'OFFICER'`);
+    ok("D2: the Owner deactivates the Case Officer on Team › their panel with a reason, handing their open case slot to the Owner; the toast says so and they are DEACTIVATED",
+      status === "DEACTIVATED" && / is deactivated\./.test(toast) && !officerNow.split(",").includes("user-O"), { status, toast: toast.slice(0, 160), officerNow });
+    await shot(owner, "D2-deactivated");
+    // D3 their next click: the case's Documents tab
+    calls.length = 0;
+    await leaver.locator("a,[role=tab]").filter({ hasText: /^Documents$/ }).first().click(); await settle(leaver); await leaver.waitForTimeout(1500);
+    const d3 = [...calls];
+    ok("D3: their next click (the case's Documents tab) is refused: every request that carries their session answers 401, none 200",
+      d3.some((c) => c.session && c.status === 401) && !d3.some((c) => c.session && c.status === 200), d3.slice(0, 6));
+    // D4 the case is never read with their session again: the Cases link, then a reload
+    calls.length = 0;
+    await leaver.getByRole("link", { name: /^Cases/ }).first().click(); await settle(leaver);
+    await leaver.reload(); await settle(leaver); await leaver.waitForTimeout(1500);
+    const d4 = [...calls];
+    ok("D4: after that, the Cases link and a reload send no request with their session, so the case is never read as them again; their name has left the page",
+      d4.length > 0 && !d4.some((c) => c.session) && (await leaver.locator("[data-staff-name]").count()) === 0, { withSession: d4.filter((c) => c.session).slice(0, 4), staffName: await leaver.locator("[data-staff-name]").count() });
+    const fallback = d4.some((c) => !c.session && c.status === 200 && c.path.startsWith("GET /api/runtime/cases"));
+    await shot(leaver, "D4-after-reload");
+    note(`D NEEDS STAGING: on this local copy the browser then falls back to the Studio's simulated demo person (Known gap Q2, kept Local only by IJ-3; off local a request with no staff session is 403 SIMULATED_PERSON_REFUSED), so the case ${fallback ? "IS still shown, as that simulated person" : "is not shown"}. "The case cannot be read again" on screen, and the refused sign-in on a real pool (Cognito), are staging proofs. No refusal words were shown on the next click: question for the tech lead.`);
+  }
+
+  // ======================================================================================================== PART E
+  // A firm of its own, made through the sign-up screen: Verify now answers "Sample chain" for the Sample firms
+  // (api/src/platform/trust/service.ts SAMPLE_CHAIN_FIRMS), so their lines cannot be verified.
+  if (PARTS.has("E")) {
+    const t0 = one("select now()::text");
+    const se = `owner.gj9.${run}@example.com`;
+    const p = await fresh(undefined, { downloads: true });
+    await p.goto(`${BASE}/sign-up`); await p.locator("[data-signup-agree]").waitFor({ timeout: 30_000 });
+    await p.getByLabel("Work email").fill(se); await p.getByLabel("Password").fill("Correct-horse-9!"); await p.getByLabel("Firm name").fill(`Sample GJ9 Firm ${run}`);
+    await p.waitForTimeout(3500);   // the sign-up door's minimum fill time (a person takes longer)
+    await p.locator("[data-signup-agree]").check(); await p.locator("[data-signup-submit]").click();
+    await p.locator("[data-signup-check]").waitFor({ timeout: 30_000 });
+    const vlink = await until(async () => (await inbox(se)).map((m) => m.body).join("\n").match(/\/sign-up\/verify#token=[A-Za-z0-9_-]{43}&code=\d{6}/)?.[0], 30_000);
+    await p.goto(`${BASE}${vlink ?? "/sign-up"}`); await p.locator("[data-signup-confirm]").click();
+    await p.locator("[data-signup-firm-key]").waitFor({ timeout: 30_000 });
+    const key = (await p.locator("[data-signup-firm-key]").innerText()).trim();
+    await p.locator("[data-signup-sign-in]").click();
+    const card = p.locator("[data-stand-in-sign-in]"); await card.waitFor({ timeout: 30_000 });
+    await card.getByLabel("Firm key").fill(key); await card.getByLabel("Work email").fill(se); await card.getByRole("button", { name: "Sign in", exact: true }).click();
+    await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 });
+    const firmId = one(`select id from platform_firm where key = '${key.replace(/'/g, "")}'`);
+    ok("E1: a firm is made through the sign-up screen (email, password, firm name, terms; the verification link from the inbox; Confirm my email) and its Owner signs in", !!firmId && !!vlink, { key, vlink: !!vlink });
+    // E2 the Owner works: invites a person on Team
+    await p.goto(`${BASE}/platform/team`); await p.locator("[data-seat-line]").waitFor({ timeout: 30_000 });
+    await p.locator("[data-invite-open]").click();
+    await p.getByLabel("Email, person 1").fill(`officer.gj9.${run}@example.com`);
+    const row1 = p.locator('[data-invite-row="1"]');
+    if (!(await row1.locator('[data-role="CASE_OFFICER"]').isChecked())) await row1.locator('[data-role="CASE_OFFICER"]').check();
+    await p.locator("[data-send-invites]").click();
+    const invited = await until(() => one(`select count(*) from platform_invitation where firm_id = '${firmId}'`) === "1", 30_000);
+    ok("E2: the Owner invites a Case Officer on Team › Invite people; the invitation is recorded", !!invited);
+    // E3 Verify now on the lines this walk made
+    const chain = () => Number(one(`select count(*) from audit_event where chain_key = '${firmId}'`));
+    const older = Number(one(`select count(*) from audit_event where chain_key = '${firmId}' and at < '${t0}'::timestamptz`));
+    await p.goto(`${BASE}/account`); await openFromHub(p, "/platform/trust");
+    await p.locator("[data-trust-page]").waitFor({ timeout: 30_000 });
+    const n = chain();
+    const w3 = await verifyNow(p, "no-break");
+    ok(`E3: Settings › Trust › Verify now on the firm's chain says "No break found in ${n} lines read"; every one of those lines was made by this walk`, n > 2 && older === 0 && w3.includes(`No break found in ${n.toLocaleString("en-CA")} lines read`), { n, older, w3 });
+    await shot(p, "E3-verify-no-break");
+    // E4 Activity log › Export CSV: downloads, and matches the lines
+    await p.locator('[data-trust-link="activity-log"]').click(); await p.waitForURL(/\/platform\/activity-log/, { timeout: 30_000 }); await settle(p);
+    await p.locator("[data-audit-export]").click();
+    const dl = p.waitForEvent("download", { timeout: 60_000 });
+    await p.locator("[data-audit-export-confirm]").click();
+    const file = await dl, text = readFileSync((await file.path())!, "utf8").replace(/^\uFEFF/, "");
+    const rows = csvRows(text).filter((r) => r.length > 1), head = rows[0] ?? [], body = rows.slice(1);
+    const ki = head.indexOf("Entity key"), ai = head.indexOf("Action"), wi = head.indexOf("When (UTC)");
+    const db = read(`select entity_key || '|' || to_char(at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') from audit_event where firm_id = '${firmId}' and action <> 'audit.exported' order by at desc, id`).split("\n").filter(Boolean);
+    const got = body.map((r) => `${r[ki]}|${(r[wi] ?? "").slice(0, 19)}`);
+    const exportLine = one(`select count(*) from audit_event where firm_id = '${firmId}' and action = 'audit.exported'`);
+    ok("E4: Activity log › Export CSV downloads a CSV whose header is the log's columns and whose rows are exactly the firm's lines (each entity and time), and the export itself is a new line",
+      /^activity-log-.*\.csv$/.test(file.suggestedFilename()) && ki >= 0 && ai >= 0 && body.length === db.length && [...got].sort().join(",") === [...db].sort().join(",") && exportLine === "1",
+      { name: file.suggestedFilename(), csv: body.length, db: db.length, exportLine, missing: db.filter((x) => !got.includes(x)).slice(0, 3) });
+    // E5 THE ATTACKER forges one line; Verify now finds it
+    const forged = forgeAuditLine(DB, firmId, PORT);
+    note(`E5: THE ATTACKER (tests/lib/audit-attacker.ts) changed line ${forged.seq} of the firm's chain underneath, triggers bypassed`);
+    await p.goto(`${BASE}/platform/trust`); await p.locator("[data-trust-page]").waitFor({ timeout: 30_000 });
+    const w5 = await verifyNow(p, "mismatch");
+    const shown = await words(p, "main");
+    ok(`E5: after the attacker's change, Verify now (after the page's own one-minute wait) says Needs attention, "A line no longer matches, from line ${forged.seq}", and shows nothing of the line`,
+      w5.includes("Needs attention") && w5.includes(`A line no longer matches, from line ${forged.seq}`) && !shown.includes("GJ9 attacker: forged line"), w5);
+    await shot(p, "E5-verify-mismatch");
   }
 } catch (e) {
   ok("the walk ran to its end", false, String(e).slice(0, 600));
