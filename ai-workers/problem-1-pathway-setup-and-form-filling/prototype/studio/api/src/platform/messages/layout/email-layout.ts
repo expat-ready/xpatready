@@ -10,31 +10,13 @@ import { Body, Button, Container, Head, Html, Img, Link, Section, Text, render }
 import type { EmailBrand } from "../../branding/branding.ts";
 import type { MailAction } from "../../../../../ports/messages.ts";
 import { EMAIL_TOKENS as T } from "./email-tokens.ts";
+import { bodyWithoutLink, isButtonLink } from "./link-text.ts";
 
 // PL-10: every colour, size and space below comes from the one token file (web/src/styles/tokens.tokens.json, group
 // "email"), through email-tokens.ts, which tools/tokens.mjs writes from it. No raw hex or px here (check_pl10_tokens.ts).
 const FONT = T.font.family;
 const LOGO = Number.parseInt(T.size.logo, 10);
 const lines = (t: string, style: Record<string, string>) => t.split(/\n{2,}/).map((p, i) => h(Text, { key: i, style }, ...p.split("\n").flatMap((l, j) => j ? [h("br", { key: j }), l] : [l])));
-
-/** MAIL-LOOK: the text the HTML body shows when the email has an action (the button and the fallback under it carry the
- *  link). A line that is the link alone, or a short label for it (LINK_LABEL: "Open your invitation: <link>"), is left
- *  out; a longer sentence ending in the link keeps its words and ends with a full stop ("Set your password to sign in to
- *  <firm> on Expat Ready."). A label holding a digit is never dropped, so a code always stays in the words (review N1).
- *  A paragraph left empty goes. The plain-text part keeps every line. */
-/** MAIL-LOOK: only an absolute http(s) address becomes a button (never javascript:, a path or a bare word). */
-export const isButtonLink = (url: string): boolean => URL.canParse(url) && /^https?:$/.test(new URL(url).protocol);
-const LINK_LABEL = /^[^\d]{0,40}$/u;
-export function bodyWithoutLink(text: string, url: string): string {
-  const line = (l: string): string | null => {
-    const [before, ...after] = l.split(url);
-    if (!after.length) return l;
-    const lead = before.replace(/[\s:]+$/, ""), rest = after.join(url).trim();
-    if (rest || !LINK_LABEL.test(lead)) return `${lead}${rest ? ` ${rest}` : /[.!?]$/.test(lead) ? "" : "."}`.trim() || null;
-    return null;
-  };
-  return text.split(/\n{2,}/).map((p) => p.split("\n").map(line).filter((l): l is string => l !== null).join("\n")).filter((p) => p.trim()).join("\n\n");
-}
 
 /** The rendered HTML of one firm email. `replyable` false: a platform account message, nobody to reply to. MAIL-LOOK: an
  *  `action` (and no `html` of the caller's own) adds a button in the brand colour (4.5:1 on white, so white words on it

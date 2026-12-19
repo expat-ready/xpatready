@@ -32,7 +32,8 @@ const FieldName = z.string().regex(/^[a-z][a-z0-9_]*$/, "a field name (lower cas
 export const TemplateKey = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/, "a dotted lower-case key").max(100);
 /** MAIL-LOOK (founder, 19 Dec): an email's one action, drawn by the layout as a button whose address is the link shown
  *  under it as a small fallback. The plain-text part is unchanged (it already carries the link); the HTML body leaves out
- *  the text's lines that are only that link's sentence. A label is words on one line; the link is http(s). */
+ *  the text's lines that are only that link's sentence. A label is words on one line; the link is one line too, and only an absolute http(s) link becomes a
+ *  button (isButtonLink in layout/link-text.ts; any other link stays in the words). */
 export const MailAction = z.strictObject({ label: z.string().trim().min(1).max(60).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a label on one line"), url: z.string().min(1).max(2000).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "a link on one line") });
 // MAIL-LOOK: a link that is not an absolute http(s) address never stops the email: the layout then draws no button and the
 // words keep the link as before (isButtonLink in email-layout.ts), so a misconfigured app address cannot block a sign-up.
