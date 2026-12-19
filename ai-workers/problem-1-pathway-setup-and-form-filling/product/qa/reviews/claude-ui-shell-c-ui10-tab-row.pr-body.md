@@ -218,6 +218,7 @@ On 5da72170 merged with main eb021cd2: rq07b 25/25, `check_tab_row.ts` 68/68, `c
 * **Review round 12 (fresh reviewer, diff 829808a0..245fdec1, the R3 test line): Approve**, 0 Important, 1 Nit (R3 could use R2's stricter form). Not posted separately: the head moved on for the IR-6 fix; round 13 covers it.
 
 ## Merged with UI-4b (#7786) and main, on the tech lead's word (19 Dec 13:25 IST)
+Batch failures covered: CI `parts (7)` on 8e66297a (`check_as2cs_share_browser.ts` S3, not reproduced, below); earlier ones: `parts (2)` IR-6, `parts (8)` BASICS-NAV R3, `parts (9)` and `parts (10)` UI-1b, each fixed in its section above.
 UI-4b goes first, so this branch now carries #7786's head `b6943ef2` and current main. It must not land before #7786. One conflict, in `tests/check_tab_row.ts`: UI-4b edited main's older S2 at 390 and S6's wait at 1440; this branch rewrote that file. Resolved by keeping UI-10's version and carrying UI-4b's drawer step (`header [data-menu-button]` opens the phone menu) into P1 at 390. S6's wait was not needed: UI-10 has no S6, and nothing at 1440 uses the drawer.
 * **Fresh review r15** (merge resolution, this branch against #7786's head, this section): Approve f0a4484b, 0 Important, 1 Nit (this sentence).
 * **On the merge** (fresh copy each): `check_tab_row.ts` 69/69 (four times, across UI-4b heads 42de9931, 583564a0 and b6943ef2), `check_pf31_multitab_browser.ts` 78/78 (×3), `check_ui1b_crumbs_browser.ts` 47/47 (×3), `check_adopt13_settings_hub_browser.ts` 45/45 (×3), `check_as2cs_share_browser.ts` 51/51 (×2).
