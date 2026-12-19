@@ -148,3 +148,73 @@ so this is minor. Narrowing the check to irm0002e's attachment would match what 
 
 Not reader-related and out of scope for these fixes, noted only: IRM 0002 retired in the library, or held only as an older
 edition, still lets 030 leave it unattached and the run fail late. This is the same with or without a reader.
+
+---
+
+Breaker: Changes e5b1d7af40b9ad5e3df8879eba5de0b3c7adc066
+
+## Round 3: the diff fa6f4adbaa..e5b1d7af40 only (Lead 21's ruling 7860501709)
+
+Method: `git archive e5b1d7af40…` through that head's image-tree script. Its own S lines ran on that copy of the check.
+Probe versions of the check (a block before the S lines) ran in the same tree. Stand-in readers: the real reader with a
+log; a reader that fails every `read_form.py` call; one that fails only `read_form.py imm5475e`. One run patched
+`Demo.ai.launch` to throw once (test only). Each probe used its own scratch DB, dropped by the check's `finally`. HEAD moved
+to dd51b5afad during the run; that commit was not broken here.
+
+**r3-M1 Major: a take-in that stops after its files are attached but before the field-map replay leaves a draft that
+step e can never finish, with or without a reader. The no-reader run is not refused and writes in 22 tables.**
+`lackingSources` asks only whether each listed file is attached (demo.ts `lackingSources`). It does not ask whether
+`loadSix`'s take-in finished: the read, the finder replay and the field-map replay. Once every file is attached,
+`lacking` is empty. `loadProgramOnly` then carries on from `carry.six` and never runs `loadSix` (and its field-map replay)
+again. `storedReadingProblem` returns null.
+Proof (probe Y3, `SIX_NO_READER=1`): `ai.launch` throws once, as any stop between `takeIn` and the replay would (a task
+stopped, an error in `fillSample`, `linkSampleGuides` or the finder replay):
+```
+F3 run 1, reader:      ERR stopped on purpose before the field-map replay (test)
+F3 after run 1:        8 listed files attached (7 READ, imm5484e ATTACHED), vvForms 7, vvProposals 0
+                       dry: "... (a real run carries on from it to releases 1 and 2, ...)"
+F3 run 2, NO reader:   ERR Visitor visa has 0 releases ... row 10: Fix 7 problems before submitting: IMM 5257: No form
+                       fields mapped yet ...
+                       changed: ai_batch 6->7, audit_event 277->469, canonical_field 37->49, combination_form 7->8,
+                       document_type 0->8, drafting_job 80->101, library_change 37->93, logical_section 0->35,
+                       proposal_item 37->129, ... (22 tables)
+F3 run 3, reader:      ERR ... same "No form fields mapped yet" (vvProposals 98)
+F3 run 4, reader:      ERR ... same (vvProposals 115); startable false
+```
+The reader's log shows nothing for the VV forms after run 1. Runs 3 and 4 only read irm0002e, so no field-map replay
+ever ran again. The ruling's "with none installed it refuses before any write" does not hold here. "A run that stops
+halfway is finished by the next run" (Lead 21's ask 1) does not hold for this halfway point. The dry run promises releases
+1 and 2 in a state where every run fails. The check's S lines never stop a take-in partway, so they miss this.
+
+**r3-m1 minor: an unattachable lacking file stops step e only after the replays.** Probe Z: the six were loaded with a
+reader, imm5645e was removed from the draft and IMM 5645 retired. With a reader the run gives: `ERR The Visitor visa
+program step stops: its draft lacked 1 ... and 1 could not be attached (imm5645e.pdf; imm5645e.pdf: Already in the
+library ... IMM 5645 is retired in the library ...). No program step ran.` That is in words, and no program step ran
+(no release, no irm0002e job). Still, `ai_batch` +1, `drafting_job` +6, `intake_item` +1 and `audit_event` +3 were written:
+the finder replay ran after the failed take-in. Each rerun adds one intake record and one audit line. The ruling says "it
+stops there", and the file name appears twice in the message. (dd51b5afad says it fixes this. That commit was not broken
+here.)
+
+What held:
+- **S lines:** `SIX_NO_READER=1` on the image tree: **8 passed, 0 failed, exit 0**.
+- **Draft lacking all its files:**
+  - No reader: refused before any write, and the dry run gives one line (S (a)).
+  - With a reader: the dry run says "takes in the 8 listed files its draft lacks (…)". The run releases 1 and 2.
+- **Outside the Visitor visa:** every non-VV attachment's id, status and detail are identical. Counts per combination for
+  the other ten combinations are unchanged (the five streams and the six's other five). The library grows by the
+  Visitor visa's forms (`gov_form_def` 3 to 12), which is expected.
+- **Draft lacking only some files:** probe Z with imm5645e removed.
+  - No reader: refused, nothing changed except the session check row, one dry-run line naming imm5645e.
+  - With a reader (library restored): only that file is taken in, then releases 1 and 2, startable.
+- **Draft someone else's state blocks:** a retired draft with a reader present is refused by `resumeOf` before any take-in.
+  Only the session-check row changed, and the dry run gives one line: "retired (a real run refuses it…)".
+- **Reader fails mid take-in (probe Y):** it failed on the first form read, leaving imm5257e READ_FAILED and 7 files lacking.
+  - No reader: refused, with one dry-run line.
+  - With a good reader: the 7 are taken in, the READ_FAILED form is read again by the replay, releases 1 and 2.
+  - Run 3: "already here with 2 releases; nothing changed".
+- **Reader fails on the last form (probe Y2):** imm5484e (listed after imm5475e) stays lacking. It is refused with no
+  reader, and with a reader it recovers to releases 1 and 2.
+- **Failed-reading refusal:** narrowed to irm0002e.pdf (`officialFile: "irm0002e.pdf"`), as advised in r2-m1.
+- **The demo's own six load:** with no `draft`, `setUp` creates the combination and takes in every official source as
+  before, with unchanged run keys. Probe Z's setup (`resetToSix` with a reader) gave the usual VV draft: 9 attachments,
+  7 form lines, 7 forms DRAFTED.

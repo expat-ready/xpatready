@@ -54,6 +54,28 @@ Stop after 3 tries on any step, then "Question for the tech lead".
   - Refusals: **35/35**.
   - All exit 0. b104 on a fresh isolated copy: see below.
 
+**Round 3 review on e5b1d7af40b9ad5e3df8879eba5de0b3c7adc066: fresh reviewer Changes (1 Important), breaker Changes (1 Major, 1 minor), answered once:**
+- **Reviewer R3-1 Important** (a failed take-in still ran the replays, using up their run keys, so no retry could finish): fixed in dd51b5afad.
+  - When setting a draft up again, `setUp` stops at a lacking file the intake does not attach, before the finder and field-map replays.
+  - New S line: a held copy of IMM 5257 (the intake's own rule) stops step e in words, with no run key used and no release. A plain retry then finishes with releases 1 and 2.
+  - Mutation 16af7b957c (the stop removed): that line and the retry fail.
+- **Breaker r3-M1 Major** (a set-up that stopped between the take-in and the replays left every file attached, so no later run set it up again, and a run with no reader was not refused): fixed in cd90d252d1.
+  - Setting a draft up again is marked in the trail by a `started` and a `finished` line (entity `program draft set-up`, `draftSetUp`). A `started` with no `finished` after it is set up again by the next run with a reader, and refused with no reader before any write ("…was being set up again and stopped before it finished…").
+  - Each attempt numbers the replays' run keys (`…-draft-taken-in-<n>`), so each one replays afresh.
+  - The dry run says one line for each case.
+  - New S lines: the field-map replay's launch throws once (as a stopped task would); then with no reader the run is refused with nothing written and one dry-run line; with the reader back, the dry run says it sets the draft up again, and the retry ends with releases 1 and 2.
+  - Mutation 062f9f010b (marker removed): 7 passed, 4 failed. The breaker's case gets stuck again: no refusal with no reader, and the retry never releases.
+- **Results at cd90d252d1:**
+  - Lines S: **11/11**.
+  - Plain image tree: **35/35**.
+  - From nothing image tree: **5/5**.
+  - With Python: **31/31**, from nothing **30/30**.
+  - Refusals: **35/35**.
+  - `check_b104_checkpoint.ts` on a fresh isolated copy at cd90d252d1: **all passed**.
+  - All exit 0.
+- **Breaker r3-m1 minor** (a file that cannot be attached stopped only after the finder replay): fixed by the same stop in dd51b5afad. The message names the file once.
+- **Reviewer's process point:** comment 7860501709 asks for this diff-only round, but it does not carry the literal `Lead allows round 3:` line (REVIEW.md §6). This is left for the Lead to confirm.
+
 **Which staging state the proof covers (Lead 21, comment 7860358509).** Every check above loads "staging's content as it stands" with the six loaded **where a reader is installed**: the library holds the Visitor visa's forms and irm0002e, and the Visitor visa's draft has its forms. Staging's image has never had Python. If the six were loaded on staging without a reader, the state is different. The image-tree check with the six also loaded without Python (fa6f4adbaa, a probe for that run only) shows it:
 - the six's load stops at its first program;
 - the streams still release;

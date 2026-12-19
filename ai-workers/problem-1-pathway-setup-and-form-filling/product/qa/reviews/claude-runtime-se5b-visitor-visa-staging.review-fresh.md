@@ -101,3 +101,49 @@ No.
 Nothing in this diff loosens a rule. It does not touch environTripwire, demo-off, deploy or CI. Duties and session checks are unchanged. The guard only refuses more.
 
 Fresh reviewer: Approve fa6f4adbaa544dac8300922d4902183611112760
+
+---
+
+## Round 3 (diff only: `git diff fa6f4adbaa544dac8300922d4902183611112760 e5b1d7af40b9ad5e3df8879eba5de0b3c7adc066`)
+
+Fresh reviewer: Changes e5b1d7af40b9ad5e3df8879eba5de0b3c7adc066
+
+**1 Important, 0 Nit, 0 Pre-existing**
+
+This round is run at Lead 21's request in PR comment 7860501709: "a diff-only review and breaker pass on the new head". The comment does not carry the literal `Lead allows round 3:` line that REVIEW.md §6 names. That is for the Lead to confirm when the line is posted. Nothing outside this diff is raised. Round 2's N1 (the misplaced `undecidedWork` doc comment, `demo.ts:111` vs `:146`) is still there. The new `lackingSources` function now sits between the two, but this is not raised again.
+
+### The three points asked
+- **The demo's six load (no `draft`) behaves exactly as before.** Without `opts.draft`:
+  - `reuse` is null and `had` is null.
+  - `takeIn` receives `sources.filter(official.has)`, the same list in the same order, and makes the same `intake.sample` and `sources.read` calls under the same `timed` labels.
+  - The two run keys are the same strings as before: `sample-six-finder-${c.id}` and `sample-six-drafts-${workspaceId}`.
+  - Builder's own run, not repeated here: the b104 configured checkpoint on an isolated copy (still running when I reviewed).
+- **The reuse path cannot touch another combination or someone else's draft.**
+  - `opts.draft` is only ever `carry.six.combinations[0].id`, the workspace's `vv.single` combination found by `resumeOf`. `resumeOf` runs first and refuses a draft with a release, submission or field-map decision by anyone but the three content staff.
+  - `setUp` reuses the draft only when `opts.only === c.key`, and `onlyOf` has already cut the six to `vv.single`.
+  - The sample-lines stage skips a form that is already on the combination (`demo.ts`, `if (!had || had.status === "RETIRED")`).
+  - The workspace-wide parts of `loadSix` (fillSample, linkSampleGuides, seedReleaseContent) are the same ones the from-nothing path already ran and round 1 accepted.
+  - S (b) proves the five streams and the other five combinations unchanged.
+- **The partial writes when a take-in fails are not acceptable as built.** See Important R3-1.
+
+### What I ran at e5b1d7a (scratch databases on :54329, mine all dropped; never :4400; US$0)
+- `SIX_NO_READER=1 bash tests/check_se5b_image_tree.sh e5b1d7a`: **8 passed, 0 failed, exit 0** (lines S setup, (a), (b) ×3, (c)).
+- Plain image tree: **35 passed, 0 failed, exit 0**. This includes the narrowed failed-reading lines:
+  - a failed earlier reading of another form is no longer refused;
+  - irm0002e's own failed reading is refused, with one dry-run line.
+- A probe for R3-1: the S flow plus one forced take-in refusal, then a plain retry. The script is in my scratchpad and is not committed.
+
+### Finding
+**R3-1. Important: `api/src/demo.ts:471` with `:511`, `:523` and `:706-710`. After one take-in that fails, step e has written the rest of the six's load and used up its replay key. Every later run then fails with 0 releases, so a stopped run is never finished by the next run.**
+- **Bug class:** check after write, plus a reused idempotency key. It is also "a claim the tests do not prove": the PR body (line 37) says "if a file still cannot be attached, step e stops there, in words, and runs no program step", and no check line forces that case.
+- **Why.** When `takeIn` refuses a listed file, `setUp` only records it in `missing`. `loadSix` then goes on through the finder replay (`-draft-taken-in` key), the field-map replay (`sample-six-drafts-<ws>-vv.single-draft-taken-in`), the sample form lines and the client wording. The stop at `:710` comes only after all of that. On the next run:
+  - the missing file is taken in;
+  - `Ai.launch` finds the existing batch under the same key and returns it (`ai.ts`, `if (again) return this.batch(again.id)`), so no saved answer is replayed for the new file;
+  - the program steps then run on a form with no field map.
+- **Failing scenario** (the image tree, the six loaded with no reader, a reader present for step e; `Intake.sample` refuses `imm5257e.pdf` once with "This file could not be added just now"):
+  - Run 1 stops with "its draft lacked 8 of its listed files and 1 could not be attached (imm5257e.pdf …). No program step ran." In the counts (releases/combinations/form lines/program names/audit lines), the form lines went 0 → 7 and the audit lines 253 → 277. Both `…-draft-taken-in` batches exist (finder PARTIAL, drafts COMPLETED).
+  - Run 2, with the intake back to normal, gives `ERR Visitor visa has 0 releases … IMM 5257: No form fields mapped yet …`. There are 0 field-map drafts for imm5257e.pdf and no release.
+  - Every later run sees no lacking file, carries on from the draft, and fails the same way. The draft is stuck until a person maps IMM 5257 by hand.
+- **Fix.** Make the stop happen where the ruling says, "it stops there in words and runs no later step": when `opts.draft` is set and `takeIn` returns a refusal for a listed file, throw from `setUp` straight away. The finder replay, the field-map replay and the sample lines then do not run, and no run key is used up. Alternatively, derive both replay keys from the set of attached files (for example, a hash of their SHA-256 values), so a retry that adds a file starts a new replay. Then add a check line, with a pass and a fail: one forced take-in refusal stops step e with no program step run, and a plain retry ends with releases 1 and 2.
+
+Fresh reviewer: Changes e5b1d7af40b9ad5e3df8879eba5de0b3c7adc066
