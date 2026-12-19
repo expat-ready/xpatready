@@ -217,13 +217,13 @@ try {
   ok("GJ12 S6: the spouse uploads again with the page's file chooser: the line shows Received on both sides with the new file; the reason is gone from their page",
     secondUp && receivedAgain && clientWords === "Received" && ((await row.textContent()) ?? "").includes("passport-sharper.pdf") && !(await clientLine.locator("[data-link-line-ask]").count()) && !!second, { secondUp, receivedAgain, clientWords, state: lineState(lineId) });
   // The acknowledgement and the task come from the outbox sweep (every minute): read until there, at most 3 minutes.
-  const ack = await readMail(ACK_SUBJECT, 180_000, acksBefore + 1);
+  const ack = await readMail(ACK_SUBJECT, secondUp ? 180_000 : 5_000, acksBefore + 1);   // no second file: no long wait
   const ackOf2 = second ? sql(`select count(*) from msg_outbox where address = '${ADDRESS}' and idempotency_key = 'case.document.received:${second}'`) : null;
   ok("GJ12 S6: the acknowledgement \"We received your document\" for the second file is in the spouse's inbox, naming the line", ack.n === acksBefore + 1 && ack.text.includes(`Received: ${label}`) && ackOf2 === "1", { ackOf2, ack: ack.text.slice(0, 240) });
   await openTab("submission", "[data-record-tasks]");
   const task = staff.locator("[data-record-task]").filter({ hasText: `Review ${label}` });
   let hasTask = await task.first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
-  for (let i = 0; i < 12 && !hasTask; i++) { await wait(5_000); await openTab("submission", "[data-record-tasks]"); hasTask = await task.first().waitFor({ timeout: 5_000 }).then(() => true, () => false); }
+  for (let i = 0; i < (secondUp ? 12 : 0) && !hasTask; i++) { await wait(5_000); await openTab("submission", "[data-record-tasks]"); hasTask = await task.first().waitFor({ timeout: 5_000 }).then(() => true, () => false); }
   await shot(staff, "s6-review-task");
   const taskOf2 = second ? sql(`select count(*) from plat_task where host_type = 'case' and host_id = '${caseId}' and source_key = 'doc.received:${second}'`) : null;
   ok(`GJ12 S6: the officer's review task "Review ${label}" for the second file is on the case's Tasks panel`, hasTask && taskOf2 === "1", { taskOf2, tasks: await staff.locator("[data-record-task]").allInnerTexts().catch(() => []) });
@@ -232,7 +232,7 @@ try {
   // Accept is offered once the file's virus check passed (AG9-REJECT review I-1): the officer opens the line's menu again until it is.
   const acceptedBefore = audit(lineId, "accepted");
   let offered = false;
-  for (let i = 0; i < 24 && !offered; i++) {
+  for (let i = 0; i < 24 && !offered && lineState(lineId) === "received"; i++) {   // only a Received file waits for its virus check
     await openTab("documents", "[data-documents-panel]");
     if (!(await doing("S7", () => row.locator("[data-line-menu]").click({ timeout: 10_000 })))) break;
     offered = await staff.locator('[data-action="accept"]').waitFor({ timeout: 2_000 }).then(() => true, () => false);
