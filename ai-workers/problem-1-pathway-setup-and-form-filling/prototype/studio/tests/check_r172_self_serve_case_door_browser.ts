@@ -159,7 +159,7 @@ try {
   await p.screenshot({ path: join(SHOTS, "upload-received@1440.png") });
   ok("R1.72 S1: no page error", errs.length === 0, errs);
   await ctx.close();
-} finally { await browser.close(); }
+} catch (e) { ok("R1.72 S1: the browser journey runs to its end", false, (e as Error).message.split("\n")[0]); } finally { await browser.close(); }
 
 // ------------------------------------------------------------------------------------------- S2 (API)
 const none = (q: string) => sql(q) === "0";
