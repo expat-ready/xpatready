@@ -31,10 +31,20 @@ export type CustomerInput = z.infer<typeof CustomerInput>;
 export const TrialCheckoutInput = z.strictObject({
   firmId: FirmId, customerId: CustomerId, priceId: PriceId, trialDays: z.number().int().min(1).max(90),
   successUrl: z.url(), cancelUrl: z.url(),
+  /** TRIAL-START: how many trial Checkouts the firm's customer already had. It is part of the idempotency key, so an
+   *  expired session is replaced by a new one while a double click (the same count, the same days) makes one. */
+  attempt: z.number().int().min(0).max(1000).default(0),
 });
-export type TrialCheckoutInput = z.infer<typeof TrialCheckoutInput>;
+export type TrialCheckoutInput = z.input<typeof TrialCheckoutInput>;
 export const TrialCheckout = z.strictObject({ sessionId: z.string().regex(/^cs_[A-Za-z0-9_]{1,300}$/), url: z.url() });
 export type TrialCheckout = z.infer<typeof TrialCheckout>;
+/** TRIAL-START: one of the customer's trial Checkouts (subscription mode) as Stripe has it now; only an open one has a url. */
+export const TrialCheckoutState = z.strictObject({ sessionId: z.string().regex(/^cs_[A-Za-z0-9_]{1,300}$/), status: z.enum(["open", "complete", "expired"]), url: z.url().nullable() });
+export type TrialCheckoutState = z.infer<typeof TrialCheckoutState>;
+/** The idempotency key of a trial Checkout: the firm, the price, the attempt and the days (one key, one set of parameters). */
+export const trialCheckoutKey = (c: { firmId: string; priceId: string; attempt?: number; trialDays: number }) => `pf5-trial-${c.firmId.toLowerCase()}-${c.priceId}-${c.attempt ?? 0}-${c.trialDays}`;
+/** TRIAL-START: the stand-in's price for a plan with no Stripe price (a local server with no Stripe key only). */
+export const standInPrice = (planCode: string) => PriceId.parse(`price_standin${planCode.replace(/[^A-Za-z0-9]/g, "")}`);
 
 export const SubscriptionId = z.string().regex(/^sub_[A-Za-z0-9]{1,200}$/, "a Stripe subscription id");
 export const InvoiceId = z.string().regex(/^in_[A-Za-z0-9]{1,200}$/, "a Stripe invoice id");
@@ -107,6 +117,8 @@ export interface BillingPort {
   ensureCustomer(input: CustomerInput): Promise<{ customerId: string }>;
   /** A Checkout session that starts the trial with no card; the same firm and price give the same session. */
   startTrialCheckout(input: TrialCheckoutInput): Promise<TrialCheckout>;
+  /** TRIAL-START: the customer's trial Checkouts (subscription mode), newest first, each with its status. */
+  trialCheckouts(customerId: string): Promise<TrialCheckoutState[]>;
   /** The event in a webhook's raw body, after its signature is checked (BillingSignatureError otherwise). No network. */
   readEvent(rawBody: string, signature: string | undefined): BillingEvent;
   /** An event read again by id (a stored receipt whose handling did not finish). */
@@ -137,7 +149,7 @@ export const PORTAL_FEATURES = {
 export const standInCustomer = (firmId: string) => CustomerId.parse(`cus_standin${FirmId.parse(firmId).replace(/-/g, "").toLowerCase()}`);
 
 /** What the fake keeps of one Checkout session: the parameters Stripe would receive. */
-export type FakeCheckout = TrialCheckout & { input: TrialCheckoutInput; paymentMethodCollection: "if_required"; missingPaymentMethod: "pause" };
+export type FakeCheckout = TrialCheckout & { input: z.output<typeof TrialCheckoutInput>; paymentMethodCollection: "if_required"; missingPaymentMethod: "pause"; status: "open" | "complete" | "expired" };
 
 export type FakeBilling = BillingPort & {
   readonly customers: ReadonlyArray<CustomerInput & { customerId: string }>;
@@ -151,12 +163,14 @@ export type FakeBilling = BillingPort & {
   sign(rawBody: string, at?: Date): string;
   /** How many calls reached the fake (each idempotent repeat counted). */
   readonly calls: number;
+  /** TRIAL-START: Stripe's side of a trial Checkout, set by the test or the stand-in: it expired (24 hours) or completed. */
+  settleCheckout(sessionId: string, status: "complete" | "expired"): void;
 };
 
 /** The fake: validates like the real adapter, keeps its customers and sessions in memory, and fails when `failOn` names
  *  the call. Ids are counters (`cus_fake000001`), so a run is deterministic. */
 type Call = Exclude<keyof BillingPort, "readEvent">;
-export function fakeBilling(opts: { prices?: BillingPrice[]; failOn?: (call: Call) => boolean; now?: () => Date } = {}): FakeBilling {
+export function fakeBilling(opts: { prices?: BillingPrice[]; failOn?: (call: Call) => boolean; now?: () => Date; standInPrices?: boolean } = {}): FakeBilling {
   const prices = (opts.prices ?? []).map((p) => BillingPrice.parse(p));
   const customers: (CustomerInput & { customerId: string })[] = [];
   const checkouts: FakeCheckout[] = [];
@@ -184,13 +198,19 @@ export function fakeBilling(opts: { prices?: BillingPrice[]; failOn?: (call: Cal
       gate("startTrialCheckout");
       const c = TrialCheckoutInput.parse(input);
       if (!customers.some((x) => x.customerId === c.customerId)) throw new Error(`no such customer: ${c.customerId}`);
-      if (!prices.some((p) => p.id === c.priceId && p.active)) throw new Error(`no such active price: ${c.priceId}`);
-      const had = checkouts.find((x) => x.input.firmId.toLowerCase() === c.firmId.toLowerCase() && x.input.priceId === c.priceId);
+      if (!prices.some((p) => p.id === c.priceId && p.active) && !(opts.standInPrices && /^price_standin/.test(c.priceId))) throw new Error(`no such active price: ${c.priceId}`);
+      // Like Stripe's idempotency key (trialCheckoutKey): the same key answers the same session, whatever its state now.
+      const had = checkouts.find((x) => trialCheckoutKey(x.input) === trialCheckoutKey(c));
       if (had) return { sessionId: had.sessionId, url: had.url };
       const sessionId = id("cs", checkouts.length + 1);
-      checkouts.push({ sessionId, url: `https://checkout.stripe.com/c/pay/${sessionId}`, input: c, paymentMethodCollection: "if_required", missingPaymentMethod: "pause" });
+      checkouts.push({ sessionId, url: `https://checkout.stripe.com/c/pay/${sessionId}`, input: c, paymentMethodCollection: "if_required", missingPaymentMethod: "pause", status: "open" });
       return { sessionId, url: `https://checkout.stripe.com/c/pay/${sessionId}` };
     },
+    async trialCheckouts(customerId) {
+      gate("trialCheckouts"); const cus = CustomerId.parse(customerId);
+      return checkouts.filter((x) => x.input.customerId === cus).reverse().map((x) => ({ sessionId: x.sessionId, status: x.status, url: x.status === "open" ? x.url : null }));
+    },
+    settleCheckout(sessionId, status) { const c = checkouts.find((x) => x.sessionId === sessionId); if (!c) throw new Error(`no such checkout: ${sessionId}`); c.status = status; },
     readEvent(raw, signature) {
       const m = /^t=(\d+),v1=([0-9a-f]+)$/.exec(signature ?? "");
       if (!m || hash(`fake-whsec.${m[1]}.${raw}`) !== m[2] || Math.abs(now().getTime() / 1000 - Number(m[1])) > 300) throw new BillingSignatureError();

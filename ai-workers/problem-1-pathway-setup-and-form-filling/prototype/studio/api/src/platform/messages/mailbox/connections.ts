@@ -46,6 +46,7 @@ export const FIRM_MAILBOX_KEY = "agent/integration-mail-receive:manage";
 const PURPOSE = "mailbox";
 /** A firm that is serving: trial or paid (as web-address/service.ts's SERVING_STATUSES; break r1 M2). */
 const SERVING = ["TRIAL", "ACTIVE"] as const;
+export const FIRM_NOT_STARTED_WORDS = "Your firm's free trial has not started yet. The Owner can finish it in Settings, Billing.";
 /** The cookie that ties a consent to the browser that started it; sent only to the callback (its Path). One cookie per
  *  consent, named by its state (break r2 n5: two consents started in one browser both finish). */
 export const BROWSER_COOKIE = "xr_mailbox_browser";
@@ -126,6 +127,11 @@ export class MailboxConnections {
   async start(ctx: StaffContext, body: unknown): Promise<{ url: string; browserKey: string }> {
     const { kind } = parseInput(ConnectBody, body ?? {});
     if (kind === "FIRM" && !ctx.keys.includes(FIRM_MAILBOX_KEY)) forbidden("Only an Owner or Admin can connect a firm mailbox. You can connect your own email in My account.");
+    // TRIAL-START (R1.19, QA-1545): a firm that has not started (a self-serve sign-up still PROVISIONING) is told so here,
+    // before anyone is sent to the provider, never "your role can't connect this mailbox". The callback's own check and its
+    // audit reason ("the person or the firm is not active") stay as they are.
+    const firm = await this.d.db.platformFirm.findUnique({ where: { id: ctx.firmId }, select: { status: true } });
+    if (!firm || !(SERVING as readonly string[]).includes(firm.status)) problem(409, "Firm not started", FIRM_NOT_STARTED_WORDS, { code: "FIRM_NOT_STARTED" });
     const { url } = await this.port().authUrl({ firm_id: ctx.firmId, staff_id: ctx.staffId, kind });
     const state = new URL(url).searchParams.get("state");
     if (!state) problem(502, "Not available", "The email provider's page could not be prepared. Try again.", { code: "PROVIDER_ERROR" });

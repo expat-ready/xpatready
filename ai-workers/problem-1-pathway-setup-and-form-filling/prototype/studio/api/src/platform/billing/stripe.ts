@@ -8,7 +8,7 @@ import Stripe from "stripe";
 // Part 2: events are read with the library's own signature check (constructEvent: HMAC SHA-256 over `t.payload`, 300
 // seconds' tolerance, Webhooks.js DEFAULT_TOLERANCE); the portal's one configuration is found by its metadata or made once.
 import { FirmId } from "../../../../ports/audit.ts";
-import { BillingAddress, BillingInvoice, BillingPrice, BillingSignatureError, BillingSubscription, CardCheckoutInput, CustomerId, CustomerInput, InvoiceId, PORTAL_FEATURES, PortalInput, PriceId, SetupIntentId, SubscriptionId, TrialCheckoutInput, eventFacts, type BillingPort } from "../../../../ports/billing.ts";
+import { BillingAddress, BillingInvoice, BillingPrice, BillingSignatureError, BillingSubscription, CardCheckoutInput, CustomerId, CustomerInput, InvoiceId, PORTAL_FEATURES, PortalInput, PriceId, SetupIntentId, SubscriptionId, TrialCheckoutInput, TrialCheckoutState, eventFacts, trialCheckoutKey, type BillingPort } from "../../../../ports/billing.ts";
 
 const idOf = (v: string | { id: string } | null | undefined) => (typeof v === "string" ? v : v?.id ?? null);
 const at = (s: number | null | undefined) => (typeof s === "number" ? new Date(s * 1000) : null);
@@ -127,8 +127,16 @@ export class StripeBilling implements BillingPort {
       automatic_tax: { enabled: true },
       subscription_data: { trial_period_days: c.trialDays, trial_settings: { end_behavior: { missing_payment_method: "pause" } }, metadata: { firm_id: firmId } },
       metadata: { firm_id: firmId }, success_url: c.successUrl, cancel_url: c.cancelUrl,
-    }, { idempotencyKey: `pf5-trial-${firmId}-${c.priceId}` });
+    }, { idempotencyKey: trialCheckoutKey(c) });   // TRIAL-START: the attempt and the days are in the key (one key, one set of parameters)
     if (!s.url) throw new Error("Stripe answered a Checkout session without a url");
     return { sessionId: s.id, url: s.url };
+  }
+
+  /** TRIAL-START: the customer's Checkout Sessions in subscription mode (Stripe lists them newest first; a firm has a few).
+   *  Stripe API reference, "List all Checkout Sessions" (customer filter; status open, complete or expired), read 19 Dec 2026. */
+  async trialCheckouts(customerId: string) {
+    const list = await this.stripe.checkout.sessions.list({ customer: CustomerId.parse(customerId), limit: 100 });
+    return list.data.filter((x) => x.mode === "subscription" && x.status !== null)
+      .map((x) => TrialCheckoutState.parse({ sessionId: x.id, status: x.status, url: x.status === "open" ? x.url : null }));
   }
 }

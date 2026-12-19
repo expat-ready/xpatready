@@ -2,6 +2,14 @@ Title: runtime: R1.19 TRIAL-START — a self-serve firm finishes starting its fr
 
 No migration. No firm status rule changes (no `FIRM_MOVES`, no serving-status list, no status set by hand): the webhook stays the one move from `PROVISIONING` to `TRIAL`.
 
+
+## Second PR on this branch (19 Dec)
+The first PR of this branch (https://github.com/expat-ready/xpatready/pull/7883) held only this plan. The opener App opened it ready, not as a draft, and it merged by itself at 04:49 UTC. My `convert_to_draft` call was refused by P-911 before that (quoted on #7883). The branch was then started again from main 59e64d1878 with the code, so this PR is the build. It opens as a draft because it holds app code.
+
+## Lead 21's additions (19 Dec)
+* **Price ids nulled by `20261217130100_shared__pricing_apply_bands`:** as ruled, the lookup key in `stripe-setup.ts` moves to `xr-plan-<code>-<interval>-v2`. `check_pf16_stripe_setup.ts` shows, on the fake, that an account holding v1 prices gets new v2 prices at the plan amounts, and that the old ids are never used.
+* **No price on the server:** the door answers 503 `TRIAL_NOT_SET_UP` "Trials are not set up on this server yet. Nothing was changed.", raises one `billing_not_set_up` alert (rule, firm id, plan code only), and never sends the person to an empty page.
+
 ## What and why
 QA-1545 (Critical), found 19 Dec on staging by the founder and proven in the code by Lead 21 (brief `product/night/briefs/2026-12-19-18.md`):
 * Sign-up makes the firm `PROVISIONING` (`api/src/platform/firms/signup.ts`). The only move to `TRIAL` is the webhook of a finished no-card trial Checkout (`billing/webhook.ts` `refresh`).

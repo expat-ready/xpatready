@@ -30,6 +30,7 @@ import { writeMoneyKeysGranted } from "../identity/money-line.ts";
 import { emailOf } from "../identity/service.ts";
 import { currentVersions } from "../terms/service.ts";
 import type { SignUpIdentity } from "./signup-identity.ts";
+import { trialCheckout, type TrialPlan } from "../billing/trial.ts";
 import { SIGNUP_LINK_USE } from "./signup-link.bypass.ts";
 import { CLOSED_SINCE, NOT_OPEN, openForSignUp } from "../countries/service.ts";
 
@@ -415,18 +416,10 @@ export class FirmSignUp {
     } catch (e) { console.warn(`[sign-up] set-password link not sent: ${e instanceof Error ? e.name : "error"}`); return null; }
   }
 
-  /** The Stripe customer and the no-card trial's Checkout (after the firm's commit; a failure leaves the firm setting up). */
-  private async startTrial(firm: { id: string; operatingName: string; contactEmail: string }, subId: string, plan: { stripeMonthlyPrice: string | null; stripeYearlyPrice: string | null; trialDays: number }, period: "MONTHLY" | "YEARLY") {
-    const priceId = period === "YEARLY" ? plan.stripeYearlyPrice : plan.stripeMonthlyPrice;
-    if (!priceId) return null;
-    // The customer we stored wins: Stripe keeps an idempotency key about 24 hours only (review minor).
-    const had = (await this.db.platformSubscription.findFirst({ where: firmScope(firm.id, { id: subId }), select: { stripeCustomerId: true } }))?.stripeCustomerId;
-    const customerId = had ?? (await this.ports.billing.ensureCustomer({ firmId: firm.id, email: firm.contactEmail, name: firm.operatingName })).customerId;
-    if (!had) await this.db.$transaction(async (tx) => {
-      await tx.platformSubscription.updateMany({ where: firmScope(firm.id, { id: subId, stripeCustomerId: null }), data: { stripeCustomerId: customerId } });
-      await this.ports.audit.record(tx, { firmId: firm.id, actor: ACTOR, action: "platform.subscription.customer_linked", entity: "platform_subscription", entityKey: subId, summary: "The firm's billing customer was created", detail: { customerId }, before: { stripeCustomerId: null }, after: { stripeCustomerId: customerId } });
-    });
-    return this.ports.billing.startTrialCheckout({ firmId: firm.id, customerId, priceId, trialDays: plan.trialDays, successUrl: `${this.ports.appUrl}/sign-up/trial-started`, cancelUrl: `${this.ports.appUrl}/sign-up/trial` });
+  /** The Stripe customer and the no-card trial's Checkout (after the firm's commit; a failure leaves the firm setting up).
+   *  TRIAL-START: billing/trial.ts's one function, which the firm's own "Finish starting your free trial" also calls. */
+  private startTrial(firm: { id: string; operatingName: string; contactEmail: string }, subId: string, plan: TrialPlan & { trialDays: number }, period: "MONTHLY" | "YEARLY") {
+    return trialCheckout(this.db, this.ports, { firm, subId, plan, period, trialDays: plan.trialDays, actor: ACTOR });
   }
 
   /** Removes the expired pending sign-ups (used or not). */

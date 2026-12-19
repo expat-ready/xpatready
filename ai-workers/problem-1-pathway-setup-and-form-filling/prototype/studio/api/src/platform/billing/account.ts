@@ -17,6 +17,8 @@ import { firmScope } from "../firm-scope.ts";
 import { parseInput } from "../http/input.ts";
 import type { StaffContext } from "../identity/keys.ts";
 import { TaxNumbers, taxNumbersView, taxOf, type TaxNumbersInput } from "./tax-numbers.ts";
+import { trialCheckout, trialPrice } from "./trial.ts";
+import { currentAlerts } from "../observability/alerts.ts";
 import { ADDRESS_NEEDED, type BillingPorts } from "./webhook.ts";
 
 export const DELETION_DAYS = 90;
@@ -41,6 +43,17 @@ const STAYS: Record<string, string> = { ACTIVE: "Your plan stays active.", OVERD
 export const notConnectedWords = (status: string) => `Card payments are not set up for this firm yet. ${STAYS[status] ?? "Nothing on your plan was changed."}`;
 const notConnected = (status: string) => problem(409, "NO_BILLING_ACCOUNT", "Card payments are not set up yet", notConnectedWords(status));
 export const ENDED_WORDS = "This firm's plan has ended, so it has no card payments to manage.";   // break m2
+// TRIAL-START (R1.19, QA-1545): the words of POST billing/start-trial (billing-contract.ts shows the same).
+export const TRIAL_WORDS = {
+  started: "Your free trial has already started.",
+  passed: "Your free trial's dates have passed. Ask us through Help (the ? at the top of the page).",
+  notSetUp: "Trials are not set up on this server yet. Nothing was changed.",
+} as const;
+const DAY_MS = 86_400_000;
+/** The trial days left to the stored end, rounded up (a part day counts); 0 when the end has passed. */
+export const trialDaysLeft = (trialEndsAt: Date | null, now: Date) => trialEndsAt ? Math.max(0, Math.ceil((trialEndsAt.getTime() - now.getTime()) / DAY_MS)) : 0;
+/** A firm that signed up and has not finished starting its trial: the door's own test (and the view's `trialToStart`). */
+const trialPending = (firmStatus: string, sub: { status: string; stripeSubscriptionId: string | null }) => firmStatus === "PROVISIONING" && sub.status === "TRIAL" && !sub.stripeSubscriptionId;
 type SubRow = { id: string; firmId: string; status: string; stripeCustomerId: string | null };
 
 export class BillingAccount {
@@ -120,6 +133,8 @@ export class BillingAccount {
       // Break M1: whether the plan is billed through a Stripe subscription. Without one a saved card has nothing to pay,
       // so the page never waits for Stripe to confirm it.
       onStripe: !!sub.stripeSubscriptionId,
+      // TRIAL-START: the firm signed up and its trial is not started yet (the page's "Finish starting your free trial").
+      trialToStart: trialPending(firm.status, sub), trialDaysLeft: trialDaysLeft(sub.trialEndsAt, now),
     };
   }
 
@@ -157,6 +172,28 @@ export class BillingAccount {
 
   /** SA4-TAXNUM: the firm's GST/HST and QST numbers, or its "not registered" (tax-numbers.ts). */
   setTaxNumbers(s: StaffContext, body: TaxNumbersInput) { return new TaxNumbers(this.db, this.ports).set(s, body); }
+
+  /** TRIAL-START (R1.19, QA-1545): POST billing/start-trial. Only a PROVISIONING firm whose current subscription is a TRIAL
+   *  with no Stripe subscription; the stored plan and period, the days left to the stored end (never a fresh trial), through
+   *  trial.ts's one function (an open Checkout is used again). Answers the Checkout's address (`standIn` on the stand-in).
+   *  No status is set here: the webhook of the finished Checkout moves the firm (webhook.ts refresh). */
+  async startTrial(s: StaffContext) {
+    const firm = await this.db.platformFirm.findUniqueOrThrow({ where: { id: s.firmId }, select: { id: true, status: true, operatingName: true, contactEmail: true } });
+    const sub = await this.current(s.firmId);
+    if (!trialPending(firm.status, sub)) throw problem(409, "TRIAL_ALREADY_STARTED", "Your trial has started", TRIAL_WORDS.started);
+    const days = trialDaysLeft(sub.trialEndsAt, this.ports.clock.now());
+    if (days < 1) throw problem(409, "TRIAL_DATES_PASSED", "The trial's dates have passed", TRIAL_WORDS.passed);
+    const period = sub.billingPeriod;
+    // Lead 21 (19 Dec): no price for the plan here (migration 20261217130100 cleared them; stripe-setup.ts writes them back)
+    // is said in plain words, raises an alert for us, and never sends the person to an empty page.
+    if (this.ports.notReady || !trialPrice(this.ports, sub.plan, period)) {
+      await currentAlerts().raise("billing_not_set_up", { rule: "TRIAL-START.no-price", firmId: s.firmId, entity: "platform_plan", entityKey: sub.plan.code }).catch(() => undefined);
+      throw problem(503, "TRIAL_NOT_SET_UP", "Trials are not set up here", TRIAL_WORDS.notSetUp);
+    }
+    const out = await trialCheckout(this.db, this.ports, { firm, subId: sub.id, plan: sub.plan, period, trialDays: days, actor: `staff:${s.staffId}` }).catch(() => { throw unavailable(); });
+    if (!out) throw problem(503, "TRIAL_NOT_SET_UP", "Trials are not set up here", TRIAL_WORDS.notSetUp);
+    return { url: out.url, ...(this.ports.standIn ? { standIn: true, sessionId: out.sessionId } : {}) };
+  }
 
   async card(s: StaffContext) {
     const customerId = await this.customerFor(s);

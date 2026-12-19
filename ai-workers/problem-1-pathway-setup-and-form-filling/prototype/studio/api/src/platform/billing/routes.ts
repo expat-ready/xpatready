@@ -83,6 +83,10 @@ export class BillingController {
   @Post("billing/checkout") @HttpCode(200) @HoldOpen() @PermissionKeys("agent/subscription:update-card")
   checkout(@Req() r: R) { return this.a.card(staffOf(r)); }
 
+  /** TRIAL-START (R1.19, QA-1545): a self-serve firm finishes starting its no-card trial (the card door's key: Owner, Admin). */
+  @Post("billing/start-trial") @HttpCode(200) @HoldOpen() @PermissionKeys("agent/subscription:update-card")
+  startTrial(@Req() r: R) { return this.a.startTrial(staffOf(r)); }
+
   @Post("billing/portal") @HttpCode(200) @HoldOpen() @PermissionKeys("agent/subscription:cancel")
   portal(@Req() r: R) { return this.a.portal(staffOf(r)); }
 }
