@@ -94,3 +94,8 @@ Round 2 (diff since 420f55b5e7): Approve e4369f628d, 1 Nit (fixed in efdcb00f94,
 * This branch carries #7786 (UI-4b) at b6943ef2c5, plus its three small review fixes (3125b7aee3: a header link closes the open drawer, and two PR-body wording fixes). It also carries #7779 (UI-10, the tab row) at 9520afcb27, and main.
 * Resolved with UI-10: `check_tab_row.ts` and `check_pf31_multitab_browser.ts` take UI-10's rewritten checks. In TAB-ROW, R1, R2 (the Ctrl-click on Calendar) and P1 (390) read and open My account's entries through the user menu (`shell.openUserMenu` / `shell.openAccountSection`). PF-31's T7 no longer goes through My account, so it needs nothing. `frame.tsx` and `menu-drawer.tsx` merged without conflicts, and keep the user menu, UI-4b's drawer rules and UI-3a's shown-tab rule.
 * Review: a fresh diff-only reviewer reads this branch's own difference. Its `Reviewer: Approve` line is posted only once #7786 and #7779 have both merged, because this branch carries their code (the tech lead).
+* Two checks were red on the merged head and are fixed (19 Dec, 14:3x IST):
+  * TAB-ROW P1 (390): a page still mounting from the last click drew the header again and closed the open user menu. `shell.openAccountSection` now reopens the menu, at most twice, as a person would.
+  * UI-1b C3 (390): UI-10's tab row now sits under the header while a settings page shows, so the crumb row is measured from the row's foot.
+  * On a fresh copy: TAB-ROW 69/69, UI-1b 47/47. On the merged head: CLUSTER-A 31/31, CORP-HIDE-RETAIL 39/39, NAV-HOME-FIX 35/35, PF-31 78/78, PF-6a 52/52, PL-11 250/250, UI-3a 27/27, UI-3b 37/37, UI-4b header 33/33, FILM firm pages 24/24.
+  * Main at b8f2f90277 (#7786 merged) joined without conflicts or file changes.
