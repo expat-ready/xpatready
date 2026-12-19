@@ -91,3 +91,7 @@ Cost: US$0 (live AI off).
 Docs read: none (no new library API; lucide-react icons already used, `inert` is the DOM's own property)
 
 Breaker: yes (keyboard, focus return, drawer at 390), with the fresh reviewer.
+
+## Merge queue on d12d7aa773: `shard (45)` red, fixed
+* Mergify tested this PR alone on main and `check_ui_a2_tasks_pill_browser.ts` (UI-SHELL-A2, merged to main after this PR's last main merge) failed T2/T3 at 390: it read the Tasks pill in the side menu, which below 768 px is now the phone drawer's content (UI-4b), closed until opened.
+* Fixed: main merged in (no conflict) and the check opens the drawer first at 390 through `shell.openPhoneMenu` (UI-SHELL-TESTS helper). UI-A2 7/7 (T2 PASS, axe 0 at 390), UI-4b header 30/30.
