@@ -376,7 +376,7 @@ try {
   ok("PF-4br 2 W10 pass (fresh break m3): a tab already on the sign-in card takes up C's sign-in made in another tab, with no password",
     await signedInAs(w10.d!, third, 10_000), { card: await w10.d!.locator("[data-sign-in-card]").count(), refresh: refreshes(w10.d!).length });
   await w10.a.clock.fastForward(61 * 60_000);   // A's token runs out, unused, with A's menu still open
-  const pressed = await w10.a.locator('[data-user-menu] [data-sign-out]').click({ timeout: 5_000 }).then(() => true, () => false);
+  const pressed = await w10.a.locator(`${shell.SEL.userMenu} [data-sign-out]`).click({ timeout: 5_000 }).then(() => true, () => false);
   await signedOut(w10.a); await w10.a.waitForTimeout(800);
   ok("PF-4br 2 W10 fail (fresh break M1): A's Sign out on a dormant tab sends no cookie sign-out (POST /session/end) and leaves C's cookie and mark",
     menuRefreshA === 200 && pressed && (await w10.a.locator(OUT).count()) >= 1 && ends(w10.a).length === 0 && (await cookieOf(w10.c)) !== null && (await markOf(w10.b)) === w10.mC, { menuRefreshA, pressed, ends: ends(w10.a).length, cookie: !!(await cookieOf(w10.c)), mark: await markOf(w10.b) });

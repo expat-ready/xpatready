@@ -91,3 +91,29 @@ Verdict: Changes 420f55b5e7837a2f21a6fb8494b450e7cee5b13c
 3. Nit (one fold state for the drawer and the side column): left for a later shell row with break m1 (PR body).
 4. Nit (Owner and Case Officer lists equal): no change here; the rules check U1 covers the key filter, as noted; a role with fewer account keys needs another Sample person (a later row).
 5. Pre-existing (focus on `<body>` after an entry opens a new tab): `workspace.tsx`, UI-10's file; in the PR body.
+
+## Round 2 (420f55b5e7 → e4369f628d)
+Head `e4369f628d15d2531ee49d9ad0f377f1a09db61e`. I read only `git diff 420f55b5e7..e4369f628d` (4 files: `tests/check_pf4br_web_refresh.ts`, `web/src/modules/platform/frame.tsx`, this file, the PR body). Isolated copy `ui3arev2` on :4695 (`AI_LIVE=off PLATFORM_IDENTITY=local`, plus PF-4br's Sample secret-box key), US$0, stopped afterwards; never :4400.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.** Round 1's Important (finding 1) is fixed. Nit 2 is fixed. Nits 3 and 4 and Pre-existing 5 are answered (left for later rows, as the PR body says).
+
+### Round 1's Important (finding 1): fixed
+* **Is it a path a person can take? Yes.** `check_pf4br_web_refresh.ts:346-355`: A signs in and opens the user menu (that counts as use). A's timer refresh runs as A and answers 200. `session.ts:93` only refreshes when `usedAt > issuedAt`. Then C signs in in another tab. After that A does nothing for 61 minutes, so the new token runs out with no refresh, and the menu is still open. A then clicks Sign out (`:379`). This is the order I gave in round 1. Since UI-3a it is the only way to press Sign out on a dormant tab without waking it first: opening the menu later would itself refresh through C's cookie and end A's tab.
+* **Does W10 now prove M1 (the fresh-break rule)? Yes.** The fail assertion now requires `menuRefreshA === 200 && pressed` (`:382`). So a run where Sign out was never pressed, or where A's refresh never ran as A, fails instead of passing quietly. The click is a raw locator click, not `signOutViaUserMenu`, and that is right: if the menu had closed, the click fails (`pressed: false`, so W10 fails), and the check never reopens the menu, which would be a use and would wake the tab. My run on a fresh copy: **40/40**, W10 `{"menuRefreshA":200,"pressed":true,"ends":0,"cookie":true,"mark":"17d58se1tzxc9e"}`. I did not repeat the mutation (`mineCookie = true` in `session.ts:247`), because it needs a web rebuild in the shared worktree. The builder records W10 failing under that mutation (`ends: 1, cookie: false`). That fits the code: without the gate, A's dormant sign-out uses C's cookie (`session.ts:248-250`).
+* Root cause, not symptom: the test now walks the one order that reaches the code M1 fixed. The product code did not change, and needed no change.
+
+### Findings (new, in this diff)
+1. **Nit: repeated selector, against the UI-SHELL-TESTS rule "the shell's moving parts, read in one place".** `tests/check_pf4br_web_refresh.ts:379` writes `'[data-user-menu] [data-sign-out]'` as a literal. The shell helper already exports that selector as `SEL.userMenu` (`tests/lib/shell.cjs:23`). Fix: destructure `SEL` and use `` `${SEL.userMenu} [data-sign-out]` ``. Keep the raw click, for the reason above.
+
+### Rest of the diff
+* `frame.tsx:34,37`: the IR-3 comment is back on the `header-identity` import, and the `nav-group-toggle` line has only its own comment (Nit 2 fixed). Comments only; nothing else changed.
+* PR body: the round-1 answers match this file and the diff. The `guard` note (a network timeout in CI, the local push guard clean) is not something I can re-check from the diff. CI on this head will show it.
+* This file: round 1 is unchanged, and the builder's answers are accurate.
+
+### Journey score
+No screen change since round 1 (the diff is a test, two comments and records), so round 1's journey test stands: **9½/10, pass**.
+
+Verdict: Approve e4369f628d15d2531ee49d9ad0f377f1a09db61e
+
+### Builder's answer (round 2)
+* Nit (literal selector at W10): fixed, `${shell.SEL.userMenu} [data-sign-out]` with the raw click kept; PF-4br 40/40 (`pressed: true, ends: 0`).
