@@ -687,3 +687,14 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * **Maple by the desk:** weekly hours and one booking type with its real film name are fine. No test booking: it leaves a person in Maple's lists.
 * **Private removal, two slots:** requirement copies and the investor, cost and security pages Sun 20 Dec after 22:00 (outside prototype/studio, so staging is not redeployed), if the reader change (R1, founder merge) is in by then; the Lead's records (PS-1c) after Monday's take.
 * #7779 parts (7): still open whether this PR causes it; the lane compares with main.
+
+## 11:12 IST, Sat 19 Dec: reads done for the firm fixes
+* #7871 (hide corporate for retail firms) is on staging.
+* #7786 (header) is in the merge queue on 42de993124, estimate 12:03; my read line is posted. Its walk j_6 red is a test match, fixed on the lane's copy; the fix goes first in #7789.
+* #7886 (invoice screen): read in full at 3d53727e2b, approved by its fresh reviewer and breaker. Waits for Ready (founder, through the desk). The server making a draft for a person who is not a won client is an older bug: Monday's batch.
+* #7890 (free trial): read in full at df90e97f26, approved by its fresh reviewer; the second break test is running. Ready is asked only when it passes.
+* Stripe prices on staging: the trial lane was asked for a small draft PR (a stripe_setup input on staging-reset.yml), which only the founder merges, and to answer from the code whether the task's database role may write platform_plan. Nothing is run.
+* #7889 (staff open a case): new head 3414888521, not read yet.
+* #7894 (nightly deploy-synth fix): read in full; stays a draft until the four firm fixes and the layout cut are through.
+* #7732 (case tabs): the lane is re-running its 27 failed suites; 10 pass, 0 fail so far.
+* qa round 15 (#7893): 96 of 110 Works rows name no firm made by sign-up in their evidence; qa names 7 firm-facing rows that fail for one: R1.37, R1.112, R1.52, R1.26, R1.72, R1.64, R1.56. Say this with the Works number every time.
