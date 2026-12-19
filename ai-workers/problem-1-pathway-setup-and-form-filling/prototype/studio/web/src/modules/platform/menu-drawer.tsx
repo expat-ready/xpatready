@@ -31,15 +31,15 @@ export function useMenuDrawer() {
   const { key } = useLocation();
   const first = React.useRef(true);
   React.useEffect(() => { if (first.current) { first.current = false; return; } setOpen(false); }, [key]);
-  // UI-3a break report M1: a tab hidden with its drawer open (a user-menu entry opens a new workspace tab) closes the drawer,
-  // as MenuRoot closes a menu (PF-31): a hidden tab never keeps the page's scroll lock or makes the shown tab inert.
-  // Adjusted while rendering when the tab's shown state changes (react.dev "You might not need an effect"), not in an effect.
+  // UI-3a break report M1: a tab hidden with its drawer open (a user-menu entry opens a new workspace tab) draws no drawer,
+  // so a hidden tab never keeps the page's scroll lock or makes the shown tab inert. The drawer counts as open only while
+  // its tab is shown (`open` below), rather than being closed when the tab hides: the workspace can mark the tab hidden for
+  // an instant while it sets up after a page loads, and closing then undid a tap on "Open menu" made in that instant.
   const shown = useTabActive();
-  const [wasShown, setWasShown] = React.useState(shown);
-  if (shown !== wasShown) { setWasShown(shown); if (!shown) setOpen(false); }
   // Wider than a phone (the side column is back): the drawer is never left open behind it.
+  const drawn = open && shown;
   React.useEffect(() => {
-    if (!open) return;
+    if (!drawn) return;
     // Focus, if it was in the drawer or on its button (both gone now), goes to the header's first link, the home link
     // (WCAG 2.4.3; break report B4 on a00252d368).
     const wide = window.matchMedia("(min-width: 768px)");
@@ -55,8 +55,8 @@ export function useMenuDrawer() {
     const onResize = () => measure();
     on(); wide.addEventListener("change", on); window.addEventListener("resize", onResize);
     return () => { wide.removeEventListener("change", on); window.removeEventListener("resize", onResize); };
-  }, [open, measure]);
-  return { open, show, below, close, button, id: `menu-drawer${id.replace(/:/g, "")}` };
+  }, [drawn, measure]);
+  return { open: drawn, show, below, close, button, id: `menu-drawer${id.replace(/:/g, "")}` };
 }
 export type MenuDrawerState = ReturnType<typeof useMenuDrawer>;
 

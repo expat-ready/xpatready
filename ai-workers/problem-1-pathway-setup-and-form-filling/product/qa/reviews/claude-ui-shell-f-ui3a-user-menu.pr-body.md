@@ -77,3 +77,15 @@ Round 2 (diff since 420f55b5e7): Approve e4369f628d, 1 Nit (fixed in efdcb00f94,
 
 ## `gates` on efdcb00f94: fixed
 * eslint, 1 finding beyond the baseline: `menu-drawer.tsx:37` "Calling setState synchronously within an effect" (the M1 fix's `useEffect(() => { if (!shown) setOpen(false) })`). Now adjusted while rendering when the tab's shown state changes (react.dev "You might not need an effect"); eslint on the file clean, `tsc -p web` exit 0; UI-3a 27/27 (B-M1 PASS), UI-4b header 30/30, PF-31 76/76.
+
+## Full CI on 1a6f67b33d, the merges, and one drawer fix
+* Red parts this PR caused, because main's suites still read My account or Sign out in their old places. Each now goes through the user menu, using the UI-SHELL-TESTS helpers:
+  * `parts (14)` PF-19ms (fa7addb6db, 46/46).
+  * `parts (21)` PF-4bs3b and `parts (5)` FO-3s5 (32eed2a670, 26/26 and 25/25).
+  * `parts (11)` BK-384 N3 (2b57368389, 35/35).
+  * `parts (24)` DEMO-LINK (3b7561869f, 10/10).
+  * `parts (23)` TAB-ROW and FILM-FIRM-PAGES (ae57ad24d3, 25/25 and 24/24).
+* `parts (16)`: main moved it. CL-A came with #7858 after this branch's last main merge; it now signs out through the user menu (d07f28acee, 31/31).
+* GitHub showed a conflict in `frame.tsx` with main's UI-3b. As the tech lead asked, this branch is built on #7786's merged heads (b0c34f6ce1, 42de993124, 583564a0dc), and `frame.tsx` keeps the user menu with main's side menu on every page.
+* **Drawer fix found by CORP-HIDE-RETAIL (new on main) at 390:** this PR's breaker-M1 fix closed the drawer whenever its workspace tab was marked hidden. The workspace does that for an instant while it sets up after a page loads, so a tap on "Open menu" in that instant was undone (the check timed out waiting for the menu). Now the drawer counts as open only while its tab is shown (`menu-drawer.tsx`). A hidden tab still draws no drawer and holds no scroll lock (UI-3a B-M1 still passes), and a brief flip no longer closes it. CORP-HIDE-RETAIL failed before this change and passes 39/39 with it; UI-3a 27/27, UI-4b header 30/30, eslint clean, no new type errors.
+* Runs on the merged copy (on 42de993124): all 22 changed suites green, among them UI-3a 27/27, PL-11 axe 250/250, CL-A 31/31, UI-3b 37/37, NAV-HOME-FIX 35, UI-1b 47/47, PF-4br 40/40 and QA-1302 32/32.
