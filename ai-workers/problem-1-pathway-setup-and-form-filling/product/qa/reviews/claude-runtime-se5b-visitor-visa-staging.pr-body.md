@@ -4,7 +4,7 @@ Title: runtime: SE-5b — the staging reset loads the Visitor visa program (rele
 
 **What staging can and cannot do after this PR (Lead 21's ruling, said plainly).** On staging a firm's staff can open a Visitor visa case and answer its questions. **Its forms cannot be filled, and a PDF upload is refused ("This PDF could not be checked just now").** Both need Python, which the staging image does not have: `fill.ts` and `case-checklist.ts`. So on staging, Done when 2 ends at the case and its questions.
 
-**The reading of IRM 0002 on staging (Lead 21's ruling on this PR, narrower option 3).** Step 030 reads IRM 0002's official file, `irm0002e.pdf`; it was step e's only Python call. Python is not added to the image: `environTripwire` (`api/src/platform/secret-box/stores.ts`) is not loosened. Instead:
+**The reading of IRM 0002 on staging (Lead 21's ruling on this PR, narrower option 3).** Step 030 reads IRM 0002's official file, `irm0002e.pdf`. When step e carries on from the six's draft and the library holds that file, this is step e's only Python call. Every other path that would start the reader with none installed is refused before any write (`storedReadingProblem`, see the answers to the fresh review and the breaker). Python is not added to the image: `environTripwire` (`api/src/platform/secret-box/stores.ts`) is not loosened. Instead:
 - When step e (`Demo.loadProgramOnly`) runs and no form reader is installed, step 030 takes the reading already committed for that file, `prototype/p1/inventory/irm0002e.inventory.json` (`Sources.readCheckedInventory`). This goes only through the step's own context (`CheckpointContext.storedReading`, set only there).
 - It does this only when the SHA-256 of the official file on disk, the committed reading's summary and the attachment are all equal. Otherwise step e stops with a worded line and writes nothing. This is checked in `loadProgramOnly` before any write, and again in the service.
 - Where the reader is installed, it runs as always: if it fails, nothing falls back to the stored reading.
@@ -93,5 +93,17 @@ Not in this PR: 5a, 5c, any workflow file, any deploy, any staging run (the run 
 - Nit 1 (the header said a drafted client wording makes step e refuse): fixed in fa6df70386.
 - Nit 2 (`loadProgram`'s comment sat above `refusalWords`): fixed in fa6df70386.
 - Nit 3 (the attachment SHA-256 check in `readCheckedInventory` comes after step 030's attach): kept. It cannot be reached today, because the attachment is the official file itself, whose SHA-256 the pre-check has already compared. It stays as a second guard in the service, and the step writes nothing past it.
+
+**Breaker on df0219702e2858e2a5513df1089a6acf5855300c (Changes; report `break-report-r3.md`), answered once:**
+- M1 (from an empty workspace with no reader, step e writes part of the program, then fails): this is the fresh review's Important 1, fixed in fa6df70386. That refusal now lives in `storedReadingProblem` (8af473a609).
+- M2 (if a reading failed before, every later run with no reader starts the reader again and writes part of the program): fixed in 8af473a609. With no reader installed, `Demo.storedReadingProblem` names what would start the reader anyway, and step e refuses before any write, in words. The dry run says the same. The three cases:
+  - the Visitor visa is not here (loading it from nothing reads its forms);
+  - the library does not hold irm0002e's official file (the intake would read it; this is also m4);
+  - one of its files has a reading that failed before (the replayed AI draft would read it again).
+  It does not take the stored reading for a failed reading, because the ruling allows no fallback. A person reads the file where a reader is installed, then runs step e again. Tests (no-Python image tree): a failed earlier reading is refused with nothing written, and the dry run says so; a library without the file is refused with nothing written.
+- m1 (a committed reading that is not valid JSON gave a bare parser error) and m2 (empty `fields` or `groups` were accepted): fixed in 8af473a609 (`checkedInventoryProblem`).
+- m3 (a dangling venv link counts as "no reader"): kept. A reader that cannot start is not installed. The stored reading is still taken only under the checksum check, and the job and audit line say no reader ran.
+- m5 (a person's read on staging turns a good attachment to READ_FAILED): kept as the ruling asks; a person's route is unchanged. Step e then refuses it in words (M2) rather than failing halfway.
+- Results at 8af473a609: the plain image tree **34/34**; `SE5B_FROM_NOTHING=1` image tree **5/5**; with Python the check **31/31** and `SE5B_FROM_NOTHING=1` **30/30**; refusals **35/35**; all exit 0.
 
 **Questions:** none open. The Python question was ruled by Lead 21 on this PR (narrower option 3, above).
