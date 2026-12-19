@@ -70,4 +70,69 @@ From `prototype/studio`:
 
 **Approve.** The default path is unchanged in behaviour. The refusals come first, and I verified that by running it. No session or secret reaches the command line, the logs or the summary. Answers (a) and (b) match the code. m1 to m3 are worth a follow-up, ideally before the first real run, but none breaks a guard.
 
-Reviewer: Approve 7bb055d4609d121b3fd1bbb4a0e5362f4207e0cf
+Round 1 verdict, kept in prose: the reviewer approved `7bb055d4609d121b3fd1bbb4a0e5362f4207e0cf` with m1 to m3 open as follow-ups.
+
+## Round 2 (diff only)
+
+Reviewer: a new Claude session with a fresh context. It did not build this PR or write round 1. I read only `git diff 7bb055d4609d121b3fd1bbb4a0e5362f4207e0cf f1653b91a3beb67aa10e3ce22e22549be296de72` (P-277, round 2 is diff only). Head reviewed: `f1653b91a3beb67aa10e3ce22e22549be296de72`.
+
+**Summary: 0 Important, 3 Nit, 0 Pre-existing.** All three round-1 findings are fixed, and each new test fails on the mutant it guards. This is a risky-path PR (CI or merge rules: a workflow file), so the founder merges it. There is no open Important to resolve first (LR-133).
+
+### What I ran (offline, US$0, nothing on AWS, staging or Stripe)
+
+From `prototype/studio`:
+* `tsx --tsconfig api/tsconfig.json tests/check_staging_reset_refusals.ts`: 35 passed, 0 failed, exit 0.
+* `tsx --tsconfig api/tsconfig.json tests/check_staging_reset_actor.ts`: 35 passed, 0 failed, exit 0.
+* The workflow step "the staging reset as one task": I extracted its run block and ran `bash -n` on it. Exit 0.
+* I then ran the same block with the task script swapped for a fake that prints `INFO`/`stripe set-up:`/`CONFLICT` lines and exits with a code I chose. I tried all 12 combinations: `RESET_STRIPE_SETUP` 0 or 1, `RESET_DRY_RUN` 0 or 1, and exit 0, 1 or 2. The runs used `set -uo pipefail`.
+  * Headers: `### staging-reset (real run)`, `(dry run)`, `### staging-reset: stripe set-up (real run)` and `(dry run)`, each where it should be.
+  * Exit 1 gives the set-up message only when the box is ticked. Otherwise it gives the reset message, unchanged.
+  * Exit 0 and exit 2 are unchanged.
+  * `RESET_STRIPE_SETUP` is in the job env (`staging-reset.yml:55`, `inputs.stripe_setup && '1' || '0'`), so `set -u` cannot trip on it.
+* Mutants. I backed both files up to the scratchpad first, restored them by copy afterwards, and confirmed the restore with `sha256sum -c`. `git status` was clean after.
+  * **m1 mutant:** the `if (args.stripeSetup)` block moved above `stagingResetRefusal` in `tools/staging-reset.ts`. Result: the refusals file fails 1 check (34/35, exit 1). The child refused on its own first (production, then no `DATABASE_URL`), so no network call was made. Its `stripe set-up:` line and the missing `Refused (environment)` line both trip the check.
+  * **m2 mutant:** `if [ "$STRIPE" = 0 ]` changed to `if true` in `tools/staging-reset-task.sh`. Result: the actor file fails both ticked checks (33/35, exit 1). The failure detail's `calls` list shows `secretsmanager get-secret-value`, so the stub's call log really records the call; the check is not passing vacuously.
+
+### Round-1 findings
+
+* **m1: fixed.** `tests/check_staging_reset_refusals.ts:82-91` runs the real `tools/staging-reset.ts` with `--stripe-setup` twice:
+  * production: exit 2 with "Refused (environment)";
+  * not an ECS task: exit 2 with "Refused (account)";
+  * no `stripe set-up:` line in either run.
+  The environment is scrubbed to `PATH` and `HOME`, so no ECS credentials endpoint or database is reached. The fake `sk_test_` key is built with `join`, so no real-looking key sits in the file. This is stronger than the fix round 1 asked for.
+* **m2: fixed.** `tests/check_staging_reset_actor.ts:177-185` runs the job with `RESET_STRIPE_SETUP=1`, once as a dry run and once as a real run. It asserts four things:
+  * no `secretsmanager`/`cognito-idp` call in the stub's log;
+  * no `environment` override;
+  * `--stripe-setup` is on the command;
+  * `--dry-run` is there only on the dry run.
+  An unticked run is also asserted to carry no `--stripe-setup`.
+* **m3: fixed.** `.github/workflows/staging-reset.yml:94` puts "stripe set-up" in the header. `:97-98` gives the ticked run its own exit-1 message, which points at the `stripe set-up:` and `CONFLICT` lines. The reset's message is unchanged otherwise.
+
+**The stub change does not weaken the old checks.**
+* The stub gains one line (`check_staging_reset_actor.ts:140`). It appends `"$1 $2"` to a file and changes neither the output nor the exit status. The stub has no `set -e`, so a false `[ -n … ]` there is harmless.
+* The old check-8 assertions (`:165-175`) are untouched.
+* One small change: the old runs now pass `RESET_STRIPE_SETUP=0` explicitly where it was unset before. The unset default (`${RESET_STRIPE_SETUP:-0}`, `staging-reset-task.sh:32`) is therefore no longer exercised by check 8. The workflow always sets the variable, so this changes no real path. I am not raising it.
+
+**PR body:** the counts (35 and 35), the two new mutation lines and the "Review rounds" block match what I ran and saw. The settings path is corrected to `api/src/platform/config/settings.ts:58`.
+
+### Findings (round 2)
+
+1. **Nit: the exit-1 message claims more than the code guarantees.** `.github/workflows/staging-reset.yml:97`, "platform_plan was not written".
+   * Bug class: misleading operator text.
+   * `applyToPlans` (`api/src/platform/billing/stripe-setup.ts:159`) writes one plan at a time with no transaction. If the second `update` throws (for example `platform_plan_demo_kept_free`), the first plan's ids are already written, and the run still exits 1.
+   * The set-up's own catch line makes the same claim. That line is outside this diff and I am not raising it.
+   * Fix: say "see its last 'stripe set-up:' line for what was written". Or drop the clause.
+2. **Nit: no positive control for the call log.** `tests/check_staging_reset_actor.ts:184`.
+   * Bug class: a test that could pass vacuously.
+   * The ticked checks assert that a call is absent. If the call log ever stopped reaching the stub (for example, the task script starts scrubbing the environment), they would still pass.
+   * The m2 mutant shows the log works today.
+   * Fix: in the unticked check, also assert that `calls` contains `secretsmanager get-secret-value`.
+3. **Nit: the comment names the wrong finding.** `tests/check_staging_reset_actor.ts:177` says "review m1 on #7899". This block fixes m2.
+   * Bug class: a wrong cross-reference.
+   * Fix: change it to "review m2".
+
+Journey test: not applicable. This PR changes no screen; it is a pipeline workflow and offline tests. So there is no journey score for this check.
+
+**Verdict: Approve.** m1 to m3 are fixed and held by tests that fail without the code they guard. The workflow block is valid bash under `set -uo pipefail`. No Important is open. The three Nits can go in a follow-up or in this PR, at the builder's choice.
+
+Reviewer: Approve f1653b91a3beb67aa10e3ce22e22549be296de72
