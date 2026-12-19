@@ -71,6 +71,14 @@ Earlier, on fresh isolated copies, each by its usage line (`run-suites.sh --only
 * At 5bd2e22af1 on a fresh copy: `check_ui4b_header_browser.ts` 30/30, `check_pl11_a11y.ts` 250/250.
 * `wip-cap`: not this lane's (asked on the PR).
 
+## Full CI on c311467ec7, fixed in 04cf1d754e
+Four more checks still read the phone menu as rows above the page; each now reads the drawer, and here is what each proves now:
+* `check_nav_home_fix_browser.ts` §4 at 390: opens the drawer (`waitForStaffMenu`) before reading it; still proves the menu's one /home link is the "Work" heading, current on /home only. 33/33.
+* `check_corp_nav_browser.ts`: `menuReady` opens the drawer below 768 px (it waits for the side column or the menu button, whichever is shown); still proves no Corporate section or Employers link on a plan without it, at 1440 and 375. 44/44.
+* `check_adopt05_nav_shell_browser.ts` at 375: opens the drawer; BR-1 still proves every entry the person may see is there once, in its group's landmark; "each group is one line" (a property of the old rows) becomes "every group of the drawer's menu fits inside the drawer", with no sideways scroll. 43/43.
+* `check_ui1b_crumbs_browser.ts` C3 at 390: "below the menu rows" becomes "under the header with no menu rows above the page" (the drawer is closed there); "Settings" still sits 12 px over the title. 47/47.
+* `check_c95_release_update_browser.ts` failed twice in part 3 on axe `target-size` for `a[href$="#readiness-h"]` (the case page's readiness link, which UI-4b does not touch). It passes on today's main 79ca422458 (65/65) and on this branch merged with that main (65/65); not changed here. Question for the tech lead if it shows again.
+
 ## On the demo
 After merge: http://localhost:4400/home signed in as the Sample firm's Owner, at 1440 and at 390 (open the menu).
 
