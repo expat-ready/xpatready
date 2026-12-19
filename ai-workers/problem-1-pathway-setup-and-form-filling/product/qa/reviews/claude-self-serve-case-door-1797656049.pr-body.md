@@ -44,7 +44,27 @@ Branch note: the lane's brief named two branches (UI-2, UI-3b), both merged. The
 * Not covered by the browser check: an LMIA file opened by an invited person (needs a company with a work location; the door's change is the same helper call). Another firm at the LMIA door is refused by its body check first, so that wall is left to CS-98's suites.
 * Rule 4 is proved by the pure function: no isolated copy runs with a configuration that is not local.
 
-(more to come: changed suites, reviewer, breaker)
+* **Another Sample person can now act:** the Sample Admin (user-F) can now open cases and upload. On main they could not, because their simulated persona had no case duty. Duties now come from live grants, and Admin holds `agent/case:create`, `agent/case:edit` and `agent/document:create` (PF-3's catalogue), as on every other case page (breaker F1, accepted by round 2).
+* **Breaker, permissions** (`screens/SELF-SERVE-CASE-DOOR/break-report.md`, on 4b6b3e780b): **Pass**, no Blocker or Major.
+  * These are refused at all four doors: Read only, Sales / Intake and Billing; a role ended after sign-in; deactivated people; locked firms; another firm's staff (404); a client-login link.
+  * Bad program choices are refused.
+  * Sample user-O and user-R work as before.
+  * **F2 fixed in 3414888521:** a staff row's actor id counts only when it names a Sample person of the same firm. csd1u's cross-firm bridge step now expects 403 in words.
+* **Fresh reviewer:**
+  * **Round 1** (`review.md`, on 4b6b3e780b): Changes requested. **I1:** the CLIENT_KIND_MISMATCH line skipped itself (it looked for a key that does not exist). Fixed in 73e117e6d2: it finds "High-wage position" by label and fails if missing. P1 is the same as F2.
+  * **Round 2** (`review-2.md`): **Approve 30617e41e5**, with 2 Nits:
+    * the shot `upload-received@1440.png` shows the top of the case page (the assertion proves the upload);
+    * this line on user-F, now added.
+  * Their runs on fresh copies: r172 27/27, csd1u 30/30, ij2 32/32, fo98c 38/38, cs98b 49/49, rq03 38/38, ij1 45/45.
+* **Push slip:** 30617e41e5 and its parent were made on a detached HEAD (the shared copy was left at 4b6b3e780b) and never reached GitHub. They are now on the branch as 73e117e6d2 and 3414888521, after the PR-body commit 75f1bd08f5. The app tree at 3414888521 is byte for byte 30617e41e5's (`git diff --stat 30617e41e5 3414888521`: this file only).
+* **`run-suites.sh --changed`** picked 1028 suites (runtime.ts and contracts/runtime.ts are imported widely). 22 ran here with no FAIL before I stopped it; CI's `pr-suites` runs the PR's own selection.
+* **Left for later rows:**
+  * the representative named on a retainer has no check (the code is in `prospect-won.ts` offerOf and `clients.ts`);
+  * an LMIA file opened by an invited person;
+  * no browser walk of the Cases page off a local copy.
+
+## Questions for the tech lead
+1. A person's prospect that names an employer's (Corporate) program: the card shows it fixed and the server now refuses it (CLIENT_KIND_MISMATCH), so the offer is a dead end until it is withdrawn. Rare; a row of its own? My recommendation: let the card offer the person's programs when the offer's program is the wrong kind.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
