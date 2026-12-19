@@ -91,6 +91,8 @@ Stop after 3 tries on any step, then "Question for the tech lead".
   - All exit 0. `check_b104_checkpoint.ts` was not re-run: the change is inside `loadProgramOnly`, which the checkpoint does not call (it passed at cd90d252d1).
 - **What held, per the breaker:** markers in another workspace or for another program are ignored; two stops in a row with and without a reader end at a clean run's exact counts; a crash right after `finished` carries on and releases.
 
+**Diff-only re-check of 5a5e411a73..688f234830: reviewer Approve, breaker Approve** (the r4-M1 scenario with and without a reader, a stop before the take-in, and a release-two carry with a planted marker all held; counts equal a clean run's). One breaker minor is left unchanged so the approved head stays as reviewed: after a stop in a load from nothing, the no-reader refusal says the draft "was being set up again". The Lead decides whether it is worth a code round.
+
 **Which staging state the proof covers (Lead 21, comment 7860358509).** Every check above loads "staging's content as it stands" with the six loaded **where a reader is installed**: the library holds the Visitor visa's forms and irm0002e, and the Visitor visa's draft has its forms. Staging's image has never had Python. If the six were loaded on staging without a reader, the state is different. The image-tree check with the six also loaded without Python (fa6f4adbaa, a probe for that run only) shows it:
 - the six's load stops at its first program;
 - the streams still release;

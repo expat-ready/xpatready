@@ -9,3 +9,6 @@ Reviewer: Changes e5b1d7af40b9ad5e3df8879eba5de0b3c7adc066
 
 Diff-only re-check of 5a5e411 (reviewer Approve, breaker Changes r4-M1; the worse of the two):
 Reviewer: Changes 5a5e411a736c06bcce19cb8056171c9752951f1c
+
+Diff-only re-check of 688f234 (reviewer Approve, breaker Approve with one wording minor; code head, the commits after it are records only):
+Reviewer: Approve 688f234830ee4a7d9262fa7aa4558d2db1e5d8ca
