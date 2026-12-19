@@ -449,3 +449,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7786 (UI-4b): Approve on 5fba15b0; the next push 5bd2e22a changed code and its `types` check is red: fix, then a review of that change only. Its lane also asks for the finish list.
 * https://github.com/expat-ready/xpatready/pull/7779 (UI-10): full run on dd4406e2 red in parts 1, 2, 4, 9; the lane is running the failing suites on plain main to see which are its own (seen: check_bk4a_browser.cjs, check_ui6_case_header_browser.ts).
 * Queue: https://github.com/expat-ready/xpatready/pull/7809 ~05:48, https://github.com/expat-ready/xpatready/pull/7810 ~05:57. Main-smoke on 31b19f3b running. Nightly not started by 05:13.
+
+## 05:31 IST, 19 Dec (Lead 21), check done 05:30
+* **Nightly started 05:15**, running. Main-smoke on 79ca4224 pending.
+* **Merged:** https://github.com/expat-ready/xpatready/pull/7809 05:20, https://github.com/expat-ready/xpatready/pull/7843 05:23 (round 11's description only, no results), https://github.com/expat-ready/xpatready/pull/7810 05:29.
+* **qa round 11:** its machine restarted 05:29 mid-run. The lane was told to keep finished results, re-run only what was cut off, and put the report on a new branch claude/qa-after-merge-20261219-r11b. 7809 and 7810 go to round 12 (7788 too, if not in its copy).
+* https://github.com/expat-ready/xpatready/pull/7826 (UI-3b) has a slot and is in the queue, ~06:25: no finish-list place needed.
+* https://github.com/expat-ready/xpatready/pull/7786 (UI-4b): type error fixed, fresh Approve on c311467e, no red so far. UI-3a (https://github.com/expat-ready/xpatready/pull/7789) carries its branch.
+* https://github.com/expat-ready/xpatready/pull/7779 (UI-10) still red in parts 1, 2, 4, 9; its lane is at work.
