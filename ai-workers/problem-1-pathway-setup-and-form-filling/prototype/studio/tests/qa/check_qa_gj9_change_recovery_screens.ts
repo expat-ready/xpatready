@@ -72,7 +72,16 @@ const settle = async (p: Page) => {
 };
 const words = async (p: Page, sel = "body") => (await p.locator(sel).first().innerText().catch(() => "")).replace(/\s+/g, " ");
 
-void [note, inbox, until, words];   // used by the parts still to come
+/** The staff sign-in card's local stand-in (firm key and work email; a demo identity's door on a local copy). */
+async function signInStaff(p: Page, firmKey: string, email: string) {
+  await p.goto(`${BASE}/account`);
+  const card = p.locator("[data-stand-in-sign-in]"); await card.waitFor({ timeout: 30_000 });
+  await card.getByLabel("Firm key").fill(firmKey); await card.getByLabel("Work email").fill(email);
+  await card.getByRole("button", { name: "Sign in", exact: true }).click();
+  await p.locator("[data-staff-name]").first().waitFor({ timeout: 30_000 });
+}
+const SIGN_LINK = /https?:\/\/[^\s)>"]+\/sign\/[^\s)>"]+/;
+const ENDED = /(already (been )?used|has been used|no longer works|no longer valid|has been signed|was signed|already signed|is signed|signed it|expired|ended)/i;
 const AUTHOR = "user-A", REVIEWER = "user-C", APPROVER = "user-B", OFFICER = "user-O";
 const VV = () => one("select id from combination where combination_key = 'vv.single'");
 const releases = (vv: string) => Number(one(`select coalesce(max(version), 0) from config_release where combination_id = '${vv}'`) || 0);
@@ -90,8 +99,9 @@ try {
     await dlg.waitFor({ state: "detached", timeout: 600_000 });
   }
   const vv = VV();
-  const fam = one(`select p.case_id from pack_work_pin p join config_release r on r.id = p.config_release_id where r.combination_id = '${vv}' and r.version = 1 and p.revision = (select max(z.revision) from pack_work_pin z where z.case_id = p.case_id) limit 1`);
-  ok("start: Demo › Load the configured checkpoint (pressed on screen) leaves the Sample family case open on Visitor visa Release 1", !!vv && !!fam && releases(vv) >= 2, { vv, fam, releases: vv ? releases(vv) : 0 });
+  const fam = one("select id from runtime_case where status = 'OPEN' order by created_at limit 1");
+  ok("start: Demo › Load the configured checkpoint (pressed on screen) leaves the Sample family case open on Visitor visa Release 1", !!vv && !!fam && releases(vv) >= 2 && (!PARTS.has("A") || pinOf(fam).startsWith("1|")), { vv, fam, releases: vv ? releases(vv) : 0, pin: fam ? pinOf(fam) : "" });
+  const OWNER = one("select email from platform_staff where actor_id = 'user-R'");   // the Sample firm's Owner (demo identity)
 
   // ======================================================================================================== PART A
   if (PARTS.has("A") && fam) {
@@ -159,6 +169,115 @@ try {
     await officer.reload(); await settle(officer);
     ok("A6: after a reload the notice is gone (the case is on the newest release)", (await officer.locator("[data-release-notice]").count()) === 0);
     await shot(officer, "A6-moved");
+  }
+
+  // ======================================================================================================== PART B
+  if (PARTS.has("B")) {
+    // B0 the Owner sends a retainer to sign, by screens (Pipeline › the prospect › conflict check › Prepare › fee › Send)
+    const [pid, pname, pmail] = one("select pr.id || '|' || p.given_names || ' ' || p.family_name || '|' || p.email from fo_prospect pr join fo_stage s on s.id = pr.stage_id join fo_person p on p.id = pr.primary_contact_person_id where s.key = 'ENGAGED' and not exists (select 1 from fo_retainer r where r.prospect_id = pr.id) order by pr.created_at limit 1").split("|");
+    const owner = await fresh();
+    await signInStaff(owner, "sample-firm", OWNER);
+    await owner.goto(`${BASE}/front-office/pipeline`); await settle(owner);
+    await owner.getByRole("link", { name: new RegExp(pname) }).or(owner.getByRole("button", { name: new RegExp(pname) })).first().click();
+    await owner.waitForURL(new RegExp(`/front-office/prospects/${pid}`), { timeout: 30_000 }); await settle(owner);
+    await owner.locator("[data-conflict-panel]").getByRole("button", { name: "Run a check" }).click({ timeout: 30_000 });
+    const check = owner.getByRole("dialog", { name: "Run a conflict check" }); await check.locator("[data-searched]").waitFor({ timeout: 30_000 });
+    await check.getByLabel("No conflict").check(); await check.getByRole("button", { name: "Save check" }).click(); await check.waitFor({ state: "detached", timeout: 30_000 });
+    await owner.locator("[data-retainer-card]").getByRole("button", { name: "Prepare retainer" }).click({ timeout: 30_000 });
+    const prep = owner.getByRole("dialog", { name: "Prepare retainer" });
+    const tmpl = prep.getByLabel("Template");
+    await tmpl.locator("option", { hasText: /^Standard retainer \(version \d+\)$/ }).first().waitFor({ state: "attached", timeout: 30_000 });
+    await tmpl.selectOption({ label: (await tmpl.locator("option", { hasText: /^Standard retainer \(version \d+\)$/ }).first().innerText()).trim() });
+    await prep.getByRole("button", { name: "Prepare retainer" }).click();
+    await owner.waitForURL(/\/front-office\/retainers\//, { timeout: 30_000 }); await owner.locator("[data-retainer-status]").waitFor({ timeout: 30_000 });
+    await owner.getByLabel("Fee 1: amount").fill("1500");
+    await owner.getByRole("button", { name: /^Save as version \d+$/ }).click();
+    await owner.locator("[data-version]", { hasText: "Version 2" }).waitFor({ timeout: 30_000 });
+    await owner.locator("[data-check-and-send]").click();
+    const send = owner.getByRole("dialog", { name: /^Send to .* to sign$/ }); await send.waitFor({ timeout: 30_000 });
+    await send.getByRole("button", { name: /^Send to / }).click();
+    await owner.locator("[data-retainer-status]").filter({ hasText: "Sent" }).waitFor({ timeout: 30_000 });
+    const retId = new URL(owner.url()).pathname.split("/").pop() ?? "";
+    const reqOf = () => one(`select r.status || '|' || coalesce(s.signed_at::text, '') from fo_signature_request r join fo_signer s on s.request_id = r.id and s.role = 'CLIENT' where r.document_id = '${retId}' order by r.sent_at desc limit 1`);
+    ok("B0: the Owner prepares a retainer from the prospect's card (conflict check cleared, fee as version 2) and sends it; one signing request waits for the client", /^SENT\|$/.test(reqOf()), reqOf());
+    await shot(owner, "B0-sent");
+    // B1 the emailed link
+    const link = (await until(async () => SIGN_LINK.exec((await inbox(pmail)).map((m) => m.body).join("\n"))?.[0], 30_000))?.replace(/^https?:\/\/[^/]+/, BASE) ?? "";
+    ok("B1: the client's email (the demo inbox) holds the link to sign", !!link);
+    const cctx = await browser.newContext({ viewport: { width: 1024, height: 900 }, reducedMotion: "reduce" }); contexts.push(cctx);
+    await cctx.route(/stripe\.com|fake-rail\.example|signing\.fake\.invalid/, (r) => r.abort());
+    let tab = await cctx.newPage(); tab.on("pageerror", (e) => errors.push(`sign: ${String(e).slice(0, 200)}`));
+    await tab.goto(link); await settle(tab);
+    // B2 the code from the local inbox
+    const codes0 = (await inbox(pmail)).filter((m) => /code/i.test(m.subject)).length;
+    await tab.getByRole("button", { name: "Send me a code" }).click();
+    const code = await until(async () => { const m = (await inbox(pmail)).filter((x) => /code/i.test(x.subject)); return m.length > codes0 ? /\b(\d{6})\b/.exec(m[0]!.body)?.[1] : null; }, 30_000) ?? "";
+    await tab.getByLabel("Code from the email").fill(code);
+    await tab.getByRole("button", { name: "Confirm code" }).click();
+    await tab.getByRole("button", { name: "Continue to sign" }).waitFor({ timeout: 30_000 });
+    ok("B2: the client presses Send me a code, types the 6-digit code from the email, Confirm code: the consent step shows", !!code);
+    // B3 consent, then the tab is closed
+    await tab.getByRole("checkbox", { name: /sign this agreement electronically/ }).check();
+    await tab.getByRole("button", { name: "Continue to sign" }).click();
+    await tab.locator("[data-signing-frame]").waitFor({ timeout: 30_000 });
+    ok("B3: the client agrees to sign electronically; the signing page opens in the frame; nothing is signed yet", reqOf().endsWith("|"), reqOf());
+    await shot(tab, "B3-frame");
+    await tab.close();
+    // B4 opened again from the email: the signing resumes and finishes
+    tab = await cctx.newPage(); tab.on("pageerror", (e) => errors.push(`sign: ${String(e).slice(0, 200)}`));
+    await tab.goto(link); await settle(tab);
+    const resumedAt = await until(async () => (await tab.locator("[data-signing-frame]").count()) ? "frame"
+      : (await tab.getByRole("button", { name: "Continue to sign" }).count()) ? "consent"
+      : (await tab.getByRole("button", { name: "Send me a code" }).count()) ? "code" : null, 30_000);
+    note(`B4: the reopened link resumed at the ${resumedAt} step`);
+    if (resumedAt === "code") {
+      const before = (await inbox(pmail)).filter((m) => /code/i.test(m.subject)).length;
+      await tab.getByRole("button", { name: "Send me a code" }).click();
+      const c2 = await until(async () => { const m = (await inbox(pmail)).filter((x) => /code/i.test(x.subject)); return m.length > before ? /\b(\d{6})\b/.exec(m[0]!.body)?.[1] : null; }, 30_000) ?? "";
+      await tab.getByLabel("Code from the email").fill(c2); await tab.getByRole("button", { name: "Confirm code" }).click();
+      await tab.getByRole("button", { name: "Continue to sign" }).waitFor({ timeout: 30_000 });
+    }
+    if (resumedAt !== "frame") {
+      if (await tab.getByRole("checkbox", { name: /sign this agreement electronically/ }).count()) await tab.getByRole("checkbox", { name: /sign this agreement electronically/ }).check();
+      await tab.getByRole("button", { name: "Continue to sign" }).click();
+      await tab.locator("[data-signing-frame]").waitFor({ timeout: 30_000 });
+    }
+    await tab.frameLocator("[data-signing-frame]").getByRole("button", { name: "Sign", exact: true }).click({ timeout: 30_000 });
+    const endedHead = tab.locator("h1[data-sign-state]");
+    const st = await until(async () => { const s = await endedHead.getAttribute("data-sign-state").catch(() => null); return s && s !== "waiting" ? s : null; }, 60_000);
+    const signedRow = await until(() => (reqOf().split("|")[1] ?? "") !== "" ? reqOf() : null, 30_000);
+    ok("B4: closed after consent and opened again from the email, the signing resumes and the client signs in the frame; the page says it is signed and the client signer is recorded signed",
+      !!resumedAt && !!signedRow && !!st && ENDED.test(await words(tab, "main")), { resumedAt, st, signedRow, page: (await words(tab, "main")).slice(0, 200) });
+    await shot(tab, "B4-signed");
+    // B5 the used link gives its ended state
+    const fresh2 = await browser.newContext({ viewport: { width: 1024, height: 900 } }); contexts.push(fresh2);
+    for (const [who, pg] of [["the same browser", tab], ["a forwarded copy in a fresh browser", await fresh2.newPage()]] as const) {
+      await pg.goto(link); await settle(pg);
+      const w = await words(pg, "main");
+      ok(`B5: the used link, opened again in ${who}, gives its ended state in words, with no Send me a code, no consent and no signing frame`,
+        ENDED.test(w) && (await pg.getByRole("button", { name: /^(Send me a code|Continue to sign)$/ }).count()) === 0 && (await pg.locator("[data-signing-frame]").count()) === 0, w.slice(0, 200));
+    }
+    await shot(tab, "B5-used-link");
+  }
+
+  // ======================================================================================================== PART C
+  // Payment (Pay twice, Back and pay again, one payment recorded) needs the firm's card account, and a local copy cannot
+  // connect one: onboarding answers 503 by design on a copy (api/src/client-money/card/account.ts, onboardNotReady: the
+  // fake rail's hosted onboarding is unreachable), and no demo load makes an account. Making one by SQL is what P-1100
+  // forbids, so the part is shown refused on screen and listed "needs staging"; nothing is faked.
+  if (PARTS.has("C")) {
+    const firmId = one("select id from platform_firm where key = 'sample-firm'");
+    const owner = await fresh();
+    await signInStaff(owner, "sample-firm", OWNER);
+    await owner.goto(`${BASE}/money/settings/getting-paid`); await settle(owner);
+    const card = owner.locator("[data-card-payments]"); await card.waitFor({ timeout: 30_000 });
+    if (await owner.locator("[data-set-up-payments]").count()) { await owner.getByRole("button", { name: "Set up payments" }).first().click(); await owner.getByText("Payment settings saved.").first().waitFor({ timeout: 30_000 }); }
+    await card.getByRole("button", { name: "Connect with Stripe" }).click();
+    await owner.getByText("Card payments are not set up on this server yet. Nothing was changed.").first().waitFor({ timeout: 30_000 });
+    const accounts = one(`select count(*) from money_payment_account where firm_id = '${firmId}'`);
+    ok("C0: on this local copy the Owner's Money › Getting paid › Connect with Stripe is refused in words (\"Card payments are not set up on this server yet. Nothing was changed.\") and no card account exists", accounts === "0", { accounts });
+    await shot(owner, "C0-card-refused");
+    note("C NEEDS STAGING: the client pressing Pay twice, and Back then Pay again, with one payment recorded, needs a connected card account (Stripe Connect onboarding, test card) — staging only. Not claimed here.");
   }
 } catch (e) {
   ok("the walk ran to its end", false, String(e).slice(0, 600));
