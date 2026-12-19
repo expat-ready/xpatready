@@ -34,7 +34,7 @@
 import "reflect-metadata";
 import { execFileSync } from "node:child_process";
 import { createSign, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const STUDIO = join(import.meta.dirname, "..");
@@ -87,6 +87,9 @@ const { SYSTEM_IDENTITY_PORT } = await import("../api/src/platform/system-identi
 const { IDENTITY_PORT, PlatformIdentity } = await import("../api/src/platform/identity/service.ts");
 const { SystemIdentity } = await import("../api/src/platform/system-identity/service.ts");
 const { contentActorOf } = await import("../api/src/platform/system-identity/content-staff.ts");
+const { checkedInventoryProblem, readerInstalled } = await import("../api/src/sources.ts");
+const { inventoryOf } = await import("../api/src/demo-read-ahead.ts");
+const { PY, ROOT } = await import("../api/src/core.ts");
 const { Demo } = await import("../api/src/demo.ts");
 const { loadStream, streamFiles } = await import("../tools/provincial-streams-load.ts");
 const FROM_NOTHING = process.env.SE5B_FROM_NOTHING === "1";
@@ -147,6 +150,24 @@ try {
   const dry0 = await steps.survey();
   ok(`1. the dry run's read says the Visitor visa is ${FROM_NOTHING ? "not here" : "here as the six's draft"}`, dry0.some((l) => FROM_NOTHING ? /^Visitor visa program: not here/.test(l) : /^Visitor visa program: Visitor visa here as a draft with no release and no submission/.test(l)), dry0);
 
+  // R (Lead 21's ruling on #7865): with no reader installed, step 030 takes the committed reading of irm0002e.pdf only when the
+  // official file and that reading have the same SHA-256. (c) a changed checksum: refused in words, nothing written. The
+  // committed reading is changed only in the image-tree run, whose tree is a throwaway copy, and put back at once.
+  const reader = readerInstalled();
+  if (!reader) {
+    const inv = inventoryOf("irm0002e.pdf"), kept = readFileSync(inv, "utf8"), changed = JSON.parse(kept);
+    changed.summary.sha256 = "0".repeat(64);
+    const cr = counts(), ca = sql(`select count(*) from source_attachment`);
+    writeFileSync(inv, JSON.stringify(changed));
+    const said = await reset.loadProgram(app, sessions).then(() => "ran", (e: Error) => e.message).finally(() => writeFileSync(inv, kept));
+    ok("R. (c) no reader and a committed reading for another version of irm0002e.pdf (a changed SHA-256): refused in words, nothing written", /no form reader is installed here and the committed reading of irm0002e\.pdf is for another version of it.*Nothing was changed/.test(said) && counts() === cr && sql(`select count(*) from source_attachment`) === ca && checkedInventoryProblem("irm0002e.pdf") === null, said);
+  } else {
+    // (b) where the reader is installed, it reads irm0002e.pdf and its fields and groups equal the committed reading
+    // (read_form.py compares them itself and writes nothing when the reading is there)
+    const out = JSON.parse(execFileSync(PY, ["-I", join(STUDIO, "tools", "read_form.py"), "irm0002e.pdf"], { cwd: ROOT, encoding: "utf8", timeout: 120_000 }).trim().split("\n").pop()!);
+    ok("R. (b) the real reader reads irm0002e.pdf: its fields and groups equal the committed reading", out.ok === true && out.status === "existing inventory confirmed identical" && out.summary?.sha256 === JSON.parse(readFileSync(inventoryOf("irm0002e.pdf"), "utf8")).summary.sha256, out);
+  }
+
   // 7. someone else's undecided work: step e refuses before any write (review I1)
   const cw = counts(), lc = sql(`insert into library_change (id, workspace_id, kind, key, label, action, status, proposed_by) select gen_random_uuid(), id, 'field', 'se5b.someone_elses_field', 'Someone else''s field (test setup)', 'ADD', 'WAITING', 'ourstaff:00000000-0000-4000-8000-000000000000' from workspace where key = 'demo' returning id`);
   const waits = await reset.loadProgram(app, sessions).then(() => "ran", (e: Error) => e.message);
@@ -194,6 +215,10 @@ try {
   const lines = await reset.loadProgram(app, sessions);
   ok(`2. 9. the third run finishes it: releases 1 and 2, carried on from release 1 (${Math.round((Date.now() - t0) / 1000)} s)`, /^Visitor visa program: Visitor visa released \(releases 1 and 2, carried on from release 1/.test(lines[0] ?? ""), lines);
   ok("6. the five streams' releases and forms are unchanged by step e", streamsPrint() === streams0, { before: streams0, after: streamsPrint() });
+  const readJob = sql(`select j.mode || '#' || j.status || '#' || j.message from drafting_job j join source_attachment a on a.id = j.attachment_id join combination c on c.id = a.combination_id where c.combination_key = 'vv.single' and a.official_file = 'irm0002e.pdf' and j.kind = 'read_form' order by j.started_at desc limit 1`);
+  const readAudit = sql(`select count(*) from audit_event where action = 'read' and entity = 'form' and entity_key = 'irm0002e.pdf' and summary like '%no reader ran here%'`);
+  ok(reader ? "R. with the reader installed, step 030 ran the reader as always (no stored reading taken)" : "R. (a) no reader: step 030 took the committed reading, said on its job and its audit line (\"no reader ran here\")",
+    reader ? /^LOCAL#COMPLETED#/.test(readJob) && readAudit === "0" : /^STORED#COMPLETED#.*the reading already checked for this exact file was used; no reader ran here/.test(readJob) && readAudit === "1", { readJob, readAudit });
   const othersAfter = sql(`select count(*) from proposal_item p join drafting_job j on j.id = p.run_id join source_attachment a on a.id = j.attachment_id join combination c on c.id = a.combination_id where c.combination_key <> 'vv.single' and p.status = 'waiting'`);
   ok(`6. the six's other programs' field-map drafts stay waiting for a person (${othersAfter}; review I1: step 040 decides only the Visitor visa's own)`, FROM_NOTHING || (Number(othersAfter) > 0 && othersAfter === othersBefore), { othersBefore, othersAfter });
   const twice = sql(`select (select count(*) from combination where combination_key = 'vv.single') || '/' || (select count(*) from (select 1 from program_def group by workspace_id, program_node_key having count(*) > 1) x) || '/' || (${TWICE_LABELS})`);
@@ -238,6 +263,13 @@ try {
   ok("3. a second run says it is already here and changes nothing (releases, combinations, forms, names, audit lines)", /already here with 2 releases; nothing changed/.test(again[0] ?? "") && counts() === c1, { again, c1, now: counts() });
   const dry1 = await steps.survey();
   ok("3. the dry run's read says it is here with 2 releases", dry1.some((l) => /^Visitor visa program: Visitor visa here with 2 releases/.test(l)), dry1);
+
+  // R. (d) the same read through a person's route still runs the reader: with none installed it fails in its own words
+  const att = sql(`select a.id from source_attachment a join combination c on c.id = a.combination_id where c.combination_key = 'vv.single' and a.official_file = 'irm0002e.pdf' order by a.created_at desc limit 1`);
+  const personRead = await reset.sessionCall(port, sessions)("POST", `/attachments/${att}/read`);
+  const personJob = sql(`select j.mode || '#' || j.status from drafting_job j where j.attachment_id = '${att}' and j.kind = 'read_form' order by j.started_at desc limit 1`);
+  ok(`R. (d) a person's read of the same file still runs the reader (${reader ? "it reads" : "none here: \"Reading failed\", never the stored reading"})`,
+    reader ? personRead.status < 300 && personJob === "LOCAL#COMPLETED" : personRead.status === 422 && /Reading failed/.test(JSON.stringify(personRead.body)) && personJob === "LOCAL#FAILED", { personRead, personJob });
 } catch (e) {
   ok("the check ran to the end", false, e instanceof Error ? `${e.message}\n${e.stack?.split("\n").slice(1, 4).join(" | ")}` : String(e));
 } finally {
