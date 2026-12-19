@@ -107,7 +107,7 @@ const serious = async (p: Page, include: string[]) => {
 
 try {
   for (const [who, person] of [["Owner", OWNER], ["Case officer", OFFICER]] as const) {
-    const shown = [...visibleSections(ACCOUNT_SECTIONS, person.keys).map((s) => s.path).filter((x) => !HUB.includes(x)), ...WORK_MENU.filter((l) => !l.key || person.keys.includes(l.key)).map((l) => l.to), ...CORPORATE];   // BASICS-SWEEP-ROLES R-1: a keyed entry only for its key's holders
+    const shown = [...visibleSections(ACCOUNT_SECTIONS, person.keys).map((s) => s.path).filter((x) => !HUB.includes(x)), ...WORK_MENU.filter((l) => !l.key || person.keys.includes(l.key)).map((l) => l.to), ...CORPORATE].filter((x) => groupIn(x) !== "account");   // BASIC; UI-3a: My account's entries are in the user menu, not the side menu (check_ui3a_user_menu_browser M2)S-SWEEP-ROLES R-1: a keyed entry only for its key's holders
     for (const width of [1440, 1024, 375]) {
       const narrow = width < 768;
       const p = await tab(person.token, width), box = staffMenu(p, { narrow });

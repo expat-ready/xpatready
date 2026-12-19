@@ -209,15 +209,22 @@ try {
   await p.goto(`${BASE}/home`); await menuReady(p, staffMenu(p));
   await staffMenu(p).locator('nav[data-nav-group="corporate"]').waitFor({ timeout: 30_000 });
   const g = await menuGroups(staffMenu(p)), corp = staffMenu(p).locator('nav[data-nav-group="corporate"]');
+  // UI-3a (concept §2.1 "Collapsible groups"): Corporate starts closed; open it with its header as a person does. My account
+  // is the user menu's now, not a side-menu group.
+  const corpToggle = corp.locator('[data-nav-group-toggle="closed"]');
+  if (await corpToggle.count()) await corpToggle.first().click();
   ok("CORP-NAV N pass: the staff menu shows the Corporate section, after Clients and cases and before Firm, holding Employers once",
-    JSON.stringify(g) === JSON.stringify(["work", "clients", "corporate", "firm", "account"]) && (await corp.getAttribute("aria-label")) === "Corporate" && JSON.stringify(await hrefs(corp)) === JSON.stringify(["/corporate/employers"])
+    JSON.stringify(g) === JSON.stringify(["work", "clients", "corporate", "firm"]) && (await corp.getAttribute("aria-label")) === "Corporate" && JSON.stringify(await hrefs(corp)) === JSON.stringify(["/corporate/employers"])
     && /^Corporate\s*Employers$/.test((await corp.innerText()).trim()), { g, text: await corp.innerText() });
   await p.screenshot({ path: join(SHOTS, "on-home-1440.png") });
   // Keyboard only: focus the entry before Employers, Tab, Enter.
+  // UI-3a: the Corporate group's own open/close button now comes first, so Tab lands on it, then on Employers.
   await staffMenu(p).locator('nav[data-nav-group="clients"] a').last().focus(); await p.keyboard.press("Tab");
+  const toggleFirst = await p.evaluate(() => !!document.activeElement?.closest('[data-nav-group="corporate"]') && document.activeElement?.hasAttribute("data-nav-group-toggle"));
+  if (toggleFirst) await p.keyboard.press("Tab");
   const focused = await p.evaluate(() => (document.activeElement as HTMLAnchorElement | null)?.getAttribute("href"));
   await p.keyboard.press("Enter"); await p.locator("[data-employers-page] [data-employer-row]").first().waitFor({ timeout: 60_000 });
-  ok("CORP-NAV N pass (keyboard): Tab from the last Clients and cases entry reaches Employers and Enter opens the page", focused === "/corporate/employers" && path(p) === "/corporate/employers", [focused, path(p)]);
+  ok("CORP-NAV N pass (keyboard): Tab from the last Clients and cases entry reaches Employers and Enter opens the page", toggleFirst && focused === "/corporate/employers" && path(p) === "/corporate/employers", [toggleFirst, focused, path(p)]);
   const line = p.locator(`[data-employer-row="${EMPLOYER}"]`);
   ok("CORP-NAV N pass: the Employers page has one h1 \"Employers\", the menu entry marked current, and the employer's row with its client code, 1 filing and 2 workers' cases",
     (await p.locator("h1").count()) === 1 && (await p.locator("h1").innerText()) === "Employers" && (await corp.locator('a[aria-current="page"]').count()) === 1

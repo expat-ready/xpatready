@@ -77,3 +77,22 @@ Finding:
 Journey test (reviewer role): this push changes no screen behaviour apart from the dark letter colour, which the product cannot reach. I re-ran J-87 (13/0, Settings and Activity log reached from the menu at 400 px through the drawer) and H1–H6 (30/30). **Journey score unchanged: 9.5/10, Pass.**
 
 Reviewer: Approve c311467ec778833c7c63cbc5ef7a6d92dc1bbf9d
+
+## Push after Approve (c311467ec7 → d12d7aa773)
+Diff only (P-293, a push after Approve is a diff-only review that counts as a round): `git diff c311467ec7..d12d7aa773`, four checks and the PR body; no app code. **0 Important, 1 Nit, 0 Pre-existing.**
+
+What each changed assertion proves now (read against `web/src/modules/platform/frame.tsx` and `menu-drawer.tsx` at d12d7aa773: `[data-staff-menu-small]` is drawn only inside the open drawer, which renders nothing while closed):
+* `tests/check_nav_home_fix_browser.ts:86`: it opens the drawer (`waitForStaffMenu`) before reading; the claim (one /home link, "Work", current on /home only) is unchanged. Not weakened.
+* `tests/check_corp_nav_browser.ts:122` `menuReady`: it waits for the side column or the menu button, then `openPhoneMenu`, then a group in the box. If the drawer did not open, the wait times out and the check fails. The Z absence line still also needs `clients` present (line 141), so an empty menu cannot pass it. Not weakened.
+* `tests/check_adopt05_nav_shell_browser.ts:136-139`: "each group is one line" (height ≤ 48) was a property of the old row strip and cannot hold for a vertical list. The new check (no page scroll sideways, and each `nav[data-nav-group]` inside the drawer's left and right edges) is the right property for the drawer. In a flex column, an unbreakable label widens its nav past the panel, and this check catches that. BR-1 (each entry once, in its group's landmark, the group names "<group> sections") still runs on the drawer's menu. The drawer's own 300 px at left 0 is proved by UI-4b H5 (`check_ui4b_header_browser.ts:130`). Not weakened.
+* `tests/check_ui1b_crumbs_browser.ts:161-166` C3 at 390: `menuFoot === null` with the drawer closed means no menu rows are drawn in the page, which is exactly UI-4b's change (PF-19ms rows replaced). "Settings" 12 px over the title and aligned with it are unchanged. See Nit 1 on the header bound.
+* PR body, `check_c95_release_update_browser.ts`: the failing node is case-overview's "How this is worked out" link (`runtime/case-overview.tsx:50`, `href="#readiness-h"`, `min-h-6`), at 1440/1024 in state "notice". UI-4b does not touch it. The CI log shows that both failures were the same job's try and retry, so they are not independent. The builder's 65/65 on main 79ca422458 and on the merge, plus not changing it here, is a fair account. If it fails again on d12d7aa773's CI, that is the tech lead's question as the body says, not a reason to block this push.
+
+Re-run on my own isolated copies at d12d7aa773 (live AI off, US$0, both copies stopped): `check_ui1b_crumbs_browser.ts` 47/47 on :4481, `check_adopt05_nav_shell_browser.ts` 43/43 on :4482. I did not re-run nav-home-fix (33/33) or corp-nav (44/44) and rely on the builder's runs for those.
+
+### Findings
+1. **Nit** `tests/check_ui1b_crumbs_browser.ts:165`: weak assertion (lower bound only). `g.row.top >= headFoot` proves "under the header" at any distance, not that the crumb is the first thing under it (frame.tsx's UI-4b comment says so). The old `>= menuFoot` was the same kind of bound, so nothing was lost. Fix (optional): also require `g.row.top - headFoot <= 24`, since it measures 20 today (76 vs 56).
+
+Journey score: unchanged at **9.5/10**. This push changes no product code, so the journeys walked on a4908370db still stand.
+
+Reviewer: Approve d12d7aa773201673dd2243d7ecf24b8be3b2b0c0

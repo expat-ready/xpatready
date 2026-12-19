@@ -158,7 +158,7 @@ try {
         const menuFoot = await p.locator("[data-staff-menu-small]").first().evaluate((e) => e.getClientRects().length ? e.getBoundingClientRect().bottom : null).catch(() => null);
         const headFoot = await p.locator("header").first().evaluate((e) => e.getBoundingClientRect().bottom);
         ok(`UI-1b C3 ${W} Plan and billing: "Settings" 12 px above the title${width < 768 ? ", under the header with no menu rows above the page (UI-4b)" : ""}`, JSON.stringify(k.crumbs) === '["Settings"]' && !!g.row && Math.abs(g.h1.top - g.row.bottom - 12) <= 1
-          && Math.abs(g.row.left - g.h1.left) <= 1 && (width < 768 ? menuFoot === null && g.row.top >= headFoot : menuFoot === null || g.row.top >= menuFoot), { k: k.crumbs, row: g.row, h1: g.h1.top, menuFoot, headFoot });
+          && Math.abs(g.row.left - g.h1.left) <= 1 && (width < 768 ? menuFoot === null && g.row.top >= headFoot && g.row.top - headFoot <= 24 : menuFoot === null || g.row.top >= menuFoot), { k: k.crumbs, row: g.row, h1: g.h1.top, menuFoot, headFoot });
         if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/ui1b-billing-${W}.png` }); }
       await open(p, "/platform/team");
       const g = await geometry(p), k = await readCrumbs(p);
