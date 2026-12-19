@@ -17,6 +17,7 @@ Written by Lead 21, 18 Dec 21:04 IST; updated for the 08:00 page. The desk drive
 | 5 | For each invite: open the email, set the password and authenticator | Each person signs in | As step 4 |
 | 5b | As the Owner: free trial, a plan, Stripe checkout with Stripe's published test card | The address holds `cs_test_`; the plan shows Active, the first invoice Paid | Type nothing on an address without `cs_test_`; go on with 5c |
 | 5c | As the Owner: connect Google Calendar and Gmail in Maple's own settings; switch on test-mode client card payments if asked | Both show Connected | Note the words on the screen; Google's own consent page is the founder's if it asks for his sign-in |
+| 5d | QA-1340 look, 2 minutes: sign out on staging, open `/` and `/cases`; then the same in a fresh private window | No case, no list of cases and no stand-in person shows in either. Turns lines 1 and 3 green | Keep a screenshot; the Lead treats it as a Major |
 | 6 | Who's who: role and address label for each person, no secret | The desk's walk note cites each step's screen | |
 
 **What it proves:** film check lines 15, 19, 27 and 28 (11 of 30 becomes 15, by FILM1-RECOUNT). Lines 5, 7, 20, 24, 25 and 26 each need one more step afterwards: https://github.com/expat-ready/xpatready/pull/7801 merged (the scenes and Gmail runs), then each run started by hand.

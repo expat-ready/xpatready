@@ -517,3 +517,9 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * https://github.com/expat-ready/xpatready/pull/7792 in the queue, about 08:22. https://github.com/expat-ready/xpatready/pull/7848 about 07:14. https://github.com/expat-ready/xpatready/pull/7852 about 08:29. https://github.com/expat-ready/xpatready/pull/7793: only the re-run part still going.
 * Test lanes told: GJ-RESCORE uses QA-1520 to 1539, QA-RETEST-FIXED QA-1540 to 1559. https://github.com/expat-ready/xpatready/pull/7856 (re-score) is queued before its report is in: asked to make it a draft.
 * Still owed today: the triage of the 17 employer items with no line.
+
+## 06:49 IST, 19 Dec (Lead 21)
+* **SE-5b:** the founder typed "Start the lane" to the desk (build only, no staging run). The desk asked for the cloud lane about 06:50; branch `claude/runtime-se5b-visitor-visa-staging`, not pushed yet. **Review slot kept free for it tonight from 18:00.** Overlap with https://github.com/expat-ready/xpatready/pull/7747 checked: that PR adds its own step 220 and demo files and does not touch `staging-reset.ts`; only a reader of the same folder, no shared file expected.
+* **Target the desk names:** showcase Sun 20 Dec 20:00 IST (Release 1 for individuals), go or no-go Sun 14:00.
+* **Employer items sized:** `design/r1-employer-items-2026-12-19.md`.
+* **QA-1340 ruled:** judged on staging; a 2-minute look is step 5d of the Maple walk.
