@@ -1,0 +1,2 @@
+Entry points: TRIAL-START (R1.19, QA-1545): Plan and billing's "Finish starting your free trial" card (`modules/platform/saas/billing-page.tsx`, words in `billing-contract.ts` WORDS and `trialToStartLine`, `TrialHandOff`, `TRIAL_RETURN`), its stand-in step, the wait for Stripe's webhook after `?trial=started`; routes `/sign-up/trial-started` (to Billing, waiting) and `/sign-up/trial` (to Billing) in `modules/platform/routes.tsx`; Home's firm-ready item `trial` (`modules/platform/home/firm-ready.tsx`).
+Tests: tests/check_trial_start_browser.ts
