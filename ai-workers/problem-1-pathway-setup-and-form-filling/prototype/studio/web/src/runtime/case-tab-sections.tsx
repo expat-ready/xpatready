@@ -62,7 +62,8 @@ export function CaseTabSections({ tab, active = true, children }: { tab: CaseTab
     <div className={cn(list.length ? "xl:grid xl:grid-cols-[13rem_minmax(0,1fr)] xl:gap-8" : "")} data-case-tab-sections={tab}>
       {list.length ? (
         <nav aria-label="On this tab" className="hidden xl:block" data-on-this-tab>
-          <div className="sticky top-[calc(var(--header-h,3.5rem)+1rem)]">
+          {/* Below the header and the open-items row when it sticks (--ws-top, workspace.tsx; as frame.tsx's left menu). */}
+          <div className="sticky top-[calc(var(--ws-top,var(--header-h,3.5rem))+1rem)]">
             <p className="mb-2 px-3 text-xs font-semibold text-text-muted" aria-hidden>On this tab</p>
             <ul className="flex flex-col border-l border-border">
               {list.map((s) => (

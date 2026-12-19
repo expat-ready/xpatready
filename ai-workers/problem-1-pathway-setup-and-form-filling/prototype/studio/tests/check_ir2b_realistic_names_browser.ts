@@ -125,8 +125,11 @@ const SCREENS: { n: string; page: Page; path: string; ready: RegExp }[] = [
   // UI-9: the case page is tabs, each its own address; the scenes' parts are read on the tab that holds them.
   { n: "8 Case, overview", page: firm, path: `/cases/${caseId}`, ready: /SAMPLE-VV-FAMILY-1/ },
   { n: "8 Case, people and filings", page: firm, path: `/cases/${caseId}/people`, ready: /SAMPLE-VV-FAMILY-1/ },
+  { n: "8 Case, documents", page: firm, path: `/cases/${caseId}/documents`, ready: /SAMPLE-VV-FAMILY-1/ },
   { n: "8 and 10 Case, forms", page: firm, path: `/cases/${caseId}/forms`, ready: /SAMPLE-VV-FAMILY-1/ },
+  { n: "8 Case, review", page: firm, path: `/cases/${caseId}/findings`, ready: /SAMPLE-VV-FAMILY-1/ },
   { n: "10 Case, submission", page: firm, path: `/cases/${caseId}/submission`, ready: /SAMPLE-VV-FAMILY-1/ },
+  { n: "8 Case, notes", page: firm, path: `/cases/${caseId}/notes`, ready: /SAMPLE-VV-FAMILY-1/ },
   { n: "9 Questionnaire", page: firm, path: `/cases/${caseId}/questionnaire`, ready: /./ },
 ];
 for (const s of SCREENS) {

@@ -294,7 +294,14 @@ try {
       await page.locator("[data-case-title]").waitFor({ timeout: 30_000 });
       await page.locator('[data-case-section="overview"]').waitFor({ timeout: 30_000 }); // UI-9: the case's own address is its Overview tab
       await page.waitForLoadState("networkidle");
-      const text = await page.locator("main").innerText();
+      // UI-9: every tab in turn (each opened tab stays mounted, so the count below reads all seven), its words read while shown.
+      let text = await page.locator("main").innerText();
+      for (const key of ["people", "documents", "forms", "review", "submission", "notes"]) {
+        await page.locator(`[data-case-tabs] [data-case-tab="${key}"]`).first().click();
+        await page.locator(`[data-case-tabs] [aria-current=page][data-case-tab="${key}"]`).waitFor({ timeout: 30_000 });
+        await page.waitForLoadState("networkidle"); await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: 30_000 });
+        text += `\n${await page.locator("main").innerText()}`;
+      }
       ok(`CS-106c page (ELIG-OFF-CASE): ${which}: the old address lands on the case, which shows no points table, no "From the lead" and no score`,
         landed && (await page.locator("[data-scores], [data-grid], [data-from-lead]").count()) === 0 && !/From the lead|\bscores?\b|pass mark/i.test(text) && !errors.length, { url: page.url(), errors });
     }

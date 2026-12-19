@@ -21,8 +21,9 @@ html, body, #root { height: 100%; }
 /* S4 round 5 (WCAG 2.2 SC 2.4.11): a focused element is never hidden under the sticky 56 px top bar. */
 /* Every page keeps --scroll-pad (UI-1a, shell.css: the header and the tab row plus 16 px, WCAG 2.4.11 technique C43). Since
    UI-9 nothing sets --case-jump on html (the old case index is gone); the People tab sets it on #agent-view only, for the
-   Agent view's sticky section list (cases.tsx), so this line reads --scroll-pad. */
-html, main { scroll-padding-top: var(--case-jump, var(--scroll-pad)); }
+   Agent view's sticky section list (cases.tsx), so this line reads --scroll-pad, or the open-items row's bottom plus 16 px
+   when that row sticks taller (--ws-top, workspace.tsx: a heading jumped to never lands under it). */
+html, main { scroll-padding-top: var(--case-jump, max(var(--scroll-pad), calc(var(--ws-top, 0px) + 1rem))); }
 body { background: var(--color-surface); color: var(--color-text); font-family: var(--font-sans); font-size: 14px; -webkit-font-smoothing: antialiased; }
 /* WCAG 2.4.7 (focus visible): every keyboard-focused element shows a 2 px ring in the brand colour (--color-ring: the
    primary blue in light, primary-400 in dark, where --color-primary is only a tint). In the base layer, so a control

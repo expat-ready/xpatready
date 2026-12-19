@@ -50,7 +50,7 @@ ok("UI-9 (IR-6 break I1): a malformed hash (#%E0%A4%A) is ignored, never thrown"
 ok("UI-9: inherited names are not addresses (#constructor, #toString)", tabForAnchor("constructor") === null && tabForAnchor("toString") === null);
 
 // Sections and the scroll-spy.
-ok("UI-9: every tab has its sections, each id unique on the page", Object.keys(TAB_SECTIONS).length === 7 && new Set(Object.values(TAB_SECTIONS).flat().map((s) => s.id)).size === Object.values(TAB_SECTIONS).flat().length);
+ok("UI-9: every tab has a sections entry (Overview's empty: no list, K5), each id unique on the page", Object.keys(TAB_SECTIONS).length === 7 && new Set(Object.values(TAB_SECTIONS).flat().map((s) => s.id)).size === Object.values(TAB_SECTIONS).flat().length);
 ok("UI-9: every listed section's id is an address that lands on its own tab", Object.entries(TAB_SECTIONS).every(([k, list]) => list.every((s) => tabForAnchor(s.id) === k)));
 const tops = [{ id: "a", top: -400 }, { id: "b", top: 90 }, { id: "c", top: 600 }];
 ok("UI-9 scroll-spy: the last section whose top passed the line is current", currentSection(tops, 120, false) === "b");
