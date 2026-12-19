@@ -46,6 +46,8 @@ for (const width of [1440, 390]) {
   for (const to of ["/front-office/leads", "/front-office/pipeline"]) {
     const p = await tab(width, true); await open(p, to);
     const box = width < 768 ? SEL.staffMenuSmall : SEL.staffMenu;
+    // UI-4b: an area page has the phone drawer too (UI-3b gave it the side menu); its rows show once "Open menu" opens it.
+    await waitForStaffMenu(p, 60_000, { narrow: width < 768 });
     const hrefs = await p.locator(`${box} a:visible`).evaluateAll((as) => as.map((a) => a.getAttribute("href")));
     ok(`1 Sales ${to} @${width}: the staff menu${width < 768 ? "'s rows" : ""} offer Home, Clients and Cases`, WANT.every((w) => hrefs.map(path).includes(w)), hrefs);
     ok(`1 Sales ${to} @${width}: no Elsewhere links any more (UI-3b)`, (await p.locator("a[data-elsewhere-link]").count()) === 0, null);
