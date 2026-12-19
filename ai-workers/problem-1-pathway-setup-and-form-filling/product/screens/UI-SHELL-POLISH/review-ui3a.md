@@ -1,0 +1,93 @@
+# Review: UI-3a, the user menu and the side menu's groups that fold (UI-SHELL-POLISH concept §2.1, §2.2)
+
+Head `420f55b5e7837a2f21a6fb8494b450e7cee5b13c`, branch `claude/ui-shell-f-ui3a-user-menu`, PR #7789. Round 1, fresh reviewer (I built nothing here). Scope: the 14 UI-3a commits not on origin/main or UI-4b (`d12d7aa773`); UI-4b's own changes and the origin/main merges are not reviewed again. Risky PR (REVIEW.md §5): it moves Sign out (sign-in), so the Important below must be fixed, or resolved with a reason, before Approve.
+Isolated copy `ui3arev` on :4693 (`AI_LIVE=off PLATFORM_IDENTITY=local`, plus PF-4br's secret-box key for that check), Sample firm, US$0, stopped afterwards; never :4400. My shots and probes: `/tmp/claude-0/s/055750421295/scratchpad/u3rev/`.
+
+## Summary
+**1 Important, 3 Nit, 1 Pre-existing.** The user menu and the groups that fold match §2.1 and §2.2 and the mockups. The keyboard works, who sees which entry is right, axe finds 0, and the break report's M1 is fixed at its root cause (the hidden tab's drawer now closes, `menu-drawer.tsx:36-37`, the same way `MenuRoot` closes a menu). The brief's forbidden files are untouched (`components/frame.tsx`, `leads-page.tsx`, `home-page.tsx`, `add-lead-panel.tsx`, `lead-page.tsx`, `workspace.tsx` is only imported from, `nav-config.ts`). One test change no longer proves the sign-out safety fix it claims to keep.
+
+## Findings
+**1. Important: test proves nothing (weakened check). PF-4br W10 no longer runs A's Sign out on a dormant tab, so the fresh-break M1 fix has no test.** `tests/check_pf4br_web_refresh.ts:372` (`pressed = … .then(() => true, () => false)`).
+* Fresh-break M1 (`screens/PF-4br-2/fresh-break-report.md:17`): a Sign out pressed on a dormant tab sent `POST /session/end` with *another person's* cookie and signed C out. The fix is the `cookieIsOf` gate in `signOutStaff` (`session.ts:245-253`), and it only runs when Sign out is pressed.
+* What I saw: the PR's W10 ran `pressed: false` in 2 of 2 runs on fresh copies (log: `{"pressed":false,"ends":0,"cookie":true,…}`). Opening the menu counts as use, so A's tab ends itself through the refresh and `signOutStaff` never runs. If the gate were deleted, W10 would still pass. The 40/40 proves the outcome, not the code M1 fixed.
+* The builder's reasoning ("A's tab ends itself before Sign out can be pressed") holds for the order W10 uses. It does not hold for every order a person can follow, so the M1 path can still be reached. My probe (a scratch copy of the check, `u3rev/pf4br_probe.mts`):
+  1. A opens the user menu.
+  2. A's timer refresh runs, as A.
+  3. C signs in in another tab.
+  4. An hour passes with no use.
+  5. A clicks Sign out in the menu, which is still open.
+
+  Result: `{"pressed":true,"ends":0,"cookie":true}`, 40/40. Today's code holds, and that run is the one that tests the gate.
+* Fix (symptom-level test fix; the product code is right): in W10's `twoPeople(true)`, open A's user menu and fast-forward past A's timer refresh *before* C signs in. Then, after the 61 minutes, click the menu's Sign out and add `pressed === true` to the W10 fail assertion. Optional: confirm that the gate's mutation (`mineCookie = true`) fails it. I could not run that, because it needs an edit to `session.ts` and a web rebuild.
+
+**2. Nit: comment moved to the wrong line.** `frame.tsx:34,37`: the IR-3 comment "names, never the key or an email prefix" left the `header-identity` import and now trails the `nav-group-toggle` import. Fix: move it back to line 34.
+
+**3. Nit: state drift (break report m1).** `frame.tsx:192` / `nav-group-toggle.tsx:132`: the side column and the drawer each hold their own `useNavOpen` state. A group closed in the drawer at 390 px still shows open in the side column after you widen the window, until a reload. Concept §2.1 says the choice is "kept in this browser". This is rare (only when the window is resized) and fixes itself on reload, so it is a Nit. Fix: after `setItem`, send a same-window event (or keep one shared store), the way the `storage` listener already does for other windows.
+
+**4. Nit: test proves nothing.** `check_ui3a_user_menu_browser.ts:147`: "an entry only the Owner's keys show is not in the Case Officer's menu" compares two equal lists. The Sample Owner and Case Officer both get the same 8 entries, so the set it checks is `[]` and the check is always true. The rules check U1's fail case (`check_ui3a_user_menu_rules.ts:28`) does cover the key filter. Fix: drop the line, or use a person with fewer keys (Sales / Intake, as the breaker did).
+
+**5. Pre-existing: focus lost (WCAG 2.4.3, break report m2).** After Enter on a menu entry that opens a new workspace tab, focus lands on `<body>`. This is not new: Enter on the side menu's Tasks link does the same (`u3rev/walk.mjs`: `side link Enter -> /tasks focus: BODY`). It belongs to the workspace's rule (`components/workspace.tsx`, UI-10's file). Log it for that row.
+
+## Test changes (each check's intent)
+* Kept: PF-6a DW6 (both menus read, each in its group's order), DW8 (Tab, Enter, End reach Sign out; waits on focus, no fixed sleeps); QA-1331 (who is signed in, and Sign out within reach at every width, now on the menu button: 44 px target, whole name in its words and tip, no sideways scroll); CORP-NAV (asserts the toggle comes first, then Employers); UI-2 (reads only the groups that are shown); PF-30s F10; PF-18s DW1; PF-31 T7 (Ctrl+click from the user menu); FO-3v; QA-1302; QA-1342; STRAY-SIGNIN-GATE; ADOPT-03/05; UI-1b (the C3 bound got tighter). `signOutCount` counts the menu button as one Sign out, so checks for "none" and "one" keep their meaning.
+* PF-4br W9 (Sales, run-out token): checks the end state (cookie, mark, card), so it still holds. W10: see finding 1.
+
+## Done-when check
+* `check_ui3a_user_menu_rules.ts`: 19/19, run by me.
+* `check_ui3a_user_menu_browser.ts`: 27/27 on my fresh copy (M1 to M5 plus B-M1).
+* `check_pf4br_web_refresh.ts`: 40/40, but see finding 1.
+* Not rerun by me: the 43-suite pack, the walks and CI. They are in the PR body.
+* Mutations are recorded for G1 and U1.
+
+## D1-D20 (simulated only for D17, D20)
+| D | Score | Evidence | D | Score | Evidence |
+|---|---|---|---|---|---|
+| D1 Requirement fit | Met | §2.1 groups fold, defaults, current group open; §2.2 groups, Sign out apart | D11 Feedback | Met | "Signing out…" disabled; chevron state; `aria-expanded` |
+| D2 Data integrity | Met | localStorage read safely (`readOpen`), nothing on the server | D12 Visual | Met | `rev-menu-1440.png` against `home-1440.png`: avatar, name, role, chevron; 14/600 heads |
+| D3 Reuse | Met | entries from `ACCOUNT_SECTIONS` and `visibleSections` (one source) | D13 A11y/responsive | Partly | axe 0 at 1440/390; 200 % fits; focus to body (5, pre-existing) |
+| D4 Rule integrity | Met | key rules kept; current group cannot close | D14 Team look | Met | Radix menu as in More actions; tokens (`rounded-lg`) |
+| D5 Stability | Met | B-M1 fixed; drawer and menu together; failed Sign out held (breaker) | D15 Speed | Met | menu instant; Sign out to the front door 565 ms |
+| D6 Governance | N/A | no data | D16 Testability | Partly | finding 1, finding 4 |
+| D7 AI trust | N/A | no AI | D17 First use | simulated only | |
+| D8 Orientation | Met | current group blue with a dot; name and role in the header | D18 Provenance | N/A | |
+| D9 Flow | Met | 2 clicks to Profile or Sign out, as concept §5 row 10 says | D19 Closure | Met | every entry opens its page (breaker, 4 roles) |
+| D10 Language | Met | "Help and support" per copy row C-1; plain group names | D20 Wow | simulated only | |
+
+## BIC (EXPERIENCE §6; a staff shell element, so most are N/A)
+BIC-11 Met (no filled button added). BIC-14 Met (the toggles' titles; the chevron-only toggle is named "Work entries"). BIC-18 N/A. BIC-19 Met (one type size per menu row). BIC-20 Partly (keyboard complete, 1024 and 200 % with no sideways scroll; focus after an entry, 5). BIC-01 to 10, 12, 13, 15 to 17: N/A.
+
+## Journey test (reviewer role; the one score for this check)
+Journeys (Owner, 1440/1024/390/200 %; Case Officer at 1440):
+1. Open Profile from Home.
+2. Sign out.
+3. Keyboard only: Tab to the menu, Enter, arrows, Escape.
+4. Fold Clients and cases, reload, open it again.
+5. Phone: drawer open, then a user-menu entry.
+6. Case Officer's entries.
+
+All six completed. No page or console errors, no sideways scroll (`rev-*-{1440,1024,390,zoom200}.png`).
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | all 6 |
+| Next step obvious | 1 | name, role and chevron read as a menu |
+| Plain words | 1 | group names; C-1 wording |
+| Feedback and state | 1 | `aria-expanded`, "Signing out…" |
+| Correct data | 1 | entries = `userMenuGroups(keys)`; choice kept after reload |
+| Error recovery | 1 | failed or slow Sign out held (breaker); B-M1 fixed |
+| Accessibility and sizes | ½ | axe 0; focus lands on body after an entry (5) |
+| Speed | 1 | 565 ms Sign out |
+| Visual quality | 1 | matches the mockups' header and menu |
+| Trust and sources | 1 | no AI; Sample band kept with recording off |
+**9½/10, pass.** Not tested: a real screen reader, an intended user's unaided walk (D17/D20 stay with the founder), and the graph (`graph.mjs` writes `GRAPH.md`; I write only this file).
+
+## Questions (left out, for the Lead's rows)
+* Break report m1 (Nit 3), m2 (Pre-existing 5) and m4 (a long name or role is cut at 1440; at 390 the open menu does not repeat who is signed in) are left for a later shell row. UI-3b (Leads in the one shell) is another lane's.
+
+Verdict: Changes 420f55b5e7837a2f21a6fb8494b450e7cee5b13c
+
+## Builder's answers (round 1 → next head)
+1. Important (PF-4br W10 proves nothing): fixed. `twoPeople(true)` opens A's user menu while A is the browser's only person and runs A's timer refresh (200, as A) before C signs in; W10 then presses Sign out in the menu still open and requires `menuRefreshA === 200 && pressed`. Runs: 40/40 twice (`{"menuRefreshA":200,"pressed":true,"ends":0,"cookie":true}`). Mutation `const mineCookie = true` in `signOutStaff` (`session.ts`): W10 FAIL (`{"pressed":true,"ends":1,"cookie":false,"mark":null}`) and C is signed out; reverted.
+2. Nit (IR-3 comment slid): fixed, the comment is back on the `header-identity` import.
+3. Nit (one fold state for the drawer and the side column): left for a later shell row with break m1 (PR body).
+4. Nit (Owner and Case Officer lists equal): no change here; the rules check U1 covers the key filter, as noted; a role with fewer account keys needs another Sample person (a later row).
+5. Pre-existing (focus on `<body>` after an entry opens a new tab): `workspace.tsx`, UI-10's file; in the PR body.

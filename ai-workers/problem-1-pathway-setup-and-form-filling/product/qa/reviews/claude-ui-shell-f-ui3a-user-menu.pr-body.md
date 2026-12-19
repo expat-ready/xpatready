@@ -65,4 +65,12 @@ Docs read: @radix-ui/react-roving-focus@1.1.15 item key handling (`dist/index.mj
 * m1 (a group closed in the phone drawer still open in the side column after widening, until a reload), m2 (focus on `<body>` after an entry opens a new workspace tab by Enter), m4 (a long name or role cut at 1440 with the full words in the tooltip; at 390 only the avatar, as the mockup draws it): left for a later shell row; recommendation: one shared group state for both menus, and focus to the new tab's heading (the workspace's rule, `workspace.tsx`, UI-10's file).
 * Held: who sees which entry (Owner, Case Officer, a four-role Admin, Sales / Intake: every entry opens, no 403/404), the keyboard (Enter, Space, arrows, Home, End, typeahead, Escape with focus back), drawer and menu together, resizing, 200% zoom, axe 0 in every open state, the group toggles' rules and storage, Sign out (slow, failed, a second tab).
 
-Next: a fresh reviewer on this head.
+## Fresh review round 1 (420f55b5e7; `product/screens/UI-SHELL-POLISH/review-ui3a.md`): Changes, 1 Important, 3 Nit, 1 Pre-existing
+* **Important fixed:** PF-4br W10 passed whether or not A's Sign out ran (`pressed: false` on fresh copies: opening the menu woke A's run-out token and C's cookie ended A's tab first, so `signOutStaff`'s M1 rule was never exercised). Now A opens the menu and A's own timer refresh runs (200) before C signs in; W10 requires `pressed`. 40/40 twice (`pressed: true, ends: 0, cookie: true`). Mutation: `signOutStaff` without the cookie-owner rule (`mineCookie = true`) -> W10 fail (`ends: 1, cookie: false`).
+* Nits: the IR-3 comment back on its import (fixed); one fold state for drawer and side column (later row, with break m1); Owner and Case Officer lists equal in the browser check (U1 covers the key filter).
+* Pre-existing: focus on `<body>` after an entry opens a new tab (`workspace.tsx`, UI-10).
+* `guard` red on 420f55b5e7: `push-guard.sh 31b19f3b83..420f55b5e7` here says "push guard: clean"; CI's run ended on a network timeout reading the repository (comment on this PR).
+
+Mutation: signOutStaff without the cookie-owner rule (mineCookie = true) -> PF-4br W10 fails (ends 1, C's cookie cleared)
+
+Next: the reviewer's round 2 on the diff since 420f55b5e7.

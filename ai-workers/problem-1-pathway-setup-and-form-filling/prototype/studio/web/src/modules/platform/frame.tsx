@@ -31,10 +31,10 @@ import { SUPPORT_CREATE_KEY } from "./settings/support-contract";
 import { HoldBanner, TrialBanner } from "./trial-banner";   // PF-5s-p3: the hold banner for every staff member
 import { PlatformBanner } from "./platform-banner";   // PF-114 part 2
 import { TasksCount } from "./tasks/badge";   // PF-29f p4: the Tasks entry's count (BR-12)
-import { firmWords, logoPath, personWords } from "./header-identity";
+import { firmWords, logoPath, personWords } from "./header-identity";   // IR-3: names, never the key or an email prefix
 import { roleLabel } from "./staff/contract";
 import { UserMenu } from "./user-menu";   // UI-3a: My account and Sign out under the person's name
-import { NavGroupToggle, useNavOpen } from "./nav-group-toggle";   // UI-3a: collapsible groups, kept per browser   // IR-3: names, never the key or an email prefix
+import { NavGroupToggle, useNavOpen } from "./nav-group-toggle";   // UI-3a: collapsible groups, kept per browser
 import { useHeaderFirm } from "./header-firm";   // IR-3: the firm's name and logo read
 import { FirmMark } from "./firm-mark";   // UI-4b: the firm's logo or monogram in its colour
 import { MenuButton, MenuDrawer, useMenuDrawer } from "./menu-drawer";   // UI-4b: the phone menu drawer
