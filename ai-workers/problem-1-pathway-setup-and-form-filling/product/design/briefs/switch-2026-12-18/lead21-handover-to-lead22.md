@@ -639,3 +639,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Fix row: `night/briefs/2026-12-19-18.md` (TRIAL-START), the READINESS-STATE lane's first job; wanted on staging by Sun 12:00. `-17` and https://github.com/expat-ready/xpatready/pull/7700 after it.
 * Way round for Maple today: the trial page Stripe made at sign-up (about 08:40; lives 24 hours) opened from the founder's own Stripe test account, if it was made; the founder's step.
 * QA-1546 Minor: the mailbox refusal blames the role. R1.19's "Works" was proven by the API check with the webhook sent by the test, never by clicks: a re-walk is owed after the fix.
+
+## 10:10 IST, Sat 19 Dec: what a firm that signed up by itself cannot do (from GJ10's questions, checked in the code)
+* **QA-1547 Blocker: it cannot open a case on staging.** The two client-page doors need a simulated id that sign-up and invitations never set (409 NO_CASE_USER); the Cases page's door is refused off a local copy. **QA-1548 Major:** a hand-added lead's client names no program: a dead end on the client page. Brief `night/briefs/2026-12-19-19.md` (SELF-SERVE-CASE-DOOR), UI-3b lane, first job, before `-16`.
+* **QA-1549 Major: no screen makes an invoice** (FO-7s1 part 2 was never built). Brief `night/briefs/2026-12-19-20.md` (INVOICE-BUILDER), CORP-HIDE-RETAIL lane after https://github.com/expat-ready/xpatready/pull/7871.
+* GJ10 ruled: Q1 the seed-off start is accepted for now; after `-19` merges the walk chooses the program on the card instead. Q2 pay step is "blocked by INVOICE-BUILDER", never proven. Q3 and Q4 accepted as reported.
+* Settings, Services with a program picker: after Monday; `-19` removes the dead end without it.
+* Film 1: 5.1 only if `-20` and `-18` are on staging by Sun 12:00, else it is cut; no invoice made behind the screens. Scenes 6 to 10 stay on the prepared copy.
+* R1.72, R1.56, R1.19 were proven with Sample people or through the API. Scores unchanged until qa confirms through the screens; then they are re-ruled.
