@@ -350,6 +350,12 @@ const BOTH = { ...WALLED, leaver: { email: LEAVER, password: `L-${randomBytes(9)
   ok("B3 film1: no WALL_EMAIL is refused (exit 2) before any call (no Sample default address)", noEmail.code === 2 && /WALL_EMAIL is required with WALL_KIND=film1/.test(noEmail.out) && noEmail.calls === "", noEmail.out);
   const demo = await run("film1-demo", { kind: "film1", firm: "sample-demo", email: FILM_OWNER });
   ok("B3 film1: WALL_FIRM sample-demo is refused (exit 2) before any call (this kind never seeds a firm)", demo.code === 2 && /sample-demo is refused with WALL_KIND=film1/.test(demo.out) && demo.calls === "", demo.out);
+  // STAGING-WALL-USER-ONE-LINE (Lead 11 on #7614): grep matched line by line, so a value with a line break passed when one line was valid
+  const lfFirm = await run("film1-lf-firm", { kind: "film1", firm: `${FILM_FIRM}\nBASH_ENV=/tmp/x`, email: FILM_OWNER });
+  const crEmail = await run("film1-cr-email", { kind: "film1", firm: FILM_FIRM, email: `${FILM_OWNER}\rinjected-line` });
+  ok("ONE-LINE script: a WALL_FIRM with an LF or a WALL_EMAIL with a CR is refused (exit 2) before any call, printing neither value",
+    [lfFirm, crEmail].every((x) => x.code === 2 && /WALL_FIRM and WALL_EMAIL must be one line/.test(x.out) && x.calls === "" && !x.out.includes("BASH_ENV") && !x.out.includes("injected-line") && !x.out.includes(FILM_FIRM) && !x.out.includes(FILM_OWNER)),
+    `${lfFirm.code} ${lfFirm.out} | ${crEmail.code} ${crEmail.out}`);
   const named = await run("film1-named", { kind: "film1", firm: FILM_FIRM, email: FILM_OWNER, name: "Film Owner" });
   ok("B3 film1: WALL_NAME is refused (exit 2) before any call (the walk sets the Owner's name on screen)", named.code === 2 && /WALL_NAME is not taken with WALL_KIND=film1/.test(named.out) && named.calls === "", named.out);
   const isWall = await run("film1-is-wall", { kind: "film1", firm: FILM_FIRM, email: WALL, secret: BOTH });
@@ -433,6 +439,15 @@ const BOTH = { ...WALLED, leaver: { email: LEAVER, password: `L-${randomBytes(9)
   const bad = cases.map(([k, f, e, re]) => ({ k, f, e, r: guardRun(k, f, e), re }));
   ok("B3 workflow guard: missing, malformed or Sample firm_key, a malformed owner_email, and film1 inputs on another kind are each refused (exit 1) with their own words, printing no value",
     bad.every((b) => b.r.code === 1 && b.re.test(b.r.out) && !shown(b.r.out, ...[b.f, b.e].filter((v) => v.length > 3)) && b.r.kept === ""), bad.map((b) => `${b.k} ${b.r.code} ${b.r.out}`).join(" | "));
+  // STAGING-WALL-USER-ONE-LINE (Lead 11 on #7614): grep matched line by line, so `good<LF>BASH_ENV=/tmp/x` passed and its second
+  // line became a $GITHUB_ENV variable for the steps holding the AWS credentials; a mask also covers one line only
+  for (const [input, br] of [["firm_key", "LF"], ["firm_key", "CR"], ["owner_email", "LF"], ["owner_email", "CR"]] as const) {
+    const sep = br === "LF" ? "\n" : "\r", extra = "BASH_ENV=/tmp/x";
+    const f = input === "firm_key" ? `${FILM_FIRM}${sep}${extra}` : FILM_FIRM, e = input === "owner_email" ? `${FILM_OWNER}${sep}${extra}` : FILM_OWNER;
+    const r = guardRun("film1", f, e);
+    ok(`ONE-LINE workflow guard: a ${input} with a ${br} is refused (exit 1, "must be one line"), nothing is kept in $GITHUB_ENV, and neither value is printed outside a mask line`,
+      r.code === 1 && /::error::firm_key and owner_email must be one line/.test(r.out) && r.kept === "" && !shown(r.out, FILM_FIRM, FILM_OWNER, extra), r);
+  }
 }
 
 rmSync(work, { recursive: true, force: true });
