@@ -166,6 +166,16 @@ try {
     const readerTools = process.env.SE5B_READER_TOOLS;
     if (!readerTools) { ok("S. (b) needs SE5B_READER_TOOLS (a reader for step e)", false); throw new EndHere(); }
     symlinkSync(readerTools, toolsLink);
+    // review r3 I1: a lacking file the intake does not attach (here: a held copy of IMM 5257 waiting for a person, the
+    // intake's own rule) stops step e in words before the finder and field-map replays; once it is gone, a plain retry
+    // finishes the draft (below)
+    const sha5257 = (JSON.parse(readFileSync(join(STUDIO, "..", "..", "official-sources", "ircc", "manifest.json"), "utf8")).items as { file: string; sha256: string }[]).find((i) => i.file === "imm5257e.pdf")!.sha256;
+    const held = sql(`insert into intake_item (id, workspace_id, file_name, stored_path, sha256, bytes, kind, outcome, status, reason, created_by) select gen_random_uuid(), id, 'imm5257e.pdf', 'var/test-held', '${sha5257}', 1, 'form', 'held', 'HELD', 'test setup: held for a person', 'user-A' from workspace where key = 'demo' returning id`);
+    const batches0 = sql(`select count(*) from ai_batch where idempotency_key like '%draft-taken-in%'`);
+    const saidH = await reset.loadProgram(app, sessions).then((x) => `ran: ${x.join(" | ")}`, (e: Error) => e.message);
+    const batchesH = sql(`select count(*) from ai_batch where idempotency_key like '%draft-taken-in%'`), relH = sql(`select count(*) from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`);
+    sql(`delete from intake_item where id = '${held}'`);   // test setup: the person decided it
+    ok("S. (b) a lacking file the intake does not attach stops step e in words before the finder and field-map replays (no run key used, no release)", /could not be attached \(imm5257e\.pdf: Already waiting for a person.*No later step ran/.test(saidH) && batchesH === batches0 && relH === "0", { saidH: saidH.slice(0, 400), batches0, batchesH, relH });
     const dryB = await steps.survey(), others0 = others(), streamsB = streamsPrint(), people0 = people();
     const saidB = await reset.loadProgram(app, sessions).then((x) => x.join(" | "), (e: Error) => `refused: ${e.message}`);
     const relB = sql(`select coalesce(string_agg(r.version || '#' || r.status, ';' order by r.version), '') from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`);

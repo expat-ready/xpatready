@@ -469,6 +469,10 @@ export class Demo implements OnModuleInit {
         const sources = c.sources.map((f) => opts.swap?.[f] ?? f);
         const absent = sources.filter((f) => !official.has(f));
         const refused = await this.takeIn(actor, comp.id, sources.filter((x) => official.has(x) && (!had || had.has(x))), timed);
+        // review r3 I1 (Lead 21: "stops there in words and runs no later step"): setting up a draft again stops at a lacking
+        // file the intake does not attach, before the finder and field-map replays use their run keys, so the next run can
+        // finish it
+        if (reuse && refused.length) fail(`The Visitor visa program step stops: its draft lacked ${had!.size} of its listed files and ${refused.length} could not be attached (${refused.map((r) => `${r.code}: ${r.why}`).join("; ").slice(0, 400)}). No later step ran.`, HttpStatus.CONFLICT);
         const missing = [...(c.missing ?? []).map((m) => ({ code: m.code, why: m.why })), ...refused];
         made.push({ id: comp.id, label: path, page: c.page ?? null, missing, files: sources.length - absent.length - refused.length, absent, lines: c.lines });
         const out = [...absent, ...missing.map((m) => m.code)];
