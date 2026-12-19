@@ -1,7 +1,7 @@
 // NOT GJ10's evidence (R1.80, P-1100): the probes and fixture-backed lines of the 14-18 Dec GJ10 walk, kept as they were
 // when the journey moved to check_qa_gj10_portal_screens.ts (every step by screens). This file's set-up writes by API and
 // SQL (tests/runtime/cp1-family.ts, cp1-sign-setup.ts, lib/money-visible.ts), so no line here proves a journey step; it
-// keeps the API probes (the draft keeps its case, QA-1321; Bea's agreement is no to-do of Client A's; the card rail) that
+// keeps the API probes (the draft keeps its case, QA-1321; the second signer's agreement is no to-do of Client A's; the card rail) that
 // the screens cannot reach today. Run it as before, on its own copy:
 // qa milestone golden journeys, GJ re-walk 14 Dec (b): GJ10 "Client portal" (P-1001 (1)), walked by SCREENS as a client of
 // the Sample firm (and, where the journey needs it, the firm's staff) at 1440 px and 375 px, on an isolated copy (never
@@ -273,7 +273,7 @@ try {
   const r1 = signRow(g, q1.id), r1Door = await r1.locator("[data-todo-door=sign]").textContent().catch(() => null), r1Status = await r1.locator("[data-todo-status-words]").textContent().catch(() => null);
   await g.screenshot({ path: join(SHOTS, "gj10-c9-home-sign-1440.png"), fullPage: true });
   ok(`GJ10 c9 (by screens): Home's To do shows "Sign ${TITLE}", "To sign"`, (await r1.count()) === 1 && r1Door === `Sign ${TITLE}` && r1Status === "To sign", { r1Door, r1Status });
-  ok("GJ10 c9 fail: Bea's agreement is no to-do of Client A's (two Sign buttons: Client A's two)", (await signRow(g, qBea.id).count()) === 0 && (await g.locator("[data-todo-door=sign]").count()) === 2, await g.locator("[data-todo-door=sign]").count());
+  ok("GJ10 c9 fail: the second signer's agreement is no to-do of Client A's (two Sign buttons: Client A's two)", (await signRow(g, qBea.id).count()) === 0 && (await g.locator("[data-todo-door=sign]").count()) === 2, await g.locator("[data-todo-door=sign]").count());
   for (const w of [PHONE, 1440]) { const p = await signFresh(w); await signInBy(p, email, NEW); await p.waitForURL((u) => u.pathname === "/portal/sample-firm", { timeout: 30_000 }).catch(() => undefined); await openAll(p); await axe(p, "Home with agreement to-dos", w);
     if (w === PHONE) { const h = (await signRow(p, q1.id).locator("[data-todo-door=sign]").boundingBox())?.height ?? 0; await p.screenshot({ path: join(SHOTS, `gj10-c9-home-sign-${PHONE}.png`), fullPage: true }); ok(`GJ10 c9: at ${PHONE} px the Sign button is at least 44 px tall`, h >= 44, h); }
     await p.context().close(); }

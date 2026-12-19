@@ -72,7 +72,8 @@ export function samplePdf(dir: string, name: string, words: string): string {
 
 /** The case page's tab that holds `key`'s panels (UI-9: Overview, People, Documents …, each its own address). Before the tabs
  *  every panel is on the one page, so there is nothing to press. */
-export async function openCaseTab(p: Page, key: "overview" | "people" | "documents"): Promise<void> {
-  const tab = p.locator(`[data-case-tabs] [data-case-tab="${key}"]`);
-  if (await tab.count()) { await tab.first().click(); await p.waitForURL((u) => key === "overview" ? /\/cases\/[0-9a-f-]{36}$/.test(u.pathname) : u.pathname.endsWith(`/${key}`), { timeout: 20_000 }).catch(() => undefined); }
+export async function openCaseTab(p: Page, caseId: string, key: "overview" | "people" | "documents"): Promise<void> {
+  // UI-6 can keep a hidden copy of a case page: the visible tab row of this case only.
+  const tab = p.locator(`[data-case-tabs-of="${caseId}"]:visible [data-case-tab="${key}"]`);
+  if (await tab.count()) { await tab.click(); await p.waitForURL((u) => key === "overview" ? /\/cases\/[0-9a-f-]{36}$/.test(u.pathname) : u.pathname.endsWith(`/${key}`), { timeout: 20_000 }).catch(() => undefined); }
 }
