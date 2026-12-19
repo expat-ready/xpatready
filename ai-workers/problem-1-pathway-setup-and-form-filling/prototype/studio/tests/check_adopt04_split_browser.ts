@@ -85,11 +85,12 @@ const staffCtx = async () => {
   const ctx = await staffCtx(); const p = await ctx.newPage(); let release!: () => void; const gate = new Promise<void>((r) => { release = r; });
   await p.route(/assets\/leads-page-.*\.js$/, async (r) => { await gate; await r.continue(); });
   await p.goto(BASE + "/home"); await p.locator("h1").first().waitFor({ timeout: 15000 });
-  const before = { header: await p.locator("header").count(), links: await p.locator("a[data-work-link]").count() };
+  // UI-5: count the staff header, not a page's own header (PageScaffold's <header data-page-scaffold>), which the loading page has not yet drawn.
+  const before = { header: await p.locator("header:not([data-page-scaffold])").count(), links: await p.locator("a[data-work-link]").count() };
   const asked = p.waitForRequest(/assets\/leads-page-.*\.js$/, { timeout: 15000 });
   await p.locator('a[data-work-link="/front-office/leads"]').first().click();
   await asked;   // the chunk is asked for and held: what a person sees meanwhile
-  const during = { header: await p.locator("header").count(), links: await p.locator("a[data-work-link]").count(), skeleton: await p.locator("[data-page-loading]").count() };
+  const during = { header: await p.locator("header:not([data-page-scaffold])").count(), links: await p.locator("a[data-work-link]").count(), skeleton: await p.locator("[data-page-loading]").count() };
   ok(`move: /home → Leads with its chunk held keeps the staff header and menus (before ${JSON.stringify(before)}, during ${JSON.stringify(during)})`, before.header > 0 && before.links > 0 && during.header === before.header && during.links === before.links);
   release(); await p.waitForURL(/\/front-office\/leads$/);
   ok("move: then Leads draws", await p.locator("h1", { hasText: /lead/i }).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
