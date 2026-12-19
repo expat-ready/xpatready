@@ -240,6 +240,12 @@ for (const w of [768, 820]) {
     await p.locator("[data-menu-drawer]").waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
     ok("UI-4b H7: in the drawer, the entry for the page already shown (Cases on /cases) still closes it", (await p.locator("[data-menu-drawer]").count()) === 0 && new URL(p.url()).pathname === "/cases", { drawer: await p.locator("[data-menu-drawer]").count() });
   }
+  // review N2 on b6943ef2c5: on Home, with the drawer open, the header's home link (the page already shown) closes it too
+  await p.goto(`${BASE}/home`, { waitUntil: "networkidle" }); await p.locator("main h1").first().waitFor({ timeout: 20_000 });
+  await p.locator("header [data-menu-button]").click(); await p.locator("[data-menu-drawer]").waitFor({ timeout: 5_000 });
+  await p.locator('header a[href="/home"]').first().click();
+  await p.locator("[data-menu-drawer]").waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+  ok("UI-4b H7: on Home with the drawer open, the header's home link (the page already shown) closes it", (await p.locator("[data-menu-drawer]").count()) === 0 && new URL(p.url()).pathname === "/home", { drawer: await p.locator("[data-menu-drawer]").count() });
   await p.context().close();
 }
 unread(0);

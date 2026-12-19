@@ -176,3 +176,48 @@ D10 tests 1 (each change keeps its check's intent, none can pass vacuously, all 
 This push changes no product code. The journeys walked on this head (J-6, J-26 and J-36, all green) confirm that the Leads flows a person goes through still work after main's UI-5 change. The score is unchanged at **9.5/10. Pass.** The same items are still untested: a real screen reader, a real phone, and an intended user walking unaided (D17 and D20 stay with the founder).
 
 Reviewer (diff-only round): Approve 583564a0dc02570b66954524714d64cbce0d3fe2
+
+
+# Review: UI-4b, diff-only round (push after Approve on 583564a0dc), head b6943ef2c5
+
+**0 Important, 3 Nit, 0 Pre-existing.**
+
+Scope (REVIEW.md §6, P-277, P-293): only `git diff 583564a0dc..b6943ef2c5`, one commit. It changes `web/src/modules/platform/menu-drawer.tsx`, adds H7 to `tests/check_ui4b_header_browser.ts`, adds a section to the PR body, and adds the last round to this file. This reviews a push after Approve, so it counts as a round (P-293). The tech lead sent it. It is a fix PR for CI `parts (20)` (CORP-HIDE-RETAIL at 390). The fix goes at the **root cause**: the drawer took the page's same-page address replace for a move. It does not patch the symptom (the check is not changed to wait or retry).
+
+## How each move is handled now (code read, and a probe I ran on an isolated copy)
+In the drawer, links are not under `[data-workspace-open]` (only the wide column is, `components/frame.tsx:233`). So a plain click goes through React Router's own Link. Link makes a **replace** when the target equals the current path with its search and hash, and a **push** otherwise. Ctrl/Cmd click and middle click are taken by the workspace's capture listener (`workspace.tsx:259-269`). It calls `preventDefault` and `stopPropagation` on `document`, so React's handler on the drawer never sees them.
+* **Another page from the drawer:** this is a push, and the new `onClick` also closes the drawer. Probe P8 (click Cases) and P1 (**Enter** on Clients) both close it. Keyboard Enter on an anchor fires `click` with `button === 0`.
+* **The current page's entry:** this is a replace with the same pathname, so `onClick` closes it. Probe P2 (Enter on Clients while on /clients) closes it. H7's second check closes it too. With line 102 removed, that check **fails** (`drawer: 1`), so the link close is needed and is tested.
+* **The current page with a different search:** Link makes a push, so the effect closes it, and `onClick` closes it as well.
+* **Back or Forward:** the type is POP, so `moved` is true. Probe P4 (Back) closes it, and `<html>` overflow goes back to `""`.
+* **A redirect or a replace to another page:** the pathname changes, so `moved` is true (`menu-drawer.tsx:37`).
+* **Find from the drawer:** this is a button, so `onClick` ignores it. It already calls `close(false)` itself (`modules/platform/frame.tsx`, `data-menu-drawer-find`). Probe P6 closes it.
+* **Help from the drawer:** this is a button. The drawer stays open by design, and Escape goes to Help first. The one link inside Help ("Open your ticket", `help-button.tsx:51`) is in a portal. A React event still bubbles to the drawer's `onClick`, so the drawer closes and the page navigates (a push). That is right.
+* **Ctrl click or middle click:** the drawer stays open, the page stays, and a background tab opens. Probes P3 and P7 show this.
+* **Sign out:** `startAlone` makes a new tab id. TabHost remounts with a new key and the Frame comes back with the drawer closed.
+* **Double close:** none that matters. `setOpen(false)` is idempotent. `close(false)` asks for no focus move, so the effect and the click do not each move focus.
+* **A11y lint:** the repository's eslint has no jsx-a11y plugin, and `npx eslint` on both files is clean. On the merits, the handler on `role=dialog` only listens for clicks that bubble up from its own links. It adds no click target that a keyboard cannot reach, because each link stays a native, focusable `<a>`.
+
+## H7: does it fail without the fix, and is it stable?
+* **Without the fix** (a scratch copy of 583564a0dc's `menu-drawer.tsx` put in, then restored; `git diff b6943ef2c5 -- menu-drawer.tsx` is empty after): it **failed 2 of 3** runs with `{"expanded":"false","drawer":0,"at":"/cases"}`, and **passed 1 of 3** (32/32). The builder's "failed twice" is true, but the check depends on timing and does not always catch a regression (Nit N1).
+* **With the fix:** H7's first check passed **4 of 4** runs: header 32/32 three times, plus once with line 102 removed. It throttles the CPU 6x on the CDP session, turns the throttle off before the second step, and waits a fixed 3 s. I saw no flake on that side: when the tap lands after the replace, the drawer stays open in either order.
+
+## Findings
+**N1 (Nit, test strength; `tests/check_ui4b_header_browser.ts:229-235`, PR body line 117).** H7's fail case relies on the throttled tap landing before the page's own replace. Without the fix it passed 1 of my 3 runs, so as a regression guard it misses about one time in three. Fix: make the race certain. One way is to hold back, with `page.route`, the response whose answer makes `/cases` settle its address, release it after the tap, then read the drawer. Another is to drive a same-page replace once the drawer is open. Or keep H7 as it is and word the body as "failed 2 of 3 before the fix (timing-bound)".
+
+**N2 (Nit, behaviour change; `menu-drawer.tsx:36-41`, the header link at `components/frame.tsx:206`).** On `/home` with the drawer open, a tap on the header's "ExpatReady home" link now leaves the drawer open: probe P5 gives `{"d":1,"expanded":"true"}`. On 583564a0dc the same probe gives `{"d":0}`. Link makes it a same-page replace, and the new `onClick` covers only links inside the drawer. The comment's contract ("any move to another page") still holds, but the tap looks like it did nothing. The same goes for a bell entry that points at the page already shown. Fix: while the drawer is open, close it on a plain left click on any `header a[href]` as well. For example, move the check to a `click` listener on the header, or put it on the frame's root and skip `[data-menu-drawer]`.
+
+**N3 (Nit, records; PR body lines 91 and 120).** `Docs read: none (no new library API …)` (line 91) now sits above `Docs read: react-router@7.18.7 useNavigationType …` (line 120), and both are true only for their own commits. Read top to bottom, the body contradicts itself. Fix: change line 91 to `Docs read: none at the first build (…)`, or move both lines together with a date for each. The pinned version is right: `node_modules/react-router{,-dom}/package.json` are 7.18.7. A package `.d.mts` file path is allowed by `/next` §"Library docs first" when Context7 is not used.
+
+Outside this diff and not raised: I have not checked whether a drawer left open in a tab that goes to the background (Back to an address another tab shows, or Alt+PageDown) is closed, because that tab's own location does not change. The location-key logic was the same before this push.
+
+## Runs (my own isolated copies, `run-suites.sh --only`, prefix screens, ports +11000 (15472, 15473), never :4400; live AI off, US$0; the runner stopped the copies)
+UI-4b header **32/32** three times with the fix. Without the fix: **FAIL, FAIL, PASS**. With the link close removed: **FAIL** (H7 second check). CORP-HIDE-RETAIL **39/39**. A reviewer probe (`check_rv_drawer_probe_browser.ts`, kept only in a scratch copy of the tests folder, not committed): 9/9 on this head, P1–P8 as above. On 583564a0dc's drawer, P5 differs (`d: 0`). The repository files are as I found them (`git status` is clean).
+
+## D1–D20 (only what this diff touches)
+D10 tests: the fix has a fail test that is red without it 2 of 3 times, and the link close has a check that is red without it (N1). D7 keyboard: Enter on drawer links closes the drawer (P1, P2). Nothing else is touched.
+
+## Journey test (reviewer role)
+Persona: the Sample firm's Owner on a phone (390). J1: open Cases and tap "Open menu" at once (the CI case). The drawer stays open, and Cases closes it. J2: by keyboard, open the menu and press Enter on Clients. It closes and lands on Clients. Pressing Enter on Clients again also closes it. J3: open the menu and press Back. It closes, and the page scrolls again. J4: on Home, open the menu and tap the home logo. The drawer stays open (N2), and the person has to tap the × to close it. **Score 9.5/10. Pass.** N2 is too small to move the score by a full point. The same items are still untested: a real screen reader, a real phone, and an intended user walking unaided (D17 and D20 stay with the founder).
+
+Reviewer (diff-only round): Approve b6943ef2c586132f6fb5dfe81b36450a8990bc9a
