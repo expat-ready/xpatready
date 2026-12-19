@@ -154,9 +154,12 @@ try {
   await current.fill(SAMPLE); await next.fill(N1);
   await w.p.getByRole("button", { name: "Save new password" }).click();
   await w.p.locator("[data-change-password-done]").waitFor({ timeout: 10_000 }).catch(() => {});
+  // close(true) also moves focus on the next frame (change-password.tsx:45): wait for it, as the Cancel check above does
+  // (c21785ef02); nightly run 50412764114, suites (10), read it at once and failed (1 of 4 runs; 0 of 3 on a cloud copy).
+  const focusBackAfterChange = await w.p.waitForFunction(() => document.activeElement?.hasAttribute("data-change-password-open") === true, undefined, { timeout: 5_000 }).then(() => true, () => false);
   ok("QA-1420 pass: the change is said in the live region, the form closes, focus goes back to Change password; one changed line",
     (await w.p.locator("[role=status][data-change-password-result]").innerText()).trim() === WORDS.changed && (await form.count()) === 0
-      && await open.evaluate((e) => e === document.activeElement) && lines("platform.staff.password_changed", id) === 1);
+      && focusBackAfterChange && await open.evaluate((e) => e === document.activeElement) && lines("platform.staff.password_changed", id) === 1);
   const a1 = await axe(w.p); ok("QA-1420: axe clean at 1440 after the change", a1.length === 0, a1.join(" | ") || undefined);
   await w.p.screenshot({ path: join(SHOTS, "change-password-done-1440.png"), fullPage: true });
   await w.p.goto(`${BASE}/account`);
