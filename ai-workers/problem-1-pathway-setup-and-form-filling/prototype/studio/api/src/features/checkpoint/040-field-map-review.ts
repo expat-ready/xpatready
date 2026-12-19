@@ -85,7 +85,8 @@ export default {
     const sources = ctx.get(Sources);
     const irmWhy = irm0002(ctx).why;
     const fileOf = new Map((await db.sourceAttachment.findMany({ where: { workspaceId }, select: { id: true, fileName: true } })).map((x) => [x.id, x.fileName]));
-    const found = await db.draftingJob.findMany({ where: { workspaceId, kind: "field_map", status: "COMPLETED" } });
+    // SE-5b (review I1): run for one program (ctx.only), only that program's own drafts are decided; others stay waiting.
+    const found = await db.draftingJob.findMany({ where: { workspaceId, kind: "field_map", status: "COMPLETED", ...(ctx.only ? { attachmentId: { in: (await db.sourceAttachment.findMany({ where: { combinationId: ctx.only.combinationId }, select: { id: true } })).map((a) => a.id) } } : {}) } });
     const batchIds = [...new Set(found.map((j) => j.batchId).filter((x): x is string => !!x))];
     const batches: BatchPlan[] = (batchIds.length ? await db.aiBatch.findMany({ where: { id: { in: batchIds } }, select: { id: true, startedAt: true, plan: true } }) : [])
       .map((b) => ({ id: b.id, startedAt: b.startedAt, targets: ((b.plan as { targets?: { attachmentId?: string | null }[] } | null)?.targets ?? []) }));

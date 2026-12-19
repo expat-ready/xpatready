@@ -54,10 +54,10 @@ export default {
         const heldBefore = s.held.length, refusedBefore = s.refused.length; // row 7 is written: what this pass leaves, row 9 says
         await sectionsFrom(ctx, { id: vvId }, (await db.sourceAttachment.findMany({ where: { combinationId: vvId, kind: "Form" }, orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, edition: true } })).filter((a) => (a.edition ?? "").startsWith(`${fam.form} (`)), { lists: false });
         r2Sections.push(...s.held.slice(heldBefore).map((x) => `waiting for a name: ${x}`), ...s.refused.slice(refusedBefore));
-        for (const ch of await db.libraryChange.findMany({ where: { workspaceId, status: "WAITING" }, select: { id: true } }))
+        for (const ch of await db.libraryChange.findMany({ where: { workspaceId, status: "WAITING", ...(ctx.only ? { proposedBy: author.id } : {}) }, select: { id: true } }))
           await library.decideLibraryChange(approver, ch.id, "approve", "Approved by the sample loader as the second person (C10.1 checkpoint, release 2).");
         await placeFromFormParts(db, studio, author, vvId);
-        for (const ch of await db.libraryChange.findMany({ where: { workspaceId, status: "WAITING" }, select: { id: true } }))
+        for (const ch of await db.libraryChange.findMany({ where: { workspaceId, status: "WAITING", ...(ctx.only ? { proposedBy: author.id } : {}) }, select: { id: true } }))
           await library.decideLibraryChange(approver, ch.id, "approve", "Approved by the sample loader as the second person (C10.1 checkpoint, release 2).");
         await forms.setChannel(author, vvId, "IMM 5476", { channel: "PDF_UPLOAD", signature: "HAND_SCANNED" });
         // Row A3: release 2's own lines (IMM 5645's signer, how IMM 5645 and Schedule 1 are signed), from samples/checkpoint-stage-one.json.

@@ -4,7 +4,7 @@
 import { stateOf } from "../../features.ts";
 import { Ai } from "../../ai.ts";
 import { Intake } from "../../intake.ts";
-import { Sources } from "../../sources.ts";
+import { readerInstalled, Sources } from "../../sources.ts";
 import type { CheckpointStep } from "./_context.ts";
 
 /** Review m4: a failed attach is said on row 3 (040), never only logged. */
@@ -18,7 +18,9 @@ export default {
       const ai = ctx.get(Ai);
       const r = await ctx.get(Intake).sample(author, vvId, "irm0002e.pdf");
       if (!r.attachmentId) { state.why = `IRM 0002 was not attached to the Visitor visa: ${r.message}`; log.push(`  ${state.why}`); return; }
-      if (r.attachmentStatus === "RECOGNISED") await ctx.get(Sources).read(author, r.attachmentId);
+      // SE-5b (Lead 21's ruling): run by the staging reset's program step where no reader is installed, the reading already
+      // committed for this exact file is taken (same SHA-256); anywhere else the reader runs, as always
+      if (r.attachmentStatus === "RECOGNISED") await (ctx.storedReading && !readerInstalled() ? ctx.get(Sources).readCheckedInventory(author, r.attachmentId) : ctx.get(Sources).read(author, r.attachmentId));
       const plan = await ai.plan({ kind: "source", ids: [r.attachmentId] }, "REPLAY");
       if (!plan.targets.some((t) => t.action === "reuse_saved_output")) { state.why = `IRM 0002's saved AI answer does not replay (${plan.targets.map((t) => t.why ?? t.action).join("; ").slice(0, 200)})`; log.push(`  ${state.why}`); return; }
       const b = await ai.launch(author, { scope: { kind: "source", ids: [r.attachmentId] }, mode: "REPLAY", idempotencyKey: `configured-irm0002-${workspaceId}`, planSha256: plan.plan_sha256 });

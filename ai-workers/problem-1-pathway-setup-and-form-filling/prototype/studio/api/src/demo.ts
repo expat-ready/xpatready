@@ -17,14 +17,17 @@ import { LEDGER_DIR } from "../../../p2/policy.ts";
 import { Ai } from "./ai.ts";
 import { ACTORS, Audit, Db, fail, isDemoWorkspace, need, PROTOTYPE, ROOT, SOLUTION, STUDIO, VAR, VAR_ROOT, Workspace, type Actor } from "./core.ts";
 import { FEATURES_DIR, featureSteps } from "./features.ts";
-import type { CheckpointContext, CheckpointRow, CheckpointStep } from "./features/checkpoint/_context.ts";
+import type { CheckpointContext, CheckpointRow, CheckpointStep, SixLoaded } from "./features/checkpoint/_context.ts";
 import { RELEASE, SAMPLES } from "./features/checkpoint/_constants.ts";
+import { sections } from "./features/checkpoint/060-sections-from-forms.ts";
+import { releaseOne } from "./features/checkpoint/110-release-one.ts";
+import { readHeldSectionNames } from "./section-names.ts";
 import { Intake } from "./intake.ts";
 import { Finder } from "./finder.ts";
 import { SAMPLE_CREATOR } from "./lifecycle.ts";
 import { linkSampleGuides } from "./guide-sources.ts";
-import { Sources } from "./sources.ts";
-import { readFormsAhead } from "./demo-read-ahead.ts";
+import { checkedInventoryProblem, readerInstalled, Sources } from "./sources.ts";
+import { inventoryOf, readFormsAhead } from "./demo-read-ahead.ts";
 import { Studio } from "./studio.ts";
 import { draftSourceProblems } from "./source-register.ts";
 import { Forms } from "./forms.ts";
@@ -105,6 +108,80 @@ const lmiaDropDocuments = (): { document_type: string; why: string }[] => {
 };
 type SampleFile = { pathways: { key: string; label: string; type: "INDIVIDUAL" | "CORPORATE"; description: string }[]; programs: { pathway: string; key: string; label: string; description: string; categories: SampleNode[] }[] };
 
+/** Review I1 (SE-5b): undecided work of a workspace that the checkpoint's program steps would decide for someone else: a
+ *  library change waiting for approval (070 and 130 approve each waiting one) that `own` (this step's author) did not
+ *  propose. Field-map drafts are not counted: run for one program, 040 decides only that program's own
+ *  (CheckpointContext.only). Drafted client wording (107 accepts each) is not counted: only the Sample seed ever drafts it
+ *  (library-client-words-seed.ts; no route does), and accepting Sample wording is that library's one-person rule (P-473 (2)).
+ *  Also read by the staging reset's dry run. */
+/** SE-5b (Lead 21's ruling; fresh review I1, break M1 and M2 on #7865): with no form reader installed, what would make the
+ *  program step's run start the reader anyway, in words; null when nothing would. Carrying on from the Visitor visa's draft,
+ *  step 030 takes the committed reading of irm0002e.pdf only when its SHA-256 holds (checkedInventoryProblem); the intake
+ *  starts the reader for a file the library does not hold (intake.ts, read_form_identity.py); and the replayed AI draft
+ *  starts it again for a form whose reading failed (Sources.runDraftStep). Also the dry run's read. */
+export async function storedReadingProblem(db: Pick<Db, "formEdition" | "sourceAttachment" | "auditEvent">, workspaceId: string, combinationId: string | null): Promise<string | null> {
+  if (!combinationId) return "the Visitor visa is not here yet, and loading it from nothing reads its official forms";
+  const lacking = await lackingSources(db, combinationId);
+  if (lacking.length) return `the Visitor visa's draft lacks ${lacking.length} of its listed files (${lacking.join(", ")}), and taking them in reads them`;
+  if ((await draftSetUp(db, workspaceId)).unfinished) return "the Visitor visa's draft was being set up again and stopped before it finished, and finishing it reads its forms";
+  const problem = checkedInventoryProblem("irm0002e.pdf");
+  if (problem) return problem;
+  const sha = (JSON.parse(readFileSync(inventoryOf("irm0002e.pdf"), "utf8")) as { summary: { sha256: string } }).summary.sha256;
+  if (!(await db.formEdition.findFirst({ where: { workspaceId, sha256: sha }, select: { id: true } }))) return "the library does not hold irm0002e.pdf's official file, so taking it in would read it";
+  // break r2-m1, Lead 21: only irm0002e.pdf is read again by the program steps (step 030 and its replayed draft)
+  const failed = await db.sourceAttachment.findFirst({ where: { combinationId, officialFile: "irm0002e.pdf", status: "READ_FAILED" }, select: { id: true } });
+  if (failed) return "the reading of irm0002e.pdf failed before, and the step would start the reader again for it";
+  return null;
+}
+
+/** SE-5b (break r3-M1 on #7865): setting a draft up again is marked by a "started" and a "finished" line in the trail
+ *  (entity "program draft set-up"); a "started" with no "finished" after it is a set-up that stopped partway (between its
+ *  take-in and its replays), which the next run sets up again. `attempts` numbers the replays' run keys, so each attempt
+ *  replays afresh. */
+export const DRAFT_SET_UP = "program draft set-up";
+export async function draftSetUp(db: Pick<Db, "auditEvent">, workspaceId: string, key = "vv.single"): Promise<{ attempts: number; unfinished: boolean }> {
+  const lines = await db.auditEvent.findMany({ where: { workspaceId, entity: DRAFT_SET_UP, entityKey: key, action: { in: ["started", "finished"] } }, orderBy: { at: "asc" }, select: { action: true } });
+  return { attempts: lines.filter((l) => l.action === "started").length, unfinished: lines.at(-1)?.action === "started" };
+}
+
+/** SE-5b (Lead 21 on #7865): the Visitor visa's listed official files (samples/wave1.json) not attached to its draft. A
+ *  six loaded where no reader was installed leaves its draft without them (the intake reads each file it takes in). */
+export async function lackingSources(db: Pick<Db, "sourceAttachment">, combinationId: string, key = "vv.single"): Promise<string[]> {
+  // by the official file's own SHA-256 (the manifest's), so a guide the intake stored under another name counts too
+  const sha = new Map((JSON.parse(readFileSync(join(SOLUTION, "official-sources", "ircc", "manifest.json"), "utf8")).items as { file: string; sha256: string }[]).map((i) => [i.file, i.sha256]));
+  const att = await db.sourceAttachment.findMany({ where: { combinationId }, select: { officialFile: true, sha256: true } });
+  const files = new Set(att.map((a) => a.officialFile)), shas = new Set(att.map((a) => a.sha256));
+  return listedSources(key).filter((f) => !files.has(f) && !shas.has(sha.get(f) ?? "-"));
+}
+
+export async function undecidedWork(db: Pick<Db, "libraryChange">, workspaceId: string, own?: string): Promise<string[]> {
+  const changes = await db.libraryChange.count({ where: { workspaceId, status: "WAITING", ...(own ? { NOT: { proposedBy: own } } : {}) } });
+  return changes ? [`${changes} library change${changes === 1 ? "" : "s"} waiting for approval`] : [];
+}
+
+/** SE-5b: the step that makes release 2, run alone when release 1 is already out. */
+export const RELEASE_TWO_STEP = "130-release-two.ts";
+
+/** SE-5b: the configured checkpoint's steps that make a program's content (its forms, questions, rules, documents and
+ *  releases 1 and 2), in their order. Every other step is left out of the program load: 010 (a held file, a demo of the
+ *  intake), 020 and 075 (rows only), 115 (the Sample route), 120, 125, 140, 150, 200 and 210 (cases), 170 (a new edition
+ *  after release 2), and any step added later until it is named here. */
+export const PROGRAM_STEPS = ["030-irm0002.ts", "040-field-map-review.ts", "045-form-field-gates.ts", "050-named-document-types.ts", "060-sections-from-forms.ts", "070-library-approvals.ts", "080-form-setup.ts", "085-conditional-filings.ts", "090-row-seven.ts", "095-questionnaire.ts", "097-who-fills.ts", "098-asked-beside.ts", "100-form-roles.ts", "105-stage-one.ts", "107-client-words.ts", "110-release-one.ts", "130-release-two.ts"] as const;
+export type ProgramState = { key: string; here: boolean; label: string | null; releases: number; released: boolean; forms: number; submissions: number; retired: boolean };
+/** SE-5b: the six's sample file cut to the one combination `key` (its pathway, program and category). */
+function onlyOf(sample: SampleFile, key: string): SampleFile {
+  const has = (n: SampleNode): boolean => n.setup?.key === key || (n.subcategories ?? []).some(has);
+  const programs = sample.programs.map((p) => ({ ...p, categories: p.categories.filter(has).map((c) => ({ ...c, subcategories: (c.subcategories ?? []).filter(has) })) })).filter((p) => p.categories.length);
+  if (!programs.length) throw new Error(`The six have no combination ${key}.`);
+  return { pathways: sample.pathways.filter((x) => programs.some((p) => p.pathway === x.key)), programs };
+}
+/** SE-5b (Lead 21 on #7865): the official files a six combination lists as its sources (samples/wave1.json), in order. */
+export function listedSources(key: string): string[] {
+  const sample = onlyOf(JSON.parse(readFileSync(SAMPLES_SIX, "utf8")) as SampleFile, key), official = new Set(officialFiles()), out: string[] = [];
+  const walk = (n: SampleNode) => { if (n.setup?.key === key) out.push(...n.setup.sources.filter((f) => official.has(f))); (n.subcategories ?? []).forEach(walk); };
+  for (const p of sample.programs) p.categories.forEach(walk);
+  return out;
+}
 /** C10.2: GET /demo/status `checkpoint`, by the audit line each load writes (Reset removes them). */
 const CHECKPOINT_OF: Record<string, "finished_story" | "configured"> = { "finished story": "finished_story", "configured checkpoint": "configured" };
 /** C10.2: the finished story's job, as GET /demo/status `story` shows it. */
@@ -365,15 +442,25 @@ export class Demo implements OnModuleInit {
    *  answer replayed through the one door (insertProposals) as waiting proposals. No live AI call, no release, no
    *  library row written directly: the library fills only when people accept and a second person approves (PL-16c:
    *  IRCC's cited country lists, official values from IMM 5257 (09-2023) per P-170, the one listed P-149 exception). */
-  private async loadSix(actor: Actor, workspaceId: string, t0: number, log: string[], opts: { swap?: Record<string, string> } = {}) {
-    const sample = JSON.parse(readFileSync(SAMPLES_SIX, "utf8")) as SampleFile;
+  private async loadSix(actor: Actor, workspaceId: string, t0: number, log: string[], opts: { swap?: Record<string, string>; only?: string; draft?: string; attempt?: number } = {}) {
+    // SE-5b (Lead 21 on #7865): with `draft` (and `only`), that combination's existing draft is set up again in place of
+    // a new one: setUp takes in only the listed files it lacks, and the rest of the load (the finder replay, its own
+    // run key; the field-map replay) runs for it as for a new one.
+    // SE-5b: `only` loads one of the six (its pathway, program and category; names already there are used, never made
+    // twice), for the staging reset's program step (loadProgramOnly); without it the six load exactly as before.
+    const sample = opts.only ? onlyOf(JSON.parse(readFileSync(SAMPLES_SIX, "utf8")) as SampleFile, opts.only) : JSON.parse(readFileSync(SAMPLES_SIX, "utf8")) as SampleFile;
+    const made0 = opts.only ? new Set((await this.db.programDef.findMany({ where: { workspaceId }, select: { id: true } })).map((x) => x.id)) : null;
+    const nodeOf = async (b: Parameters<Studio["createNode"]>[1]) => {
+      const had = opts.only && b.key ? await this.db.programDef.findFirst({ where: { workspaceId, programNodeKey: b.key }, select: { programNodeKey: true, label: true } }) : null;
+      return had ?? this.studio.createNode(actor, b);
+    };
     // C10.1: where the load's time goes, step by step (seconds per kind of step, summed), returned with the result.
     const timings: Record<string, number> = {};
     const timed = async <T>(step: string, f: () => Promise<T>): Promise<T> => { const t = Date.now(); try { return await f(); } finally { timings[step] = Math.round(((timings[step] ?? 0) + (Date.now() - t) / 1000) * 10) / 10; } };
     let nodes = 0;
     const made: { id: string; label: string; page: string | null; missing: { code: string; why: string }[]; files: number; absent: string[]; lines?: SixLines }[] = [];
     for (const p of sample.pathways) {
-      await this.studio.createNode(actor, { kind: "PATHWAY", label: p.label, key: p.key, clientType: p.type, description: p.description, sourceBasis: "ILLUSTRATIVE" });
+      await nodeOf({ kind: "PATHWAY", label: p.label, key: p.key, clientType: p.type, description: p.description, sourceBasis: "ILLUSTRATIVE" });
       nodes++;
       log.push(`pathway "${p.label}" (${p.type === "CORPORATE" ? "Corporate" : "Retail"}, Sample)`);
     }
@@ -385,31 +472,32 @@ export class Demo implements OnModuleInit {
     const endReadAhead = readFormsAhead(forms);
     try {
       const setUp = async (node: { programNodeKey: string; label: string }, path: string, c: SixSetup) => {
-        const comp = await this.studio.createCombination(actor, { programKey: node.programNodeKey, label: node.label, key: c.key, participants: c.participants, description: c.note, sourceBasis: "ILLUSTRATIVE", basisNote: c.note });
+        const reuse = opts.draft && opts.only === c.key ? await this.db.combination.findUnique({ where: { id: opts.draft } }) : null;
+        const comp = reuse ?? await this.studio.createCombination(actor, { programKey: node.programNodeKey, label: node.label, key: c.key, participants: c.participants, description: c.note, sourceBasis: "ILLUSTRATIVE", basisNote: c.note });
+        const had = reuse ? new Set(await lackingSources(this.db, comp.id, c.key)) : null;   // the files the draft lacks
         // QA-207: the configured checkpoint may file another edition of a form (ROW17, features/checkpoint/170-new-edition.ts),
         // by its own official file.
         const sources = c.sources.map((f) => opts.swap?.[f] ?? f);
         const absent = sources.filter((f) => !official.has(f));
-        const refused: { code: string; why: string }[] = [];
-        for (const f of sources.filter((x) => official.has(x))) {
-          const r = await timed("form intake (read code, edition, checksum)", () => this.intake.sample(actor, comp.id, f));
-          if (!r.attachmentId) refused.push({ code: f, why: r.message }); // the intake's own words: shown, never hidden
-          else if (r.attachmentStatus === "RECOGNISED") await timed("form read (form fields)", () => this.sources.read(actor, r.attachmentId!));
-        }
+        const refused = await this.takeIn(actor, comp.id, sources.filter((x) => official.has(x) && (!had || had.has(x))), timed);
+        // review r3 I1 (Lead 21: "stops there in words and runs no later step"): setting up a draft again stops at a lacking
+        // file the intake does not attach, before the finder and field-map replays use their run keys, so the next run can
+        // finish it
+        if (reuse && refused.length) fail(`The Visitor visa program step stops: its draft lacked ${had!.size} of its listed files and ${refused.length} could not be attached (${refused.map((r) => `${r.code}: ${r.why}`).join("; ").slice(0, 400)}). No later step ran.`, HttpStatus.CONFLICT);
         const missing = [...(c.missing ?? []).map((m) => ({ code: m.code, why: m.why })), ...refused];
         made.push({ id: comp.id, label: path, page: c.page ?? null, missing, files: sources.length - absent.length - refused.length, absent, lines: c.lines });
         const out = [...absent, ...missing.map((m) => m.code)];
         log.push(`  ${path}: ${sources.length - absent.length - refused.length} official files through the form intake${out.length ? `; Not found · Upload PDF: ${out.join(", ")}` : ""}`);
       };
       for (const p of sample.programs) {
-        const prog = await this.studio.createNode(actor, { kind: "PROGRAM", label: p.label, parentKey: p.pathway, key: p.key, description: p.description, sourceBasis: "ILLUSTRATIVE" });
+        const prog = await nodeOf({ kind: "PROGRAM", label: p.label, parentKey: p.pathway, key: p.key, description: p.description, sourceBasis: "ILLUSTRATIVE" });
         nodes++;
         log.push(`program "${prog.label}" (Sample)`);
         for (const cat of p.categories) {
-          const node = await this.studio.createNode(actor, { kind: "STREAM", label: cat.label, parentKey: prog.programNodeKey, key: cat.key, sourceBasis: "ILLUSTRATIVE", allowedLocations: cat.locations, linkLabel: cat.link });
+          const node = await nodeOf({ kind: "STREAM", label: cat.label, parentKey: prog.programNodeKey, key: cat.key, sourceBasis: "ILLUSTRATIVE", allowedLocations: cat.locations, linkLabel: cat.link });
           nodes++;
           for (const sub of cat.subcategories ?? []) {
-            const leaf = await this.studio.createNode(actor, { kind: "CATEGORY", label: sub.label, parentKey: node.programNodeKey, key: sub.key, sourceBasis: "ILLUSTRATIVE", allowedLocations: sub.locations, linkLabel: sub.link });
+            const leaf = await nodeOf({ kind: "CATEGORY", label: sub.label, parentKey: node.programNodeKey, key: sub.key, sourceBasis: "ILLUSTRATIVE", allowedLocations: sub.locations, linkLabel: sub.link });
             nodes++;
             if (sub.setup) await setUp(leaf, `${p.label} › ${cat.label} › ${sub.label}`, sub.setup as SixSetup);
           }
@@ -417,12 +505,16 @@ export class Demo implements OnModuleInit {
         }
       }
     } finally { endReadAhead(); }
-    await this.db.programDef.updateMany({ where: { workspaceId }, data: { createdBy: SAMPLE_CREATOR } });
-    // The sample family stays: preview test data, never configuration (plan "Technical choices").
+    await this.db.programDef.updateMany({ where: { workspaceId, ...(made0 ? { id: { notIn: [...made0] } } : {}) }, data: { createdBy: SAMPLE_CREATOR } });
+    // The sample family stays: preview test data, never configuration (plan "Technical choices"). SE-5b: made once.
     const fam = sampleFamilyFacts();
+    const had = opts.only ? await this.db.sampleProfile.findFirst({ where: { workspaceId, profileKey: "client-a-family" }, select: { label: true } }) : null;
+    if (had) log.push(`sample profile "${had.label}": already here`);
+    else {
     const prof = await this.db.sampleProfile.create({ data: { workspaceId, profileKey: "client-a-family", label: "Client A family (existing sample record, made-up)", basis: "expected/p5-case-c1.json: made-up family prepared by the Lead; confirmed facts for previews and the PDF proof; never an AI result, never sent to a model", people: fam.people } });
     await this.db.sampleFact.createMany({ data: fam.facts.map((f) => ({ workspaceId, profileId: prof.id, personId: f.personId, canonicalFieldKey: f.key, row: f.row, value: f.value as Prisma.InputJsonValue, status: "confirmed", source: f.source })) });
     log.push(`sample profile "${prof.label}": ${fam.facts.length} confirmed facts for ${fam.people.length} people`);
+    }
     const filled = await timed("library forms and guides", () => this.finder.fillSample(workspaceId));
     const guides = await linkSampleGuides(this.db, workspaceId);
     log.push(`library forms: ${filled.pages} canada.ca pages recorded, what IRCC accepts set for ${filled.accepts}; IRCC guides linked as sources: ${guides}`);
@@ -431,7 +523,7 @@ export class Demo implements OnModuleInit {
     for (const c of made) {
       if (!c.page) { finder.push({ combination: c.label, status: "NO_PAGE", message: "No canada.ca application page: an employer files it online (Sample)." }); continue; }
       const plan = await this.finder.plan(c.id, { mode: "replay", pageUrl: c.page });
-      const run = await this.finder.launch(actor, c.id, { mode: "replay", pageUrl: c.page, planSha256: plan.plan_sha256, idempotencyKey: `sample-six-finder-${c.id}` });
+      const run = await this.finder.launch(actor, c.id, { mode: "replay", pageUrl: c.page, planSha256: plan.plan_sha256, idempotencyKey: `sample-six-finder-${c.id}${opts.draft ? `-draft-taken-in-${opts.attempt ?? 1}` : ""}` });
       const done = await timed("form finder replay", () => this.settled(run.id));
       finder.push({ combination: c.label, status: done.status, message: done.message ?? "" });
       log.push(`  form finder (saved AI answers, US$0) on ${c.label}: ${done.status.toLowerCase()}${done.message ? `: ${done.message.slice(0, 200)}` : ""}`);
@@ -443,7 +535,7 @@ export class Demo implements OnModuleInit {
     const waiting = plan.targets.filter((t) => t.action !== "reuse_saved_output" && t.action !== "skip").map((t) => t.source);
     let drafts: { status: string; message: string } = { status: "NONE", message: "No saved AI answer matched these forms." };
     if (replay.length) {
-      const b = await this.ai.launch(actor, { scope: { kind: "catalogue", ids: made.map((m) => m.id) }, mode: "REPLAY", idempotencyKey: `sample-six-drafts-${workspaceId}`, planSha256: plan.plan_sha256 });
+      const b = await this.ai.launch(actor, { scope: { kind: "catalogue", ids: made.map((m) => m.id) }, mode: "REPLAY", idempotencyKey: `sample-six-drafts-${workspaceId}${opts.draft ? `-${opts.only}-draft-taken-in-${opts.attempt ?? 1}` : ""}`, planSha256: plan.plan_sha256 });
       drafts = await timed("field-map replay (review queue)", () => this.settled(b.id!));
     }
     const proposals = await this.db.proposalItem.count({ where: { workspaceId, status: "waiting" } });
@@ -457,8 +549,21 @@ export class Demo implements OnModuleInit {
     const words = await timed("client wording and country lists (PL-16c)", () => seedReleaseContent(this.db, workspaceId));
     log.push(`client wording: ${words.drafted + words.redrafted} drafted for a person to accept; country lists ${words.lists.length ? words.lists.join(", ") : "unchanged"} (PL-16c)`);
     const missing = made.flatMap((c) => [...c.absent.map((f) => ({ combination: c.label, code: f, why: "No saved copy." })), ...c.missing.map((m) => ({ combination: c.label, code: m.code, why: m.why }))]);
-    await this.audit.log(workspaceId, actor.id, "loaded", "sample inputs", null, `${actor.name} loaded the sample starting point in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${made.length} combinations (5 Retail, 1 Corporate Sample), ${nodes} names in the Structure, official files through the form intake, the form finder replayed (US$0), ${proposals} AI proposals waiting for review; nothing released`, { log });
+    await this.audit.log(workspaceId, actor.id, "loaded", "sample inputs", null, `${actor.name} loaded the sample starting point in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${made.length} combinations ${opts.only ? `(only ${opts.only}, Sample)` : "(5 Retail, 1 Corporate Sample)"}, ${nodes} names in the Structure, official files through the form intake, the form finder replayed (US$0), ${proposals} AI proposals waiting for review; nothing released`, { log });
     return { ok: true, sample: "six", seconds: (Date.now() - t0) / 1000, combinations: made.map((m) => ({ id: m.id, label: m.label, files: m.files })), finder, drafts: { replayed: replay.length, proposals_waiting: proposals, waiting_for_draft_with_ai: [...new Set(waiting)], status: drafts.status }, lines_by_hand: byHand, missing, cost_usd: 0, timings, log };
+  }
+
+  /** Each official file through the normal intake into one combination, and a recognised form read (no AI): the six's
+   *  setUp, and SE-5b's program step for a draft that lacks some of its listed files (Lead 21 on #7865: one function).
+   *  Returns the files the intake did not attach, each with the intake's own words. */
+  private async takeIn(actor: Actor, combinationId: string, files: string[], timed: <T>(step: string, f: () => Promise<T>) => Promise<T> = (_s, f) => f()) {
+    const refused: { code: string; why: string }[] = [];
+    for (const f of files) {
+      const r = await timed("form intake (read code, edition, checksum)", () => this.intake.sample(actor, combinationId, f));
+      if (!r.attachmentId) refused.push({ code: f, why: r.message }); // the intake's own words: shown, never hidden
+      else if (r.attachmentStatus === "RECOGNISED") await timed("form read (form fields)", () => this.sources.read(actor, r.attachmentId!));
+    }
+    return refused;
   }
 
   /** C11.7 part B (P-109, P-171 (3)): a combination's sample lines, through the screens' own services as the loading
@@ -512,20 +617,134 @@ export class Demo implements OnModuleInit {
     const person = (id: string) => ACTORS.find((a) => a.id === id)!;
     const timings: Record<string, number> = { ...six.timings };
     const rows: CheckpointRow[] = [];
-    Object.assign(ctx, {
-      six, author: person("user-A"), sme: person("user-C"), approver: person("user-B"),
-      timed: async <T>(step: string, f: () => Promise<T>): Promise<T> => { const t = Date.now(); try { return await f(); } finally { timings[step] = Math.round(((timings[step] ?? 0) + (Date.now() - t) / 1000) * 10) / 10; } },
-      said: (e: unknown) => { const r = e instanceof HttpException ? (e.getResponse() as { detail?: string; message?: string | string[] }) : null; return String((r && typeof r === "object" ? r.detail ?? [r.message].flat().join("; ") : null) ?? (e as Error).message).slice(0, 400); },
-      row: (r: CheckpointRow) => { rows.push(r); log.push(`  row ${r.row} ${r.title}: ${r.status}${r.why ? ` (${r.why.slice(0, 200)})` : ""}`); },
-    });
+    await this.giveSteps(ctx, six, { author: person("user-A"), sme: person("user-C"), approver: person("user-B") }, timings, rows);
     log.push("configured checkpoint (C10.1): each DEMO.md row through the screens' services");
-    ctx.keyOf = new Map((await this.db.combination.findMany({ where: { workspaceId }, select: { id: true, combinationKey: true } })).map((x) => [x.id, x.combinationKey]));
-    ctx.vvId = six.combinations.find((c) => ctx.keyOf.get(c.id) === "vv.single")?.id;
     for (const s of this.steps) await s.run(ctx);
     rows.sort((a, b) => Number(a.row) - Number(b.row));
     const count = (s: CheckpointRow["status"]) => rows.filter((r) => r.status === s).length;
     await this.audit.log(workspaceId, actor.id, "loaded", "configured checkpoint", null, `${actor.name} loaded the configured checkpoint in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${count("done")} rows done, ${count("partial")} partly, ${count("waiting")} waiting, ${count("not built yet")} not built yet`);
     return { ...six, sample: "configured", seconds: (Date.now() - t0) / 1000, checkpoint: rows, ...ctx.result, timings, log };
+  }
+
+  /** What every checkpoint step is given once the six (or one of them) are loaded: the people who act, the timer, the
+   *  refusal's words, the row writer, each combination's key and the Visitor visa's id. */
+  private async giveSteps(ctx: CheckpointContext, six: SixLoaded, people: { author: Actor; sme: Actor; approver: Actor }, timings: Record<string, number>, rows: CheckpointRow[]) {
+    Object.assign(ctx, {
+      six, ...people,
+      timed: async <T>(step: string, f: () => Promise<T>): Promise<T> => { const t = Date.now(); try { return await f(); } finally { timings[step] = Math.round(((timings[step] ?? 0) + (Date.now() - t) / 1000) * 10) / 10; } },
+      said: (e: unknown) => { const r = e instanceof HttpException ? (e.getResponse() as { detail?: string; message?: string | string[] }) : null; return String((r && typeof r === "object" ? r.detail ?? [r.message].flat().join("; ") : null) ?? (e as Error).message).slice(0, 400); },
+      row: (r: CheckpointRow) => { rows.push(r); ctx.log.push(`  row ${r.row} ${r.title}: ${r.status}${r.why ? ` (${r.why.slice(0, 200)})` : ""}`); },
+    });
+    ctx.keyOf = new Map((await this.db.combination.findMany({ where: { workspaceId: ctx.workspaceId }, select: { id: true, combinationKey: true } })).map((x) => [x.id, x.combinationKey]));
+    ctx.vvId = six.combinations.find((c) => ctx.keyOf.get(c.id) === "vv.single")?.id;
+  }
+
+  /** SE-5b (read only): where a program of the six stands in this workspace: whether its combination is here, how many
+   *  releases it has (each version, the superseded ones included), whether one is released now, and its form lines. The staging reset's dry run says it; loadProgramOnly reads it first. */
+  async programState(key: string): Promise<ProgramState> {
+    const workspaceId = await this.ws.id();
+    const c = await this.db.combination.findFirst({ where: { workspaceId, combinationKey: key }, select: { id: true, label: true } });
+    if (!c) return { key, here: false, label: null, releases: 0, released: false, forms: 0, submissions: 0, retired: false };
+    const [releases, live, forms, submissions, row] = await Promise.all([this.db.configRelease.count({ where: { combinationId: c.id } }), this.db.configRelease.count({ where: { combinationId: c.id, status: "RELEASED" } }), this.db.combinationForm.count({ where: { combinationId: c.id } }),
+      this.db.reviewSubmission.count({ where: { combinationId: c.id } }), this.db.combination.findUnique({ where: { id: c.id }, select: { retiredAt: true } })]);
+    return { key, here: true, label: c.label, releases, released: live > 0, forms, submissions, retired: !!row?.retiredAt };
+  }
+
+  /** SE-5b: where a program already here stands for the program step, in the shape the checkpoint's steps read. "draft":
+   *  no release yet (the six's own untouched draft, or a run of this step that stopped before release 1: Submit withdraws
+   *  a waiting submission itself), so every program step runs; "release two": release 1 out and live, no release 2 (a run
+   *  that stopped after release 1), so only step 130 runs; a refusal in words in any other state: retired, a release not
+   *  live, or a release or submission by anyone but the three people of this step (a person worked on it: they look first). */
+  private async resumeOf(key: string, state: ProgramState, people: { author: Actor; sme: Actor; approver: Actor }): Promise<{ from: "draft" | "release two"; six: SixLoaded } | { refused: string }> {
+    const workspaceId = await this.ws.id();
+    const c = (await this.db.combination.findFirst({ where: { workspaceId, combinationKey: key }, select: { id: true, label: true, programDefId: true } }))!;
+    const was = `${state.label} (${key}) is here with ${state.releases} release${state.releases === 1 ? "" : "s"}${state.releases && !state.released ? " (none released now)" : ""}, ${state.submissions} submission${state.submissions === 1 ? "" : "s"}${state.retired ? ", retired" : ""} and ${state.forms} form line${state.forms === 1 ? "" : "s"}`;
+    const ours = new Set([people.author.id, people.sme.id, people.approver.id]);
+    const rels = await this.db.configRelease.findMany({ where: { combinationId: c.id }, select: { authorId: true, submitterId: true, approverId: true } });
+    const subs = await this.db.reviewSubmission.findMany({ where: { combinationId: c.id }, select: { submittedBy: true } });
+    // review r2 I1: a field-map item on its forms decided by anyone else is a person's work on the draft too
+    const files = (await this.db.sourceAttachment.findMany({ where: { combinationId: c.id }, select: { id: true } })).map((a) => a.id);
+    const runs = files.length ? (await this.db.draftingJob.findMany({ where: { attachmentId: { in: files } }, select: { id: true } })).map((j) => j.id) : [];
+    const decided = await this.db.proposalItem.findMany({ where: { OR: [{ combinationId: c.id }, ...(runs.length ? [{ runId: { in: runs } }] : [])], decidedBy: { not: null } }, select: { decidedBy: true }, distinct: ["decidedBy"] });
+    const others = [...rels.flatMap((r) => [...r.authorId.split(","), r.submitterId, r.approverId]), ...subs.map((x) => x.submittedBy), ...decided.map((d) => d.decidedBy ?? "")].map((x) => x.trim()).filter((x) => x && !ours.has(x));
+    if (state.retired || others.length || (state.releases === 1 && !state.released) || state.releases > 1)
+      return { refused: `${was}${others.length ? `, worked on by ${[...new Set(others)].length} other ${[...new Set(others)].length === 1 ? "person" : "people"}` : ""}: not a state this step made or carries on from, so a person looks at it first. Nothing was changed.` };
+    const node = await this.db.programDef.findUnique({ where: { id: c.programDefId }, select: { parentNodeKey: true } });
+    const parent = node?.parentNodeKey ? await this.db.programDef.findFirst({ where: { workspaceId, programNodeKey: node.parentNodeKey }, select: { label: true } }) : null;
+    const six: SixLoaded = { combinations: [{ id: c.id, label: parent ? `${parent.label} › ${c.label}` : c.label, files: files.length }], drafts: { waiting_for_draft_with_ai: [] }, lines_by_hand: [], timings: {} };
+    return { from: state.releases === 1 ? "release two" : "draft", six };
+  }
+
+  /** SE-5b (R1.80; the staging reset's program step, tools/staging-reset.ts step e): one program's content, the Visitor
+   *  visa (vv.single) with releases 1 and 2, made by the configured checkpoint's own program steps (PROGRAM_STEPS) through
+   *  the screens' own services, as the three people given: on staging, the three Sample content staff, each from their
+   *  own signed-in session (never a simulated person). Program content only: no firm, person, client or case (the steps
+   *  that open a case are not program steps). Saved AI answers replay as in the checkpoint; no model call, US$0. Runs
+   *  where Sample content releases (the demo workspace, as staging's task is). Already released twice: nothing is done.
+   *  Here with no release (the six's own draft, or a run that stopped before release 1) or with release 1 only (a run that
+   *  stopped after it): the program steps carry on from it (resumeOf; Lead 21 on #7865: a run that stops halfway is
+   *  finished by the next run). Here in any other state: refused before any write, for a person to look. */
+  async loadProgramOnly(people: { author: Actor; sme: Actor; approver: Actor }, key: string) {
+    need(people.author, "author"); need(people.sme, "sme"); need(people.approver, "approve");
+    if (!isDemoWorkspace()) fail(DEMO_ONLY, HttpStatus.CONFLICT);
+    if (key !== "vv.single") fail(`Only the Visitor visa (vv.single) loads this way (SE-5b); not ${key}.`);
+    if (this.loading) fail("A sample load, a reset or the finished story is already running: wait for it to finish.", HttpStatus.CONFLICT);
+    this.loading = true;
+    try {
+      const before = await this.programState(key);
+      if (before.here && before.releases >= 2 && before.released) return { loaded: false, state: before, rows: [] as CheckpointRow[], log: [`${before.label}: already here with ${before.releases} releases; nothing changed`] };
+      const resume = before.here ? await this.resumeOf(key, before, people) : null;
+      if (resume && "refused" in resume) fail(resume.refused, HttpStatus.CONFLICT);
+      const carry = resume as { from: "draft" | "release two"; six: SixLoaded } | null;
+      // Fresh review I1, break M1 and M2 (#7865): with no form reader installed (the staging image has no Python), a run that
+      // would start the reader anyway (from nothing, a file the library does not hold, a reading that failed before) would
+      // write part of the program and then fail, so it is refused before any write
+      if (!readerInstalled() && !(carry?.from === "release two")) {
+        const problem = await storedReadingProblem(this.db, await this.ws.id(), carry?.six.combinations[0].id ?? null);
+        if (problem) fail(`The Visitor visa program step stops: no form reader is installed here (the staging image has no Python) and ${problem}. A person loads it where a reader is installed first, then runs this step again. Nothing was changed.`, HttpStatus.CONFLICT);
+      }
+      const workspaceId = await this.ws.id(), t0 = Date.now(), log: string[] = [];
+      // Review I1 (SE-5b): 070 and 130 approve each waiting library change; on a workspace that holds someone else's waiting
+      // change they would approve it too, so the step refuses before any write. A change this step's own author proposed is
+      // its own (a run that stopped before 070). Drafted client wording is only ever the Sample seed's (no route drafts it).
+      const undecided = await undecidedWork(this.db, workspaceId, people.author.id);
+      if (undecided.length) fail(`The Visitor visa program step waits: this workspace has undecided work that the checkpoint's steps would decide for someone else (${undecided.join("; ")}). A person decides it on its own page first. Nothing was changed.`, HttpStatus.CONFLICT);
+      const names = carry?.from === "release two" ? PROGRAM_STEPS.filter((f) => f === RELEASE_TWO_STEP) : PROGRAM_STEPS;
+      const steps = names.map((f) => this.steps.find((s) => (s as { file?: string }).file === f) ?? fail(`The checkpoint has no step ${f}: the program step cannot run.`, HttpStatus.INTERNAL_SERVER_ERROR));
+      const ctx = { actor: people.author, workspaceId, t0, log, db: this.db, audit: this.audit, result: {},
+        get: <T>(cls: new (...a: never[]) => T) => this.moduleRef.get(cls, { strict: false }), settled: (id: string) => this.settled(id) } as CheckpointContext;
+      if (carry) log.push(`${carry.six.combinations[0].label}: here ${carry.from === "draft" ? "with no release (the six's own draft, or a run that stopped before release 1); every program step carries on from it" : "with release 1 only (a run that stopped after it); step 130 makes release 2"}`);
+      // Lead 21 on #7865: a draft that lacks some of its listed files (a six loaded where no reader was installed) is set up
+      // again by the six's own load (loadSix's setUp and takeIn: the same intake and read; then its finder and field-map
+      // replays), in place of a new one; a file still not attached stops the step there, in words, before any program step.
+      // (With no reader installed this was refused above, before any write.)
+      const lacking = carry?.from === "draft" ? await lackingSources(this.db, carry.six.combinations[0].id, key) : [];
+      // break r3-M1: a set-up again that stopped partway (all files attached, its replays not run) is set up again too
+      // break r4-M1: the load from nothing is marked the same way, so a stop between its take-in and its replays leaves a
+      // draft the next run sets up again (or, with no reader, refuses), never one it carries on from half set up
+      const marks = carry?.from === "release two" ? { attempts: 0, unfinished: false } : await draftSetUp(this.db, workspaceId, key);
+      const again = lacking.length > 0 || (carry?.from === "draft" && marks.unfinished);
+      if (again) {
+        log.push(`${carry!.six.combinations[0].label}: ${lacking.length ? `its draft lacks ${lacking.length} of its listed files (${lacking.join(", ")})` : "its draft's last set-up stopped before it finished"}; set up again by the six's own load`);
+        await this.audit.log(workspaceId, people.author.id, "started", DRAFT_SET_UP, key, `${people.author.name} started setting up ${carry!.six.combinations[0].label}'s draft again (attempt ${marks.attempts + 1}; SE-5b; Sample)`);
+      } else if (!carry) await this.audit.log(workspaceId, people.author.id, "started", DRAFT_SET_UP, key, `${people.author.name} started setting up ${key}'s draft from nothing (attempt ${marks.attempts + 1}; SE-5b; Sample)`);
+      const six = carry && !again ? carry.six : await this.loadSix(people.author, workspaceId, t0, log, { only: key, ...(again ? { draft: carry!.six.combinations[0].id, attempt: marks.attempts + 1 } : {}) });
+      const still = again ? await lackingSources(this.db, six.combinations[0].id, key) : [];
+      if (still.length) fail(`The Visitor visa program step stops: its draft lacked ${lacking.length} of its listed files and ${still.length} could not be attached (${still.join(", ")}; ${(six as { missing?: { code: string; why: string }[] }).missing?.map((m) => `${m.code}: ${m.why}`).join("; ").slice(0, 300) ?? ""}). No program step ran.`, HttpStatus.CONFLICT);
+      if (again || !carry) await this.audit.log(workspaceId, people.author.id, "finished", DRAFT_SET_UP, key, `${people.author.name} finished setting up ${six.combinations[0].label}'s draft ${again ? "again" : "from nothing"} (attempt ${marks.attempts + 1}; SE-5b; Sample)`);
+      const timings: Record<string, number> = { ...six.timings }, rows: CheckpointRow[] = [];
+      await this.giveSteps(ctx, six, people, timings, rows);
+      ctx.only = { combinationId: six.combinations[0].id };
+      ctx.storedReading = true;
+      // run alone, step 130 reads what 110 records when release 1 goes out and the section names 060 reads first
+      if (carry?.from === "release two") { releaseOne(ctx).visitor = true; sections(ctx).heldNames = readHeldSectionNames(); }
+      log.push(`program content (SE-5b): ${key} through the configured checkpoint's program steps`);
+      for (const s of steps) await s.run(ctx);
+      await applySampleFormRoles(this.db, workspaceId);
+      const after = await this.programState(key);
+      await this.audit.log(workspaceId, people.author.id, "loaded", "program content", key, `${people.author.name} loaded ${after.label}'s content in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${after.releases} releases (SE-5b, the configured checkpoint's program steps${carry ? `, carried on from ${carry.from === "draft" ? "a draft" : "release 1"}` : ""}; Sample)`);
+      return { loaded: true, from: carry ? (carry.from === "draft" ? "a draft with no release" as const : "release 1" as const) : "nothing" as const, state: after, rows: rows.sort((a, b) => Number(a.row) - Number(b.row)), log, timings };
+    } finally { this.loading = false; }
   }
 
   /** Waits for a background run (form finder or AI batch) to end; a run still going after 3 minutes is reported as such.
