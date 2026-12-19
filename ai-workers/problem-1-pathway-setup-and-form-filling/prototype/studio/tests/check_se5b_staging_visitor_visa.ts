@@ -158,7 +158,7 @@ try {
     const cn = counts(), pn = sql(`select count(*) || '/' || (select count(*) from source_attachment) from program_def`);
     const said = await reset.loadProgram(app, sessions).then(() => "ran", (e: Error) => e.message);
     const dryN = await steps.survey();
-    ok("R. from nothing with no form reader: refused in words before any write; the dry run says a real run refuses it", /not here yet.*needs the form reader; none is installed here.*Nothing was changed/.test(said) && counts() === cn && sql(`select count(*) || '/' || (select count(*) from source_attachment) from program_def`) === pn && dryN.some((l) => /^Visitor visa program: not here, and no form reader is installed \(a real run refuses it before any write/.test(l)), { said, dryN });
+    ok("R. from nothing with no form reader: refused in words before any write; the dry run says a real run refuses it", /no form reader is installed here \(the staging image has no Python\) and the Visitor visa is not here yet.*Nothing was changed/.test(said) && counts() === cn && sql(`select count(*) || '/' || (select count(*) from source_attachment) from program_def`) === pn && dryN.some((l) => /^Visitor visa program: a real run refuses it before any write: no form reader is installed here and the Visitor visa is not here yet/.test(l)), { said, dryN });
     throw new EndHere();
   }
 
@@ -172,7 +172,22 @@ try {
     const cr = counts(), ca = sql(`select count(*) from source_attachment`);
     writeFileSync(inv, JSON.stringify(changed));
     const said = await reset.loadProgram(app, sessions).then(() => "ran", (e: Error) => e.message).finally(() => writeFileSync(inv, kept));
-    ok("R. (c) no reader and a committed reading for another version of irm0002e.pdf (a changed SHA-256): refused in words, nothing written", /no form reader is installed here and the committed reading of irm0002e\.pdf is for another version of it.*Nothing was changed/.test(said) && counts() === cr && sql(`select count(*) from source_attachment`) === ca && checkedInventoryProblem("irm0002e.pdf") === null, said);
+    ok("R. (c) no reader and a committed reading for another version of irm0002e.pdf (a changed SHA-256): refused in words, nothing written", /no form reader is installed here \(the staging image has no Python\) and the committed reading of irm0002e\.pdf is for another version of it.*Nothing was changed/.test(said) && counts() === cr && sql(`select count(*) from source_attachment`) === ca && checkedInventoryProblem("irm0002e.pdf") === null, said);
+    // break M2: a reading of one of its files that failed before (the replayed AI draft would start the reader again), and
+    // a library that does not hold irm0002e.pdf's file (the intake would read it): each refused before any write; the dry run says so
+    const vvAtt = sql(`select a.id || '#' || a.status from source_attachment a join combination c on c.id = a.combination_id where c.combination_key = 'vv.single' and a.kind = 'Form' order by a.created_at limit 1`);
+    const [attId, attStatus] = vvAtt.split("#");
+    const cf = counts(), af = sql(`select count(*) from source_attachment`);
+    sql(`update source_attachment set status = 'READ_FAILED' where id = '${attId}'`);   // test setup: as a person's read on staging leaves it
+    const failedSaid = await reset.loadProgram(app, sessions).then(() => "ran", (e: Error) => e.message);
+    const dryF = await steps.survey();
+    sql(`update source_attachment set status = '${attStatus}' where id = '${attId}'`);
+    ok("R. no reader and a reading of its files that failed before: refused in words before any write; the dry run says so", !!attId && /no form reader is installed here.*failed before, and the step would start the reader again.*Nothing was changed/.test(failedSaid) && counts() === cf && sql(`select count(*) from source_attachment`) === af && dryF.some((l) => /a real run refuses it before any write: .*failed before/.test(l)), { failedSaid, dryF });
+    const irmSha = JSON.parse(readFileSync(inventoryOf("irm0002e.pdf"), "utf8")).summary.sha256 as string;
+    const edIds = sql(`select string_agg(id::text, ',') from form_edition where sha256 = '${irmSha}'`);
+    sql(`update form_edition set sha256 = 'se5b-test-${irmSha.slice(0, 8)}' where sha256 = '${irmSha}'`);   // test setup: a library without it
+    const libSaid = await reset.loadProgram(app, sessions).then(() => "ran", (e: Error) => e.message).finally(() => sql(`update form_edition set sha256 = '${irmSha}' where sha256 = 'se5b-test-${irmSha.slice(0, 8)}'`));
+    ok("R. no reader and a library that does not hold irm0002e.pdf's file: refused in words before any write", !!edIds && /no form reader is installed here.*the library does not hold irm0002e\.pdf's official file.*Nothing was changed/.test(libSaid) && counts() === cf, libSaid);
   } else {
     // (b) where the reader is installed, it reads irm0002e.pdf and its fields and groups equal the committed reading
     // (read_form.py compares them itself and writes nothing when the reading is there)

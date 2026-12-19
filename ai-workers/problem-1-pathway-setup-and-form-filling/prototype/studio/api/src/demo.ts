@@ -27,7 +27,7 @@ import { Finder } from "./finder.ts";
 import { SAMPLE_CREATOR } from "./lifecycle.ts";
 import { linkSampleGuides } from "./guide-sources.ts";
 import { checkedInventoryProblem, readerInstalled, Sources } from "./sources.ts";
-import { readFormsAhead } from "./demo-read-ahead.ts";
+import { inventoryOf, readFormsAhead } from "./demo-read-ahead.ts";
 import { Studio } from "./studio.ts";
 import { draftSourceProblems } from "./source-register.ts";
 import { Forms } from "./forms.ts";
@@ -114,6 +114,22 @@ type SampleFile = { pathways: { key: string; label: string; type: "INDIVIDUAL" |
  *  (CheckpointContext.only). Drafted client wording (107 accepts each) is not counted: only the Sample seed ever drafts it
  *  (library-client-words-seed.ts; no route does), and accepting Sample wording is that library's one-person rule (P-473 (2)).
  *  Also read by the staging reset's dry run. */
+/** SE-5b (Lead 21's ruling; fresh review I1, break M1 and M2 on #7865): with no form reader installed, what would make the
+ *  program step's run start the reader anyway, in words; null when nothing would. Carrying on from the Visitor visa's draft,
+ *  step 030 takes the committed reading of irm0002e.pdf only when its SHA-256 holds (checkedInventoryProblem); the intake
+ *  starts the reader for a file the library does not hold (intake.ts, read_form_identity.py); and the replayed AI draft
+ *  starts it again for a form whose reading failed (Sources.runDraftStep). Also the dry run's read. */
+export async function storedReadingProblem(db: Pick<Db, "formEdition" | "sourceAttachment">, workspaceId: string, combinationId: string | null): Promise<string | null> {
+  if (!combinationId) return "the Visitor visa is not here yet, and loading it from nothing reads its official forms";
+  const problem = checkedInventoryProblem("irm0002e.pdf");
+  if (problem) return problem;
+  const sha = (JSON.parse(readFileSync(inventoryOf("irm0002e.pdf"), "utf8")) as { summary: { sha256: string } }).summary.sha256;
+  if (!(await db.formEdition.findFirst({ where: { workspaceId, sha256: sha }, select: { id: true } }))) return "the library does not hold irm0002e.pdf's official file, so taking it in would read it";
+  const failed = await db.sourceAttachment.findMany({ where: { combinationId, status: "READ_FAILED" }, select: { fileName: true } });
+  if (failed.length) return `the reading of ${failed.map((f) => f.fileName).join(", ")} failed before, and the step would start the reader again for it`;
+  return null;
+}
+
 export async function undecidedWork(db: Pick<Db, "libraryChange">, workspaceId: string, own?: string): Promise<string[]> {
   const changes = await db.libraryChange.count({ where: { workspaceId, status: "WAITING", ...(own ? { NOT: { proposedBy: own } } : {}) } });
   return changes ? [`${changes} library change${changes === 1 ? "" : "s"} waiting for approval`] : [];
@@ -632,11 +648,13 @@ export class Demo implements OnModuleInit {
       const resume = before.here ? await this.resumeOf(key, before, people) : null;
       if (resume && "refused" in resume) fail(resume.refused, HttpStatus.CONFLICT);
       const carry = resume as { from: "draft" | "release two"; six: SixLoaded } | null;
-      // Fresh review I1 (#7865): loading the program from nothing puts each of its official forms through the intake, which
-      // runs the form reader (read_form_identity.py); with none installed (the staging image has no Python) it would write
-      // part of the program and then fail, so it is refused before any write. Carrying on from a draft reads no form but
-      // IRM 0002, which takes the committed reading below.
-      if (!before.here && !readerInstalled()) fail(`The Visitor visa program step stops: the Visitor visa is not here yet, and loading it from nothing reads its official forms, which needs the form reader; none is installed here (the staging image has no Python). Load the six where a reader is installed first, then run this step again. Nothing was changed.`, HttpStatus.CONFLICT);
+      // Fresh review I1, break M1 and M2 (#7865): with no form reader installed (the staging image has no Python), a run that
+      // would start the reader anyway (from nothing, a file the library does not hold, a reading that failed before) would
+      // write part of the program and then fail, so it is refused before any write
+      if (!readerInstalled() && !(carry?.from === "release two")) {
+        const problem = await storedReadingProblem(this.db, await this.ws.id(), carry?.six.combinations[0].id ?? null);
+        if (problem) fail(`The Visitor visa program step stops: no form reader is installed here (the staging image has no Python) and ${problem}. A person loads it where a reader is installed first, then runs this step again. Nothing was changed.`, HttpStatus.CONFLICT);
+      }
       const workspaceId = await this.ws.id(), t0 = Date.now(), log: string[] = [];
       // Review I1 (SE-5b): 070 and 130 approve each waiting library change; on a workspace that holds someone else's waiting
       // change they would approve it too, so the step refuses before any write. A change this step's own author proposed is
@@ -644,12 +662,6 @@ export class Demo implements OnModuleInit {
       const undecided = await undecidedWork(this.db, workspaceId, people.author.id);
       if (undecided.length) fail(`The Visitor visa program step waits: this workspace has undecided work that the checkpoint's steps would decide for someone else (${undecided.join("; ")}). A person decides it on its own page first. Nothing was changed.`, HttpStatus.CONFLICT);
       const names = carry?.from === "release two" ? PROGRAM_STEPS.filter((f) => f === RELEASE_TWO_STEP) : PROGRAM_STEPS;
-      // Lead 21's ruling on #7865: where no reader is installed (the staging image has no Python), step 030 takes the reading
-      // already committed for irm0002e.pdf, only when the official file and that reading have the same SHA-256; checked here,
-      // before any write, so a mismatch stops the step with nothing written
-      const stored = names.some((f) => f.startsWith("030-")) && !readerInstalled();
-      const storedProblem = stored ? checkedInventoryProblem("irm0002e.pdf") : null;
-      if (storedProblem) fail(`The Visitor visa program step stops: no form reader is installed here and ${storedProblem}, so the reading cannot be taken from it. Nothing was changed.`, HttpStatus.CONFLICT);
       const steps = names.map((f) => this.steps.find((s) => (s as { file?: string }).file === f) ?? fail(`The checkpoint has no step ${f}: the program step cannot run.`, HttpStatus.INTERNAL_SERVER_ERROR));
       const ctx = { actor: people.author, workspaceId, t0, log, db: this.db, audit: this.audit, result: {},
         get: <T>(cls: new (...a: never[]) => T) => this.moduleRef.get(cls, { strict: false }), settled: (id: string) => this.settled(id) } as CheckpointContext;

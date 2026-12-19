@@ -129,8 +129,10 @@ export const readerInstalled = () => existsSync(PY);
  *  summary have the same SHA-256 (and the reading names that file), else why not, in words. */
 export function checkedInventoryProblem(officialFile: string): string | null {
   const invFile = inventoryOf(officialFile);
-  const inv = existsSync(invFile) ? (JSON.parse(readFileSync(invFile, "utf8")) as { summary?: { file?: string; sha256?: string }; fields?: unknown; groups?: unknown }) : null;
-  if (!inv?.summary || !inv.fields || !inv.groups) return `no reading is committed for ${officialFile}`;
+  let inv: { summary?: { file?: string; sha256?: string }; fields?: unknown; groups?: unknown } | null = null;
+  try { inv = existsSync(invFile) ? JSON.parse(readFileSync(invFile, "utf8")) : null; } catch { return `the committed reading of ${officialFile} cannot be read (not valid JSON)`; }
+  const some = (x: unknown) => Array.isArray(x) ? x.length > 0 : !!x && typeof x === "object" && Object.keys(x).length > 0;
+  if (!inv?.summary || !some(inv.fields) || !some(inv.groups)) return `no reading is committed for ${officialFile}`;
   const rel = String(inv.summary.file ?? "");
   if (!/^official-sources\/ircc\/[a-z0-9/_-]+\.pdf$/i.test(rel) || basename(rel) !== officialFile) return `the committed reading of ${officialFile} names another file`;
   const onDisk = join(SOLUTION, rel), fileSha = existsSync(onDisk) ? createHash("sha256").update(readFileSync(onDisk)).digest("hex") : null;
