@@ -72,7 +72,10 @@ async function open(p: Page, path: string) {
 }
 /** Where the row, the title and the header sit, read as drawn. */
 const geometry = (p: Page) => p.evaluate(() => {
-  const h1 = document.querySelector("main h1")!, row = document.querySelector("[data-page-crumbs]"), head = document.querySelector("body header")!;
+  const h1 = document.querySelector("main h1")!, row = document.querySelector("[data-page-crumbs]");
+  // UI-10 (#7779): a record shows its tab row under the header even alone (1440); C2's "header's foot" is then the row's foot.
+  const strip = [...document.querySelectorAll("[data-workspace-strip]")].find((e) => e.getBoundingClientRect().height > 0);
+  const head = strip && strip.getBoundingClientRect().bottom > document.querySelector("body header")!.getBoundingClientRect().bottom ? strip : document.querySelector("body header")!;
   const rs = row ? getComputedStyle(row) : null;
   const acts = document.querySelector("[data-page-scaffold] [data-page-actions]");
   return { h1: h1.getBoundingClientRect().toJSON(), row: row ? row.getBoundingClientRect().toJSON() : null, head: head.getBoundingClientRect().toJSON(), title: (h1 as HTMLElement).innerText.trim(),
