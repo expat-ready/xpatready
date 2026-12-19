@@ -93,6 +93,8 @@ const { PY, ROOT } = await import("../api/src/core.ts");
 const { Demo } = await import("../api/src/demo.ts");
 const { loadStream, streamFiles } = await import("../tools/provincial-streams-load.ts");
 const FROM_NOTHING = process.env.SE5B_FROM_NOTHING === "1";
+/** SE5B_SIX_NO_READER=1 (Lead 21 on #7865): the six loaded where no reader is installed, then lines S (a) to (c) only. */
+const SIX_NO_READER = process.env.SE5B_SIX_NO_READER === "1";
 /** The check ends early on purpose (from nothing with no form reader: step e refuses, nothing more to load). */
 class EndHere extends Error {}
 
@@ -134,10 +136,13 @@ try {
   if (setupTools) symlinkSync(setupTools, toolsLink);
   if (!FROM_NOTHING) {
     const authorActor = contentActorOf(await app.get(SystemIdentity, { strict: false }).authenticate(sessions.author));
-    await app.get(Demo, { strict: false }).resetToSix(authorActor, "RESET");
+    // SIX_NO_READER (Lead 21 on #7865): the six loaded where no reader is installed, as staging most likely got them: the
+    // load stops at its first program and leaves the Structure and the six's drafts without their forms
+    const sixSaid = await app.get(Demo, { strict: false }).resetToSix(authorActor, "RESET").then(() => "loaded", (e: Error) => e.message);
     const call = reset.sessionCall(port, sessions), streamLines: string[] = [];
     for (const { name, file } of streamFiles()) { const r = await loadStream(call, sql, file); streamLines.push(r.problems.length ? `FAIL ${name}: ${r.problems.join("; ")}` : `${name}: released`); }
-    ok("6. setup: the six and the five provincial streams loaded as step d loads them (staging's content as it stands)", streamLines.every((l) => !l.startsWith("FAIL")), streamLines);
+    ok(SIX_NO_READER ? "S. setup: the six loaded with no reader (stops at its first program, as staging most likely got them), then the five streams" : "6. setup: the six and the five provincial streams loaded as step d loads them (staging's content as it stands)",
+      streamLines.every((l) => !l.startsWith("FAIL")) && (SIX_NO_READER ? /the six did not fully load/.test(sixSaid) : sixSaid === "loaded"), { sixSaid: sixSaid.slice(0, 300), streamLines });
   }
   if (setupTools) { unlinkSync(toolsLink); ok("image tree: no .tools (no Python) while step e runs, as in the staging image", !existsSync(toolsLink)); }
   if (setupTools && process.env.SE5B_STEP_TOOLS) symlinkSync(process.env.SE5B_STEP_TOOLS, toolsLink);   // a survey: a logging stand-in names each Python call step e makes
@@ -145,6 +150,37 @@ try {
   const TWICE_LABELS = `select coalesce(string_agg(coalesce(parent_node_key, '-') || ' › ' || label, '; ' order by parent_node_key, label), '') from (select parent_node_key, label from program_def group by workspace_id, parent_node_key, label having count(*) > 1) x`;
   const labels0 = sql(TWICE_LABELS);
   const othersBefore = sql(`select count(*) from proposal_item p join drafting_job j on j.id = p.run_id join source_attachment a on a.id = j.attachment_id join combination c on c.id = a.combination_id where c.combination_key <> 'vv.single' and p.status = 'waiting'`);
+
+  // S. the six loaded with no reader (Lead 21 on #7865): (a) no reader: refused before any write, the dry run says one
+  // thing; (b) a reader present for step e: the draft takes in its listed files, then releases 1 and 2, startable, the
+  // streams and the other five combinations unchanged; (c) a second run changes nothing
+  if (SIX_NO_READER) {
+    const vvLines = (l: string[]) => l.filter((x) => x.startsWith("Visitor visa program:"));
+    const others = () => sql(`select md5(coalesce(string_agg(c.combination_key || ':' || (select count(*) from config_release r where r.combination_id = c.id) || ':' || (select count(*) from combination_form f where f.combination_id = c.id) || ':' || (select count(*) from source_attachment a where a.combination_id = c.id) || ':' || (select count(*) from proposal_item p where p.combination_id = c.id), '|' order by c.combination_key), '')) from combination c where c.combination_key <> 'vv.single' and c.combination_key not in (${streamKeys})`);
+    const vvForms0 = sql(`select count(*) from combination_form f join combination c on c.id = f.combination_id where c.combination_key = 'vv.single'`);
+    const ca = counts(), dryA = await steps.survey();
+    const saidA = await reset.loadProgram(app, sessions).then((x) => `ran: ${x.join(" | ")}`, (e: Error) => e.message);
+    ok("S. (a) no reader, the Visitor visa's draft without its forms: refused before any write, in words; the dry run says one thing (one Visitor visa line, the refusal)",
+      !readerInstalled() && vvForms0 === "0" && /no form reader is installed here.*the Visitor visa's draft lacks \d+ of its listed files.*Nothing was changed/.test(saidA) && counts() === ca
+      && vvLines(dryA).length === 1 && /^Visitor visa program: a real run refuses it before any write: no form reader is installed here and the Visitor visa's draft lacks/.test(vvLines(dryA)[0]), { saidA, dryA: vvLines(dryA), vvForms0 });
+    const readerTools = process.env.SE5B_READER_TOOLS;
+    if (!readerTools) { ok("S. (b) needs SE5B_READER_TOOLS (a reader for step e)", false); throw new EndHere(); }
+    symlinkSync(readerTools, toolsLink);
+    const dryB = await steps.survey(), others0 = others(), streamsB = streamsPrint(), people0 = people();
+    const saidB = await reset.loadProgram(app, sessions).then((x) => x.join(" | "), (e: Error) => `refused: ${e.message}`);
+    const relB = sql(`select coalesce(string_agg(r.version || '#' || r.status, ';' order by r.version), '') from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single'`);
+    const formsB = sql(`select count(*) from combination_form f join combination c on c.id = f.combination_id where c.combination_key = 'vv.single'`);
+    ok("S. (b) a reader present for step e: the dry run says it takes in the draft's listed files first; step e takes them in, then releases 1 and 2",
+      readerInstalled() && vvLines(dryB).length === 1 && /a real run takes in the \d+ listed files its draft lacks/.test(vvLines(dryB)[0]) && /^Visitor visa program: Visitor visa released \(releases 1 and 2/.test(saidB) && /^1#SUPERSEDED;2#RELEASED$/.test(relB) && Number(formsB) >= 3, { dryB: vvLines(dryB), saidB: saidB.slice(0, 600), relB, formsB });
+    const openB = await openable();
+    ok("S. (b) the firm's openable lists \"Visitor visa\" with startable: true", vvStartable(openB), openB);
+    ok("S. (b) the five streams and the other five combinations unchanged; no case, client, party, firm staff or firm added", streamsPrint() === streamsB && others() === others0 && people() === people0, { streams: [streamsB, streamsPrint()], others: [others0, others()] });
+    const cc = counts();
+    const saidC = await reset.loadProgram(app, sessions);
+    ok("S. (c) a second run changes nothing", /already here with 2 releases; nothing changed/.test(saidC[0] ?? "") && counts() === cc, { saidC, cc, now: counts() });
+    unlinkSync(toolsLink);
+    throw new EndHere();
+  }
 
   // 1. before the step
   const before = await openable();
