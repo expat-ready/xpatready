@@ -537,3 +537,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Order of the journeys: `design/retail-journeys-order-2026-12-19.md`. The re-score lane was asked to do GJ5, 12, 9, 11 today.
 * CORP-HIDE-RETAIL: `night/briefs/2026-12-19-4.md`, needs the founder's yes today to make Sunday 12:00. CS-98d's brief now keeps it out of the queue until Sun 20:00.
 * https://github.com/expat-ready/xpatready/pull/7779 (UI-10): causes posted for batch 7837, the phone rule ruled (UI-6 wins); rejoins when its checks finish.
+
+## 07:22 IST, 19 Dec (Lead 21): the 07:18 check
+* Nothing new merged since 07:01; six product or fix PRs in the queue, first due about 08:10.
+* **SE-5b is https://github.com/expat-ready/xpatready/pull/7865** (draft, 60ff2a798e): read in full. Sound. Three additions asked for before review: a second run repairs a halfway load; tested beside the five provincial streams; tested with only the files the staging image holds. The case opened on screen is still to come. Read the final head again before the founder is asked for a staging run.
+* Small find to log: the staging reset's dry run says "Sample firms here: none" even when they are there.
+* https://github.com/expat-ready/xpatready/pull/7860 (password change whose save fails, QA-1420; draft): identity code, needs the Lead's full read when it leaves draft.
+* GJ re-score part 2 has started: https://github.com/expat-ready/xpatready/pull/7867.
+* Seven runs wait for a machine, the oldest 32 minutes.
