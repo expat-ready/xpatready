@@ -82,7 +82,7 @@ export const useTabActive = () => React.useContext(TabCtx)?.active ?? true;
 export function useLeaveTab(): ((path: string) => void) | null { return React.useContext(TabCtx)?.leave ?? null; }
 /** Focus the tab of `id` in the shown strip (after a close or a keyboard move, review S4). Only the shown tab's box is in the
  *  document, so the one strip found is the shown one (UI-10: with the view shown, a record's tab sits in the view's strip). */
-const focusTab = (id: string) => requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-workspace-strip] [data-ws-tab="${id}"]`)?.focus());
+const focusTab = (id: string) => requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-workspace-strip] [data-ws-tab="${id}"]`)?.focus({ preventScroll: true }));   // the page keeps the tab's own scroll place (the row may have scrolled away: a case page)
 /** A page names its tab ("Office: Calgary"); without one the frame's place line names it (`fromFrame`). */
 export function useTabTitle(title: string | null, fromFrame = false) {
   const t = React.useContext(TabCtx);
@@ -530,7 +530,8 @@ export function WorkspaceStrip() {
     // UI-1a (CI on #7631): the strip's real foot, not 56 + its height: at the page's top a Sample ribbon (--sample-ribbon-h)
     // sits above it and the strip only sticks at 56 px once the ribbon has scrolled away, so a panel's backdrop at a fixed
     // 56 + height covered the tabs' lower part (made reachable by UI-1a's taller scroll padding, which leaves the page at 0).
-    const put = () => root.style.setProperty("--ws-top", `${Math.max(56 + el.offsetHeight, Math.round(el.getBoundingClientRect().bottom))}px`);
+    // UI-10: on a case page the row scrolls away (not sticky), so there the panels start at the header or the row's foot.
+    const put = () => root.style.setProperty("--ws-top", `${Math.max(getComputedStyle(el).position === "sticky" ? 56 + el.offsetHeight : 56, Math.round(el.getBoundingClientRect().bottom))}px`);
     put(); const ro = new ResizeObserver(put); ro.observe(el); window.addEventListener("scroll", put, { passive: true });
     return () => { ro.disconnect(); window.removeEventListener("scroll", put); root.style.removeProperty("--ws-top"); };
   }, [shownHere, drawn]);
@@ -614,7 +615,7 @@ export function WorkspaceStrip() {
     // UI-10 (r1c axe target-size; IR-6 BR-6 on CI): a record now shows the row even alone, and the case page's sticky "On this
     // page" index sits at top-14 too, with its jump math built on that place (case-index.tsx). So while that index is in
     // the document (only the shown tab's page is), the row scrolls away with the page instead of being covered by it.
-    <div ref={box} className="pointer-events-auto sticky top-14 z-20 border-b border-border bg-surface [body:has([data-case-index])_&]:relative" data-workspace-strip>
+    <div ref={box} className="pointer-events-auto sticky top-14 z-20 border-b border-border bg-surface [body:has([data-case-index])_&]:relative [body:has([data-case-index])_&]:top-0" data-workspace-strip>
       <div className="flex min-w-0 items-end">
         {/* Break M3: each tab is `relative`, so its absolutely placed sr-only text stays inside the strip and never widens the page. */}
         <nav aria-label="Open items" ref={nav} className="flex min-w-0 flex-1 items-end gap-1 overflow-hidden px-3 pt-2" data-ws-strip>

@@ -439,6 +439,22 @@ try {
       linked && (await rowPaths(p)).filter((x) => x === CLIENT).length === 1 && !p.url().includes("newCaseFrom") && casesOf() === before + 1,
       { at: at(p), url: p.url(), row: await rowPaths(p), panel: await panelBox.count(), madeNo });
     await p.locator("[data-workspace]:visible [data-new-case-cancel]").click().catch(() => undefined);
+    // R13 (review round 13 on #7779): on a case page the row scrolls away with the page (the case index keeps top-14), so
+    // going to another tab and back must still bring the case back where it was read: the tab's focus never scrolls.
+    await tabAt(p, made).click(); await until(async () => at(p) === made, 15_000);
+    await p.locator("[data-workspace]:visible [data-case-index]").waitFor({ timeout: 60_000 });
+    const room = await p.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), y = Math.min(600, room);
+    await p.evaluate((v) => window.scrollTo(0, v), y); await p.waitForTimeout(1500);
+    // Before round 13's fix the tab's focus pulled the page back up to the row (scrollY 0). The page must come back no
+    // higher than it was left. (It comes back 187 px lower in this run with the row sticky too: a drift in the tab's scroll
+    // restore, reported to the tech lead on #7779; not this step's subject.)
+    const left = await p.evaluate(() => window.scrollY);
+    const rowFixed = await p.evaluate(() => getComputedStyle(document.querySelector("[data-workspace]:not([hidden]) [data-workspace-strip]") ?? document.body).position);
+    await p.keyboard.press("Alt+PageUp"); await until(async () => at(p) === CLIENT, 15_000);
+    await p.keyboard.press("Alt+PageDown"); await until(async () => at(p) === made, 15_000); await p.waitForTimeout(800);
+    const back = await p.evaluate(() => window.scrollY);
+    ok("R13 a scrolled case page, left for the client's tab and shown again (Alt+PageUp, Alt+PageDown), is not pulled back to its top; its row is not sticky there",
+      left > 100 && back >= left - 8 && rowFixed === "relative", { y, left, back, rowFixed, room });
     await p.context().close();
   }
 
