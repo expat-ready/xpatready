@@ -846,3 +846,11 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 * Rulings on its questions: (1) Prisma writes in set-up count like raw SQL; (2) GJ14 counts check_qa1211 only.
 * #7789 left the queue 16:55 (check_demo_ready_nav: "Work" must be a link). Ruling: it stays a link. Second fix in test, push after 17:20. #7896 read at 0d109feabb, line posted; make ready after the film PRs. #7899 lane arranges an independent review.
 * Main 46e4a78d17 (#7779) red in parts (2) at 17:05; its lane was asked for the suite. No revert.
+
+## 17:43 IST, 19 Dec: check lw88
+* #7889 merged 17:28 (d1cc7e6b8e).
+* #7732 d6ebb4f605: full run ended, 4 reds: parts (5) K5-PLAIN tab target size under the 101 px sticky area; (20) TAB-ROW R13 expects the old case index; (21) copy lint, two list lines to delete; (10) PF-19p deadlock, unstable, not its own. One push, then read the difference from d6ebb4f605 (R13's expected value changes "relative" to "sticky": check it is right, not a relaxed test).
+* #7789: 16 of 18 side-menu suites pass on f1da4f0f9d (not pushed); one race in its own test helper being fixed, one suite rerun. Push aimed before 18:00.
+* #7732 and #7789 can go in singly: no shared app file, no cross reference. Film script names neither. #7732 also holds the recording-label fix; spare branch claude/film-demo-label-alone (no PR) asked of the UI-2/UI-3b lane.
+* Desk asked the founder whether both may go in up to Sun 09:00; no answer yet, 20:00 stands (P-1119).
+* Main's r1c red on 46e4a78d17: unstable test (reads tabs once, no wait); 3 repeats and the version before all passed that step. No revert. Monday: wait for the child's tab.
