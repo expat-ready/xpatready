@@ -249,6 +249,25 @@ try {
     fake.failOnce("TooManyRequestsException");
     const busyR = await run(T.id, tu.token, { currentPassword: N1, newPassword: N3 });
     ok("QA-1420 fail (Cognito): a refusal Cognito gave before changing anything (a throttle) → 429; ends nothing and writes no unknown-outcome line", busyR.status === 429 && fake.passwordOf(T.email) === N1 && ended(T.id) === 0 && ended(T.id, "password-unconfirmed") === 0 && lines("platform.staff.password_change_unconfirmed", T.id) === 0, busyR.body);
+    // PASSWORD-CHANGE-COMMIT-FAIL (Lead 21's diff read of #7741): Cognito takes the new password, then our own commit fails.
+    // A deferred constraint trigger on this scratch database refuses the changed line at COMMIT, so the failure comes after
+    // ChangePassword has returned; it still ends every session (this one too) with one line, as an unknown outcome does.
+    {
+      const K = person("cog-commit"), ku = fake.add(K.email, N1);
+      sql(`create function qa1420_refuse_commit() returns trigger language plpgsql as $$ begin raise exception 'commit refused for the check'; end $$;
+        create constraint trigger qa1420_refuse_commit after insert on audit_event deferrable initially deferred for each row
+          when (new.action = 'platform.staff.password_changed' and new.detail->>'staffId' = '${K.id}') execute function qa1420_refuse_commit();`);
+      clock.t += 1000;
+      const k0 = fake.seen.length, commit = await run(K.id, ku.token, { currentPassword: N1, newPassword: N2 });
+      ok("PASSWORD-CHANGE-COMMIT-FAIL fail→safe: Cognito changed it (one ChangePassword), then our commit failed → 503 PASSWORD_CHANGE_UNCONFIRMED in plain words, never a raw 500",
+        commit.status === 503 && commit.body.code === "PASSWORD_CHANGE_UNCONFIRMED" && commit.body.detail === CP.CHANGE_WORDS.unconfirmed && fake.passwordOf(K.email) === N2 && fake.seen.length === k0 + 1, commit.body);
+      ok("PASSWORD-CHANGE-COMMIT-FAIL fail→safe: every session is ended (one password-unconfirmed revocation) and one line says why (our record failed after the change); the rolled-back changed line and revocation are not there",
+        ended(K.id, "password-unconfirmed") === 1 && lines("platform.staff.password_change_unconfirmed", K.id) === 1 && lineText("platform.staff.password_change_unconfirmed", K.id).includes("commit-failed")
+          && lines("platform.staff.password_changed", K.id) === 0 && ended(K.id) === 0, { unconfirmed: ended(K.id, "password-unconfirmed"), line: lineText("platform.staff.password_change_unconfirmed", K.id) });
+      const kSelf = await run(K.id, ku.token, { currentPassword: N2, newPassword: N3 });
+      ok("PASSWORD-CHANGE-COMMIT-FAIL fail→safe: this session is ended too → 401 SESSION_REVOKED; Cognito not asked again", kSelf.status === 401 && kSelf.body.code === "SESSION_REVOKED" && fake.passwordOf(K.email) === N2 && fake.seen.length === k0 + 1, kSelf.body);
+      sql(`drop trigger qa1420_refuse_commit on audit_event; drop function qa1420_refuse_commit();`);
+    }
     const W = person("cog-shape"), wu = fake.add(W.email, N1), w0 = fake.seen.length;
     const longCur = await run(W.id, wu.token, { currentPassword: "A1a".repeat(90), newPassword: N2 }), spaced = await run(W.id, wu.token, { currentPassword: ` ${N1}`, newPassword: N2 });
     ok("QA-1420 fail (breaker B3): a current password no password can be (over 256, a space at an end) → 422 CURRENT_PASSWORD_WRONG on currentPassword, Cognito never asked",
