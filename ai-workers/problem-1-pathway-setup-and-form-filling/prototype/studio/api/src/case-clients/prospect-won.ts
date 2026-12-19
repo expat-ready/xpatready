@@ -17,6 +17,7 @@ import type { AuditPort } from "../../../ports/audit.ts";
 import { CaseOpenedPayload, ClientCreatedPayload, EVENT, ProspectWonPayload } from "../../../ports/events.ts";
 import type { FoPersonPort } from "../../../ports/fo-person.ts";
 import { touchFirms, withFirm } from "../platform/firm-scope.ts";
+import { caseIdOfStaff } from "../firms.ts";   // R1.72: a staff member's case-side id
 import { companyContactsOf } from "./company-contacts.ts"; // FO-98c
 import { NewCase } from "../../../contracts/runtime.ts"; // FO-98c (break m4): the opening's own rule for a principal's name
 
@@ -200,7 +201,9 @@ export async function offerOf(q: Reader, client: { id: string; firmId: string | 
     const versions = await q.foRetainerVersion.findMany({ where: { firmId, retainerId: won.data.retainer_id }, orderBy: { n: "desc" }, select: { mergeValues: true, endReason: true, endedAt: true, sentAt: true } });
     const signed = versions.find((v) => v.endReason === "SIGNED_OFFLINE") ?? versions.find((v) => v.sentAt && !v.endedAt);
     const staffId = (signed?.mergeValues as Record<string, unknown> | undefined)?.[REPRESENTATIVE_ID];
-    if (typeof staffId === "string" && UUID.test(staffId)) representativeActorId = (await q.platformStaff.findFirst({ where: { firmId, id: staffId }, select: { actorId: true } }))?.actorId ?? null;
+    // R1.72: the named person's case-side id (IJ-2): a Sample person's actor id, else their staff id (invited, signed up).
+    const rep = typeof staffId === "string" && UUID.test(staffId) ? await q.platformStaff.findFirst({ where: { firmId, id: staffId.toLowerCase() }, select: { id: true, actorId: true } }) : null;
+    representativeActorId = rep ? caseIdOfStaff(rep) : null;
   }
   // The combination the lead was interested in, only while it can open a case (released, not retired: contracts §2.6).
   const wanted = won?.success ? won.data.interested_in?.combinationId ?? null : null;

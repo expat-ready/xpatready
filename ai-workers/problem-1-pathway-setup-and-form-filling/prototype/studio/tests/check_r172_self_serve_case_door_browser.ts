@@ -195,6 +195,14 @@ if (clientId) {
   ok("R1.72 S2 fail (LMIA door): a Read only person is refused (403) before anything is read", roLmia.status === 403, roLmia.status);
 }
 if (caseId) {
+  // Rule 5: follow the opened case as the invited Case Manager (IJ-1's session person): a family member, the questionnaire send.
+  const fam = await api(null, "POST", `/runtime/cases/${caseId}/people`, { role: "spouse_or_partner", displayName: "Sample Partner" }, { "x-staff-session": cm.token });
+  ok("R1.72 S1 pass (rule 5): the Case Manager adds a family member to the opened case", fam.status < 300 && !!fam.body?.subject_id, fam);
+  const person = sql(`select coalesce((select c.fo_person_id::text from runtime_case k join case_client c on c.id = k.client_id where k.id = '${caseId}'), '')`);
+  const sent = person ? await api(cm.token, "POST", `/platform/clients/${person}/portal/invite`, {}) : { status: 0, body: null };
+  ok("R1.72 S1 pass (rule 5): the Case Manager sends the client their questionnaire link (portal invitation, 200)", sent.status === 200, { person, sent });
+  const roSent = person ? await api(ro.token, "POST", `/platform/clients/${person}/portal/invite`, {}) : { status: 0 };
+  ok("R1.72 S1 fail (rule 5): a Read only person cannot send it (403)", roSent.status === 403, roSent.status);
   const create = (token: string) => fetch(`${BASE}/api/platform/files/uploads`, { method: "POST", headers: { authorization: `Bearer ${token}`, "tus-resumable": "1.0.0", "upload-length": String(PDF.length),
     "upload-metadata": [["door", "STAFF"], ["caseId", caseId], ["documentType", "other"], ["filename", "x.pdf"], ["filetype", "application/pdf"]].map(([k, v]) => `${k} ${Buffer.from(v).toString("base64")}`).join(",") } }).then((r) => r.status);
   const [roUp, bUp] = [await create(ro.token), await create(TB)];

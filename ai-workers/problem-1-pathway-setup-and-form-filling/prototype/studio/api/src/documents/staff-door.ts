@@ -46,10 +46,11 @@ export const NO_CASE_USER = "Your sign-in is not linked to a case user yet, so d
  *  session's firm; else 403 in words (a malformed staff id is 404). */
 async function uploaderOf(db: Reader, firmId: string, staffId: string): Promise<Actor> {
   if (!UUID.test(staffId)) return refuse(404, "Not found");
+  // R1.72: the right first, so a person without it is told about their role (a Read only person has no case duty either).
+  if (!(await holdsKey(db as Db, firmId, staffId, CASE_UPLOAD_KEY))) return refuse(403, NO_RIGHT);
   const actor: Actor | null = await staffCaseUser(db, firmId, staffId);   // R1.72: the signed-in staff member (case-person.ts)
   // B6: only a staff kind of case user (runtime area, case duty), never a configuration person or a client login.
   if (!actor || actor.area !== "runtime" || !(actor.duties as readonly string[]).includes("case")) return refuse(403, NO_CASE_USER);
-  if (!(await holdsKey(db as Db, firmId, staffId, CASE_UPLOAD_KEY))) return refuse(403, NO_RIGHT);
   return actor;
 }
 

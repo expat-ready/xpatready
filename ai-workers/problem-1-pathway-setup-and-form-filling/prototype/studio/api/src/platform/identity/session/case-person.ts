@@ -9,6 +9,7 @@ import { HttpException, HttpStatus } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type { Db, StaffActor } from "../../../core.ts";
 import { firmScope, withFirm } from "../../firm-scope.ts";
+import { simulatedFirmKey } from "../../../firms.ts";
 import { dutiesOf, FIRM_KEY, type StaffContext } from "../keys.ts";
 import type { PlatformIdentity } from "../service.ts";
 
@@ -55,6 +56,9 @@ export async function staffCaseUser(db: Db | Prisma.TransactionClient, firmId: s
   const s = await db.platformStaff.findFirst({ where: firmScope(firmId, { id: staffId.toLowerCase(), status: "ACTIVE" as const }),
     select: { id: true, firmId: true, displayName: true, actorId: true, firm: { select: { key: true } }, grants: { where: { endedAt: null }, select: { role: true } } } });
   if (!s) return null;
+  // CS-D1u B6: an actor id that names no firm's Sample staff person (a client login, a configuration person) is a broken
+  // link, not a case person: refused as before. (Which firm is the session's: the doors check the case's firm themselves.)
+  if (s.actorId && !simulatedFirmKey({ id: s.actorId })) return null;
   const roles = s.grants.map((g) => g.role);
   const keys = roles.length ? (await db.platformRolePermission.findMany({ where: { role: { in: roles } }, select: { permissionKey: true } })).map((k) => k.permissionKey).filter((k) => FIRM_KEY.test(k)) : [];
   return staffActorOf({ staffId: s.id, firmId: s.firmId, firmKey: s.firm.key, roles, keys: [...new Set(keys)].sort() }, s);

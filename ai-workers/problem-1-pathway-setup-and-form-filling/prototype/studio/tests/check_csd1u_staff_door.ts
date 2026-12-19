@@ -8,7 +8,8 @@
 //   DW2 another firm's staff member (sample-solo's Owner) asking for this firm's case → 404 at creation, nothing staged;
 //       this firm's Owner is let in.
 //   DW3 a staff member without agent/document:create (labelled test data: the second representative's roles ended and
-//       Read only given), a sign-in linked to no case user, or to a client login (B6) → 403 in words, nothing staged;
+//       Read only given), or a sign-in linked to a client login (B6) → 403 in words, nothing staged; a sign-in with no actor
+//       id (invited, signed up) is let in by its staff id (R1.72);
 //       a sample-solo session bridged to a sample-firm case user → 404 (the door's own firm check); with roles back → 201.
 //   DW4 a type with its own checklist line → refused in the multipart route's words, nothing staged or stored; the kind
 //       with no line is let in (DW1).
@@ -102,8 +103,10 @@ try {
   ok("CS-D1u DW1 pass: one case_document version, current, with no checklist line, the stored bytes' sha256, uploaded by the case user the sign-in is linked to; the file on disk is the original",
     docRows() === before.docs + 1 && d1[1] === "true" && d1[2] === sha(bytes1) && d1[3] === OFFICER && d1[4] === "none" && d1[6] === "application/pdf" && d1[7] === "invitation.pdf" && !!onDisk && existsSync(onDisk) && sha(readFileSync(onDisk)) === sha(bytes1), d1);
   const staffId = sql(`select id from platform_staff where actor_id = '${OFFICER}'`);
-  ok("CS-D1u DW1 pass: one audit line \"uploaded\" for the document, naming the signed-in staff member (staff:<id>) and no checklist line",
-    sql(`select count(*) || '|' || max(actor) || '|' || max(summary) from audit_event where action = 'uploaded' and entity = 'case document' and entity_key = '${d1[0]}'`).startsWith(`1|staff:${staffId}|Case officer uploaded Letter of invitation (Sample)`), sql(`select actor || ' ' || summary from audit_event where entity_key = '${d1[0]}'`));
+  // R1.72: the case person is the signed-in staff member (case-person.ts staffCaseUser), so the line names them by name.
+  const staffName = sql(`select display_name from platform_staff where id = '${staffId}'`);
+  ok("CS-D1u DW1 pass: one audit line \"uploaded\" for the document, naming the signed-in staff member (staff:<id>, their name) and no checklist line",
+    sql(`select count(*) || '|' || max(actor) || '|' || max(summary) from audit_event where action = 'uploaded' and entity = 'case document' and entity_key = '${d1[0]}'`).startsWith(`1|staff:${staffId}|${staffName} uploaded Letter of invitation (Sample)`), sql(`select actor || ' ' || summary from audit_event where entity_key = '${d1[0]}'`));
 
   // --------------------------------------------------------------------------- DW2: another firm's staff → 404
   const files2 = fileRows(), docs2 = docRows();
@@ -126,7 +129,8 @@ try {
   rawSql(`update platform_staff set actor_id = null where id = '${rep2}'; update platform_role_grant set ended_at = null, ended_by = null, end_reason = null where staff_id = '${rep2}' and role <> 'READ_ONLY'; update platform_role_grant set ended_at = now(), ended_by = 'CS-D1u test (Sample)', end_reason = 'Sample: roles back' where staff_id = '${rep2}' and role = 'READ_ONLY'`);
   const tUnlinked = await signIn(REP2, "sample-firm", sql(`select email from platform_staff where id = '${rep2}'`));
   const unlinked = tUnlinked ? await create(tUnlinked, bytes1.length) : null;
-  ok("CS-D1u DW3 fail: a sign-in with the upload right but linked to no case user → 403 in words at creation", unlinked?.status === 403 && /not linked to a case user/.test(unlinked.text), { status: unlinked?.status, text: unlinked?.text });
+  // R1.72 (QA-1547): a person with the upload right and no actor id (invited, signed up) is the case person by their staff id.
+  ok("CS-D1u DW3 pass (R1.72): a sign-in with the upload right and no actor id (as an invited person) is let in at creation (201)", !!unlinked && unlinked.status === 201 && staged(idOf(unlinked)), { status: unlinked?.status, text: unlinked?.text });
   // B6 (labelled test data): the sign-in linked to a client login is no staff case user → 403 in the same words.
   rawSql(`update platform_staff set actor_id = '${CLIENT}' where id = '${rep2}'`);
   const tAsClient = await signIn(REP2, "sample-firm", sql(`select email from platform_staff where id = '${rep2}'`)), asClient = await create(tAsClient, bytes1.length);
