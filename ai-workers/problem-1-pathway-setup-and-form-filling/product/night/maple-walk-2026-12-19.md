@@ -21,6 +21,8 @@ Written by Lead 21, 18 Dec 21:04 IST; updated for the 08:00 page. The desk drive
 
 **What it proves:** film check lines 15, 19, 27 and 28 (11 of 30 becomes 15, by FILM1-RECOUNT). Lines 5, 7, 20, 24, 25 and 26 each need one more step afterwards: https://github.com/expat-ready/xpatready/pull/7801 merged (the scenes and Gmail runs), then each run started by hand.
 
+**No case is opened on this walk.** Staging has no program a case can open on yet (the five released ones only assess a person). None of steps 1 to 6 needs one. If a screen offers "Open a case", leave it. The fix is SE-5b.
+
 **TEAM-INVITE-MAIL-PROOF is not done**, so step 4 is also the first real proof of an invite email. A failure there does not stop the walk.
 
 ## What merged today that changes a screen on this walk

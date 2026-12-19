@@ -498,6 +498,12 @@ No Lead 22 now: carry on through automatic compaction, keep check 366c5c6c, and 
 ## 06:31 IST, 19 Dec (Lead 21): the founder's question, why 109, 27, 9 and 3 do not move
 * **R1.98 (109):** 21 of 23 employer items still missing (read on main); no lane builds them; Wed 23 Dec cannot hold. Film 2's chain: CS-98d, CS-98e, rest of CS-98s1, CS-98s2, then qa's GJ7 walk. Ready to start: CS-98d, AG17-1, AG17-PACK, CP9-4, AG17-5, AG17-7. **Lead owes today: a triage of the 17 without a line, and the CS-98d brief.**
 * **PL-11b (27):** what it waited on is merged (PL-22c proven 17 Dec, PL-16c, PL-17). Start after the 20:00 shell cut; merge after Monday's take unless it finds something serious.
-* **SEC-3:** the old blocker (no released program on staging) went on 17 Dec: reset run 50019340035 released 5 provincial programs (P-1066). Never re-tried since 13 Dec. Next: the desk reads "seed:" in the smoke step of deploy run 50414553425; on PASS, one load-sec3 run (firms_today=1, ~30-45 min, no staging deploy meanwhile, not during Maple's 10:00-12:00).
+* **SEC-3 (WRONG, corrected 06:35 IST, see the next section: still blocked):** the old blocker (no released program on staging) went on 17 Dec: reset run 50019340035 released 5 provincial programs (P-1066). Never re-tried since 13 Dec. Next: the desk reads "seed:" in the smoke step of deploy run 50414553425; on PASS, one load-sec3 run (firms_today=1, ~30-45 min, no staging deploy meanwhile, not during Maple's 10:00-12:00).
 * **SEC-5:** the brief is on main, final but for SEC-3's numbers.
 * **Test lanes, as started by the desk (replaces the 06:2x split):** GJ-RESCORE part 1 and QA-RETEST-FIXED; every after-merge round, 12 included, stays with QA-AFTER-MERGE.
+
+## 06:35 IST, 19 Dec (Lead 21): staging has no program a case can open on
+* Desk read run 50414553425: 5 released, **0 startable**. Cause, read in the code: the five provincial programs are released as **assessment only**, on purpose (P-650 (2)); no case ever opens on them. Nothing is broken.
+* **Not blocked:** the Maple set-up at 10:00 (steps 1 to 6; film lines 15, 19, 27, 28), Google, Stripe. **Blocked:** film scenes 6 to 10 (the case), so lines 7, 18 and 20 in part, and SEC-3. The recount did not name this gap and neither had I.
+* **Fix: SE-5b** (Visitor visa program, releases 1 and 2, added to the staging reset), shaped 13 Dec, never started. Brief `night/briefs/2026-12-19-1.md`. Then: founder's word for the dry run and the real run; then Maple's people open the family case by hand (P-1096).
+* **Fallback, the founder's call:** scenes 6 to 10 filmed on the local golden copy (the script allows "golden copy and staging"; P-1045 says staging).
