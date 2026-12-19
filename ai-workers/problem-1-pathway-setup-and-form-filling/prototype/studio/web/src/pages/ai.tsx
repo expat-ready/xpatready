@@ -1,5 +1,7 @@
 // AI work (D280): every scoped launch with its steps, persisted on the server, so a reload or another screen never loses
 // it. Progress is per step and stated as it is (queued, running, done, failed, cancelled); no invented percentage or ETA.
+import { NotFoundBody } from "@/components/not-found-page";   // QA-1344
+import { CONTENT_BACK, isNotFound } from "./bug-batch-b";   // QA-1344
 import * as React from "react";
 import { RunCard, type RunView } from "@/components/run-card";
 import { fmtWhen } from "@/components/status";
@@ -57,6 +59,7 @@ export function AiBatchPage() {
   const ended = !!b.data && b.data.operation === "draft_field_maps" && !active(b.data.status) && !(b.data.jobs as { status: string }[]).some((j) => active(j.status));
   const view = useApi<RunView>(["run-view", batchId, b.data?.status, b.data?.jobs?.length], ended ? `/runs/${batchId}` : null);
   if (b.isLoading) return <Spinner label="Loading AI work" />;
+  if (isNotFound(b.error)) return <NotFoundBody back={CONTENT_BACK.ai} />;   // QA-1344
   if (b.isError) return <ErrorState title="This AI work could not be opened" description={(b.error as Error).message} action={<Link className="text-text-link underline" to="/ai">All AI work</Link>} />;
   const d = b.data;
   // S4 slice 2: the form finder and Upload PDF are shown with the shared run card (their steps are not field-map steps).

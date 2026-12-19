@@ -15,6 +15,7 @@ import { givable, moneyKeysAdded, moneyLine, roleLine, type Role } from "./contr
 import { CompareRoles, RolePicker } from "./roles";
 import { staffChange } from "./step-up";
 import { sureOr } from "@/components/ui/confirm-dialog";   // IR-15: the app's own confirm, not window.confirm
+import { ErrorSummary, optional, PanelGroup } from "@/components/ui/form-panel";   // UI-8b: the panel pattern of Open a case
 
 type RowFlag = { code: string; detail: string };
 /** PF-4c part 1b's answer: the rows sent, and each flagged row with its reason (`flags` lists every problem of the row). */
@@ -36,6 +37,7 @@ export function InvitePanel({ open, onOpenChange, roles, me, seats, returnFocus 
   const [rows, setRows] = React.useState<Row[]>(() => [fresh(1, offered)]);
   const [busy, setBusy] = React.useState(false);
   const [formError, setFormError] = React.useState<{ title: string; text: string } | null>(null);
+  const [refused, setRefused] = React.useState(0);
   const next = React.useRef(2);
   const qc = useQueryClient(), toast = useToast();
   React.useEffect(() => { if (open) { setRows([fresh(1, offered)]); setFormError(null); next.current = 2; } }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps -- a fresh form on each opening
@@ -45,6 +47,9 @@ export function InvitePanel({ open, onOpenChange, roles, me, seats, returnFocus 
   // and invites the rest.
   const twice = (r: Row) => !!r.email.trim() && rows.some((o) => o.n < r.n && o.email.trim().toLowerCase() === r.email.trim().toLowerCase());
   // A duplicate row takes no seat (the server gives it none), so the seat line and the warning do not count it (review m3).
+  // UI-8b review I2 (BIC-13): one source for a row's email words, on the field and in the summary: the server's flag when
+  // there is one, else the form's own "already on another row".
+  const emailError = (r: Row) => r.error ?? (twice(r) ? "This email is already on another row." : null);
   const people = rows.filter((r) => !twice(r)).length;
   const after = seats.used + people, over = after - seats.limit, free = Math.max(0, seats.limit - seats.used);
   const send = async () => {
@@ -54,7 +59,7 @@ export function InvitePanel({ open, onOpenChange, roles, me, seats, returnFocus 
     try { answer = await staffChange<BatchAnswer>("/platform/staff/invitations/batch", { rows: form.map((r) => ({ email: r.email.trim(), roles: r.roles, ...(r.name.trim() ? { name: r.name.trim() } : {}) })) }); }
     catch (e) {
       // The staff list is read again, as after a send: a 428 there brings up the terms page (PF-5t break M2), the form kept.
-      setBusy(false); void qc.invalidateQueries({ queryKey: ["pf", "staff"] }); setFormError({ title: "Nothing was sent", text: e instanceof StaffApiError ? e.message : "Could not send these invitations. Please try again." }); return;
+      setBusy(false); void qc.invalidateQueries({ queryKey: ["pf", "staff"] }); setFormError({ title: "Nothing was sent", text: e instanceof StaffApiError ? e.message : "Could not send these invitations. Please try again." }); setRefused((n) => n + 1); return;
     }
     const sentNs = new Set(answer.invited.map((i) => form[i.row - 1]?.n));
     const flagsOf = new Map(answer.flagged.map((f) => [form[f.row - 1]?.n, f.flags?.length ? f.flags : [{ code: f.reason, detail: f.detail }]]));
@@ -64,35 +69,40 @@ export function InvitePanel({ open, onOpenChange, roles, me, seats, returnFocus 
     await qc.invalidateQueries({ queryKey: ["pf", "staff"] });
     const sent = answer.invited.length, unmailed = answer.invited.filter((i) => i.emailed === false).length, flagged = answer.flagged.length;
     if (sent) toast.push(unmailed ? { tone: "danger", text: `${sent} ${sent === 1 ? "invitation" : "invitations"} made; ${unmailed} could not be emailed. Use Resend under Invited.` } : { tone: "ok", text: `${sent} ${sent === 1 ? "invitation" : "invitations"} sent.` });
-    // Break m5: focus goes to the first flagged row's field (its words are read with it), not the panel.
-    if (flagged) requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[data-invite-row="1"] input[aria-invalid="true"]')?.focus());
+    // UI-8b (§11.1, G21; was break m5's focus on the first flagged row's field): focus goes to "There is a problem", whose
+    // lines name each flagged row's words and link to its field.
+    if (flagged) setRefused((n) => n + 1);
     if (flagged) setFormError({ title: "Not everyone was invited", text: `${flagged} ${flagged === 1 ? "person was" : "people were"} not invited. Each row below says why: fix it, or free a seat, then send again.` });
     else if (sent === form.length) onOpenChange(false);
   };
   return (
     <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} confirmClose={() => sureOr(!rows.some((r) => r.email.trim() || r.name.trim()), "Discard the people you typed?")} title="Invite people" description="Each person gets their own invitation email. It works for 72 hours."
-      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button><Button busy={busy} onClick={() => void send()} data-send-invites>Send {rows.length === 1 ? "invitation" : `${rows.length} invitations`}</Button></>}>
+      footer={<><Button variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button><Button busy={busy} onClick={() => void send()} data-send-invites>Send {rows.length === 1 ? "invitation" : `${rows.length} invitations`}</Button></>}>
       {/* Break M1: the form is locked while the batch is in flight, so the answer always maps onto the rows as sent. */}
       <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0" data-invite-form>
         <p className="text-sm" data-invite-seats>{over > 0 ? `${seats.used} of ${seats.limit} seats used · ${people} on this form` : `${after} of ${seats.limit} seats after these invites`}</p>
-        {formError ? <div data-invite-form-error><Notice tone="danger" title={formError.title}>{formError.text}</Notice></div> : null}
+        {formError ? <div data-invite-form-error><ErrorSummary shown={refused} problems={rows.flatMap((r, i) => [
+          ...(emailError(r) ? [{ message: `Person ${i + 1}: ${emailError(r)}`, target: `invite-email-${r.n}`, key: `email-${i + 1}` }] : []),
+          ...(r.nameError ? [{ message: `Person ${i + 1}: ${r.nameError}`, target: `invite-name-${r.n}`, key: `name-${i + 1}` }] : [])])}>
+          <p><span className="font-semibold">{formError.title}.</span> {formError.text}</p>
+        </ErrorSummary></div> : null}
         {over > 0 ? <div data-invite-seat-warning><Notice tone="warn" title="More people than free seats">{seatWords(free, over)}</Notice></div> : null}
         {rows.map((r, i) => {
-          const money = moneyKeysAdded(roles, r.roles), dup = twice(r);
+          const money = moneyKeysAdded(roles, r.roles);
           return (
-            <section key={r.n} className="rounded-xl border border-border p-3" aria-label={`Person ${i + 1}`} data-invite-row={i + 1}>
-              <Field label={`Email, person ${i + 1}`} error={dup ? "This email is already on another row." : r.error}>
+            <PanelGroup key={r.n} name="person" legend={`Person ${i + 1}`} purpose={i ? undefined : "Their email, and the roles they get."} data-invite-row={i + 1}>
+              <Field id={`invite-email-${r.n}`} label={`Email, person ${i + 1}`} error={emailError(r)}>
                 <Input type="email" value={r.email} autoComplete="off" onChange={(e) => set(r.n, { email: e.target.value, error: null })} />
               </Field>
               {/* PF-4dn: after the email, the one required field, which keeps the panel's first focus (PF-6 DW8). */}
-              <div className="mt-3"><Field label={`Name, person ${i + 1} (optional)`} error={r.nameError}>
+              <Field id={`invite-name-${r.n}`} label={optional(`Name, person ${i + 1}`)} error={r.nameError}>
                 <Input value={r.name} autoComplete="off" onChange={(e) => set(r.n, { name: e.target.value, nameError: null })} data-invite-name />
-              </Field></div>
-              <div className="mt-3"><RolePicker roles={roles} offered={offered} chosen={r.roles} legend="Roles" onChange={(x) => set(r.n, { roles: x, error: null })} /></div>
+              </Field>
+              <div><RolePicker roles={roles} offered={offered} chosen={r.roles} legend="Roles" onChange={(x) => set(r.n, { roles: x, error: null })} /></div>
               <p className="mt-2 text-xs text-text-muted" data-role-line>{r.roles.length ? roleLine(r.roles) : "Choose at least one role."}</p>
               {money ? <p className="mt-1 text-xs font-medium text-text-warn" data-money-line>{moneyLine(r.email.trim() || "this person", money)}</p> : null}
               {rows.length > 1 ? <Button variant="link" size="sm" onClick={() => setRows((rs) => rs.filter((x) => x.n !== r.n))}>Remove person {i + 1}</Button> : null}
-            </section>
+            </PanelGroup>
           );
         })}
         <div className="flex flex-wrap items-center gap-3">

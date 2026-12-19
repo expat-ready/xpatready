@@ -35,7 +35,7 @@ const OPEN = ["SENT", "VIEWED"] as const;
 /** Review 1 (#6838): a consultation agreement is not signed here. Its own page and door (booking/consultation-agreement)
  *  refuse it once its booking is cancelled or ended, a rule the general door does not know; it stays on its emailed link. */
 const KINDS = ["RETAINER", "OTHER"] as const;
-const RETAINER_TITLE = "Retainer agreement";
+export const RETAINER_TITLE = "Retainer agreement";   // QA-1431: the sign page names it the same way (door.ts)
 
 /** Each issue mints a token and writes an audit line (as CP1-PORTAL-PAY's break m2 on #7188), so a client account gets
  *  ISSUES_PER_MINUTE issues of one agreement a minute (Sample), then 429 with nothing written. In this process. */

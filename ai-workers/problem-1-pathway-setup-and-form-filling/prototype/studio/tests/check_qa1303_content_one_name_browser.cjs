@@ -41,8 +41,9 @@ const step = (name, ok, detail) => { if (ok) pass++; else fail++; console.log(`$
     const h1 = (await p.locator("main h1").first().innerText()).trim();
     step(`${width} px: the home's heading is "Content"`, h1 === "Content", h1);
     step(`${width} px: the tab reads "ExpatReady · Content" on the home`, await p.title() === "ExpatReady · Content", await p.title());
-    const place = await p.getByRole("navigation", { name: "Path" }).innerText();
-    step(`${width} px: the place line names the home "Content"`, place.trim() === "Content", place);
+    // UI-1b: Content's home is its area's first page: no crumbs (parents only), the place itself is named "Content".
+    const place = await p.locator("main[data-place-name]").getAttribute("data-place-name");
+    step(`${width} px: the place names the home "Content", with no crumb trail above its title`, place === "Content" && await p.getByRole("navigation", { name: "Path" }).count() === 0, place);
     if (width === 1440) {
       const menu = await p.locator("[data-menu-column] a").evaluateAll((as) => as.map((a) => ({ text: a.textContent.trim(), href: a.getAttribute("href") })));
       step("1440 px: the menu's item for the home reads \"Content\" and opens /content", menu.some((m) => m.text === "Content" && m.href === "/content") && !menu.some((m) => OLD.test(m.text)), menu.slice(0, 4));

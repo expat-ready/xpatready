@@ -1,0 +1,1 @@
+Tests: BUG-BATCH-B: `tests/check_bug_batch_b.ts` (the rules and wiring of QA-1313, QA-1344, QA-1346 and QA-1431), `tests/check_bug_batch_b_browser.ts` (the same rows on screen, on an isolated golden copy).

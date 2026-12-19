@@ -24,7 +24,10 @@
 import type { FilingInput, FilingReadiness, Line, WarnCode, BlockCode } from "./readiness.ts";
 
 export type FigureState = "not_ready" | "attention" | "ready";
-export type FigureItem = { kind: "form" | "document" | "facts" | "review" | "check"; key: string; label: string; done: boolean; passed: boolean };
+export type FigureItem = { kind: "form" | "document" | "facts" | "review" | "check"; key: string; label: string; done: boolean; passed: boolean;
+  /** R1.82 (review round 1, I1): a block, an open CRITICAL warning or an open CRITICAL finding stands on this item, so it is
+   *  what makes the filing Not ready. Added field; every other field is as before. */
+  blocking: boolean };
 export type Figure = { filing: string; state: FigureState; score: number; done: number; countable: number; passed: number; items: FigureItem[]; rule: string;
   /** Recorded as submitted (set by the prepare view): shown as Submitted, never in the case's lowest (challenge M2). */
   submitted?: boolean };
@@ -32,13 +35,15 @@ export type Figure = { filing: string; state: FigureState; score: number; done: 
 export type ClosedFinding = { id: string; words: string; state: "acknowledged" | "waived" | "dismissed" | "resolved" };
 export type CaseFigure = { state: FigureState; state_filing: string; score: number; score_filing: string };
 
-/** The rule in words, shown under the figure (BR-7). It names what is not counted here (the team's retainer and library). */
-export const FIGURE_RULE = "Counted: each form on this filing, each required document, the facts the forms read (answered and confirmed), "
-  + "the representative's review, and each other check, review finding, release notice or fee line. Each counts the same. "
-  + "A line passed with a reason, or a finding closed with a reason, counts as done. The figure is the share done, rounded down, "
-  + "so it is 100 only when nothing stands before Ready to file. Not ready: a block, a CRITICAL warning or a CRITICAL finding is open. "
-  + "Attention: only other warnings are open. Ready: nothing is open. Not counted here: the retainer and the firm's own deficiency "
-  + "library, which this tool does not keep.";
+/** The rule in words, shown under the counted items (BR-7). R1.82 (founder P-1095 (2), the team's AG07-D51): readiness is a
+ *  state, never a percentage, so the words explain the states and name what is not counted here (the team's retainer and
+ *  library). `score` stays in the API (no contract breaks) but no screen shows it. */
+export const FIGURE_RULE = "Not ready: a block, a CRITICAL warning or a CRITICAL finding is open. Attention: only other warnings are open. "
+  + "Ready: nothing is open, so nothing stands before Ready to file. The items listed are each form on this filing, each required "
+  + "document, the facts the forms read (answered and confirmed), the representative's review, and each other check, review "
+  + "finding, release notice or fee line. What is blocking: the items a block, a CRITICAL warning or a CRITICAL finding stands on; "
+  + "any other item not done needs attention. A line passed with a reason, or a finding closed "
+  + "with a reason, counts as done. Not counted here: the retainer and the firm's own deficiency library, which this tool does not keep.";
 
 const STATE_ORDER: FigureState[] = ["not_ready", "attention", "ready"];
 /** Lines about the facts a form reads: they hold the facts item as well as their form (BR-30 counts the questionnaire apart). */
@@ -64,7 +69,7 @@ export function closedOnce(rows: ClosedRow[], openChecks: Iterable<string>): Clo
 export function readinessFigure(x: FilingInput, r: FilingReadiness, closed: ClosedFinding[] = []): Figure {
   if (r.filing !== x.filing) throw new Error(`readiness of ${r.filing} given for filing ${x.filing}`);
   const items: FigureItem[] = [];
-  const add = (kind: FigureItem["kind"], key: string, label: string) => { const it = { kind, key, label, done: true, passed: false }; items.push(it); return it; };
+  const add = (kind: FigureItem["kind"], key: string, label: string) => { const it = { kind, key, label, done: true, passed: false, blocking: false }; items.push(it); return it; };
   // A form or document line with no item id carries `code|subject|form` at the start of its key (readiness.ts keyOf).
   // Challenge m7: a form that cannot start yet (whether it applies waits for an answer) says so in its label.
   const waits = (f: FilingInput["forms"][number]) => f.readiness.missing.some((m) => m.fact.startsWith("applies:"));
@@ -96,7 +101,10 @@ export function readinessFigure(x: FilingInput, r: FilingReadiness, closed: Clos
   for (const it of items) if (!it.done) it.passed = false;
   const done = items.filter((i) => i.done).length, countable = items.length;
   const critFinding = new Set((x.findings ?? []).filter((g) => g.severity === "CRITICAL").map((g) => `finding|${g.id}`));
-  const state: FigureState = r.blocks.length || r.warns.some((w) => w.severity === "critical" || (w.code === "finding" && !!w.item && critFinding.has(w.item))) ? "not_ready" : r.warns.length ? "attention" : "ready";
+  const critical = (w: Line<WarnCode>) => w.severity === "critical" || (w.code === "finding" && !!w.item && critFinding.has(w.item));
+  // R1.82 (I1): the items the state's own lines stand on are what blocks: the same test as the state below.
+  for (const l of [...r.blocks, ...r.warns.filter(critical)]) for (const it of targets(l)) it.blocking = true;
+  const state: FigureState = r.blocks.length || r.warns.some(critical) ? "not_ready" : r.warns.length ? "attention" : "ready";
   // Rounded down on whole numbers (BR-30 rule 2): 99.9 reads 99, so 100 means every item is done.
   const score = Math.floor((done * 100) / countable);
   return { filing: x.filing, state, score, done, countable, passed: items.filter((i) => i.passed).length, items, rule: FIGURE_RULE };

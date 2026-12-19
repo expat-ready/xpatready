@@ -1,19 +1,28 @@
-Title: qa: after-merge 18 Dec round 6 — #7485's rows: QA-1111, QA-1122, QA-394, QA-292, QA-1130 closed; QA-334 narrowed
+Title: qa: after-merge 19 Dec rounds 9–10: #7677, #7730, #7703, #7763, #7764 PASS
 
-Records and qa paths only. Cloud qa lane; round asked by Lead 21. Live AI off, US$0. Tested on main b63db5fccb, with the web rebuilt for it.
+Records and qa paths only. Cloud qa lane; round asked by Lead 21. Live AI off, US$0. Tested on main 904105d638, with the web rebuilt for it, on fresh isolated copies.
 
 ## What
-* `qa/reports/after-merge-2026-12-18-2005.md`, round 6:
-  * `check_minor_batch_h_browser.cjs` 35/35, exit 0.
-  * New `tests/qa/check_qa1111_1122_named_buttons.ts` 13/13, exit 0. Every button QA-1111 and QA-1122 name measures 44 px at 375 x 812, the sign page's 3 buttons and "Invite people" included. The 1440 px fail side measures 36.
-* `qa/BUGS.md`: QA-1111, QA-1122, QA-394, QA-292 and QA-1130 removed. QA-334 is narrowed to its 2 faults left: the drawer's "Provided by" next to "Who provides it when shared", and the cut-off release line.
-* `qa/BUGS-CLOSED.md`: the 5 rows, each with sha, command and date.
+* `qa/reports/after-merge-2026-12-19-0136.md`, round 9:
+  * The PRs' own checks, run twice, exit 0 each.
+    * #7677: ui2 menu look 43/43, pl11 axe journey 250/250, adopt05, adopt13, pf6a, pl22.
+    * #7730: ui4a contract 13/13.
+    * #7703: fo6v_bind 36/36, fo6_fake_page, fo6v_adapter, pf24w, fo6cs signing browser 86/86, fo6j.
+  * A person's walk at 1440 and 390 px, twice, 54/54 each: the side menu's look, the header colour read and the signing checks.
+* New `tests/qa/walk_after_merge_1219.ts`: the walk.
+
+* `qa/reports/after-merge-2026-12-19-0316.md`, round 10, main 2a93780d0b:
+  * The PRs' and the frame's checks, run twice, exit 0 each: ui_a2 tasks pill 7/7, ui7 billing 19/19, pf5s2 55/55, billing_no_customer 27/27, copy_c2 18/18, ui2, pf6a, pl11 250/250.
+  * A person's walk at 1440 and 390 px, twice, 38/38 each: the Tasks pill, Plan and billing as the copy is and with a card on file, and one screen per menu group.
+* New `tests/qa/walk_after_merge_1219_r10.ts`: the round 10 walk.
 
 ## Counts
-0 new bugs, 5 closed (all Minor), 1 narrowed. No FILM-1-READY line moves: none of these rows is film-path.
+0 new bugs, 0 closed.
 
-## Question for the tech lead
-QA-334 (2) and (3): a fix row, or is (2) as designed? (report)
+## Not proven
+#7703's "Done when (open after merge)": the desk's retainer signing on staging after the staging deploy.
+
+Seen and not logged: the picker's Representative opens /cases in the simulated shell. That is QA-1340, another lane's.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
